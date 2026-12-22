@@ -166,7 +166,6 @@ export function useMobileNativeChatMentionBots(
     return orderActiveHostMentionBots(listed, selfId, chatPicks)
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
-  // Active host cold list + purposes share one priority slot; warm/invalidated purposes gate in readHostBotPurposes.
   const listed = listing !== undefined
   useEffect(() => {
     if (!open || !listsBots || listed || !client || !hostKey) {
@@ -174,25 +173,22 @@ export function useMobileNativeChatMentionBots(
     }
     let wanted = true
     const run = async () => {
-      const read = await readHostBots(client, hostKey, undefined, () => wanted)
-      if (!wanted || !pairedHostId || read.kind !== 'bots' || !read.bots.length) {
+      const r = await readHostBots(client, hostKey, undefined, () => wanted)
+      if (!wanted || !pairedHostId || r.kind !== 'bots' || !r.bots.length) {
         return
       }
-      const key = { exec: executionHost }
-      const opts = hostQueryOptions(botPurposesQuery, client, pairedHostId, key, {
-        clientId: botClientId(client)
-      })
-      if (!queryClient.isFetching({ queryKey: opts.queryKey, exact: true })) {
-        const queryFn = () => readHostBotPurposesRaw(client)
-        await queryClient.prefetchQuery({ ...opts, queryFn }).catch(() => {})
+      const k = { exec: executionHost }
+      const pOpt = { clientId: botClientId(client) }
+      const o = hostQueryOptions(botPurposesQuery, client, pairedHostId, k, pOpt)
+      if (!queryClient.isFetching({ queryKey: o.queryKey, exact: true })) {
+        await queryClient
+          .prefetchQuery({ ...o, queryFn: () => readHostBotPurposesRaw(client) })
+          .catch(() => {})
       }
     }
     void mobileMentionReadLimiter.run(run, { priority: true, wanted: () => wanted })
-    return () => {
-      wanted = false
-    }
+    return () => void (wanted = false)
   }, [open, listsBots, listed, client, hostKey, pairedHostId, executionHost, queryClient])
-
   const remote = useMobileCrossHostMentions({
     open: open && listsBots,
     enabled: listsBots,
@@ -203,7 +199,7 @@ export function useMobileNativeChatMentionBots(
     t
   })
   const bots = useMemo(
-    () => (remote.bots.length === 0 ? localBots : [...localBots, ...remote.bots]),
+    () => (remote.bots.length ? [...localBots, ...remote.bots] : localBots),
     [localBots, remote.bots]
   )
   const findPillBot = useMemo(

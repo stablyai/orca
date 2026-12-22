@@ -1,13 +1,13 @@
 // Live-only mobile cross-host `@` mention discovery: 4-slot limiter, geometric batcher, per-host cache.
 import { useEffect, useRef, useState } from 'react'
 import {
-  LOCAL_EXECUTION_HOST_ID,
+  LOCAL_EXECUTION_HOST_ID as L,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { botMentionServer } from '../../../src/shared/bots/bot-mention-targets'
 import { createColdBatchCoalescer } from '../../../src/shared/bots/paired-host-read-limiter'
 import { useOptionalHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import { subscribeHostListLoadRevision } from '../host-catalog/host-list-load-sharing'
+import { subscribeHostListLoadRevision as subListRev } from '../host-catalog/host-list-load-sharing'
 import type { Translate } from '../i18n/mobile-i18n'
 import { readViewBase } from '../query/host-read-client'
 import { connectionHostStatus } from '../query/host-status-query'
@@ -20,6 +20,7 @@ import { botClientId } from './host-bots-read'
 import * as h from './mobile-cross-host-purposes'
 import type { HostTarget } from './paired-server-host-query'
 
+type Feed = RelayHostsFeed | null
 export function useMobileCrossHostMentions(p: {
   open: boolean
   enabled: boolean
@@ -28,51 +29,35 @@ export function useMobileCrossHostMentions(p: {
   pairedHostId: string | null
   executionHost?: ExecutionHostId
   t: Translate
-}): Pick<typeof h.EMPTY_CROSS_HOST, 'bots' | 'slices'> {
+}) {
   const { open, enabled, client, hostKey, pairedHostId, t } = p
-  const [exec, rpcCtx, gates] = [
-    p.executionHost ?? LOCAL_EXECUTION_HOST_ID,
-    useOptionalRpcClientContext(),
-    useOptionalHostProtocolGates()
-  ]
-  const scopeKey =
-    enabled && client && hostKey && pairedHostId
-      ? `${pairedHostId}\0${hostKey}\0${botClientId(client)}\0${exec}`
-      : ''
+  const exec = p.executionHost ?? L
+  const [rpcCtx, gates] = [useOptionalRpcClientContext(), useOptionalHostProtocolGates()]
+  const ok = enabled && client && hostKey && pairedHostId
+  const scopeKey = ok ? `${pairedHostId}\0${hostKey}\0${botClientId(client)}\0${exec}` : ''
   const [published, setPublished] = useState(h.EMPTY_CROSS_HOST)
   const stateRef = useRef<ReturnType<typeof h.emptyScope> | null>(null)
   const readerRef = useRef<symbol | null>(null)
   const refs = useRef({ t, gates })
-
+  useEffect(() => void (refs.current = { t, gates }), [t, gates])
   useEffect(() => {
-    const id = Symbol()
-    readerRef.current = id
-    h.crossHostReader(id)
-    return () => h.crossHostReader(id, null)
-  }, [])
-
-  useEffect(() => {
-    refs.current = { t, gates }
-    if (stateRef.current && stateRef.current.scopeKey !== scopeKey) {
-      stateRef.current = null
-      setPublished((cur) => (cur === h.EMPTY_CROSS_HOST ? cur : h.EMPTY_CROSS_HOST))
-      if (!scopeKey) {
-        h.crossHostReader(readerRef.current, new Set())
-      }
+    const clr = () => ((readerRef.current = null), (stateRef.current = null))
+    if (!scopeKey) {
+      return void clr()
     }
-  }, [t, gates, scopeKey])
-
+    const id = (readerRef.current = Symbol())
+    h.crossHostReader(id)
+    return () => (clr(), h.crossHostReader(id, null))
+  }, [scopeKey])
   useEffect(() => {
     if (!open || !scopeKey || !client || !hostKey || !pairedHostId) {
       return
     }
-    if (stateRef.current?.scopeKey !== scopeKey) {
-      stateRef.current = h.emptyScope(scopeKey)
-    }
-    const st = stateRef.current
+    const curSt = stateRef.current
+    const st = curSt?.scopeKey === scopeKey ? curSt : (stateRef.current = h.emptyScope(scopeKey))
     const inter = readViewBase(client).requestRoute?.(undefined)?.intermediary
-    const fallback = rpcCtx?.getAllClients().find((e) => e.hostId === pairedHostId)?.client
-    const dk = exec === LOCAL_EXECUTION_HOST_ID ? client : (inter ?? fallback ?? null)
+    const fb = rpcCtx?.getAllClients().find((e) => e.hostId === pairedHostId)?.client
+    const dk = exec === L ? client : (inter ?? fb ?? null)
     const env = botMentionServer(exec)
     let [alive, seq, inFlight] = [true, 0, 0]
     const [busy, started] = [new Set<string>(), new Set<string>()]
@@ -88,111 +73,74 @@ export function useMobileCrossHostMentions(p: {
       if (same && entries.every((e, i) => e === prev.entries[i])) {
         return
       }
-      const bots = entries.flatMap((e) => e.mentionBots)
-      st.published = { scopeKey, bots, slices: entries.map((e) => e.slice), entries }
-      setPublished(st.published)
+      const [bots, slices] = [entries.flatMap((e) => e.mentionBots), entries.map((e) => e.slice)]
+      setPublished((st.published = { scopeKey, bots, slices, entries }))
     }
     const coalescer = createColdBatchCoalescer({ onFlush: publish })
     const dkCaps = () => (dk ? connectionHostStatus(dk)?.status.capabilities : undefined)
     const caps = () => refs.current.gates?.hostCapabilities ?? dkCaps() ?? []
     const feedOf = () =>
       dk && (env !== null || relaysToServers(dk, caps())) ? relayHostsFeed(dk) : null
-
-    const reconcile = (
-      sources: readonly HostTarget[],
-      feed: RelayHostsFeed | null,
-      run: number,
-      partial = false
-    ) => {
+    const getT = () => refs.current.t
+    const reconcile = (srcs: readonly HostTarget[], feed: Feed, run: number, partial = false) => {
       let imm = false
       const live = () => alive && seq === run
       if (partial) {
-        sources.forEach((s) => st.byKey.set(s.hostKey, s))
+        srcs.forEach((s) => st.byKey.set(s.hostKey, s))
       } else {
-        st.byKey = new Map(sources.map((s) => [s.hostKey, s]))
-        for (const k of st.staged.keys()) {
-          if (!st.byKey.has(k)) {
-            st.staged.delete(k)
-            imm = true
-          }
-        }
+        st.byKey = new Map(srcs.map((s) => [s.hostKey, s]))
+        st.staged.forEach((_v, k) => void (!st.byKey.has(k) && ((imm = true), st.staged.delete(k))))
       }
-      for (const s of sources) {
+      for (const s of srcs) {
         const r = h.syncCachedHost(st.staged, s, feed, refs.current.t)
         imm = imm || r.changed
         if (!r.fetch || started.has(r.jobId)) {
           continue
         }
-        started.add(r.jobId)
-        busy.add(s.hostKey)
-        inFlight += 1
-        void h
-          .fetchAndStageHost(st.staged, s, feed, () => refs.current.t, live)
-          .then((o) => {
-            if (!live()) {
-              return
-            }
-            busy.delete(s.hostKey)
-            inFlight = Math.max(0, inFlight - 1)
-            if (o === 'flush') {
-              publish()
-            }
-            if (o === 'staged' || o === 'empty') {
-              coalescer.noteArrival(inFlight, o === 'staged' ? 1 : 0)
-            } else if (inFlight === 0) {
-              coalescer.drain()
-            }
-          })
+        void (started.add(r.jobId), busy.add(s.hostKey), (inFlight += 1))
+        void h.fetchAndStageHost(st.staged, s, feed, getT, live).then((o) => {
+          if (!live()) {
+            return
+          }
+          busy.delete(s.hostKey)
+          inFlight = Math.max(0, inFlight - 1)
+          void (o === 'flush' && publish())
+          const a = o === 'staged' || o === 'empty'
+          void (a
+            ? coalescer.noteArrival(inFlight, o === 'staged' ? 1 : 0)
+            : !inFlight && coalescer.drain())
+        })
       }
-      if (imm || (!partial && inFlight === 0)) {
-        publish()
-      }
+      void ((imm || (!partial && inFlight === 0)) && publish())
     }
-
     const runTopology = async () => {
       const [run, feed] = [++seq, feedOf()]
       const wanted = () => alive && seq === run
-      busy.clear()
-      started.clear()
-      inFlight = 0
-      coalescer.reset()
-      const others = (rpcCtx?.getAllClients() ?? [])
-        .filter((e) => e.hostId !== pairedHostId)
-        .map((e) => ({ ...e, connected: rpcCtx?.getState(e.hostId) === 'connected' }))
+      void (busy.clear(), started.clear(), (inFlight = 0), coalescer.reset())
+      const allC = rpcCtx?.getAllClients().filter((e) => e.hostId !== pairedHostId) ?? []
+      const up = (id: string) => rpcCtx?.getState(id) === 'connected'
+      const others = allC.map((e) => ({ ...e, connected: up(e.hostId) }))
       const inst = refs.current.gates?.hostInstallationId ?? null
-      const sources = await h.resolveCrossHostTopology(
-        [client, dk, hostKey, pairedHostId, env, inst],
-        [feed, caps(), others, readerRef.current],
-        wanted,
-        (tList) => reconcile(tList, feed, run, true)
-      )
-      if (sources && wanted()) {
-        reconcile(sources, feed, run)
-      }
+      const args = [client, dk, hostKey, pairedHostId, env, inst] as const
+      const ctx = [feed, caps(), others, readerRef.current] as const
+      const onE = (tList: readonly HostTarget[]) => reconcile(tList, feed, run, true)
+      const sources = await h.resolveCrossHostTopology(args, ctx, wanted, onE)
+      void (sources && wanted() && reconcile(sources, feed, run))
     }
-
     const trigger = () => void (alive && runTopology())
     const f0 = feedOf()
+    const onBots = (key?: string) => {
+      const s = alive && key && !busy.has(key) ? st.byKey.get(key) : undefined
+      void (s && h.syncCachedHost(st.staged, s, feedOf(), refs.current.t).changed && publish())
+    }
     const unsubs = [
       ...(f0 && dk ? [h.watchRelayFeed(f0, trigger), dk.onStateChange(trigger)] : []),
-      ...(rpcCtx
-        ? [rpcCtx.subscribeAllHosts(trigger), subscribeHostListLoadRevision(trigger)]
-        : []),
+      ...(rpcCtx ? [rpcCtx.subscribeAllHosts(trigger), subListRev(trigger)] : []),
       ...(rpcCtx?.getAllClients().map((e) => rpcCtx.subscribeHostState(e.hostId, trigger)) ?? []),
-      subscribeHostBots((key) => {
-        const s = alive && key && !busy.has(key) ? st.byKey.get(key) : undefined
-        if (s && h.syncCachedHost(st.staged, s, feedOf(), refs.current.t).changed) {
-          publish()
-        }
-      })
+      subscribeHostBots(onBots)
     ]
     void runTopology()
-    return () => {
-      ;[alive, seq] = [false, seq + 1]
-      coalescer.reset()
-      unsubs.forEach((fn) => fn())
-    }
+    return () => ((alive = false), (seq += 1), coalescer.reset(), unsubs.forEach((f) => f()))
   }, [open, scopeKey, client, hostKey, pairedHostId, exec, rpcCtx])
-
   return published.scopeKey === scopeKey ? published : h.EMPTY_CROSS_HOST
 }

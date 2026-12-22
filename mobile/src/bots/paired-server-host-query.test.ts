@@ -18,7 +18,11 @@ import {
   rpcSuccess
 } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
-import { publishHostBots, readListedHostBotsForSource } from './host-bot-store'
+import {
+  evictUnwatchedHostBots,
+  publishHostBots,
+  readListedHostBotsForSource
+} from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
 import { botClientId, botListSource, hostBotsKey } from './host-bots-read'
 import * as cp from './mobile-cross-host-purposes'
@@ -147,70 +151,64 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     expect(fingerprintPublicKeyB64('%%%not-base64%%%')).toBeNull()
   })
 
-  it('serializes status->servers, cancels via wanted/epoch, validates provenance, and handles errors', async () => {
+  it('serializes status->servers, cancels, swaps client, validates, handles errors', async () => {
     type Res = Parameters<ReturnType<typeof createFakeRpcClient>['requests'][number]['resolve']>[0]
-    let [gen, want] = [0, true]
+    type Opt = { x?: typeof c; w?: () => boolean; on?: () => void; same?: boolean }
+    let [gen, want, wA] = [0, true, true]
     const c = createFakeRpcClient({ getGeneration: () => gen, getLastConnectedAt: () => 100 })
     const [key, sK, sL] = [hostBotsKey('host-mac'), srv('env-k', 'K', 'k'), srv('env-l', 'L', 'l')]
-    const ent = () => mobilePairedServerHostStore.getEntry(key)
-    const run = async (
-      id: string,
-      res?: Res | Error,
-      opt?: { x?: typeof c; w?: () => boolean; on?: () => void; same?: boolean }
-    ) => {
-      gen += opt?.same ? 0 : 1
-      const x = opt?.x ?? c
+    const ent = (k = key) => mobilePairedServerHostStore.getEntry(k)
+    const tick = () => new Promise<void>((r) => queueMicrotask(() => queueMicrotask(r)))
+    const run = async (id: string, res?: Res | Error, opt?: Opt) => {
+      const x = ((gen += opt?.same ? 0 : 1), opt?.x ?? c)
       x.requests.length = 0
       const tgt = { hostKey: key, rpcClient: x, exec: 'local' as const }
       const p = requestPairedServerHost(tgt, { fresh: true, wanted: opt?.w })
       const s = x.requests.find((r) => r.method === 'status.get')
       if (s) {
         expect(x.requests.map((r) => r.method)).toEqual(['status.get'])
-        opt?.on?.()
-        s.resolve(statusOk('Host A', id))
+        void (opt?.on?.(), s.resolve(statusOk('Host A', id)))
       }
-      for (let i = 0; i < 6; i++) {
-        await Promise.resolve()
-      }
+      await tick()
       const q = x.requests.find((r) => r.method === 'pairedServerAsks.servers')
-      if (q && res !== undefined) {
-        void (res instanceof Error ? q.reject(res) : q.resolve(res))
-      }
-      await p
-      return ent()
+      void (q && res !== undefined && (res instanceof Error ? q.reject(res) : q.resolve(res)))
+      return (await p, ent())
     }
-    const ok = (x = c, installationId?: string) =>
-      isPairedSnapshotValid({ rpcClient: x, exec: 'local', installationId }, ent())
+    const ok = (x = c, installationId?: string, k = key) =>
+      isPairedSnapshotValid({ rpcClient: x, exec: 'local', installationId }, ent(k))
     const reqs = () => c.requests.map((r) => r.method).join(',')
     const sv = (e?: ReturnType<typeof ent>) => e?.read.servers.length ?? -1
     const sOk = (servers: (typeof sK)[]) => rpcSuccess('s', { servers })
-    const err = (code: string, message: string): Res => ({
-      id: 'e',
-      ok: false,
-      error: { code, message }
-    })
-
+    const er = (error: { code: string; message: string }): Res => ({ id: 'e', ok: false, error })
     const eA = await run('inst-a', sOk([sK]))
     const m = eA?.meta
-    const aFlags = `${m?.machineName === 'Host A' && m.sourceId === botClientId(c)},${m?.epoch === pairedHostEpoch(c, 'local')},${eA?.complete},${ok(c, 'inst-a')},${ok(c, 'inst-x')}`
+    const aF = `${m?.machineName === 'Host A' && m.sourceId === botClientId(c)},${m?.epoch === pairedHostEpoch(c, 'local')},${eA?.complete},${ok(c, 'inst-a')},${ok(c, 'inst-x')}`
     expect(eA?.read).toEqual({ installationId: 'inst-a', servers: [sK] })
     await run('inst-a', undefined, { w: () => want, on: () => (want = false) })
     const r2 = `${reqs()}:${ok()}`
     await run('   ')
-    const r3 = reqs()
-    const eU = await run('inst-old', err('method_not_found', 'no'))
-    const eF = await run('inst-a', err('forbidden', 'Method not available to mobile clients'))
+    const [r3, eU] = [reqs(), await run('inst-old', er({ code: 'method_not_found', message: 'n' }))]
+    const fErr = er({ code: 'forbidden', message: 'Method not available to mobile clients' })
+    const eF = await run('inst-a', fErr)
     await run('inst-a', sOk([sK, sL]))
-    const sameEp = await run('inst-a', new Error('t'), { same: true })
-    const nextGen = await run('inst-a', new Error('t'))
-    const other = createFakeRpcClient({ getGeneration: () => 1, getLastConnectedAt: () => 200 })
-    const swapped = await run('inst-a', new Error('t'), { x: other, same: true })
-    const kept = ent()
+    const tErr = new Error('t')
+    const [e1, e2] = [await run('inst-a', tErr, { same: true }), await run('inst-a', tErr)]
+    const oC = createFakeRpcClient({ getGeneration: () => 1, getLastConnectedAt: () => 200 })
+    const [e3, kept] = [await run('inst-a', tErr, { x: oC, same: true }), ent()]
     await run('inst-a', undefined, { on: () => (gen += 1) })
-    const out = `${aFlags}|${r2}|${r3}|${eU?.complete},${eF?.read.installationId},${sv(eF)}|${sv(sameEp)},${sv(nextGen)},${sv(swapped)},${ok()}|${reqs()}:${ent() === kept}`
-    expect(out).toBe(
-      'true,true,true,true,false|status.get:false|status.get|true,inst-a,0|2,0,0,false|status.get:true'
-    )
+    const [cA, cB, rk] = [createFakeRpcClient(), createFakeRpcClient(), hostBotsKey('h-swap')]
+    const rq = (x: typeof c, w: () => boolean) =>
+      requestPairedServerHost({ hostKey: rk, rpcClient: x, exec: 'local' }, { wanted: w })
+    const [pA, pB] = [rq(cA, () => wA), ((wA = false), rq(cB, () => true))]
+    cA.requests[0]!.resolve(statusOk('A', 'iA'))
+    cB.requests[0]!.resolve(statusOk('B', 'iB'))
+    await tick()
+    cB.requests[1]!.resolve(sOk([]))
+    await Promise.all([pA, pB])
+    const out = `${aF}|${r2}|${r3}|${eU?.complete},${eF?.read.installationId},${sv(eF)}|${sv(e1)},${sv(e2)},${sv(e3)},${ok()}|${reqs()}:${ent() === kept}|${ok(cB, undefined, rk)}`
+    const wantOut =
+      'true,true,true,true,false|status.get:false|status.get|true,inst-a,0|2,0,0,false|status.get:true|true'
+    expect(out).toBe(wantOut)
   })
 
   it('guards relay targets and reads on relaysToServers capability and RPC envelope support', async () => {
@@ -341,55 +339,70 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
     ])
   })
 
-  it('evicts relay A->B mismatch, flushes populated->empty refresh, and prunes removed hosts', async () => {
+  it('evicts relay mismatch, flushes empty, and prunes direct churn during relay outage', async () => {
     const [t, yes, noop] = [(_k: string, f?: string) => f ?? '', () => true, () => {}]
     const bot = (id: string, name: string) => phoneBotSchema.parse(makeTestBot({ id, name }))
-    let [list1, gen] = [[bot('b1', 'One')], 1]
-    const mac = createFakeRpcClient({ getState: () => 'connected', getGeneration: () => gen })
+    let [list1, gen, down] = [[bot('b1', 'One')], 1, false]
     const caps = [...RELAY_CAPS, BOTS_MOBILE_RUNTIME_CAPABILITY]
-    const st = (id: string) => ({ capabilities: caps, ...statusOk('H', id).result })
-    const hosts = [
-      relayRow('runtime:env-1', 'E1', 'i1', true),
-      { ...relayRow('runtime:env-a', 'EA', '', true), installationId: undefined }
-    ]
-    const base = mac.sendRequest.bind(mac)
-    mac.sendRequest = (m, p, o) => {
-      const [pr, ex] = [base(m, p, o), o?.envelope?.executionHost]
-      const bots = ex === 'runtime:env-1' ? list1 : [bot('a1', 'A1')]
-      const map: Record<string, unknown> = {
-        'mobileRelay.hosts.list': { hosts },
-        'status.get': st(ex === 'runtime:env-a' ? 'inst-a' : 'i1'),
-        'bots.list': { bots, botsEnabled: true, hideBotCreatedWorkspaces: false },
-        'bots.roster': { bots: [{ id: 'b1', specialty: 'Ops' }] }
+    const rA = { ...relayRow('runtime:env-a', 'EA', '', true), installationId: undefined }
+    const hosts = [relayRow('runtime:env-1', 'E1', 'i1', true), rA]
+    const mk = (id: string, fn: () => ReturnType<typeof bot>[]) => {
+      const c = createFakeRpcClient({ getState: () => 'connected', getGeneration: () => gen })
+      const base = c.sendRequest.bind(c)
+      c.sendRequest = (m, p, o) => {
+        const [pr, ex, req] = [base(m, p, o), o?.envelope?.executionHost, c.requests.at(-1)!]
+        const a1 = [bot('a1', 'A1')]
+        const bots = ex === 'runtime:env-1' ? list1 : ex === 'runtime:env-a' ? a1 : fn()
+        const sid = ex === 'runtime:env-a' ? 'inst-a' : ex === 'runtime:env-1' ? 'i1' : id
+        const map: Record<string, unknown> = {
+          'mobileRelay.hosts.list': { hosts },
+          'status.get': { capabilities: caps, ...statusOk('H', sid).result },
+          'bots.list': { bots, botsEnabled: true, hideBotCreatedWorkspaces: false },
+          'bots.roster': { bots: [{ id: bots[0]?.id ?? 'b1', specialty: 'Ops' }] },
+          'pairedServerAsks.servers': { servers: [srv('e', 'M', PUB_KEY_FINGERPRINT)] }
+        }
+        const fail = m === 'mobileRelay.hosts.list' && down
+        void (fail ? req.reject(new Error('down')) : req.resolve(rpcSuccess('r', map[m] ?? {})))
+        return pr
       }
-      mac.requests.at(-1)!.resolve(rpcSuccess('r', map[m] ?? { servers: [] }))
-      return pr
+      return c
     }
+    const [mBot, ak, ps] = [[bot('m1', 'M')], hostBotsKey('h-mac'), mobilePairedServerHostStore]
+    const mac = mk('inst-mac', () => mBot)
     const [feed, staged, rid] = [relayHostsFeed(mac), new Map<string, cp.StagedHost>(), Symbol()]
-    const ps = mobilePairedServerHostStore
     cp.crossHostReader(rid)
-    const rmKey = hostBotsKey('h-old')
-    const args = [mac, mac, hostBotsKey('h-mac'), 'h-mac', null, 'inst-mac'] as const
-    const src = await cp.resolveCrossHostTopology(args, [feed, RELAY_CAPS, [], rid], yes, noop)
-    const t1 = src!.find((x) => x.server === 'env-1')!
-    const tA = src!.find((x) => x.server === 'env-a')!
-    await ps.request(rmKey, async () => ({ read: { installationId: 'i-old', servers: [] } }))
-    await ps.request(tA.hostKey, async () => ({ read: { installationId: 'inst-a', servers: [] } }))
+    type P = { hostId: string; client: typeof mac; connected: boolean }
+    const topo = (c: typeof mac, f: typeof feed, p: P[]) => {
+      const a = [c, c, ak, 'h-mac', null, 'inst-mac'] as const
+      return cp.resolveCrossHostTopology(a, [f, RELAY_CAPS, p, rid], yes, noop)
+    }
+    const src = (await topo(mac, feed, []))!
+    const [t1, tA] = ['env-1', 'env-a'].map((s) => src.find((x) => x.server === s)!)
     const go = (x: typeof t1) => (
-      cp.syncCachedHost(staged, x, feed, t),
-      cp.fetchAndStageHost(staged, x, feed, () => t, yes)
+      cp.syncCachedHost(staged, x!, feed, t),
+      cp.fetchAndStageHost(staged, x!, feed, () => t, yes)
     )
     const [f1, fA] = [await go(t1), await go(tA)]
-    const nullW = !readListedHostBotsForSource(tA.hostKey, botListSource(tA.rpcClient), null)
-    const offB = { ...tA, installationId: 'inst-b', offline: true }
-    const ev = cp.syncCachedHost(staged, offB, feed, t)
-    ;[list1, gen] = [[], 2]
+    const nullW = !readListedHostBotsForSource(tA!.hostKey, botListSource(tA!.rpcClient), null)
+    const tB = { ...tA!, installationId: 'inst-b', offline: true }
+    const ev = cp.syncCachedHost(staged, tB, feed, t)
+    ;[list1, gen, down] = [[], 2, true]
     const emp = await go(t1)
-    await cp.resolveCrossHostTopology(args, [feed, RELAY_CAPS, [], rid], yes, noop)
-    const pr = `${Boolean(ps.getEntry(rmKey))},${Boolean(ps.getEntry(tA.hostKey))}`
+    const c0 = { id: 'h-mac', name: 'M', endpoint: '', publicKeyB64: PUB_KEY_B64 }
+    catalogRows.push({ ...c0, lastConnected: 1, credentialStatus: 'ready', profile: null })
+    const badMac = mk('inst-mac', () => mBot)
+    const badF = relayHostsFeed(badMac)
+    const has = (k: string) => Boolean(readListedHostBotsForSource(k))
+    publishHostBots(ak, { bots: mBot, hideBotCreated: false })
+    for (const h of ['peer-1', 'peer-2']) {
+      const p = { hostId: h, client: mk(`inst-${h}`, () => [bot(`b-${h}`, h)]), connected: true }
+      await go((await topo(badMac, badF, [p]))![0]!)
+    }
+    const [k1, k2] = [hostBotsKey('peer-1'), hostBotsKey('peer-2')]
+    const churn = `${Boolean(ps.getEntry(k1))},${has(k1)},${has(k2)}`
     cp.crossHostReader(rid, null)
-    const unm = `${ps.getSnapshot().size},${cp.remotePurposesCacheSizeForTests()}`
-    const got = `${f1},${fA}|${nullW}|${ev.changed},${staged.has(tA.hostKey)}|${emp},${staged.get(t1.hostKey)?.mentionBots.length}|${pr}|${unm}`
-    expect(got).toBe('staged,staged|true|true,false|flush,0|false,true|0,0')
+    const unm = `${ps.getSnapshot().size},${cp.remotePurposesCacheSizeForTests()},${has(k2)},${has(ak)},${evictUnwatchedHostBots(ak)}`
+    const got = `${f1},${fA}|${nullW}|${ev.changed},${staged.has(tA!.hostKey)}|${emp},${staged.get(t1!.hostKey)?.mentionBots.length}|${churn}|${unm}`
+    expect(got).toBe('staged,staged|true|true,false|flush,0|false,false,true|0,0,false,true,true')
   })
 })

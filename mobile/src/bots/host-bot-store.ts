@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import {
   createSameHostBotIndexCache,
   type SameHostBotIndex
@@ -65,6 +65,24 @@ export function subscribeHostBots(listener: (changedKey?: string) => void): () =
 export const getHostBotsVersion = (): number => botsVersion
 
 const subscribeToNothing = () => () => {}
+const keyWatchers = new Map<string, number>()
+let allWatchers = 0
+const bumpKey = (k: string, d: number, n = (keyWatchers.get(k) ?? 0) + d) =>
+  void (n > 0 ? keyWatchers.set(k, n) : keyWatchers.delete(k))
+const subAllBots = (l: () => void) => {
+  allWatchers += 1
+  const off = subscribeHostBots(l)
+  return () => (off(), void (allWatchers -= 1))
+}
+const useWatchSub = (k: string | null, sub: (l: () => void) => () => void) =>
+  useCallback(
+    (l: () => void) =>
+      k === null ? () => {} : (bumpKey(k, 1), ((o) => () => (o(), bumpKey(k, -1)))(sub(l))),
+    [k, sub]
+  )
+export const evictUnwatchedHostBots = (key: string): boolean =>
+  !allWatchers && !keyWatchers.get(key) && entries.delete(key) ? (notifyBots(key), true) : false
+
 const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
 let snapshotVersion = 0
 let snapshot = emptyCatalog
@@ -105,7 +123,7 @@ export function useListedHostBots(
   source?: number
 ): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
-    key === null ? subscribeToNothing : subscribeHostBots,
+    useWatchSub(key, subscribeHostBots),
     () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
     () => undefined
   )
@@ -113,7 +131,7 @@ export function useListedHostBots(
 
 export function useAllListedHostBots(enabled: boolean): ReadonlyMap<string, readonly PhoneBot[]> {
   return useSyncExternalStore(
-    enabled ? subscribeHostBots : subscribeToNothing,
+    enabled ? subAllBots : subscribeToNothing,
     enabled ? allListedHostBots : () => emptyCatalog,
     () => emptyCatalog
   )
@@ -227,7 +245,7 @@ export function readHostBotIndex(key: string): HostBotIndex | null {
 
 export function useHostBotsEntry(key: string | null): HostBotsEntry | null {
   return useSyncExternalStore(
-    subscribe,
+    useWatchSub(key, subscribe),
     () => (key ? (entries.get(key) ?? null) : null),
     () => null
   )
