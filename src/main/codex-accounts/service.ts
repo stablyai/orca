@@ -257,9 +257,9 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.selection.select(accountId, target))
   }
 
-  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
-      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+  selectHostAccountIfIdle(accountId: string | null, beforeCommit: (idle: () => boolean) => void) {
+    return this.mutations.automaticSwitchIfIdle((idle) =>
+      this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(idle))
     )
   }
 

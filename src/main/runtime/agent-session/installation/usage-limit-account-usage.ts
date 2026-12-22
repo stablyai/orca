@@ -216,7 +216,7 @@ export function earliestOtherCoolingDownAccountResetAt(
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
   const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
-  const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
+  const check = (id: string | null, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
     const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
     const v = demandEval.evaluatePayerDemand(demand, r, now, o)
@@ -237,7 +237,7 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   const activeId = sourceId !== undefined ? sourceId : hostSelectionId(p, s)
   const roster = (p === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts) ?? []
-  const vs = roster.flatMap((a) => {
+  const vs: ReturnType<typeof check>[] = roster.flatMap((a) => {
     if (a.id === activeId || switchDestinationBlock(a, paused)) {
       return []
     }
@@ -246,6 +246,15 @@ export function earliestOtherCoolingDownAccountResetAt(
     const out = Math.max(a.signedOutAt ?? -Infinity, (r && usageSignedOutAt(r)) ?? -Infinity)
     return out >= a.lastAuthenticatedAt ? [] : [check(a.id, r, a)]
   })
+  if (activeId !== null) {
+    const systemReading = obs
+      ? getObservedAccountUsage(obs, { accountId: null, runtime: 'host', wslDistro: null })
+      : null
+    const systemVerdict = check(null, systemReading)
+    if (systemVerdict.status === 'spent') {
+      vs.push(systemVerdict)
+    }
+  }
   return demandEval.earliestViablePayerResetAt(vs, now)
 }
 
