@@ -1,3 +1,10 @@
+import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import type { RpcResponse } from '../rpc/core'
+import type {
+  AgentSendReceipt,
+  AgentSendResult,
+  AgentWaitResult
+} from '../../../shared/agent-conversations/agent-conversation-contracts'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -7,6 +14,7 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { expect } from 'vitest'
+import type { StructuredSendObservationHost } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { readTestHostJournal } from '../../native-chat/agent-session-journal/journal-observation.test-support'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
@@ -123,4 +131,78 @@ export async function clearChat(current: QueuedMessageTestRig) {
       envelope: { ...envelope, expectedRuntimeFence }
     })
   ).toMatchObject({ ok: true })
+}
+
+/** Keep the real journal reads except for one failed prose read or an epoch change after it. */
+export function replyReadFault(
+  current: QueuedMessageTestRig,
+  fault: 'oversized' | 'rewound'
+): StructuredSendObservationHost {
+  return {
+    currentWork: (...args) => current.host.currentWork(...args),
+    journalReads: async (id) => {
+      const reads = await current.host.journalReads(id)
+      return {
+        ...reads,
+        operationWindow: (anchors, options) => {
+          if (fault === 'oversized' && !anchors.sendTurnEvidence) {
+            throw new Error('journal window exceeded the read budget')
+          }
+          return reads.operationWindow(anchors, options)
+        },
+        cursor: async () => {
+          const cursor = await reads.cursor()
+          return fault === 'rewound' ? { ...cursor, epoch: 'after-rewind' } : cursor
+        }
+      }
+    }
+  }
+}
+
+export function resultOf<T>(response: RpcResponse): T {
+  if (!response.ok) {
+    throw new Error(`${response.error.code}: ${response.error.message}`)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call names the method whose result type it reads
+  return response.result as T
+}
+
+export function receiptOf(response: RpcResponse): AgentSendReceipt {
+  const result = resultOf<AgentSendResult>(response)
+  if (result.status !== 'accepted') {
+    throw new Error(`send refused: ${result.message}`)
+  }
+  return result.receipt
+}
+
+export const REQUEST_A = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
+export const REQUEST_B = '1e7a4a1f-7c1e-4c9f-8e5d-4a3b2c1d0e9f'
+export const REQUEST_C = '2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0'
+
+export function sendAndWait(
+  dispatch: (
+    method: string,
+    params: unknown,
+    extra?: Record<string, unknown>
+  ) => Promise<RpcResponse>,
+  address: string
+) {
+  const send = (requestId: string, text: string, options: { now?: true; replayOnly?: true } = {}) =>
+    dispatch(
+      'agent.send',
+      { id: address, text, ...(options.now ? { now: true } : {}) },
+      {
+        orchestrationRequestId: requestId,
+        ...(options.replayOnly
+          ? { orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION }
+          : {})
+      }
+    )
+  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
+    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+  const agentReply = async (requestId: string) =>
+    resultOf<AgentWaitResult>(
+      await dispatch('agent.wait', { requestId, reply: true, timeoutMs: 500 })
+    )
+  return { send, agentWait, agentReply }
 }

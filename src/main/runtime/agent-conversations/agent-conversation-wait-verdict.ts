@@ -92,14 +92,25 @@ export async function readAgentSendVerdict(
   if (!reply || done.turn !== 'own' || done.outcome !== 'success') {
     return done
   }
-  // Read prose once, then prove the same turn still owns it in that snapshot.
+  // A large prose window can exceed the reader budget even for a small reply.
+  const target = { sessionId, clientMessageId: operationId }
   const full = await observeStructuredSend(
     host,
-    { sessionId, clientMessageId: operationId },
+    target,
     { throughAnchoredTurns: true, withoutToolOutput: true, withoutReasoning: true },
-    signal ? { signal } : undefined
-  )
-  const checked = await judgeSend(full, chat, true)
+    { signal }
+  ).catch(() => null)
+  signal?.throwIfAborted()
+  // Re-prove attribution without prose when the optional read failed.
+  const current =
+    full ??
+    (await observeStructuredSend(
+      host,
+      target,
+      { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: true },
+      { signal }
+    ))
+  const checked = await judgeSend(current, chat, true)
   if (checked.status !== 'done') {
     return checked
   }
@@ -110,13 +121,22 @@ export async function readAgentSendVerdict(
   ) {
     return { status: 'unproven', reason: 'turn_changed' }
   }
-  // An in-place /clear can fall beyond the anchored window without changing the epoch.
-  const floor = await (await host.journalReads(sessionId)).contextFloor({ signal })
-  const turn = full.journal.items.find((item) => item.itemId === turnItemId)
-  if (!turn || (floor && (floor.epoch !== chat.epoch || turn.sequence <= floor.sequence))) {
+  // A clear can be outside the window. A rewind can change the epoch without a clear.
+  const reads = await host.journalReads(sessionId)
+  const floor = await reads.contextFloor({ signal })
+  const cursor = await reads.cursor(signal)
+  const turn = current.journal.items.find((item) => item.itemId === turnItemId)
+  if (
+    !turn ||
+    cursor.epoch !== chat.epoch ||
+    (floor && (floor.epoch !== chat.epoch || turn.sequence <= floor.sequence))
+  ) {
     return { status: 'fenced', reason: 'context_replaced' }
   }
-  return { ...done, reply: turnReply(full.journal, turnItemId) }
+  return {
+    ...done,
+    reply: full ? turnReply(full.journal, turnItemId) : { unavailable: 'incomplete' }
+  }
 }
 
 function turnReply(journal: AgentJournalSnapshot, turnItemId: string): AgentWaitReply {

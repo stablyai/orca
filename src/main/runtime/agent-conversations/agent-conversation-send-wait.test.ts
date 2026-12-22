@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { AgentJournalTurnLifecycleState } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -29,7 +28,6 @@ import { withTestAgentSessionDatabase } from '../agent-session/records/agent-ses
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { createOrchestrationRpcHarness } from '../rpc/methods/orchestration/rpc-test-harness'
 import { RpcDispatcher } from '../rpc/dispatcher'
-import type { RpcResponse } from '../rpc/core'
 import type { RpcDispatchStreamingOptions } from '../rpc/dispatch/dispatcher-stream-options'
 import { AGENT_CONVERSATION_METHODS } from '../rpc/methods/agent-conversations/agent-conversation-methods'
 import {
@@ -41,12 +39,19 @@ import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-trans
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
 import {
   CHAT,
+  REQUEST_A,
+  REQUEST_B,
+  REQUEST_C,
+  receiptOf,
+  resultOf,
   appendReply,
   clearChat,
   finishReply,
   handoffOf,
   inputsFor,
+  sendAndWait,
   liveTurn,
+  replyReadFault,
   writeTurn
 } from './agent-conversation-send-wait-turns.test-fixture'
 
@@ -94,23 +99,6 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
       { id: `rpc-${++rpc}`, authToken: 'test-token', method, params, ...extra },
       options
     )
-  const send = (requestId: string, text: string, options: { now?: true; replayOnly?: true } = {}) =>
-    dispatch(
-      'agent.send',
-      { id: ADDRESS, text, ...(options.now ? { now: true } : {}) },
-      {
-        orchestrationRequestId: requestId,
-        ...(options.replayOnly
-          ? { orchestrationContractVersion: ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION }
-          : {})
-      }
-    )
-  const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
-    resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
-  const agentReply = async (requestId: string) =>
-    resultOf<AgentWaitResult>(
-      await dispatch('agent.wait', { requestId, reply: true, timeoutMs: 500 })
-    )
   /** Orca quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
     await current.quitRestartHostProcess()
@@ -118,28 +106,8 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
   }
-  return { ...state, rig: current, dispatch, send, agentWait, agentReply, restart }
+  return { ...state, rig: current, dispatch, ...sendAndWait(dispatch, ADDRESS), restart }
 }
-
-function resultOf<T>(response: RpcResponse): T {
-  if (!response.ok) {
-    throw new Error(`${response.error.code}: ${response.error.message}`)
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call names the method whose result type it reads
-  return response.result as T
-}
-
-function receiptOf(response: RpcResponse): AgentSendReceipt {
-  const result = resultOf<AgentSendResult>(response)
-  if (result.status !== 'accepted') {
-    throw new Error(`send refused: ${result.message}`)
-  }
-  return result.receipt
-}
-
-const REQUEST_A = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
-const REQUEST_B = '1e7a4a1f-7c1e-4c9f-8e5d-4a3b2c1d0e9f'
-const REQUEST_C = '2f8b5b20-8d2f-4da0-9f6e-5b4c3d2e1fa0'
 
 it('mints the chat its own operation ID and saves it before the chat is called', async () => {
   const { send, db, rig: current } = await start()
@@ -259,6 +227,28 @@ it('returns only the requested turn’s reply after identical prompts and a rest
   expect(cleared).toMatchObject({ status: 'fenced' })
   expect(cleared).not.toHaveProperty('reply')
 })
+
+it.each(['oversized', 'rewound'] as const)(
+  'withholds the reply when the journal is %s',
+  async (fault) => {
+    const { send, rig: current } = await start()
+    const { chat } = receiptOf(await send(REQUEST_A, 'question'))
+    await finishReply(current, chat.operationId, REQUEST_A, 'answer')
+    const { readAgentSendVerdict } = await import('./agent-conversation-wait')
+    const result = await readAgentSendVerdict(
+      replyReadFault(current, fault),
+      chat,
+      true,
+      undefined,
+      true
+    )
+    expect(result).toEqual(
+      fault === 'rewound'
+        ? { status: 'fenced', reason: 'context_replaced' }
+        : { status: 'done', turn: 'own', outcome: 'success', reply: { unavailable: 'incomplete' } }
+    )
+  }
+)
 
 it('an edited card never completes as the message that was sent', async () => {
   const { send, agentWait, rig: current } = await start()

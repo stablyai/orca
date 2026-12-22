@@ -167,7 +167,7 @@ export function journalSqlReads(
     executionOutputMatches: async (probe, signal) =>
       (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
     contextFloor: async (options) => (await read({ kind: 'context-floor' }, options)).floor,
-    cursor: async () => (await metadata()).cursor,
+    cursor: async (signal) => (await metadata(signal)).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
     lastActivityAt: async () => (await metadata()).lastActivityAt,
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
