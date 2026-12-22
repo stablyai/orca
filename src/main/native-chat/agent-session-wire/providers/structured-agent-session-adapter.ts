@@ -117,6 +117,8 @@ export type StructuredAgentSessionEndedEvent = {
 export type StructuredAgentSessionOptionsReportedEvent =
   ProviderOpen.StructuredAgentSessionProviderOpenResult & {
     type: 'options-reported'
+    /** A live command changed the selection, conditional on the prior input still being current. */
+    commandSelection?: Record<'previous' | 'next', Partial<Record<'model' | 'effort', string>>>
     sessionId: string
     fence: number
     acquisitionGeneration: string

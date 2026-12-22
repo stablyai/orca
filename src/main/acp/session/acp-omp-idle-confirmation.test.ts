@@ -9,7 +9,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
@@ -40,7 +43,22 @@ afterEach(async () => {
   }
 })
 
-async function openOmpChat(steering = false) {
+function ompConfig(model: string, effort: string) {
+  const select = (category: string, currentValue: string, choices: string[]) => ({
+    id: category,
+    name: category,
+    type: 'select',
+    category,
+    currentValue,
+    options: choices.map((value) => ({ name: value, value }))
+  })
+  return [
+    select('model', model, ['p/a', 'p/b', 'p/c']),
+    select('thought_level', effort, ['low', 'high'])
+  ]
+}
+
+async function openOmpChat(steering = false, launchModel?: string) {
   const spec = { ...acpLaunchSpecFor('omp')!, resumePreference: 'resume' as const }
   const agent = new AcpScriptedAgent()
   agent.on('initialize', (request) =>
@@ -53,13 +71,18 @@ async function openOmpChat(steering = false) {
   )
   const models = { currentModelId: 'm', availableModels: [{ modelId: 'm', name: 'M' }] }
   agent.on('session/new', (request) =>
-    agent.reply(request, { sessionId: SESSION, ...(steering ? { models } : {}) })
+    agent.reply(request, {
+      sessionId: SESSION,
+      ...(steering ? { models } : {}),
+      ...(launchModel ? { configOptions: ompConfig('p/a', 'low') } : {})
+    })
   )
   agent.on('session/resume', (request) => agent.reply(request, { sessionId: SESSION }))
 
   const launch = async () => ({
     spec,
     command: spec.command,
+    launchModel,
     prefixArgs: [],
     args: [],
     cwd: tmpdir(),
@@ -100,7 +123,9 @@ async function openOmpChat(steering = false) {
     agent.close()
   })
 
-  const send = rig.send('Run task.')
+  const send = launchModel
+    ? rig.send('/switch', undefined, { carried: { model: launchModel, effort: 'low' } })
+    : rig.send('Run task.')
   expect(await send.result).toMatchObject({ ok: true })
   await eventually(async () => {
     expect(agent.frames.filter((frame) => frame.method === 'session/prompt')).toHaveLength(1)
@@ -154,6 +179,46 @@ async function openOmpChat(steering = false) {
     waitForItem({ kind: 'tool-call', callId, state: 'completed' })
   return { rig, agent, adapter, host: rig.host, finish, waitForToolCall, startTool, completeTool }
 }
+
+it('follows an OMP command switch on the next send without losing a later picker choice', async () => {
+  const { rig, agent, host, finish } = await openOmpChat(false, '@fast:low')
+  const saved = () => rig.store.getRecord(HOST_TEST_SESSION)?.options
+  const report = (model: string, effort: string) =>
+    agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'config_option_update', configOptions: ompConfig(model, effort) }
+    })
+  expect(saved()).toMatchObject({ model: '@fast:low', effort: 'low' })
+  report('p/a', 'low')
+  await host.readOptions(HOST_TEST_SESSION)
+  expect(saved()?.model).toBe('@fast:low')
+  report('p/b', 'low')
+  report('p/b', 'high')
+  await finish()
+  expect(saved()).toMatchObject({ model: 'p/b', effort: 'high' })
+  expect(await host.readOptions(HOST_TEST_SESSION)).toMatchObject({
+    current: { model: 'p/b', effort: 'high' }
+  })
+  expect(await rig.send('Next').result).toMatchObject({ ok: true })
+  await eventually(() => {
+    expect(agent.frames.findLast((f) => f.method === 'session/prompt')?.params).toMatchObject({
+      prompt: [{ type: 'text', text: 'Next' }]
+    })
+  })
+  report('p/a', 'low')
+  await host.readOptions(HOST_TEST_SESSION)
+  expect(saved()).toMatchObject({ model: 'p/b', effort: 'high' })
+  const pick = { key: 'model', value: 'p/c' }
+  expect(
+    await host.setOption(QUEUED_RIG_CALLER, {
+      envelope: rig.envelope(pick, 'agentSession.setOption', hostTestOperationId()),
+      ...pick
+    })
+  ).toMatchObject({ ok: true })
+  report('p/b', 'high')
+  await host.readOptions(HOST_TEST_SESSION)
+  expect(saved()?.model).toBe('p/c')
+})
 
 describe('OMP idle confirmation and relay open work', () => {
   it('releases an idle OMP session with no background work and detaches untracked while mid-turn', async () => {

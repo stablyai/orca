@@ -192,16 +192,18 @@ export class AcpStructuredOptions {
     this.picked.add(key)
   }
 
+  get settledSelection() {
+    return this.writing || this.unsettled.size ? null : (this.selectorProof ?? this.currentValues())
+  }
+
   adoptConfigOptions(configOptions: SessionConfigOption[] | null | undefined): void {
     if (!configOptions) {
       return
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
-    if (
-      applied &&
-      this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
-    ) {
+    const native = applied && (this.dialect.chatModelIds?.get(applied) ?? applied)
+    if (applied && this.currentValues().model !== native) {
       this.invalidateInput('model')
     }
     const settled = this.writing === 0 && this.unsettled.size === 0
@@ -357,7 +359,5 @@ export class AcpStructuredOptions {
     return option?.type === 'select' ? option : null
   }
 
-  private select(category: string): SelectOption | null {
-    return acpSelectByCategory(this.configOptions, category)
-  }
+  private select = (category: string) => acpSelectByCategory(this.configOptions, category)
 }
