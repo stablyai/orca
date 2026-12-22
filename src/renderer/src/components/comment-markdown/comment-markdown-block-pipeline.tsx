@@ -1,3 +1,4 @@
+import { protectCodexFileCitations } from '../../../../shared/native-chat/file-access/codex-file-citation'
 import type { Root } from 'mdast'
 import React from 'react'
 import remend from 'remend'
@@ -153,10 +154,12 @@ export function useMarkdownBlocks(
     if (!growing || !last || last.literalMath) {
       return
     }
-    const text = remend(last.text, {
-      linkMode: 'text-only',
-      ...(math ? { katex: false, inlineKatex: false } : {})
-    })
+    const text = protectCodexFileCitations(last.text, (source) =>
+      remend(source, {
+        linkMode: 'text-only',
+        ...(math ? { katex: false, inlineKatex: false } : {})
+      })
+    )
     if (text === last.text) {
       return
     }

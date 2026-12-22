@@ -33,6 +33,7 @@ import {
   NativeChatMarkdownImage
 } from '../media/images/NativeChatMarkdownImage'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
+import { remarkNativeChatCodexFileCitations } from './native-chat-codex-file-citation'
 import {
   CommentMarkdownCarouselImageContext,
   type CommentMarkdownCarouselImageRenderer
@@ -125,6 +126,7 @@ function withFileDestinations(
   return {
     remarkPlugins: [
       ...(visualExtension?.remarkPlugins ?? []),
+      remarkNativeChatCodexFileCitations,
       remarkNativeChatFileDestinations,
       ...(mentions?.remarkPlugins ?? []),
       ...items.remarkPlugins

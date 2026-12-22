@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
+import { createNativeChatFileHref } from '../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import { mobileMarkdownFileLink } from './mobile-markdown-file-link'
 
 const params = {
@@ -10,6 +12,23 @@ const params = {
 }
 
 describe('Markdown preview file links', () => {
+  it('preserves numeric filename suffixes through literal citation routing', () => {
+    const route = routeMarkdownHref(createNativeChatFileHref('/tmp/report.docx:12', 'literal'))
+    if (route.kind !== 'file') {
+      throw new Error('Expected file link')
+    }
+    expect(splitFilePathLineSuffix(route.pathText, route.pathKind)).toEqual({
+      path: '/tmp/report.docx:12',
+      line: null,
+      column: null
+    })
+    expect(splitFilePathLineSuffix('/tmp/report.docx:12')).toEqual({
+      path: '/tmp/report.docx',
+      line: 12,
+      column: null
+    })
+  })
+
   it('preserves decoded filenames and line targets from rendered links', () => {
     const link = routeMarkdownHref('nested/a%20b.md#L12')
     expect(link.kind).toBe('file')
