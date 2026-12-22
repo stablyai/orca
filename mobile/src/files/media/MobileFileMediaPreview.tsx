@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ComponentType } from 'react'
 import { ActivityIndicator, Text, View } from 'react-native'
 import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
@@ -35,7 +34,7 @@ import {
   prepareProgressiveMp4Stream,
   type MobileProgressiveMediaStream
 } from './mobile-progressive-media-source'
-import { playbackStreamClient, type MobileMediaPlaybackClient } from './mobile-media-file-stream'
+import { playbackClients, type MobileMediaPlaybackClient } from './mobile-media-file-stream'
 import { MobileMediaPlayback } from './MobileMediaPlayback'
 import { MobileDocumentPreview } from './MobileDocumentPreview'
 import { MobilePanZoomImage } from './presentation/MobilePanZoomImage'
@@ -186,16 +185,13 @@ function MediaDownload({
             }
           }
           if (!forceFullDownload && streams) {
-            const liveClient: MobileFilePreviewRpcSender = {
-              sendRequest: (...args) => (clientRef.current ?? activeClient).sendRequest(...args)
-            }
-            const streamClient = playbackStreamClient(() => clientRef.current ?? activeClient)
+            const live = playbackClients(() => clientRef.current ?? activeClient)
             const rangeSource = await openMobileFileMediaRangeSource(
-              liveClient,
+              live.reads,
               buildTarget(),
               controller.signal,
               refreshArtifact,
-              streamClient
+              live.stream
             )
             if (!controller.signal.aborted) {
               setState({ bytes: 0, total: rangeSource.size })

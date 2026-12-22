@@ -36,14 +36,18 @@ export type MobileMediaStreamClient = Pick<RpcClient, 'sendRequest' | 'subscribe
 export type MobileMediaPlaybackClient = MobileFilePreviewRpcSender &
   Partial<MobileMediaStreamClient>
 
-/** Follows the preview to its current connection; undefined for a client that cannot subscribe. */
-export function playbackStreamClient(
-  current: () => MobileMediaPlaybackClient
-): MobileMediaStreamClient | undefined {
-  if (!current().subscribe) {
-    return undefined
+/** Clients that follow the preview to its current connection; no stream for one that cannot subscribe. */
+export function playbackClients(current: () => MobileMediaPlaybackClient): {
+  reads: MobileFilePreviewRpcSender
+  stream: MobileMediaStreamClient | undefined
+} {
+  const reads: MobileFilePreviewRpcSender = {
+    sendRequest: (...args) => current().sendRequest(...args)
   }
-  return {
+  if (!current().subscribe) {
+    return { reads, stream: undefined }
+  }
+  const stream: MobileMediaStreamClient = {
     sendRequest: (...args) => current().sendRequest(...args),
     subscribe: (...args) => {
       const client = current()
@@ -53,6 +57,7 @@ export function playbackStreamClient(
       return client.subscribe(...args)
     }
   }
+  return { reads, stream }
 }
 
 type ReadChunk = (offset: number, length: number, signal: AbortSignal) => Promise<Uint8Array>
