@@ -298,6 +298,19 @@ it('rejects a late absent result whose scan finished past the monotonic deadline
   expect(store.getSettings().agentHookAdmission).toBeUndefined()
 })
 
+it.each([
+  ['a check that answers after four seconds', 4_000, 'waiting'],
+  ['nothing once five seconds have passed', 6_000, null]
+] as const)('records %s', async (_name, answerMs, phase) => {
+  vi.useFakeTimers()
+  const answer = Promise.withResolvers<'absent'>()
+  const { proof, store } = prove({ waitMs: undefined, readFootprint: () => answer.promise })
+  await vi.advanceTimersByTimeAsync(answerMs)
+  answer.resolve('absent')
+  await proof
+  expect(readAgentHookAdmissionPhase(store.getSettings())).toBe(phase)
+})
+
 it('parses v3 admission phases, ignores old or malformed records, and strips v3 on other hosts and renderer IPC', () => {
   const phases: Extract<AgentHookAdmission, { version: 3 }>['phase'][] = [
     'waiting',

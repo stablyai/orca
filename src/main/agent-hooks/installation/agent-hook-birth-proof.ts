@@ -13,7 +13,8 @@ import type {
 } from './local-agent-hook-footprint'
 import { orcaRootTraceAtEntry, type OrcaRootTrace } from './orca-root-trace'
 
-const FOOTPRINT_WAIT_MS = 2_000
+// Only a first launch pays this, and those are often busy.
+const FOOTPRINT_WAIT_MS = 5_000
 
 let pendingProof: Promise<void> | null = null
 let decisionRetry: ReturnType<typeof setTimeout> | undefined
