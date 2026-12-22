@@ -12,6 +12,8 @@ import {
 
 export type AdeServiceInput = AdeProfileInput & {
   command: string
+  /** When set, command is a runtime executable and entry is a direct orcad.js entry point. */
+  entry?: string
   systemdUnitDir: string
   memoryMax?: string
   cpuQuota?: string
@@ -38,17 +40,28 @@ export function renderAdeSystemdUnit(input: AdeServiceInput): {
 } {
   const profile = resolveAdeProfile(input)
   const unitPath = `${input.systemdUnitDir}/${profile.serviceName}`
-  const args = [
-    input.command,
-    'serve',
-    '--supervise',
-    '--no-pairing',
-    '--port',
-    String(profile.port),
-    '--bind',
-    profile.bind,
-    '--refuse-public'
-  ]
+  const args = input.entry
+    ? [
+        input.command,
+        input.entry,
+        '--json',
+        '--no-pairing',
+        '--port',
+        String(profile.port),
+        '--bind',
+        profile.bind
+      ]
+    : [
+        input.command,
+        'serve',
+        '--supervise',
+        '--no-pairing',
+        '--port',
+        String(profile.port),
+        '--bind',
+        profile.bind,
+        '--refuse-public'
+      ]
   const content = `[Unit]\nDescription=Persistant ADE isolated Orca runtime\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=900\nStartLimitBurst=5\n\n[Service]\nType=simple\nExecStart=${args.map(systemdQuote).join(' ')}\n${envLines(profile)}\nWorkingDirectory=${systemdQuote(profile.rootDir)}\nRestart=on-failure\nRestartSec=10\nTimeoutStopSec=90\nKillMode=process\nNoNewPrivileges=yes\nRestrictSUIDSGID=yes\nLockPersonality=yes\nPrivateTmp=yes\nUMask=0077\nMemoryMax=${input.memoryMax ?? '8G'}\nCPUQuota=${input.cpuQuota ?? '400%'}\nTasksMax=${String(input.tasksMax ?? 1024)}\n\n[Install]\nWantedBy=default.target\n`
   return { profile, unitPath, content }
 }

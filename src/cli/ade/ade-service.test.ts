@@ -20,4 +20,17 @@ describe('Persistant ADE service unit', () => {
     expect(rendered.content).toContain('MemoryMax=8G')
     expect(rendered.content).toContain('TasksMax=1024')
   })
+
+  it('renders direct orcad mode for a headless Linux server', () => {
+    const rendered = renderAdeSystemdUnit({
+      homeDir: '/home/alice',
+      systemdUnitDir: '/home/alice/.config/systemd/user',
+      command: '/usr/bin/node',
+      entry: '/opt/orca/orcad.js'
+    })
+    expect(rendered.content).toContain(
+      'ExecStart=/usr/bin/node /opt/orca/orcad.js --json --no-pairing --port 6810 --bind 127.0.0.1'
+    )
+    expect(rendered.content).not.toContain(' serve --supervise')
+  })
 })

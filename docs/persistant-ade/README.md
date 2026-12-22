@@ -42,11 +42,12 @@ orca ade service render --command /absolute/path/to/orca --json
 
 ## 安装阶段
 
-安装前要确认 `--command` 是服务器上稳定的 Orca CLI 绝对路径。安装动作会写入当前用户的 systemd unit，并启动 ADE。没有运行这条命令前，仓库代码不会触碰服务器。
+服务器没有桌面 Orca 应用时，使用 direct orcad 模式。先确认 `node` 和 `orcad.js` 都来自同一个 Orca 构建。安装动作会写入当前用户的 systemd unit，并启动 ADE。没有运行这条命令前，仓库代码不会触碰服务器。
 
 ```bash
 orca ade service install \
-  --command /absolute/path/to/orca \
+  --command /absolute/path/to/node \
+  --runtime-entry /absolute/path/to/orcad.js \
   --port 6810 \
   --bind 127.0.0.1
 ```

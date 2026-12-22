@@ -45,9 +45,10 @@ function emit(result: Record<string, unknown>, json: boolean): void {
 function renderFromFlags(flags: ReadonlyMap<string, string | boolean>) {
   const profile = profileFromFlags(flags)
   const command = optionalString(flags.get('command')) ?? 'orca'
+  const entry = optionalString(flags.get('runtime-entry'))
   const systemdUnitDir =
     optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
-  return renderAdeSystemdUnit({ ...profile, command, systemdUnitDir })
+  return renderAdeSystemdUnit({ ...profile, command, entry, systemdUnitDir })
 }
 
 async function delegatePairing(
@@ -123,6 +124,7 @@ export const ADE_HANDLERS: Record<string, CommandHandler> = {
     const result = await installAdeService({
       ...rendered.profile,
       command: optionalString(flags.get('command')) ?? 'orca',
+      entry: optionalString(flags.get('runtime-entry')),
       systemdUnitDir:
         optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
     })
