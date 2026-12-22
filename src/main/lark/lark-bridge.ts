@@ -16,7 +16,7 @@ import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-per
 import { prepareLarkDispatchInput } from './lark-quoted-message'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { asLarkAsker } from './lark-own-answers'
+import { asLarkAsker, noteLarkTurn } from './lark-own-answers'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -268,6 +268,7 @@ export class LarkBridge {
     }
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
+      noteLarkTurn(externalId, event, this.turnUi.turns.get(externalId))
     }
     const client = this.deps.getClient(parsed.appId)
     if (
