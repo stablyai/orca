@@ -21,6 +21,7 @@ type DownloadsEntry = {
 // Share one Downloads watch IPC per renderer so split panes never abort each other in a loop,
 // and deliver each file to at most one owner per runId (routed by projectId across multiple bots).
 const downloadsEntries = new Set<DownloadsEntry>()
+const inFlightRuns = new Set<string>()
 let watchingDownloads = false
 let downloadsWatchToken = 0
 
@@ -49,7 +50,7 @@ function extractProjectId(text: string): string | undefined {
 function uniqueRunEntries(): DownloadsEntry[] {
   const byRun = new Map<string, DownloadsEntry>()
   for (const entry of downloadsEntries) {
-    if (!byRun.has(entry.runId)) {
+    if (!inFlightRuns.has(entry.runId) && !byRun.has(entry.runId)) {
       byRun.set(entry.runId, entry)
     }
   }
@@ -57,7 +58,7 @@ function uniqueRunEntries(): DownloadsEntry[] {
 }
 
 function startSharedDownloadsWatch(): void {
-  if (watchingDownloads || downloadsEntries.size === 0) {
+  if (watchingDownloads || uniqueRunEntries().length === 0) {
     return
   }
   watchingDownloads = true
@@ -70,7 +71,7 @@ function startSharedDownloadsWatch(): void {
       }
       watchingDownloads = false
       if (!result.ok && result.stopped) {
-        if (downloadsEntries.size > 0) {
+        if (uniqueRunEntries().length > 0) {
           startSharedDownloadsWatch()
         }
         return
@@ -97,14 +98,10 @@ function startSharedDownloadsWatch(): void {
         chosen = runs[0]
       }
       if (chosen) {
-        for (const entry of downloadsEntries) {
-          if (entry.runId === chosen.runId) {
-            downloadsEntries.delete(entry)
-          }
-        }
+        inFlightRuns.add(chosen.runId)
         chosen.notify(result)
       }
-      if (downloadsEntries.size > 0) {
+      if (uniqueRunEntries().length > 0) {
         startSharedDownloadsWatch()
       }
     })
@@ -115,12 +112,20 @@ function startSharedDownloadsWatch(): void {
     })
 }
 
+function finishInFlightRun(runId: string): void {
+  if (inFlightRuns.delete(runId) && uniqueRunEntries().length > 0) {
+    startSharedDownloadsWatch()
+  }
+}
+
 function subscribeDownloadsWatch(entry: DownloadsEntry): () => void {
   downloadsEntries.add(entry)
-  startSharedDownloadsWatch()
+  if (!inFlightRuns.has(entry.runId)) {
+    startSharedDownloadsWatch()
+  }
   return () => {
     downloadsEntries.delete(entry)
-    if (downloadsEntries.size === 0 && watchingDownloads) {
+    if (uniqueRunEntries().length === 0 && watchingDownloads) {
       downloadsWatchToken += 1
       watchingDownloads = false
       void window.api.googleSetup.stopWatchingDownloads().catch(() => {})
@@ -136,7 +141,6 @@ export function useCaptureClientKey(
   const [errorState, setErrorState] = useState<{ runId: string; message: string } | null>(null)
   // Downloads can't be watched here: waiting again would fail at once, so only the file input is left.
   const [downloadsUnwatchable, setDownloadsUnwatchable] = useState(false)
-  const [round, setRound] = useState(0)
   const runId = source?.runId
   const projectId = source?.projectId
   const requireProjectMatch = source?.requireProjectMatch
@@ -160,32 +164,33 @@ export function useCaptureClientKey(
           return
         }
         if (!result.ok && result.unwatchable) {
+          finishInFlightRun(runId)
           setErrorState({ runId, message: result.message })
           setDownloadsUnwatchable(true)
           return
         }
         if (!result.ok) {
+          finishInFlightRun(runId)
           setErrorState({ runId, message: result.message })
-          setRound((value) => value + 1)
           return
         }
         setErrorState(null)
-        void accept(runId, result.text).catch((failure: unknown) => {
-          if (live) {
-            setErrorState({
-              runId,
-              message: failure instanceof Error ? failure.message : String(failure)
-            })
-            // Wait for the next download, e.g. after creating the right kind of key.
-            setRound((value) => value + 1)
-          }
-        })
+        void accept(runId, result.text)
+          .catch((failure: unknown) => {
+            if (live) {
+              setErrorState({
+                runId,
+                message: failure instanceof Error ? failure.message : String(failure)
+              })
+            }
+          })
+          .finally(() => finishInFlightRun(runId))
       }
     })
     return () => {
       live = false
       unsubscribe()
     }
-  }, [runId, projectId, requireProjectMatch, round, gaveUp])
+  }, [runId, projectId, requireProjectMatch, gaveUp])
   return { error: errorState && errorState.runId === runId ? errorState.message : null, gaveUp }
 }

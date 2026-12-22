@@ -10,7 +10,6 @@ const BOT_A = { id: 'bot-a', folderWorkspaceId: 'folder-a' }
 const BOT_B = { id: 'bot-b', folderWorkspaceId: 'folder-b' }
 const FOLDER_A = folderWorkspaceKey(BOT_A.folderWorkspaceId)
 const FOLDER_B = folderWorkspaceKey(BOT_B.folderWorkspaceId)
-
 const makeRun = (overrides: Partial<GoogleSetupRun>): GoogleSetupRun => ({
   id: 'run-1',
   botId: BOT_A.id,
@@ -24,17 +23,8 @@ const makeRun = (overrides: Partial<GoogleSetupRun>): GoogleSetupRun => ({
   revision: 1,
   ...overrides
 })
-
 const makeKeyJson = (projectId: string, secret: string) =>
-  JSON.stringify({
-    installed: {
-      client_id: `${projectId}.apps.googleusercontent.com`,
-      client_secret: secret,
-      project_id: projectId,
-      auth_uri: 'https://accounts.google.com/o/oauth2/auth',
-      token_uri: 'https://oauth2.googleapis.com/token'
-    }
-  })
+  `{"installed":{"client_id":"${projectId}.apps.googleusercontent.com","client_secret":"${secret}","project_id":"${projectId}","auth_uri":"https://accounts.google.com/o/oauth2/auth","token_uri":"https://oauth2.googleapis.com/token"}}`
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -56,7 +46,6 @@ describe('watchGoogleSetupEngineDownloads', () => {
     const changeListeners = new Set<(r: GoogleSetupRun) => void>()
     const forgetListeners = new Set<(botId: string) => void>()
     const imported: string[] = []
-    const refused: string[] = []
     const arrivedA = Promise.withResolvers<string>()
     const refusedB = Promise.withResolvers<string>()
     const stop = watchGoogleSetupEngineDownloads(
@@ -68,10 +57,7 @@ describe('watchGoogleSetupEngineDownloads', () => {
           runs = runs.filter((r) => r.id !== done.id)
           arrivedA.resolve(done.id)
         },
-        keyRefused: async (_r, reason) => {
-          refused.push(reason)
-          refusedB.resolve(reason)
-        }
+        keyRefused: async (_r, reason) => refusedB.resolve(reason)
       },
       {
         downloadsDir: () => downloadsDir,
@@ -99,13 +85,28 @@ describe('watchGoogleSetupEngineDownloads', () => {
     expect(imported).toHaveLength(1)
     expect(existsSync(attackerPath)).toBe(true)
 
-    // Forgetting Bot B tears down the watcher; a subsequent key is ignored until re-armed.
+    // Arm Bot B with proj-b and Bot A with proj-a2, then forget Bot B: only Bot A's key imports.
+    const runB2 = makeRun({
+      id: 'run-b',
+      botId: BOT_B.id,
+      projectId: 'proj-b',
+      browserPageId: 'page-b'
+    })
+    const runA2 = makeRun({
+      id: 'run-a2',
+      botId: BOT_A.id,
+      projectId: 'proj-a2',
+      browserPageId: 'page-a'
+    })
+    runs = [runB2, runA2]
+    changeListeners.forEach((l) => (l(runB2), l(runA2)))
     forgetListeners.forEach((l) => l(BOT_B.id))
-    runs = [makeRun({ id: 'run-b', botId: BOT_B.id, projectId: 'proj-b', browserPageId: 'page-b' })]
     const afterForgetPath = join(downloadsDir, 'client_secret_b.json')
     writeFileSync(afterForgetPath, makeKeyJson('proj-b', 'sec-b'))
-    await Promise.resolve()
-    expect(imported).toHaveLength(1)
+    const keyA2 = makeKeyJson('proj-a2', 'sec-a2')
+    writeFileSync(join(downloadsDir, 'client_secret_a2.json'), keyA2)
+    await expect.poll(() => imported.includes(keyA2)).toBe(true)
+    expect(imported).toEqual([keyA, keyA2])
     expect(existsSync(afterForgetPath)).toBe(true)
 
     // Unwatchable dir: silent on Step 1, reports once on client active without looping on key-missed.
@@ -115,23 +116,24 @@ describe('watchGoogleSetupEngineDownloads', () => {
     const uChanges = new Set<(r: GoogleSetupRun) => void>()
     const uRefusals: string[] = []
     const uRefused = Promise.withResolvers<string>()
-    const stopU = watchGoogleSetupEngineDownloads(
-      {
-        runs: () => [uRun],
-        botWorkspace: (id) => (id === BOT_A.id ? FOLDER_A : null),
-        importKey: async () => true,
-        keyArrived: async () => {},
-        keyRefused: async (_r, reason) => {
-          uRefusals.push(reason)
-          uRun = { ...uRun, keyMissed: { at: 2, reason } }
-          uChanges.forEach((l) => l(uRun))
-          uRefused.resolve(reason)
-        }
-      },
-      { downloadsDir: () => join(blockerFile, 'Downloads'), workspaceOfPage: () => FOLDER_A },
-      { onChange: (l) => (uChanges.add(l), () => uChanges.delete(l)), onForget: () => () => {} }
+    cleanups.push(
+      watchGoogleSetupEngineDownloads(
+        {
+          runs: () => [uRun],
+          botWorkspace: (id) => (id === BOT_A.id ? FOLDER_A : null),
+          importKey: async () => true,
+          keyArrived: async () => {},
+          keyRefused: async (_r, reason) => {
+            uRefusals.push(reason)
+            uRun = { ...uRun, keyMissed: { at: 2, reason } }
+            uChanges.forEach((l) => l(uRun))
+            uRefused.resolve(reason)
+          }
+        },
+        { downloadsDir: () => join(blockerFile, 'Downloads'), workspaceOfPage: () => FOLDER_A },
+        { onChange: (l) => (uChanges.add(l), () => uChanges.delete(l)), onForget: () => () => {} }
+      )
     )
-    cleanups.push(stopU)
     await Promise.resolve()
     expect(uRefusals).toEqual([])
     uRun = { ...uRun, steps: { client: { status: 'active', at: 2 } } }

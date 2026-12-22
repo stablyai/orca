@@ -20,10 +20,20 @@ export const GOOGLE_KEY_FILE_NAME = /^client_secret_.+\.json$/
 const CLOCK_SLACK_MS = 2_000
 const MAX_SEEN_FILES = 128
 const MAX_QUEUED_DELIVERIES = 8
+const MAX_DEFERRED_FILES = 16
 
 export type GoogleSetupKeyFileResult =
-  | { ok: true; text: string; filePath: string }
+  | { ok: true; text: string; filePath: string; fileStamp: string }
   | { ok: false; message: string; unwatchable?: true }
+
+export function googleKeyFileStamp(info: {
+  dev: number
+  ino: number
+  size: number
+  mtimeMs: number
+}): string {
+  return `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`
+}
 
 function unwatchableDownloadsMessage(): string {
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
@@ -46,6 +56,7 @@ export function observeFolderForGoogleKeyFiles(
 ): () => void {
   const since = Date.now() - CLOCK_SLACK_MS
   const seen = new Set<string>()
+  const deferred = new Set<string>()
   let closed = false
   let queued = 0
   let queue: Promise<void> = Promise.resolve()
@@ -57,52 +68,97 @@ export function observeFolderForGoogleKeyFiles(
       watcher?.close()
       watcher = null
       seen.clear()
+      deferred.clear()
     }
   }
-  const deliver = (result: GoogleSetupKeyFileResult): void => {
+  const rememberSeen = (stamp: string): void => {
+    seen.add(stamp)
+    if (seen.size > MAX_SEEN_FILES) {
+      seen.delete(seen.values().next().value!)
+    }
+  }
+  const deferName = (name: string): void => {
+    if (deferred.size < MAX_DEFERRED_FILES) {
+      deferred.add(name)
+    }
+  }
+  const drainDeferred = (): void => {
+    if (closed || signal.aborted || queued >= MAX_QUEUED_DELIVERIES || deferred.size === 0) {
+      return
+    }
+    const nextName = deferred.values().next().value
+    if (nextName === undefined) {
+      return
+    }
+    deferred.delete(nextName)
+    void check(nextName)
+      .catch(() => {})
+      .then(() => {
+        if (!closed && !signal.aborted && queued < MAX_QUEUED_DELIVERIES && deferred.size > 0) {
+          drainDeferred()
+        }
+      })
+  }
+  const deliver = (result: GoogleSetupKeyFileResult): boolean => {
     const isUnwatchable = !result.ok && result.unwatchable === true
     if (closed || signal.aborted || (!isUnwatchable && queued >= MAX_QUEUED_DELIVERIES)) {
-      return
+      return false
     }
     queued += 1
     queue = queue.then(async () => {
       queued -= 1
       if (!closed && !signal.aborted && (await onFile(result).catch(() => false))) {
         close()
+      } else {
+        drainDeferred()
       }
     })
+    return true
   }
   const check = async (name: string): Promise<void> => {
     if (closed || signal.aborted || !GOOGLE_KEY_FILE_NAME.test(name)) {
       return
+    }
+    if (queued >= MAX_QUEUED_DELIVERIES) {
+      return deferName(name)
     }
     const file = join(folder, name)
     const info = await stat(file).catch(() => null)
     if (!info?.isFile() || info.mtimeMs < since || closed || signal.aborted) {
       return
     }
-    const stamp = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`
+    const stamp = googleKeyFileStamp(info)
     if (seen.has(stamp)) {
       return
     }
-    seen.add(stamp)
-    if (seen.size > MAX_SEEN_FILES) {
-      seen.delete(seen.values().next().value!)
-    }
-    const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
     if (info.size > GOOGLE_CLIENT_FILE_MAX_BYTES) {
-      deliver({
-        ok: false,
-        message: translate(
-          'bots.google.setup.teamFileTooLarge',
-          "This file is too large to be your team's Google app file."
-        )
-      })
+      const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
+      const msg = translate(
+        'bots.google.setup.teamFileTooLarge',
+        "This file is too large to be your team's Google app file."
+      )
+      if (deliver({ ok: false, message: msg })) {
+        rememberSeen(stamp)
+      } else {
+        deferName(name)
+      }
       return
     }
     const text = await readFile(file, 'utf8').catch(() => null)
-    if (text !== null && !closed && !signal.aborted) {
-      deliver({ ok: true, text, filePath: file })
+    const after = text === null ? null : await stat(file).catch(() => null)
+    if (
+      text === null ||
+      !after?.isFile() ||
+      googleKeyFileStamp(after) !== stamp ||
+      closed ||
+      signal.aborted
+    ) {
+      return
+    }
+    if (deliver({ ok: true, text, filePath: file, fileStamp: stamp })) {
+      rememberSeen(stamp)
+    } else {
+      deferName(name)
     }
   }
   if (signal.aborted) {
