@@ -53,43 +53,28 @@ function hasNonEmptyFieldValue(value: ProjectFieldValue | undefined): boolean {
 // Finite sentinels avoid Infinity - Infinity yielding NaN and skipping sort tie-breaks.
 const UNKNOWN_INDEX_SENTINEL = Number.MAX_SAFE_INTEGER
 
-type FieldOrderIndex = {
-  ids: ReadonlyMap<string, number>
-  names: ReadonlyMap<string, number>
-}
-
-function createFieldOrderIndex(field: GitHubProjectField): FieldOrderIndex {
-  const ids = new Map<string, number>()
-  const names = new Map<string, number>()
-  const options =
-    field.kind === 'single-select' ? (field.issueFieldOptions ?? field.options ?? []) : []
-  const entries = field.kind === 'iteration' ? (field.iterations ?? []) : options
+function createFieldOrderIndex(field: GitHubProjectField): ReadonlyMap<string, number> {
+  const entries =
+    field.kind === 'iteration'
+      ? (field.iterations ?? [])
+      : field.kind === 'single-select'
+        ? (field.issueFieldOptions ?? field.options ?? [])
+        : []
+  const indices = new Map<string, number>()
   entries.forEach((entry, index) => {
-    if (!ids.has(entry.id)) {
-      ids.set(entry.id, index)
+    const id = entry.id
+    if (!indices.has(id)) {
+      indices.set(id, index)
     }
   })
-  options.forEach((option, index) => {
-    if (option.name && !names.has(option.name)) {
-      names.set(option.name, index)
-    }
-  })
-  return { ids, names }
-}
-
-// Issue-field values can carry option ids that differ from the project field's own options.
-function singleSelectOrder(
-  order: FieldOrderIndex,
-  value: Extract<ProjectFieldValue, { kind: 'single-select' }>
-): number {
-  return order.ids.get(value.optionId) ?? order.names.get(value.name) ?? -1
+  return indices
 }
 
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
   field: GitHubProjectField,
-  orderIndex: FieldOrderIndex
+  orderIndex: ReadonlyMap<string, number>
 ): { key: string; label: string; orderHint: number; iteration: ProjectGroup['iteration'] } {
   const contentValue = projectContentField(row.content, field.dataType)
   if (contentValue && contentValue.kind !== 'linked') {
@@ -113,7 +98,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'iteration' && value.kind === 'iteration') {
     const iterations = field.iterations ?? []
-    const idx = orderIndex.ids.get(value.iterationId) ?? -1
+    const idx = orderIndex.get(value.iterationId) ?? -1
     const meta = iterations[idx]
     return {
       key: value.iterationId,
@@ -125,7 +110,7 @@ function getFieldValueForGrouping(
     }
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
-    const idx = singleSelectOrder(orderIndex, value)
+    const idx = orderIndex.get(value.optionId) ?? -1
     return {
       key: value.optionId,
       label: value.name,
@@ -237,7 +222,7 @@ function compareSort(
   a: GitHubProjectRow,
   b: GitHubProjectRow,
   sort: GitHubProjectSort,
-  orderIndex: FieldOrderIndex
+  orderIndex: ReadonlyMap<string, number>
 ): number {
   const field = sort.field
   const aContent = projectContentField(a.content, field.dataType)
@@ -269,8 +254,8 @@ function compareSort(
     aValue.kind === 'single-select' &&
     bValue.kind === 'single-select'
   ) {
-    const aIdx = singleSelectOrder(orderIndex, aValue)
-    const bIdx = singleSelectOrder(orderIndex, bValue)
+    const aIdx = orderIndex.get(aValue.optionId) ?? -1
+    const bIdx = orderIndex.get(bValue.optionId) ?? -1
     cmp =
       (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
   } else if (
@@ -278,8 +263,8 @@ function compareSort(
     aValue.kind === 'iteration' &&
     bValue.kind === 'iteration'
   ) {
-    const aIdx = orderIndex.ids.get(aValue.iterationId) ?? -1
-    const bIdx = orderIndex.ids.get(bValue.iterationId) ?? -1
+    const aIdx = orderIndex.get(aValue.iterationId) ?? -1
+    const bIdx = orderIndex.get(bValue.iterationId) ?? -1
     cmp =
       (aIdx === -1 ? UNKNOWN_INDEX_SENTINEL : aIdx) - (bIdx === -1 ? UNKNOWN_INDEX_SENTINEL : bIdx)
   } else if (aValue.kind === 'number' && bValue.kind === 'number') {

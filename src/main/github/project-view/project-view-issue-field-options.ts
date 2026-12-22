@@ -21,13 +21,14 @@ type IssueFieldOptionsByFieldId = ReadonlyMap<string, IssueFieldOptions>
 
 type RawLinkedProjectField = {
   id?: string
-  isIssueField?: boolean
   issueField?: {
-    options?: { id?: string; name?: string; priority?: number | null }[]
+    options?: { id?: string; priority?: number | null }[]
   } | null
 } | null
 
 const ISSUE_FIELD_OPTIONS_TTL_MS = 5 * 60_000
+// The table waits for this optional ordering lookup, so it gives up early and never retries.
+const ISSUE_FIELD_OPTIONS_TIMEOUT_MS = 3_000
 const issueFieldOptionsCache = new Map<
   string,
   { fetchedAt: number; options: Promise<IssueFieldOptionsByFieldId> }
@@ -51,17 +52,15 @@ export function parseIssueFieldOptions(
 ): IssueFieldOptionsByFieldId {
   const byFieldId = new Map<string, IssueFieldOptions>()
   for (const node of nodes) {
-    if (typeof node?.id !== 'string' || !node.isIssueField || !node.issueField?.options) {
+    if (typeof node?.id !== 'string' || !node.issueField?.options) {
       continue
     }
     const options = node.issueField.options
-      .flatMap(({ id, name, priority }) =>
-        typeof id === 'string' && typeof name === 'string'
-          ? [{ option: { id, name }, rank: priority ?? Number.MAX_SAFE_INTEGER }]
-          : []
+      .flatMap(({ id, priority }) =>
+        typeof id === 'string' ? [{ id, rank: priority ?? Number.MAX_SAFE_INTEGER }] : []
       )
       .sort((a, b) => a.rank - b.rank)
-      .map(({ option }) => option)
+      .map(({ id }) => ({ id }))
     byFieldId.set(node.id, options)
   }
   return byFieldId
@@ -88,8 +87,7 @@ async function fetchIssueFieldOptions(
       nodes(ids:$ids) {
         ... on ProjectV2SingleSelectField {
           id
-          isIssueField
-          issueField { ... on IssueFieldSingleSelect { options { id name priority } } }
+          issueField { ... on IssueFieldSingleSelect { options { id priority } } }
         }
       }
     }
@@ -97,7 +95,11 @@ async function fetchIssueFieldOptions(
   const res = await runGraphql<{ nodes?: RawLinkedProjectField[] }>(
     query,
     { ids: fieldIds },
-    projectGhExecOptions(host)
+    {
+      ...projectGhExecOptions(host),
+      timeout: ISSUE_FIELD_OPTIONS_TIMEOUT_MS,
+      retryTransient: false
+    }
   )
   if (res.ok) {
     return parseIssueFieldOptions(res.data.nodes ?? [])
@@ -105,10 +107,10 @@ async function fetchIssueFieldOptions(
   return isRetryable(res.error) ? null : new Map()
 }
 
-/** One shared request per field set and TTL; `force` refetches. Never rejects. */
+/** One shared request per field set and TTL; never rejects. */
 export async function getIssueFieldOptions(
   view: GitHubProjectView,
-  args: Pick<GetProjectViewTableArgs, 'owner' | 'ownerType' | 'host' | 'force'>
+  args: Pick<GetProjectViewTableArgs, 'owner' | 'ownerType' | 'host'>
 ): Promise<IssueFieldOptionsByFieldId> {
   const fieldIds = optionlessSingleSelectIds(view)
   const ownerScope = ownerScopeKey(args.owner, args.ownerType, args.host)
@@ -117,7 +119,7 @@ export async function getIssueFieldOptions(
   }
   const key = [githubProjectHost(args.host), ...fieldIds].join('\u0000')
   const cached = getProjectViewCacheEntry(issueFieldOptionsCache, key)
-  if (!args.force && cached && Date.now() - cached.fetchedAt < ISSUE_FIELD_OPTIONS_TTL_MS) {
+  if (cached && Date.now() - cached.fetchedAt < ISSUE_FIELD_OPTIONS_TTL_MS) {
     return cached.options
   }
   const options = fetchIssueFieldOptions(fieldIds, args.host)

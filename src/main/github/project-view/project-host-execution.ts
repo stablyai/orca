@@ -11,6 +11,9 @@ export type ProjectGhExecOptions = {
   unpinnedDefaultHost?: boolean
   /** Host learned from an unpinned default-host response for quota accounting without pinning `gh` argv. */
   quotaHost?: string
+  timeout?: number
+  /** False fails fast on 5xx/resets; mutations never retry regardless. */
+  retryTransient?: boolean
 }
 
 // Owner/project calls have no repository slug, so pin their host directly.

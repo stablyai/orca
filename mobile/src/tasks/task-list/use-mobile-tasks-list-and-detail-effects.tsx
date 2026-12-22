@@ -61,7 +61,7 @@ export function useMobileTasksListAndDetailEffects(model: ProjectLoadingActionsM
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
     refreshTasks()
-    void loadGitHubProjectTable({ force: true, queryOverride: appliedGithubProjectSearch })
+    void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
   }, [appliedGithubProjectSearch, loadGitHubProjectTable, refreshTasks])
 
   useEffect(() => {
