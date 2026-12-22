@@ -98,7 +98,7 @@ export type TitleBarOverlayLayoutInput = {
   rightSidebarOpen: boolean
   workspaceChromeActive: boolean
   creationLayoutActive: boolean
-  /** Docked rail + collapsed left sidebar: top 36px sits on the shell frame above the workspace card. */
+  /** Collapsed left sidebar: top 36px sits on the shell frame above the workspace card. */
   cardBelowHeader: boolean
   /** Non-workspace page with docked left sidebar open: .titlebar sits inside [data-workspace-shell-content]. */
   stackedSidebarOpen: boolean

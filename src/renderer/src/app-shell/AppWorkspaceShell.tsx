@@ -164,9 +164,9 @@ export function AppWorkspaceShell(props: {
     layout.appRailWidth === 0 &&
     !(layout.showSidebar && layout.sidebarOpen) &&
     layout.activeView !== 'settings'
-  // With a docked rail and collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
+  // With a collapsed sidebar, keep the top 36px on the frame so traffic lights and left controls
   // never cross the card edge; the rounded card starts cleanly below the header row.
-  const cardBelowHeader = layout.appRailWidth > 0 && layout.leftTitlebarChromeLayout.isFloating
+  const cardBelowHeader = layout.leftTitlebarChromeLayout.isFloating
   // Keep the workspace panel flush against the open right sidebar's 1px seam instead of separating them.
   const connectedToRightSidebar = layout.showRightSidebarControls && layout.rightSidebarOpen
   // Defer fetching RightSidebar until opened, then retain it when closed so plugin panels survive toggles.
