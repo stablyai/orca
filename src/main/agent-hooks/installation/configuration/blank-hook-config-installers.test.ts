@@ -109,6 +109,7 @@ const localServices: [string, Installer][] = [
   ['Gemini', geminiHookService],
   ['Grok', grokHookService],
   ['Kimi', kimiHookService],
+  ['Muse', museHookService],
   ['Qoder China', qoderCnHookService]
 ]
 

@@ -114,15 +114,17 @@ type DroidConfigFiles = {
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const settingsPath = join(droidFactoryDir(), 'settings.json')
   const { raw: settingsRaw, config: settings, unparsable } = readHooksJsonWithRaw(settingsPath)
+  const hooksFile = readDroidHooksFile(droidFactoryDir())
   if (!settings) {
-    return hooksJsonErrorStatus(
-      'droid',
-      settingsPath,
-      'Could not parse Factory settings.json',
-      unparsable
-    )
+    const detail = 'Could not parse Factory settings.json'
+    const managedHooksPresent = hasManagedDroidHooks(hooksFile.events, getManagedScriptFileName())
+    return {
+      ...hooksJsonErrorStatus('droid', settingsPath, detail, unparsable),
+      managedHooksPresent,
+      ...(managedHooksPresent ? { additionalConfigPaths: [hooksFile.path] } : {})
+    }
   }
-  return { hooksFile: readDroidHooksFile(droidFactoryDir()), settingsPath, settings, settingsRaw }
+  return { hooksFile, settingsPath, settings, settingsRaw }
 }
 
 type DroidConfigUpdate = {
