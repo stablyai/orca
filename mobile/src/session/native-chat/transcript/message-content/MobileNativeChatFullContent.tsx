@@ -16,13 +16,13 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import type { MobileNativeChatFullToolOutput } from '../tool-results/use-mobile-native-chat-full-tool-output'
 
 // Keep full-content state per row so live transcript revisions cannot overwrite the reader’s requested expansion.
@@ -41,10 +41,14 @@ function ShowFull({
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
+  const disclosures = useContext(MobileNativeChatDisclosureContext)
   return (
     <Pressable
       style={({ pressed }) => [styles.showFull, pressed && pressedStyle]}
-      onPress={onPress}
+      onPress={() => {
+        disclosures?.releaseFollow?.()
+        onPress()
+      }}
       disabled={load === 'loading'}
       hitSlop={8}
       accessibilityRole="button"
@@ -57,8 +61,6 @@ function ShowFull({
 export function MobileNativeChatToolOutput({
   body,
   type,
-  rootIdentity,
-  positionKey,
   fullOutput
 }: {
   body: NativeChatToolResultBlock
@@ -149,20 +151,14 @@ export function MobileNativeChatToolOutput({
   }
   return (
     <View>
-      <MobileNativeChatOwnedScrollView
-        rootIdentity={rootIdentity}
-        positionKey={positionKey}
-        style={[toolStyles.codeBox, toolStyles.codeScroll]}
-        nestedScrollEnabled
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={toolStyles.codeBox}>
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[toolStyles.codeText, type, isError && toolStyles.errorText]}
         >
           {full || expanded ? shownOutput : truncateToolDetail(shownOutput)}
         </Text>
-      </MobileNativeChatOwnedScrollView>
+      </View>
       {partial ? (
         <Text style={styles.showFullText}>
           {t('session.nativeChatFullContent.partialOutput', 'Showing {{shown}} of {{total}}.', {

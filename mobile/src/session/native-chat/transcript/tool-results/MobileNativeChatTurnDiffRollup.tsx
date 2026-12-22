@@ -53,7 +53,8 @@ function FileRow({
   const colors = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
-    false
+    false,
+    true
   )
   // Restored files land open. A first tap still animates from zero, and closing keeps its frame.
   const [startCollapsed] = useState(!open)
@@ -157,8 +158,12 @@ export function MobileNativeChatTurnDiffRollup({
   const t = useMobileTranslation()
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   // Open until folded: the card is how a turn shows what it changed.
-  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
-  const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
+  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true, true)
+  const [showAll, setShowAll] = useMobileNativeChatDisclosure(
+    `turn-diff-files:${turnKey}`,
+    false,
+    true
+  )
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT

@@ -1,7 +1,6 @@
 import { useContext, useMemo, useState } from 'react'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
@@ -19,7 +18,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileSourceCopyButton } from '../../../../components/code-presentation/MobileSourceCopyButton'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import {
   diffGutterWidth,
   TOOL_GLYPH_SIZE,
@@ -143,8 +141,6 @@ function diffRowSegments(file: NativeChatEditFile): MobileDiffSegment[][] {
 function DiffCardRows({
   file,
   fontScale,
-  disclosureKey,
-  rootIdentity,
   variant
 }: {
   file: NativeChatEditFile
@@ -155,25 +151,17 @@ function DiffCardRows({
 }) {
   const styles = useThemedStyles(toolStylesSheet)
   const frame = useThemedStyles(frameStylesSheet)
-  // An inline diff grows the run around it; one in a sheet floats over it and reports nothing.
-  const reportLayout = useMobileNativeChatOpenedDetail()
-  const onLayout = variant === 'sheet' ? undefined : reportLayout
   const type = toolType(fontScale).code
   const gutterChars = nativeChatEditGutterChars(file)
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
-    <MobileNativeChatOwnedScrollView
-      rootIdentity={rootIdentity ?? `diff:${file.path}`}
-      positionKey={disclosureKey ?? `diff:${file.path}`}
+    <View
       style={[
         styles.codeBox,
         styles.diffBody,
         variant === 'flush' ? frame.diffBodyFlush : frame.diffBodySheet
       ]}
-      nestedScrollEnabled
-      keyboardShouldPersistTaps="handled"
-      onLayout={onLayout}
     >
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
@@ -190,7 +178,7 @@ function DiffCardRows({
           />
         )
       })}
-    </MobileNativeChatOwnedScrollView>
+    </View>
   )
 }
 
@@ -356,12 +344,11 @@ const frameStylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 0,
     borderTopWidth: StyleSheet.hairlineWidth
   },
-  // In a step's sheet: boxed on the drawer's edge, taller than the transcript would allow.
+  // In a step's sheet: boxed on the drawer's edge, scrolling with the sheet.
   diffBodySheet: {
     marginLeft: 0,
     marginTop: 0,
-    marginBottom: 0,
-    maxHeight: 420
+    marginBottom: 0
   },
   // Over the card's top-right corner, on the card's own fill so it never sits on a line's colour.
   diffCopy: {

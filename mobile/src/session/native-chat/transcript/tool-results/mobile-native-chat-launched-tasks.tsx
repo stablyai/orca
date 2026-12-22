@@ -7,7 +7,7 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import {
   isBackgroundTaskBlock,
   type NativeChatBackgroundTaskBlock,
@@ -255,11 +255,11 @@ export function MobileNativeChatLaunchedTaskResult({
         </Text>
       ) : null}
       {result.output ? (
-        <ScrollView style={[styles.codeBox, styles.codeScroll]} nestedScrollEnabled>
+        <View style={styles.codeBox}>
           <Text selectable style={[styles.codeText, type.code]}>
             {result.output}
           </Text>
-        </ScrollView>
+        </View>
       ) : null}
       {result.path ? (
         <Text selectable style={[styles.codeText, type.code, { color: colors.textMuted }]}>

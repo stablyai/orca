@@ -16,9 +16,7 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { highlightMobileCode } from '../../../../files/session-documents/mobile-file-syntax'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
-import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { MobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
 
@@ -114,9 +112,8 @@ export function ToolLineDetail({
     [diff, fullCommand, commandLanguage]
   )
   const type = toolType(fontScale).code
-  const onLayout = useMobileNativeChatOpenedDetail()
   return (
-    <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
+    <View style={[styles.detail, inSheet && styles.detailInSheet]}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {inSheet && !diff && fullCommand ? (
@@ -125,17 +122,11 @@ export function ToolLineDetail({
         </Text>
       ) : null}
       {!diff && fullCommand ? (
-        <MobileNativeChatOwnedScrollView
-          rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
-          positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
-          style={[styles.codeBox, styles.codeScroll]}
-          nestedScrollEnabled
-          keyboardShouldPersistTaps="handled"
-        >
+        <View style={styles.codeBox}>
           <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
             {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
           </Text>
-        </MobileNativeChatOwnedScrollView>
+        </View>
       ) : null}
       {inSheet && body && !diff ? (
         <Text style={[styles.sheetSection, toolType(fontScale).meta]}>

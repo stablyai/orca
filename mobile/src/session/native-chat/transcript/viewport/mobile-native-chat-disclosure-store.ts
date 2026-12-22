@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useLayoutEffect,
+  useRef,
   useState,
   useSyncExternalStore
 } from 'react'
@@ -13,16 +14,13 @@ import { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import type { MobileNativeChatRootPosition } from './mobile-native-chat-scroll-root-handle'
 
-export type MobileNativeChatRunScroll = MobileNativeChatRootPosition
-
 export type MobileNativeChatDisclosureStore = {
   read: (key: string) => boolean | undefined
   write: (key: string, open: boolean) => void
   subscribeKey?: (key: string, listener: () => void) => () => void
   subscribeVersion?: (listener: () => void) => () => void
   getVersion?: () => number
-  // Keep scroll offsets outside React state so scrolling a run cannot rerender the transcript.
-  runScroll: Map<string, MobileNativeChatRunScroll>
+  releaseFollow?: () => void
   roots: MobileNativeChatScrollRoots
 }
 
@@ -37,21 +35,25 @@ export const MAX_DISCLOSURES = 512
 type ScopedDisclosures = {
   scopeKey: string
   open: Map<string, boolean>
-  runScroll: Map<string, MobileNativeChatRunScroll>
+  scrollPositions: Map<string, MobileNativeChatRootPosition>
   roots: MobileNativeChatScrollRoots
   store: MobileNativeChatDisclosureStore
 }
 
 type KeptDisclosures = Map<
   string,
-  { open: Map<string, boolean>; runScroll: Map<string, MobileNativeChatRunScroll> }
+  { open: Map<string, boolean>; scrollPositions: Map<string, MobileNativeChatRootPosition> }
 >
 
-function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDisclosures {
+function chatDisclosuresOf(
+  kept: KeptDisclosures,
+  scopeKey: string,
+  releaseFollow: () => void
+): ScopedDisclosures {
   const chat = kept.get(scopeKey)
   const open = chat?.open ?? new Map<string, boolean>()
-  const runScroll = chat?.runScroll ?? new Map<string, MobileNativeChatRunScroll>()
-  const roots = new MobileNativeChatScrollRoots(runScroll, MAX_DISCLOSURES)
+  const scrollPositions = chat?.scrollPositions ?? new Map<string, MobileNativeChatRootPosition>()
+  const roots = new MobileNativeChatScrollRoots(scrollPositions, MAX_DISCLOSURES)
   const keyListeners = new Map<string, Set<() => void>>()
   const versionListeners = new Set<() => void>()
   let version = 0
@@ -106,33 +108,47 @@ function chatDisclosuresOf(kept: KeptDisclosures, scopeKey: string): ScopedDiscl
       }
     },
     getVersion: () => version,
-    runScroll,
+    releaseFollow,
     roots
   }
 
-  return { scopeKey, open, runScroll, roots, store }
+  return { scopeKey, open, scrollPositions, roots, store }
 }
 
 const NEVER_SUBSCRIBE = (): (() => void) => () => {}
 
-export function useMobileNativeChatDisclosures(scopeKey: string): MobileNativeChatDisclosureStore {
+export function useMobileNativeChatDisclosures(
+  scopeKey: string,
+  releaseFollow?: () => void
+): MobileNativeChatDisclosureStore {
   // One view serves every tab, so each chat keeps what the reader opened, under the run keys this view gave it.
+  const releaseFollowRef = useRef(releaseFollow)
+  useLayoutEffect(() => {
+    releaseFollowRef.current = releaseFollow
+  })
+  const [onReleaseFollow] = useState(() => () => releaseFollowRef.current?.())
   const [kept] = useState<KeptDisclosures>(() => new Map())
-  const [state, setState] = useState(() => chatDisclosuresOf(kept, scopeKey))
+  const [state, setState] = useState(() => chatDisclosuresOf(kept, scopeKey, onReleaseFollow))
   if (state.scopeKey !== scopeKey) {
-    setState(chatDisclosuresOf(kept, scopeKey))
+    setState(chatDisclosuresOf(kept, scopeKey, onReleaseFollow))
   }
-  const { open, runScroll, roots, store } = state
+  const { open, scrollPositions, roots, store } = state
   useLayoutEffect(() => () => roots.dispose(), [roots])
   useLayoutEffect(() => {
-    setBoundedScopeCacheEntry(kept, state.scopeKey, { open, runScroll }, MAX_CACHED_TRANSCRIPTS)
-  }, [kept, state.scopeKey, open, runScroll])
+    setBoundedScopeCacheEntry(
+      kept,
+      state.scopeKey,
+      { open, scrollPositions },
+      MAX_CACHED_TRANSCRIPTS
+    )
+  }, [kept, state.scopeKey, open, scrollPositions])
   return store
 }
 
 export function useMobileNativeChatDisclosure(
   key: string | undefined,
-  initialOpen: boolean
+  initialOpen: boolean,
+  releaseFollowOnOpen = false
 ): [boolean, (next: boolean) => void] {
   const store = useContext(MobileNativeChatDisclosureContext)
   const [local, setLocal] = useState({ key, initialOpen, open: initialOpen })
@@ -152,14 +168,18 @@ export function useMobileNativeChatDisclosure(
   const stored = useSyncExternalStore(subscribe, read, read)
   const open = key !== undefined && store ? (stored ?? localOpen) : localOpen
   const write = store?.write
+  const releaseFollow = store?.releaseFollow
   const setOpen = useCallback(
     (next: boolean) => {
+      if (next && !open && releaseFollowOnOpen) {
+        releaseFollow?.()
+      }
       setLocal({ key, initialOpen, open: next })
       if (key !== undefined && write) {
         write(key, next)
       }
     },
-    [initialOpen, key, write]
+    [initialOpen, key, open, releaseFollow, releaseFollowOnOpen, write]
   )
   return [open, setOpen]
 }
