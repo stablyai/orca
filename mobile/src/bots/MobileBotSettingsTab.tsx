@@ -131,7 +131,7 @@ export function MobileBotSettingsTab(props: {
     save,
     initialPage: typeof props.initialPage === 'object' ? props.initialPage : undefined
   })
-  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, save)
+  const knows = useBotSoulMemorySkills(props, offlineBanner, page, showPage, backToSettings, save)
   const schedule = useBotScheduleSettings(props, {
     banner: offlineBanner,
     locked,

@@ -1,6 +1,7 @@
 // Something went wrong or needs you, and here is the one fix: a tinted icon tile, a few words and one
 // button. The tile carries the colour; the sentence, the raw error and other choices open on tap.
-import { Pressable, Text, View } from 'react-native'
+import { useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { ChevronRight, type LucideIcon } from 'lucide-react-native'
 import { feedback, radii, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -58,19 +59,30 @@ export function MobileNativeChatStatusCard({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const { ink, tile } = mobileNativeChatToneTile(colors, tone)
+  const [pressed, setPressed] = useState(false)
+  const label = [title, meta].filter(Boolean).join(', ')
+  // The card's own button lies under the action, not around it: a button inside another can't be reached.
   return (
-    <Pressable
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[title, meta].filter(Boolean).join(', ')}
-      disabled={!onPress}
-      onPress={onPress}
-      style={({ pressed }) => [styles.card, pressed && onPress && styles.pressed]}
-      testID={testID}
-    >
-      <View style={[styles.tile, { backgroundColor: tile }]}>
+    <View style={[styles.card, pressed && styles.pressed]} testID={testID}>
+      {onPress ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          onPress={onPress}
+          onPressIn={() => setPressed(true)}
+          onPressOut={() => setPressed(false)}
+          style={styles.opens}
+        />
+      ) : null}
+      <View pointerEvents="none" style={[styles.tile, { backgroundColor: tile }]}>
         <Icon size={16 * Math.min(fontScale, 1.3)} strokeWidth={2.2} color={ink} />
       </View>
-      <View style={styles.words}>
+      <View
+        pointerEvents="none"
+        accessibilityElementsHidden={Boolean(onPress)}
+        importantForAccessibility={onPress ? 'no-hide-descendants' : 'auto'}
+        style={styles.words}
+      >
         <Text numberOfLines={2} style={[styles.title, chatRowType(fontScale)]}>
           {title}
         </Text>
@@ -83,9 +95,11 @@ export function MobileNativeChatStatusCard({
       {action ? (
         <MobileNativeChatCardButton action={action} />
       ) : onPress ? (
-        <ChevronRight size={16} strokeWidth={2} color={colors.textMuted} />
+        <View pointerEvents="none">
+          <ChevronRight size={16} strokeWidth={2} color={colors.textMuted} />
+        </View>
       ) : null}
-    </Pressable>
+    </View>
   )
 }
 
@@ -98,6 +112,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     ...chatCardEdge(colors)
   },
   pressed: { opacity: feedback.pressedOpacity },
+  opens: { ...StyleSheet.absoluteFill, borderRadius: radii.surface },
   tile: {
     width: CHAT_CARD_SLOT,
     height: CHAT_CARD_SLOT,
