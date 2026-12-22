@@ -1,4 +1,5 @@
 import { botRefKey } from '@/lib/bot-hosts'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { makeTestBot } from '../../../../shared/bots/bot.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { mascotAvatar } from '../../../../shared/bot-avatar'
@@ -8,6 +9,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { BotFolderDialog } from './BotFolderDialog'
 import { BotFolderRow } from './BotFolderRow'
 import type { BotFolder } from './bot-sidebar-folders'
+import type { FolderReview } from './bot-folder-attention'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const folder = (value: Partial<BotFolder>): BotFolder => ({
@@ -179,40 +181,187 @@ export const rows = defineFixture({
 })
 
 const askingBots = Array.from({ length: 120 }, (_, i) => makeTestBot({ id: `asking-${i}` }))
-const asking = (open: boolean) =>
+const askingMembers = (count: number) =>
+  askingBots.slice(0, count).map((bot) => ({
+    id: bot.id,
+    kind: 'bot' as const,
+    bot,
+    home: makeFolderWorkspace({ id: `home-${bot.id}` })
+  }))
+const askingRows = () => (
+  <div className="bg-worktree-sidebar p-1">
+    {[1, 57, 120, 0].map((count, index) => (
+      <BotFolderRow
+        key={count}
+        row={{
+          kind: 'folder',
+          id: `asking-${count}`,
+          folder: { ...folders[index]!, folded: true },
+          members: askingMembers(count)
+        }}
+        permissions={new Set(askingBots.map(botRefKey))}
+        onReview={noop}
+        dragging={false}
+        filtered={false}
+      />
+    ))}
+  </div>
+)
+// The 120-bot row is third, so its menu or pill can be the state under test.
+const asking = ({
+  menu = false,
+  pill = false,
+  tooltip = false,
+  russian = false,
+  portuguese = false,
+  width = 220
+} = {}) =>
   defineFixture({
-    width: 200,
+    width,
     setup: () => stubBots(askingBots),
-    render: () => (
-      <div className="bg-worktree-sidebar p-1">
-        {[1, 57, 120, 0].map((count, index) => (
-          <BotFolderRow
-            key={count}
-            row={{
-              kind: 'folder',
-              id: `asking-${count}`,
-              folder: { ...folders[index]!, folded: true },
-              members: askingBots.slice(0, count).map((bot) => ({
-                id: bot.id,
-                kind: 'bot' as const,
-                bot,
-                home: makeFolderWorkspace({ id: `home-${bot.id}` })
-              }))
-            }}
-            permissions={new Set(askingBots.map(botRefKey))}
-            onReview={noop}
-            dragging={false}
-            filtered={false}
-          />
-        ))}
-      </div>
-    ),
-    interact: () => {
-      if (open) {
-        document.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+    render: askingRows,
+    interact: async () => {
+      if (russian) {
+        await setRendererUiLanguage('ru')
+      } else if (portuguese) {
+        await setRendererUiLanguage('pt')
+      }
+      const row = document.querySelectorAll<HTMLElement>('[data-bot-folder]')[2]
+      if (menu) {
+        row?.querySelector<HTMLElement>('[aria-haspopup="menu"]')?.focus()
+      }
+      if (pill) {
+        // A key press first, so the tooltip treats focus as keyboard navigation.
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }))
+        const target = row?.querySelector<HTMLElement>('button[aria-label]:not([aria-haspopup])')
+        if (tooltip) {
+          target?.dispatchEvent(
+            new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' })
+          )
+        }
+        target?.focus()
+        if (tooltip) {
+          await new Promise((resolve) => setTimeout(resolve, 900))
+        }
       }
     }
   })
 
-export const needsYou = asking(false)
-export const needsYouActions = asking(true)
+export const needsYou = asking()
+export const needsYouActions = asking({ menu: true })
+export const needsYouPillFocus = asking({ pill: true })
+export const needsYouTooltip = asking({ pill: true, tooltip: true })
+export const needsYouRussian = asking({ russian: true })
+export const needsYouRussianActions = asking({ russian: true, menu: true })
+export const needsYouRussianWide = asking({ russian: true, width: 320 })
+export const needsYouPortuguese = asking({ portuguese: true })
+export const needsYouPortugueseWide = asking({ portuguese: true, width: 320 })
+
+// The line is the fixture width minus 67px; each locale's total drops out at its own width.
+export const needsYouPriorCutoff = asking({ width: 225 })
+export const needsYouRussianTransitionBelow = asking({ russian: true, width: 222 })
+export const needsYouRussianTransitionAt = asking({ russian: true, width: 227 })
+export const needsYouRussianTransitionAbove = asking({ russian: true, width: 232 })
+export const needsYouPortugueseTransitionBelow = asking({ portuguese: true, width: 238 })
+export const needsYouPortugueseTransitionAt = asking({ portuguese: true, width: 243 })
+export const needsYouPortugueseTransitionAbove = asking({ portuguese: true, width: 248 })
+export const needsYouNear295 = asking({ width: 295 })
+
+const mixedBots = Array.from({ length: 4 }, (_, i) => makeTestBot({ id: `mixed-${i}` }))
+const mixedRow = (folded: boolean, onReview: (review: FolderReview) => void = noop) => (
+  <div className="bg-worktree-sidebar p-1">
+    <BotFolderRow
+      row={{
+        kind: 'folder',
+        id: 'mixed',
+        folder: { ...folders[0]!, folded },
+        members: mixedBots.map((bot) => ({
+          id: bot.id,
+          kind: 'bot' as const,
+          bot,
+          home: makeFolderWorkspace({ id: `home-${bot.id}` })
+        }))
+      }}
+      permissions={new Set(mixedBots.slice(0, 2).map(botRefKey))}
+      onReview={onReview}
+      dragging={false}
+      filtered={false}
+    />
+  </div>
+)
+const mixed = (width: number, folded: boolean) =>
+  defineFixture({
+    width,
+    setup: () => stubBots(mixedBots),
+    render: () => mixedRow(folded)
+  })
+
+export const needsYouMixed = mixed(220, true)
+export const needsYouMixedWide = mixed(320, true)
+export const needsYouExpanded = mixed(240, false)
+
+const manyBots = Array.from({ length: 1200 }, (_, i) => makeTestBot({ id: `many-${i}` }))
+const fourDigit = (width: number) =>
+  defineFixture({
+    width,
+    setup: () => stubBots(manyBots),
+    render: () => (
+      <div className="bg-worktree-sidebar p-1">
+        <BotFolderRow
+          row={{
+            kind: 'folder',
+            id: 'four-digit',
+            folder: { ...folders[0]!, folded: true },
+            members: manyBots.map((bot) => ({
+              id: bot.id,
+              kind: 'bot' as const,
+              bot,
+              home: makeFolderWorkspace({ id: `home-${bot.id}` })
+            }))
+          }}
+          permissions={new Set(manyBots.map(botRefKey))}
+          onReview={noop}
+          dragging={false}
+          filtered={false}
+        />
+      </div>
+    )
+  })
+
+export const needsYouFourDigit = fourDigit(220)
+export const needsYouFourDigitWide = fourDigit(320)
+
+let reviewed = 0
+let bubbled = 0
+export const needsYouRouting = defineFixture({
+  width: 220,
+  setup: () => {
+    reviewed = 0
+    bubbled = 0
+    stubBots(mixedBots)
+  },
+  render: () => (
+    <div
+      className="bg-worktree-sidebar"
+      onClick={() => {
+        bubbled += 1
+      }}
+    >
+      <pre data-readout className="whitespace-pre-wrap p-1 text-2xs" />
+      {mixedRow(true, (review) => {
+        reviewed = review.bots.length
+      })}
+    </div>
+  ),
+  interact: async (frame) => {
+    const row = frame.querySelector<HTMLElement>('[data-bot-folder]')!
+    const pillButton = row.querySelector<HTMLElement>('button[aria-label]:not([aria-haspopup])')!
+    pillButton.click()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const pill = `pill: reviewed=${reviewed} bubbled=${bubbled} tag=${pillButton.tagName} focusable=${pillButton.tabIndex}`
+    row.querySelector<HTMLElement>('[data-bot-folder-header]')!.click()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const header = `header: reviewed=${reviewed} bubbled=${bubbled}`
+    frame.querySelector('[data-readout]')!.textContent = `${pill}\n${header}`
+  }
+})
