@@ -302,7 +302,17 @@ export class AcpSessionRuntime {
     options?: AcpSessionCallOptions
   ): Promise<T> {
     const auth = this.options.onAuthAnswered
-    return callAcpSession(this.peer, method, params, schema, auth, received, timeoutMs, options)
+    const dialect = options?.dialect ?? this.options.dialect
+    return callAcpSession(
+      this.peer,
+      method,
+      params,
+      schema,
+      auth,
+      received,
+      timeoutMs,
+      options || dialect ? { ...options, ...(dialect ? { dialect } : {}) } : undefined
+    )
   }
 
   private handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>

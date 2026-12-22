@@ -5,6 +5,7 @@ import {
   AcpRpcError,
   acpAuthRequiredError
 } from '../transport/acp-errors'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpJsonRpcPeer, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpResponse } from '../transport/acp-response-settlement'
 import { answerAcpPermission, readAcpPermissionRequest } from './acp-permission-requests'
@@ -14,6 +15,7 @@ import type { AcpSessionRuntimeOptions } from './acp-session-runtime-options'
 export type AcpSessionCallOptions = {
   onId?: (id: number) => void
   rejected?: (error: unknown) => void
+  dialect?: Pick<AcpDialect, 'sessionAuthenticationRequired'>
 }
 
 /** Reads a session call's answer: auth refusals, schema check, and the sign-in answer. */
@@ -22,13 +24,16 @@ export function settleAcpSessionCall<T>(
   schema: z.ZodType<T>,
   answered: ((signedIn: boolean) => void) | undefined,
   received?: (response: T) => void,
-  rejected?: (error: unknown) => void
+  rejected?: (error: unknown) => void,
+  dialect?: Pick<AcpDialect, 'sessionAuthenticationRequired'>
 ): (response: AcpResponse) => T {
   return (response) => {
     if ('error' in response) {
       const error = response.error
       const mapped =
-        error instanceof AcpAgentError && error.code === -32000
+        error instanceof AcpAgentError &&
+        error.code === -32000 &&
+        (dialect?.sessionAuthenticationRequired?.(error) ?? true)
           ? (answered?.(false), acpAuthRequiredError(error))
           : error
       rejected?.(mapped)
@@ -67,7 +72,14 @@ export function callAcpSession<T>(
     ...(options?.onId ? { onId: options.onId } : {}),
     // A bounded session control fails only itself; the agent is asked to drop it.
     ...(timeoutMs === null ? {} : { onTimeout: 'cancel' as const }),
-    settle: settleAcpSessionCall(method, schema, answered, received, options?.rejected)
+    settle: settleAcpSessionCall(
+      method,
+      schema,
+      answered,
+      received,
+      options?.rejected,
+      options?.dialect
+    )
   })
 }
 

@@ -223,7 +223,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   env: { ...launch.env, ...skill?.env },
                   args: [...invocation.prefixArgs, ...args]
                 },
-                { clientInfo: acpClientInfo(launchSpec) }
+                { clientInfo: acpClientInfo(launchSpec), dialect: launchSpec.dialect }
               )
             )
             owned = connection

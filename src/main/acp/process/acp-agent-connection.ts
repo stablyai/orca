@@ -174,7 +174,12 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       }
     }
     this.managed = managed
-    this.kept = keptAcpSession(options.relayed, this.peer.calls, this.handleNotification.bind(this))
+    this.kept = keptAcpSession(
+      options.relayed,
+      this.peer.calls,
+      this.handleNotification.bind(this),
+      options.dialect
+    )
     this.relayTurns = options.relayed?.turns
     this.lifecycle = lifecycle
     this.diagnoseLifecycle = diagnose

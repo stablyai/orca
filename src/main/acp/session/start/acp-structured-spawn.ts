@@ -130,6 +130,7 @@ export async function spawnAcpStructuredConnection(input: {
         const connectionOptions = {
           ...(relayed ? { relayed } : {}),
           clientInfo: acpClientInfo(spec),
+          dialect: spec.dialect,
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
           promptBusy: spec.dialect.promptBusy,

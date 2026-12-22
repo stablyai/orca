@@ -2,6 +2,7 @@ import type { z } from 'zod'
 import type { RelayedProviderChild } from '../../provider-relay/relayed-provider-child'
 import { settleRelayedReplay } from '../../provider-relay/relayed-provider-replay-settle'
 import { settleAcpSessionCall } from '../protocol/acp-session-call'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpPendingCalls } from '../transport/acp-pending-calls'
 import {
   PromptResponseSchema,
@@ -39,14 +40,20 @@ export class AcpKeptSession {
   private updatesTaken = false
   private owedFresh: boolean
   private onRelease?: () => void
+  private readonly dialect?: Pick<AcpDialect, 'sessionAuthenticationRequired'>
 
   constructor(
     relayed: { child: RelayedProviderChild; turns: AcpRelayTurns; freshOwed?: boolean },
     private readonly calls: AcpPendingCalls,
     /** Delivers a kept state update as if the agent had just sent it. */
     private readonly notify: (method: string, params: unknown) => void,
-    options?: { sessionId?: string; settleVia?: (run: () => void) => boolean }
+    options?: {
+      sessionId?: string
+      settleVia?: (run: () => void) => boolean
+      dialect?: Pick<AcpDialect, 'sessionAuthenticationRequired'>
+    }
   ) {
+    this.dialect = options?.dialect
     const { child, turns } = relayed
     this.child = child
     this.owedFresh = relayed.freshOwed === true
@@ -56,7 +63,14 @@ export class AcpKeptSession {
       child.kept.drop()
       calls.startAbove(this.kept.requestFloor)
     }
-    const baseSettle = settleAcpSessionCall('session/prompt', PromptResponseSchema, undefined)
+    const baseSettle = settleAcpSessionCall(
+      'session/prompt',
+      PromptResponseSchema,
+      undefined,
+      undefined,
+      undefined,
+      this.dialect
+    )
     for (const id of this.kept.earlierPromptIds) {
       const { promise, resolve, reject } = Promise.withResolvers<PromptResponse>()
       promise.catch(() => undefined)
@@ -160,7 +174,9 @@ export class AcpKeptSession {
         method,
         schema,
         undefined,
-        received
+        received,
+        undefined,
+        this.dialect
       )({
         value: started.response
       })
@@ -281,7 +297,8 @@ export class AcpKeptSession {
 export function keptAcpSession(
   relayed: AcpRelayedProcess | undefined,
   calls: AcpPendingCalls,
-  notify: (method: string, params: unknown) => void
+  notify: (method: string, params: unknown) => void,
+  dialect?: Pick<AcpDialect, 'sessionAuthenticationRequired'>
 ): AcpKeptSession | null {
-  return relayed?.reattached ? new AcpKeptSession(relayed, calls, notify) : null
+  return relayed?.reattached ? new AcpKeptSession(relayed, calls, notify, { dialect }) : null
 }

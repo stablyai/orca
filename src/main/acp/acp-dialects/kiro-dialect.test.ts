@@ -1,7 +1,12 @@
 import { expect, it } from 'vitest'
 import { isAdmissibleAgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage-schema'
+import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
+import { signedOutAsUnavailable } from '../discovery/acp-listing-signed-out'
+import { PromptResponseSchema } from '../generated/acp-protocol.generated'
 import { acpSessionSlashCommand } from '../options/acp-session-slash-command'
+import { settleAcpSessionCall } from '../protocol/acp-session-call'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import { AcpAgentError, AcpAuthRequiredError } from '../transport/acp-errors'
 import { KIRO_ACP_DIALECT } from './kiro-dialect'
 
 it('classifies Kiro ACP skills separately from bundled custom agents', () => {
@@ -90,4 +95,73 @@ it("persists Kiro V3's context share, which it states only as a percentage", () 
   ])
   expect(replayed.finishLoad()).toEqual([])
   expect(replayed.notification('session/update', captured, 12)).toEqual([])
+})
+
+function settleKiroError(error: AcpAgentError): { caught: unknown; answered: boolean[] } {
+  const answered: boolean[] = []
+  try {
+    settleAcpSessionCall(
+      'session/prompt',
+      PromptResponseSchema,
+      (signedIn) => answered.push(signedIn),
+      undefined,
+      undefined,
+      KIRO_ACP_DIALECT
+    )({ error })
+  } catch (caught) {
+    return { caught, answered }
+  }
+  throw new Error('expected the session call to reject')
+}
+
+it('does not treat a Kiro model transport error as a sign-out', () => {
+  const reset = new AcpAgentError(
+    -32000,
+    'Your connection was interrupted. Please try again in a moment.',
+    { errorType: 'ServerConnectionResetError', retryErrorType: 'RetryableError' }
+  )
+  const settled = settleKiroError(reset)
+  expect(settled.caught).toBe(reset)
+  expect(settled.caught).not.toBeInstanceOf(AcpAuthRequiredError)
+  expect(settled.answered).toEqual([])
+
+  const auth = new AcpAgentError(-32000, 'Authentication required')
+  const signedOut = settleKiroError(auth)
+  expect(signedOut.caught).toBeInstanceOf(AcpAuthRequiredError)
+  expect(signedOut.answered).toEqual([false])
+
+  const registry = new AcpAgentError(-32000, 'Authentication required', {
+    errorType: 'ModelRegistryUnauthenticatedError',
+    retryErrorType: 'NonRetryableError'
+  })
+  const registrySettled = settleKiroError(registry)
+  expect(registrySettled.caught).toBeInstanceOf(AcpAuthRequiredError)
+  expect(registrySettled.answered).toEqual([false])
+})
+
+it('does not report a Kiro model error as signed out while listing models', () => {
+  const answered: boolean[] = []
+  const fail = signedOutAsUnavailable(KIRO_ACP_DIALECT, (signedIn) => answered.push(signedIn))
+  const reset = new AcpAgentError(
+    -32000,
+    'Your connection was interrupted. Please try again in a moment.',
+    { errorType: 'ServerConnectionResetError', retryErrorType: 'RetryableError' }
+  )
+  let thrown: unknown
+  try {
+    fail(reset)
+  } catch (error) {
+    thrown = error
+  }
+  expect(thrown).toBe(reset)
+  expect(answered).toEqual([])
+
+  const auth = new AcpAgentError(-32000, 'Authentication required')
+  try {
+    fail(auth)
+  } catch (error) {
+    thrown = error
+  }
+  expect(thrown).toBeInstanceOf(AgentModelCatalogUnavailableError)
+  expect(answered).toEqual([false])
 })

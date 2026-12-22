@@ -6,9 +6,12 @@ import {
 import type { AcpPeerHandlers, AcpRequestContext } from '../transport/acp-json-rpc-peer'
 import type { AcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpPermissionHandler } from './acp-permission-requests'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAgentError } from '../transport/acp-errors'
 
 export type AcpSessionRuntimeOptions = {
+  /** Dialect used to classify session call errors and other protocol refinements. */
+  dialect?: AcpDialect
   /** A typed busy refusal confirms this prompt never ran. */
   promptBusy?: (error: AcpAgentError) => boolean
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */

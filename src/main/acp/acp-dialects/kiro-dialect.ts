@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialect, AcpDialectNotification } from './acp-dialect'
 
 const skillMetaSchema = lazyZodSchema(() =>
@@ -81,7 +82,24 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
   }
 }
 
+// kiro-cli reports model errors as -32000; only its unauthenticated registry error is a sign-out.
+function modelErrorWithoutSignOut(error: AcpAgentError): boolean {
+  if (
+    error.code !== -32000 ||
+    typeof error.data !== 'object' ||
+    error.data === null ||
+    !('retryErrorType' in error.data) ||
+    typeof error.data.retryErrorType !== 'string'
+  ) {
+    return false
+  }
+  const errorType = 'errorType' in error.data ? error.data.errorType : undefined
+  return errorType !== 'ModelRegistryUnauthenticatedError'
+}
+
 export const KIRO_ACP_DIALECT: AcpDialect = {
+  authenticationRequired: (error) => error.code === -32000 && !modelErrorWithoutSignOut(error),
+  sessionAuthenticationRequired: (error) => !modelErrorWithoutSignOut(error),
   normalizeToolUpdate,
   notification: contextUsage,
   skillDescription: (command) =>

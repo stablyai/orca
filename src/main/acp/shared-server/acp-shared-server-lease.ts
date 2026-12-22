@@ -277,8 +277,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
     received?: (response: T) => void,
     timeoutMs: number | null = null,
     options?: AcpSessionCallOptions
-  ): Promise<T> =>
-    leaseCalls.invokeOrderedLeaseCall({
+  ): Promise<T> => {
+    const dialect = options?.dialect ?? this.options.dialect
+    return leaseCalls.invokeOrderedLeaseCall({
       host: this.host,
       lease: this,
       pending: this.pending,
@@ -294,8 +295,9 @@ export class AcpSharedServerLease implements AcpStructuredConnection {
       schema,
       received,
       timeoutMs,
-      options
+      options: options || dialect ? { ...options, ...(dialect ? { dialect } : {}) } : undefined
     })
+  }
 
   private readonly beginCreate = () =>
     leaseCalls.createInFlightSessionCreate({
