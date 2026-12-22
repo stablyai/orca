@@ -8,6 +8,7 @@ import type {
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import type { LayoutEffects } from '../../../../shared/workspace-layout/commands/workspace-layout-pane-outcomes'
 import { renameTabCommandsOf } from '../../../../shared/workspace-layout/workspace-layout-commands'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 import { isWslMoveWorkspaceSessionFrozen } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
@@ -40,14 +41,21 @@ export type RuntimeLayoutApplyRun = Pick<
   'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
 >
 
+/** Main's records that follow a committed command. */
+export type WindowLayoutCommandFollowUps = {
+  /** Agent status and orchestration records follow a pane moved into a new tab. */
+  onPaneMoved?: (move: TerminalLeafMoveRequest) => void
+  /** Every pane close main applies is the user's; effects name the terminal it ended. */
+  onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
+}
+
 /** Apply to tab holders, routed partition first; workspace commands use its partition. Only main records user closes.
  * Preserve desktop pane-move rules and refuse WSL-move-paused workspaces whose writes would be dropped. */
 export async function applyWindowLayoutCommand(
   store: RuntimeStore,
   hostIdsFor: (worktreeId: string, tabId: string | null) => WorkspaceSessionPartitionId[],
   command: WindowLayoutCommand,
-  /** Agent status and orchestration records follow a pane moved into a new tab. */
-  onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
+  followUps: WindowLayoutCommandFollowUps = {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
   run?: LayoutCommandRunOptions
 ): Promise<LayoutApplyReply> {
@@ -86,11 +94,17 @@ export async function applyWindowLayoutCommand(
   // Legacy relay reattach can leave one tab in two partitions; update every holder.
   const holders = hostIds.filter((hostId) => parseExecutionHostId(hostId)?.kind !== 'runtime')
   if (command.type === 'closeTabs') {
-    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
+    // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab and unsaved-draft refusals.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
     const reply = await store.applyLayoutCommand(
-      { ...command, force: command.refusePinned ? command.force === true : true },
+      {
+        ...command,
+        force:
+          command.refusePinned || Boolean(command.dirtyTabIds?.length)
+            ? command.force === true
+            : true
+      },
       holders,
       run
     )
@@ -133,7 +147,7 @@ export async function applyWindowLayoutCommand(
       }
       // Move already committed; throwing would make the window repeat it through the legacy path.
       try {
-        onPaneMoved(move)
+        followUps.onPaneMoved?.(move)
       } catch (error) {
         console.warn('[layout] moved pane kept some of its old keys:', error)
       }
@@ -157,8 +171,19 @@ export async function applyWindowLayoutCommand(
     leafId,
     userPaneClose: true as const
   }
-  return run
-    ? store.applyLayoutCommand(closeCommand, holders, run)
+  const { onUserPaneClose } = followUps
+  const closeRun = onUserPaneClose
+    ? {
+        ...run,
+        // Retire before the run's own effects start stopping the closed terminal.
+        onEffects: (effects: LayoutEffects) => {
+          onUserPaneClose(closeCommand, effects)
+          run?.onEffects?.(effects)
+        }
+      }
+    : run
+  return closeRun
+    ? store.applyLayoutCommand(closeCommand, holders, closeRun)
     : store.applyLayoutCommand(closeCommand, holders)
 }
 

@@ -44,6 +44,7 @@ import {
   pendingVmCheckouts,
   publishPendingVmCheckoutRepoChanges
 } from '../../../ephemeral-vm/pending-vm-checkouts'
+import { createRecipeVmRelayLookups } from '../../mobile-desktop-relay/asleep-recipe-worktree-rows'
 
 export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
   getDeviceRegistry(): DeviceRegistry | null {
@@ -184,6 +185,9 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
           getWorkspaceSession: (hostId) => this.runtime.getWorkspaceSessionForHost(hostId),
           recipeEnvironmentsFor: (hostId) =>
             this.runtime.describeRecipeWorkspaceEnvironments(hostId),
+          ...createRecipeVmRelayLookups(this.userDataPath, () =>
+            this.runtime.peekStore()?.getRepos()
+          ),
           pendingVmCheckouts: () => pendingVmCheckouts.current()
         })
       : null
@@ -258,6 +262,8 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
     createdByDeviceId?: string
     // Pre-allocated id for automatic Relay offers whose invite mints before persisting to orca-devices.json.
     deviceId?: string
+    // A new offer beside any other (PendingOfferOptions).
+    separate?: boolean
   }):
     | PairingOfferUnavailable
     | {
@@ -285,12 +291,15 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
         {
           offerTtlMs: args.offerTtlMs,
           createdByDeviceId: args.createdByDeviceId,
+          separate: args.separate,
           ...(args.deviceId ? { deviceId: args.deviceId } : {})
         }
       ] as const
       device = args.rotate
         ? deviceRegistry.rotatePendingDevice(...argsList)
-        : deviceRegistry.getOrCreatePendingDevice(...argsList)
+        : args.separate
+          ? deviceRegistry.addDevice(...argsList)
+          : deviceRegistry.getOrCreatePendingDevice(...argsList)
     } catch (error) {
       console.error('[runtime] Failed to persist pairing credential:', error)
       return pairingUnavailable('device_registry_unavailable', DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE)

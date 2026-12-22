@@ -4,7 +4,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../agent-session/journal/agent-session-journal-types'
-import { botGroupCompletedText } from './bot-group'
+import { botGroupCompletedText, readBotGroupDisplayTurn } from './bot-group'
 import { botGroupTurnChain } from './bot-group-turn-chain.test-fixture'
 import {
   botGroupLatestOperation,
@@ -76,6 +76,18 @@ it('keeps the reply under the operation that opened the turn when another wake s
   const savedItems = indexBotGroupJournal(snapshot)
   expect(liveItems('open')).toEqual([opener, turn, steer, tool, reply])
   expect(liveItems('steer')).toEqual([turn])
+  expect(liveItems.stretch('steer').openerKeepsTurn).toBe(true)
+  expect(liveItems.stretch('open').openerKeepsTurn).toBeUndefined()
+  const mail = {
+    operationId: 'steer',
+    botId: 'bot-0',
+    botName: 'Scout',
+    avatar: null,
+    agent: 'codex',
+    sessionId: 'session-1',
+    mailbox: true
+  } as const
+  expect(readBotGroupDisplayTurn(mail, liveItems).openerKeepsTurn).toBe(true)
   expect(savedItems('steer')).toEqual([turn])
   expect(botGroupCompletedText(savedItems('open'))).toBe('One room reply')
   expect(botGroupCompletedText(savedItems('steer'))).toBeNull()
@@ -97,6 +109,12 @@ it("gives a person's steered post the turn's reply from its own row on", () => {
   expect(indexBotGroupJournal(snapshot, undefined, onlySteer)('steer')).toEqual([turn])
   expect(botGroupTurnOperation(snapshot, turnItemId, undefined, onlySteer)).toBe('open')
   expect(botGroupTurnContinued(snapshot, turnItemId, onlySteer)).toEqual([])
+  const steerOf = (read: typeof snapshot, takesOver: (operationId: string) => boolean) =>
+    createBotGroupJournalIndexer()(read, ['open', 'steer'], undefined, takesOver).stretch('steer')
+  // A person's steered post takes the turn over, so its opener doesn't keep it.
+  expect(steerOf(snapshot, onlySteer).openerKeepsTurn).toBeUndefined()
+  const trimmed = { ...snapshot, items: snapshot.items.filter((row) => row !== steer) }
+  expect(steerOf(trimmed, people)).toEqual({ items: [turn] })
 })
 
 it('keeps the same follow-up boundary when the room pages its opener back in', () => {
@@ -207,4 +225,20 @@ it('reads a message sent mid-turn from the turn it opened, not the turn it sits 
   ])
   expect(botGroupCompletedText(read('owner'))).toBe('Handing off.')
   expect(botGroupCompletedText(read('mail'))).toBe('The answer.')
+})
+
+it('posts an Antigravity reply without the wake prompt it echoed', () => {
+  const message = agentJournalSubmissionKey('message')
+  const echo =
+    'user\n<USER_REQUEST>\nCheck the deploy.\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 09:00\n</ADDITIONAL_METADATA>'
+  const read = sentTurns([
+    [message, 'turn-1', said('user', 'Check the deploy.')],
+    ['turn-1', 'turn-1', ended('1', message)],
+    [
+      'legacy:antigravity:session:step%3A2',
+      'turn-1',
+      said('assistant', `Deploy is green.\n${echo}`)
+    ]
+  ])
+  expect(botGroupCompletedText(read('message'))).toBe('Deploy is green.')
 })

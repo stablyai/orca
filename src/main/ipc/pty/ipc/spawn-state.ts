@@ -113,6 +113,7 @@ export type PtyIpcSpawnState = {
   provisionalPtySize: PtySpawnSizeSeed | undefined
   initiallyHidden: boolean
   preSpawnHiddenMarkId: string | null
+  deferredStartupPromise?: Promise<void>
 }
 
 export function createPtyIpcSpawnState(
