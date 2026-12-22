@@ -2,6 +2,7 @@
 
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { normalizeUsageOrder } from '../../../../../shared/agent-usage/display/usage-order'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
 import { sortUsageRosterProviders } from './usage-headline-sections'
@@ -35,6 +36,28 @@ function reading(
           },
     updatedAt: NOW,
     error: null
+  }
+}
+
+function usedReading(
+  provider: ProviderRateLimits['provider'],
+  usedPercent: number,
+  resetsAt: number
+): ProviderRateLimits {
+  return {
+    ...reading(provider, resetsAt, null),
+    session: { usedPercent, windowMinutes: 300, resetsAt, resetDescription: null }
+  }
+}
+
+function noReading(provider: ProviderRateLimits['provider']): ProviderRateLimits {
+  return {
+    provider,
+    status: 'error',
+    session: null,
+    weekly: null,
+    updatedAt: NOW,
+    error: 'Could not read usage'
   }
 }
 
@@ -84,4 +107,49 @@ it('re-sorts when a reset passes, with the same provider data', () => {
   }
 
   expect(result.current.map((p) => p.provider)).toEqual(['codex', 'claude'])
+})
+
+// Claude has used the most and resets last; Codex has used the least; Gemini sits between.
+const usedProviders: ProviderRateLimits[] = [
+  usedReading('gemini', 50, NOW + 20 * MINUTE),
+  usedReading('claude', 80, NOW + 40 * MINUTE),
+  usedReading('codex', 10, NOW + 10 * MINUTE)
+]
+
+it('ranks Most left by the lowest use, the reverse of Least left', () => {
+  const order = (usageOrder: 'least-left' | 'most-left') =>
+    sortUsageRosterProviders(usedProviders, usageOrder, NOW).map((p) => p.provider)
+  expect(order('least-left')).toEqual(['claude', 'gemini', 'codex'])
+  expect(order('most-left')).toEqual(['codex', 'gemini', 'claude'])
+})
+
+it('keeps the given order for Fixed, a provider with no reading included', () => {
+  const given = [usedProviders[0], noReading('kimi'), usedProviders[1], usedProviders[2]]
+  expect(sortUsageRosterProviders(given, 'fixed', NOW).map((p) => p.provider)).toEqual([
+    'gemini',
+    'kimi',
+    'claude',
+    'codex'
+  ])
+})
+
+it.each(['least-left', 'most-left', 'soonest-reset'] as const)(
+  'puts a provider with no reading last for %s',
+  (usageOrder) => {
+    const given = [noReading('kimi'), ...usedProviders]
+    const sorted = sortUsageRosterProviders(given, usageOrder, NOW).map((p) => p.provider)
+    expect(sorted).toHaveLength(4)
+    expect(sorted.at(-1)).toBe('kimi')
+  }
+)
+
+it('reads an unknown order as Least left', () => {
+  expect(normalizeUsageOrder('newest-first')).toBe('least-left')
+  expect(normalizeUsageOrder(undefined)).toBe('least-left')
+  expect(normalizeUsageOrder('most-left')).toBe('most-left')
+  expect(
+    sortUsageRosterProviders(usedProviders, normalizeUsageOrder('newest-first'), NOW).map(
+      (p) => p.provider
+    )
+  ).toEqual(['claude', 'gemini', 'codex'])
 })

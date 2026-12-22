@@ -168,7 +168,12 @@ function OrderSection(): React.JSX.Element {
           open={listOpen}
           onOpenChange={setListOpen}
           value={order}
-          onValueChange={(value) => setOrder(normalizeUsageOrder(value))}
+          onValueChange={(value) => {
+            // Why: typing on the closed trigger must not pick a value the user never saw.
+            if (listOpen) {
+              setOrder(normalizeUsageOrder(value))
+            }
+          }}
         >
           <DropdownMenuItem asChild {...triggerItem}>
             <SelectTrigger
