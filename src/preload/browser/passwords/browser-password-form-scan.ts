@@ -40,6 +40,9 @@ export type BrowserPasswordFormScanner = {
 const FORM_TEXT_LIMIT = 2000
 const BUTTON_SELECTOR = 'button, input[type="submit"], input[type="button"], [role="button"]'
 const FORMLESS_BUTTON_LIMIT = 30
+// Only submit buttons: a type="button" control (date picker, Subscribe helper) says nothing about the sign-in step.
+const FORM_BUTTON_LABEL_SELECTOR =
+  'input[type="submit"], input[type="button"], button[aria-label]:not([type]), button[aria-label][type="submit" i]'
 
 /** True when laid out with a box and not hidden by style; ancestors' display:none collapses the box. */
 export function isRenderedElement(element: Element): boolean {
@@ -91,12 +94,18 @@ function controlText(element: Element): string {
   return `${element.textContent ?? ''} ${element.getAttribute('aria-label') ?? ''}`
 }
 
+/** Why only aria-label for non-inputs: their visible text is already in the form's textContent. */
+function formButtonLabel(element: Element): string {
+  if (element instanceof HTMLInputElement && /^(submit|button)$/i.test(element.type)) {
+    return element.value
+  }
+  return (element.getAttribute('aria-label') ?? '').slice(0, 100)
+}
+
 function formTextOf(root: BrowserPasswordFormRoot): string {
   if (root instanceof HTMLFormElement) {
-    const buttonValues = Array.from(
-      root.querySelectorAll('input[type="submit"], input[type="button"]')
-    )
-      .map(controlText)
+    const buttonValues = Array.from(root.querySelectorAll(FORM_BUTTON_LABEL_SELECTOR))
+      .map(formButtonLabel)
       .join(' ')
     return `${(root.textContent ?? '').slice(0, FORM_TEXT_LIMIT)} ${buttonValues}`.toLowerCase()
   }
