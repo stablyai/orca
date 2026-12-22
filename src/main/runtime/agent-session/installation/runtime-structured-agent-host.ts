@@ -92,31 +92,25 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
-    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> {
+    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits'> &
+    Pick<StructuredAgentSessionRuntimeDeps, 'createWorkspacePathResolver'> {
+    const getSettings = () => this.requireStore().getSettings()
     return {
       stateDirectory: getProfileUserDataPath(),
       // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
-      resolveWorkspacePath: async (workspaceId) => {
-        const resolved = await this.resolveRuntimeFileTarget(`id:${workspaceId}`)
-        return resolved.worktree.taskFolderRoot ?? resolved.worktree.path
-      },
+      resolveWorkspacePath: (workspaceId) => this.resolveRuntimeWorkspacePath(workspaceId),
+      createWorkspacePathResolver: () => this.createRuntimeWorkspacePathResolver(),
       resolveClaudeCommand: (options) =>
-        resolveStructuredAgentCommandAsync('claude', this.requireStore().getSettings(), options),
+        resolveStructuredAgentCommandAsync('claude', getSettings(), options),
       resolveCodexCommand: (options) =>
-        resolveStructuredAgentCommandAsync('codex', this.requireStore().getSettings(), options),
-      resolveLaunchArgs: (agent) =>
-        structuredAgentConfiguredArgs(agent, this.requireStore().getSettings()),
-      resolveShellEnvironmentPolicy: () =>
-        nativeChatShellEnvironmentPolicy(this.requireStore().getSettings()),
-      resolveClaudeAuthPolicy: () =>
-        claudeStructuredAuthPolicyForSettings(this.requireStore().getSettings()),
+        resolveStructuredAgentCommandAsync('codex', getSettings(), options),
+      resolveLaunchArgs: (agent) => structuredAgentConfiguredArgs(agent, getSettings()),
+      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(getSettings()),
+      resolveClaudeAuthPolicy: () => claudeStructuredAuthPolicyForSettings(getSettings()),
       resolveAgentLaunchEnv: (agent) =>
-        isTuiAgent(agent)
-          ? this.structuredAgentLaunchEnv(agent, this.requireStore().getSettings())
-          : {},
-      resolveAgentCommandSettings: () => this.requireStore().getSettings(),
-      resolveCodexAccountKind: (home) =>
-        resolveStructuredCodexAccountKind(home, this.requireStore().getSettings()),
+        isTuiAgent(agent) ? this.structuredAgentLaunchEnv(agent, getSettings()) : {},
+      resolveAgentCommandSettings: () => getSettings(),
+      resolveCodexAccountKind: (home) => resolveStructuredCodexAccountKind(home, getSettings()),
       bindClaudeRateLimits: (home, accountId) =>
         this.accounts.usageRateLimits()?.bindClaudeRateLimits(home, accountId),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),
@@ -165,6 +159,8 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
     const stateKey = (provider: AutomaticAccountSwitchProvider, now: number, extra = '') =>
       `${accountSources.accountWitness(provider)}:${recovery.activeCooldownKeys(provider, now).join(',')}${extra}`
     const paneMover = new AutomaticPaneMover({
+      paneRestartDispatchId: (key) => this.paneRestartDispatchId(key),
+      capturePaneRestartWorker: (pane) => this.capturePaneRestartWorker(pane),
       isSwitchingEnabled: () => settings().automaticAccountSwitching === true,
       continuesAfterUsageLimit: () => continuesAfterUsageLimit(settings()),
       phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
