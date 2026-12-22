@@ -1,15 +1,16 @@
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   dismissAutomaticAccountSwitchCuts,
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
+import { startSpan } from '../../observability/tracer'
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
-  'automaticAccountSwitchFloors' | 'accountCooldowns'
+  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
 >
 type HostSelectionSettings = Partial<
   Pick<
@@ -79,6 +80,7 @@ export class HostAccountMutationQueue {
         const settings = this.store.getSettings()
         const picked = hostSelectionId(this.provider, settings)
         if (picked !== before) {
+          this.trace(before, picked, 'person')
           this.store.updateSettings({
             ...dismissAutomaticAccountSwitchCuts(settings, [this.provider]),
             ...this.pickedAccountMarkCleared(settings, picked)
@@ -92,18 +94,22 @@ export class HostAccountMutationQueue {
   private pickedAccountMarkCleared(
     settings: FloorSettings,
     picked: string | null
-  ): Pick<FloorSettings, 'accountCooldowns'> | null {
+  ): Pick<FloorSettings, 'accountCooldowns' | 'accountFallbackCooldowns'> | null {
     try {
-      const key =
-        picked === null || this.coveredBySystemDefault(picked)
-          ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
-          : picked
-      const marks = settings.accountCooldowns?.[this.provider]
-      if (!marks || !Object.hasOwn(marks, key)) {
+      const covered = picked !== null && this.coveredBySystemDefault(picked)
+      const payers = [
+        codec.hostCooldownPayer(this.provider, picked, covered),
+        covered && picked ? { kind: 'managed' as const, id: picked } : undefined
+      ]
+      const drop = (m: FloorSettings['accountCooldowns']) => {
+        const rest = codec.prunePayerCooldowns(this.provider, m?.[this.provider], payers)
+        return rest ? { ...m, [this.provider]: rest } : undefined
+      }
+      const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
+      if (!cd && !fb) {
         return null
       }
-      const { [key]: _cleared, ...rest } = marks
-      return { accountCooldowns: { ...settings.accountCooldowns, [this.provider]: rest } }
+      return { ...(cd && { accountCooldowns: cd }), ...(fb && { accountFallbackCooldowns: fb }) }
     } catch (error) {
       // The pick already committed; a failed login read must not replace its result.
       console.warn('[accounts] Could not clear the picked account limit mark:', error)
@@ -119,10 +125,23 @@ export class HostAccountMutationQueue {
     if (!this.idle()) {
       return Promise.resolve(undefined)
     }
-    const selected = runKeyedSerializedOperation(this.queue, KEY, () =>
-      select(() => this.queue.get(KEY) === tail)
-    )
+    const selected = runKeyedSerializedOperation(this.queue, KEY, async () => {
+      const before = hostSelectionId(this.provider, this.store.getSettings())
+      try {
+        return await select(() => this.queue.get(KEY) === tail)
+      } finally {
+        const after = hostSelectionId(this.provider, this.store.getSettings())
+        if (after !== before) {
+          this.trace(before, after, 'automatic')
+        }
+      }
+    })
     const tail = this.queue.get(KEY)
     return selected
+  }
+
+  /** Persists each host account change so a later unexpected switch can be traced to its cause. */
+  private trace(from: string | null, to: string | null, cause: 'person' | 'automatic'): void {
+    startSpan('accounts.select', { attributes: { provider: this.provider, from, to, cause } }).end()
   }
 }

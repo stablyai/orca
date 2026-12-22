@@ -28,7 +28,7 @@ export function getZcodeStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.zcodeToggleDescription',
-      'Show ZCode Coding Plan quota usage.'
+      'Coding Plan quota used.'
     )
   }
 }

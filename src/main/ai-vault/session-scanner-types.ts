@@ -31,6 +31,8 @@ export type AiVaultScanOptions = {
   antigravityAppHome?: string
   /** Orca's managed Antigravity chat transcripts; resolved by the host process. */
   antigravityChatBrainDir?: string
+  /** Per-chat Antigravity session slot parents (`agy-sessions`, plus cross-drive fallback). */
+  antigravitySessionSlotsDirs?: readonly string[]
   includeAntigravityIdeSessions?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
@@ -149,6 +151,10 @@ export type SessionFileDiscovery = {
   scopeFiles?: FileWithMtime[]
   // Conversation folder -> one top-level artifact file, seen while walking Antigravity brains.
   antigravityArtifactPaths?: ReadonlyMap<string, string>
+  // Names listed directly under an Antigravity brain root, one per conversation the root holds.
+  antigravityConversationIds?: ReadonlySet<string>
+  // Isolated slot history path -> (conversationId -> journal cwd) for active journal-backed slots.
+  antigravitySlotJournalCwds?: ReadonlyMap<string, ReadonlyMap<string, string>>
   // Declared roots not walked because they resolve to rootDir; rows under them are stale.
   aliasRootDirs?: readonly string[]
 }

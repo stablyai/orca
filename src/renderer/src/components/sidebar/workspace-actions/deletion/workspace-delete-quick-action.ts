@@ -20,7 +20,8 @@ function setDeleteModifierPressed(next: boolean): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
-  if (event.altKey || event.key === 'Alt') {
+  // Replayed browser shortcuts have no matching keyup in this window.
+  if (event.isTrusted && (event.altKey || event.key === 'Alt')) {
     setDeleteModifierPressed(true)
   }
 }
@@ -95,12 +96,15 @@ export function canShowWorkspaceDeleteQuickAction(args: {
   isDeleting: boolean
   isMainWorktree: boolean
   isRuntimeUnreachable: boolean
+  isRenaming: boolean
 }): boolean {
   // Why: an unreachable paired host cannot delete, and its placeholder rows never report a main worktree.
+  // While renaming, the button would sit over the rename input's end (Option also types dead keys).
   return (
     args.deleteModifierPressed &&
     !args.isDeleting &&
     !args.isMainWorktree &&
-    !args.isRuntimeUnreachable
+    !args.isRuntimeUnreachable &&
+    !args.isRenaming
   )
 }

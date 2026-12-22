@@ -7,15 +7,13 @@ import { createDetachedNativeSettingsProjection } from '../../core-desktop/nativ
 const loadUpdaterService = vi.fn<() => Promise<unknown>>(() => new Promise<never>(() => {}))
 const electronApp = Object.assign(new EventEmitter(), { getVersion: () => '1.0.0' })
 
-vi.mock('electron', () => ({ app: electronApp }))
-vi.mock('../../ipc/ui', () => ({ getTrustedUIRendererWindow: () => null }))
+const fromPartition = vi.fn()
+vi.mock('electron', () => ({ app: electronApp, session: { fromPartition } }))
+vi.mock('../../window/app-window-registry', () => ({ mainWindow: () => null }))
 vi.mock('../../startup/diagnostics/startup-diagnostics', () => ({ logStartupMilestone: vi.fn() }))
 vi.mock('../../orca-profiles/cloud-auth/active-team-capabilities', () => ({}))
 vi.mock('../../orca-profiles/profile-storage-paths', () => ({}))
 vi.mock('../updater-service-slot', () => ({ loadUpdaterService }))
-vi.mock('./electron-updater-proxy-session', () => ({
-  applyProxyToElectronUpdaterSession: async () => {}
-}))
 vi.mock('../releases/updater-emergency-policy', () => ({
   getEmergencyUpdateFloor: () => null,
   watchEmergencyUpdateFloor: () => () => {}
@@ -44,6 +42,26 @@ describe('scheduleMainWindowAutoUpdaterSetup', () => {
     window.emit('ready-to-show')
     return window
   }
+
+  it('keeps the updater partition idle through setup, proxy edits and unrelated login events', async () => {
+    loadUpdaterService.mockResolvedValue({ setupAutoUpdater: () => {} })
+    const { ensureAutoUpdaterConfigured } = await import('./main-window-updater')
+    await expect(ensureAutoUpdaterConfigured()).rejects.toThrow()
+    await scheduleForShownWindow()
+    await ensureAutoUpdaterConfigured()
+    await ensureAutoUpdaterConfigured()
+
+    const { applyProxyToElectronUpdaterSession, handleElectronUpdaterProxyLogin } =
+      await import('./electron-updater-proxy-session')
+    await applyProxyToElectronUpdaterSession({ httpProxyUrl: 'http://proxy.test:8080' })
+    handleElectronUpdaterProxyLogin(
+      { isProxy: true, host: 'proxy.test', port: 8080, scheme: 'basic', realm: '' },
+      () => {
+        throw new Error('Unexpected credentials')
+      }
+    )
+    expect(fromPartition).not.toHaveBeenCalled()
+  })
 
   it('starts updater setup a few seconds after first paint, not on the paint tick', async () => {
     await scheduleForShownWindow()

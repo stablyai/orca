@@ -16,6 +16,7 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a partial stub; withFallback in web-preload-api answers every browser member it omits.
   return {
     preparePageAttach: () => Promise.reject(new Error('Browser pages require desktop')),
+    onPageAttachFailed: () => () => {},
     reportGuestVisibility: () => {},
     refuseGuestIdleDiscard: () => {},
     onGuestIdleDiscardDue: () => () => {},
@@ -105,12 +106,14 @@ export function createBrowserApi(): NonNullable<Partial<PreloadApi>['browser']> 
     onGrabActionShortcut: () => noopUnsubscribe,
     onGuestEscape: () => noopUnsubscribe,
     sessionListProfiles: () => Promise.resolve([]),
+    sessionGetDefaultProfile: () => Promise.resolve(null),
     onSessionProfilesChanged: () => noopUnsubscribe,
     // Web clients render remote workspaces through the server; no local SSH routing exists.
     prepareSshWorkspacePartition: () =>
       Promise.reject(new Error('browser_local_route_unavailable')),
     sessionCreateProfile: () => Promise.resolve(null),
     sessionDeleteProfile: () => Promise.resolve(false),
+    sessionSetDefaultProfile: () => Promise.resolve(null),
     sessionImportCookies: () =>
       Promise.resolve({
         ok: false,
@@ -204,6 +207,7 @@ export function createEmulatorApi(): NonNullable<Partial<PreloadApi>['emulator']
   return {
     onPaneFocus: () => noopUnsubscribe,
     onAutoAttach: () => noopUnsubscribe,
+    onSessionEnded: () => noopUnsubscribe,
     startFrameStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),
     stopFrameStream: () => Promise.resolve(),
     startVideoStream: () => Promise.reject(new Error('Mobile emulator is unavailable on web.')),

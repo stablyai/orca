@@ -1,7 +1,10 @@
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 import { ORCHESTRATION_SEND_COMMAND_SPEC } from './orchestration-send-spec'
 import type { CommandSpec } from '../discovery/command-spec'
-import { ORCHESTRATION_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
+import {
+  AGENT_MAIL_QUOTING_RULE,
+  ORCHESTRATION_STATUS_RULE
+} from '../../shared/orchestration/mailbox/agent-status-rule'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
@@ -28,6 +31,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'id', 'from', 'takeover-legacy', 'retry-request'],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      'This binds the selected Run to you and unbinds you from every other Run you coordinate. To inspect a Run without changing its coordinator, use run-show --id <run_id>.',
       'A worker cannot bind its own or ancestor Run or use --takeover-legacy. --takeover-legacy must run in the live coordinator agent terminal it binds; it preserves existing worker assignments.'
     ]
   },
@@ -79,6 +83,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
       'timeout-ms',
       'retry-request'
     ],
+    booleanFlags: ['peek', 'format'],
     identityFlagRoles: { terminal: 'caller' },
     notes: [
       'On Windows PowerShell, quote comma-separated type filters, e.g. --types "worker_done,escalation".',
@@ -96,6 +101,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, ...REPLY_FLAGS],
     identityFlagRoles: { from: 'caller' },
     notes: [
+      AGENT_MAIL_QUOTING_RULE,
       'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.'
     ]
   },
@@ -108,6 +114,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     identityFlagRoles: { terminal: 'target' },
     notes: [
       'Rows preview each body in 200 characters and keep only payload ids; --full prints them whole.',
+      'With --json, result.messages[] uses from and optional to. The from field omits the dispatch: prefix. With --full --json, read from_handle and optional to_handle for the original handles.',
       'Without --terminal or --run it lists every mailbox on this Orca. --run <run_id> keeps all mail in that Run, including mail to its workers; --terminal run:<run_id> keeps only the coordinator mailbox.'
     ]
   },
@@ -136,6 +143,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration task-list [--status <status>] [--ready] [--brief] [--run <run_id>] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'status', 'ready', 'brief', 'run', 'from'],
+    booleanFlags: ['brief'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       'Rows show id, status, and title; --full adds each spec and result, where --brief collapses whitespace and caps each spec at 160 characters.'
@@ -203,6 +211,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca orchestration dispatch-show --task <task_id> [--preamble] [--from <handle>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'task', 'preamble', 'from'],
+    booleanFlags: ['preamble'],
     identityFlagRoles: { from: 'target' }
   },
   {

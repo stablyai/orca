@@ -4,9 +4,6 @@ import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handl
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
-vi.mock('./filesystem-git-history-handlers', () => ({
-  registerFilesystemGitHistoryHandlers: vi.fn()
-}))
 vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   assertWslUncPathRunning: vi.fn()
@@ -27,7 +24,7 @@ it('asks to hear when a distro that refused a status poll as stopped runs, so th
   const stub = { store: {}, gitStatusCancellations: { begin: () => null, finish: () => {} } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate refuses before git:status reads anything but these.
   const context = stub as unknown as FilesystemHandlerContext
-  await registerFilesystemGitStatusHandlers(context, ipc)
+  registerFilesystemGitStatusHandlers(context, ipc)
   const refusal = new WslDistroStoppedError('orca-qa-f4')
   vi.mocked(assertWslUncPathRunning).mockRejectedValue(refusal)
 

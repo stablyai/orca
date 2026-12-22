@@ -17,7 +17,7 @@ import { MobileDictationLiveContext } from '../dictation/mobile-dictation-live-c
 import { useMobileDictationLive } from '../dictation/use-mobile-dictation-live'
 import { MobileNativeChatDictationPreviewContext } from './native-chat/composer/dictation/mobile-native-chat-dictation-preview-context'
 import { BotItemCommentMicContext } from '../bots/items/bot-item-comment-mic'
-import { openBotItemFile } from '../bots/items/bot-item-file-open'
+import { openBotItemFile, type OpenBotItemFileOptions } from '../bots/items/bot-item-file-open'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useWorkspaceRouteHandoff } from '../navigation/workspace-route-handoff'
 import { useRouteHandoff } from '../navigation/route-handoff'
@@ -103,6 +103,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     hostId,
     worktreeId,
     executionHost,
+    shareViewer: routeBot?.bot.shareViewer,
     homeChatId,
     homeTab,
     sessionTabs,
@@ -279,20 +280,33 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     },
     []
   )
-  const onOpenFile = useCallback((path: string, toast: (message: string) => void) => {
-    const cur = actionsRef.current
-    if (!cur.hostId) {
-      return
-    }
-    openBotItemFile({
-      path,
-      router: cur.router,
-      hostId: cur.hostId,
-      worktreeId: cur.worktreeId,
-      t: cur.t,
-      toast
-    })
-  }, [])
+  const onOpenFile = useCallback(
+    (
+      path: string,
+      toast: (message: string) => void,
+      current: () => boolean,
+      options?: OpenBotItemFileOptions
+    ) => {
+      const cur = actionsRef.current
+      if (!cur.hostId) {
+        return
+      }
+      openBotItemFile({
+        path,
+        router: cur.router,
+        client: cur.client,
+        hostId: cur.hostId,
+        executionHost: cur.executionHost,
+        worktreeId: cur.worktreeId,
+        shareViewer: cur.shareViewer,
+        t: cur.t,
+        toast,
+        current,
+        ...options
+      })
+    },
+    []
+  )
   const online = connState === 'connected'
   const hostName =
     (server ? server.name : controller.hostName) || t('bots.items.thisComputer', 'The computer')
@@ -315,6 +329,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
             online={online}
             hostName={hostName}
             hostId={hostId}
+            executionHost={executionHost}
             worktreeId={worktreeId}
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
@@ -344,6 +359,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     routeBot,
     itemsOnPhone,
     hostId,
+    executionHost,
     connectTrips,
     client,
     online,

@@ -13,17 +13,17 @@ import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
 import { cn } from '@/lib/class-names'
 
-const NO_COMMENT_COUNTS = new Map<string, number>()
+const noCommentCount = () => 0
 
 export function SourceControlPanelContent({
   fileListHeader = null,
   ...props
 }: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
   const commitFilesHeaderRef = useRef<HTMLButtonElement>(null)
   const fileListHeaderRef = useRef<HTMLDivElement>(null)
@@ -37,7 +37,7 @@ export function SourceControlPanelContent({
     commitScopeFiles,
     collapsedTreeDirs,
     conflictOperation,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     displaySections,
     entries,
     expandedSubmoduleKeys,
@@ -239,7 +239,7 @@ export function SourceControlPanelContent({
           handleResolveConflict={handleResolveConflict}
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
@@ -296,7 +296,7 @@ export function SourceControlPanelContent({
           revealInExplorer={revealInExplorer}
           activeConnectionId={activeConnectionId}
           openEntry={openCommittedDiff}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
@@ -327,7 +327,7 @@ export function SourceControlPanelContent({
           activeConnectionId={activeConnectionId}
           openEntry={(entry, event) => openCommitFile(changeScope.commit, entry, event)}
           // Review notes belong to working-tree diffs, not to a past commit's rows.
-          diffCommentCountByPath={NO_COMMENT_COUNTS}
+          getDiffCommentCount={noCommentCount}
           workingTreeAbsentPaths={workingTreeAbsentPaths}
         >
           {commitFilesPending || (!hasFilteredBranchEntries && !normalizedFilter) ? (

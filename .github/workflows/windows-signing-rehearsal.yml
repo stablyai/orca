@@ -10,17 +10,18 @@ on:
   workflow_dispatch:
     inputs:
       confirm-quota-spend:
-        description: 'PAUSED (SignPath quota nearly exhausted): type "spend-signpath-quota" to run'
+        description: 'PAUSED (SignPath quota nearly exhausted): type "spend-signpath-quota" for real signing, or "dry-run-standin" for zero-spend stand-in mode'
         required: true
         type: string
         default: ''
       signing-policy-slug:
-        description: SignPath signing policy
+        description: SignPath signing policy (or dry-run-standin for zero-spend stand-in mode)
         type: choice
         default: test-signing
         options:
           - test-signing
           - release-signing
+          - dry-run-standin
       ref:
         description: 'Exact 40-char current head SHA of an open non-fork PR targeting main in stablyai/orca (required for both test-signing and release-signing)'
         required: true
@@ -68,18 +69,29 @@ jobs:
             echo "::error::Refusing rerun (run_attempt=$RUN_ATTEMPT). Dispatch a fresh run instead of rerunning a SignPath job."
             exit 1
           fi
-          if [ "$CONFIRM" != "spend-signpath-quota" ]; then
-            echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
-            exit 1
-          fi
-          if [ "$SIGNING_POLICY" != "test-signing" ] && [ "$SIGNING_POLICY" != "release-signing" ]; then
+          if [ "$SIGNING_POLICY" != "test-signing" ] && [ "$SIGNING_POLICY" != "release-signing" ] && [ "$SIGNING_POLICY" != "dry-run-standin" ]; then
             echo "::error::Unsupported signing-policy-slug '$SIGNING_POLICY'."
             exit 1
           fi
-          # Apply the same trusted-main dispatch and exact open PR head gate to every credentialed path (both release-signing and test-signing).
-          if [ "$GITHUB_REPO_FULL" != "stablyai/orca" ] || [ "$GITHUB_REF_FULL" != "refs/heads/main" ]; then
-            echo "::error::windows-signing-rehearsal.yml must be dispatched from stablyai/orca refs/heads/main (got $GITHUB_REPO_FULL $GITHUB_REF_FULL)."
-            exit 1
+          if [ "$SIGNING_POLICY" = "dry-run-standin" ]; then
+            if [ "$CONFIRM" != "dry-run-standin" ]; then
+              echo "::error::Stand-in mode requires confirm-quota-spend=dry-run-standin (got '$CONFIRM')."
+              exit 1
+            fi
+            if [ "$GITHUB_REPO_FULL" != "stablyai/orca" ]; then
+              echo "::error::windows-signing-rehearsal.yml stand-in mode must run in stablyai/orca (got $GITHUB_REPO_FULL)."
+              exit 1
+            fi
+          else
+            if [ "$CONFIRM" != "spend-signpath-quota" ]; then
+              echo "::error::windows-signing-rehearsal.yml is paused to preserve remaining SignPath artifact-byte quota (~383 MB per rehearsal). Pass confirm-quota-spend=spend-signpath-quota only when explicitly authorized."
+              exit 1
+            fi
+            # Apply the same trusted-main dispatch and exact open PR head gate to every credentialed path (both release-signing and test-signing).
+            if [ "$GITHUB_REPO_FULL" != "stablyai/orca" ] || [ "$GITHUB_REF_FULL" != "refs/heads/main" ]; then
+              echo "::error::windows-signing-rehearsal.yml must be dispatched from stablyai/orca refs/heads/main (got $GITHUB_REPO_FULL $GITHUB_REF_FULL)."
+              exit 1
+            fi
           fi
 
           if [ -n "$VERSION_OVERRIDE" ]; then
@@ -141,8 +153,8 @@ jobs:
           PR_URL="$(echo "$VERIFIED_PR" | jq -r '.url')"
           PR_TITLE="$(echo "$VERIFIED_PR" | jq -r '.title')"
 
-          if [ "$SIGNING_POLICY" = "release-signing" ]; then
-            if [ "$VERSION_OVERRIDE" != "1.4.902+e2etest" ]; then
+          if [ "$SIGNING_POLICY" = "release-signing" ] || { [ "$SIGNING_POLICY" = "dry-run-standin" ] && [ -n "$VERSION_OVERRIDE" ]; }; then
+            if [ "$SIGNING_POLICY" = "release-signing" ] && [ "$VERSION_OVERRIDE" != "1.4.902+e2etest" ]; then
               echo "::error::release-signing bridge rehearsal requires version-override to be exactly '1.4.902+e2etest' (got '$VERSION_OVERRIDE')."
               exit 1
             fi
@@ -497,10 +509,11 @@ jobs:
           }
 
           const appUpdate = parseYaml(fs.readFileSync(path.join(winUnpacked, 'resources', 'app-update.yml'), 'utf8'));
-          if (policy === 'release-signing') {
+          const requireBridgeContract = policy === 'release-signing' || (policy === 'dry-run-standin' && versionOverride === '1.4.902+e2etest');
+          if (requireBridgeContract) {
             const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
             if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
-              throw new Error(`release-signing rehearsal requires resolved_sha to include bridge dual publisherName, got ${JSON.stringify(appUpdate?.publisherName)}`);
+              throw new Error(`bridge rehearsal requires resolved_sha to include bridge dual publisherName, got ${JSON.stringify(appUpdate?.publisherName)}`);
             }
           }
 
@@ -509,8 +522,8 @@ jobs:
           if (!Number.isInteger(protocol) || protocol < 1) {
             throw new Error(`Missing vendor.daemonProtocolVersion in built latest.yml`);
           }
-          if (policy === 'release-signing' && protocol !== 74) {
-            throw new Error(`release-signing bridge rehearsal requires daemonProtocolVersion === 74 (compatible with shipped v1.4.306), got ${protocol}`);
+          if (requireBridgeContract && protocol !== 74) {
+            throw new Error(`bridge rehearsal requires daemonProtocolVersion === 74 (compatible with shipped v1.4.306), got ${protocol}`);
           }
 
           const innerFiles = hashTree(innerStage);
@@ -582,22 +595,18 @@ jobs:
       inner_request_id: ${{ steps.submit-inner-signing.outputs.signing-request-id }}
       installer_request_id: ${{ steps.submit-installer-signing.outputs.signing-request-id }}
     steps:
-      - name: Refuse rerun and preflight Slack webhook
+      - name: Refuse rerun and compute rehearsal label
         id: preflight-sign
         shell: pwsh
         env:
           RUN_ATTEMPT: ${{ github.run_attempt }}
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
           SOURCE_SHA: ${{ needs.quota-gate.outputs.resolved_sha }}
           VERSION_OVERRIDE: ${{ inputs.version-override }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:RUN_ATTEMPT -ne '1') {
             throw "Refusing rerun in sign-and-verify (run_attempt=$env:RUN_ATTEMPT). Dispatch a fresh run."
-          }
-          if ($env:SIGNING_POLICY -eq 'release-signing' -and [string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
-            throw 'SLACK_WEBHOOK_URL secret is missing; aborting before SignPath release-signing submission.'
           }
           $shortSha = $env:SOURCE_SHA.Substring(0, 12)
           $label = if (-not [string]::IsNullOrWhiteSpace($env:VERSION_OVERRIDE)) {
@@ -609,6 +618,17 @@ jobs:
             "source_short_sha=$shortSha"
             "label=$label"
           ) | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Preflight Slack webhook for release-signing
+        if: inputs.signing-policy-slug == 'release-signing'
+        shell: pwsh
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:SLACK_WEBHOOK_URL)) {
+            throw 'SLACK_WEBHOOK_URL secret is missing; aborting before SignPath release-signing submission.'
+          }
 
       - name: Checkout trusted workflow commit (main)
         uses: actions/checkout@v6
@@ -633,6 +653,25 @@ jobs:
           }
           Write-Host "Verified revisions match gate: mainHead=$mainHead buildHead=$($env:BUILD_CHECKED_OUT_SHA)"
 
+      - name: Checkout validated source SHA into source-tree for post-signing build tooling
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.quota-gate.outputs.resolved_sha }}
+          path: source-tree
+          persist-credentials: false
+
+      - name: Verify source-tree HEAD matches validated source SHA
+        shell: pwsh
+        env:
+          SOURCE_SHA: ${{ needs.quota-gate.outputs.resolved_sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sourceHead = (git -C source-tree rev-parse HEAD).Trim()
+          if ($sourceHead -ne $env:SOURCE_SHA) {
+            throw "source-tree checkout HEAD '$sourceHead' !== gate resolved_sha '$($env:SOURCE_SHA)'."
+          }
+          Write-Host "Verified source-tree HEAD matches gate: sourceHead=$sourceHead"
+
       - name: Setup pnpm
         uses: pnpm/setup@v2
         with:
@@ -644,15 +683,23 @@ jobs:
           node-version-file: package.json
           package-manager-cache: false
 
-      # Intentionally do NOT restore build-owned electron-builder tool caches in the credentialed job;
+      # Intentionally do NOT restore build-owned electron-builder tool caches in this job;
       # electron-builder downloads fresh NSIS/7za tools here so no untrusted cache bytes can run.
-      - name: Install trusted main dependencies for pre-spend audit and prepackaged NSIS rebuild
+      - name: Install trusted main dependencies for pre-spend and post-sign verification
         uses: nick-fields/retry@v4
         with:
           timeout_minutes: 10
           max_attempts: 3
           retry_wait_seconds: 30
           command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Install source-tree dependencies for template reseal and prepackaged NSIS rebuild
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 10
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm --dir source-tree install --frozen-lockfile --ignore-scripts
 
       - name: Download build artifacts by exact ID from this run
         shell: bash
@@ -884,7 +931,8 @@ jobs:
           }
 
           const appUpdate = parseYaml(fs.readFileSync(path.join(winUnpacked, 'resources', 'app-update.yml'), 'utf8'));
-          if (policy === 'release-signing') {
+          const requireBridgeContract = policy === 'release-signing' || (policy === 'dry-run-standin' && versionOverride === '1.4.902+e2etest');
+          if (requireBridgeContract) {
             const expectedPublishers = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI'];
             if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPublishers)) {
               throw new Error(`Trusted re-check failed: app-update.yml publisherName=${JSON.stringify(appUpdate?.publisherName)} !== ${JSON.stringify(expectedPublishers)}`);
@@ -913,8 +961,8 @@ jobs:
           if (mainContract.daemonProtocolVersion !== expectedProtocol) {
             throw new Error(`Pre-spend protocol mismatch: main contract=${mainContract.daemonProtocolVersion} vs built=${expectedProtocol}`);
           }
-          if (policy === 'release-signing' && (builtVersion !== '1.4.902+e2etest' || expectedProtocol !== 74)) {
-            throw new Error(`Pre-spend release-signing gate failed: version=${builtVersion}, protocol=${expectedProtocol}`);
+          if (requireBridgeContract && (builtVersion !== '1.4.902+e2etest' || expectedProtocol !== 74)) {
+            throw new Error(`Pre-spend bridge gate failed: version=${builtVersion}, protocol=${expectedProtocol}`);
           }
 
           // 5. Require EXACT set equality between builder's inner-signing-list.txt and our independent PE enumeration.
@@ -987,7 +1035,41 @@ jobs:
           Copy-Item -Path (Join-Path $unpackedDir 'win-unpacked') -Destination 'dist\win-unpacked' -Recurse -Force
           Copy-Item -LiteralPath (Join-Path $unpackedDir 'inner-signing-list.txt') -Destination 'inner-signing-list.txt' -Force
 
+      # Pre-spend template verification: run both verifyPackagedOrcadTemplate and --reseal-signed
+      # from source-tree on a disposable copy BEFORE Request 1 so any template/inventory mismatch
+      # fails with zero SignPath quota spent.
+      - name: Pre-spend verify and dry-reseal orcad template using source-tree tooling
+        shell: pwsh
+        working-directory: source-tree
+        env:
+          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $checkDir = Join-Path $env:RUNNER_TEMP 'pre-spend-reseal-check'
+          if (Test-Path -LiteralPath $checkDir) { Remove-Item -LiteralPath $checkDir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $checkDir | Out-Null
+          try {
+            $tmpAppDir = Join-Path $checkDir 'win-unpacked'
+            $tmpListFile = Join-Path $checkDir 'inner-signing-list.txt'
+            Copy-Item -Path (Join-Path $env:GITHUB_WORKSPACE 'dist\win-unpacked') -Destination $tmpAppDir -Recurse -Force
+            Copy-Item -LiteralPath (Join-Path $env:GITHUB_WORKSPACE 'inner-signing-list.txt') -Destination $tmpListFile -Force
+
+            $env:PRE_SPEND_RESOURCES_DIR = Join-Path $tmpAppDir 'resources'
+            node -e '
+              const { verifyPackagedOrcadTemplate } = require("./config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs");
+              verifyPackagedOrcadTemplate(process.env.PRE_SPEND_RESOURCES_DIR);
+            '
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+            node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed $tmpAppDir $tmpListFile
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Write-Host 'Pre-spend source-tree template verification and dry-reseal passed before Request 1.'
+          } finally {
+            if (Test-Path -LiteralPath $checkDir) { Remove-Item -LiteralPath $checkDir -Recurse -Force }
+          }
+
       - name: Install SignPath PowerShell module
+        if: inputs.signing-policy-slug != 'dry-run-standin'
         uses: ./.github/actions/install-signpath-module
 
       # Why: SignPath's GitHub Actions connector requires the submitted artifact to be uploaded
@@ -1112,6 +1194,7 @@ jobs:
           Remove-Item -LiteralPath $rtDir -Recurse -Force
 
       - name: Submit inner binaries signing request
+        if: inputs.signing-policy-slug != 'dry-run-standin'
         id: submit-inner-signing
         uses: signpath/github-action-submit-signing-request@v2
         with:
@@ -1173,6 +1256,7 @@ jobs:
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Download signed inner binaries from SignPath
+        if: inputs.signing-policy-slug != 'dry-run-standin'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1188,6 +1272,35 @@ jobs:
           New-Item -ItemType Directory -Path signed-inner -Force
           Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
 
+      - name: Stand-in Request 1 pass uploaded inner artifact zip through without SignPath
+        if: inputs.signing-policy-slug == 'dry-run-standin'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          VERIFIED_INNER_ARTIFACT_ID: ${{ steps.upload-verified-inner.outputs.artifact-id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'signed-inner.zip') { Remove-Item -LiteralPath 'signed-inner.zip' -Force }
+          if (Test-Path -LiteralPath 'signed-inner') { Remove-Item -LiteralPath 'signed-inner' -Recurse -Force }
+          node -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const fd = fs.openSync("signed-inner.zip", "w");
+            try {
+              const endpoint = `repos/${process.env.GITHUB_REPOSITORY}/actions/artifacts/${process.env.VERIFIED_INNER_ARTIFACT_ID}/zip`;
+              const res = spawnSync("gh", ["api", endpoint], { stdio: ["ignore", fd, "inherit"] });
+              if (res.error) throw res.error;
+              if (res.status !== 0) process.exit(res.status ?? 1);
+            } finally {
+              fs.closeSync(fd);
+            }
+          '
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path signed-inner -Force | Out-Null
+          Expand-Archive -Path signed-inner.zip -DestinationPath signed-inner -Force
+          Write-Host "[STAND-IN MODE] Replaced SignPath Request 1 with uploaded same-job inner artifact $($env:VERIFIED_INNER_ARTIFACT_ID) (0 bytes SignPath quota spent)."
+
       - name: Restore signed inner binaries into unpacked app
         shell: pwsh
         env:
@@ -1200,9 +1313,11 @@ jobs:
             if ($m.Groups[1].Success) { return $m.Groups[1].Value }
             return $m.Groups[2].Value.Trim()
           }
-          $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
+          $isStandIn = $env:SIGNING_POLICY -eq 'dry-run-standin'
+          $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
           $root = Resolve-Path 'dist/win-unpacked'
           $failures = New-Object System.Collections.Generic.List[string]
+          $restoredCount = 0
           foreach ($relative in Get-Content 'inner-signing-list.txt') {
             $candidates = @(
               (Join-Path 'signed-inner' $relative),
@@ -1215,27 +1330,43 @@ jobs:
             $signed = Get-Item -LiteralPath @($candidates)[0]
             $signature = Get-AuthenticodeSignature -FilePath $signed.FullName
             $cn = if ($signature.SignerCertificate) { Get-ExactSubjectCn $signature.SignerCertificate.Subject } else { $null }
-            if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
-              $failures.Add("returned without a valid SignPath Foundation exact CN signature: $relative (CN='$cn')")
-              continue
+            if (-not $isStandIn) {
+              if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
+                $failures.Add("returned without a valid SignPath Foundation exact CN signature: $relative (CN='$cn')")
+                continue
+              }
             }
             Copy-Item -Path $signed.FullName -Destination (Join-Path $root $relative) -Force
+            $restoredCount++
             Write-Host ("{0,-14} {1}  <CN={2}>" -f $signature.Status, $relative, $cn)
+          }
+          if ($isStandIn) {
+            Write-Host "[STAND-IN MODE] Skipped SignPath Foundation signature-validity asserts while restoring $restoredCount inner binaries."
           }
           if ($failures.Count -gt 0) {
             $failures | ForEach-Object { Write-Host "::error::$_" }
             throw "Signed inner artifact did not round-trip cleanly ($($failures.Count) failures)."
           }
 
-      - name: Reseal the orcad template over its signed binaries
-        run: node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed dist/win-unpacked inner-signing-list.txt
+      - name: Reseal the orcad template over its signed binaries (source-tree tooling)
+        shell: pwsh
+        working-directory: source-tree
+        env:
+          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appDir = Join-Path $env:GITHUB_WORKSPACE 'dist\win-unpacked'
+          $listFile = Join-Path $env:GITHUB_WORKSPACE 'inner-signing-list.txt'
+          node config/scripts/orcad-distribution/template/packaged-orcad-template.cjs --reseal-signed $appDir $listFile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Restore signed uninstaller for the installer rebuild
         shell: pwsh
         env:
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
         run: |
-          $requireValid = $env:SIGNING_POLICY -ne 'test-signing'
+          $isStandIn = $env:SIGNING_POLICY -eq 'dry-run-standin'
+          $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
           $candidates = @(
             (Join-Path 'signed-inner' 'uninstaller\orca-uninstaller.exe'),
             (Join-Path 'signed-inner/rehearsal-inner-stage' 'uninstaller\orca-uninstaller.exe')
@@ -1248,17 +1379,21 @@ jobs:
           $subject = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { '' }
           $cnMatch = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
           $cn = if ($cnMatch.Success) { if ($cnMatch.Groups[1].Success) { $cnMatch.Groups[1].Value } else { $cnMatch.Groups[2].Value.Trim() } } else { $null }
-          if ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
+          if ($isStandIn) {
+            Write-Host "[STAND-IN MODE] Skipped SignPath Foundation signature-validity assert for restored uninstaller (Status=$($signature.Status))."
+          } elseif ($null -eq $signature.SignerCertificate -or ($requireValid -and ($signature.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
             throw "The returned NSIS uninstaller carries no valid SignPath Foundation exact CN signature (Status=$($signature.Status), CN='$cn')."
           }
           $signedDir = Join-Path $env:RUNNER_TEMP 'uninstaller-signing\signed'
           New-Item -ItemType Directory -Force -Path $signedDir | Out-Null
           Copy-Item -LiteralPath $signed.FullName -Destination (Join-Path $signedDir 'orca-uninstaller.exe') -Force
-          Write-Host ("{0,-14} uninstaller  <{1}>" -f $signature.Status, $signature.SignerCertificate.Subject)
+          Write-Host ("{0,-14} uninstaller  <{1}>" -f $signature.Status, $subject)
 
-      - name: Build NSIS installer from signed unpacked app
+      - name: Build NSIS installer from signed unpacked app (source-tree tooling)
         shell: pwsh
+        working-directory: source-tree
         env:
+          ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
           ORCA_WIN_UNINSTALLER_SIGNED_PATH: ${{ runner.temp }}\uninstaller-signing\signed\orca-uninstaller.exe
           # Always pass built_version so prepackaged rebuild matches the built ref even when version-override is blank;
           # keep explicit e2etest branding conditional on version-override.
@@ -1266,6 +1401,9 @@ jobs:
           VERSION_OVERRIDE: ${{ inputs.version-override }}
         run: |
           $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'dist') {
+            Remove-Item -LiteralPath 'dist' -Recurse -Force
+          }
           $ebConfig = 'config/electron-builder.config.cjs'
           if (-not [string]::IsNullOrWhiteSpace($env:VERSION_OVERRIDE)) {
             $env:ORCA_BASE_EB_CONFIG = (Resolve-Path 'config/electron-builder.config.cjs').Path
@@ -1296,8 +1434,14 @@ jobs:
 
           pnpm exec electron-builder --config $ebConfig --win --publish never --prepackaged "$env:GITHUB_WORKSPACE\dist\win-unpacked"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (-not (Test-Path 'dist/orca-windows-setup.exe')) {
-            throw 'electron-builder --prepackaged did not produce dist/orca-windows-setup.exe'
+          $wsDist = Join-Path $env:GITHUB_WORKSPACE 'dist'
+          New-Item -ItemType Directory -Force -Path $wsDist | Out-Null
+          foreach ($artifact in @('orca-windows-setup.exe', 'orca-windows-setup.exe.blockmap', 'latest.yml')) {
+            $src = Join-Path 'dist' $artifact
+            if (-not (Test-Path -LiteralPath $src -PathType Leaf)) {
+              throw "electron-builder --prepackaged (source-tree) did not produce $src"
+            }
+            Copy-Item -LiteralPath $src -Destination (Join-Path $wsDist $artifact) -Force
           }
 
       - name: Verify rebuilt unsigned installer metadata and payload statically before second submission
@@ -1403,7 +1547,8 @@ jobs:
 
             // Verify extracted app-update.yml publisherName, app.asar branding/version, and unpacked package.json.
             const appUpdate = parseYaml(fs.readFileSync(path.join(extractDir, "resources", "app-update.yml"), "utf8"));
-            if (policy === "release-signing") {
+            const requireBridgePub = policy === "release-signing" || (policy === "dry-run-standin" && versionOverride === "1.4.902+e2etest");
+            if (requireBridgePub) {
               const expectedPub = ["SignPath Foundation", "Lovecast Inc. d/b/a Stably AI"];
               if (JSON.stringify(appUpdate?.publisherName) !== JSON.stringify(expectedPub)) {
                 throw new Error(`Pre-submit extracted app-update.yml lost bridge publisherName: ${JSON.stringify(appUpdate?.publisherName)}`);
@@ -1449,6 +1594,7 @@ jobs:
             if ($m.Groups[1].Success) { return $m.Groups[1].Value }
             return $m.Groups[2].Value.Trim()
           }
+          $isStandIn = $env:SIGNING_POLICY -eq 'dry-run-standin'
           $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
           $targets = @(Get-Content 'inner-signing-list.txt')
           foreach ($req in @('Orca.exe', 'resources\bin\orca.exe', 'resources\bin\orca-agent-hook.exe')) {
@@ -1459,15 +1605,18 @@ jobs:
             if (-not (Test-Path -LiteralPath $p -PathType Leaf)) {
               throw "Pre-submit rebuilt installer missing target: $rel"
             }
-            if ($rel -eq 'resources\elevate.exe') { continue }
+            if ($isStandIn -or $rel -eq 'resources\elevate.exe') { continue }
             $sig = Get-AuthenticodeSignature -LiteralPath $p
             $cn = if ($sig.SignerCertificate) { Get-PreSubmitCn $sig.SignerCertificate.Subject } else { $null }
             if ($null -eq $sig.SignerCertificate -or ($requireValid -and ($sig.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation'))) {
               throw "Pre-submit rebuilt installer inner binary signature invalid: $rel (Status=$($sig.Status), CN='$cn')"
             }
           }
+          if ($isStandIn) {
+            Write-Host "[STAND-IN MODE] Skipped inner binary Authenticode validity asserts before Request 2 ($($targets.Count) targets verified present)."
+          }
           Remove-Item -LiteralPath $extractDir -Recurse -Force
-          Write-Host "Pre-submit static metadata, inner signatures, and uninstaller receipt verified before 2nd SignPath submission."
+          Write-Host "Pre-submit static metadata, inner targets, and uninstaller receipt verified before 2nd SignPath submission."
 
       - name: Upload unsigned Windows installer for SignPath
         id: upload-unsigned-installer
@@ -1485,6 +1634,7 @@ jobs:
           artifact-id: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
 
       - name: Submit Windows installer signing request
+        if: inputs.signing-policy-slug != 'dry-run-standin'
         id: submit-installer-signing
         uses: signpath/github-action-submit-signing-request@v2
         with:
@@ -1546,6 +1696,7 @@ jobs:
           Invoke-RestMethod -Method Post -Uri $env:SLACK_WEBHOOK_URL -ContentType 'application/json' -Body $payload
 
       - name: Download signed Windows installer from SignPath
+        if: inputs.signing-policy-slug != 'dry-run-standin'
         shell: pwsh
         env:
           SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -1561,6 +1712,35 @@ jobs:
           New-Item -ItemType Directory -Path signed-windows -Force
           Expand-Archive -Path signed-windows.zip -DestinationPath signed-windows -Force
 
+      - name: Stand-in Request 2 pass uploaded installer artifact zip through without SignPath
+        if: inputs.signing-policy-slug == 'dry-run-standin'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          UNSIGNED_INSTALLER_ARTIFACT_ID: ${{ steps.upload-unsigned-installer.outputs.artifact-id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'signed-windows.zip') { Remove-Item -LiteralPath 'signed-windows.zip' -Force }
+          if (Test-Path -LiteralPath 'signed-windows') { Remove-Item -LiteralPath 'signed-windows' -Recurse -Force }
+          node -e '
+            const fs = require("node:fs");
+            const { spawnSync } = require("node:child_process");
+            const fd = fs.openSync("signed-windows.zip", "w");
+            try {
+              const endpoint = `repos/${process.env.GITHUB_REPOSITORY}/actions/artifacts/${process.env.UNSIGNED_INSTALLER_ARTIFACT_ID}/zip`;
+              const res = spawnSync("gh", ["api", endpoint], { stdio: ["ignore", fd, "inherit"] });
+              if (res.error) throw res.error;
+              if (res.status !== 0) process.exit(res.status ?? 1);
+            } finally {
+              fs.closeSync(fd);
+            }
+          '
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Path signed-windows -Force | Out-Null
+          Expand-Archive -Path signed-windows.zip -DestinationPath signed-windows -Force
+          Write-Host "[STAND-IN MODE] Replaced SignPath Request 2 with uploaded same-job installer artifact $($env:UNSIGNED_INSTALLER_ARTIFACT_ID) (0 bytes SignPath quota spent)."
+
       # Why: signing changes installer bytes, so updater metadata must be regenerated with CRLF/LF-safe
       # replacements and explicit postcondition checks matching the signed bytes.
       - name: Stage signed Windows installer and regenerate updater metadata
@@ -1575,8 +1755,15 @@ jobs:
             throw 'Signed Windows installer was not returned by SignPath.'
           }
           Copy-Item -Path $signedInstaller.FullName -Destination 'dist/orca-windows-setup.exe' -Force
-          node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs 'dist/orca-windows-setup.exe' 'dist/orca-windows-setup.exe.blockmap'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wsExe = (Resolve-Path 'dist/orca-windows-setup.exe').Path
+          $wsBlockmap = Join-Path (Resolve-Path 'dist').Path 'orca-windows-setup.exe.blockmap'
+          Push-Location 'source-tree'
+          try {
+            node config/scripts/desktop-distribution/windows/generate-windows-blockmap.mjs $wsExe $wsBlockmap
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            Pop-Location
+          }
 
           $installer = Get-Item 'dist/orca-windows-setup.exe'
           $blockmap = Get-Item 'dist/orca-windows-setup.exe.blockmap'
@@ -1659,12 +1846,15 @@ jobs:
         shell: pwsh
         env:
           SIGNING_POLICY: ${{ inputs.signing-policy-slug || 'test-signing' }}
+          VERSION_OVERRIDE: ${{ inputs.version-override }}
           BUILT_VERSION: ${{ needs.build-unsigned.outputs.built_version }}
         run: |
           $report = New-Object System.Collections.Generic.List[string]
           $failures = New-Object System.Collections.Generic.List[string]
           $advisories = New-Object System.Collections.Generic.List[string]
+          $isStandIn = $env:SIGNING_POLICY -eq 'dry-run-standin'
           $requireValid = $env:SIGNING_POLICY -eq 'release-signing'
+          $requireBridgeMetadata = $requireValid -or ($isStandIn -and $env:VERSION_OVERRIDE -eq '1.4.902+e2etest')
 
           # Exact CN extraction (no substring matching) matching X.509 RDN parsing.
           function Get-ExactSubjectCn([string]$subject) {
@@ -1682,6 +1872,9 @@ jobs:
             $line = "{0,-14} {1}  <CN={2}>" -f $signature.Status, $label, $cn
             $script:report.Add($line)
             Write-Host $line
+            if ($script:isStandIn) {
+              return
+            }
             $problem = $null
             if ($null -eq $signature.SignerCertificate -or $signature.Status -eq 'NotSigned') {
               $problem = "unsigned: $label"
@@ -1716,7 +1909,7 @@ jobs:
           $root = Resolve-Path 'extracted-app'
 
           # Verify app-update.yml inside the rebuilt signed installer kept bridge publisherName.
-          if ($requireValid) {
+          if ($requireBridgeMetadata) {
             node -e '
               const fs = require("node:fs");
               const { parse: parseYaml } = require("yaml");
@@ -1783,12 +1976,20 @@ jobs:
             $report.Add('ADVISORY (known pre-existing, did not fail this run):')
             $advisories | ForEach-Object { $report.Add("  $_") }
           }
+          if ($isStandIn) {
+            $report.Add('')
+            $report.Add('[STAND-IN MODE] Skipped Authenticode signature-validity asserts; all archive, metadata, uninstaller receipt, and payload presence checks ran.')
+          }
           Set-Content -Path 'signing-evidence.txt' -Value ($report -join "`n")
           if ($failures.Count -gt 0) {
             $failures | ForEach-Object { Write-Host "::error::$_" }
             throw "Signing rehearsal failed with $($failures.Count) problems."
           }
-          Write-Host "All checked binaries are signed, including the uninstaller the installer writes to disk ($($advisories.Count) advisory)."
+          if ($isStandIn) {
+            Write-Host "[STAND-IN MODE] Static metadata, archive, uninstaller receipt, and payload presence checks passed (Authenticode validity asserts skipped)."
+          } else {
+            Write-Host "All checked binaries are signed, including the uninstaller the installer writes to disk ($($advisories.Count) advisory)."
+          }
 
       - name: Stage flat rehearsal output directory with audit record
         if: always()
@@ -1853,6 +2054,7 @@ jobs:
             sourceSha          = $env:SOURCE_SHA
             prNumber           = if ($env:PR_NUMBER) { [int]$env:PR_NUMBER } else { $null }
             signingPolicy      = $env:SIGNING_POLICY
+            standInDryRun      = ($env:SIGNING_POLICY -eq 'dry-run-standin')
             builtVersion       = $env:BUILT_VERSION
             signedVerified     = ($env:SIGNED_VERIFIED -eq 'true')
             innerRequestId     = $env:INNER_REQUEST_ID
@@ -1946,7 +2148,9 @@ jobs:
           $subject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
           $m = [regex]::Match($subject, '(?:^|,\s*)CN=(?:"([^"]+)"|([^,]+))')
           $cn = if ($m.Success) { if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value.Trim() } } else { $null }
-          if ($env:SIGNING_POLICY -eq 'release-signing') {
+          if ($env:SIGNING_POLICY -eq 'dry-run-standin') {
+            Write-Host "[STAND-IN MODE] Skipping installed uninstaller Authenticode validity assert (Status=$($sig.Status), CN='$cn', SHA256=$expectedDigest)."
+          } elseif ($env:SIGNING_POLICY -eq 'release-signing') {
             if ($sig.Status -ne 'Valid' -or $cn -ne 'SignPath Foundation') {
               throw "Installed uninstaller signature invalid: Status=$($sig.Status), CN='$cn'"
             }

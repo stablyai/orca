@@ -27,7 +27,11 @@ export async function provisionBotSharePhone(
 ): Promise<BotShareProvisionedPhone> {
   // Only a teammate's own computer, while its share stands: never a phone asking for another phone.
   const parent = deps.store.lookupDeviceKey(parentDeviceId)
-  if (parent.kind !== 'found' || parent.device.parentDeviceId !== undefined) {
+  if (
+    parent.kind !== 'found' ||
+    parent.device.parentDeviceId !== undefined ||
+    parent.device.accountPhone
+  ) {
     throw new Error('share_phone_refused')
   }
   const { botId, accountId } = parent.device

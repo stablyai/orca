@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import type { PluginDeclarativeNode } from '../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { parsePluginDeclarativeTree } from '../../../shared/plugins/declarative/plugin-declarative-tree'
+import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -95,12 +96,20 @@ export function pluginPanelCheckIssues(
 
 const FIXTURE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.mjs']
 
+function pluginFilePath(dir: string, manifestPath: string): string {
+  return join(dir, ...normalizePluginManifestEntryPath(manifestPath).split('/'))
+}
+
+function pluginFileUrl(dir: string, manifestPath: string): string {
+  return pathToFileURL(pluginFilePath(dir, manifestPath)).href
+}
+
 /** `src/panel.check.ts` beside `src/panel.tsx`: the scenarios check renders the panel in. */
 export function pluginCheckFixturePath(dir: string, entry: string): string | null {
   const stem = entry.replace(/\.[^./]+$/, '')
   return (
     FIXTURE_EXTENSIONS.map((extension) => `${stem}.check${extension}`).find((path) =>
-      existsSync(join(dir, ...path.split('/')))
+      existsSync(pluginFilePath(dir, path))
     ) ?? null
   )
 }
@@ -133,7 +142,6 @@ async function checkTargets(
   if (!parsed.ok) {
     return { panels: [], main: null }
   }
-  const fileUrl = (path: string): string => pathToFileURL(join(dir, ...path.split('/'))).href
   const panels = parsed.manifest.contributes.panels
     .filter((panel) => panel.ui === 'components' && (panelId === undefined || panel.id === panelId))
     .map((panel) => {
@@ -141,12 +149,12 @@ async function checkTargets(
       return {
         panel: panel.id,
         entry: panel.entry,
-        url: fileUrl(panel.entry),
-        ...(fixture ? { fixture: { path: fixture, url: fileUrl(fixture) } } : {})
+        url: pluginFileUrl(dir, panel.entry),
+        ...(fixture ? { fixture: { path: fixture, url: pluginFileUrl(dir, fixture) } } : {})
       }
     })
   const main = parsed.manifest.main
-    ? { path: parsed.manifest.main, url: fileUrl(parsed.manifest.main) }
+    ? { path: parsed.manifest.main, url: pluginFileUrl(dir, parsed.manifest.main) }
     : null
   return { panels, main }
 }
@@ -198,9 +206,13 @@ export async function readPluginCheckScenarioNames(
   if (!fixture) {
     return []
   }
-  const url = (path: string): string => pathToFileURL(join(dir, ...path.split('/'))).href
   const panels = [
-    { panel: entry, entry, url: url(entry), fixture: { path: fixture, url: url(fixture) } }
+    {
+      panel: entry,
+      entry,
+      url: pluginFileUrl(dir, entry),
+      fixture: { path: fixture, url: pluginFileUrl(dir, fixture) }
+    }
   ]
   const result = await runCheckChild(dir, { panels, main: null, listOnly: true }, appRoot)
   const marker = result.stdout.lastIndexOf('__ORCA_CHECK__')
