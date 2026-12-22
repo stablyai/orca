@@ -4722,6 +4722,11 @@
           "copilotNoWslSignIn": "No GitHub Copilot CLI sign-in found in WSL ({{distro}}) — run `copilot login` there.",
           "copilotUnexpectedUsageResponse": "Unexpected response from GitHub Copilot usage API.",
           "copilotCreditsNotReadYet": "Copilot CLI login found, but AI credits could not be read yet. Run a Copilot CLI command or sign in to the same account with `gh auth login`.",
+          "copilotCachedGhSignedOut": "Showing Copilot CLI's cached usage. Sign in with `gh auth login` to refresh.",
+          "copilotCachedGhMissing": "Showing Copilot CLI's cached usage. Install GitHub CLI and sign in to refresh.",
+          "copilotCachedGhMismatch": "Showing Copilot CLI's cached usage for @{{copilotLogin}}. GitHub CLI is signed in as @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI could not refresh Copilot CLI's cached usage.",
+          "copilotCachedWslGhSetup": "Showing Copilot CLI's cached usage from WSL ({{distro}}). Sign in the Windows GitHub CLI as @{{login}} to refresh.",
           "grokRefreshCancelled": "Grok usage refresh was cancelled.",
           "grokCapabilityCheckFailed": "Grok CLI capability check failed",
           "grokUsageTimedOut": "Grok usage request timed out",
@@ -7843,6 +7848,11 @@
             "rateLimitResetsAvailable_one": "{{count}} reset available",
             "rateLimitResetsAvailable_other": "{{count}} resets available",
             "remoteOwnerManagedByDesktop": "Accounts for {{server}} are managed by its host desktop.",
+            "copilot": {
+              "cached": {
+                "label": "Cached usage"
+              }
+            },
             "mistralVibe": {
               "refresh": {
                 "label": "Run Vibe to refresh",
@@ -23492,6 +23502,7 @@
         "forkedFrom": "Forked from",
         "forkedFromUnknown": "Forked from another chat",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+        "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
         "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
@@ -33804,9 +33815,7 @@
     },
     "page": {
       "serverDownTitle": "Can’t reach {{host}}",
-      "serverReconnectingTitle": "Reconnecting to {{host}}",
       "serverDownBody": "Check that Orca is running on {{host}}, then reconnect.",
-      "serverReconnectingBody": "The connection to the server dropped. Orca is retrying automatically.",
       "serverReconnect": "Reconnect"
     },
     "host": {
@@ -35446,8 +35455,14 @@
     "remindHelp": "Show update reminders",
     "auto": "Auto-update",
     "policy": "Your team manages updates",
-    "invite": "Auto-update agent CLIs?",
-    "keep": "Keep reminders",
+    "defaultOn": "Get the latest models sooner",
+    "defaultOnBody": "Orca installs agent updates where it can, or reminds you.",
+    "gotIt": "Got it",
+    "turnOff": "Turn off auto-update",
+    "turnedOff": "Auto-update is off",
+    "turnedOffBody": "You’ll still get update reminders.",
+    "latestModel": "Latest model",
+    "newBadge": "New",
     "updating": "Updating…",
     "tryAgain": "Try again",
     "update": "Update",
