@@ -13,6 +13,17 @@
     "limits": "The queued messages exceed the limits for one message.",
     "incomplete": "The full queue must be loaded to send all messages."
   },
+  "workspaceChatSplit": {
+    "visible": "In split",
+    "visibleLabel": "Chat visible in split view",
+    "open": "View chats side by side",
+    "add": "Add chat to split view",
+    "remove": "Remove chat from split view",
+    "grid": "Arrange chats in a grid",
+    "sideBySide": "Show chats side by side",
+    "stacked": "Stack chats vertically",
+    "close": "Close split view"
+  },
   "agentLaunch": {
     "connectSsh": "Connect to this workspace’s SSH host, then try again.",
     "sshUnavailable": "Terminal launch is unavailable on this SSH host. Open a terminal in the workspace and start the agent there.",
