@@ -12,7 +12,6 @@ import {
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
 import { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
-  PendingInitInvalidationQueue,
   sendAiVaultServiceResult,
   SessionScannerIdleMemoryTrim
 } from './session-scanner-service-result-stream'
@@ -63,7 +62,6 @@ const pending = new Set<number>()
 const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
 let titleIndexGeneration = 0
 const invalidatedPaths = new Set<string>()
-const pendingInitInvalidations = new PendingInitInvalidationQueue()
 const idleTrim = new SessionScannerIdleMemoryTrim()
 const canTrimIdleMemory = (): boolean =>
   !shuttingDown && controllers.size === 0 && sessionSearch.isIdle
@@ -95,7 +93,6 @@ function titleKey(request: { agent: string; sessionId: string }): string {
 
 // Pages go out inside the request, so a cancel still aborts them and invalidations wait until they finish.
 async function executeRequest(request: AiVaultServiceRequest): Promise<void> {
-  pendingInitInvalidations.flush(invalidateSessionParseCacheEntry)
   const controller = new AbortController()
   controllers.set(request.id, controller)
   try {
@@ -240,7 +237,6 @@ async function shutdown(): Promise<void> {
   }
   await sessionSearch.close()
   await Promise.allSettled([cacheLane, interactiveLane])
-  pendingInitInvalidations.flush(invalidateSessionParseCacheEntry)
   await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
   if (process.connected) {
     process.disconnect?.()
@@ -257,13 +253,17 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     if (raw.sessionParseCache) {
       initSessionParseCachePersistence(raw.sessionParseCache)
     }
-    pendingInitInvalidations.enqueue(raw.pendingInvalidations)
+    if (Array.isArray(raw.pendingInvalidations)) {
+      for (const path of raw.pendingInvalidations) {
+        if (typeof path === 'string') {
+          invalidateSessionParseCacheEntry(path)
+        }
+      }
+    }
     if (raw.sessionSearch) {
       sessionSearch.apply(raw.sessionSearch)
     }
-    // Emit ready before draining queued SQLite invalidations; requests still flush them synchronously first.
     send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
-    pendingInitInvalidations.scheduleFlush(invalidateSessionParseCacheEntry, () => shuttingDown)
     return
   }
   if (!initialized || shuttingDown) {
@@ -278,7 +278,6 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     return
   }
   if (raw?.type === 'invalidate') {
-    pendingInitInvalidations.flush(invalidateSessionParseCacheEntry)
     for (const path of raw.paths) {
       invalidatedPaths.delete(path)
       invalidatedPaths.add(path)

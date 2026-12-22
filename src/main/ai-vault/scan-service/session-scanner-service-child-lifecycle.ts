@@ -1,9 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import {
-  clearBunAotStartupChild,
-  recordBunAotChildPreReadyFault
-} from '../../runtime/bun-aot-runtime-health'
+import { recordScannerBunAotPreReadyFault } from '../../runtime/bun-aot-circuit-breaker'
+import { clearBunAotStartupChild } from '../../runtime/bun-aot-runtime-health'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   attachAiVaultServiceChild,
@@ -137,22 +135,18 @@ export function launchAiVaultServiceChild(args: {
     args.onFault(new Error('AI Vault service did not become ready.'))
   )
   args.onCreated(child, waiter)
-  const pendingInvalidations = args.deferredInvalidations.takeForInit()
+  // Keep deferred invalidations out of init so SQLite deletes never stall ready; settleAiVaultServiceReady flushes them with ack + crash recovery.
   try {
     const rawInit = args.options.init()
     const init = {
       ...rawInit,
       sessionSearch: args.sessionSearch.prepareInit(rawInit.sessionSearch)
     }
-    attachAiVaultServiceChild(
-      child,
-      pendingInvalidations ? { ...init, pendingInvalidations } : init,
-      {
-        onMessage: args.onMessage,
-        onFault: args.onFault,
-        onStderr: args.options.onStderr
-      }
-    )
+    attachAiVaultServiceChild(child, init, {
+      onMessage: args.onMessage,
+      onFault: args.onFault,
+      onStderr: args.options.onStderr
+    })
   } catch (error) {
     args.onFault(error instanceof Error ? error : new Error(String(error)))
   }
@@ -207,25 +201,6 @@ export function routeAiVaultServiceChildMessage(
   }
 }
 
-function classifyAiVaultPreReadyFault(error: Error): { reason: string; exitCode?: number } {
-  const msg = error.message
-  if (msg.includes('did not become ready')) {
-    return { reason: 'ready_timeout' }
-  }
-  if (msg.includes('disconnected')) {
-    return { reason: 'disconnect_before_ready' }
-  }
-  if (msg.includes('malformed message')) {
-    return { reason: 'malformed_message' }
-  }
-  const exitMatch = /exited \((-?\d+)\)/.exec(msg)
-  if (exitMatch) {
-    return { reason: 'exit_before_ready', exitCode: Number.parseInt(exitMatch[1], 10) }
-  }
-  const code = 'code' in error && typeof error.code === 'string' ? error.code : null
-  return { reason: code ? `error_${code}` : 'startup_failed' }
-}
-
 export function faultAiVaultServiceChild(args: {
   child: ChildProcess
   error: Error
@@ -243,8 +218,7 @@ export function faultAiVaultServiceChild(args: {
 }): void {
   stopAiVaultServiceChild(args.child, args.retire)
   if (settleAiVaultServiceReadyWaiter(args.readyWaiter, { ok: false, error: args.error })) {
-    const fault = classifyAiVaultPreReadyFault(args.error)
-    recordBunAotChildPreReadyFault(args.child, fault.reason, { exitCode: fault.exitCode })
+    recordScannerBunAotPreReadyFault(args.child, args.error)
     args.clearReadyWaiter()
     args.deferredInvalidations.restoreOnFault()
   }

@@ -241,7 +241,7 @@ async function launchDaemonChildAttempt(
       const type = 'type' in msg ? msg.type : undefined
       if (type === 'endpoint-unavailable') {
         const reason = 'reason' in msg ? parseDaemonEndpointUnavailableReason(msg.reason) : null
-        endpointUnavailableReason = reason ?? 'occupied'
+        endpointUnavailableReason = reason ?? 'inconclusive'
         void fail(new Error(`Daemon could not take the endpoint: ${endpointUnavailableReason}`))
         return
       }

@@ -134,16 +134,13 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
       await client.invalidate(['/transcripts/a.jsonl', '/transcripts/b.jsonl'])
       expect(children).toHaveLength(1)
 
-      // Background reconcile wakes the child and delivers deferred invalidations in init.
+      // Background reconcile wakes the child; deferred invalidations wait for ready so init never stalls on SQLite.
       vi.advanceTimersByTime(2_000)
       expect(children).toHaveLength(2)
       const second = children[1]!
-      expect(second.sent[0]).toMatchObject({
-        type: 'init',
-        pendingInvalidations: ['/transcripts/a.jsonl', '/transcripts/b.jsonl']
-      })
+      expect(second.sent[0]).toMatchObject({ type: 'init' })
 
-      // A late invalidation arriving while the child is booting is flushed on ready before scans.
+      // Both retired and boot-time invalidations are flushed on ready with ack recovery before scans.
       const scanPromise = client.request({
         type: 'request',
         operation: 'scan',
@@ -156,6 +153,10 @@ describe('AiVaultScannerServiceClient idle retirement policy', () => {
         pid: 102
       })
       await Promise.resolve()
+      expect(second.sent[1]).toMatchObject({
+        type: 'invalidate',
+        paths: ['/transcripts/a.jsonl', '/transcripts/b.jsonl', '/transcripts/c.jsonl']
+      })
       const typesAfterInit = second.sent
         .slice(1)
         .map((m) =>

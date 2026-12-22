@@ -12,6 +12,7 @@ export type BunAotRuntimeHealthPayload = {
   child_role: BunAotHealthRole
   enrollment?: BunAotRolloutEnrollment
   ready_ms?: number
+  failure_ms?: number
   rss_mb?: number
   fallback_reason?: string
   exit_code?: number
@@ -20,6 +21,7 @@ export type BunAotRuntimeHealthPayload = {
 export type BunAotStartupFailureDetails = {
   elapsedMs?: number
   exitCode?: number | null
+  deferTelemetry?: boolean
 }
 
 export type BunAotRuntimeHealthSink = {
@@ -63,15 +65,16 @@ export function recordBunAotChildPreReadyFault(
   child: object,
   reason = 'startup_failed',
   details?: BunAotStartupFailureDetails
-): void {
+): { role: BunAotHealthRole; elapsedMs: number } | null {
   const tracked = trackedStartupChildren.get(child)
   if (!tracked) {
-    return
+    return null
   }
   trackedStartupChildren.delete(child)
   const elapsedMs =
     details?.elapsedMs ?? Math.max(0, Math.round(performance.now() - tracked.startedAt))
   recordBunAotStartupFailure(tracked.role, reason, { ...details, elapsedMs })
+  return { role: tracked.role, elapsedMs }
 }
 
 export function setBunAotRuntimeHealthSink(sink: BunAotRuntimeHealthSink | null): void {
@@ -201,12 +204,29 @@ function trackDiagnosticFailure(
       child_role: childRole,
       ...(enrollment ? { enrollment } : {}),
       fallback_reason: fallbackReason,
-      ...(elapsedMs === undefined ? {} : { ready_ms: elapsedMs }),
+      ...(elapsedMs === undefined ? {} : { failure_ms: elapsedMs }),
       ...(exitCode === undefined ? {} : { exit_code: exitCode })
     })
   ) {
     failureEventCounts.set(childRole, seen + 1)
   }
+}
+
+export function trackBunAotStartupDiagnostic(
+  childRole: BunAotHealthRole,
+  failureReason: string,
+  details?: BunAotStartupFailureDetails
+): void {
+  if (isHostShuttingDown() || isHostQuitPending()) {
+    return
+  }
+  trackDiagnosticFailure(
+    'bun_aot',
+    childRole,
+    sanitizeFailureReason(failureReason),
+    activeEnrollment,
+    details
+  )
 }
 
 export function recordBunAotStartupFailure(
@@ -220,7 +240,9 @@ export function recordBunAotStartupFailure(
   const reason = sanitizeFailureReason(failureReason)
   const enrollment = activeEnrollment
   fallbackObserver?.(childRole, reason)
-  trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details)
+  if (!details?.deferTelemetry) {
+    trackDiagnosticFailure('bun_aot', childRole, reason, enrollment, details)
+  }
 }
 
 export function recordBunAotFallback(

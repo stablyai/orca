@@ -15,7 +15,11 @@ import {
   startBunAotHelperHealthProbe,
   type BunAotRuntimeHealthPayload
 } from './bun-aot-runtime-health'
-import { BunAotCircuitBreaker, FALLBACK_CIRCUIT_BREAKER_WINDOW_MS } from './bun-aot-circuit-breaker'
+import {
+  BunAotCircuitBreaker,
+  classifyDaemonBunAotFailure,
+  FALLBACK_CIRCUIT_BREAKER_WINDOW_MS
+} from './bun-aot-circuit-breaker'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
 import {
   bunAotCliEnabledMarkerPath,
@@ -324,16 +328,17 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
         runtime_mode: 'bun_aot',
         child_role: 'scanner',
         fallback_reason: 'ready_timeout',
-        ready_ms: 5001
+        failure_ms: 5001
       }),
       expect.objectContaining({
         runtime_mode: 'bun_aot',
         child_role: 'backend',
         fallback_reason: 'exit_before_ready',
-        ready_ms: 120,
+        failure_ms: 120,
         exit_code: 1
       })
     ])
+    expect(events.every((event) => event.ready_ms === undefined)).toBe(true)
 
     // Validated readiness clears that role's failure streak.
     startBunAotHelperHealthProbe('backend', true).markReady()
@@ -362,14 +367,32 @@ describe('Bun AOT bundled resolution and failure circuit breaker', () => {
       'backend_failed_orcad_instance_lock_unreadable'
     ])
 
-    // Rolling window expires isolated failures separated by more than the window duration.
-    let now = 1_000
-    const windowed = new BunAotCircuitBreaker({ now: () => now })
+    // True rolling window expires only old timestamps and supports arbitrary thresholds.
+    let now = 0
+    const windowed = new BunAotCircuitBreaker({ threshold: 3, now: () => now })
     expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
-    now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
+    now = 6 * 60_000
     expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
-    now += 500
+    now = 11 * 60_000
+    expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now = 12 * 60_000
     expect(windowed.recordFailure('scanner', 'ready_timeout').tripped).toBe(true)
+
+    // Daemon failure classification ignores stderr text so "timed out" in stderr never masks exit codes.
+    expect(
+      classifyDaemonBunAotFailure(
+        new Error(
+          'Daemon exited during startup with code 37\nDaemon stderr (tail):\noperation timed out'
+        )
+      )
+    ).toEqual({ reason: 'exit_before_ready', exitCode: 37 })
+
+    // Default 2-strike window still expires failures separated by more than the rolling window.
+    now = 1_000
+    const twoStrike = new BunAotCircuitBreaker({ now: () => now })
+    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
+    now += FALLBACK_CIRCUIT_BREAKER_WINDOW_MS + 1
+    expect(twoStrike.recordFailure('scanner', 'ready_timeout').tripped).toBe(false)
 
     lifecycle.dispose()
     activeLifecycle.dispose()

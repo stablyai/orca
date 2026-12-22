@@ -1,17 +1,15 @@
+import type { ChildProcess } from 'node:child_process'
 import {
+  recordBunAotChildPreReadyFault,
   recordBunAotFallback,
   setBunAotFallbackObserver,
   setBunAotReadyObserver,
+  trackBunAotStartupDiagnostic,
   type BunAotHealthRole
 } from './bun-aot-runtime-health'
 
 export const FALLBACK_CIRCUIT_BREAKER_THRESHOLD = 2
 export const FALLBACK_CIRCUIT_BREAKER_WINDOW_MS = 10 * 60_000
-
-type RoleFailureWindow = {
-  count: number
-  windowStartMs: number
-}
 
 export type BunAotCircuitBreakerOutcome = {
   tripped: boolean
@@ -24,7 +22,7 @@ export type BunAotCircuitBreakerOutcome = {
  * Validated readiness clears that role's streak; failures outside the rolling window expire.
  */
 export class BunAotCircuitBreaker {
-  private readonly failures = new Map<BunAotHealthRole, RoleFailureWindow>()
+  private readonly failures = new Map<BunAotHealthRole, number[]>()
   private tripped: boolean
   private readonly threshold: number
   private readonly windowMs: number
@@ -56,18 +54,14 @@ export class BunAotCircuitBreaker {
       return { tripped: false, reason, consecutiveFailures: this.threshold }
     }
     const now = this.now()
-    const current = this.failures.get(role)
-    const withinWindow = current !== undefined && now - current.windowStartMs <= this.windowMs
-    const nextCount = withinWindow ? current.count + 1 : 1
-    this.failures.set(role, {
-      count: nextCount,
-      windowStartMs: withinWindow ? current.windowStartMs : now
-    })
-    if (nextCount < this.threshold) {
-      return { tripped: false, reason, consecutiveFailures: nextCount }
+    const recent = (this.failures.get(role) ?? []).filter((ts) => now - ts <= this.windowMs)
+    recent.push(now)
+    this.failures.set(role, recent)
+    if (recent.length < this.threshold) {
+      return { tripped: false, reason, consecutiveFailures: recent.length }
     }
     this.tripped = true
-    return { tripped: true, reason, consecutiveFailures: nextCount }
+    return { tripped: true, reason, consecutiveFailures: recent.length }
   }
 
   trip(): void {
@@ -111,14 +105,16 @@ export function classifyDaemonBunAotFailure(error: unknown): {
   exitCode?: number
 } {
   const message = error instanceof Error ? error.message : String(error)
-  if (message.includes('timed out')) {
+  // Restrict matching to the primary error line so appended stderr text cannot misclassify exits.
+  const primaryLine = message.split(/\r?\n/, 1)[0] ?? message
+  if (primaryLine.includes('timed out')) {
     return { reason: 'startup_timeout' }
   }
-  const exitMatch = /exited during startup with code (-?\d+)/.exec(message)
+  const exitMatch = /exited during startup with code (-?\d+)/.exec(primaryLine)
   if (exitMatch) {
     return { reason: 'exit_before_ready', exitCode: Number.parseInt(exitMatch[1], 10) }
   }
-  if (message.includes('identity is incomplete')) {
+  if (primaryLine.includes('identity is incomplete')) {
     return { reason: 'incomplete_ready' }
   }
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
@@ -149,4 +145,58 @@ export function classifyBackendStartupError(error: unknown, aborted: boolean): s
     return 'contract_unsupported'
   }
   return aborted ? 'startup_aborted' : 'startup_exception'
+}
+
+function classifyScannerPreReadyFault(error: Error): { reason: string; exitCode?: number } {
+  const msg = error.message
+  if (msg.includes('did not become ready')) {
+    return { reason: 'ready_timeout' }
+  }
+  if (msg.includes('disconnected')) {
+    return { reason: 'disconnect_before_ready' }
+  }
+  if (msg.includes('malformed message')) {
+    return { reason: 'malformed_message' }
+  }
+  const exitMatch = /exited \((-?\d+)\)/.exec(msg)
+  if (exitMatch) {
+    return { reason: 'exit_before_ready', exitCode: Number.parseInt(exitMatch[1], 10) }
+  }
+  const code = 'code' in error && typeof error.code === 'string' ? error.code : null
+  return { reason: code ? `error_${code}` : 'startup_failed' }
+}
+
+/** Records a scanner pre-ready fault once for the breaker, capturing eventual exit code if disconnect fired first. */
+export function recordScannerBunAotPreReadyFault(child: ChildProcess, error: Error): void {
+  const fault = classifyScannerPreReadyFault(error)
+  const knownExitCode = fault.exitCode ?? child.exitCode
+  const waitForExitCode = fault.reason === 'disconnect_before_ready' && knownExitCode === null
+  const reason =
+    fault.reason === 'disconnect_before_ready' && knownExitCode !== null
+      ? 'exit_before_ready'
+      : fault.reason
+  const recorded = recordBunAotChildPreReadyFault(child, reason, {
+    exitCode: knownExitCode,
+    deferTelemetry: waitForExitCode
+  })
+  if (!recorded || !waitForExitCode) {
+    return
+  }
+  let emitted = false
+  const emit = (): void => {
+    if (emitted) {
+      return
+    }
+    emitted = true
+    clearTimeout(exitTimer)
+    const code = child.exitCode
+    trackBunAotStartupDiagnostic(
+      recorded.role,
+      code !== null ? 'exit_before_ready' : 'disconnect_before_ready',
+      { elapsedMs: recorded.elapsedMs, exitCode: code }
+    )
+  }
+  child.once('close', emit)
+  const exitTimer = setTimeout(emit, 250)
+  exitTimer.unref?.()
 }

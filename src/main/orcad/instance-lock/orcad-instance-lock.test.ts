@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -379,4 +380,13 @@ describe('instance lock heartbeat', () => {
       expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(successor.record.nonce)
       successor.release()
     }))
+
+  it.skipIf(process.platform === 'win32')(
+    'classifies a dangling lock symlink as unreadable rather than a handoff race',
+    () => {
+      const root = makeRoot()
+      symlinkSync(join(root, 'missing-target'), join(root, ORCAD_LOCK_FILE_NAME))
+      expect(() => acquireOrcadInstanceLock(root, hooks())).toThrow(/unreadable/i)
+    }
+  )
 })

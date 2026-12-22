@@ -221,7 +221,10 @@ export function unlinkQuietly(path: string): void {
 
 export function readBoundedLockFile(path: string, onMissing?: () => void): string | null {
   try {
-    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES)
+    // O_NOFOLLOW ensures a dangling symlink fails with ELOOP (unreadable) instead of ENOENT (missing).
+    const { buffer, stats } = readNodeFileSyncWithinLimit(path, MAX_ORCAD_LOCK_BYTES, {
+      noFollow: true
+    })
     return stats.isFile() ? buffer.toString('utf8') : null
   } catch (error) {
     if (hasErrorCode(error, 'ENOENT')) {
