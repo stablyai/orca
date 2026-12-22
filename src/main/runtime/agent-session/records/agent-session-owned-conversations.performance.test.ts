@@ -144,7 +144,7 @@ describe('displaced conversation ownership cost', () => {
         // A one-argument json_valid replaces SQLite's, counting each row a tombstone read evaluates.
         opened.db.function('json_valid', (_value) => ((reads.rows += 1), 1))
         const own = opened.db.prepare(
-          'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?)'
+          'INSERT INTO agent_session_owned_conversations (provider, native_id, session_id) VALUES (?, ?, ?)'
         )
         runJournalTransaction(opened.db, () => {
           ids(size).forEach((id, i) => {
@@ -199,7 +199,7 @@ describe('displaced conversation ownership cost', () => {
         }
         expect([...handedOff, ...applied, reads.rows], `at ${size}`).toEqual([0, 10, 10, 10, 0, 60])
       },
-      { n: 300, ceiling: { fs: 0, rpc: 0, sql: 466 }, io, cleanup: (opened) => opened.close() }
+      { n: 300, ceiling: { fs: 0, rpc: 0, sql: 468 }, io, cleanup: (opened) => opened.close() }
     )
   })
 })

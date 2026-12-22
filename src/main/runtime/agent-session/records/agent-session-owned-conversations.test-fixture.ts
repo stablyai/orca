@@ -109,7 +109,7 @@ export function openOwnedTestDatabase() {
 }
 
 export function saveRecords(db: Database.Database, records: readonly AgentSessionRecord[]): void {
-  const save = db.prepare('INSERT INTO agent_session_records VALUES (?, ?)')
+  const save = db.prepare('INSERT OR REPLACE INTO agent_session_records VALUES (?, ?)')
   records.forEach((r) => save.run(r.sessionId, JSON.stringify(storedTestAgentSessionRecord(r))))
 }
 
@@ -132,12 +132,12 @@ export function forgetIdle({ sessionId, location }: AgentSessionRecord): AgentSe
   return { kind: 'command', command: { kind: 'forget-idle', ...command } }
 }
 
-export const clearChat = (sessionId: string, operationId: string) =>
+export const clearChat = (sessionId: string, operationId: string, fence = 2) =>
   ({
     kind: 'clear',
     clear: {
       sessionId,
-      fence: 2,
+      fence,
       command: {
         command: 'clear',
         phase: 'committed',
@@ -153,11 +153,9 @@ export const clearChat = (sessionId: string, operationId: string) =>
 /** Hands `nativeId`, owned by `prior`, to another chat; 1 when the handoff wins. */
 export const acceptHandoff = (db: Database.Database, nativeId: string, prior: string) =>
   runJournalTransaction(db, () => {
-    db.prepare('INSERT OR REPLACE INTO agent_session_owned_conversations VALUES (?, ?, ?)').run(
-      'claude',
-      nativeId,
-      prior
-    )
+    db.prepare(
+      'INSERT OR REPLACE INTO agent_session_owned_conversations (provider, native_id, session_id) VALUES (?, ?, ?)'
+    ).run('claude', nativeId, prior)
     return writeAgentSessionOwnedConversations(db, {
       upsert: [],
       upsertOverAbsent: [{ provider: 'claude', nativeId, sessionId: 'new-owner' }],

@@ -42,6 +42,8 @@ export type StoredOwnedConversationRow = {
   provider: string
   nativeId: string
   sessionId: string
+  /** The chat no longer shows this conversation (/clear or a portable rewind), so it lists on its own. */
+  hiddenFromChat?: true
 }
 
 export const ownedConversationKey = (provider: string, nativeId: string): string =>

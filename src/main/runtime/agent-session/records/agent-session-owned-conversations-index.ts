@@ -66,6 +66,11 @@ export class AgentSessionOwnedConversationsIndex {
       for (const sessionId of delta?.removeBySessionIds ?? []) {
         this.byOwner.get(sessionId)?.forEach(this.removeEntry)
       }
+      for (const sessionId of delta?.hideBySessionIds ?? []) {
+        for (const entry of this.forOwner(sessionId)) {
+          this.addRow({ ...entry, hiddenFromChat: true })
+        }
+      }
     }
   }
 

@@ -18,6 +18,8 @@ export type OwnedConversationsDelta = {
   /** Handoff identities: replace only an owner with no record and no tombstone. */
   upsertOverAbsent: StoredOwnedConversationRow[]
   removeBySessionIds: string[]
+  /** Chats whose /clear or portable rewind hid every conversation they own, after the upserts. */
+  hideBySessionIds?: string[]
 }
 
 export function ensureAgentSessionOwnedConversationsTable(db: Database.Database): void {
@@ -25,8 +27,16 @@ export function ensureAgentSessionOwnedConversationsTable(db: Database.Database)
     provider TEXT NOT NULL,
     native_id TEXT NOT NULL,
     session_id TEXT NOT NULL,
+    hidden_from_chat INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (provider, native_id)
   ) WITHOUT ROWID`)
+  // A database from an unshipped build of this table lacks the column; no user_version change.
+  const column =
+    "SELECT 1 FROM pragma_table_info('agent_session_owned_conversations') WHERE name = ?"
+  if (!db.prepare(column).get('hidden_from_chat')) {
+    db.exec(`ALTER TABLE agent_session_owned_conversations
+      ADD COLUMN hidden_from_chat INTEGER NOT NULL DEFAULT 0`)
+  }
   db.exec(`CREATE INDEX IF NOT EXISTS idx_agent_session_owned_conversations_session_id
     ON agent_session_owned_conversations (session_id)`)
 }
@@ -37,20 +47,25 @@ export const TABLE_PRESENT =
 /** Read raw rows once on open; a read-only open of an older build's database retains none. */
 export function ownedConversationRows(db: Database.Database): StoredOwnedConversationRow[] {
   const present = db.prepare(TABLE_PRESENT).get('agent_session_owned_conversations')
-  const select = 'SELECT provider, native_id, session_id FROM agent_session_owned_conversations'
+  // `*`: a read-only open of an unshipped build's table has no hidden_from_chat column.
+  const select = 'SELECT * FROM agent_session_owned_conversations'
   return (present ? db.prepare(select).all() : []).map((row) => ({
     provider: String(row.provider),
     nativeId: String(row.native_id),
-    sessionId: String(row.session_id)
+    sessionId: String(row.session_id),
+    ...(row.hidden_from_chat === 1 ? { hiddenFromChat: true as const } : {})
   }))
 }
 
 const INSERT = `INSERT INTO agent_session_owned_conversations (provider, native_id, session_id)
   VALUES (?, ?, ?)`
-const UPSERT = `${INSERT} ON CONFLICT(provider, native_id) DO UPDATE SET session_id = excluded.session_id`
+// A newly lost row is shown until the same commit's /clear or rewind hides its chat's rows.
+const UPSERT = `${INSERT} ON CONFLICT(provider, native_id) DO UPDATE
+  SET session_id = excluded.session_id, hidden_from_chat = 0`
 
 // Unreadable records still have a row; the prior owner must be unchanged since it was read.
-const REPLACE_ABSENT = `UPDATE agent_session_owned_conversations SET session_id = ?1
+const REPLACE_ABSENT = `UPDATE agent_session_owned_conversations
+  SET session_id = ?1, hidden_from_chat = 0
   WHERE provider = ?2 AND native_id = ?3 AND session_id = ?4
   AND NOT EXISTS (SELECT 1 FROM agent_session_records WHERE session_id = ?4)`
 
@@ -67,6 +82,12 @@ export function writeAgentSessionOwnedConversations(
   if (delta.removeBySessionIds.length > 0) {
     const stmt = db.prepare('DELETE FROM agent_session_owned_conversations WHERE session_id = ?')
     delta.removeBySessionIds.forEach((id) => stmt.run(id))
+  }
+  if (delta.hideBySessionIds?.length) {
+    const stmt = db.prepare(
+      'UPDATE agent_session_owned_conversations SET hidden_from_chat = 1 WHERE session_id = ?'
+    )
+    delta.hideBySessionIds.forEach((id) => stmt.run(id))
   }
   return { ...delta, upsertOverAbsent }
 }
@@ -131,6 +152,13 @@ export function deriveOwnedConversationsDelta(
       ? { upsert: [], upsertOverAbsent: [], removeBySessionIds: [...new Set(command.sessionIds)] }
       : null
   }
+  // /clear and a portable rewind leave the chat showing none of the conversations it held so far.
+  const hideId =
+    mutation.kind === 'clear'
+      ? mutation.clear.sessionId
+      : mutation.kind === 'rewind-complete' && mutation.rewind.portable
+        ? mutation.sessionId
+        : null
   let lost: LostRows | null = null
   const idleRemoved = command?.kind === 'forget-idle' && value === true ? writes.records.remove : []
   for (const sessionId of [...idleRemoved, ...writes.records.upsert.map(([id]) => id)]) {
@@ -163,13 +191,14 @@ export function deriveOwnedConversationsDelta(
       }
     }
   }
-  if (!lost) {
+  if (!lost && !hideId) {
     return null
   }
-  const entries = [...lost.values()]
+  const entries = [...(lost?.values() ?? [])]
   return {
     upsert: entries.flatMap((e) => (e.overAbsent ? [] : [e.row])),
     upsertOverAbsent: entries.flatMap((e) => (e.overAbsent ? [e.row] : [])),
-    removeBySessionIds: []
+    removeBySessionIds: [],
+    ...(hideId ? { hideBySessionIds: [hideId] } : {})
   }
 }

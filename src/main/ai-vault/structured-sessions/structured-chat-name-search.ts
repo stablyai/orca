@@ -28,11 +28,13 @@ export function historyRowsOfChatsNamed(query: string): AiVaultSearchNamedSessio
       conversationName: ownership.conversationName
     })),
     ...named.flatMap((chat) =>
-      (store.listOwnedConversationsForSession?.(chat.sessionId) ?? []).map((entry) => ({
-        provider: entry.provider,
-        sessionId: entry.providerSessionId,
-        conversationName: chat.conversationName
-      }))
+      (store.listOwnedConversationsForSession?.(chat.sessionId) ?? [])
+        .filter((entry) => !entry.hiddenFromChat)
+        .map((entry) => ({
+          provider: entry.provider,
+          sessionId: entry.providerSessionId,
+          conversationName: chat.conversationName
+        }))
     ),
     ...named
   ]
