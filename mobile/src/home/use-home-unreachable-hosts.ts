@@ -43,8 +43,14 @@ export function useHomeUnreachableHosts(
   // A retry on another computer must not invalidate the tap handler on every bot row.
   const onDemandKey = useMemo(
     () =>
-      homeOnDemandHostIds(hosts, { autoConnectHostIds, hostStates, hostConnections }).join('\n'),
-    [hosts, autoConnectHostIds, hostStates, hostConnections]
+      homeOnDemandHostIds(hosts, {
+        autoConnectHostIds,
+        hostAttempts,
+        hostConnections,
+        hostLastConnected,
+        hostStates
+      }).join('\n'),
+    [hosts, autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates]
   )
   const onDemandHosts = useMemo(() => {
     if (!onDemandKey) {

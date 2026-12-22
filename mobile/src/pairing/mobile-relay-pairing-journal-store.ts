@@ -85,8 +85,7 @@ export async function claimMobileRelayPairingJournalPublication(
   })
   const claim = journalMutation.then(async () => {
     const raw = await AsyncStorage.getItem(JOURNAL_STORAGE_KEY)
-    const current = raw ? parseMetadata(raw) : null
-    if (current?.journalId !== journalId || current.published) {
+    if ((raw ? parseMetadata(raw) : null)?.journalId !== journalId) {
       throw new Error('stale mobile relay pairing journal')
     }
     publications.set(journalId, done)
@@ -110,10 +109,6 @@ export async function loadMobileRelayPairingJournal(): Promise<MobileRelayPairin
     const metadata = parseMetadata(rawMetadata)
     if (!metadata) {
       await removeIncompleteJournal()
-      return null
-    }
-    // A second scan can start recovery while the first scan is still publishing.
-    if (inFlightJournalIds.has(metadata.journalId)) {
       return null
     }
     const rawSecrets = await readPairingKeychainItem(JOURNAL_SECRET_KEY)
@@ -149,7 +144,7 @@ export async function updateMobileRelayPairingJournal(
   const mutation = journalMutation.then(async () => {
     const raw = await AsyncStorage.getItem(JOURNAL_STORAGE_KEY)
     const current = raw ? parseMetadata(raw) : null
-    if (!current || current.journalId !== journalId || current.published) {
+    if (!current || current.journalId !== journalId) {
       throw new Error('stale mobile relay pairing journal')
     }
     const next = MobileRelayPairingJournalMetadataSchema.parse(update(current))

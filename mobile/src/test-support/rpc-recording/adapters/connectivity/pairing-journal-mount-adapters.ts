@@ -7,7 +7,6 @@ import {
   HOST_ID,
   credentialHash,
   JOURNAL_ID,
-  RESUME_CONFIRM_REQ_ID,
   candidateClient,
   pairingJournal,
   pairingOffer,
@@ -30,7 +29,6 @@ export function pairingJournalMountAdapters(
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter supplies each injected dependency recovery calls.
           const started = recovery.recoverMobileRelayPairing({
             loadJournal: async () => journal,
-            newConfirmationId: () => RESUME_CONFIRM_REQ_ID,
             updateJournal: async (
               _id: string,
               update: (metadata: MobileRelayPairingJournal['metadata']) => unknown

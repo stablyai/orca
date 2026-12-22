@@ -35,10 +35,8 @@ export const MobileRelayPairingJournalMetadataSchema = z
       })
       .strict(),
     installReqId: z.string().min(1).max(128),
-    // Legacy confirm ids were tied to a previous Relay connection.
-    resumeConfirmReqId: z.string().min(1).max(128).optional(),
+    resumeConfirmReqId: z.string().min(1).max(128),
     pendingResumeTokenHash: Base64Url32ByteSchema,
-    published: z.boolean().optional(),
     winner: z.enum(['direct', 'relay']).optional(),
     authorizationMode: z.enum(['authenticated-direct', 'relay-basis']).optional()
   })
@@ -76,12 +74,12 @@ export function createMobileRelayPairingJournal(args: {
   const pendingResumeToken = encodeBase64Url(randomBytes(32))
   const journalId = `pair-${encodeBase64Url(randomBytes(16))}`
   const installReqId = `install-${encodeBase64Url(randomBytes(16))}`
+  const resumeConfirmReqId = `confirm-${encodeBase64Url(randomBytes(16))}`
   const { inviteToken, ...relayMetadata } = args.offer.relay
   return {
     metadata: MobileRelayPairingJournalMetadataSchema.parse({
       v: 1,
       journalId,
-      published: false,
       offerFingerprint: encodeBase64Url(sha256(JSON.stringify(args.offer))),
       host: {
         id: args.hostId,
@@ -92,6 +90,7 @@ export function createMobileRelayPairingJournal(args: {
       },
       relay: relayMetadata,
       installReqId,
+      resumeConfirmReqId,
       pendingResumeTokenHash: hashRelayCredential(pendingResumeToken)
     }),
     secrets: {

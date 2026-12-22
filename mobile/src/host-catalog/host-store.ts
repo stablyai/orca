@@ -4,11 +4,7 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
-import {
-  isHostPairingRefused,
-  noteHostEndpointReplaced,
-  setHostPairingRefused
-} from '../host-descriptors/direct-pairing-installations'
+import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
@@ -150,7 +146,7 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
 export async function savePairedHost(
   host: HostProfile,
-  options?: { preserveDeviceKey?: boolean; confirmPublication?: () => Promise<void> }
+  options?: { preserveDeviceKey?: boolean }
 ): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
@@ -217,20 +213,14 @@ export async function savePairedHost(
   if (validated.relay) {
     await saveMobileRelayHostRouting(stored.id, validated.relay)
     hostListLoads.dropSharedHostListLoad()
-  } else if (updatedExistingHost) {
+  }
+  const overlayRemovalIds = [...duplicateHostIds]
+  if (!validated.relay && updatedExistingHost) {
+    overlayRemovalIds.push(stored.id)
+  }
+  if (overlayRemovalIds.length > 0) {
     // Clear old routing when direct-only re-pairing reuses the host id.
-    await removeMobileRelayHostRouting(stored.id)
-    hostListLoads.dropSharedHostListLoad()
-  }
-  await options?.confirmPublication?.()
-  // Recovery can finish without a new descriptor. Drop the old identity before clearing its refusal.
-  if (isHostPairingRefused(stored.id)) {
-    noteHostEndpointReplaced(stored.id)
-    setHostPairingRefused(stored.id, false)
-  }
-  if (duplicateHostIds.size > 0) {
-    // The next catalog load retries orphan cleanup without replaying this pairing.
-    await removeMobileRelayHostRoutings([...duplicateHostIds]).catch(() => undefined)
+    await removeMobileRelayHostRoutings(overlayRemovalIds)
     hostListLoads.dropSharedHostListLoad()
   }
   for (const duplicateHostId of duplicateHostIds) {

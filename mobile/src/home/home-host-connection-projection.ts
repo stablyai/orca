@@ -1,10 +1,10 @@
+import { isHostPairingRefused } from '../host-descriptors/direct-pairing-installations'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
 import {
   classifyConnection,
   isConnectionDialing,
-  WARNING_ATTEMPTS,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import type { ConnectionState } from '../transport/connection/connection-state'
@@ -40,24 +40,23 @@ export type HomeHostConnectionInputs = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
-type HomeDialState = Pick<
-  HomeHostConnectionInputs,
-  'autoConnectHostIds' | 'hostStates' | 'hostConnections'
->
-
 // A desktop outside Home's auto-connect slots hasn't failed just because it has no client.
-function opensOnTap(id: string, inputs: HomeDialState): boolean {
+function opensOnTap(id: string, inputs: HomeHostConnectionInputs): boolean {
   const state = inputs.hostStates[id]
   return (
-    (state === undefined || state === 'disconnected') &&
+    (state === undefined ||
+      (state === 'disconnected' &&
+        inputs.hostLastConnected[id] != null &&
+        inputs.hostAttempts[id] === 0)) &&
     !Object.hasOwn(inputs.hostConnections, id) &&
-    !inputs.autoConnectHostIds.includes(id)
+    !inputs.autoConnectHostIds.includes(id) &&
+    !isHostPairingRefused(id)
   )
 }
 
 export function homeOnDemandHostIds(
   hosts: readonly { id: string }[],
-  inputs: HomeDialState
+  inputs: HomeHostConnectionInputs
 ): string[] {
   return hosts.filter(({ id }) => opensOnTap(id, inputs)).map(({ id }) => id)
 }
@@ -75,12 +74,7 @@ export function classifyHomeHostConnection(
     inputs.hostStates[host.id],
     inputs.autoConnectHostIds
   )
-  const reconnectAttempts = inputs.hostAttempts[host.id] ?? 0
-  // A released client can leave a failed attempt behind. Bots still needs to explain how to retry.
-  if (
-    opensOnTap(host.id, inputs) &&
-    (inputs.hostStates[host.id] === undefined || reconnectAttempts < WARNING_ATTEMPTS)
-  ) {
+  if (opensOnTap(host.id, inputs)) {
     return {
       state,
       verdict: { kind: 'normal', label: t('components.hostCard.tapToConnect', 'Tap to connect') }
@@ -90,7 +84,7 @@ export function classifyHomeHostConnection(
   const verdict = classifyConnection(
     {
       state,
-      reconnectAttempts,
+      reconnectAttempts: inputs.hostAttempts[host.id] ?? 0,
       lastConnectedAt: inputs.hostLastConnected[host.id] ?? null,
       endpoint: host.endpoint,
       pendingPath: connection?.pendingPath ?? null,
