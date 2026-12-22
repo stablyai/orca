@@ -123,7 +123,8 @@ export function SidebarBotsSectionContent({
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = !search.showingResults
-  const canDragFolders = canReorder && (grouped?.rootIds.length ?? 0) > 1
+  const canDragFolders =
+    canReorder && ((grouped?.rootIds.length ?? 0) > 1 || Boolean(window.api?.ownership?.dropTarget))
   const review = useReviewFolder(onOpenBot)
   const { selectionForEntry, selectedEntries, clearSelection } = useBotSidebarSelection({
     entries,
