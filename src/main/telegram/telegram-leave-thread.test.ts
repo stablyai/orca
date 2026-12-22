@@ -128,7 +128,7 @@ describe('TelegramHostService leave-thread end-to-end', () => {
     })
 
     const bots = [makeBot('bot-scout', 'Scout', '800101'), makeBot('bot-pip', 'Pip', '800202')]
-    const starts: { externalId: string; prompt: string }[] = []
+    const starts: { externalId: string; prompt: string; context: ConnectorContextItem[] }[] = []
     const sends: { externalId: string; text: string; context: ConnectorContextItem[] }[] = []
     const rows: JournalConnectorReplyRow[] = []
 
@@ -182,9 +182,13 @@ describe('TelegramHostService leave-thread end-to-end', () => {
         _h: unknown,
         key: { source: 'telegram'; externalId: string },
         _d: string,
-        opts: { prompt: string }
+        opts: { prompt: string; asker?: { context?: ConnectorContextItem[] } }
       ) => {
-        starts.push({ externalId: key.externalId, prompt: opts.prompt })
+        starts.push({
+          externalId: key.externalId,
+          prompt: opts.prompt,
+          context: opts.asker?.context ?? []
+        })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
       },
       send: async (
@@ -613,6 +617,10 @@ describe('TelegramHostService leave-thread end-to-end', () => {
         )
       ).toBe(true)
     )
+    const reopenedStart = starts.find(
+      (s) => s.externalId === scoutTopicId && s.prompt === 'come back after reconnect'
+    )
+    expect(reopenedStart?.context).toContainEqual({ kind: 'unreadable' })
     expect(
       readThreadMute(activeStore, { source: 'telegram', externalId: scoutTopicId })
     ).toMatchObject({ muted: false })

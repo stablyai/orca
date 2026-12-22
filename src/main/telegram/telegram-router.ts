@@ -259,7 +259,7 @@ export class TelegramRouter {
             msg.message_id,
             bot,
             botRef.ownerUserId,
-            bound ? (bound.lastHandledMessageId ?? 0) : undefined
+            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined
           )
         : []
     return {

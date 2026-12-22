@@ -11,10 +11,17 @@ import {
   leaveEligibleBatch
 } from '../external-conversations/external-conversation-leave-eligibility'
 import {
+  installedLeaveLines,
+  installLeaveLines,
   leaveLineReplyId,
   leaveLines,
   THREAD_LEFT_LINE
 } from '../external-conversations/external-conversation-leave-lines'
+import { installExternalConversations } from '../external-conversations/external-conversations-install'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { writeLink } from '../external-conversations/external-conversation-links'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
@@ -282,5 +289,87 @@ describe('multi-connector leave-thread RPC, authority, and leave-line delivery',
     lines.turnEndsTaken([{ kind: 'reply', conversation: LARK_THREAD, turnId: 9001 }])
     await vi.waitFor(() => expect(sent).toEqual([{ turnId: 9001, text: THREAD_LEFT_LINE }]))
     expect(readThreadMute(store, LARK_THREAD)).toEqual({ botId: 'bot1', muted: true })
+  })
+
+  it('keeps runtime this-binding on ensureStructuredAgentSessionHost when installing local leave lines', async () => {
+    const { store } = await setup(LARK_THREAD)
+    writeLink(
+      store,
+      {
+        worktreeId: folderWorkspaceKey(store.getFolderWorkspaces()[0]!.id),
+        sshHostId: null
+      },
+      {
+        ...LARK_THREAD,
+        sessionId: 'sess-bot1',
+        agent: 'codex',
+        paneKey: 'pane-1',
+        bot: { kind: 'bot', botId: 'bot1' },
+        muted: true,
+        leaveLine: 9002,
+        createdAt: 1
+      }
+    )
+    await store.flushPendingOrThrowAsync()
+
+    const enqueued: { prose: string; externalId: string }[] = []
+    let drained = 0
+    const prevHost = getStructuredAgentSessionHost()
+    const prevLines = installedLeaveLines()
+    class FakeRuntime {
+      ensured = 0
+      larkHost = {
+        repliesFilled: () => {
+          drained += 1
+        }
+      }
+      getOrchestrationDb = () => {
+        throw new Error('unused')
+      }
+      getExistingOrchestrationDb = () => null
+      listAutomationRuns = () => []
+      showAutomation = () => {
+        throw new Error('unused')
+      }
+      onWorktreeLifecycle = () => () => {}
+      agentTransitions = { latestRow: () => null, subscribe: () => () => {} }
+      async ensureStructuredAgentSessionHost(): Promise<void> {
+        // Fails with TypeError if detached from the runtime instance.
+        this.ensured += 1
+      }
+    }
+    const runtime = new FakeRuntime()
+    const fakeJournal = {
+      readOnly: false,
+      read: async () => [],
+      unsentAnswer: async () => false,
+      enqueueFilled: async (row: { prose: string; conversation: { externalId: string } }) => {
+        enqueued.push({ prose: row.prose, externalId: row.conversation.externalId })
+        return true
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal session host stub for outbox test.
+    setStructuredAgentSessionHost({
+      deps: { store: { connectorReplies: () => fakeJournal } },
+      subscribeTurnCompletions: () => () => {},
+      subscribeStatus: () => () => {},
+      usageLimitContinue: { onDispositionChange: () => () => {} }
+    } as never)
+    try {
+      const installed = installExternalConversations(store, runtime)
+      const seam = installed.current()!
+      const lines = installedLeaveLines()!
+      lines.afterTurnEnd({ ...LARK_THREAD, sessionId: 'sess-bot1' }, 9002, true)
+      await vi.waitFor(() =>
+        expect(enqueued).toEqual([{ prose: THREAD_LEFT_LINE, externalId: LARK_THREAD.externalId }])
+      )
+      expect(runtime.ensured).toBeGreaterThanOrEqual(2)
+      expect(drained).toBe(1)
+      expect(readThreadMute(store, LARK_THREAD)).toEqual({ botId: 'bot1', muted: true })
+      seam.dispose('connectors_disabled')
+    } finally {
+      setStructuredAgentSessionHost(prevHost)
+      installLeaveLines(prevLines)
+    }
   })
 })

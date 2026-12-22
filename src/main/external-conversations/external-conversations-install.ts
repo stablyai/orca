@@ -124,7 +124,7 @@ export function installExternalConversations(
       store,
       cloud: () => runtime.getConnectorCloud?.() ?? null,
       ...localLeaveLineJournalDeps(
-        runtime.ensureStructuredAgentSessionHost,
+        () => Promise.resolve(runtime.ensureStructuredAgentSessionHost?.()),
         () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
