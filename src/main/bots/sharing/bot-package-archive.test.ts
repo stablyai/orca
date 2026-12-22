@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
@@ -384,15 +385,14 @@ describe('what a bot export may read', () => {
   })
 
   it('says where to restore a home that is gone, from ~', async () => {
+    // Never a folder that could exist: reading a real one may rewrite its tools file.
+    const folder = `no_such_home_${randomUUID()}`
     await expect(
-      readBotShareable({
-        bot,
-        home: join(homedir(), '.orca', 'bots', 'no_such_home'),
-        automations: []
-      })
-    ).rejects.toThrow(
-      `This bot's folder was moved or deleted. Restore it to ${join('~', '.orca', 'bots', 'no_such_home')} to make changes.`
-    )
+      readBotShareable({ bot, home: join(homedir(), '.orca', 'bots', folder), automations: [] })
+    ).rejects.toMatchObject({
+      name: 'InvalidArgumentError',
+      message: `This bot's folder was moved or deleted. Restore it to ${join('~', '.orca', 'bots', folder)} to make changes.`
+    })
   })
 
   it.skipIf(process.platform === 'win32')(
