@@ -198,7 +198,13 @@ describe('CdpRequestHeaderCapture', () => {
 
 describe('toBrowserNetworkLogResult request headers', () => {
   const requests = [
-    { requestId: '1', url: 'https://a.test/', method: 'GET', headers: { Authorization: 'SECRET' } },
+    {
+      requestId: '1',
+      url: 'https://a.test/',
+      method: 'GET',
+      status: 200,
+      headers: { Authorization: 'SECRET' }
+    },
     { requestId: '2', url: 'https://b.test/', method: 'GET', headers: { 'X-Token': 'SECRET' } },
     { requestId: '3', url: 'https://c.test/', method: 'GET' }
   ]
@@ -207,7 +213,7 @@ describe('toBrowserNetworkLogResult request headers', () => {
     expect(toBrowserNetworkLogResult({ requests }, undefined).entries[0]).toEqual({
       url: 'https://a.test/',
       method: 'GET',
-      status: undefined,
+      status: 200,
       mimeType: undefined,
       timestamp: undefined
     })
@@ -223,6 +229,18 @@ describe('toBrowserNetworkLogResult request headers', () => {
       [{ 'X-Token': '[masked, 6 chars]' }, false],
       [undefined, undefined]
     ])
+  })
+
+  it('does not call a list complete before the request has a response status', () => {
+    // A cached redirect's row can briefly hold the next hop's headers; its status settles that.
+    const capture = new CdpRequestHeaderCapture()
+    capture.observe(...willBeSent('1', 'https://a.test/'))
+    capture.observe(...extraInfo('1', { Host: 'b.test' }))
+    const pending = { requests: [{ requestId: '1', url: 'https://a.test/', method: 'GET' }] }
+
+    expect(
+      toBrowserNetworkLogResult(pending, undefined, { capture }).entries[0].requestHeadersComplete
+    ).toBe(false)
   })
 
   it('does not call a list cut at the header cap complete', () => {

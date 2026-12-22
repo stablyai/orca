@@ -76,9 +76,11 @@ export function toBrowserNetworkLogResult(
       const headers = sent ?? maskRequestHeaders(r.headers)
       if (headers) {
         entry.requestHeaders = headers
-        // A list cut at the cap must not make a header past it look unsent.
+        // Not for a list cut at the cap, nor before a status: a pending row may hold the next hop's headers.
         entry.requestHeadersComplete =
-          sent !== undefined && Object.keys(headers).length < MAX_REQUEST_HEADERS
+          sent !== undefined &&
+          typeof r.status === 'number' &&
+          Object.keys(headers).length < MAX_REQUEST_HEADERS
       }
     }
     return entry

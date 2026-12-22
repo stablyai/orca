@@ -117,6 +117,7 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     notes: [
       "--request-headers adds each request's headers. Values are masked, apart from a few non-secret headers such as Content-Type and Origin; the name is always shown.",
       'A missing header name was not sent, unless the row says its headers were not captured or its list is incomplete.',
+      'A request with no response status (pending, failed or blocked) is always listed as incomplete.',
       'Desktop pages only. A server that drives its own Chrome returns its rows unchanged, unmasked.'
     ]
   },
