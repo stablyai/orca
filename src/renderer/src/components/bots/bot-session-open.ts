@@ -219,13 +219,20 @@ function shownChatTab(workspaceId: string, sessionId: string): { id: string } | 
 
 /** Opens one of the agent's chats as a focused tab in `workspaceId` (defaulting to the agent's Home).
  *  The chat already on screen goes to its newest output, its composer focused with the usual glow. */
-export function openBotSession(bot: BotHome & BotRef, sessionId: string): void
-export function openBotSession(bot: Bot, sessionId: string, workspaceId?: string): void
+export function openBotSession(
+  bot: BotHome & BotRef,
+  sessionId: string
+): void | boolean | Promise<boolean>
+export function openBotSession(
+  bot: Bot,
+  sessionId: string,
+  workspaceId?: string
+): void | boolean | Promise<boolean>
 export function openBotSession(
   bot: Bot | (BotHome & BotRef),
   sessionId: string,
   workspaceId?: string
-): void {
+): void | boolean | Promise<boolean> {
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
@@ -238,19 +245,21 @@ export function openBotSession(
     cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
-    return
+    return true
   }
   if (!teammate) {
     const agent = resolved?.agent ?? bot
-    void openBotChatTab(agent, sessionId).then((opened) =>
-      opened ? markSeen(agent, [sessionId]) : undefined
-    )
-    return
+    return openBotChatTab(agent, sessionId).then((opened) => {
+      if (opened) {
+        void markSeen(agent, [sessionId])
+      }
+      return opened
+    })
   }
   if (!teammate.target) {
-    return
+    return false
   }
-  void activateAiVaultStructuredSession(
+  return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId: teammate.workspaceId } },
     undefined,
     teammate.activationTarget

@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- Why: async-question step lookup shares the aggregation filters that decide what is shown. */
 import { nativeChatAskScanOrder } from './questions/native-chat-ask-order'
 import { askOptionPreview } from './questions/native-chat-ask-option-preview'
 import type {
@@ -191,15 +192,22 @@ export function newestShownAsyncQuestionRow(
   )?.sourceRowId
 }
 
+export type AggregatedAsyncQuestions = {
+  prompt: AskPrompt | null
+  /** Zero-based step of the last shown call from the row; null when the row is not shown. */
+  stepForRow: (rowId: string) => number | null
+}
+
 /** Queued texts hide questions an answer waiting in the queue already quotes; deleting that card brings them back. */
-export function aggregateAsyncQuestions(
+export function aggregateAsyncQuestionsWithSteps(
   contributors: readonly AsyncQuestionContributor[],
   sourceScope?: string,
   hiddenIds?: ReadonlySet<string>,
   queuedTexts: readonly string[] = []
-): AskPrompt | null {
+): AggregatedAsyncQuestions {
   const questions: AskQuestion[] = []
   const occurrenceIds: string[] = []
+  const rowQuestions = new Map<string, AskQuestion>()
   for (const contributor of contributors) {
     const id =
       sourceScope === undefined ? undefined : asyncQuestionOccurrenceId(sourceScope, contributor)
@@ -215,10 +223,35 @@ export function aggregateAsyncQuestions(
     for (const question of contributor.questions) {
       questions.push(question)
     }
+    const first = contributor.questions[0]
+    if (first) {
+      rowQuestions.set(contributor.sourceRowId, first)
+    }
   }
-  return questions.length > 0
-    ? { questions, replyAsMessage: true, ...(sourceScope === undefined ? {} : { occurrenceIds }) }
-    : null
+  const prompt: AskPrompt | null =
+    questions.length > 0
+      ? { questions, replyAsMessage: true, ...(sourceScope === undefined ? {} : { occurrenceIds }) }
+      : null
+  return {
+    prompt,
+    stepForRow: (rowId) => {
+      const first = rowQuestions.get(rowId)
+      if (!first || !prompt) {
+        return null
+      }
+      const step = prompt.questions.indexOf(first)
+      return step === -1 ? null : step
+    }
+  }
+}
+
+export function aggregateAsyncQuestions(
+  contributors: readonly AsyncQuestionContributor[],
+  sourceScope?: string,
+  hiddenIds?: ReadonlySet<string>,
+  queuedTexts: readonly string[] = []
+): AskPrompt | null {
+  return aggregateAsyncQuestionsWithSteps(contributors, sourceScope, hiddenIds, queuedTexts).prompt
 }
 
 export type PendingAskScan = {

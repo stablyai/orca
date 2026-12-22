@@ -17,8 +17,10 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botGroupAnswerDraft } from '../../../../shared/bots/bot-group-answer-draft'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
 import {
+  consumeBotLinkPromptAsync,
   useBotLinkItemTarget,
-  useBotLinkPrompt
+  useBotLinkPrompt,
+  type BotLinkTarget
 } from '@/lib/agent-session/open/bot-link-item-target'
 import {
   Select,
@@ -29,6 +31,7 @@ import {
 } from '@/components/ui/select'
 
 type DockGroup = Pick<BotGroup, 'members' | 'replyMode' | 'remoteMembers'>
+type PendingAsyncJump = { link: BotLinkTarget; rowId: string }
 
 const NO_PROMPTS: readonly StructuredPromptItem[] = []
 
@@ -39,7 +42,9 @@ export function BotGroupApprovalDock({
   bots,
   post,
   isPosting,
-  onError
+  onError,
+  isVisible,
+  isFocusedGroup
 }: {
   group: DockGroup
   messages: readonly BotGroupMessage[]
@@ -49,6 +54,8 @@ export function BotGroupApprovalDock({
   post: (text: string) => Promise<BotGroupMessage | null>
   isPosting: boolean
   onError: (error: string | null) => void
+  isVisible: boolean
+  isFocusedGroup: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { members } = group
@@ -65,11 +72,39 @@ export function BotGroupApprovalDock({
     members.some((member) => member.sessionId === state.prompt?.sessionId) ? state.prompt : null
   )
   const [seenLink, setSeenLink] = useState(linked)
+  const [pendingJump, setPendingJump] = useState<PendingAsyncJump | null>(() =>
+    isVisible && isFocusedGroup && linked?.asyncItemId
+      ? { link: linked, rowId: linked.asyncItemId }
+      : null
+  )
   if (seenLink !== linked) {
+    const clearedAsync =
+      linked !== null &&
+      seenLink !== null &&
+      seenLink.asyncItemId !== undefined &&
+      linked.asyncItemId === undefined &&
+      linked.sessionId === seenLink.sessionId &&
+      linked.itemId === seenLink.itemId
     setSeenLink(linked)
-    if (linked) {
+    if (linked && !clearedAsync) {
       setSelected(null)
+      setPendingJump(
+        isVisible && isFocusedGroup && linked.asyncItemId
+          ? { link: linked, rowId: linked.asyncItemId }
+          : null
+      )
+    } else if (!linked) {
+      setPendingJump(null)
     }
+  }
+  if (pendingJump && (!isVisible || !isFocusedGroup)) {
+    setPendingJump(null)
+  }
+  const chooseMember = (botId: string): void => {
+    setSelected(botId)
+    setPendingJump(null)
+    const cleared = linked ? consumeBotLinkPromptAsync(linked) : null
+    setSeenLink(cleared ?? linked)
   }
   const member =
     waiting.find((member) => member.botId === selected) ??
@@ -83,6 +118,25 @@ export function BotGroupApprovalDock({
   }
   const { asyncQuestion } = session
   const cardKeys = asyncQuestion && asyncQuestionCardKeys(asyncQuestion)
+  const jump =
+    pendingJump &&
+    isVisible &&
+    isFocusedGroup &&
+    pendingJump.link.sessionId === member.sessionId &&
+    asyncQuestion
+      ? pendingJump
+      : null
+  const jumpStep = jump && asyncQuestion ? asyncQuestion.stepForRow(jump.rowId) : null
+  const consumeJump = (): void => {
+    if (!jump) {
+      return
+    }
+    const cleared = consumeBotLinkPromptAsync(jump.link)
+    if (cleared) {
+      setSeenLink(cleared)
+    }
+    setPendingJump((current) => (current === jump ? null : current))
+  }
   const answer = (promptKey: string, text: string): void => {
     const addressed = botGroupAnswerDraft(member.botId, text, group, bots)
     if (addressed === null) {
@@ -101,7 +155,7 @@ export function BotGroupApprovalDock({
     >
       {waiting.length > 1 ? (
         <div className="mx-auto w-full max-w-3xl shrink-0 px-4">
-          <Select value={member.botId} onValueChange={setSelected}>
+          <Select value={member.botId} onValueChange={chooseMember}>
             <SelectTrigger className="h-8 w-fit">
               <SelectValue />
             </SelectTrigger>
@@ -135,6 +189,8 @@ export function BotGroupApprovalDock({
             answer(cardKeys.promptKey, formatAskAnswer(asyncQuestion.prompt, selections))
           }
           onCancel={asyncQuestion.dismiss}
+          jumpToStep={jumpStep}
+          onJumped={jumpStep === null ? undefined : consumeJump}
         />
       ) : null}
     </div>

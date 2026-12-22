@@ -353,6 +353,8 @@ export function BotGroupChat({
               post={post}
               isPosting={pendingPost !== null}
               onError={setError}
+              isVisible={isVisible}
+              isFocusedGroup={isFocusedGroup}
             />
           ) : null}
           <GroupComposer

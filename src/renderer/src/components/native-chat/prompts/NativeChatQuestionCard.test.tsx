@@ -406,6 +406,53 @@ describe('NativeChatQuestionCard', () => {
   })
 })
 
+describe('NativeChatQuestionCard jump target', () => {
+  it('jumps to the target step and cancels a pending auto-advance so it does not skip it', () => {
+    vi.useFakeTimers()
+    const onJumped = vi.fn()
+    const prompt: AskPrompt = {
+      questions: [question('One'), question('Two'), question('Three'), question('Four')]
+    }
+    renderCard({ prompt })
+    act(() => optionRows()[0]!.click())
+    // A single-select pick schedules the 200ms advance; the jump must cancel it.
+    renderCard({ prompt, jumpToStep: 2, onJumped })
+    expect(container.textContent).toContain('3 of 4')
+    expect(onJumped).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(300))
+    expect(container.textContent).toContain('3 of 4')
+    // Jumping again after returning to the earlier step keeps the draft and jumps again.
+    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
+    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
+    expect(container.textContent).toContain('1 of 4')
+    expect(optionRows()[0]!.getAttribute('aria-pressed')).toBe('true')
+    renderCard({ prompt, jumpToStep: null })
+    renderCard({ prompt, jumpToStep: 2, onJumped })
+    expect(container.textContent).toContain('3 of 4')
+    expect(onJumped).toHaveBeenCalledTimes(2)
+    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
+    act(() => getByRole(container, 'button', { name: 'Previous question' }).click())
+    expect(optionRows()[0]!.getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('cancels an auto-advance even when the target step is the current one', () => {
+    vi.useFakeTimers()
+    const onJumped = vi.fn()
+    const prompt: AskPrompt = {
+      questions: [question('One'), question('Two'), question('Three'), question('Four')]
+    }
+    renderCard({ prompt })
+    act(() => getByRole(container, 'button', { name: 'Next question' }).click())
+    act(() => getByRole(container, 'button', { name: 'Next question' }).click())
+    expect(container.textContent).toContain('3 of 4')
+    act(() => optionRows()[0]!.click())
+    renderCard({ prompt, jumpToStep: 2, onJumped })
+    expect(onJumped).toHaveBeenCalledTimes(1)
+    act(() => vi.advanceTimersByTime(300))
+    expect(container.textContent).toContain('3 of 4')
+  })
+})
+
 function question(header: string): AskPrompt['questions'][number] {
   return {
     question: `${header}?`,

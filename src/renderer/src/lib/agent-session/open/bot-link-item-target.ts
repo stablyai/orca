@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
-/** Without an item: the chat's newest output. */
-export type BotLinkTarget = { sessionId: string; itemId?: string }
+/** Without an item: the chat's newest output. `asyncItemId` is the async question row to open. */
+export type BotLinkTarget = { sessionId: string; itemId?: string; asyncItemId?: string }
 
 /** Scroll once; the selected pending prompt stays selected until it resolves. */
 export const useBotLinkItemTarget = create<{
@@ -16,8 +16,18 @@ export function targetBotLinkItem(sessionId: string, itemId?: string): void {
 }
 
 /** Selects the chat's pending prompt, without scrolling to it. */
-export function selectBotLinkPrompt(sessionId: string, itemId?: string): void {
-  useBotLinkItemTarget.setState({ prompt: { sessionId, itemId } })
+export function selectBotLinkPrompt(
+  sessionId: string,
+  itemId?: string,
+  asyncItemId?: string
+): BotLinkTarget {
+  const prompt: BotLinkTarget = {
+    sessionId,
+    itemId,
+    ...(asyncItemId === undefined ? {} : { asyncItemId })
+  }
+  useBotLinkItemTarget.setState({ prompt })
+  return prompt
 }
 
 /** Back to the chat's newest output, keeping any selected prompt. */
@@ -29,6 +39,16 @@ export function consumeBotLinkItem(target: BotLinkTarget): void {
   if (useBotLinkItemTarget.getState().target === target) {
     useBotLinkItemTarget.setState({ target: null })
   }
+}
+
+/** Clears a selected prompt's one-shot async question jump, keeping the prompt selected. */
+export function consumeBotLinkPromptAsync(target: BotLinkTarget): BotLinkTarget | null {
+  if (useBotLinkItemTarget.getState().prompt !== target || target.asyncItemId === undefined) {
+    return null
+  }
+  const prompt = { sessionId: target.sessionId, itemId: target.itemId }
+  useBotLinkItemTarget.setState({ prompt })
+  return prompt
 }
 
 export function useBotLinkPrompt<T extends { itemId: string }>(

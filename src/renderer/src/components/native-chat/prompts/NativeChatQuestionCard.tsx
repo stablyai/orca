@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+/* eslint-disable max-lines -- Why: the card keeps its one-shot step jump beside the goTo and form state it drives. */
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useNativeChatQuestionForm } from './use-native-chat-question-form'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -57,12 +58,15 @@ export function NativeChatQuestionCard({
   draft,
   memoryKey,
   joinedAbove = null,
-  attachments
+  attachments,
+  jumpToStep = null,
+  onJumped
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
   const surfaceRef = useRef<HTMLDivElement>(null)
+  const jumpedRef = useRef<number | null>(null)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
   const waitsOnFiles = attachments?.pending === true
@@ -254,6 +258,19 @@ export function NativeChatQuestionCard({
     autoAdvance.cancel()
     setIndex(Math.max(0, Math.min(questionIndex, total - 1)))
   }
+  const jumpTo = useEffectEvent(goTo)
+  useLayoutEffect(() => {
+    if (jumpToStep === null) {
+      jumpedRef.current = null
+      return
+    }
+    if (jumpedRef.current === jumpToStep) {
+      return
+    }
+    jumpedRef.current = jumpToStep
+    jumpTo(jumpToStep)
+    onJumped?.()
+  }, [jumpToStep, onJumped])
   useNativeChatQuestionKeys(
     cardRef,
     shouldFocus && !isSubmitting,

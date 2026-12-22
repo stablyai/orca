@@ -55,6 +55,10 @@ export type NativeChatQuestionCardProps = {
   /** A card drawn flush on top (the dock's usage-limit card); the card squares its top corners under it. */
   joinedAbove?: React.ReactNode
   attachments?: NativeChatQuestionAttachments
+  /** Jumps to this zero-based step once when the card's data is ready. */
+  jumpToStep?: number | null
+  /** Called after a jump runs, so the caller clears its one-shot target. */
+  onJumped?: () => void
 }
 
 /** Reports the card's picks and words to its draft as they change. */

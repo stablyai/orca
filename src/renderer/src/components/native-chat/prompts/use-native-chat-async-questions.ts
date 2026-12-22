@@ -12,7 +12,7 @@ import {
   NativeChatViewTabContext
 } from '../pane/ownership/native-chat-view-memory'
 import {
-  aggregateAsyncQuestions,
+  aggregateAsyncQuestionsWithSteps,
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
@@ -127,8 +127,8 @@ export function useNativeChatAsyncQuestions({
       ),
     [scan, awaiting, settled, structure, skippedThrough]
   )
-  const prompt = useMemo(
-    () => aggregateAsyncQuestions(contributors, sourceScope, hidden, answerTexts),
+  const { prompt, stepForRow } = useMemo(
+    () => aggregateAsyncQuestionsWithSteps(contributors, sourceScope, hidden, answerTexts),
     [contributors, sourceScope, hidden, answerTexts]
   )
   const save = skip?.save
@@ -150,6 +150,7 @@ export function useNativeChatAsyncQuestions({
     heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
+    stepForRow,
     ownerKey: JSON.stringify([scopeKey, viewKey])
   }
 }
