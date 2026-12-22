@@ -117,8 +117,8 @@ export function otherSourceItems(
   tab: 'issues' | 'prs',
   state: 'open' | 'merged' | 'closed'
 ): TaskItem[] {
-  return streams.flatMap(({ items }) =>
-    items.filter((item) => {
+  return streams.flatMap((stream) =>
+    stream.items.filter((item) => {
       if (item.provider === 'gitlab') {
         return (item.source.type === 'mr') === (tab === 'prs')
       }
@@ -127,10 +127,14 @@ export function otherSourceItems(
         const closed = LINEAR_CLOSED.has(item.source.state.type)
         return closed === (state !== 'open')
       }
-      return (
-        item.provider !== 'jira' ||
-        (item.source.status.categoryKey === 'done') === (state !== 'open')
-      )
+      if (item.provider === 'jira') {
+        const category = item.source.status.categoryKey
+        if (!stream.query && category === 'undefined') {
+          return (stream.jiraFilter === 'done') === (state !== 'open')
+        }
+        return (category === 'done') === (state !== 'open')
+      }
+      return true
     })
   )
 }
