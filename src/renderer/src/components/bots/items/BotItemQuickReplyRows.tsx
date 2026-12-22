@@ -11,7 +11,7 @@ import {
   type BotItemQuickReplyRowsInnerProps
 } from './BotItemQuickReplyRowsInner'
 
-export { BOT_ITEM_OPEN_QUESTION_TEXT } from './BotItemQuickReplyRowsInner'
+export { BOT_ITEM_OPEN_QUESTION_TEXT, orderedReplies } from './BotItemQuickReplyRowsInner'
 
 export type BotItemQuickReplyRowsProps = Omit<
   BotItemQuickReplyRowsInnerProps,

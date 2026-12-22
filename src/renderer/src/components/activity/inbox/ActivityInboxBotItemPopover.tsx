@@ -251,7 +251,11 @@ export function ActivityInboxBotItemPopoverFrame({
           }
         }}
         onEscapeKeyDown={(event) => {
-          if (commentRef.current?.holdsEscape(event.target)) {
+          if (
+            commentRef.current?.holdsEscape(event.target) ||
+            (event.target instanceof HTMLTextAreaElement &&
+              event.target.hasAttribute('data-other-mentions-open'))
+          ) {
             event.preventDefault()
             return
           }

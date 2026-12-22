@@ -43,7 +43,7 @@ function Key({ label }: { label: string }): React.JSX.Element {
 }
 
 /** Recommended first; the others keep the agent's order. */
-function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
+export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
   return [...replies.filter((reply) => reply.recommended), ...replies.filter((r) => !r.recommended)]
 }
 
@@ -113,7 +113,10 @@ export function BotItemQuickReplyRowsInner({
     rowRef: otherRow,
     fieldRef: field,
     value: other,
-    onChange: setOther,
+    onChange: (next, caret) => {
+      setOther(next)
+      otherMentions?.recordCaret(next, caret)
+    },
     active: replies.length > 0
   })
 
@@ -326,7 +329,9 @@ export function BotItemQuickReplyRowsInner({
               dir="auto"
               value={other}
               aria-label={t('bots.items.ask.otherLabel', 'Other answer')}
-              aria-expanded={mentionOpen || undefined}
+              data-other-mentions-open={mentionOpen || undefined}
+              aria-autocomplete={otherMentions ? 'list' : undefined}
+              aria-activedescendant={otherMentions?.activeOptionId}
               aria-controls={mentionOpen ? otherMentions?.listboxId : undefined}
               title={t(
                 'bots.items.ask.otherToBox',
@@ -335,8 +340,9 @@ export function BotItemQuickReplyRowsInner({
               placeholder={t('bots.items.ask.other', 'Other…')}
               className="scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content] placeholder:text-muted-foreground"
               onSelect={(event) => {
-                recordSelection(event.currentTarget)
-                otherMentions?.recordCaret(event.currentTarget)
+                const input = event.currentTarget
+                recordSelection(input)
+                otherMentions?.recordCaret(input.value, input.selectionStart)
               }}
               onChange={(event) => {
                 const input = event.currentTarget
@@ -348,7 +354,7 @@ export function BotItemQuickReplyRowsInner({
                 }
                 recordSelection(input, next)
                 setOther(next)
-                otherMentions?.recordCaret(input, next)
+                otherMentions?.recordCaret(next, input.selectionStart)
                 if (
                   event.nativeEvent instanceof InputEvent &&
                   event.nativeEvent.inputType === 'insertFromPaste' &&

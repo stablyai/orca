@@ -16,12 +16,13 @@ export type BotItemOtherMentions = {
   autocomplete: ComposerAutocomplete
   listed: NativeChatMentionFiles
   activeIndex: number
+  activeOptionId: string | undefined
   listboxId: string
   chooseMention: (value: string) => void
   hoverMention: (index: number) => void
   /** True when the `@` list took the key (navigate, pick, dismiss), so the field must not submit. */
   keyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => boolean
-  recordCaret: (input: HTMLTextAreaElement, text?: string) => void
+  recordCaret: (text: string, at: number) => void
   composition: (composing: boolean) => void
 }
 
@@ -65,18 +66,25 @@ export function BotItemOtherMentions({
     setActiveSuggestion
   })
 
+  const files = mentions.listed.files
+  const activeIndex = Math.min(
+    mentions.activeIndex ?? activeSuggestion,
+    Math.max(0, files.length - 1)
+  )
   const keyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>): boolean => {
     if (composingRef.current || isImeOwnedKeyboardEvent(event)) {
       return false
     }
-    if (mentions.handleKey(event, activeSuggestion)) {
+    if (event.key === 'Enter' && (event.altKey || event.shiftKey)) {
+      return false
+    }
+    if (mentions.handleKey(event, activeIndex)) {
       return true
     }
     const autocomplete = mentions.autocomplete
     if (autocomplete.mode !== 'mention') {
       return false
     }
-    const files = mentions.listed.files
     const plainArrow =
       (event.key === 'ArrowDown' || event.key === 'ArrowUp') &&
       !event.metaKey &&
@@ -89,21 +97,19 @@ export function BotItemOtherMentions({
       }
       event.preventDefault()
       const delta = event.key === 'ArrowDown' ? 1 : -1
-      picker.navigateSuggestion((index) => (index + delta + files.length) % files.length)
+      picker.navigateSuggestion((activeIndex + delta + files.length) % files.length)
       return true
     }
     if ((event.key === 'Enter' || event.key === 'Tab') && !event.shiftKey && !event.altKey) {
       if (files.length === 0) {
-        // Files still on their way: Enter is a pick that came early, not a send.
-        if (!mentions.listed.loading) {
+        if (event.key === 'Tab') {
           return false
         }
         event.preventDefault()
         return true
       }
       event.preventDefault()
-      const index = mentions.activeIndex ?? activeSuggestion
-      mentions.chooseMention(files[Math.min(index, files.length - 1)]!)
+      mentions.chooseMention(files[activeIndex]!)
       return true
     }
     if (event.key === 'Escape') {
@@ -119,15 +125,18 @@ export function BotItemOtherMentions({
     autocomplete:
       mentions.autocomplete.mode === 'mention' ? mentions.autocomplete : { mode: 'none' },
     listed: mentions.listed,
-    activeIndex: mentions.activeIndex ?? activeSuggestion,
+    activeIndex,
+    activeOptionId:
+      mentions.autocomplete.mode === 'mention' && files.length > 0
+        ? `${picker.listboxId}-option-${activeIndex}`
+        : undefined,
     listboxId: picker.listboxId,
     chooseMention: mentions.chooseMention,
     hoverMention: picker.navigateSuggestion,
     keyDown,
-    recordCaret: (input, text) => {
-      const at = input.selectionStart ?? (text ?? input.value).length
+    recordCaret: (text, at) => {
       setCaret(at)
-      picker.handleDraftOrCaretChange(text ?? input.value, at)
+      picker.handleDraftOrCaretChange(text, at)
     },
     composition: (composing) => {
       composingRef.current = composing
