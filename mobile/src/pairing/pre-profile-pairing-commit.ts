@@ -15,13 +15,14 @@ import {
   finalizeMobilePairingCredential,
   type registerFreshMobileDeviceKey
 } from './mobile-device-key-registration'
-import { directHost, relayHost } from './pairing-relay-host'
+import { directHost, journalHostSaver, relayHost } from './pairing-relay-host'
 import {
   promotePairingJournalCredential,
   type writeMobileRelayCredentialBundle
 } from '../host-credentials/mobile-relay-credential-bundle'
 import type {
   clearMobileRelayPairingJournal,
+  updateMobileRelayPairingJournal,
   saveMobileRelayPairingJournal
 } from './mobile-relay-pairing-journal-store'
 import type { PairingRelayLogger } from '../diagnostics/connection/pairing-relay-log'
@@ -36,6 +37,7 @@ type PairingCommitDependencies = {
   savePairedHost: typeof savePairedHost
   saveJournal: typeof saveMobileRelayPairingJournal
   clearJournal: typeof clearMobileRelayPairingJournal
+  updateJournal: typeof updateMobileRelayPairingJournal
   writeCredentialBundle: typeof writeMobileRelayCredentialBundle
   recordDescriptorFromStatus: typeof recordHostDescriptorFromStatus
 }
@@ -95,7 +97,7 @@ export async function commitDirectPairingResult(args: {
     host: { ...directHost(args.offer, args.hostId, args.hostName, args.now), deviceToken },
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
-    savePairedHost: args.dependencies.savePairedHost
+    savePairedHost: journalHostSaver(args.journalId, args.dependencies)
   })
   if (args.journalId) {
     await args.dependencies.clearJournal(args.journalId)
@@ -144,7 +146,7 @@ export async function commitRelayPairingResult(args: {
     host: relayHost(updatedJournal, args.relay),
     registeredKey,
     activateDeviceKey: args.dependencies.activateDeviceKey,
-    savePairedHost: args.dependencies.savePairedHost
+    savePairedHost: journalHostSaver(updatedJournal.metadata.journalId, args.dependencies)
   })
   await args.dependencies.clearJournal(updatedJournal.metadata.journalId)
   recordWinnerDescriptor(args.dependencies.recordDescriptorFromStatus, args.hostId, args.status)

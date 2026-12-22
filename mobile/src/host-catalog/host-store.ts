@@ -150,7 +150,7 @@ export async function setRelayRouting(hostId: string, relay: MobileRelayEndpoint
 /** Pairing only (a census fences the importers): it creates or re-pairs the whole host. */
 export async function savePairedHost(
   host: HostProfile,
-  options?: { preserveDeviceKey?: boolean }
+  options?: { preserveDeviceKey?: boolean; confirmPublication?: () => Promise<void> }
 ): Promise<void> {
   const validated = HostProfileSchema.parse(host)
   const stored = toStoredHostProfile(validated)
@@ -222,6 +222,7 @@ export async function savePairedHost(
     await removeMobileRelayHostRouting(stored.id)
     hostListLoads.dropSharedHostListLoad()
   }
+  await options?.confirmPublication?.()
   // Recovery can finish without a new descriptor. Drop the old identity before clearing its refusal.
   if (isHostPairingRefused(stored.id)) {
     noteHostEndpointReplaced(stored.id)
