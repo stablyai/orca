@@ -48,6 +48,7 @@ export function useMobileStructuredAgentOptions(args: {
     | 'permissionOwn'
     | 'coherentModelCatalog'
     | 'modelEffortDiscovery'
+    | 'refreshOldModels'
     | 'statusFeed'
     | 'sendSelection'
     | 'sendOptions'
@@ -177,6 +178,7 @@ export function useMobileStructuredAgentOptions(args: {
       hostSupport?.modelEffortDiscovery && modelOption?.kind.type === 'select'
         ? modelOption.kind.currentValue
         : undefined,
+    refreshOldModels: hostSupport?.refreshOldModels === true,
     modelCatalogCache,
     client,
     sessionId,

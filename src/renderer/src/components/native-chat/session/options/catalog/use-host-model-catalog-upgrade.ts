@@ -20,6 +20,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { refreshOldModelCatalog } from '@/runtime/native-chat/model-catalogs/old-model-catalog-refresh'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
   readAntigravityChatCatalogVersion,
@@ -71,7 +72,10 @@ export function useHostModelCatalogUpgrade(args: {
   updateOptionState: (
     update: (current: StructuredAgentSessionOptionState) => StructuredAgentSessionOptionState
   ) => void
-}): { unavailable: AgentSessionUnavailable | null; demandModelCatalog: () => void } {
+}): {
+  unavailable: AgentSessionUnavailable | null
+  demandModelCatalog: (pickerOpened?: true) => void
+} {
   const {
     activeOptionRecordRef,
     agent,
@@ -131,6 +135,17 @@ export function useHostModelCatalogUpgrade(args: {
       : null
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
+  const launchWorktree = newLaunch ? worktree : undefined
+  const demandModelCatalog = useCallback(
+    (pickerOpened?: true) => {
+      recheck()
+      if (pickerOpened) {
+        const scope = { agent, sessionId, ...(launchWorktree ? { worktree: launchWorktree } : {}) }
+        void refreshOldModelCatalog(target, scope).then((relisted) => relisted && recheck())
+      }
+    },
+    [agent, launchWorktree, recheck, sessionId, target]
+  )
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
   const said = unavailable !== null && unavailable.reason !== 'agentCommandNotRunnable'
   const turnWhileSaid = said ? (args.turnId ?? null) : null
@@ -279,5 +294,5 @@ export function useHostModelCatalogUpgrade(args: {
     waitKey,
     worktree
   ])
-  return { unavailable, demandModelCatalog: recheck }
+  return { unavailable, demandModelCatalog }
 }

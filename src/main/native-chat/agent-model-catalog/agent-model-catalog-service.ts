@@ -6,6 +6,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import { readAccountList } from './agent-model-catalog-account-list'
 import { captureAgentModelCatalogRead } from './agent-model-catalog-operation'
 import { createAgentModelCatalogLookup } from './agent-model-catalog-lookup'
+import { createAgentModelCatalogPickerRefresh } from './agent-model-catalog-picker-refresh'
 import { createAgentModelCatalogRefreshes } from './agent-model-catalog-refresh'
 import { createAgentModelCatalogLiveListings } from './agent-model-catalog-live-listings'
 import { prewarmAgentModelCatalog } from './agent-model-catalog-prewarm'
@@ -62,6 +63,7 @@ export function createAgentModelCatalogService(
     requestKey,
     tasks
   })
+  const pickerRefresh = createAgentModelCatalogPickerRefresh(deps, lifetime.signal, tasks)
   const lookup = createAgentModelCatalogLookup(deps, refreshes, requestKey, capture)
   const retireContext = (workspaceId?: string, sources = true): void => {
     if (sources) {
@@ -133,6 +135,12 @@ export function createAgentModelCatalogService(
           refresh: () => lookup.request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
+        if (params.refreshOld) {
+          await waitWithinAgentModelCatalogRead(
+            { deadline, signal: operation.signal },
+            pickerRefresh(memoryBinding(params))
+          )
+        }
       }
       const expired = waits && Date.now() >= deadline
       // Expiry ends the wait, but a still-current scope can describe the listing left behind.

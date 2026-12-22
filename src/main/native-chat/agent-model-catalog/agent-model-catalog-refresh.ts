@@ -155,9 +155,9 @@ export function createAgentModelCatalogRefreshes(context: {
       if (!scope) {
         return
       }
-      const { fingerprint, exact, resolved, cwd, unavailable } = scope
+      const { fingerprint, exact, resolved, cwd, unavailable, accountListing } = scope
       resolvedFingerprint = fingerprint
-      Object.assign(bound, { fingerprint, exact, cwd })
+      Object.assign(bound, { fingerprint, exact, cwd, accountListing })
       bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
       if (unavailable) {
         return
@@ -176,14 +176,14 @@ export function createAgentModelCatalogRefreshes(context: {
         const accountAdmission = admission.forAccount(
           agentModelCatalogFingerprint({ agent, accountHome: probeHome, wslDistro: null })
         )
-        const lister = scopedAgentModelCatalogLister({
+        const lister = (bound.lister = scopedAgentModelCatalogLister({
           legacy: launch.legacy,
           signal: lifetime,
           resolved,
           probe,
           probeHome,
           workspacePath: cwd ?? folder
-        })
+        }))
         const attach = (holder: AbortSignal) => {
           if (holder.aborted || !current()) {
             return

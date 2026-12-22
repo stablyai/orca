@@ -148,7 +148,8 @@ export type SessionOptionsCliUpdate = {
 }
 
 export type SessionOptionsSurface = {
-  demandModelCatalog?: () => void
+  /** `pickerOpened` also lists an old catalog again in the background. */
+  demandModelCatalog?: (pickerOpened?: true) => void
   /** Asks the host whether the chat's own agent CLI is behind; a picker showing another agent asks for that one. */
   checkCliUpdate?: () => void
   /** Absent for Orca's own CLI copy and a Command override, and while no listed model needs an update. */

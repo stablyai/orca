@@ -9,7 +9,10 @@ import {
   joinHostModelListingWait
 } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-listing-waits'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
-import { usesModelSpecificAcpEfforts } from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  relistsOldModelsOnPickerOpen,
+  usesModelSpecificAcpEfforts
+} from '../../../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { HostModelCatalogLaunch } from '../../../../../../src/shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
 
 /** This world's last host lists for one chat's agent (`useHostModelCatalogCache`). A port, so this hook's
@@ -26,6 +29,8 @@ const LISTING_WAIT_TIMEOUT_MS = 45_000
 export function useMobileHostModelCatalogUpgrade(args: {
   agent: string | null
   selectedModel?: string
+  /** The host lists an old list again for an opened picker. */
+  refreshOldModels?: boolean
   modelCatalogCache?: HostModelCatalogCache | null
   client: RpcClient | null
   sessionId: string | null
@@ -59,6 +64,7 @@ export function useMobileHostModelCatalogUpgrade(args: {
     newLaunch,
     onListingLanded,
     optionCatalog,
+    refreshOldModels,
     sessionId,
     updateOptionState,
     worktree
@@ -72,7 +78,20 @@ export function useMobileHostModelCatalogUpgrade(args: {
   }, [args.receiveCatalog, newLaunch, args.hasTurn])
   const [rereads, setRereads] = useState(0)
   const selectedModel = usesModelSpecificAcpEfforts(agent ?? '') ? args.selectedModel : undefined
-  const recheck = useCallback(() => setRereads((count) => count + 1), [])
+  const launchWorktree = newLaunch ? worktree : undefined
+  const demandModelCatalog = useCallback(() => {
+    const recheck = (): void => setRereads((count) => count + 1)
+    recheck()
+    if (client && sessionId && agent && refreshOldModels && relistsOldModelsOnPickerOpen(agent)) {
+      const worktree = launchWorktree ? { worktree: launchWorktree } : {}
+      void callAgentSession(
+        client,
+        'agentSession.modelCatalog',
+        { agent, sessionId, ...worktree, waitForListing: true, refreshOld: true },
+        LISTING_WAIT_TIMEOUT_MS
+      ).then(recheck, () => {})
+    }
+  }, [agent, client, launchWorktree, refreshOldModels, sessionId])
   useEffect(() => {
     if (!client || !sessionId || !enabled || !agent || !optionCatalog) {
       return
@@ -188,5 +207,5 @@ export function useMobileHostModelCatalogUpgrade(args: {
     worktree,
     rereads
   ])
-  return recheck
+  return demandModelCatalog
 }

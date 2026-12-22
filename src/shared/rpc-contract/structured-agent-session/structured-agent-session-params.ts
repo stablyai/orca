@@ -145,6 +145,8 @@ export const ModelCatalogParams = lazyZodSchema(() =>
     savedOnly: z.boolean().optional(),
     // Lists the agent's catalog again first; gate on the relist capability for the same reason.
     relist: z.literal(true).optional(),
+    // A user opened a model picker; gate on the refresh-old capability for the same reason.
+    refreshOld: z.literal(true).optional(),
     selectedModel: Identifier('Invalid selected model').optional()
   })
 )

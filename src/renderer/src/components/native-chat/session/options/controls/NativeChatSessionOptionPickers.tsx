@@ -85,7 +85,7 @@ function withPendingValue(
 }
 
 function SessionOptionPopover(props: {
-  demandModelCatalog?: () => void
+  demandModelCatalog?: (pickerOpened?: true) => void
   checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
   model: SessionOptionDescriptor
@@ -128,7 +128,7 @@ function SessionOptionPopover(props: {
   const wasOpen = useRef(false)
   useEffect(() => {
     if (open && !wasOpen.current) {
-      demandModelCatalog?.()
+      demandModelCatalog?.(true)
       // The agent switcher asks for the agent it shows, which a kept pick makes another one.
       if (!harnessSwitch) {
         checkCliUpdate?.()

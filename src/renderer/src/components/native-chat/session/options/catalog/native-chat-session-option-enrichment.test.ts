@@ -473,7 +473,7 @@ describe('TUI native chat model catalog enrichment', () => {
     unsubscribeRemounted()
   })
 
-  it('waits on a cold Claude listing', async () => {
+  it('keeps non-expiring agents (Claude) settled once loaded, while still waiting on cold listingInProgress', async () => {
     const context = localContext()
     mockCallStructuredAgentSession
       .mockResolvedValueOnce({
@@ -504,6 +504,23 @@ describe('TUI native chat model catalog enrichment', () => {
     expect(
       readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
     ).toEqual(['claude-sonnet-4-6'])
+
+    // Even after 15m+, non-expiring Claude never re-reads until a picker opens.
+    vi.advanceTimersByTime(EXPIRING_AGENT_MODEL_LISTING_TTL_MS * 2)
+    ensureNativeChatModelEnrichment({
+      agent: 'claude',
+      hostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY,
+      usesHostCatalog: true,
+      discover: (callbacks) =>
+        startNativeChatCatalogModelDiscovery(
+          'claude',
+          context,
+          LOCAL_COMMIT_MESSAGE_HOST_KEY,
+          callbacks
+        )
+    })
+    await flushMicrotasks()
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(2)
   })
 
   it('never re-probes SSH, WSL, paired remote, or custom-command hosts on picker open or expiry', async () => {

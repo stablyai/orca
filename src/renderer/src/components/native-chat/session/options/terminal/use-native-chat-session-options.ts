@@ -2,12 +2,16 @@ import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
-import { expiresAgentModelListing } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  expiresAgentModelListing,
+  relistsOldModelsOnPickerOpen
+} from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-status-session-options'
 import type { SessionOptionDescriptor } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { refreshOldModelCatalog } from '@/runtime/native-chat/model-catalogs/old-model-catalog-refresh'
 import { sayNativeChatSessionOptionTranslated } from '../controls/native-chat-session-option-labels-text'
 import {
   createNativeChatPtySessionOptions,
@@ -93,7 +97,12 @@ export function useNativeChatSessionOptions(args: {
     const demandModelCatalog =
       discoveryContext && usesHostCatalog && expiresAgentModelListing(agent)
         ? () => requestEnrichment(true)
-        : undefined
+        : discoveryContext && usesHostCatalog && relistsOldModelsOnPickerOpen(agent)
+          ? () =>
+              void refreshOldModelCatalog({ kind: 'local' }, { agent }).then(
+                (relisted) => relisted && requestEnrichment(true)
+              )
+          : undefined
     return createNativeChatPtySessionOptions({
       agent,
       scopeKey,

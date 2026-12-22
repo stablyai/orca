@@ -9,6 +9,7 @@ import type { AgentSessionModelCatalogResult } from '../../../shared/agent-sessi
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentModelCatalogListModels } from './agent-model-catalog-lister'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -31,6 +32,9 @@ export type AgentModelCatalogBinding = {
   workspacePath?: string | null
   keepDefault: boolean
   projecting?: Promise<void>
+  accountListing?: boolean
+  /** Lists this scope; absent where a read may not. */
+  lister?: AgentModelCatalogListModels
 }
 
 /** Canonical authority survives folder churn and preliminary same-account refreshes until replacement. */
@@ -210,17 +214,14 @@ export function projectAgentModelCatalogSnapshot(
   }
   const display =
     listed ?? (bound.exact && !params.verifiedOnly ? deps.store.observation(bound.base) : null)
-  // A listing that is only old keeps its default on screen while it re-lists.
-  const verified = bound.exact && listed !== null && deps.store.verified(listed, false)
+  const verified = bound.exact && listed !== null && deps.store.verified(listed)
   const result = display
     ? agentModelCatalogResultFromEntry(
         display,
         independent &&
           !params.legacyOptionsDisplay &&
           // The account's list stands in for this folder's; it names no default here.
-          (display !== listed ||
-            !deps.store.verified(display, false) ||
-            (!bound.exact && !params.legacy))
+          (display !== listed || !deps.store.verified(display) || (!bound.exact && !params.legacy))
           ? false
           : verified || bound.keepDefault,
         deps.listingNamesConfiguredModel?.has(params.agent) === true,

@@ -79,7 +79,7 @@ export class AgentModelCatalogStore {
   private readonly retiredObservations = new Set<string>()
   private persistence: AgentModelCatalogPersistence | null = null
   readonly efforts: ReturnType<typeof createAgentModelEffortDiscovery>
-  private readonly now: () => number
+  readonly now: () => number
   private readonly persistenceTtlMs: number
 
   constructor(options?: { now?: () => number; persistenceTtlMs?: number }) {
@@ -146,8 +146,8 @@ export class AgentModelCatalogStore {
   }
 
   /** Live saves must not delay account-level discovery. */
-  isStale(entry: AgentModelCatalogEntry, includeAge = true): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries, this.now(), includeAge)
+  isStale(entry: AgentModelCatalogEntry): boolean {
+    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
   }
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
@@ -305,9 +305,9 @@ export class AgentModelCatalogStore {
     this.partialAttempts.clear()
   }
 
-  verified(entry: AgentModelCatalogEntry, includeAge = true): boolean {
+  verified(entry: AgentModelCatalogEntry): boolean {
     return (
-      !this.isStale(entry, includeAge) &&
+      !this.isStale(entry) &&
       !entry.unavailable &&
       (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
       !this.hasActiveFailure(entry.fingerprint) &&

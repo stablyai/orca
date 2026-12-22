@@ -3,7 +3,6 @@ import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import {
-  createAgentPickerInventorySource,
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from './agent-picker-inventory-source'
@@ -41,10 +40,8 @@ import {
 } from './agent-launch-picker-host-reads'
 import { AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY } from '../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import {
-  currentAgentPickerAcquisition,
-  observeAgentPickerAcquisition
-} from './agent-launch-picker-acquisition'
+import { useAgentPickerInventorySource } from './use-agent-picker-inventory-source'
+import { observeAgentPickerAcquisition } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
   type AgentPickerDefaultSettings
@@ -252,13 +249,13 @@ export function useAgentLaunchPickerInventorySource(
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- The semantic key covers rows, detection, target and defaults without restarting for object identity.
     [key]
   )
-  // A new generation starts from the shared acquisition (or the fallback) until it publishes.
-  const source = useMemo(
-    () =>
-      createAgentPickerInventorySource(
-        (open ? currentAgentPickerAcquisition(key) : undefined) ?? fallback
-      ),
-    [key, open, fallback]
+  const source = useAgentPickerInventorySource(
+    key,
+    open,
+    viewActive,
+    fallback,
+    executionHostId,
+    selector
   )
   useEffect(() => {
     if (!viewActive || !open || (!target && !cliDiscoveryRuntime) || model.state !== 'settled') {

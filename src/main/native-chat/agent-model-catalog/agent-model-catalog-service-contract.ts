@@ -87,6 +87,8 @@ export type AgentModelCatalogReadParams = {
   savedOnly?: boolean
   /** A user's Refresh: the catalog this read resolves to lists again first. */
   relist?: true
+  /** A user opened a model picker: a list only its age makes doubtful lists again behind this read. */
+  refreshOld?: true
   verifiedOnly?: boolean
   legacy?: boolean
   /** Old options readers need account-default presentation, never launch or admission proof. */

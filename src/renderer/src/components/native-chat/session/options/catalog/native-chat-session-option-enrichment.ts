@@ -2,7 +2,8 @@ import type { AgentType } from '../../../../../../../shared/agent-status/contrac
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
 import {
   EXPIRING_AGENT_MODEL_LISTING_TTL_MS,
-  expiresAgentModelListing
+  expiresAgentModelListing,
+  relistsOldModelsOnPickerOpen
 } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import { structuralValuesEqual } from '../../../../../../../shared/collections/structural-value-equality'
@@ -49,7 +50,11 @@ function shouldRefreshSettledEntry(
 ): boolean {
   // Only expiring local host-catalog agents re-read after settling; SSH/WSL and non-expiring agents stay settled.
   if (args.usesHostCatalog !== true || !expiresAgentModelListing(args.agent)) {
-    return false
+    return (
+      args.usesHostCatalog === true &&
+      args.refreshOnDemand === true &&
+      relistsOldModelsOnPickerOpen(args.agent)
+    )
   }
   if (args.refreshOnDemand === true || entry.settledAt === null) {
     return true
