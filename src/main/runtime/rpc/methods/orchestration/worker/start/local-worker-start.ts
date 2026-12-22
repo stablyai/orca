@@ -35,6 +35,7 @@ import {
   prepareWorkerStartCard,
   recordWorkerStartOutcome
 } from '../../../../../orchestration/workers/launch/worker-start-card'
+import { prepareWorkerSessionModelChange } from './launch/worker-session-model-change'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty } from '../follow-up/worker-follow-up-placement'
 
@@ -87,6 +88,15 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
+  const modelChange =
+    terminal &&
+    (await prepareWorkerSessionModelChange({
+      runtime,
+      db,
+      terminal,
+      model: params.model,
+      effort: params.effort
+    }))
   const preflight = await preflightWorkerLaunchMode({
     ...args,
     params,
@@ -186,6 +196,10 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     }
     if (!retained) {
       persistWorkerReadinessStage(setupStage)
+    }
+    if (modelChange) {
+      failedStage = 'model_change'
+      placed.launch = { ...placed.launch, effective: await modelChange.apply() }
     }
 
     const launchedAt = Date.now()
