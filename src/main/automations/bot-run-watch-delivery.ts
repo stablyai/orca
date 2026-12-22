@@ -85,11 +85,9 @@ export async function watchAndDeliverBotRun({
       if (shouldDelete && completionSucceeded === true && sessions.deleteRunChat) {
         void sessions.deleteRunChat(send.sessionId)
       } else {
+        // Each event is its own work, also when Run now replays it: no other run supersedes it.
         const reconcile =
-          resultsTo !== 'thread' &&
-          run.trigger !== 'event' &&
-          !automation.on?.length &&
-          completionSucceeded !== undefined
+          resultsTo !== 'thread' && !run.event && completionSucceeded !== undefined
             ? {
                 automationId: automation.id,
                 bot,

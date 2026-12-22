@@ -22,7 +22,6 @@ import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
-import { useFeedAsks } from '../use-feed-asks'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -44,6 +43,7 @@ export function MobileHomeFeedTab(
     onSeeAllAsks: () => void
     onOpenHost: (host: HostCatalogEntry) => void
     onOpenHostActions: (host: HostCatalogEntry) => void
+    onRemoveHost: (host: HostCatalogEntry) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void
@@ -75,13 +75,7 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const { asks, askingBotIds, loading } = useFeedAsks({
-    agents: data.activeAgents,
-    bots: data.bots.rows,
-    clients: data.allClients,
-    active: props.active,
-    now: data.agentList.now
-  })
+  const { asks, askingBotIds, loading } = data.needsYou
   // Needs you and Working land together, once the chats and the bots' questions are both read; a
   // slow computer's bots don't hold the chats past the wait.
   const waitOver = useWaitOver(activeDone, ASKS_WAIT_MS)
@@ -190,6 +184,7 @@ export function MobileHomeFeedTab(
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
                 asks={asks}
+                asksLoading={loading}
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
@@ -222,6 +217,8 @@ export function MobileHomeFeedTab(
                 worktreeInfo={data.worktreeInfo}
                 onOpen={props.onOpenHost}
                 onOpenActions={props.onOpenHostActions}
+                onRemove={props.onRemoveHost}
+                now={data.agentList.now}
                 onPairDesktop={props.onPairDesktop}
               />
             </FeedSection>

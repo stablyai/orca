@@ -91,7 +91,14 @@ const skeletonSheet = themedStyleSheet((colors) => ({
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator
   },
-  tile: { width: 32, height: 32, borderRadius: 8, backgroundColor: colors.translucentFill },
+  // A bot's round face in its 40 pt lane.
+  tile: {
+    width: 32,
+    height: 32,
+    margin: 4,
+    borderRadius: 16,
+    backgroundColor: colors.translucentFill
+  },
   // A 12 pt agent state or 8 pt connection dot.
   stateDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.translucentFill },
   connectionDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.translucentFill },
