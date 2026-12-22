@@ -1,3 +1,4 @@
+import { usageLimitedAgents } from '../../../agent-session/installation/manual-switch-limited-agents'
 import { defineMethod, type RpcContext, notShared } from '../../core'
 import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
@@ -9,6 +10,8 @@ import { HostAccountSignInFlows } from '../../../agent-session/environment/host-
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
 import {
+  UsageLimitedAgentsParams,
+  ContinueLimitedAgentsParams,
   AccountsUnsubscribeParams,
   BeginClaudeSignInParams,
   FinishClaudeSignInParams,
@@ -27,22 +30,12 @@ import {
   HostAccountSignInCodeParams
 } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 import { HostAccountLaunchEnvParams } from '../../../../../shared/agent-launch/startup/host-account-launch-env'
+import { removalExpectedEmail } from './account-removal-expected-email'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 
 // Why 10s: well under the CLI's 60s request timeout even when several Codex homes probe slowly.
 const STALE_USAGE_WAIT_MS = 10_000
 const EXPLICIT_CLAUDE_RPC_BUDGET_MS = 25_000
-
-/** A phone must name the login it confirmed removing; ID-only removal stays for desktop callers. */
-function removalExpectedEmail(
-  params: { expectedEmail?: string },
-  context: RpcContext
-): string | undefined {
-  if (params.expectedEmail === undefined && context.callerScope?.kind === 'mobile') {
-    throw new Error('Update Orca on this phone to remove accounts. Nothing was removed.')
-  }
-  return params.expectedEmail
-}
 
 const hostSignIns = new WeakMap<OrcaRuntimeService, HostAccountSignInFlows>()
 function hostSignInFlows(runtime: OrcaRuntimeService): HostAccountSignInFlows {
@@ -116,6 +109,18 @@ async function refreshExplicitProviderUsage(
 }
 
 const ACCOUNT_METHOD_DEFINITIONS = [
+  defineMethod({
+    name: 'accounts.usageLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: UsageLimitedAgentsParams,
+    handler: (params, { runtime }) => usageLimitedAgents(runtime, params)
+  }),
+  defineMethod({
+    name: 'accounts.continueLimitedAgents',
+    ...notShared('accounts-admin'),
+    params: ContinueLimitedAgentsParams,
+    handler: (params, { runtime }) => usageLimitedAgents(runtime, params, params)
+  }),
   // Only the owning desktop pushes this host's account launch environment, including WSL.
   defineMethod({
     name: 'accounts.setHostLaunchEnv',

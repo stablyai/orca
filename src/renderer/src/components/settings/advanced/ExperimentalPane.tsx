@@ -17,7 +17,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
-import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -68,8 +67,6 @@ export function ExperimentalPane({
     sharedCodexServersSettingAvailable() &&
     matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().sharedCodexServers])
   const sharedCodexServersEnabled = settings.experimentalSharedCodexServers === true
-  const threadsView = getExperimentalSearchEntry().threadsView
-  const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
   ])
@@ -267,24 +264,6 @@ export function ExperimentalPane({
               />
             </div>
           </SearchableSetting>
-        ) : null}
-
-        <SearchableSetting {...threadsView} id="experimental-threads-view" className="py-3">
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 shrink space-y-1.5">
-              <Label htmlFor="threads-view-switch">{threadsView.title}</Label>
-              <p className="text-xs text-muted-foreground">{threadsView.description}</p>
-            </div>
-            <Switch
-              id="threads-view-switch"
-              checked={settings.experimentalThreadsView === true}
-              onCheckedChange={(checked) => updateSettings({ experimentalThreadsView: checked })}
-            />
-          </div>
-        </SearchableSetting>
-
-        {showAppRail ? (
-          <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         {showActivityCenter ? (

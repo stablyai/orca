@@ -7,6 +7,7 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -14,6 +15,7 @@ import type { LarkStateStore } from './lark-state-store'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
 
 const loggedHistoryFailure = new Set<string>()
+const groupNameWaits = new Map<string, Promise<void>>()
 
 export function clearLarkTopicState(appId?: string): void {
   clearLarkTopicHistoryCache(appId)
@@ -24,17 +26,20 @@ export function clearLarkTopicState(appId?: string): void {
   loggedHistoryFailure.delete(appId)
 }
 
-export async function runSerializedByKey(
+export async function runSerializedByKey<T>(
   queues: Map<string, Promise<void>>,
   key: string,
-  work: () => Promise<void>
-): Promise<void> {
+  work: () => Promise<T>
+): Promise<T> {
   const prev = queues.get(key)
   const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(work)
-  const settled = run.catch(() => undefined)
+  const settled = run.then(
+    () => undefined,
+    () => undefined
+  )
   queues.set(key, settled)
   try {
-    await run
+    return await run
   } finally {
     if (queues.get(key) === settled) {
       queues.delete(key)
@@ -50,12 +55,10 @@ export async function openOrReuseLarkContainer(params: {
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
-    routed.isGroup && (routed.existingThreadId || routed.event.threadId || routed.event.rootId)
-      ? stateStore.findThread(routed.app.appId, {
-          threadId: routed.existingThreadId ?? routed.event.threadId,
-          rootMessageId: routed.event.rootId
-        })
+    routed.isGroup && existingThreadId
+      ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
   let containerId = routed.event.chatId
   let statusMessageId: string | undefined
@@ -66,10 +69,14 @@ export async function openOrReuseLarkContainer(params: {
   } else if (routed.isGroup) {
     const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
     ;({ threadId: containerId, statusMessageId } = opened)
+    // A thread Lark minted here is rooted at this message, not at the quoted rootId.
+    const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: routed.event.rootId ?? routed.event.messageId,
+      rootMessageId: mintedThread
+        ? routed.event.messageId
+        : (routed.event.rootId ?? routed.event.messageId),
       chatId: routed.event.chatId,
       botId: routed.bot.id,
       now
@@ -105,6 +112,7 @@ export async function resolveLarkTopicTurnContext(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  startedAt: number
   now: () => number
 }): Promise<{
   text: string
@@ -141,12 +149,16 @@ export async function resolveLarkTopicTurnContext(params: {
       loggedHistoryFailure.delete(routed.app.appId)
       const buffered = routed.teammateContext.filter(
         (line) =>
-          !history.items.some(
-            (item) =>
-              (item.kind === 'earlier' || item.kind === 'no_access') &&
-              item.userId === line.userId &&
-              item.text === line.text
-          )
+          !history.items.some((item, idx) => {
+            if (
+              (item.kind !== 'earlier' && item.kind !== 'no_access') ||
+              item.userId !== line.userId
+            ) {
+              return false
+            }
+            const base = history.baseTexts?.[idx]
+            return item.text === line.text || (Boolean(base) && base === line.text)
+          })
       )
       context = [...history.items, ...buffered.map((line) => localConnectorContextItem(line, null))]
       senderName = history.senderName ?? senderName
@@ -165,6 +177,12 @@ export async function resolveLarkTopicTurnContext(params: {
         { kind: 'unreadable' }
       ]
     }
+  }
+  if (routed.isGroup && !senderName) {
+    // Shares one limit with the history read above, so a slow Lark never holds a message for both.
+    const waitMs = Math.max(0, NAMES_WAIT_MS - (performance.now() - params.startedAt))
+    const names = await larkNamesAt(params.client, { chatId: routed.event.chatId }, waitMs)
+    senderName = names.get(routed.event.senderOpenId) || undefined
   }
   if (params.extraContext?.length) {
     const base =
@@ -222,11 +240,18 @@ export async function deliverLarkTopicTurn(params: {
     target: { kind: 'bot' as const, botId: routed.bot.id },
     prompt: turn.text,
     asker: buildConnectorAsker({ ...routed, text: turn.text }, turn),
-    reply: { account: larkReplyAccount(routed.app.appId) },
+    reply: {
+      account: larkReplyAccount(routed.app.appId),
+      ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
+    },
     ...(images.length > 0 ? { images } : {})
   })
-  const ctxParams = { ...params, hasImages: images.length > 0 }
-  let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
+  const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
+  const resolve = () => resolveLarkTopicTurnContext(ctxParams)
+  // Only the wait is queued: past it, the conversation keeps the order and Stop still reaches it.
+  let topicTurn = await (routed.isGroup
+    ? runSerializedByKey(groupNameWaits, externalId, resolve)
+    : resolve())
   const delivery = await deliverLocalMessage(
     seam,
     host,

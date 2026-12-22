@@ -2,10 +2,10 @@ import React from 'react'
 import { Activity, Moon } from 'lucide-react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
-import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SlotException } from '../slots/worktree-card-slot-signal'
 import {
+  CardWorkingSpinner,
   WorktreeCardSlot,
   WorktreeCardStatusPill,
   WorktreeCardTitlePills,
@@ -126,7 +126,7 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
           className="inline-flex min-w-[2.5em] shrink-0 items-center justify-end text-3xs leading-none"
         >
           {status.liveWork === 'working' ? (
-            <AgentWorkingSpinner size={12} />
+            <CardWorkingSpinner />
           ) : (
             <Activity
               className="size-3 text-agent-working-text"

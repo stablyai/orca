@@ -1,5 +1,7 @@
 import type { AgentSubagentSnapshot } from '../../../../agent-status/contracts/agent-status-subagent-snapshot'
 import type { ClaudeBackgroundAgentTask } from '../background-tasks/claude-background-task-inventory'
+import type { ClaudeLaunchedBackgroundTasks } from '../background-tasks/claude-owed-task-notifications'
+import { claudeSubagentLabel, readClaudeSubagentLabel } from './claude-subagent-label'
 
 /** Match the wire ID cap at upsert so an invisible oversized child cannot keep the pane working. */
 const CLAUDE_SUBAGENT_ID_MAX_LENGTH = 64
@@ -118,7 +120,8 @@ export function foldClaudeBackgroundTasksIntoRoster(
       // Inventory-confirmed running work overrides a racing stop that parked the row.
       existing.state = 'working'
       existing.agentType = task.agentType ?? existing.agentType
-      existing.description = task.description ?? existing.description
+      // Claude may list a blank or clipped description, so it only fills a gap.
+      existing.description ??= readClaudeSubagentLabel(task.description)
       existing.listedAsSubagentTask = true
       // Current inventory confirms the restored claim, preventing liveness reaping.
       existing.restoredFromSnapshot = undefined
@@ -130,7 +133,7 @@ export function foldClaudeBackgroundTasksIntoRoster(
     upsertWorkingClaudeSubagent(
       roster,
       task.id,
-      { agentType: task.agentType, description: task.description },
+      { agentType: task.agentType, description: readClaudeSubagentLabel(task.description) },
       now
     )
     const created = roster.get(task.id)
@@ -313,7 +316,8 @@ export function claudeRosterHasRuntimeWorkingSubagent(
 }
 
 export function claudeRosterToSnapshots(
-  roster: ClaudeSubagentRoster | undefined
+  roster: ClaudeSubagentRoster | undefined,
+  launched: ClaudeLaunchedBackgroundTasks | undefined
 ): AgentSubagentSnapshot[] | undefined {
   if (!roster || roster.size === 0) {
     return undefined
@@ -325,7 +329,7 @@ export function claudeRosterToSnapshots(
       state: tracked.state,
       startedAt: tracked.startedAt,
       agentType: tracked.agentType,
-      description: tracked.description
+      description: claudeSubagentLabel({ id, description: tracked.description, launched })
     })
   }
   // Sort unstable hook-arrival order so equal rosters serialize identically for downstream dedupe.

@@ -1,6 +1,7 @@
 import { readHostBots } from '@/lib/bot-catalog'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import type { BotToolProblem, BotTools } from '../../../../shared/bot-tools'
+import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../shared/bot-tools'
+import { isBotAppTool } from '../../../../shared/bots/bot-connector-entries'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -12,14 +13,17 @@ import { notifyToolReaders, toolsRevision } from './bot-tools-revision'
 
 type Problems = Record<string, BotToolProblem>
 
+/** What a check found, with the tools as listed when it started. */
+export type CheckAnswer = { own: readonly BotOwnTool[]; problems: Problems }
+
 /** all: every server, as Tools shows them; remote: the URL servers only, so no command starts. */
 export type CheckScope = 'all' | 'remote'
 const CHECK_SCOPES: readonly CheckScope[] = ['all', 'remote']
 
 /** One check of the bot's servers, kept while some reader shows it; the last to go stops it. */
 type Check = {
+  own: readonly BotOwnTool[]
   problems: Promise<Problems>
-  settled: Problems | null
   users: number
   done: boolean
   request: AbortController
@@ -46,12 +50,15 @@ type BotToolReads = {
   agent: string | null
   tools: ToolList
   checks: Partial<Record<CheckScope, Check>>
+  /** The answer of the latest started check to finish, of either scope: both check every URL app. */
+  finished: (CheckAnswer & { order: number }) | null
   /** The host changed while no view showed it: the next view reads the tools again. */
   stale?: boolean
 }
 // Shared by every row and card of a bot until the next change: a check starts its servers. Keyed by botRefKey.
 const reads = new Map<string, BotToolReads>()
 const MAX_CLOSED_READS = 64
+let checksStarted = 0
 
 // Readers of a bot's tools, told when another window or the host changed them (a sign-in's state).
 const listReaders = new Map<string, Set<(tools: ToolList) => void>>()
@@ -90,7 +97,7 @@ function rereadToolLists(hostId: ExecutionHostId, scope: BotChangeScope | undefi
     }
     if (!listReaders.has(key)) {
       listed ??= new Set(readHostBots(hostId).map((bot) => bot.id))
-      if (finishedCheck(read) && listed.has(read.bot.id)) {
+      if (read.finished && listed.has(read.bot.id)) {
         read.stale = true
       } else {
         reads.delete(key)
@@ -153,7 +160,8 @@ export function readsFor(bot: BotRef, agent: string | null): BotToolReads {
     revision: toolsRevision(),
     agent,
     tools: fetchToolList(ref),
-    checks: {}
+    checks: {},
+    finished: null
   }
   reads.delete(key)
   reads.set(key, fresh)
@@ -174,12 +182,44 @@ function stopUnfinishedChecks(read: BotToolReads): void {
   checksChanged()
 }
 
-/** Joins the scope's check, starting it if none runs; the release stops it once nobody shows it. */
-export function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => void] {
+/** The tools whose state only the scope's check tells; a sign-in Orca holds or a missing key is known. */
+export const toolsToCheck = (own: readonly BotOwnTool[], scope: CheckScope): BotOwnTool[] =>
+  own.filter((tool) => !tool.signIn && !tool.keyMissing && (scope === 'all' || isBotAppTool(tool)))
+
+/** The tools added or edited since `before` was listed. */
+export function toolsChangedSince(
+  before: readonly BotOwnTool[],
+  own: readonly BotOwnTool[]
+): BotOwnTool[] {
+  const listed = new Map(before.map((tool) => [tool.name, tool]))
+  return own.filter((tool) => {
+    const was = listed.get(tool.name)
+    return !was || was.detail !== tool.detail || was.remote !== tool.remote
+  })
+}
+
+/** An answer's problems, without those of a listed tool edited or removed since. */
+export function currentProblems(answer: CheckAnswer, own: readonly BotOwnTool[]): Problems {
+  // A problem for a tool its list lacked stays: the check itself read a newer configuration.
+  const outdated = new Set(toolsChangedSince(own, answer.own).map((tool) => tool.name))
+  return Object.fromEntries(Object.entries(answer.problems).filter(([name]) => !outdated.has(name)))
+}
+
+/**
+ * Joins the scope's check, starting it if none runs or the finished one missed a tool of `own`; the
+ * release stops it once nobody shows it.
+ */
+export function holdCheck(
+  read: BotToolReads,
+  scope: CheckScope,
+  own: readonly BotOwnTool[]
+): [Check, () => void] {
   let check = read.checks[scope]
-  if (!check) {
+  if (!check || (check.done && toolsToCheck(toolsChangedSince(check.own, own), scope).length > 0)) {
     const request = new AbortController()
+    const order = ++checksStarted
     const started: Check = {
+      own,
       problems: callBotRpc<{ problems: Problems }>(
         read.bot,
         'bots.tools.problems',
@@ -187,7 +227,6 @@ export function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => 
         // A paired host's reply keeps the bound a one-shot call has; the subscription has none.
         { signal: request.signal, abortableLocal: true, responseTimeoutMs: 15_000 }
       ).then((answer) => answer.problems),
-      settled: null,
       users: 0,
       done: false,
       request
@@ -195,7 +234,9 @@ export function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => 
     void started.problems
       .then(
         (problems) => {
-          started.settled = problems
+          if (read.checks[scope] === started && order > (read.finished?.order ?? 0)) {
+            read.finished = { own, problems, order }
+          }
         },
         () => {}
       )
@@ -221,11 +262,6 @@ export function holdCheck(read: BotToolReads, scope: CheckScope): [Check, () => 
   ]
 }
 
-/** A finished check of the bot's servers, without starting one: the widest that has finished. */
-function finishedCheck(read: BotToolReads): Problems | null {
-  return read.checks.all?.settled ?? read.checks.remote?.settled ?? null
-}
-
 // A mounted reader keeps its last good list during refresh. New readers only see the current list.
 export function finishedToolList(bot: BotRef, agent: string | null, revision: number) {
   const key = botRefKey(bot)
@@ -236,10 +272,7 @@ export function finishedToolList(bot: BotRef, agent: string | null, revision: nu
   let shown: BotTools | Error | undefined
   return {
     snapshot: () => shown ?? current()?.tools.ready,
-    problems: () => {
-      const read = current()
-      return read ? finishedCheck(read) : null
-    },
+    answer: () => current()?.finished ?? null,
     subscribe: (notify: () => void) => {
       const read = readsFor(bot, agent)
       let live = true

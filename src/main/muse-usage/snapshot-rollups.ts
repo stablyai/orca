@@ -6,7 +6,6 @@ import type {
   MuseUsageDailyPoint,
   MuseUsageRange,
   MuseUsageScope,
-  MuseUsageSessionRow,
   MuseUsageSummary
 } from '../../shared/agent-usage/analytics/muse-usage-types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from './types'
@@ -94,29 +93,4 @@ export function buildMuseUsageBreakdownRows(
   countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function buildMuseUsageRecentSessions(
-  filteredSessions: MuseUsageSession[],
-  limit = 10
-): MuseUsageSessionRow[] {
-  return filteredSessions.slice(0, limit).map((session) => ({
-    sessionId: session.sessionId,
-    lastActiveAt: session.lastTimestamp,
-    durationMinutes: Math.max(
-      0,
-      Math.round(
-        (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-          60_000
-      )
-    ),
-    projectLabel: session.primaryProjectLabel,
-    model: session.primaryModel,
-    events: session.eventCount,
-    inputTokens: session.totalInputTokens,
-    cachedInputTokens: session.totalCachedInputTokens,
-    outputTokens: session.totalOutputTokens,
-    reasoningOutputTokens: session.totalReasoningOutputTokens,
-    totalTokens: session.totalTokens
-  }))
 }
