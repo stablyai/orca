@@ -34,6 +34,7 @@ import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinati
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
+  isMissingDiffViewError,
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
   resolveOrStatTerminalFile,
@@ -152,8 +153,12 @@ export function openDetectedFilePath(
           statResult
         } = resolved)
       } catch (error) {
-        reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
-        return
+        // A diff view reads history, so a file a later turn deleted still opens its checkpoint diff.
+        if (!isMissingDiffViewError(deps, error)) {
+          reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
+          return
+        }
+        statResult = { isDirectory: false, escapesWorktree: false }
       }
     }
 
@@ -191,7 +196,7 @@ export function openDetectedFilePath(
       }
     }
 
-    if (statResult.isDirectory) {
+    if (statResult.isDirectory && !deps.diffView) {
       if (refuseExplicitNonEditorRoute()) {
         return
       }
@@ -225,7 +230,7 @@ export function openDetectedFilePath(
 
     // A bot's file opens in the window that shows its workspace; that window re-resolves it.
     const ownerOpen = { worktreeId, filePath, line, column, pageDestination, isCurrentRequest }
-    if (routeFileOpenToOwnerWindow(deps, ownerOpen)) {
+    if (!deps.diffView && routeFileOpenToOwnerWindow(deps, ownerOpen)) {
       return
     }
 
@@ -318,7 +323,8 @@ export function openDetectedFilePath(
       },
       linkIntent,
       { line, column },
-      isCurrentRequest
+      isCurrentRequest,
+      deps.diffView
     )
     if (opened === null) {
       refuseExplicitNonEditorRoute()

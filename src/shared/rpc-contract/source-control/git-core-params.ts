@@ -190,7 +190,8 @@ export const GitBranchDiff = lazyZodSchema(() =>
 
 export const GitCommitDiff = lazyZodSchema(() =>
   GitFilePath.extend({
-    commitOid: FullGitObjectId,
+    // Null names the working tree's file, for a review whose later side is the present.
+    commitOid: FullGitObjectId.nullable(),
     parentOid: FullGitObjectId.nullable().optional(),
     encoding: GitDiffEncoding.optional(),
     oldPath: z.string().optional(),

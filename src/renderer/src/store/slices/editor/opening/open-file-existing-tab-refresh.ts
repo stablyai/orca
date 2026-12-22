@@ -30,11 +30,23 @@ export function refreshExistingOpenFile(args: {
   // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
   const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
   const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
+  // Why: a diff is cached by tab, so a tab reopened for another turn, or for the working tree, is read again.
+  const turnDiffChanged =
+    file.diffSource === 'turn' &&
+    (file.turnDiff?.afterOid === null ||
+      existing.turnDiff?.beforeOid !== file.turnDiff?.beforeOid ||
+      existing.turnDiff?.afterOid !== file.turnDiff?.afterOid)
+  const diffContentReloadNonce = turnDiffChanged
+    ? (existing.diffContentReloadNonce ?? 0) + 1
+    : existing.diffContentReloadNonce
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
     existing.branchCompare?.compareVersion !== file.branchCompare?.compareVersion ||
     existing.commitCompare?.compareVersion !== file.commitCompare?.compareVersion ||
+    existing.turnDiff?.beforeOid !== file.turnDiff?.beforeOid ||
+    existing.turnDiff?.afterOid !== file.turnDiff?.afterOid ||
+    existing.diffContentReloadNonce !== diffContentReloadNonce ||
     existing.conflict?.kind !== file.conflict?.kind ||
     existing.conflict?.conflictKind !== file.conflict?.conflictKind ||
     existing.conflict?.conflictStatus !== file.conflict?.conflictStatus ||
@@ -67,6 +79,7 @@ export function refreshExistingOpenFile(args: {
     diffSource: file.diffSource,
     branchCompare: file.branchCompare,
     commitCompare: file.commitCompare,
+    turnDiff: file.turnDiff,
     branchOldPath: file.branchOldPath,
     combinedAlternate: file.combinedAlternate,
     combinedAreaFilter: file.combinedAreaFilter,
@@ -75,6 +88,7 @@ export function refreshExistingOpenFile(args: {
     skippedConflicts: file.skippedConflicts,
     conflictReview: file.conflictReview,
     isPreview: updatedPreview,
+    diffContentReloadNonce,
     fileContentReloadNonce,
     readOnly: nextReadOnly,
     liveTail: nextLiveTail

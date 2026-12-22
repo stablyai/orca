@@ -7,6 +7,11 @@ import {
   terminalLinkWslDistro
 } from '@/components/terminal-pane/host-files/terminal-file-path-mapping'
 import type { ExplicitFileOpenDestination } from '@/components/terminal-pane/links/files/terminal-file-open-failure'
+import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
+import type { AgentSessionTurnDiffBounds } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { withinTurnDiffBoundsDeadline } from '@/runtime/native-chat/requests/structured-agent-session-request-timeouts'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
@@ -42,7 +47,14 @@ export type NativeChatFileOpener = {
   destinationFor: (href: string) => ExplicitFileOpenDestination
   /** Opens at exactly `destination`, ignoring link-click settings; a browser failure toasts, never the editor. */
   open: (href: string, options: { destination: ExplicitFileOpenDestination }) => void
+  /** The checkpoints around the turn `itemId` opened, asked of the chat's host; absent where no host owns the chat. */
+  turnDiffBounds?: (itemId: string, filePath: string) => Promise<AgentSessionTurnDiffBounds | null>
+  /** Opens the href as a read-only diff between a turn's checkpoints. */
+  openTurnDiff?: (href: string, turnDiff: AgentSessionTurnDiffBounds) => void
 }
+
+/** The host that records a chat's turn checkpoints. */
+export type NativeChatTurnDiffHost = { sessionId: string; target: RuntimeClientTarget }
 
 export function nativeChatExplicitFileDestination(
   state: AppState,
@@ -61,7 +73,8 @@ export function nativeChatExplicitFileDestination(
 }
 
 function createNativeChatExplicitFileOpener(
-  context: NativeChatFileLinkContext
+  context: NativeChatFileLinkContext,
+  turnDiff?: NativeChatTurnDiffHost
 ): NativeChatFileOpener {
   return {
     worktreeId: context.worktreeId,
@@ -78,23 +91,52 @@ function createNativeChatExplicitFileOpener(
         : 'editor'
     },
     open: (href, { destination }) =>
-      openNativeChatFileHref(href, context, { explicitDestination: destination })
+      openNativeChatFileHref(href, context, { explicitDestination: destination }),
+    ...(turnDiff && {
+      turnDiffBounds: (itemId, filePath) =>
+        withinTurnDiffBoundsDeadline(
+          callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
+            turnDiff.target,
+            'agentSession.turnDiffBounds',
+            { sessionId: turnDiff.sessionId, itemId, filePath }
+          )
+        ),
+      openTurnDiff: (href, bounds) =>
+        openNativeChatFileHref(href, context, {
+          explicitDestination: 'editor',
+          diffView: { diffSource: 'turn', turnDiff: bounds }
+        })
+    })
   }
 }
 
 export function useNativeChatExplicitFileOpener(
-  context: NativeChatFileLinkContext | null
+  context: NativeChatFileLinkContext | null,
+  turnDiff?: NativeChatTurnDiffHost
 ): NativeChatFileOpener | undefined {
+  // Why: a re-created host object is still the same host, so the opener follows its parts.
+  const sessionId = turnDiff?.sessionId
+  const target = turnDiff?.target
   return useMemo(
-    () => (context ? createNativeChatExplicitFileOpener(context) : undefined),
-    [context]
+    () =>
+      context
+        ? createNativeChatExplicitFileOpener(
+            context,
+            sessionId && target ? { sessionId, target } : undefined
+          )
+        : undefined,
+    [context, sessionId, target]
   )
 }
 
 function openNativeChatFileHref(
   href: string | undefined,
   context: NativeChatFileLinkContext,
-  options: { openWithSystemDefault?: boolean; explicitDestination?: ExplicitFileOpenDestination }
+  options: {
+    openWithSystemDefault?: boolean
+    explicitDestination?: ExplicitFileOpenDestination
+    diffView?: TerminalFileOpenDeps['diffView']
+  }
 ): void {
   const route = routeNativeChatHref(href)
   if (route.kind !== 'file') {
@@ -108,6 +150,7 @@ function openNativeChatFileHref(
   openDetectedFilePath(target.absolutePath, target.line, target.column, {
     ...nativeChatFileOpenDeps(target, context),
     openWithSystemDefault: options.openWithSystemDefault ?? false,
+    ...(options.diffView ? { diffView: options.diffView } : {}),
     ...(options.explicitDestination
       ? {
           explicitDestination: options.explicitDestination,

@@ -33,6 +33,9 @@ export type AgentSessionRewindCheckpointAvailability =
   | { canRestoreFiles: true }
   | { canRestoreFiles: false; reason: AgentSessionRewindCheckpointUnavailableReason }
 
+/** The checkpoint commits one turn's diff compares; `afterOid` is null while no later turn bounded it, so the working tree is its end. */
+export type AgentSessionTurnDiffBounds = { beforeOid: string; afterOid: string | null }
+
 export type AgentSessionRewindParams = {
   envelope: AgentSessionMutationEnvelope
   itemId: string

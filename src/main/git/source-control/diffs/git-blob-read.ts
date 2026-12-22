@@ -1,6 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile, readlink, stat } from 'node:fs/promises'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -15,10 +14,9 @@ import { offlineGitEnv } from '../../command-runner/git-environment/git-process-
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import { hasTextconvDriver } from './textconv-driver'
+import { bufferToBlob } from './git-blob-content'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
-import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
-import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
@@ -268,15 +266,25 @@ async function listPathEntry(
 
 export async function readWorkingTreeFile(
   filePath: string,
-  options: GitDiffEncodingOptions = {}
+  options: GitDiffEncodingOptions = {},
+  readLinkText = false
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
-    fileStat = await stat(filePath)
+    fileStat = readLinkText ? await lstat(filePath) : await stat(filePath)
   } catch (error) {
-    // Only ENOENT proves deletion; other stat errors leave presence unknown.
-    const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
+    // ENOENT and ENOTDIR both prove the path is absent; other stat errors leave presence unknown.
+    const code = (error as NodeJS.ErrnoException)?.code
+    const missing = code === 'ENOENT' || code === 'ENOTDIR'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
+  }
+  if (readLinkText && fileStat.isSymbolicLink()) {
+    try {
+      const target = await readlink(filePath, { encoding: 'buffer' })
+      return await bufferToBlob(target, filePath, options, true)
+    } catch {
+      return { content: '', isBinary: false, exists: true, failed: true }
+    }
   }
   if (!fileStat.isFile()) {
     return { content: '', isBinary: false, exists: false }
@@ -290,46 +298,5 @@ export async function readWorkingTreeFile(
     return await bufferToBlob(buffer, filePath, options, true)
   } catch {
     return { content: '', isBinary: false, exists: true, failed: true }
-  }
-}
-
-async function bufferToBlob(
-  buffer: Buffer,
-  filePath: string,
-  options: GitDiffEncodingOptions | undefined,
-  retainUtf8DiskSignature = false
-): Promise<GitBlobReadResult> {
-  const isBinary = isBinaryBuffer(buffer)
-  // Encode previewable binaries for the renderer.
-  const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
-  const inspectLegacy =
-    options &&
-    (options.guessFileEncoding !== false ||
-      (options.fileEncoding && options.fileEncoding !== 'utf8'))
-  const decoded = options
-    ? ((await decodeGitDiffUtf16Text(
-        buffer,
-        options.fileEncoding,
-        isBinary && !isPreviewableBinary
-      )) ??
-      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
-    : undefined
-  if (decoded !== undefined) {
-    return {
-      content: decoded,
-      isBinary: false,
-      exists: true,
-      // Saves compare original disk bytes, and oversized diffs won't need a signature.
-      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
-    }
-  }
-  return {
-    content: isBinary
-      ? isPreviewableBinary
-        ? buffer.toString('base64')
-        : ''
-      : buffer.toString('utf-8'),
-    isBinary,
-    exists: true
   }
 }

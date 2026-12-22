@@ -111,7 +111,12 @@ export class RuntimeGitDiffCommands {
 
   async getRuntimeGitCommitDiff(
     worktreeSelector: string,
-    args: { commitOid: string; parentOid?: string | null; filePath: string; oldPath?: string },
+    args: {
+      commitOid: string | null
+      parentOid?: string | null
+      filePath: string
+      oldPath?: string
+    },
     maxContentBytes?: number,
     encoding?: GitDiffEncodingOptions,
     wakeWslDistro = false

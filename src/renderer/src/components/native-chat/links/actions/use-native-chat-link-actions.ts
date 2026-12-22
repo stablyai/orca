@@ -7,6 +7,7 @@ import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markd
 import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '@/store/types'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import { resolveNativeChatHttpLinkRouting } from './native-chat-link-target-actions'
 import { handleNativeChatWebLink } from './native-chat-web-link-actions'
@@ -43,10 +44,17 @@ export function useNativeChatLinkActions(
     sessionId: string | null
     isVisible: boolean
     resolveWebLinkSource?: NativeChatWebLinkSourceResolver
+    /** The host recording this chat's turn checkpoints; only a structured session has one. */
+    turnDiffTarget?: RuntimeClientTarget
   }
 ): NativeChatLinkActions {
   const [linkActionRequest, setLinkActionRequest] = useState<LinkActionRequest | null>(null)
-  const openFile = useNativeChatExplicitFileOpener(context)
+  const openFile = useNativeChatExplicitFileOpener(
+    context,
+    scope.turnDiffTarget && scope.sessionId
+      ? { sessionId: scope.sessionId, target: scope.turnDiffTarget }
+      : undefined
+  )
   const scopeKey = JSON.stringify([
     context?.worktreeId,
     context?.runtimeEnvironmentId,

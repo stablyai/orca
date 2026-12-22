@@ -100,13 +100,23 @@ export function applyOpenFileToState(
       }
     }
   )
-  const existing =
+  const matchedExisting =
     matched ??
     (aliasInState &&
     isLocalEditorFile(s, aliasInState) &&
     isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
       ? aliasInState
       : undefined)
+  // Why: a turn's diff opens beside a diff of another scope, which may hold a draft of its own.
+  const existing =
+    file.diffSource === 'turn' && matchedExisting?.diffSource !== 'turn'
+      ? s.openFiles.find(
+          (open) =>
+            open.filePath === file.filePath &&
+            open.worktreeId === file.worktreeId &&
+            open.diffSource === 'turn'
+        )
+      : matchedExisting
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
   const id = existing
     ? existing.id

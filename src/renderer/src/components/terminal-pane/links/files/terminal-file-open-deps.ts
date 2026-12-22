@@ -18,12 +18,15 @@ import {
   type HostWorkspaceFile
 } from '../../host-files/terminal-host-workspace-file'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
   worktreeId: string
   worktreePath: string
   runtimeEnvironmentId?: string | null
+  /** Opens the file as a read-only diff tab of this view instead of as its source. */
+  diffView?: Pick<OpenFile, 'diffSource' | 'turnDiff'>
   wslDistro?: string | null
   /** Shift+modifier: the OS default app, or the other link-routing browser for a local HTML file. */
   openWithSystemDefault?: boolean
@@ -106,6 +109,14 @@ export function refuseUnresolvedTerminalHost(
     })
   }
   return true
+}
+
+/** A diff view reads history, so a file a later turn deleted is not a failed open. */
+export function isMissingDiffViewError(
+  deps: Pick<TerminalFileOpenDeps, 'diffView'>,
+  error: unknown
+): boolean {
+  return deps.diffView !== undefined && isMissingRuntimePathError(error)
 }
 
 export function reportTerminalFileOpenError(

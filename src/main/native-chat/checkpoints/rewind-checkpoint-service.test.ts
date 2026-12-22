@@ -64,7 +64,10 @@ async function createRepo(): Promise<string> {
   return dir
 }
 
-function createSqliteStorage(): { db: Database.Database; storage: RewindCheckpointStorage } {
+function createSqliteStorage(): {
+  db: Database.Database
+  storage: RewindCheckpointStorage
+} {
   const db = new Database(':memory:')
   cleanupDbs.push(db)
   migrateJournalDomainSchema(db)
@@ -76,7 +79,10 @@ function createSqliteStorage(): { db: Database.Database; storage: RewindCheckpoi
       return false
     },
     read: async (operation) => {
-      const result = readJournalSqlDatabase(db, { kind: 'rewind-checkpoints', operation })
+      const result = readJournalSqlDatabase(db, {
+        kind: 'rewind-checkpoints',
+        operation
+      })
       if (result.kind !== 'rewind-checkpoints') {
         throw new Error(`unexpected read result ${result.kind}`)
       }
@@ -84,7 +90,10 @@ function createSqliteStorage(): { db: Database.Database; storage: RewindCheckpoi
       return result.value as never
     },
     write: async (operation) => {
-      const result = applyJournalWriterEffect(db, '', { kind: 'rewind-checkpoints', operation })
+      const result = applyJournalWriterEffect(db, '', {
+        kind: 'rewind-checkpoints',
+        operation
+      })
       if (!result || typeof result !== 'object' || !('rewindCheckpoints' in result)) {
         throw new Error('missing rewind-checkpoints effect result')
       }
@@ -110,6 +119,39 @@ async function fileExists(target: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/** The prompts that opened a session's turns, in the order the journal keeps them. */
+function seedTurnOpeners(
+  db: Database.Database,
+  itemIds: readonly string[],
+  afterSequence = 0
+): void {
+  db.exec(
+    `INSERT OR IGNORE INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+     VALUES ('sess-1', 'ws-1', 'epoch-1', 0, 0, 0)`
+  )
+  const insert = db.prepare(
+    `INSERT INTO journal_items(
+       session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence,
+       hidden, root, kind, message_role, prompt, turn_scope_kind, payload_json, outline_source_json, placement_json
+     ) VALUES ('sess-1', 'epoch-1', ?, ?, 1, ?, 0, 0, 0, 1, 'message', 'user', 1, 'thread', ?, NULL, '{}')`
+  )
+  itemIds.forEach((itemId, index) => {
+    const sequence = afterSequence + (index + 1) * 10
+    insert.run(
+      itemId,
+      index + 1,
+      sequence,
+      JSON.stringify({
+        itemId,
+        revision: 1,
+        sequence,
+        observedAt: 1,
+        turnScope: { kind: 'thread' }
+      })
+    )
+  })
 }
 
 describe('RewindCheckpointService', () => {
@@ -179,6 +221,126 @@ describe('RewindCheckpointService', () => {
     expect(await fileExists(path.join(repo, 'extra.txt'))).toBe(false)
     expect(await git(repo, ['rev-parse', 'HEAD'])).toBe(headBefore)
     expect(await git(repo, ['branch', '--show-current'])).toBe('main')
+  })
+
+  it('bounds a turn diff by the checkpoints around it, and only for files its session directory holds', async () => {
+    const repo = await createRepo()
+    const { db, storage } = createSqliteStorage()
+    seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2'])
+    const service = new RewindCheckpointService(storage, silentLogger)
+    // The chat runs in a subfolder, so its checkpoints stage only what lies under it.
+    const session = path.join(repo, 'sub')
+    await mkdir(session, { recursive: true })
+    await writeFile(path.join(session, 'inside.txt'), 'v1\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'ignored.tmp\n', 'utf8')
+    await writeFile(path.join(repo, 'outside.txt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-qm', 'layout'])
+    const baseline = (itemId: string) =>
+      service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId,
+        cwd: session,
+        wslDistro: null
+      })
+    const bounds = (itemId: string, filePath: string) =>
+      service.turnDiffBounds({ sessionId: 'sess-1', itemId, filePath })
+
+    await baseline('orca:send:m1')
+    await writeFile(path.join(session, 'inside.txt'), 'v2-agent\n', 'utf8')
+    await writeFile(path.join(repo, 'outside.txt'), 'v2-agent\n', 'utf8')
+    // Ignored while both checkpoints were taken, so neither holds it.
+    await writeFile(path.join(session, 'ignored.tmp'), 'ignored\n', 'utf8')
+    await baseline('orca:send:m2')
+    await writeFile(path.join(session, 'inside.txt'), 'v3-agent\n', 'utf8')
+    await writeFile(path.join(session, 'staged-new.txt'), 'staged\n', 'utf8')
+    await git(session, ['add', 'staged-new.txt'])
+
+    const first = await bounds('orca:send:m1', 'sub/inside.txt')
+    expect(await git(repo, ['show', `${first?.beforeOid}:sub/inside.txt`])).toBe('v1')
+    expect(await git(repo, ['show', `${first?.afterOid}:sub/inside.txt`])).toBe('v2-agent')
+    // The turn a session ended on has no later baseline, so the working tree is where it ended.
+    const last = await bounds('orca:send:m2', 'sub/inside.txt')
+    expect(await git(repo, ['show', `${last?.beforeOid}:sub/inside.txt`])).toBe('v2-agent')
+    expect(last?.afterOid).toBeNull()
+    // A file the turn already staged is as new as an untracked one.
+    expect((await bounds('orca:send:m2', 'sub/staged-new.txt'))?.beforeOid).toBe(last?.beforeOid)
+    // Outside the session directory both checkpoints keep the same bytes; an ignored file never enters one.
+    expect(await bounds('orca:send:m1', 'outside.txt')).toBeNull()
+    expect(await bounds('orca:send:m2', 'sub/ignored.tmp')).toBeNull()
+
+    await writeFile(path.join(repo, '.gitignore'), '')
+    // Today's checkout qualifies only the turn a session ended on; an earlier one is its checkpoints alone.
+    expect(await bounds('orca:send:m1', 'sub/ignored.tmp')).toBeNull()
+    // A name Git quotes elsewhere is still a file the next staging would add.
+    await git(repo, ['config', 'core.quotepath', 'true'])
+    await writeFile(path.join(session, 'résumé.txt'), 'cv\n', 'utf8')
+    expect((await bounds('orca:send:m2', 'sub/résumé.txt'))?.beforeOid).toBe(last?.beforeOid)
+    // A nested repository's file never enters a checkpoint either.
+    await mkdir(path.join(session, 'nested'))
+    await git(path.join(session, 'nested'), ['init', '-q'])
+    await writeFile(path.join(session, 'nested', 'f.txt'), 'nested\n', 'utf8')
+    expect(await bounds('orca:send:m2', 'sub/nested/f.txt')).toBeNull()
+
+    // A chat names its files from its session's own directory.
+    const fromSession = (itemId: string, filePath: string) =>
+      service.turnDiffBounds({
+        sessionId: 'sess-1',
+        itemId,
+        filePath,
+        fromSessionDirectory: true
+      })
+    expect(await fromSession('orca:send:m1', 'inside.txt')).toEqual(first)
+    expect(await fromSession('orca:send:m2', 'staged-new.txt')).toEqual(last)
+    expect(await fromSession('orca:send:m2', '../outside.txt')).toBeNull()
+
+    // A file removed before the next baseline is held by its before checkpoint alone.
+    seedTurnOpeners(db, ['orca:send:m3', 'orca:send:m4'], 20)
+    await writeFile(path.join(session, 'doomed.txt'), 'gone soon\n', 'utf8')
+    await git(repo, ['add', 'sub/doomed.txt'])
+    await git(repo, ['commit', '-qm', 'doomed'])
+    await baseline('orca:send:m3')
+    await rm(path.join(session, 'doomed.txt'))
+    await baseline('orca:send:m4')
+    const deletion = await fromSession('orca:send:m3', 'doomed.txt')
+    expect(deletion?.beforeOid).toBeTruthy()
+    expect(deletion?.afterOid).toBeTruthy()
+    expect(await git(repo, ['show', `${deletion?.beforeOid}:sub/doomed.txt`])).toBe('gone soon')
+  })
+
+  it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {
+    const repo = await createRepo()
+    const { db, storage } = createSqliteStorage()
+    seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2', 'orca:send:m3'])
+    const service = new RewindCheckpointService(storage, silentLogger)
+    const baseline = (itemId: string) =>
+      service.captureTurnBaseline({
+        sessionId: 'sess-1',
+        itemId,
+        cwd: repo,
+        wslDistro: null
+      })
+
+    await baseline('orca:send:m1')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v2-agent\n', 'utf8')
+    await baseline('orca:send:m2')
+    await writeFile(path.join(repo, 'tracked.txt'), 'v3-agent\n', 'utf8')
+
+    // Turn 3 ran but left no baseline, so the working tree is not where turn 2 ended.
+    expect(
+      await service.turnDiffBounds({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m2'
+      })
+    ).toBeNull()
+
+    await git(repo, ['update-ref', '-d', turnCheckpointRef('sess-1', 'orca:send:m2')])
+    expect(
+      await service.turnDiffBounds({
+        sessionId: 'sess-1',
+        itemId: 'orca:send:m1'
+      })
+    ).toBeNull()
   })
 
   it('preserves user staged index and LF/CRLF line endings under core.autocrlf=true, and cleans refs after worktree deletion', async () => {
@@ -493,7 +655,13 @@ describe('RewindCheckpointService', () => {
     const rows = (await storage.read({ kind: 'list-session', sessionId: 'sess-mixed' })).sort(
       (a, b) => a.itemId.localeCompare(b.itemId)
     )
-    expect(rows.map(({ itemId, status, capturedAt }) => ({ itemId, status, capturedAt }))).toEqual([
+    expect(
+      rows.map(({ itemId, status, capturedAt }) => ({
+        itemId,
+        status,
+        capturedAt
+      }))
+    ).toEqual([
       { itemId: 'orca:send:m1', status: 'deleting', capturedAt: now },
       { itemId: 'orca:send:r1', status: 'deleting', capturedAt: now }
     ])
@@ -536,7 +704,10 @@ describe('RewindCheckpointService', () => {
 
       expect(warnings).toHaveLength(1)
       expect(
-        readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-locked' })
+        readRewindCheckpointStorage(db, {
+          kind: 'list-session',
+          sessionId: 'sess-locked'
+        })
       ).toHaveLength(1)
     }
   )
@@ -627,11 +798,17 @@ describe('RewindCheckpointService', () => {
     ).toBe(false)
     expect(await hasGitCheckpointRef({ cwd: repo }, leftoverPreRef)).toBe(false)
     expect(
-      readRewindCheckpointStorage(db, { kind: 'list-session', sessionId: 'sess-alias' })
+      readRewindCheckpointStorage(db, {
+        kind: 'list-session',
+        sessionId: 'sess-alias'
+      })
     ).toEqual([])
     expect(await readdir(indexRoot)).toEqual([])
     expect(
-      applyRewindCheckpointStorage(db, { kind: 'delete-session', sessionId: 'sess-alias' })
+      applyRewindCheckpointStorage(db, {
+        kind: 'delete-session',
+        sessionId: 'sess-alias'
+      })
     ).toEqual([])
     expect(checkpointScopeRefPrefix('sess-alias')).toContain('refs/orca/checkpoints/')
   })

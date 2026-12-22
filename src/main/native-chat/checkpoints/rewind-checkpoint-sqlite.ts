@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { readNextTurnOpener } from './rewind-checkpoint-turn-openers'
 import type {
   RewindCheckpointEffect,
   RewindCheckpointEffectValues,
@@ -169,6 +170,8 @@ export function readRewindCheckpointStorage(
   switch (operation.kind) {
     case 'lookup':
       return lookupCheckpoint(db, operation.sessionId, operation.itemId)
+    case 'next-opener':
+      return readNextTurnOpener(db, operation.sessionId, operation.itemId)
     case 'latest-ready': {
       const row =
         operation.wslDistro === null
