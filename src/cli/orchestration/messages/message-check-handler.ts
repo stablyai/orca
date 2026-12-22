@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
+import type { RuntimeClient } from '../../runtime/client'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { printResult } from '../../output/command-result-output'
 import { withReceiptNext } from '../receipt-next-text'
@@ -14,6 +15,7 @@ import {
   type LegacyCompatibilityResult,
   type OrchestrationMessageSummary as MessageSummary
 } from '../../../shared/orchestration/mailbox/orchestration-check-output'
+import { ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startCheckKeepalive } from './check-keepalive'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
@@ -60,6 +62,9 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
+    if (dispatch) {
+      await assertRuntimeReadsNamedDispatch(client)
+    }
     const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
     // Sessions use their injected id; inherited pane keys belong to a different caller.
     const paneKey =
@@ -116,6 +121,16 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         })
       })
     }
+  }
+}
+
+async function assertRuntimeReadsNamedDispatch(client: RuntimeClient): Promise<void> {
+  const { capabilities } = await client.ensureOrchestrationContractCompatible()
+  if (!capabilities.includes(ORCHESTRATION_CHECK_DISPATCH_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'The connected Orca runtime cannot read a named Dispatch. Update Orca there, or check without --dispatch. No messages were read.'
+    )
   }
 }
 
