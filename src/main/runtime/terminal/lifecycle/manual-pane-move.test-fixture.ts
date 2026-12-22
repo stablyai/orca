@@ -1,15 +1,36 @@
+import type {
+  AutomaticSwitchTerminalAdapter,
+  AutomaticSwitchTerminalPane
+} from '../../../providers/accounts/automatic-switch-adapter'
+import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { join } from 'node:path'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
   createRuntime,
+  type MailboxNotificationHarness,
   PANE_KEY,
   PTY_ID,
   temporaryDirectories
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-fixture'
 
-export async function setupMove(db: OrchestrationDb, scenario: string, initial: string) {
+type MoveFixture = {
+  agent: 'claude' | 'codex'
+  runtime: MailboxNotificationHarness['runtime']
+  store: NonNullable<MailboxNotificationHarness['runtime']['store']>
+  pane: AutomaticSwitchTerminalPane & { session: { key: 'session_id'; id: string } }
+  busy: boolean
+  id: string | null
+  launchConfig: SleepingAgentLaunchConfig
+  terminal: AutomaticSwitchTerminalAdapter
+}
+
+export async function setupMove(
+  db: OrchestrationDb,
+  scenario: string,
+  initial: string
+): Promise<MoveFixture> {
   const agent = scenario === 'kept' ? 'codex' : 'claude'
   const { runtime } = await createRuntime(db, {
     launchAgent: agent,
