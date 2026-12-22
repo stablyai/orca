@@ -7,6 +7,7 @@ import types
 import unittest
 from itertools import chain, repeat
 from pathlib import Path
+from unittest.mock import Mock
 
 
 def load_runtime():
@@ -157,27 +158,32 @@ class SnapshotTest(unittest.TestCase):
     def test_row_includes_depth_limit_and_later_sibling_without_descending_into_link(self):
         link = node("link", "Edge", node("label", "Inside"))
         sibling = node("label", "Next")
-        # Only the snippet walk sees the child of a named link, here at depth 3.
+        # Rows use text_snippets' default max_depth=3, independent of the full tree's MAX_DEPTH.
         shallow = node("row", "", node("image", "", link), sibling)
         _, shallow_lines, _ = runtime.render_accessibility_tree(shallow, [])
         self.assertEqual(shallow_lines[0], "0 row, Text: Edge Inside Next")
 
-        # Move the link to depth 3. Enumerating its children must now be unnecessary.
-        del link.get_child_count
+        # At the limit the snippet includes the link without enumerating its children.
+        link.get_child_count = Mock(wraps=link.get_child_count)
+        link.get_child_at_index = Mock(wraps=link.get_child_at_index)
         branch = node("image", "", link, node("image", "", node("label", "Deeper")))
         row = node("row", "", node("image", "", branch), sibling)
         records, lines, _ = runtime.render_accessibility_tree(row, [])
         self.assertEqual(lines[0], "0 row, Text: Edge Next")
+        link.get_child_count.assert_not_called()
+        link.get_child_at_index.assert_not_called()
         self.assertIn("Deeper", [item["name"] for item in records])
 
     def test_actions_distinguish_absent_interface_from_failed_probe(self):
         def unavailable():
             raise RuntimeError("interface probe unavailable")
 
-        item = types.SimpleNamespace(get_action_iface=lambda: None)
+        item = types.SimpleNamespace(get_action_iface=lambda: None, get_n_actions=Mock(return_value=0))
         self.assertEqual(runtime.action_labels(item), [])
+        item.get_n_actions.assert_not_called()
+
         item.get_action_iface = unavailable
-        item.get_n_actions = lambda: 2
+        item.get_n_actions.return_value = 2
         item.get_action_name = ("click", "").__getitem__
         item.get_action_description = ("unused", "show details").__getitem__
         self.assertEqual(runtime.action_labels(item), ["click", "show details"])
