@@ -180,6 +180,22 @@ describe('scanOpenCodeUsageDatabases', () => {
     ])
   })
 
+  it('preserves a recorded zero cost for a session with token usage', async () => {
+    const worktreePath = join(root, 'repo', 'wt-1')
+    mkdirSync(worktreePath, { recursive: true })
+    vi.stubEnv('OPENCODE_DB', '')
+    vi.stubEnv('XDG_DATA_HOME', join(root, 'data'))
+    writeStore(join(root, 'data', 'opencode'), 'ses_free', worktreePath, 10)
+
+    const result = await scanOpenCodeUsageDatabases(
+      [{ repoId: 'repo-1', worktreeId: 'wt-1', path: worktreePath, displayName: 'wt-1' }],
+      []
+    )
+
+    expect(result.sessions[0].estimatedCostUsd).toBe(0)
+    expect(result.dailyAggregates[0].estimatedCostUsd).toBe(0)
+  })
+
   it('rereads a database whose new usage is still only in its WAL', async () => {
     const worktreePath = join(root, 'repo', 'wt-1')
     mkdirSync(worktreePath, { recursive: true })

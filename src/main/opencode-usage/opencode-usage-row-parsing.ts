@@ -99,12 +99,13 @@ export function parseOpenCodeUsageRow(row: OpenCodeUsageRow): OpenCodeUsageParse
     return null
   }
 
+  const cost = data.cost
   return {
     sessionId: row.session_id,
     timestamp,
     cwd: extractCwd(data, row),
     model: extractModelLabel(data, row.session_model),
-    estimatedCostUsd: ensureNumber(data.cost) > 0 ? ensureNumber(data.cost) : null,
+    estimatedCostUsd: typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : null,
     inputTokens,
     cachedInputTokens,
     cacheWriteInputTokens,

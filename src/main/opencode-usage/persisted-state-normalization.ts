@@ -5,9 +5,9 @@ import {
   normalizeSessionCost
 } from './persisted-database-normalization'
 
-// Invalidate older caches: merge migrated rows per column, normalize input, preserve cache writes and
-// fall back to the latest assistant model for sessions without session.model.
-const SCHEMA_VERSION = 8
+// Invalidate older caches: merge migrated rows per column, normalize input, preserve cache writes,
+// fall back to the latest assistant model when session.model is missing, keep recorded zero costs.
+const SCHEMA_VERSION = 9
 
 export function getDefaultState(): OpenCodeUsagePersistedState {
   return {
