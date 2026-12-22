@@ -1,6 +1,7 @@
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readReplacedWorkerRestartClaim } from '../../orchestration/db/worker-dispatch/worker-restart-resume'
 import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
@@ -25,12 +26,24 @@ export function paneDispatch(
     : db?.getActiveDispatchForPane(paneKey)
 }
 
+// A failed lookup may only be treated as absent while no assignment is known.
+function readAssignment<T>(read: () => T) {
+  try {
+    return read() ?? null
+  } catch {
+    return undefined
+  }
+}
+
 /** Capture before the first await. Only this hold's verified rebind may advance the generation. */
 export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTerminalPane) {
   const { pty, paneKey, session, agent } = pane
   const db = host.db()
-  const read = (id: string) => paneDispatch(host.db(), host.handle(id), paneKey)
-  const remote = db?.findActiveRemoteAttachmentForPane(paneKey)
+  const read = (id: string) =>
+    readAssignment(() => paneDispatch(host.db(), host.handle(id), paneKey))
+  const readRemote = () =>
+    readAssignment(() => host.db()?.findActiveRemoteAttachmentForPane(paneKey))
+  const remote = readRemote()
   const expected = read(pty.ptyId)
   const lost = pty.incarnationId && `${pty.ptyId}:${pty.incarnationId}`
   let created: string | undefined
@@ -43,13 +56,14 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
   let sameAccount: (() => boolean) | undefined
   const ready = expected ? Promise.withResolvers<boolean>() : undefined
   const current = (successor?: string) => {
-    if (remote || host.db()?.findActiveRemoteAttachmentForPane(paneKey)) {
+    const id = successor ?? pty.ptyId
+    if (!expected) {
+      return !remote && !readRemote() && !read(id)
+    }
+    if (remote !== null || readRemote() !== null) {
       return false
     }
-    const dispatch = read(successor ?? pty.ptyId)
-    if (!expected) {
-      return !dispatch
-    }
+    const dispatch = read(id)
     if (
       !db ||
       db !== host.db() ||
@@ -57,7 +71,8 @@ export function capturePaneRestartWorker(host: Host, pane: AutomaticSwitchTermin
       !session ||
       dispatch?.id !== expected.id ||
       dispatch.capability_revoked_at ||
-      dispatch.assignee_pane_key !== paneKey ||
+      !dispatch.assignee_pane_key ||
+      !isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey) ||
       dispatch.consumer_generation !== expected.consumer_generation + (successor ? 1 : 0) ||
       dispatch.process_incarnation !== (successor ? host.process(successor) : lost)
     ) {

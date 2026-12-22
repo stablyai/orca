@@ -650,19 +650,24 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       const agent = scenario === 'codex' || scenario === 'deadline after stop' ? 'codex' : 'claude'
       const { runtime } = await createRuntime(db, { launchAgent: agent })
       let account = 'a'
-      const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 91_000))
+      const pastDeadline = Promise.withResolvers<void>()
       if (agent === 'codex') {
         runtime['ptyController']!.prepareCodexAccountRestart = async ({ beforeStop, stop }) => {
           beforeStop?.()
           await stop()
           if (scenario === 'deadline after stop') {
-            await pause()
+            await pastDeadline.promise
           }
           return { release: () => {} }
         }
       }
       const dispatchId =
         expected === 'ordinary' ? '' : seedReadyWorker(db, { agent, presence: 'working' })
+      if (scenario === 'moved tab') {
+        db.db
+          .prepare('UPDATE dispatch_contexts SET assignee_pane_key = ?')
+          .run(`old-tab:${LEAF_ID}`)
+      }
       if (scenario === 'missing session') {
         db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
       }
@@ -692,7 +697,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           return false
         }
         if (scenario === 'deadline during stop') {
-          await pause()
+          await pastDeadline.promise
         }
         await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
         return true
@@ -736,7 +741,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             throw new Error('spawn_failed')
           }
           if (scenario === 'deadline during spawn') {
-            await pause()
+            await pastDeadline.promise
           }
           if (scenario === 'account changed during spawn') {
             account = 'c'
@@ -759,7 +764,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
             await replacePaneWithNewProcess(runtime, 'pty-new', 'inc-other')
           }
           if (scenario === 'deadline awaiting bind') {
-            void pause().then(() => reportResumedAgent(runtime))
+            void pastDeadline.promise.then(() => reportResumedAgent(runtime))
           } else {
             reportResumedAgent(runtime)
           }
@@ -812,7 +817,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           seedReadyWorker(db)
         }
       })
-      await vi.advanceTimersByTimeAsync(92_000)
+      await vi.advanceTimersByTimeAsync(91_000)
+      pastDeadline.resolve()
+      await vi.advanceTimersByTimeAsync(1_000)
       const result = await outcome()
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')

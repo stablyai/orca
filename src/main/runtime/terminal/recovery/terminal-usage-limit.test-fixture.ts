@@ -1,3 +1,4 @@
+import { vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -102,6 +103,9 @@ const coldCases = [
 
 export const restartCases = [
   ...coldCases,
+  ['moved tab', 'continued'],
+  ['query fails', 'ordinary'],
+  ['query fails after capture', 'untouched'],
   ['stop', 'untouched'],
   ['missing session', 'untouched'],
   ['reassignment', 'untouched'],
@@ -132,6 +136,16 @@ export function restartMover(
   db: OrchestrationDb,
   directories: string[]
 ) {
+  const failRead = () => {
+    throw new Error('database is locked')
+  }
+  if (scenario === 'query fails') {
+    vi.spyOn(db, 'getActiveDispatchForPane').mockImplementationOnce(failRead)
+    vi.spyOn(db, 'findActiveRemoteAttachmentForPane').mockImplementationOnce(failRead)
+  }
+  if (scenario === 'query fails' || scenario === 'query fails after capture') {
+    vi.spyOn(db, 'getActiveDispatchForTerminal').mockImplementationOnce(failRead)
+  }
   if (coldCases.some(([name]) => name === scenario)) {
     const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
     directories.push(dir)

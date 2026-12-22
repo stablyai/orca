@@ -162,16 +162,13 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
     if (isHostShuttingDown()) {
       return undefined
     }
-    let db = this._orchestrationDb
-    if (!db) {
-      try {
-        db = this.getExistingOrchestrationDbForReceipts()
-      } catch {
-        // Allow ordinary terminals to move. A dispatch visible at restart still vetoes the move.
-        return null
-      }
+    try {
+      const db = this._orchestrationDb ?? this.getExistingOrchestrationDbForReceipts()
+      return db?.getActiveDispatchForPane(paneKey)?.id ?? null
+    } catch {
+      // A dispatch visible at restart still vetoes the move.
+      return null
     }
-    return db?.getActiveDispatchForPane(paneKey)?.id ?? null
   }
 
   capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane) {
