@@ -86,3 +86,15 @@ export function submissionPickFields(
     ...(input.personPick ? { personPick: true } : {})
   }
 }
+
+/** A client submission's target, marked as no pick when it only pins the agent the chat runs. */
+export function clientTargetFields(
+  targetSelection: JournalSubmissionInput['targetSelection'],
+  provider: string | undefined
+): Pick<JournalSubmissionInput, 'targetSelection' | 'defaultTarget'> {
+  if (!targetSelection) {
+    return {}
+  }
+  const pins = isDefaultClientTarget({ origin: 'client', targetSelection }, provider)
+  return { targetSelection, ...(pins ? { defaultTarget: true } : {}) }
+}
