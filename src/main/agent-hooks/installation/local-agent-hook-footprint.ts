@@ -112,6 +112,7 @@ async function checkDir(
   scan: TextScanner = scanText
 ): Promise<LocalAgentHookFootprint> {
   const probes: FileProbe[] = []
+  const agentPaths = new Set<string>()
   let entryCount = 0
   let overflow = false
   let opened = false
@@ -136,10 +137,18 @@ async function checkDir(
           { path: join(entryPath, 'config.yaml.bak'), presenceOnly: false }
         )
       } else if (probe.kind === 'agents' && /\.json(?:\.bak)?$/i.test(entry.name)) {
-        probes.push({ path: entryPath, presenceOnly: false })
+        agentPaths.add(entryPath)
+        if (/\.json$/i.test(entry.name)) {
+          const backup = `${entryPath}.bak`
+          agentPaths.delete(backup) // Move an already listed backup behind its primary.
+          agentPaths.add(backup)
+        }
       } else if (probe.kind === 'fish' && entry.name.endsWith(FISH_SNIPPET_SUFFIX)) {
         probes.push({ path: entryPath, presenceOnly: false })
       }
+    }
+    for (const path of agentPaths) {
+      probes.push({ path, presenceOnly: false })
     }
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
