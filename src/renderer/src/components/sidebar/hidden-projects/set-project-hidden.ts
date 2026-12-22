@@ -1,10 +1,16 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  getRepoExecutionHostIdOrDefault,
+  getSettingsFocusedExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { userManagedRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { revealHostInHostFilter } from '../worktree-list/controls/host-filter-reveal'
+import { revealRepoInProjectFilter } from '../worktree-list/controls/project-filter-reveal'
 
 type HiddenTarget = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -90,4 +96,20 @@ export async function setProjectHidden(
     })
   }
   return written.length === managed.length
+}
+
+/**
+ * Show in Hidden projects: also adds the project and its whole host to active filters excluding them.
+ * The Settings toggle and Undo leave filters alone; other row filters can still hide the project.
+ */
+export async function showHiddenProjectInSidebar(repo: Repo): Promise<void> {
+  if (!(await setProjectHidden([repo], false, repo.displayName))) {
+    return
+  }
+  const state = useAppStore.getState()
+  revealRepoInProjectFilter(state, repo.id)
+  revealHostInHostFilter(
+    state,
+    getRepoExecutionHostIdOrDefault(repo, getSettingsFocusedExecutionHostId(state.settings))
+  )
 }
