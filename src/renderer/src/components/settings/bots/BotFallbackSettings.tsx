@@ -17,6 +17,7 @@ import { botTarget } from '@/lib/bot-hosts'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
+import { botLastFallbackSides } from '../../../../../shared/bots/bot-last-fallback-sides'
 import {
   type BotFallbackMode,
   botFallbackMode,
@@ -154,8 +155,7 @@ export function BotFallbackSettings({
         {last ? (
           <p className="text-xs leading-4 text-muted-foreground">
             {t('settings.bots.lastFallback', 'Last moved from {{from}} to {{to}} on {{when}}.', {
-              from: botAgentLabel(last.from),
-              to: botAgentLabel(last.to),
+              ...botLastFallbackSides(last, botAgentLabel),
               when: new Date(last.at).toLocaleString(locale)
             })}
           </p>

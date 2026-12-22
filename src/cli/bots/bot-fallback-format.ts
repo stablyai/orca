@@ -2,6 +2,7 @@ import type { Bot } from '../../shared/bot-types'
 import { botFallbackMode, effectiveBotFallbackEntries } from '../../shared/bots/bot-fallback-agents'
 import type { SharedFallbackAgentsSettings } from '../../shared/settings/shared-fallback-agents'
 import { formatFallbackEntry } from '../../shared/settings/fallback-agent-entry-spec'
+import { botLastFallbackSides } from '../../shared/bots/bot-last-fallback-sides'
 
 type FallbackBot = Pick<
   Bot,
@@ -33,12 +34,13 @@ export function formatBotShow(
 ): string {
   const model = bot.launch?.model ?? 'default model'
   const last = bot.lastFallback
+  const sides = last ? botLastFallbackSides(last) : null
   return [
     `${bot.name}  id: ${bot.id}`,
     `agent: ${bot.agent} (${model})`,
     formatBotFallbackLine(bot, shared),
-    last
-      ? `last fallback: ${last.from} to ${last.to} at ${new Date(last.at).toISOString()} (chat ${last.sessionId}); ${last.to} is the agent that ran.`
+    last && sides
+      ? `last fallback: ${sides.from} to ${sides.to} at ${new Date(last.at).toISOString()} (chat ${last.sessionId}); ${sides.to} is the agent that ran.`
       : 'last fallback: none yet.'
   ].join('\n')
 }
