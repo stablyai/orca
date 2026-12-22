@@ -84,6 +84,29 @@ export function setFallbackEntryEffort(
   })
 }
 
+/** Whether picking `choice` for the entry at `index` would repeat another entry, which the list
+ *  refuses: the picker offers it disabled. */
+export function fallbackChoiceRepeats(
+  list: readonly Entry[],
+  index: number,
+  choice: { model: string | undefined } | { effort: string | undefined }
+): boolean {
+  const entry = list[index]
+  if (!entry) {
+    return false
+  }
+  if ('model' in choice) {
+    return (
+      choice.model !== entry.model &&
+      setFallbackEntryModel(list, index, choice.model)[index]?.model !== choice.model
+    )
+  }
+  return (
+    choice.effort !== entry.effort &&
+    setFallbackEntryEffort(list, index, choice.effort)[index]?.effort !== choice.effort
+  )
+}
+
 function replaceEntry(list: readonly Entry[], index: number, entry: Entry): Entry[] {
   const key = fallbackEntryKey(entry)
   if (list.some((other, at) => at !== index && fallbackEntryKey(other) === key)) {

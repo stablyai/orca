@@ -11,7 +11,7 @@ import {
   fallbackEffortChoices,
   type FallbackAgentEntry
 } from '../../../../../shared/settings/fallback-agent-entries'
-import { fallbackRowModelChoices, setFallbackEntryModel } from './fallback-agent-list-edit'
+import { fallbackChoiceRepeats, fallbackRowModelChoices } from './fallback-agent-list-edit'
 
 // Radix Select items cannot hold an empty value, so Default has a token of its own.
 const DEFAULT = '__default__'
@@ -38,9 +38,10 @@ export function FallbackEntryChoices({
   }
   const models = fallbackRowModelChoices(entry)
   const efforts = entry.model ? fallbackEffortChoices(entry.agent, entry.model) : []
-  // A model whose pick the list refuses: it would repeat another entry.
-  const repeats = (model: string | undefined) =>
-    model !== entry.model && setFallbackEntryModel(list, index, model)[index]?.model !== model
+  // A pick the list refuses: it would repeat another entry.
+  const repeats = (model: string | undefined) => fallbackChoiceRepeats(list, index, { model })
+  const effortRepeats = (effort: string | undefined) =>
+    fallbackChoiceRepeats(list, index, { effort })
   const defaultLabel = t('settings.fallbackAgents.defaultChoice', 'Default')
   return (
     <>
@@ -89,9 +90,15 @@ export function FallbackEntryChoices({
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" align="end">
-            <SelectItem value={DEFAULT}>{defaultLabel}</SelectItem>
+            <SelectItem value={DEFAULT} disabled={effortRepeats(undefined)}>
+              {defaultLabel}
+            </SelectItem>
             {efforts.map((effort) => (
-              <SelectItem key={effort.value} value={effort.value}>
+              <SelectItem
+                key={effort.value}
+                value={effort.value}
+                disabled={effortRepeats(effort.value)}
+              >
                 {effort.label}
               </SelectItem>
             ))}
