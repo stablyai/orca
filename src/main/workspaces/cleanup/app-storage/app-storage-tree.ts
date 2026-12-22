@@ -40,7 +40,7 @@ export async function resolveContainedDirectory(
     }
   }
   const resolved = await safeRealpath(current)
-  return resolved && isPathInsideOrEqual(resolved, realRoot) ? resolved : null
+  return resolved && isPathInsideOrEqual(realRoot, resolved) ? resolved : null
 }
 
 export async function measureTreeBytes(rootPath: string, signal?: AbortSignal): Promise<number> {

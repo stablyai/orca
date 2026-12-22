@@ -181,7 +181,10 @@ export function WorkspaceCleanupSettingsPane({
     void flow.applyChange({
       buildNext: (latest) =>
         enable
-          ? getRecommendedWorkspaceCleanupRules(supportsBotWorkspaces)
+          ? {
+              ...getRecommendedWorkspaceCleanupRules(supportsBotWorkspaces),
+              keepWhen: latest.keepWhen
+            }
           : getDisabledWorkspaceCleanupRules(latest),
       request: () => (enable ? { kind: 'enable', ruleTitle: title } : null),
       pendingKey: null,

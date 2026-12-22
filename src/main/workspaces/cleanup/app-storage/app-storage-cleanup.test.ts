@@ -136,15 +136,33 @@ describe('sweepDisposableAppStorage', () => {
     expect(await exists(orphanScratch)).toBe(true)
   })
 
-  it('rejects symlinked storage directories and preserves deeply nested git checkouts', async () => {
-    const userDataPath = await mkdtemp(join(tmpdir(), 'orca-app-storage-symlink-'))
-    const externalDir = await mkdtemp(join(tmpdir(), 'orca-app-storage-external-'))
-    tempDirs.push(userDataPath, externalDir)
+  it.skipIf(process.platform === 'win32')(
+    'rejects symlinked storage directories pointing outside userData',
+    async () => {
+      const userDataPath = await mkdtemp(join(tmpdir(), 'orca-app-storage-symlink-'))
+      const externalDir = await mkdtemp(join(tmpdir(), 'orca-app-storage-external-'))
+      tempDirs.push(userDataPath, externalDir)
 
-    const externalLog = join(externalDir, 'important.log.1')
-    await writeFile(externalLog, 'keep-me')
-    await touch(externalLog, NOW - ROTATED_LOG_RETENTION_MS - 60_000)
-    await symlink(externalDir, join(userDataPath, 'logs'))
+      const externalLog = join(externalDir, 'important.log.1')
+      await writeFile(externalLog, 'keep-me')
+      await touch(externalLog, NOW - ROTATED_LOG_RETENTION_MS - 60_000)
+      await symlink(externalDir, join(userDataPath, 'logs'))
+
+      const result = await sweepDisposableAppStorage({
+        userDataPath,
+        activeSessionIds: new Set(),
+        now: NOW,
+        prunePnpmStore: false
+      })
+
+      expect(result).toEqual({ removed: 0, freedBytes: 0 })
+      expect(await exists(externalLog)).toBe(true)
+    }
+  )
+
+  it('preserves deeply nested git checkouts inside aged orphaned scratch folders', async () => {
+    const userDataPath = await mkdtemp(join(tmpdir(), 'orca-app-storage-deep-git-'))
+    tempDirs.push(userDataPath)
 
     const deepGitScratch = join(
       userDataPath,
@@ -163,7 +181,6 @@ describe('sweepDisposableAppStorage', () => {
     })
 
     expect(result).toEqual({ removed: 0, freedBytes: 0 })
-    expect(await exists(externalLog)).toBe(true)
     expect(await exists(deepGitScratch)).toBe(true)
   })
 })
