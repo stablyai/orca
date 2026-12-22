@@ -41,6 +41,13 @@ export function buildNoteCard(text: string): LarkCard2 {
   return makeCard([footerElement(text)], undefined, text)
 }
 
+/**
+ * What an agent or a tool wrote, as plain words: a tag in it would notify people, and an image or an
+ * unknown id makes Lark refuse the whole card. An invisible joiner, since an escape shows inside code.
+ */
+export const larkPlainWords = (text: string): string =>
+  text.replace(/<(?=[/a-z])/gi, '<\u2060').replace(/!(?=\[)/g, '!\u2060')
+
 const LARK_CARD_TITLE_MAX_BYTES = 256
 const LARK_CARD_FOOTER_MAX_BYTES = 256
 const LARK_CARD_OPTION_MAX_BYTES = 128
@@ -118,16 +125,17 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
+  const body = larkPlainWords(input.body)
   const fullBody = hasClippedCollision
     ? [
-        input.body.trim(),
+        body.trim(),
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
         .join('\n\n')
-    : input.body
+    : body
 
   const make = (bodyText: string): LarkCard2 => {
     const elements: Record<string, unknown>[] = bodyText.trim()
