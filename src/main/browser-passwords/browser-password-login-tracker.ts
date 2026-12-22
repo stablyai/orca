@@ -29,7 +29,8 @@ type Attempt = {
   cancelTimer: (() => void) | null
 }
 
-type UsernameCandidate = { site: string; username: string; at: number }
+// Null blocks an older fallback until a recognized step supplies the account.
+type UsernameCandidate = { site: string; username: string | null; at: number }
 
 type SameDocSuccess = { origin: string; formSignature: string; username: string | null }
 
@@ -72,6 +73,12 @@ export class BrowserPasswordLoginTracker {
       this.pendingCapture.capture.formSignature === capture.formSignature
     ) {
       this.pendingCapture = null
+    }
+  }
+
+  pickedUsername(origin: string, username: string): void {
+    if (this.peekUsername(origin) !== username) {
+      this.rememberUsername(origin, null)
     }
   }
 
@@ -153,7 +160,7 @@ export class BrowserPasswordLoginTracker {
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.capture.username && !this.peekUsername(this.attempt.origin)) {
+      if (this.attempt.capture.username && this.peekUsername(this.attempt.origin) === undefined) {
         this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
       }
       this.dropAttempt()
@@ -162,7 +169,7 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.username && !this.peekUsername(retracted.origin)) {
+      if (retracted.username && this.peekUsername(retracted.origin) === undefined) {
         this.rememberUsername(retracted.origin, retracted.username)
       }
       this.options.onLoginRetracted?.()
@@ -184,6 +191,12 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.pendingCapture = null
     this.lastSameDocSuccess = null
+    const fallback = capture.username ? undefined : this.peekUsername(origin)
+    // An unidentified password change would overwrite the only exact-origin account.
+    if (fallback === null && capture.kind === 'change') {
+      this.dropAttempt()
+      return
+    }
     if (capture.username) {
       // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
       this.clearUsername(origin)
@@ -191,7 +204,7 @@ export class BrowserPasswordLoginTracker {
     this.attempt = {
       origin,
       capture,
-      fallbackUsername: capture.username ? null : this.peekUsername(origin),
+      fallbackUsername: fallback ?? null,
       startedAt: this.options.now(),
       stage,
       cancelTimer: null
@@ -220,8 +233,10 @@ export class BrowserPasswordLoginTracker {
     this.attempt = null
     this.pendingCapture = null
     const username = attempt.capture.username || attempt.fallbackUsername
-    // Clear candidates from at or before this attempt without wiping a newer two-step username.
-    this.clearUsername(attempt.origin, attempt.startedAt)
+    // A password-only success cannot identify the account after an ambiguous pick.
+    if (username) {
+      this.clearUsername(attempt.origin, attempt.startedAt)
+    }
     this.lastSameDocSuccess = isSameDoc
       ? { origin: attempt.origin, formSignature: attempt.capture.formSignature, username }
       : null
@@ -253,7 +268,7 @@ export class BrowserPasswordLoginTracker {
     }
   }
 
-  private rememberUsername(origin: string, username: string): void {
+  private rememberUsername(origin: string, username: string | null): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
@@ -264,16 +279,16 @@ export class BrowserPasswordLoginTracker {
     ].slice(0, MAX_USERNAME_CANDIDATES)
   }
 
-  private peekUsername(origin: string): string | null {
+  private peekUsername(origin: string): string | null | undefined {
     const site = registrableDomainOf(origin)
     const cutoff = this.options.now() - USERNAME_CANDIDATE_TTL_MS
     const candidate = this.usernameCandidates.find(
       (entry) => entry.site === site && entry.at >= cutoff
     )
-    return candidate?.username ?? null
+    return candidate?.username
   }
 
-  clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
+  private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return

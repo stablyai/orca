@@ -28,6 +28,7 @@ export const BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formReturned: 'browserPasswords:guest:formReturned',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
+  usernamePicked: 'browserPasswords:guest:usernamePicked',
   fillResult: 'browserPasswords:guest:fillResult'
 } as const
 
@@ -106,8 +107,6 @@ export type BrowserPasswordFillRequest = {
 }
 
 export type BrowserPasswordFillResult = {
-  /** The selected username came from a step without enough evidence to track on submission. */
-  pickerOnly?: true
   requestId: string
   ok: boolean
   /** Why the preload refused: field gone, hidden, disabled or readonly, or another account's username is fixed in place. */

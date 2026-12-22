@@ -60,6 +60,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   const valueOf = (input: HTMLInputElement): string => trackedValues.get(input) ?? ''
   const scanner = createBrowserPasswordFormScanner(valueOf)
   const fieldTokens = createBrowserPasswordElementTokens<HTMLInputElement>()
+  const pickerTokens = createBrowserPasswordElementTokens<HTMLInputElement>()
   let muted = false
 
   const trackedValueOf = (field: DomPasswordField | null): string | null =>
@@ -112,7 +113,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
   const focus = createBrowserPasswordFocusTracker({
     port,
     scanner,
-    tokenFor: fieldTokens.tokenFor,
+    tokenFor: (input, pickerOnly) => (pickerOnly ? pickerTokens : fieldTokens).tokenFor(input),
     isMuted: () => muted
   })
 
@@ -199,10 +200,17 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     }
     muted = true
     try {
+      const pickerTarget = pickerTokens.resolve(payload.fieldToken)
       const result = applyBrowserPasswordFill(payload, {
         scanner,
         resolveField: fieldTokens.resolve,
-        recordFilledValue: (input, value) => trackedValues.set(input, value)
+        pickerTarget,
+        recordFilledValue: (input, value) => {
+          trackedValues.set(input, value)
+          if (input === pickerTarget) {
+            port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.usernamePicked, value)
+          }
+        }
       })
       port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.fillResult, result)
     } finally {

@@ -116,11 +116,13 @@ function formTextOf(root: BrowserPasswordFormRoot): string {
 
 function submitLabels(form: HTMLFormElement): string {
   const labels: string[] = []
-  const buttons = form.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
-    'button[aria-label], input[type="submit"][aria-label]'
+  const root = form.getRootNode()
+  const scope = form.id && (root instanceof Document || root instanceof ShadowRoot) ? root : form
+  const buttons = scope.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+    'button[aria-label], input[type="submit"][aria-label], input[type="image"][aria-label]'
   )
   for (const button of buttons) {
-    if (button.type === 'submit' && button.form === form) {
+    if (button.form === form && (button.type === 'submit' || button.type === 'image')) {
       labels.push(button.getAttribute('aria-label')?.slice(0, 100) ?? '')
       if (labels.length === BUTTON_LIMIT) {
         break

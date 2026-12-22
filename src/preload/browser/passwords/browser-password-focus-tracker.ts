@@ -25,7 +25,7 @@ export type BrowserPasswordFocusTracker = {
 type FocusTrackerContext = {
   port: BrowserPasswordGuestPort
   scanner: BrowserPasswordFormScanner
-  tokenFor: (input: HTMLInputElement) => string
+  tokenFor: (input: HTMLInputElement, pickerOnly?: boolean) => string
   /** True while the detector itself moves focus during a fill. */
   isMuted: () => boolean
 }
@@ -107,7 +107,7 @@ export function createBrowserPasswordFocusTracker(
       }
       focused = {
         input,
-        fieldToken: context.tokenFor(input),
+        fieldToken: context.tokenFor(input, form.parsed.pickerOnly),
         formSignature: form.signature,
         role,
         focusedAt: Date.now()

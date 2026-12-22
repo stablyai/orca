@@ -14,6 +14,7 @@ type FillRefusal = NonNullable<BrowserPasswordFillResult['reason']>
 export type BrowserPasswordFillContext = {
   scanner: BrowserPasswordFormScanner
   resolveField: (fieldToken: string) => HTMLInputElement | null
+  pickerTarget: HTMLInputElement | null
   recordFilledValue: (input: HTMLInputElement, value: string) => void
 }
 
@@ -93,7 +94,7 @@ function refusalFor(input: HTMLInputElement): FillRefusal | null {
   return hasVisibleStyleChain(input) && isTopmostAtCentre(input, rect) ? null : 'not-visible'
 }
 
-function writeValue(input: HTMLInputElement, value: string): void {
+function writeValue(input: HTMLInputElement, value: string, beforeEvents?: () => void): void {
   input.focus()
   const nativeValueSetter = Object.getOwnPropertyDescriptor(
     HTMLInputElement.prototype,
@@ -106,6 +107,7 @@ function writeValue(input: HTMLInputElement, value: string): void {
   } else {
     input.value = value
   }
+  beforeEvents?.()
   input.dispatchEvent(new Event('input', { bubbles: true, composed: true }))
   input.dispatchEvent(new Event('change', { bubbles: true }))
 }
@@ -119,9 +121,12 @@ export function applyBrowserPasswordFill(
     ok: false,
     reason
   })
-  const target = context.resolveField(request.fieldToken)
-  const form = target?.isConnected ? context.scanner.scanFormOf(target, 'picker') : null
-  if (!target || !form) {
+  const target = context.pickerTarget ?? context.resolveField(request.fieldToken)
+  const form = target?.isConnected
+    ? context.scanner.scanFormOf(target, context.pickerTarget ? 'picker' : undefined)
+    : null
+  // Adding a password field cannot expand a username pick into permission to fill a password.
+  if (!target || !form || (context.pickerTarget && form.parsed.kind !== 'username-only')) {
     return refuse('field-gone')
   }
   const { parsed } = form
@@ -147,9 +152,10 @@ export function applyBrowserPasswordFill(
     if (usernameRefusal) {
       return refuse(usernameRefusal)
     }
-    writeValue(usernameInput, request.username)
-    context.recordFilledValue(usernameInput, request.username)
-    return { requestId: request.requestId, ok: true, pickerOnly: parsed.pickerOnly }
+    const username = request.username
+    // A page can synchronously submit a recognized form from its input handler.
+    writeValue(usernameInput, username, () => context.recordFilledValue(usernameInput, username))
+    return { requestId: request.requestId, ok: true }
   }
   if (refusal) {
     return refuse(refusal)

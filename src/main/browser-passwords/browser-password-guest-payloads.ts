@@ -146,6 +146,10 @@ export function readBrowserPasswordToken(value: unknown, key: string): string | 
   return isText(token, MAX_SHORT_TEXT) ? token : null
 }
 
+export function readBrowserPasswordPickedUsername(value: unknown): string | null {
+  return isText(value, MAX_SECRET_TEXT) ? value : null
+}
+
 export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFillResult | null {
   if (!isRecord(value)) {
     return null
@@ -153,9 +157,6 @@ export function readBrowserPasswordFillResult(value: unknown): BrowserPasswordFi
   const { requestId, ok, reason } = value
   if (!isText(requestId, MAX_SHORT_TEXT) || typeof ok !== 'boolean') {
     return null
-  }
-  if (ok && value.pickerOnly === true) {
-    return { requestId, ok, pickerOnly: true }
   }
   return reason === 'field-gone' ||
     reason === 'not-visible' ||
