@@ -1,3 +1,4 @@
+import type { ApprovalAutoReview } from '../../agent-session/requests/prompts/approval-auto-review'
 import {
   parseNativeChatApprovalEnvelope,
   parseNativeChatFolderTrustEnvelope,
@@ -29,6 +30,7 @@ export type ChatApproval = {
   toolName?: string
   description?: string
   decisionReason?: string
+  automaticReview?: ApprovalAutoReview
   blockedPath?: string
   subject?: AgentJournalApprovalSubject
   detail?: string
@@ -51,6 +53,7 @@ export function chatApprovalFromJournal(
     ...(body.displayName ? { displayName: body.displayName } : {}),
     ...(body.toolName ? { toolName: body.toolName } : {}),
     ...(description ? { description } : {}),
+    ...(body.automaticReview ? { automaticReview: body.automaticReview } : {}),
     ...(body.decisionReason ? { decisionReason: body.decisionReason } : {}),
     ...(body.blockedPath ? { blockedPath: body.blockedPath } : {}),
     ...(body.subject ? { subject: body.subject } : {}),

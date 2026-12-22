@@ -1,3 +1,7 @@
+import {
+  approvalDecisionReason,
+  type ApprovalAutoReview
+} from '../../../../src/shared/agent-session/requests/prompts/approval-auto-review'
 // A Needs you card's answers: a question's as full-width rows that wrap at any length, an approval's as
 // Deny beside Allow with the rest under ⋯, as chat's card has them, and what the approval would do above.
 import { useRef, useState } from 'react'
@@ -36,6 +40,7 @@ export type InlineApprovalConsent = {
   toolName?: string
   description?: string
   decisionReason?: string
+  automaticReview?: ApprovalAutoReview
   blockedPath?: string
   detail?: string
 }
@@ -62,6 +67,7 @@ export function NeedsYouApprovalContext({
   const shell = consent.detail
     ? readShellApprovalDetail(consent.detail, consent.toolName, consent.description)
     : null
+  const reasonText = approvalDecisionReason(consent, t)
   const text = shell?.command ?? consent.detail
   const preview = text ? approvalDetailPreview(text) : undefined
   // Allow grants the sandbox opt-out too, so it never waits behind Details.
@@ -73,16 +79,16 @@ export function NeedsYouApprovalContext({
     shell && !otherArguments ? { ...consent, toolName: undefined, detail: preview } : consent
   )
   const hasMore = preview !== text || Boolean(shell?.otherArguments)
-  if (!consent.description && !consent.decisionReason && !neededPath && !text && !otherArguments) {
+  if (!consent.description && !reasonText && !neededPath && !text && !otherArguments) {
     return null
   }
   return (
     <View testID="needs-you-approval-context" style={styles.context}>
       {consent.description ? <Text style={styles.line}>{consent.description}</Text> : null}
-      {consent.decisionReason ? (
+      {reasonText ? (
         <Text style={styles.line}>
           <Text style={styles.lineLabel}>{t('chat.permission.reason', 'Reason: ')}</Text>
-          {consent.decisionReason}
+          {reasonText}
         </Text>
       ) : null}
       {neededPath ? (

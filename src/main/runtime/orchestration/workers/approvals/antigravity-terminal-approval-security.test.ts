@@ -15,6 +15,8 @@ import {
 } from '../turn-stops/worker-turn-stop-report'
 import { TerminalWorkerApprovalHolds } from './terminal-worker-approval-holds'
 import { answerChatWorkerApproval } from './chat-worker-approval-prompt'
+import { redactWorkerApprovalSummary } from './worker-approval'
+import { WorkerApprovalPayloadSchema } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
 const PANE = 'pane-agy-1'
 const FIXED_TIME = 1_700_000_000_000
@@ -522,4 +524,29 @@ describe('Antigravity terminal approval security boundaries', () => {
       expect(parsed!.allow).toBeNull()
     }
   )
+})
+
+it('keeps a boundary-length native review approval readable after capability masking expands it', () => {
+  const detail = `${'x'.repeat(2022)} dcap_abcdefghijklmnopqrst`
+  expect(detail.length).toBe(2048)
+  const summary = redactWorkerApprovalSummary({
+    title: 'Read project files',
+    detail: null,
+    reason: 'Native review',
+    automaticReview: {
+      provider: 'antigravity',
+      result: {
+        decision: 'escalated',
+        mode: 'auto',
+        trigger: { type: 'native', detail }
+      }
+    }
+  })
+  expect(summary.automaticReview?.result?.decision).toBe('escalated')
+  expect(summary.automaticReview?.result?.mode).toBe('auto')
+  expect(summary.automaticReview?.result?.trigger?.detail).toHaveLength(2048)
+  expect(summary.automaticReview?.result?.trigger?.detail).toContain('[dispatch capability red')
+  expect(summary.automaticReview?.result?.trigger?.detail).toMatch(/…$/)
+  expect(JSON.stringify(summary)).not.toContain('dcap_abcdefghijklmnopqrst')
+  expect(WorkerApprovalPayloadSchema.shape.summary.parse(summary)).toEqual(summary)
 })
