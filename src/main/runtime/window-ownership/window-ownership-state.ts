@@ -311,16 +311,18 @@ export class WindowOwnershipState {
       return
     }
     const current = this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
+    const split = patch.split ?? current.split
     const next: WindowOwnershipView = {
       activeWorkspace:
         patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
       activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
-      ...(current.split ? { split: current.split } : {})
+      ...(split ? { split } : {})
     }
     if (
       next.activeWorkspace?.hostId === current.activeWorkspace?.hostId &&
       next.activeWorkspace?.workspaceKey === current.activeWorkspace?.workspaceKey &&
-      next.activeRepoId === current.activeRepoId
+      next.activeRepoId === current.activeRepoId &&
+      next.split?.activeGroupId === current.split?.activeGroupId
     ) {
       return
     }

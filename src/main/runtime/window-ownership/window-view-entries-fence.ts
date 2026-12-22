@@ -28,6 +28,7 @@ import {
 } from './window-view-record-fence'
 import {
   fenceWindowSessionPatch,
+  withSharedSplitSelection,
   WORKSPACE_KEYED_FIELD_SET,
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
@@ -149,7 +150,7 @@ export function fenceWindowSessionEntriesPatch(
   const hasFields = Object.keys(incoming.fields).length > 0
   const {
     patch: fencedFields,
-    windowViewUpdate,
+    windowViewUpdate: fieldsViewUpdate,
     rejectedForeignWrite: fieldsRejected
   } = hasFields
     ? fenceWindowSessionPatch(
@@ -164,6 +165,15 @@ export function fenceWindowSessionEntriesPatch(
         canDropStoredWorkspace
       )
     : { patch: incoming.fields, windowViewUpdate: null, rejectedForeignWrite: false }
+  const windowViewUpdate =
+    senderWindowKey === MAIN_WINDOW_KEY
+      ? fieldsViewUpdate
+      : withSharedSplitSelection(
+          fieldsViewUpdate,
+          incoming.entries.activeGroupIdByWorktree?.set,
+          shareOf ? { senderWindowKey, partition, shareOf } : undefined,
+          ownsWorkspace
+        )
   let rejectedForeignWrite = fieldsRejected
   const fencedEntries: WorkspaceSessionEntriesPatch['entries'] = {}
   for (const [field, diff] of Object.entries(incoming.entries)) {
