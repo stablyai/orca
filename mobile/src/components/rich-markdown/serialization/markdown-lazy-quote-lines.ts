@@ -1,8 +1,33 @@
 import MarkdownIt from 'markdown-it'
+import { scanInlineCodeSpans } from './markdown-block-code-spans'
 import { listLineText, SETEXT_UNDERLINE, type ListBlockLine } from './markdown-list-parse'
 import { isTableSeparator } from './markdown-table-rows'
 
 const QUOTE_PREFIX = /^(?: {0,3}>[ \t]?)*/
+
+// Each unmarked run renders on its own, so backticks cannot pair across quote boundaries.
+function codeContinuationLines(lines: string[], first: number): Set<number> | null {
+  let last = first
+  while (last < lines.length && !lines[last]!.match(QUOTE_PREFIX)?.[0]) {
+    last += 1
+  }
+  if (last <= first + 1) {
+    return null
+  }
+  const rows = new Set<number>()
+  let row = first
+  let offset = 0
+  scanInlineCodeSpans(lines.slice(first, last).join('\n'), false, (start, end) => {
+    while (offset < end) {
+      if (offset > start) {
+        rows.add(row)
+      }
+      offset += lines[row]!.length + 1
+      row += 1
+    }
+  })
+  return rows
+}
 
 function expandPrefixTabs(line: string): string {
   const run = line.match(/^[ >\t]*/)?.[0] ?? ''
@@ -92,7 +117,7 @@ export function readBlockLines(raw: MarkdownSource): {
   let source: Map<number, string> | null = null
   const headingLengths = new Map<number, number>()
   const quoteEnds = new Set<number>()
-  if (!/^(?:[ \t]*>| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
+  if (!/^(?:[ \t]*>[^\n]*\n[ \t]*[^ \t\n]| {0,3}(?:=+|-+)[ \t]*$)/m.test(markdown)) {
     return { lines, headingLengths, quoteEnds, source: null }
   }
   let quoteDepth = 0
@@ -136,11 +161,13 @@ export function readBlockLines(raw: MarkdownSource): {
         paragraph.some((line) => /^[ \t]*(?:=+|-+)[ \t]*$/.test(line.replace(QUOTE_PREFIX, '')))
       ) {
         // Preserve the top-level quote boundary while list continuations stay in their quote.
+        let literal: Set<number> | null = null
         let start = 0
         for (const [index, line] of paragraph.entries()) {
           if (line.match(QUOTE_PREFIX)?.[0]) {
             start = index + 1
-          } else if (index > start && SETEXT_UNDERLINE.test(line)) {
+            literal = codeContinuationLines(paragraph, start)
+          } else if (index > start && !literal?.has(index) && SETEXT_UNDERLINE.test(line)) {
             headingLengths.set(token.map[0] + start, index - start + 1)
             start = index + 1
           }
