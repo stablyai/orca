@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { TopLevelView } from '../../../shared/ui-chrome-types'
+import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog'
 import {
   type TaskPageOverlayFlagSetters,

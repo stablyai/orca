@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useState } from 'react'
 
 // Why: keep-mounted surfaces portal overlays to document.body; a subtree sets false to force-close them without unmounting draft state.
 export const OverlayAllowedContext = createContext(true)
@@ -13,12 +13,10 @@ export function useGatedOverlayState(
   const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen ?? false)
   const currentOpen = controlled ? open : uncontrolledOpen
 
-  useEffect(() => {
-    if (allowed || controlled || !currentOpen) {
-      return
-    }
+  // Adjusted while rendering, so an overlay hidden with its surface stays closed on return.
+  if (!allowed && uncontrolledOpen) {
     setUncontrolledOpen(false)
-  }, [allowed, controlled, currentOpen])
+  }
 
   const setOpen = useCallback(
     (nextOpen: boolean) => {

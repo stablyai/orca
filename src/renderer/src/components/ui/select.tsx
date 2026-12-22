@@ -18,14 +18,7 @@ function Select({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
-  return (
-    <SelectPrimitive.Root
-      data-slot="select"
-      {...props}
-      open={open}
-      onOpenChange={setOpen}
-    />
-  )
+  return <SelectPrimitive.Root data-slot="select" {...props} open={open} onOpenChange={setOpen} />
 }
 
 function SelectValue({ ...props }: React.ComponentProps<typeof SelectPrimitive.Value>) {

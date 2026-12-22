@@ -50,14 +50,7 @@ function Popover({
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Root>) {
   const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
-  return (
-    <PopoverPrimitive.Root
-      data-slot="popover"
-      {...props}
-      open={open}
-      onOpenChange={setOpen}
-    />
-  )
+  return <PopoverPrimitive.Root data-slot="popover" {...props} open={open} onOpenChange={setOpen} />
 }
 
 function PopoverTrigger(props: React.ComponentProps<typeof PopoverPrimitive.Trigger>) {

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import type { TopLevelView } from '../../../shared/ui-chrome-types'
+import type { TopLevelView } from '../../../shared/ui-chrome/ui-chrome-types'
 import { OverlayAllowedContext } from '@/lib/overlay-allowed-context'
 
 export function AppWorkspaceShellTasksView({
