@@ -487,13 +487,27 @@ function taskFor(db: OrchestrationDb) {
   return db.createTask({ spec: 'work', runId: id })
 }
 
-it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
-  'guards a selected terminal dispatch during %s',
+const dispatchScenarios = [
+  'stop',
+  'direct',
+  'missing',
+  'reassigned',
+  'held',
+  'refused',
+  'auto-refused',
+  'spawn-failed',
+  'fallback',
+  'stop-after-bind',
+  'reassign-after-bind'
+]
+it.each(dispatchScenarios)(
+  'keeps dispatch ownership and reports only failed worker continuations during %s',
   async (scenario) => {
     const db = new OrchestrationDb(':memory:')
     try {
       const { runtime } = await createRuntime(db, { launchAgent: 'codex' })
-      const { panes } = setup(false, runtime)
+      const auto = scenario === 'auto-refused'
+      const { panes } = setup(auto, runtime)
       const processIncarnation = `${PTY_ID}:mailbox-incarnation`
       const session = { key: 'session_id', id: 'one' } as const
       panes.splice(0, panes.length, {
@@ -562,11 +576,12 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
       controller.prepareCodexAccountRestart = async ({ beforeStop, stop }) => {
         beforeStop?.()
         await stop()
-        return { release: () => {} }
+        return { release: () => {}, keptOldAccount: scenario === 'fallback' }
       }
       controller.stopAndWait = async (id) => {
         exits.push(id)
         await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+        vi.mocked(runtime.agentTransitions.latestRow).mockReturnValue(null)
         return true
       }
       Object.assign(runtime, {
@@ -583,7 +598,19 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
           _handle: string,
           followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
         ) => {
+          if (scenario === 'stop-after-bind') {
+            db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+            return false
+          }
+          if (scenario === 'reassign-after-bind') {
+            db.completeDispatch(dispatchId)
+            start(PANE_KEY, _handle, 'pty-new:inc-new')
+            return false
+          }
           followup.assertBeforePromptWrite?.()
+          if (scenario.endsWith('refused')) {
+            return false
+          }
           prompts.push(followup.prompt)
           return true
         },
@@ -593,6 +620,9 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
           _surface: unknown,
           opts: OwnedMobileTerminalCreateOptions
         ) => {
+          if (scenario === 'spawn-failed') {
+            throw new Error('spawn failed')
+          }
           opts.onPtySpawnDispatched?.()
           const ptyId = 'pty-new'
           const incarnationId = 'inc-new'
@@ -632,20 +662,30 @@ it.each(['stop', 'direct', 'missing', 'reassigned', 'held'])(
         }
       })
       expect(resume['held'].size).toBe(unrelated)
+      const subjects = () => db.db.prepare('SELECT subject FROM messages ORDER BY sequence').all()
+      const limit = 'Worker hit its usage limit'
+      await runtime['terminalWorkerTurnStops'].reportRestingPane(PANE_KEY, true)
+      expect(subjects()).toEqual([{ subject: limit }])
       const offer = await usageLimitedAgents(runtime, query)
       if (scenario === 'reassigned') {
         db.completeDispatch(dispatchId)
         start(PANE_KEY, TERMINAL_HANDLE, processIncarnation)
       }
       await usageLimitedAgents(runtime, query, {
-        switchedAt: offer.switchedAt,
-        cutIds: offer.agents.map((a) => a.cutId)
+        switchedAt: 200,
+        cutIds: auto ? undefined : offer.agents.map((a) => a.cutId)
       })
-      expect(exits).toEqual(scenario === 'held' ? [PTY_ID] : [])
-      expect(offer.agents).toHaveLength(['direct', 'missing'].includes(scenario) ? 0 : 1)
+      const replaced = !['stop', 'direct', 'missing', 'reassigned'].includes(scenario)
+      expect(exits).toEqual(replaced ? [PTY_ID] : [])
+      const refused = scenario.endsWith('refused') || scenario === 'fallback'
+      const extra =
+        scenario === 'spawn-failed' ? ['Worker exited without reporting'] : refused ? [limit] : []
+      expect(subjects()).toEqual([limit, ...extra].map((subject) => ({ subject })))
+      expect(offer.agents).toHaveLength(auto || ['direct', 'missing'].includes(scenario) ? 0 : 1)
       expect(visits).toBe(0)
       expect(prompts.map((p) => p.split(' ')[0])).toEqual(scenario === 'held' ? ['Continue'] : [])
-      if (scenario === 'held') {
+      if (scenario === 'held' || refused) {
+        expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
         expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
       }
       if (!exits.length) {

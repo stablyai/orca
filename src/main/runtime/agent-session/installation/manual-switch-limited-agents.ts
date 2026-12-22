@@ -105,8 +105,18 @@ async function stoppedTerminals(
               terminal.paneAccount(pane) === source &&
               limits.isTerminalPaneCurrent(deps, idle, terminal, pane, row.stateStartedAt)
           })
+          const rebound = dispatch && worker.stopStarted && (await worker.workerBound)
           if (move.moved && move.followupAccepted) {
-            await awaitWithinDeadline(move.followupAccepted, deadline, Date.now)
+            const until = rebound
+              ? Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+              : deadline
+            const accepted = await awaitWithinDeadline(move.followupAccepted, until, Date.now)
+            if (accepted.ok && accepted.value) {
+              return
+            }
+          }
+          if (dispatch && rebound) {
+            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
           }
         }
       }

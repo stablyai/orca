@@ -19,6 +19,7 @@ import {
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
+import type { DispatchContextRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -124,35 +125,67 @@ export class TerminalWorkerTurnStops {
     if (this.backgroundWaits.reportFailedLeadTurn(paneKey, row)) {
       return
     }
-    const news = row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null
-    const resolved = news ? this.resolve(paneKey) : null
-    if (!row || !resolved) {
+    if (row && hookRowTransition('working', hookRowAgentPhase(row), row) !== null) {
+      await this.reportRest(paneKey, row, skipLimitSwitch)
+    }
+  }
+
+  async reportFailedContinuation(row: AgentStatusIpcPayload, previous: DispatchContextRow) {
+    await this.reportRest(row.paneKey, row, true, previous)
+  }
+
+  private async reportRest(
+    paneKey: string,
+    row: AgentStatusIpcPayload,
+    skipLimitSwitch: boolean,
+    previous?: DispatchContextRow
+  ) {
+    const resolved = this.resolve(paneKey)
+    if (!resolved) {
       return
     }
     const dispatchId = workerTurnStopDispatchId(resolved.target)
+    // A replacement's incarnation distinguishes its rest from the already reported limit.
+    const incarnation = this.incarnationOf(resolved.handle)
+    if (previous) {
+      const dispatch = resolved.target.kind === 'local' && resolved.target.dispatch
+      if (
+        !dispatch ||
+        dispatchId !== previous.id ||
+        dispatch.consumer_generation !== previous.consumer_generation + 1 ||
+        dispatch.process_incarnation !== incarnation ||
+        dispatch.capability_revoked_at ||
+        resolved.db.isWorkerStopRequested(dispatchId)
+      ) {
+        return
+      }
+    }
     await this.report(
       {
         paneKey,
         worktreeId: row.worktreeId ?? '',
         row,
         dispatchId,
-        incarnation: this.incarnationOf(resolved.handle),
+        incarnation,
         ...readCoordinatorMailSnapshot(resolved.db, dispatchId)
       },
       row,
-      skipLimitSwitch
+      previous ? 'rebound' : skipLimitSwitch ? 'rest' : 'live'
     )
   }
 
   /** `latest` is the stop's row at delivery, holding a reply read from the transcript since. */
-  private async report(stop: PreparedStop, latest: AgentStatusIpcPayload, fromRest = false) {
+  private async report(
+    stop: PreparedStop,
+    latest: AgentStatusIpcPayload,
+    source: 'live' | 'rest' | 'rebound' = 'live'
+  ) {
     const { incarnation } = stop
     if (!incarnation) {
       return
     }
-    const pendingSwitch = fromRest
-      ? null
-      : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
+    const pendingSwitch =
+      source !== 'live' ? null : this.deps.awaitLimitSwitch?.(stop.paneKey, stop.row.stateStartedAt)
     const switchOutcome = pendingSwitch ? await pendingSwitch : null
     if (
       switchOutcome?.outcome === 'superseded' ||
@@ -160,7 +193,7 @@ export class TerminalWorkerTurnStops {
     ) {
       return
     }
-    const moved = switchOutcome?.outcome === 'moved'
+    const moved = source === 'rebound' || switchOutcome?.outcome === 'moved'
     const stopped = this.stillStopped(stop, moved)
     if (!stopped) {
       return
@@ -196,11 +229,17 @@ export class TerminalWorkerTurnStops {
         : null
     // Both reads awaited: the worker may have resumed, reported, or been handed a new Dispatch since.
     const resolved = this.stillStopped(stop, moved)
-    if (!resolved || (!moved && this.incarnationOf(resolved.handle) !== incarnation)) {
+    if (
+      !resolved ||
+      (switchOutcome?.outcome !== 'moved' && this.incarnationOf(resolved.handle) !== incarnation)
+    ) {
       return
     }
     // A failed turn already reported while its children ran is the same failure once they settle.
-    const reportedFence = reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+    const reportedFence =
+      source === 'rebound'
+        ? null
+        : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
       resolved.target,
