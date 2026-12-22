@@ -17,6 +17,9 @@ const UNREACHABLE = /Could not connect to the remote Quibo runtime/
 const PAGE = `
   const textOf = (node) => (node?.innerText ?? '').replace(/\\s+/g, ' ').trim()
   const card = (id) => textOf(document.querySelector('[data-testid="machine-health-card-' + id + '"]'))
+  const dots = () => ['[data-testid="machine-health-card-smoke-mini"]', '[data-testid="quibo-fleet-tree"] .mb-2:nth-child(2)']
+    .map((root) => document.querySelector(root + ' .size-2.rounded-full'))
+    .map((dot) => dot ? getComputedStyle(dot).backgroundColor : 'none').join(' / ')
   const badge = () => textOf(document.querySelector('[data-testid="quibo-nav-needs-you"]')).replace(/\\D+/g, '')
   const shows = (text) => document.body.innerText.includes(text)
   // Either the second computer's own seeded reading, or no reading at all.
@@ -172,6 +175,12 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
         seen.lingered ??= 'its approval was still listed when its card read: ' + mini
       }
       seen.borrowed ??= borrowed() ?? undefined
+      if (mini.endsWith('Checking…')) seen.checking ??= mini
+      if (mini.endsWith('Reconnecting…')) {
+        seen.reconnecting ??= dots()
+        if (seen.offline) seen.flapped ??= mini
+      }
+      if (mini.endsWith('Offline')) seen.offline ??= dots()
     `
     )
   )
@@ -214,6 +223,34 @@ async function dropSecondMachine({ evaluate, waitUntilReady, reload, timeoutMs }
   return inQueue ?? (wrong ? `this computer’s data under its name: ${wrong}` : null)
 }
 
+const AMBER = 'rgb(245, 158, 11)'
+const GRAY = 'rgb(113, 113, 122)'
+
+async function droppedCardTurnsOffline({ evaluate, waitUntilReady, timeoutMs }) {
+  const pending = await waitUntilReady(
+    () =>
+      evaluate(
+        inPage(
+          `return card('smoke-mini').endsWith(' Offline') ? null : 'second card: ' + card('smoke-mini')`
+        )
+      ),
+    Math.max(timeoutMs, LINK_CHANGE_TIMEOUT_MS)
+  )
+  if (pending) {
+    return pending
+  }
+  const seen = await evaluate('window.__smokeWatch.seen')
+  if (seen.checking || seen.flapped) {
+    return `the card went back to: ${seen.checking ?? seen.flapped}`
+  }
+  if (seen.reconnecting !== `${AMBER} / ${AMBER}`) {
+    return `card / Fleet Tree dots while reconnecting: ${seen.reconnecting ?? 'never reconnecting'}`
+  }
+  return seen.offline === `${GRAY} / ${GRAY}`
+    ? null
+    : `card / Fleet Tree dots offline: ${seen.offline}`
+}
+
 async function secondMachineReturns({ evaluate, waitUntilReady, timeoutMs }) {
   await evaluate('window.__smokeWatch?.observer.disconnect()')
   await control(await computerUrl(evaluate, 'smoke-mini'), '/restore')
@@ -243,16 +280,9 @@ export const DROP_STEPS = [
         : 'the drop was not watched'
   },
   {
-    name: 'Dropped card reads Engine offline',
-    expectedFailure:
-      'Q-420: the app treats a lost link as reconnecting, so the card stays on Checking…',
+    name: 'Dropped card reads Reconnecting, then Offline',
     ignoreErrors: UNREACHABLE,
-    run: ({ evaluate }) =>
-      evaluate(
-        inPage(
-          `return card('smoke-mini').endsWith('Engine offline') ? null : 'second card: ' + card('smoke-mini')`
-        )
-      )
+    run: droppedCardTurnsOffline
   },
   { name: 'Second machine returns', run: secondMachineReturns, ignoreErrors: UNREACHABLE }
 ]

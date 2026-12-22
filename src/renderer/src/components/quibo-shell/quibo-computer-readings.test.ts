@@ -130,7 +130,7 @@ describe('liveReadings', () => {
 
   it('drops health and engine status unless the computer is connected', () => {
     expect(liveReadings('connected', readings)).toBe(readings)
-    for (const connection of ['connecting', 'offline'] as const) {
+    for (const connection of ['connecting', 'reconnecting', 'offline'] as const) {
       const live = liveReadings(connection, readings)
       expect(live.health).toBeNull()
       expect(live.orgs.map((org) => org.online)).toEqual([false])

@@ -36380,7 +36380,10 @@
         "allMachines": "All Machines",
         "count_one": "{{count}} computer",
         "count_other": "{{count}} computers",
-        "thisComputer": "This computer"
+        "thisComputer": "This computer",
+        "reconnecting": "Reconnecting…",
+        "offline": "Offline",
+        "reconnectingVia": "reconnecting via {{transport}}…"
       },
       "health": {
         "title": "Machine health · {{machine}}",

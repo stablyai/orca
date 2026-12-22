@@ -4,16 +4,12 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  computerConnectionSignature,
-  computerSubtitle,
-  computerTransport,
-  parseComputerConnectionSignature
-} from './quibo-computer-connection'
+import { computerSubtitle, computerTransport } from './quibo-computer-connection'
 import { dropOrgItems, dropSnapshotItems, liveReadings } from './quibo-computer-readings'
 import { getQuiboOrgSnapshotRpc, listQuiboOrgsRpc } from './quibo-runtime-client'
 import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
+import { useQuiboComputerConnections } from './use-quibo-computer-connections'
 import { useQuiboItemRefresh } from './use-quibo-item-refresh'
 import { useQuiboMachineDetails } from './use-quibo-machine-details'
 import { useQuiboShellActions } from './use-quibo-shell-actions'
@@ -42,11 +38,7 @@ function targetComputerId(target: RuntimeClientTarget): string {
 export function useQuiboShellState() {
   const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  // Why: select a primitive signature so unrelated host-status churn does not re-render the shell.
-  const connectionSignature = useAppStoreKey(
-    'runtimeStatusByEnvironmentId',
-    computerConnectionSignature
-  )
+  const connectionById = useQuiboComputerConnections()
   const [selectedHostId, setSelectedHostId] = useState<string>(LOCAL_ID)
   const [selectedOrgName, setSelectedOrgName] = useState<string | null>(null)
   const [section, setSection] = useState<QuiboSectionId>('home')
@@ -72,7 +64,6 @@ export function useQuiboShellState() {
         address: null
       }
     ]
-    const connectionById = parseComputerConnectionSignature(connectionSignature)
     for (const env of runtimeEnvironments ?? []) {
       if (!env?.id) {
         continue
@@ -83,7 +74,7 @@ export function useQuiboShellState() {
       list.push({
         id: env.id,
         label: env.name || env.id,
-        subtitle: computerSubtitle(connection, transport),
+        subtitle: computerSubtitle(connection, transport, t),
         target: { kind: 'environment', environmentId: env.id },
         online,
         connection,
@@ -93,7 +84,7 @@ export function useQuiboShellState() {
       })
     }
     return list
-  }, [runtimeEnvironments, connectionSignature, t])
+  }, [runtimeEnvironments, connectionById, t])
 
   const computers = useMemo<QuiboComputerOption[]>(
     () => [buildAllMachinesOption(physicalComputers, t), ...physicalComputers],

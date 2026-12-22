@@ -1,7 +1,11 @@
 import type React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
-import { computerDotClass, computerEngineState } from './quibo-computer-connection'
+import {
+  computerDotClass,
+  computerEngineLabel,
+  computerEngineState
+} from './quibo-computer-connection'
 import type { QuiboClaudeLimits, QuiboComputerOption } from './quibo-shell-types'
 import { HealthPlaceholder, WorkersPlaceholder } from './HealthPlaceholder'
 import { formatComputerName } from './QuiboTopBar'
@@ -240,13 +244,7 @@ export function MachineHealthCard({
             <WorkersPlaceholder checking={healthChecking} />
           )}
         </span>
-        <span>
-          {engineState === 'online'
-            ? t('quibo.shell.engine.online', 'Engine online')
-            : engineState === 'checking'
-              ? t('quibo.shell.engine.checking', 'Checking…')
-              : t('quibo.shell.engine.offline', 'Engine offline')}
-        </span>
+        <span>{computerEngineLabel(engineState, t)}</span>
       </div>
     </section>
   )

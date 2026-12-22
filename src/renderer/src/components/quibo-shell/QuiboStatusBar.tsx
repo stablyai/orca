@@ -4,6 +4,7 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
 import { HealthPlaceholder } from './HealthPlaceholder'
+import { computerEngineLabel, computerEngineState } from './quibo-computer-connection'
 import { formatComputerName } from './QuiboTopBar'
 import type { QuiboClaudeLimits, QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 
@@ -123,9 +124,10 @@ export function QuiboStatusBar({
           />
           {health?.engineOnline
             ? t('quibo.shell.engine.label', 'Engine')
-            : healthChecking
-              ? t('quibo.shell.engine.checking', 'Checking…')
-              : t('quibo.shell.engine.offline', 'Engine offline')}
+            : computerEngineLabel(
+                computerEngineState(activeComputer.connection, false, healthChecking),
+                t
+              )}
         </button>
         <span className="text-[#232327]">|</span>
         <button

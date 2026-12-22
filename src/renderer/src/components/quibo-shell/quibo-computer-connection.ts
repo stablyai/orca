@@ -1,10 +1,14 @@
+import type { Translate } from '@/i18n/use-translate'
 import { classifyRuntimeEnvironmentHost } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   runtimeHostConnectionStateForEntry,
   runtimeStatusForOverall
 } from '../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import type { RuntimeEnvironmentStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  lastVerifiedRuntimeStatus,
+  type RuntimeEnvironmentStatus
+} from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { isRuntimeRelayEndpoint } from '../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { QuiboComputerConnection, QuiboComputerTransport } from './quibo-shell-types'
@@ -54,8 +58,22 @@ export function computerTransport(environment: PublicKnownRuntimeEnvironment): {
 export function computerConnection(
   status: RuntimeEnvironmentStatus | undefined
 ): QuiboComputerConnection {
-  const overall = runtimeStatusForOverall(runtimeHostConnectionStateForEntry(status))
-  return overall === 'connected' ? 'connected' : overall === 'connecting' ? 'connecting' : 'offline'
+  const state = runtimeHostConnectionStateForEntry(status)
+  const overall = runtimeStatusForOverall(state)
+  if (overall !== 'connecting') {
+    return overall === 'connected' ? 'connected' : 'offline'
+  }
+  return state === 'reconnecting' || lastVerifiedRuntimeStatus(status) !== null
+    ? 'reconnecting'
+    : 'connecting'
+}
+
+/** The runtime retries a lost link forever, so past the grace time the computer reads offline. */
+export function settledComputerConnection(
+  connection: QuiboComputerConnection,
+  graceOver: boolean
+): QuiboComputerConnection {
+  return connection === 'reconnecting' && graceOver ? 'offline' : connection
 }
 
 /** `id=connection` pairs, stable across status updates that do not change any host's verdict. */
@@ -83,6 +101,7 @@ export function parseComputerConnectionSignature(
 const CONNECTION_DOT: Record<QuiboComputerConnection, string> = {
   connected: 'bg-[#34d399]',
   connecting: 'bg-[#f59e0b]',
+  reconnecting: 'bg-[#f59e0b]',
   offline: 'bg-[#71717a]'
 }
 
@@ -90,14 +109,19 @@ export function computerDotClass(connection: QuiboComputerConnection): string {
   return CONNECTION_DOT[connection]
 }
 
+export type ComputerEngineState = 'online' | 'checking' | 'reconnecting' | 'unreachable' | 'offline'
+
 /** A health reading can outlive the connection, so it only counts while the computer is connected. */
 export function computerEngineState(
   connection: QuiboComputerConnection,
   engineOnline: boolean,
   healthChecking: boolean
-): 'online' | 'checking' | 'offline' {
+): ComputerEngineState {
+  if (connection === 'offline') {
+    return 'unreachable'
+  }
   if (connection !== 'connected') {
-    return connection === 'connecting' ? 'checking' : 'offline'
+    return connection === 'connecting' ? 'checking' : 'reconnecting'
   }
   if (engineOnline) {
     return 'online'
@@ -105,9 +129,25 @@ export function computerEngineState(
   return healthChecking ? 'checking' : 'offline'
 }
 
+export function computerEngineLabel(state: ComputerEngineState, t: Translate): string {
+  switch (state) {
+    case 'online':
+      return t('quibo.shell.engine.online', 'Engine online')
+    case 'checking':
+      return t('quibo.shell.engine.checking', 'Checking…')
+    case 'reconnecting':
+      return t('quibo.shell.computers.reconnecting', 'Reconnecting…')
+    case 'unreachable':
+      return t('quibo.shell.computers.offline', 'Offline')
+    case 'offline':
+      return t('quibo.shell.engine.offline', 'Engine offline')
+  }
+}
+
 export function computerSubtitle(
   connection: QuiboComputerConnection,
-  transport: QuiboComputerTransport
+  transport: QuiboComputerTransport,
+  t: Translate
 ): string {
   const via = TRANSPORT_LABEL[transport]
   if (connection === 'connected') {
@@ -115,6 +155,11 @@ export function computerSubtitle(
   }
   if (connection === 'connecting') {
     return `connecting via ${via}…`
+  }
+  if (connection === 'reconnecting') {
+    return t('quibo.shell.computers.reconnectingVia', 'reconnecting via {{transport}}…', {
+      transport: via
+    })
   }
   return `offline · ${via}`
 }

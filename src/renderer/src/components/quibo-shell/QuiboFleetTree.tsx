@@ -2,7 +2,11 @@ import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { computerDotClass } from './quibo-computer-connection'
+import {
+  computerDotClass,
+  computerEngineLabel,
+  computerEngineState
+} from './quibo-computer-connection'
 import { ALL_MACHINES_ID, type QuiboMachineOverview } from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
 
@@ -83,6 +87,11 @@ export function QuiboFleetTree({
             .filter((ticket) => ticket.status !== 'cancelled')
             .slice(0, 10)
           const claims = entry.snapshot?.claims ?? []
+          const engineState = computerEngineState(
+            entry.computer.connection,
+            entry.health?.engineOnline ?? false,
+            entry.healthChecking ?? false
+          )
 
           return (
             <div key={entry.computer.id} className="mb-2">
@@ -225,9 +234,9 @@ export function QuiboFleetTree({
                   ) ||
                     sessionTabs.length === 0) ? (
                     <div className="px-1.5 py-0.5 text-[11px] text-[#52525b]">
-                      {entry.healthChecking
-                        ? t('quibo.shell.engine.checking', 'Checking…')
-                        : t('quibo.shell.fleet.noOrgs', '· no orgs')}
+                      {engineState === 'online' || engineState === 'offline'
+                        ? t('quibo.shell.fleet.noOrgs', '· no orgs')
+                        : computerEngineLabel(engineState, t)}
                     </div>
                   ) : null}
                 </div>

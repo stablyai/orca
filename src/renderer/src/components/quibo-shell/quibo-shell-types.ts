@@ -9,7 +9,7 @@ export const ALL_MACHINES_ID = 'all'
 
 export type QuiboSectionId = 'home' | 'needs-you' | 'tasks' | 'agents' | 'automations' | 'settings'
 
-export type QuiboComputerConnection = 'connected' | 'connecting' | 'offline'
+export type QuiboComputerConnection = 'connected' | 'connecting' | 'reconnecting' | 'offline'
 export type QuiboComputerTransport =
   | 'local'
   | 'ssh'
