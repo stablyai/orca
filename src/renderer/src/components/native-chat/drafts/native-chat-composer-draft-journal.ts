@@ -156,13 +156,26 @@ export function journalNativeChatComposerDraftChanges(
   if (changes.size === 0) {
     return
   }
+  // A move checkpoint suffices for an unchanged saved draft. Replaying a copy could undo a clear.
+  const edits = new Map(
+    [...changes].filter(
+      ([, { retire, at }]) =>
+        !retire ||
+        ![...retire.values()].every(
+          (source) => source.durable && !source.merged && source.installedAt === at
+        )
+    )
+  )
+  if (!edits.size) {
+    return
+  }
   const kept = readEntries().filter(
-    (entry) => isAddition(entry) || entry.at > (changes.get(entry.scopeKey)?.at ?? -Infinity)
+    (entry) => isAddition(entry) || entry.at > (edits.get(entry.scopeKey)?.at ?? -Infinity)
   )
   let used = JSON.stringify(kept.filter((entry) => !isAddition(entry) && entry.draft)).length
   const added: JournalEntry[] = []
   const retired = new Map<string, number>()
-  const bySize = [...changes]
+  const bySize = [...edits]
     .map(([scopeKey, { draft, at }]) => ({ scopeKey, draft, at, run: THIS_RUN }))
     .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
     .sort((left, right) => left.size - right.size)
@@ -174,8 +187,8 @@ export function journalNativeChatComposerDraftChanges(
     if (entry.draft) {
       used += size
     }
-    for (const [source, { savedAt }] of changes.get(entry.scopeKey)?.retire ?? []) {
-      retired.set(source, Math.max(savedAt, retired.get(source) ?? 0))
+    for (const [source, { draft }] of changes.get(entry.scopeKey)?.retire ?? []) {
+      retired.set(source, Math.max(draft.savedAt, retired.get(source) ?? 0))
     }
   }
   if (added.length > 0) {

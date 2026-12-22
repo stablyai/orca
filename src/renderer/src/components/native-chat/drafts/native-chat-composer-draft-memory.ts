@@ -15,6 +15,7 @@ import { reconcileNativeChatStagedDraft } from './native-chat-draft-attachment-s
 // Memory owns drafts; storage keeps a copy shared by the API and persistence modules.
 
 import type {
+  CopiedPaneDraft,
   DeferredDraftRemoval,
   NativeChatComposerDraft,
   NativeChatComposerDraftImage,
@@ -28,7 +29,7 @@ export type DraftRecord = StoredNativeChatComposerDraft & { readonly unsavedText
 export type UnconfirmedDraftChange = {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly at: number
-  readonly retire?: ReadonlyMap<string, { savedAt: number; unchanged: boolean }>
+  readonly retire?: ReadonlyMap<string, CopiedPaneDraft>
 }
 
 export const records = new Map<string, DraftRecord>()
@@ -36,10 +37,8 @@ export type NativeChatDraftPosition = (
   | { at: 'start' | 'end' }
   | { at: 'selection'; from: number; to: number }
 ) & { target?: string; pending: boolean }
-export const nativeChatDraftPositions = new WeakMap<
-  NativeChatComposerDraft,
-  NativeChatDraftPosition
->()
+type DraftPositions = WeakMap<NativeChatComposerDraft, NativeChatDraftPosition>
+export const nativeChatDraftPositions: DraftPositions = new WeakMap()
 
 export function retireNativeChatDraftPosition(
   draft: NativeChatComposerDraft | undefined,

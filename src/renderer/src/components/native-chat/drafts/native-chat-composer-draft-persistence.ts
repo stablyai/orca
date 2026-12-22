@@ -22,6 +22,7 @@ import {
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
 import * as paneDrafts from './native-chat-pane-draft-moves'
+import { writeMovedPaneDraft } from './native-chat-pane-draft-write'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -110,12 +111,11 @@ function persist(scopeKey: string): void {
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
   const at = draft?.savedAt ?? nextSavedAt()
-  const retire = paneDrafts.retiringPaneDrafts(scopeKey, at)
-  const change: UnconfirmedDraftChange = { draft, at, retire }
+  const change = { draft, at, retire: paneDrafts.retiringPaneDrafts(scopeKey, at) }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const write = retire
-    ? paneDrafts.writeMovedPaneDraft(scopeKey, change, retire)
+  const write = change.retire
+    ? writeMovedPaneDraft(scopeKey, change, change.retire)
     : draft
       ? storage.write(scopeKey, draft)
       : storage.remove([scopeKey])

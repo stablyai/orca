@@ -51,11 +51,17 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly owner?: NativeChatComposerDraftOwner
 }
 
+export type CopiedPaneDraft = {
+  readonly draft: StoredNativeChatComposerDraft
+  readonly durable: boolean
+  readonly installedAt: number
+  readonly merged: boolean
+}
+
 export type DeferredDraftRemoval = {
   destinationScope: string
   savedAt: number
-  copiedAt?: number
-  merged?: boolean
+  pane?: CopiedPaneDraft
 }
 
 /** Resolve writes/removals only after commit; reject refused persistence. */

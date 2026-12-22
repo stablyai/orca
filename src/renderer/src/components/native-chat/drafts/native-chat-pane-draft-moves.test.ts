@@ -90,18 +90,31 @@ it.each([
   }
 )
 
-it('retires only the revision incorporated into the move when another window saves first', async () => {
+it('rebases a queued addition on the revision recovered from another window', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
   setNativeChatComposerDraftStorageForTests(storage)
   await hydrateNativeChatComposerDrafts()
   storage.drafts.set(from, { text: 'Edited elsewhere', images: [], savedAt: 2 })
   moveNativeChatPaneDraft(move)
+  appendToNativeChatComposerDraft(to, { text: 'Local' })
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
-    [to, 'Edited elsewhere']
+    [to, 'Edited elsewhere\n\nLocal']
   ])
-  expect(readNativeChatComposerDraft(to).text).toBe('Edited elsewhere')
+  expect(readNativeChatComposerDraft(to).text).toBe('Edited elsewhere\n\nLocal')
+})
+
+it('does not revive a saved draft already moved and cleared by another window', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(from, { text: 'Sent', images: [], savedAt: 1 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  storage.drafts.delete(from)
+  moveNativeChatPaneDraft(move)
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts]).toEqual([])
+  expect(readNativeChatComposerDraft(to).text).toBe('')
 })
 
 it('does not replay a cleared addition after an earlier move retires the same source', () => {

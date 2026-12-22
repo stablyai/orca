@@ -13,6 +13,7 @@ import {
 import {
   deferredRemovals,
   dirtyScopes,
+  hasLocalChange,
   isNativeChatSetupDraft,
   installNativeChatDraftRecord,
   load,
@@ -140,6 +141,9 @@ function applyLoaded(
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
     if (destination) {
+      if (changed) {
+        dirtyScopes.add(scopeKey)
+      }
       moved.set(scopeKey, draft)
       continue
     }
@@ -188,8 +192,7 @@ export function installMovedPaneDraft(from: string, to: string, draft: DraftReco
   deferredRemovals.set(from, {
     destinationScope: to,
     savedAt,
-    copiedAt: draft.savedAt,
-    merged: !!current
+    pane: { draft, installedAt: savedAt, durable: !hasLocalChange(from), merged: !!current }
   })
   dirtyScopes.add(from)
   dirtyScopes.add(to)

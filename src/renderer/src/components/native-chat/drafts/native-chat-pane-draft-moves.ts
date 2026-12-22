@@ -4,25 +4,18 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import {
   deferredRemovals,
   dirtyScopes,
-  installNativeChatDraftRecord,
   load,
-  nextSavedAt,
-  notifyScope,
-  reconcileRestoredImageChecks,
   resolveNativeChatComposerDraftOwner,
-  unconfirmed,
   records,
   refusedScopes,
+  unconfirmed,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import { pruneNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
-import {
-  nativeChatComposerDraftStorage,
-  parseStoredNativeChatComposerDraft,
-  type NativeChatComposerDraftOwner
+import type {
+  CopiedPaneDraft,
+  NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
-import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from './native-chat-draft-scope'
 
 const PREFIX = 'orca:nativeChatPendingPaneMoves:v1:'
@@ -47,12 +40,12 @@ export function paneDraftsLoaded(): void {
   onLoaded.clear()
 }
 
-/** Stamp older drafts on the next edit or move, only when the original route still agrees. */
+/** A restart may replace the process without changing the tab, host or workspace. */
 export function ownerForDraftSave(
   scope: string,
   owner?: NativeChatComposerDraftOwner
 ): NativeChatComposerDraftOwner | undefined {
-  if (!owner || owner.panePtyId || !isPaneScope(scope)) {
+  if (!owner || !isPaneScope(scope)) {
     return owner ?? resolveNativeChatComposerDraftOwner(scope)
   }
   const live = resolveNativeChatComposerDraftOwner(scope)
@@ -196,66 +189,15 @@ export function rememberPaneDraftMove(from: string, to: string): void {
 
 /** Only retire a source after its contents have been folded into this exact write. */
 export function retiringPaneDrafts(scope: string, at: number): UnconfirmedDraftChange['retire'] {
-  let retire: Map<string, { savedAt: number; unchanged: boolean }> | undefined
+  let retire: Map<string, CopiedPaneDraft> | undefined
   for (const [source, to] of moves) {
     const removal = deferredRemovals.get(source)
-    if (
-      to === scope &&
-      removal?.copiedAt !== undefined &&
-      at >= removal.savedAt &&
-      !records.has(source)
-    ) {
+    if (to === scope && removal?.pane && at >= removal.savedAt && !records.has(source)) {
       retire ??= new Map()
-      retire.set(source, {
-        savedAt: removal.copiedAt,
-        unchanged: !removal.merged && at === removal.savedAt
-      })
+      retire.set(source, removal.pane)
     }
   }
   return retire
-}
-
-/** A different window may have edited the source, or completed the same move, since pickup. */
-export async function writeMovedPaneDraft(
-  scope: string,
-  change: UnconfirmedDraftChange,
-  retire: NonNullable<UnconfirmedDraftChange['retire']>
-): Promise<void> {
-  let result = change.draft
-  await nativeChatComposerDraftStorage().update(
-    scope,
-    (stored, sources) => {
-      for (const [key, { savedAt, unchanged }] of retire) {
-        const source = parseStoredNativeChatComposerDraft(sources.get(key))
-        const latest = source ?? (unchanged ? parseStoredNativeChatComposerDraft(stored) : null)
-        if (!latest || latest.savedAt <= savedAt) {
-          continue
-        }
-        if (!result || (unchanged && result === change.draft && retire.size === 1)) {
-          result = latest
-        } else {
-          const held = new Set(result.images.map(({ id }) => id))
-          const newer = { ...latest, images: latest.images.filter(({ id }) => !held.has(id)) }
-          result = { ...latest, ...result, ...withNativeChatComposerDraftAddition(result, newer) }
-        }
-        result = { ...result, savedAt: nextSavedAt(latest.savedAt) }
-      }
-      return result
-    },
-    retire.keys()
-  )
-  if (
-    !result ||
-    result === change.draft ||
-    unconfirmed.get(scope) !== change ||
-    dirtyScopes.has(scope)
-  ) {
-    return
-  }
-  noteRestoredNativeChatDraft(scope, result)
-  reconcileRestoredImageChecks(scope, result.images, records.get(scope)?.images ?? [])
-  installNativeChatDraftRecord(scope, result)
-  notifyScope(scope)
 }
 
 export function confirmDraftRemovals(
@@ -273,12 +215,17 @@ export function confirmDraftRemovals(
     }
     if (moves.has(source)) {
       const retired = change.retire?.get(source)
-      if (!retired || retired.savedAt !== pending.copiedAt) {
+      // Later input may still need to rebase against the move's committed revision.
+      if (
+        !retired ||
+        retired !== pending.pane ||
+        unconfirmed.get(scope)?.retire?.get(source) === retired
+      ) {
         continue
       }
       dirtyScopes.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, retired.savedAt)
+      pruneNativeChatComposerDraftJournal(source, retired.draft.savedAt)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {

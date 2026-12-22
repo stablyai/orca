@@ -81,20 +81,28 @@ export function createIndexedDbNativeChatComposerDraftStorage(
         source.onsuccess = () => sources.set(key, source.result)
       }
       const read = drafts.get(scopeKey)
+      let failure: { error: unknown } | undefined
       // Why inside the read's callback: the write must land in the same transaction as the read.
       read.onsuccess = () => {
-        const next = apply(read.result, sources)
-        if (next) {
-          drafts.put(next, scopeKey)
-        } else {
-          drafts.delete(scopeKey)
+        try {
+          const next = apply(read.result, sources)
+          if (next) {
+            drafts.put(next, scopeKey)
+          } else {
+            drafts.delete(scopeKey)
+          }
+          for (const key of sources.keys()) {
+            drafts.delete(key)
+          }
+          transaction.commit?.()
+        } catch (error) {
+          failure = { error }
+          transaction.abort()
         }
-        for (const key of sources.keys()) {
-          drafts.delete(key)
-        }
-        transaction.commit?.()
       }
-      await done
+      await done.catch((error: unknown) => {
+        throw failure ? failure.error : error
+      })
     }
   }
 }
