@@ -6914,7 +6914,16 @@
       "agentCommandMissing": "オートメーション Agent を起動できませんでした。このホストでコマンド（{{missingCommandLine}}）を実行できませんでした。",
       "agentNoResultWithin6h": "{{agent}} は 6 時間以内に結果を報告しませんでした。チャットを開いてから再実行してください。",
       "agentUnconfirmedAfterRestart": "Orca の再起動後、{{agent}} は今回の実行を確認できませんでした。ワークスペースを開いてから再実行してください。",
-      "agentStoppedReporting": "{{agent}} は今回の実行結果の報告を停止しました。チャットを開いてから再実行してください。"
+      "agentStoppedReporting": "{{agent}} は今回の実行結果の報告を停止しました。チャットを開いてから再実行してください。",
+      "blocked": {
+        "trustWorkspace": "Agent はこのフォルダーを信頼するよう求めて待機しています。",
+        "update": "Agent は更新の確認への応答を待っています。",
+        "folder": "Agent が作業するフォルダーを尋ねています。",
+        "model": "Agent がモデルの選択を求めています。",
+        "approval": "Agent は操作の承認を待っています。",
+        "signIn": "Agent はサインインを待っています。",
+        "prompt": "Agent は応答が必要なプロンプトで停止しました。"
+      }
     },
     "botTarget": {
       "fieldLabel": "ボットまたはプロジェクト",
