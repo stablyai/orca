@@ -65,7 +65,6 @@ type ReconcileArgs = {
   isEnabled: () => boolean
   /** Convert older forms at startup/opt-in, never on launch. */
   convertOlderForms: boolean
-  onScriptWritten?: () => void
 }
 
 type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
@@ -74,12 +73,8 @@ type SettlePlan = Extract<RealHomeCodexHookEntryPlan, { kind: 'settle' }>
 const MAX_PASSES = 4
 
 /** Approve before writing entries; roll back approvals if the entry write fails. */
-export async function reconcileRealHomeCodexHookEntries(
-  args: ReconcileArgs
-): Promise<AgentHookInstallStatus | void> {
-  return await reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, {
-    pristineBackup: true
-  })
+export function reconcileRealHomeCodexHookEntries(args: ReconcileArgs) {
+  return reconcileCodexHookEntriesInHome(getRealHomeCodexHookHome(), args, { pristineBackup: true })
 }
 
 export async function reconcileCodexHookEntriesInHome(
@@ -233,7 +228,6 @@ function reconcilePass(
   }
 
   writeManagedScript(material.scriptPath, material.script)
-  args.onScriptWritten?.()
   writeCodexHookApprovalsBeforeEntries(
     tomlPath,
     approvals,

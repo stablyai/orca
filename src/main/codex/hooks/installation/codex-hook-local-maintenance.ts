@@ -1,3 +1,4 @@
+import { getRealHomeHooksJsonPath } from '../reconciliation/codex-real-home-hooks-json'
 import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
@@ -5,6 +6,7 @@ import { readFile } from 'node:fs/promises'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import {
   createManagedCommandMatcher,
+  stripManagedHookEntries,
   hookDefinitionHasManagedCommand
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import {
@@ -51,8 +53,27 @@ export async function removeCodexHooksExclusively(
   // A malformed runtime file must not strand real-home or legacy hooks after disabling.
   const cleanup = await removeRealHomeCodexHookForOptOut(codexHashes)
   await cleanupLegacyManagedHookRepresentations()
-  const status = stripped.kind === 'status' ? stripped.status : getStatus()
-  return typeof cleanup === 'string' ? status : cleanup
+  if (cleanup !== 'removed') {
+    return removalFailure(getRealHomeHooksJsonPath(), cleanup)
+  }
+  return stripped.kind === 'status' ? stripped.status : getStatus()
+}
+
+async function removalFailure(
+  path: string,
+  failure: AgentHookInstallStatus | 'unavailable'
+): Promise<AgentHookInstallStatus> {
+  const raw = await readFile(path, 'utf8').catch((error: unknown) => errorStatus('codex', error))
+  if (typeof raw !== 'string') {
+    return failure === 'unavailable' ? { ...raw, configPath: path, failureKind: 'read' } : failure
+  }
+  const { config, unparsable } = parseHooksJson(raw)
+  if (failure === 'unavailable') {
+    return hooksJsonErrorStatus('codex', path, 'Could not read Codex hooks.json', unparsable)
+  }
+  const matches = createManagedCommandMatcher(getCodexManagedScriptFileName())
+  const managedHooksPresent = stripManagedHookEntries({ ...config?.hooks }, matches)
+  return { ...failure, managedHooksPresent }
 }
 
 export async function removeCodexAccountHooks(
@@ -62,8 +83,8 @@ export async function removeCodexAccountHooks(
   const matches = createManagedCommandMatcher(getCodexManagedScriptFileName())
   let failure: AgentHookInstallStatus | undefined
   for (const runtimeHomePath of accounts) {
+    const configPath = getConfigPath(runtimeHomePath)
     const result = await runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
-      const configPath = getConfigPath(runtimeHomePath)
       const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
         if (isDefinitiveAbsence(error)) {
           return null
@@ -97,7 +118,7 @@ export async function removeCodexAccountHooks(
         codexHashes: await readEveryKnownCodexHookHashesAsync()
       })
       return effects.kind === 'status' ? effects.status : undefined
-    }).catch((error: unknown) => errorStatus('codex', error))
+    }).catch((error: unknown) => removalFailure(configPath, errorStatus('codex', error)))
     if (result?.state === 'error') {
       failure ??= result
     }

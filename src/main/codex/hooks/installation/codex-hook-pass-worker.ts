@@ -49,12 +49,7 @@ export function toTransportedError(error: unknown): TransportedError {
   const value = error instanceof Error ? error : new Error(String(error))
   const code = 'code' in value && typeof value.code === 'string' ? value.code : undefined
   const path = 'path' in value && typeof value.path === 'string' ? value.path : undefined
-  return {
-    name: value.name,
-    message: value.message,
-    ...(code ? { code } : {}),
-    ...(path ? { path } : {})
-  }
+  return { name: value.name, message: value.message, code, path }
 }
 
 function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
