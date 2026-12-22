@@ -85,8 +85,8 @@ export function installGoogleSetupHostWatch(
   }
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
-  // This host's own browser keeps Google's client page out of click effects.
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page))
+  // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(deps.runs, page, deps.botWorkspace))
   return () => {
     if (browser && 'setStandingDownloadClaim' in browser) {
       browser.setStandingDownloadClaim(null)
