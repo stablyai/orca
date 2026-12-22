@@ -6,16 +6,14 @@ import type {
   ClaudeUsageTypes,
   CodexUsageTypes,
   OpenCodeUsageTypes,
-  MuseUsageTypes,
-  OmpUsageTypes
+  MuseUsageTypes
 } from './usage-provider-slice-contract'
 
 export type {
   ClaudeUsageSlice,
   CodexUsageSlice,
   OpenCodeUsageSlice,
-  MuseUsageSlice,
-  OmpUsageSlice
+  MuseUsageSlice
 } from './usage-provider-slice-contract'
 
 export const createClaudeUsageSlice = createUsageProviderSlice<
@@ -62,20 +60,11 @@ export const createMuseUsageSlice = createUsageProviderSlice<'muse', 'Muse', Mus
   hasCachedData: (state) => state.hasAnyMuseData
 })
 
-export const createOmpUsageSlice = createUsageProviderSlice<'omp', 'Omp', OmpUsageTypes>({
-  prefix: 'omp',
-  name: 'Omp',
-  initialScope: 'orca',
-  initialRange: '30d',
-  getApi: (host) => usageApiForHost(host, 'ompUsage'),
-  hasCachedData: (state) => state.hasAnyOmpData
-})
-
 /** A host switch clears every provider's numbers, keeping the chosen scope and range. */
 export function clearUsageProviderData(): Partial<AppState> {
   return Object.assign(
     {},
-    ...(['claude', 'codex', 'openCode', 'muse', 'omp'] as const).map((prefix) =>
+    ...(['claude', 'codex', 'openCode', 'muse'] as const).map((prefix) =>
       createUsagePatch(prefix, {
         failure: null,
         scanState: null,

@@ -18,13 +18,8 @@ import type {
   MuseUsageScanState,
   MuseUsageSummary
 } from '../../../../shared/agent-usage/analytics/muse-usage-types'
-import type {
-  OmpUsageDailyPoint,
-  OmpUsageScanState,
-  OmpUsageSummary
-} from '../../../../shared/agent-usage/analytics/omp-usage-types'
 
-export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse' | 'omp'
+export type UsageProviderId = 'claude' | 'codex' | 'opencode' | 'muse'
 
 export type UsageProviderOverview = {
   id: UsageProviderId
@@ -57,7 +52,6 @@ export type UsageOverviewDailyPoint = {
   codexTokens: number
   openCodeTokens: number
   museTokens: number
-  ompTokens: number
   intensity: 0 | 1 | 2 | 3 | 4
 }
 
@@ -108,10 +102,5 @@ export type UsageOverviewInput = {
     scanState: MuseUsageScanState | null
     summary: MuseUsageSummary | null
     daily: MuseUsageDailyPoint[]
-  }
-  omp: {
-    scanState: OmpUsageScanState | null
-    summary: OmpUsageSummary | null
-    daily: OmpUsageDailyPoint[]
   }
 }
