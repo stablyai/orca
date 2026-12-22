@@ -40,6 +40,9 @@ export const HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY = 'accounts.host-sign-in-rea
 // Why separate: the two above shipped before phones could call the sign-in; Windows hosts never advertise it.
 export const MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY =
   'accounts.mobile-host-sign-in.v1' as const
+// Why separate: hosts with the Antigravity sign-in's long poll may still refuse it to a phone.
+export const MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY =
+  'accounts.mobile-antigravity-sign-in.v1' as const
 
 export const ACCOUNT_RUNTIME_CAPABILITIES = [
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
@@ -61,7 +64,8 @@ export const ACCOUNT_RUNTIME_CAPABILITIES = [
   USAGE_CREDENTIALS_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
-  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
+  MOBILE_ANTIGRAVITY_SIGN_IN_RUNTIME_CAPABILITY
 ] as const
 
 export const USAGE_POLLER_REQUIRED_CAPABILITIES: ReadonlySet<string> = new Set([
