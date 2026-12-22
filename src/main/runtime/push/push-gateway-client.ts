@@ -38,6 +38,8 @@ const SendResponseSchema = lazyZodSchema(() =>
 
 export type PushSendResult = z.infer<typeof SendResponseSchema>['results'][number]
 
+export type PushCoverageWindow = { expiresAt: number; origin?: number }
+
 export type PushSendNotification = {
   kind?: 'alert' | 'dismiss' | 'badge'
   /** This host's unread count; the gateway sums every host's into the phone's icon badge. */
@@ -129,9 +131,10 @@ export class PushGatewayClient {
     registrationIds: readonly string[]
     notification: PushSendNotification
   }): Promise<
-    PushGatewayResult<{ results: readonly PushSendResult[]; coverageExpiresAt?: number }>
+    PushGatewayResult<{ results: readonly PushSendResult[]; coverage?: PushCoverageWindow }>
   > {
     const startedAt = this.now()
+    const origin = startedAt - performance.now()
     const response = await this.authorized('/v1/send', {
       method: 'POST',
       body: {
@@ -154,7 +157,11 @@ export class PushGatewayClient {
       expiresAt && Number.isFinite(gatewayTime)
         ? expiresAt - Math.max(0, gatewayTime + 1000 - startedAt)
         : 0
-    return { ok: true, results: parsed.value.results, coverageExpiresAt }
+    return {
+      ok: true,
+      results: parsed.value.results,
+      coverage: { expiresAt: coverageExpiresAt, origin }
+    }
   }
 
   private async authorized(

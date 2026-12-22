@@ -6,6 +6,7 @@ import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
+import type { PushCoverageWindow } from './push-gateway-client'
 import type { PushDispatcherRegistry } from './push-target-registry'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
@@ -62,10 +63,9 @@ export type ExecutionHostPushCoverage = {
   ) => Promise<ReadonlySet<string>>
 }
 
-type PushReceipt = {
+type PushReceipt = PushCoverageWindow & {
   digest: string | undefined
   registrationId: string
-  expiresAt: number
   version?: symbol
 }
 
@@ -104,7 +104,7 @@ export class PushBurstSlots {
   async coveredDigests(
     registry: Pick<PushDispatcherRegistry, 'listDevices'>,
     request: NotificationPushCoverageRequest,
-    versions?: ReadonlyMap<string, symbol | null>
+    versions?: ReadonlyMap<string, symbol | null | undefined>
   ): Promise<string[]> {
     const askedAt = this.now()
     const registered = new Set(
@@ -132,9 +132,12 @@ export class PushBurstSlots {
           return
         }
         const receipt = await Promise.race([delivery.receipt, late])
-        return receipt?.digest === digest
-          ? { ...receipt, digest, held, origin: delivery.origin }
-          : undefined
+        if (receipt?.digest !== digest) {
+          return
+        }
+        // A retry can run after a clock correction, but its first attempt may already be queued.
+        const origin = Math.max(delivery.origin, receipt.origin ?? delivery.origin)
+        return { ...receipt, digest, held, origin }
       })
       const receipts = await Promise.all(answers)
       if (!receipts.some(Boolean)) {
