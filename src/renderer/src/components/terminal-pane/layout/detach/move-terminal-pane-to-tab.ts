@@ -1,11 +1,10 @@
 import { toast } from 'sonner'
-import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
 import { translate } from '@/i18n/i18n'
+import type { WindowRefusalCode } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneSide } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { holdPaneTabMove } from './terminal-pane-tab-detach'
@@ -18,6 +17,7 @@ export function moveTerminalPaneToTab(args: {
   ptyId: string
   targetLeafId: string
   side: PaneSide
+  accepted: () => boolean
   refused: () => void
 }): void {
   const { source, target, leafId, ptyId, targetLeafId, side } = args
@@ -28,7 +28,37 @@ export function moveTerminalPaneToTab(args: {
     return
   }
   const forget = expectPaneToMountFocused(target.entityId, leafId)
-  const refused = () => {
+  const accept = (routed: boolean) => {
+    release()
+    if (!routed) {
+      forget()
+    }
+    if (!args.accepted()) {
+      return
+    }
+    const state = useAppStore.getState()
+    const layout = state.terminalLayoutsByTabId[target.entityId]
+    if (
+      state.activeWorktreeId === worktreeId &&
+      state.activeTabId === target.entityId &&
+      layout?.ptyIdsByLeafId?.[leafId] === ptyId
+    ) {
+      if (layout.activeLeafId !== leafId) {
+        appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
+      }
+      appStoreActions.activateTab(target.id, { worktreeId, recordFocus: true })
+    }
+  }
+  const refused = (code?: WindowRefusalCode) => {
+    // A lost reply cannot undo a move the owner's frame already shows.
+    if (
+      code === 'call_failed' &&
+      useAppStore.getState().terminalLayoutsByTabId[target.entityId]?.ptyIdsByLeafId?.[leafId] ===
+        ptyId
+    ) {
+      accept(true)
+      return
+    }
     release()
     forget()
     args.refused()
@@ -48,29 +78,7 @@ export function moveTerminalPaneToTab(args: {
     {
       refused,
       asToday: refused,
-      apply: (_, origin) => {
-        release()
-        if (!origin.routed) {
-          forget()
-        }
-        // A paired host can acknowledge the write before its disconnected layout stream catches up.
-        const fromPaneKey = makePaneKey(source.entityId, leafId)
-        const toPaneKey = makePaneKey(target.entityId, leafId)
-        appStoreActions.transferAgentPaneAuthority({ fromPaneKey, toPaneKey, ptyId })
-        moveNativeChatPaneDraft(fromPaneKey, toPaneKey)
-        const state = useAppStore.getState()
-        const layout = state.terminalLayoutsByTabId[target.entityId]
-        if (
-          state.activeWorktreeId === worktreeId &&
-          state.activeTabId === target.entityId &&
-          layout?.ptyIdsByLeafId?.[leafId] === ptyId
-        ) {
-          if (layout.activeLeafId !== leafId) {
-            appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
-          }
-          appStoreActions.activateTab(target.id, { worktreeId, recordFocus: true })
-        }
-      }
+      apply: (_, origin) => accept(origin.routed)
     }
   )
   if (!sent) {

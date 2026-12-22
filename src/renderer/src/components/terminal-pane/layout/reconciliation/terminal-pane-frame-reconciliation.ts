@@ -8,6 +8,32 @@ import {
 import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
+/** Coalesced frames can replace every mounted leaf. Mount one successor before detaching the last. */
+export function detachMovedPane(
+  manager: PaneManager,
+  paneId: number,
+  layout: TerminalLayoutSnapshot,
+  hostOwnsPanes: boolean
+): boolean {
+  if (manager.getPaneCount() === 1) {
+    const leaves = collectLeafIds(layout.root)
+    const leafId = leaves.find((id) => layout.ptyIdsByLeafId?.[id]) ?? leaves[0]
+    const ptyId = leafId && layout.ptyIdsByLeafId?.[leafId]
+    if (!leafId || (hostOwnsPanes && !ptyId)) {
+      return false
+    }
+    const replacement = manager.splitPane(paneId, 'vertical', {
+      leafId,
+      ...(ptyId ? { ptyId } : {}),
+      activate: false
+    })
+    if (!replacement) {
+      return false
+    }
+  }
+  return manager.detachPaneForExternalMove(paneId)
+}
+
 /** Draw main’s tree by mounting added panes, attaching main-started terminals and moving existing panes/ratios. Apply requested local closes and drop panes that never attached; other removals wait for main’s notice. Return whether panes changed. */
 export function reconcileMountedPanesToLayout(args: {
   tabId: string
@@ -34,7 +60,7 @@ export function reconcileMountedPanesToLayout(args: {
       continue
     }
     if (args.movedToAnotherTab?.(pane.id, pane.leafId)) {
-      if (manager.getPaneCount() > 1 && manager.detachPaneForExternalMove(pane.id)) {
+      if (detachMovedPane(manager, pane.id, layout, false)) {
         changed = true
       }
       continue

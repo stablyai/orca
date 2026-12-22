@@ -18,7 +18,7 @@ import {
 } from './workspace-layout-frame-drawn-workspaces'
 import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
-import { reconcileMountedPaneTreesAfterFlush } from './mounted-pane-tree-reconcilers'
+import { reconcileFramePanes } from './mounted-pane-tree-reconcilers'
 import { framePaneFactsShown, framePaneStartsPatch } from './workspace-layout-frame-pane-starts'
 import {
   applyFlushWithHeldDragEnds,
@@ -178,12 +178,11 @@ export function openWorkspaceLayoutFrameSync(
       : { patch: {}, waiting: paneTreeKeys }
     paneTreeKeys = trees.waiting
     const treePatch = trees.patch
-    const layoutsBeforeFlush = base.terminalLayoutsByTabId
     applyFlushWithHeldDragEnds(heldDrags, () => {
       show({ ...rekeyed, ...restoredDrag, ...patch, ...treePatch, ...paneStarts }, builtKeys, base)
     })
     source.onFlushed?.(builtKeys)
-    const layoutsAfterFlush = store.getState().terminalLayoutsByTabId
+    const after = store.getState()
     if (titleUpdates.length > 0) {
       store.getState().updateTabTitles(titleUpdates)
     }
@@ -214,7 +213,7 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
-    reconcileMountedPaneTreesAfterFlush(layoutsBeforeFlush, layoutsAfterFlush)
+    reconcileFramePanes(base, after, cache, changed)
   }
 
   const scheduleFlush = (): void => {

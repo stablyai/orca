@@ -1,6 +1,7 @@
 import { captureTabDragActivationSnapshot } from '@/components/tab-group/drag/tab-drag-preview-activation'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 const TAB_PREVIEW_DELAY_MS = 350
@@ -39,8 +40,11 @@ function createDragLabel(leafId: string) {
 
 export function createPaneTabPreview(worktreeId: string, leafId: string, refresh: () => void) {
   const badge = createDragLabel(leafId)
-  const initial = captureTabDragActivationSnapshot(worktreeId)
-  let selected: Tab | null = null
+  let selected: {
+    tab: Tab
+    initial: ReturnType<typeof captureTabDragActivationSnapshot>
+    unsubscribe: () => void
+  } | null = null
   let label: HTMLElement | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
   let frame: number | null = null
@@ -57,26 +61,34 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
       frame = null
     }
   }
-  // Only reverse the selection we made. A closed tab or a later manual selection wins.
+  const confirm = () => {
+    const owned = selected !== null
+    selected?.unsubscribe()
+    selected = null
+    return owned
+  }
+  const stillSelected = (tab: Tab) => {
+    const state = useAppStore.getState()
+    return (
+      state.activeWorktreeId === worktreeId &&
+      state.activeGroupIdByWorktree[worktreeId] === tab.groupId &&
+      state.groupsByWorktree[worktreeId]?.find((g) => g.id === tab.groupId)?.activeTabId === tab.id
+    )
+  }
   const restore = () => {
     if (!selected) {
       return
     }
-    const state = useAppStore.getState()
-    const { groupId, id } = selected
-    selected = null
-    const groups = state.groupsByWorktree[worktreeId] ?? []
-    const group = groups.find((g) => g.id === groupId)
-    if (
-      state.activeWorktreeId !== worktreeId ||
-      group?.activeTabId !== id ||
-      state.activeGroupIdByWorktree[worktreeId] !== groupId
-    ) {
+    const { tab, initial } = selected
+    confirm()
+    if (!stillSelected(tab)) {
       return
     }
+    const { groupId } = tab
+    const groups = useAppStore.getState().groupsByWorktree[worktreeId] ?? []
     const snapshot = captureTabDragActivationSnapshot(worktreeId)
     const previous = initial.activeTabIdByGroup[groupId]
-    if (previous && group.tabOrder.includes(previous)) {
+    if (previous && groups.find((g) => g.id === groupId)?.tabOrder.includes(previous)) {
       snapshot.activeTabIdByGroup[groupId] = previous
     }
     if (groups.some((g) => g.id === initial.activeGroupId)) {
@@ -85,19 +97,30 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
     appStoreActions.restoreDragActivationSnapshot(worktreeId, snapshot)
   }
   const select = (tab: Tab) => {
-    if (selected?.id === tab.id) {
+    if (selected?.tab.id === tab.id) {
       return
     }
-    if (selected && selected.groupId !== tab.groupId) {
+    if (selected && selected.tab.groupId !== tab.groupId) {
       restore()
     }
-    selected = tab
+    const initial = selected?.initial ?? captureTabDragActivationSnapshot(worktreeId)
+    confirm()
     appStoreActions.previewDragActiveTab({
       worktreeId,
       groupId: tab.groupId,
       tabId: tab.id,
       activeGroupId: tab.groupId
     })
+    // A manual switch owns the selection even if it later returns to the previewed tab.
+    const unsubscribe = subscribeAppStoreKeys(
+      ['activeWorktreeId', 'activeGroupIdByWorktree', 'groupsByWorktree'],
+      () => {
+        if (!stillSelected(tab)) {
+          confirm()
+        }
+      }
+    )
+    selected = { tab, initial, unsubscribe }
   }
   const hover = (tab: Tab, element: HTMLElement) => {
     if (label === element) {
@@ -106,7 +129,7 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
     leave()
     label = element
     element.dataset.paneDropTab = ''
-    if (selected?.id === tab.id) {
+    if (selected?.tab.id === tab.id) {
       return
     }
     timer = setTimeout(() => {
@@ -122,5 +145,5 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
       frame = requestAnimationFrame(refresh)
     }, TAB_PREVIEW_DELAY_MS)
   }
-  return { hover, select, leave, restore, badge }
+  return { hover, select, leave, restore, confirm, badge }
 }

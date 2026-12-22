@@ -13,7 +13,10 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
-import { reconcileMountedPanesToLayout } from '../reconciliation/terminal-pane-frame-reconciliation'
+import {
+  detachMovedPane,
+  reconcileMountedPanesToLayout
+} from '../reconciliation/terminal-pane-frame-reconciliation'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
@@ -61,7 +64,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
     isolatedPaneKey,
     managerRef,
     paneTransportsRef,
-    setChatLeafId,
     setTabLayout,
     suppressLayoutPersistRef,
     terminalManager,
@@ -119,10 +121,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         return
       }
       const isExpanded = expandedPaneIdRef.current !== null || isZoomed
-      // Adopt an incoming chat before the mounted tab tries to infer a chat from its old active pane.
-      if (layout.chatLeafId && manager.getNumericIdForLeaf(layout.chatLeafId) === null) {
-        setChatLeafId(layout.chatLeafId)
-      }
       // A moved live pane never sends an exit. Detach only if another tab owns that exact binding.
       const movedToAnotherTab = (paneId: number, leafId: string): boolean => {
         const ptyId = paneTransportsRef.current.get(paneId)?.getPtyId()
@@ -136,12 +134,12 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         )
       }
       if (hostOwnsPanes) {
-        if (layout.root && manager.getPaneCount() > 1) {
+        if (layout.root) {
           const shown = new Set(collectLeafIds(layout.root))
           for (const pane of manager.getPanes()) {
             if (!shown.has(pane.leafId) && movedToAnotherTab(pane.id, pane.leafId)) {
               withoutLayoutPersist(suppressLayoutPersistRef, () =>
-                manager.detachPaneForExternalMove(pane.id)
+                detachMovedPane(manager, pane.id, layout, true)
               )
             }
           }
@@ -186,7 +184,6 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
       expandedPaneIdRef,
       managerRef,
       paneTransportsRef,
-      setChatLeafId,
       setTabLayout,
       suppressLayoutPersistRef,
       tabId,

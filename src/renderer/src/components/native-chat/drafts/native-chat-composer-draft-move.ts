@@ -3,6 +3,7 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
+import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
 import {
   deferredRemovals,
   load,
@@ -44,6 +45,15 @@ function movePendingText(from: string, to: string): void {
 }
 
 export function moveNativeChatPaneDraft(from: string, to: string): void {
+  // Another client can move the pane while this window is still reading its saved drafts.
+  if (!load.hydrated) {
+    void hydrateNativeChatComposerDrafts().then(() => {
+      if (canMoveNativeChatPaneDraft()) {
+        moveNativeChatPaneDraft(from, to)
+      }
+    })
+    return
+  }
   const reply = readNativeChatReplyTarget(from)
   if (reply) {
     setNativeChatReplyTarget(to, reply)

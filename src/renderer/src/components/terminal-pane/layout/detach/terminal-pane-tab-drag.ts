@@ -159,6 +159,7 @@ export function beginTerminalPaneTabDrag(args: {
           ptyId,
           targetLeafId: placement.targetLeafId,
           side: placement.side,
+          accepted: preview.confirm,
           refused: preview.restore
         })
       }

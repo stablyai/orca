@@ -2,6 +2,8 @@
 
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
+import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
+import { followFramePaneMoves } from './frame-moved-terminal-panes'
 
 type MountedPaneTreeReconciler = () => void
 
@@ -20,15 +22,35 @@ export function registerMountedPaneTreeReconciler(
   }
 }
 
-/** Reconcile mounted tabs whose stored terminal layout changed during this frame flush. */
-export function reconcileMountedPaneTreesAfterFlush(
-  before: AppState['terminalLayoutsByTabId'],
-  after: AppState['terminalLayoutsByTabId']
+function changedPaneTree(previous: AppState, current: AppState, ids: Iterable<string>): boolean {
+  for (const id of ids) {
+    const oldRoot = previous.terminalLayoutsByTabId[id]?.root
+    if (oldRoot && oldRoot !== current.terminalLayoutsByTabId[id]?.root) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Transfer pane state even for unmounted tabs, then update the affected managers. */
+export function reconcileFramePanes(
+  previous: AppState,
+  current: AppState,
+  cache: WorkspaceLayoutCache,
+  changed: readonly string[]
 ): void {
-  if (before === after || reconcilersByTabId.size === 0) {
+  const before = previous.terminalLayoutsByTabId
+  const after = current.terminalLayoutsByTabId
+  if (before === after) {
     return
   }
   const changes = readRecordChanges(after, before)
+  if (changes?.kind !== 'addressed' || changedPaneTree(previous, current, changes.keys)) {
+    followFramePaneMoves(previous, current, cache, changed)
+  }
+  if (reconcilersByTabId.size === 0) {
+    return
+  }
   if (changes?.kind === 'addressed') {
     for (const tabId of changes.keys) {
       reconcilersByTabId.get(tabId)?.()

@@ -15,7 +15,7 @@ import { readTerminalComposerDraft } from './terminal-composer-draft-read'
 
 export function useTerminalPaneChatState(controller: TerminalPaneTitleController) {
   const {
-    chatLeafId,
+    chatLeafId: selectedChatLeafId,
     managerRef,
     nativeChatTranscriptIsLocalReadable,
     onAgentExitedRef,
@@ -50,6 +50,9 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
     restoredLayout,
     expectedLayoutLeafIds
   } = useTerminalPaneTabState({ tabId, worktreeId, paneTitles: controller.paneTitles })
+  // A frame can bring a chat into an already mounted tab before its new pane is drawn.
+  const chatLeafId =
+    selectedChatLeafId ?? (isChatViewMode ? (savedLayout.chatLeafId ?? null) : null)
   const getNativeChatLeafIds = useCallback((): string[] => {
     const mountedLeafIds = managerRef.current?.getPanes().map((pane) => pane.leafId) ?? []
     return [...new Set([...expectedLayoutLeafIds, ...mountedLeafIds])]
@@ -228,6 +231,7 @@ export function useTerminalPaneChatState(controller: TerminalPaneTitleController
   }, [findNativeChatPane])
 
   return {
+    chatLeafId,
     setTabPaneExpanded,
     setTabCanExpandPane,
     suppressPtyExit,
