@@ -4,7 +4,7 @@ import {
   readSharedFallbackEntries,
   sharedFallbackSettingWrite
 } from './fallback-agent-entries'
-import { parseFallbackEntryList } from './fallback-agent-entry-spec'
+import { formatFallbackEntry, parseFallbackEntryList } from './fallback-agent-entry-spec'
 import { FALLBACK_AGENT_CHOICES } from './shared-fallback-agents'
 
 const parse = (raw: string) => parseFallbackEntryList(raw, FALLBACK_AGENT_CHOICES)
@@ -103,6 +103,17 @@ it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () =>
   expect(parse('codex,gemini,grok,kimi,kiro,goose')).toMatchObject({
     error: 'List at most 5 fallback agents.'
   })
+})
+
+it('prints every entry so the parser reads it back, models ending in "@word" included', () => {
+  const entries = [
+    { agent: 'opencode' as const, model: 'vertex/model@latest' },
+    { agent: 'opencode' as const, model: 'odd@' },
+    { agent: 'claude' as const, model: 'claude-next@preview', effort: 'high' },
+    { agent: 'claude' as const, model: 'opus', effort: 'high' },
+    { agent: 'codex' as const }
+  ]
+  expect(parse(entries.map(formatFallbackEntry).join(','))).toEqual({ entries })
 })
 
 it('builds the move target from the entry, with no options for the default model', () => {

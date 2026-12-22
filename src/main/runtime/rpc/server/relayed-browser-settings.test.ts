@@ -64,7 +64,9 @@ const written = {
       command: 'my-cli',
       args: []
     }
-  ]
+  ],
+  sharedFallbackAgents: ['claude'],
+  sharedFallbackEntries: [{ agent: 'claude', model: 'opus' }]
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

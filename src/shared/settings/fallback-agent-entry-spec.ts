@@ -16,7 +16,8 @@ export type ParsedFallbackEntries<A extends string> =
 
 /** Agent ids hold no ":", so the model is everything after the first one. Model ids may hold ":"
  *  and "@" (`qwen3:8b`, `model@20250514`), so only a last "@" followed by an effort word (a letter,
- *  then letters, digits or dashes) splits off an effort. */
+ *  then letters, digits or dashes) splits off an effort. A trailing "@" ends a model with no
+ *  effort, so a model that itself ends in "@latest" reads back as `vertex/model@latest@`. */
 export function parseFallbackEntrySpec<A extends string>(
   word: string,
   allowed: readonly A[]
@@ -32,8 +33,10 @@ export function parseFallbackEntrySpec<A extends string>(
   }
   const rest = word.slice(colon + 1).trim()
   const at = rest.lastIndexOf('@')
-  const effort = at > 0 && AGENT_EFFORT_LEVEL.test(rest.slice(at + 1)) ? rest.slice(at + 1) : ''
-  const model = effort ? rest.slice(0, at) : rest
+  const bare = rest.endsWith('@')
+  const effort =
+    !bare && at > 0 && AGENT_EFFORT_LEVEL.test(rest.slice(at + 1)) ? rest.slice(at + 1) : ''
+  const model = bare ? rest.slice(0, -1) : effort ? rest.slice(0, at) : rest
   if (!model) {
     return { error: `"${word}" names no model; use ${FALLBACK_ENTRY_SYNTAX}.` }
   }
@@ -69,8 +72,15 @@ export function parseFallbackEntryList<A extends string>(
   return { entries }
 }
 
+/** The entry as `parseFallbackEntrySpec` reads it back: a model whose own tail would read as an
+ *  effort (or as the no-effort mark) gets the no-effort mark. */
 export function formatFallbackEntry(entry: FallbackAgentEntry<string>): string {
-  return entry.model
-    ? `${entry.agent}:${entry.model}${entry.effort ? `@${entry.effort}` : ''}`
-    : entry.agent
+  if (!entry.model) {
+    return entry.agent
+  }
+  const at = entry.model.lastIndexOf('@')
+  const ambiguous =
+    entry.model.endsWith('@') || (at > 0 && AGENT_EFFORT_LEVEL.test(entry.model.slice(at + 1)))
+  const tail = entry.effort ? `@${entry.effort}` : ambiguous ? '@' : ''
+  return `${entry.agent}:${entry.model}${tail}`
 }
