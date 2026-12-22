@@ -49,4 +49,24 @@ describe('admitOutcomeFormat1', () => {
 
     expect(admitted).toEqual({ entryKey: 'item-1', kept: card })
   })
+
+  it('reads back why a queued card was refused after earlier ones were sent', () => {
+    const details = {
+      reason: 'earlierQueuedMessagesSent',
+      queuedCardRefusal: 'mailOwnerUnconfirmed',
+      botFailure: { code: 'groupTurnInactive', params: { max: 3, name: 'Bot' } }
+    }
+    const refused = {
+      ...card,
+      body: { ...card.body, refusal: { code: 'agent_session_operation_invalid', details } }
+    }
+    const admitted = admitOutcomeFormat1({
+      field: 'items',
+      key: JSON.stringify(refused.itemId),
+      json: JSON.stringify(refused),
+      deleted: false
+    })
+
+    expect(admitted).toEqual({ entryKey: 'item-1', kept: refused })
+  })
 })

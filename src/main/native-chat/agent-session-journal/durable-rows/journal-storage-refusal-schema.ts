@@ -26,6 +26,13 @@ const refusalDetails = lazyZodSchema(() =>
       .object({ installedVersion: z.string().nullable(), minimumVersion: z.string() })
       .optional(),
     expiredAttachments: z.array(z.object({ uploadId: z.string(), name: z.string() })).optional(),
+    queuedCardRefusal: text,
+    botFailure: z
+      .object({
+        code: z.string(),
+        params: z.record(z.string(), z.union([z.string(), z.number()])).optional()
+      })
+      .optional(),
     otherFolder: z.literal(true).optional(),
     currentFence: count,
     currentRevision: count,
