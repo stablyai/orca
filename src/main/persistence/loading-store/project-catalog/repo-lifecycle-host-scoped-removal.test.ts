@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { seedRecordedWslMove } from '../../__fixtures__/wsl-mover/wsl-moved-chat-record-seeding'
 import { repo, worktreeMeta } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
 import {
   closeTrackedTopologyStores,
@@ -63,14 +64,20 @@ function profile(withLocalRow = false): string {
 }
 
 const dirs: string[] = []
+const cleanups: (() => void | Promise<void>)[] = []
 afterEach(async () => {
   await closeTrackedTopologyStores()
+  for (const cleanup of cleanups.splice(0)) {
+    await cleanup()
+  }
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
 })
 
 async function open(withLocalRow = false) {
+  // A readable moved-chat record and journal let removal prove the repo was never moved.
+  cleanups.push((await seedRecordedWslMove()).cleanup)
   const dir = mkdtempSync(join(tmpdir(), 'orca-host-scoped-removal-'))
   dirs.push(dir)
   return openTopologyStore(dir, profile(withLocalRow))
