@@ -12,7 +12,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import { isCurrentDetectedWorktreeRefresh } from '@/store/slices/worktrees/listing/detected-worktree-refresh-admission'
+import { isCurrentRefreshFailure } from '@/store/slices/worktrees/listing/worktree-refresh-result'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
@@ -175,7 +175,7 @@ export function DeleteNestedWorktreesDialog({
                 canonicalExecutionHostId(entry.hostId) === listingHost &&
                 entry.failure?.connectionId === connectionId
             )?.failure
-            if (failure && isCurrentDetectedWorktreeRefresh(useAppStore.getState(), failure)) {
+            if (failure && isCurrentRefreshFailure(useAppStore.getState(), failure)) {
               description = readIpcErrorDetailOrName(failure.error)
             }
           } catch (failure) {

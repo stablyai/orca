@@ -49,6 +49,7 @@ export type AdmittedDetectedWorktreeRefresh = {
   result: DetectedWorktreeListResult
   repoKind?: RepoKind
   providerResult?: HostQualifiedDetectedWorktreeResult
+  providerSequence?: number
   executionHostId: ExecutionHostId
   directSshAuthority?: DirectSshAuthority
   runtimeAuthority?: {

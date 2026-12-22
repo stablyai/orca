@@ -262,6 +262,7 @@ export async function listDetectedWorktreesForRepoCoalesced(
   }
   return {
     status: 'admitted',
+    providerSequence: lease.providerSequence,
     result: providerResult.result,
     repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,

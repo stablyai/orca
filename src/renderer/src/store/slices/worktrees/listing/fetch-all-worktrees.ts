@@ -11,7 +11,7 @@ import {
   getRepoSshConnectionId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { isCurrentDetectedWorktreeRefresh } from './detected-worktree-refresh-admission'
+import { currentDetectedWorktreeProviderSequence } from './detected-worktree-refresh-leases'
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
@@ -30,7 +30,7 @@ import {
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
-import type { WorktreeRefreshResult } from './worktree-refresh-result'
+import { isCurrentRefreshFailure, type WorktreeRefreshResult } from './worktree-refresh-result'
 
 export function createFetchAllWorktrees(
   set: WorktreeSliceSet,
@@ -53,23 +53,26 @@ export function createFetchAllWorktrees(
       repos,
       async (repo): Promise<WorktreeRefreshResult> => {
         const hostId = getRepoExecutionHostId(repo)
+        const parsedHost = parseExecutionHostId(hostId)
+        // A new waiter can join an older request. Only scans started after this refresh supersede it.
+        const requestedAfter =
+          parsedHost?.kind === 'ssh' ? currentDetectedWorktreeProviderSequence() : undefined
         const failed = { repoId: repo.id, hostId, refresh: null }
         const authority: WorktreeCatalogAuthority = { executionHostId: hostId }
-        const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) =>
-          isCurrentDetectedWorktreeRefresh(get(), authority)
-            ? {
-                ...failed,
-                refresh,
-                failure: { ...authority, error, connectionId: getRepoSshConnectionId(repo) }
-              }
-            : failed
+        const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) => {
+          const ssh =
+            requestedAfter !== undefined
+              ? { repoId: repo.id, path: repo.path, requestedAfter }
+              : undefined
+          const failure = { ...authority, ssh, error, connectionId: getRepoSshConnectionId(repo) }
+          return isCurrentRefreshFailure(get(), failure) ? { ...failed, refresh, failure } : failed
+        }
         try {
           const requestStartedState = get()
           const requestStartedWorktrees = selectWorktreesByRepo(requestStartedState)[repo.id]
           const requestStartedDetectedWorktrees =
             selectDetectedWorktreesByRepo(requestStartedState)[repo.id]?.worktrees
           const setup = getProjectHostSetupForRepoHost(requestStartedState, repo.id, hostId)
-          const parsedHost = parseExecutionHostId(hostId)
           const directSshAuthority =
             parsedHost?.kind === 'ssh'
               ? (getCurrentDirectSshAuthority(requestStartedState, hostId) ?? undefined)
