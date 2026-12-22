@@ -15,7 +15,7 @@ import type {
   BotRequestCardReading
 } from '../../../../../../src/shared/bots/bot-request-card'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
-import { useHostBotById, useHostBotStatus } from '../../../../bots/host-bot-store'
+import { useHostBotsEntry, useHostBotStatus } from '../../../../bots/host-bot-store'
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { typography } from '../../../../theme/mobile-theme'
@@ -194,6 +194,7 @@ export function MobileSentSessionRequest({
   fontScale: number
 }): React.JSX.Element {
   const t = useMobileTranslation()
+  const styles = useThemedStyles(stylesSheet)
   const { recipient, subject, purpose } = card
   const heading = mobileBotRequestSay(t)(sentRequestHeading(purpose))
   return (
@@ -205,6 +206,13 @@ export function MobileSentSessionRequest({
       timestamp={timestamp}
       sheetTitle={`${heading} ${recipient}`}
       fontScale={fontScale}
+      details={
+        subject ? (
+          <Text selectable style={[styles.answer, scaledType(typography.bodySize, fontScale)]}>
+            {subject}
+          </Text>
+        ) : null
+      }
     />
   )
 }
@@ -295,7 +303,9 @@ function HostBotRequestRow({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
-  const bot = useHostBotById(card.toBotId)
+  // This chat's own host only: another computer can list a bot under the same id.
+  const listed = useHostBotsEntry(host?.hostKey ?? null)?.bots
+  const bot = listed?.find((candidate) => candidate.id === card.toBotId) ?? null
   const status = useHostBotStatus(card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
@@ -334,15 +344,18 @@ function HostBotRequestRow({
       failure={view.sent ? null : view.line.replace(/\.$/, '')}
       recipient={name}
       timestamp={timestamp}
-      sheetTitle={[`${view.heading} ${name}`, view.sent ? card.subject : '']
-        .filter(Boolean)
-        .join(' · ')}
+      sheetTitle={`${view.heading} ${name}`}
       fontScale={fontScale}
       details={
         view.sent ? (
-          view.answer || openChat ? (
+          view.answer || openChat || card.subject ? (
             (close: MobileNativeChatSheetClose) => (
               <>
+                {card.subject ? (
+                  <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                    {card.subject}
+                  </Text>
+                ) : null}
                 {view.answer ? (
                   <Text selectable style={[styles.answer, text]}>
                     {view.answer}

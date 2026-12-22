@@ -185,7 +185,11 @@ export function MobileNativeChatAutomationRunRow({
       mark={automationRunMark(run)}
       name={run.automation.name}
       preview={[
-        state === 'queued' ? say('queued') : t('chat.automation.ran', 'Ran'),
+        state === 'queued'
+          ? say('queued')
+          : notStarted
+            ? say('couldNotStart')
+            : t('chat.automation.ran', 'Ran'),
         automationRunLabel(run, say)
       ].join(' · ')}
       failure={failure}

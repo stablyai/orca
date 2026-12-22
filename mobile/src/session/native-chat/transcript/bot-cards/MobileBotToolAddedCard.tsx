@@ -110,9 +110,10 @@ export function MobileBotToolAddedCard({
       .request(client, { botId, name: tool.name })
       .then((response) => {
         botToolRemove.interpret(response)
-        sheet.close()
         return read()
       })
+      // Open until the row knows it is gone, so a failed read still shows its error.
+      .then(() => sheet.close())
       .catch((caught: unknown) =>
         setError(caught instanceof Error ? caught.message : String(caught))
       )
