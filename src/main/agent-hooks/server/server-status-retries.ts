@@ -42,10 +42,12 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
 
   private observedLocalHook?: { accepted: boolean; receivedAt?: number }
   private readonly claudeHelperKills = new ClaudeHelperKillPoller(this.state, {
-    current: (paneKey) => this.state.lastStatusByPaneKey.get(paneKey),
-    publish: (event) => {
-      this.applyRestatedStatus(event)
+    current: (paneKey) => {
+      const row = this.state.lastStatusByPaneKey.get(paneKey)
+      const body = { payload: { transcript_path: row?.providerSession?.transcriptPath } }
+      return this.acceptsHook('claude', body, paneKey) ? row : undefined
     },
+    publish: (event) => this.applyRestatedStatus(event),
     listening: () =>
       this.server?.listening === true && this.statusHooksEnabled && this.ownerStateInitialized
   })
@@ -158,9 +160,6 @@ export abstract class AgentHookServerStatusRetries extends AgentHookServerStatus
     original: EnrichedAgentHookEventPayload,
     delayMs?: number
   ): void {
-    if (source === 'claude') {
-      return
-    }
     // Nested CLIs inherit pane keys; another provider must not clear this transcript poll.
     if (source !== 'codex' && source !== 'muse') {
       return

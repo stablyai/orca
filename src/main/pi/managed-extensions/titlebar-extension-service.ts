@@ -168,6 +168,12 @@ export class PiTitlebarExtensionService {
     }
   }
 
+  private buildOmpFallbackStatusEnv(): Record<string, string> {
+    const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
+    const path = this.writeOmpFallbackStatusExtension(source)
+    return path ? { ORCA_OMP_STATUS_EXTENSION: path } : {}
+  }
+
   buildFreshOmpEnv(): Record<string, string> {
     return {
       ORCA_OMP_FRESH_CONFIG: materializeOmpFreshConfig(
@@ -184,11 +190,16 @@ export class PiTitlebarExtensionService {
       materializeDefaultHome?: boolean
       configDirName?: string
       cliOnPath?: boolean
+      bareWslShell?: boolean
       includeStatusExtension?: boolean
     }
   ): Record<string, string> {
     const includeStatusExtension = options?.includeStatusExtension !== false
     const freshConfigEnv = kind === 'omp' ? this.buildFreshOmpEnv() : {}
+    // WSL can load the userData fallback without installing status in a deselected host home.
+    if (kind === 'omp' && options?.bareWslShell && !includeStatusExtension) {
+      Object.assign(freshConfigEnv, this.buildOmpFallbackStatusEnv())
+    }
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
     if (kind !== 'prime-agent') {
       try {
@@ -203,11 +214,7 @@ export class PiTitlebarExtensionService {
     const materializeDefaultHome = options?.materializeDefaultHome !== false
     if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
       if (kind === 'omp' && includeStatusExtension) {
-        const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
-        const statusExtensionPath = this.writeOmpFallbackStatusExtension(statusSource)
-        return statusExtensionPath
-          ? { ...freshConfigEnv, ORCA_OMP_STATUS_EXTENSION: statusExtensionPath }
-          : freshConfigEnv
+        return { ...freshConfigEnv, ...this.buildOmpFallbackStatusEnv() }
       }
       return freshConfigEnv
     }

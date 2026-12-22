@@ -112,22 +112,20 @@ export function hookServerSettings(
   return {
     statusHooksEnabled: agentHookTransportEnabled(settings),
     allowLocalHook,
-    hookPaneAgent: allowLocalHook
-      ? (paneKey) => {
-          const ptyId = getPtyIdForPaneKey(paneKey)
-          const runtime = getRuntime()
-          if (!ptyId || !runtime) {
-            return undefined
-          }
-          const agent = runtime.getPaneTerminalAgent(ptyId)
-          if (agent === 'claude' || agent === 'openclaude') {
-            return agent
-          }
-          return titleHasAgentName(runtime.getTrackedPtyTitle(ptyId) ?? '', 'openclaude')
-            ? 'openclaude'
-            : undefined
-        }
-      : undefined
+    hookPaneAgent: (paneKey) => {
+      const ptyId = getPtyIdForPaneKey(paneKey)
+      const runtime = getRuntime()
+      if (!ptyId || !runtime) {
+        return undefined
+      }
+      const agent = runtime.getPaneTerminalAgent(ptyId)
+      if (agent === 'claude' || agent === 'openclaude') {
+        return agent
+      }
+      return titleHasAgentName(runtime.getTrackedPtyTitle(ptyId) ?? '', 'openclaude')
+        ? 'openclaude'
+        : undefined
+    }
   }
 }
 
