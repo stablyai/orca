@@ -1,3 +1,4 @@
+import type { OwnedMobileTerminalCreateOptions } from '../launch/mobile-terminal-create'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -588,4 +589,111 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       db.close()
     }
   })
+
+  it.each(['stop', 'missing session', 'reassignment', 'failed create', 'success'] as const)(
+    'protects the original dispatch during a quota restart with %s',
+    async (scenario) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const { runtime } = await createRuntime(db, { launchAgent: 'claude' })
+        const dispatchId = seedReadyWorker(db, { presence: 'working' })
+        if (scenario === 'missing session') {
+          db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
+        }
+        const prompts: string[] = []
+        const deps = runtime.restartResume['deps']
+        vi.spyOn(deps, 'waitForAgentReady').mockResolvedValue(true)
+        vi.spyOn(deps, 'sendPrompt').mockImplementation(async (_, prompt) => {
+          prompts.push(prompt)
+          return true
+        })
+        const exits: string[] = []
+        let heldBeforeExit = false
+        runtime['ptyController']!.stopAndWait = async (id) => {
+          heldBeforeExit = runtime.restartResume.isHeld(dispatchId)
+          exits.push(id)
+          await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+          return true
+        }
+        Object.assign(runtime, {
+          deliverStartupFollowup: async (
+            _handle: string,
+            followup: NonNullable<OwnedMobileTerminalCreateOptions['startupFollowup']>
+          ) => {
+            followup.assertBeforePromptWrite?.()
+            prompts.push(followup.prompt)
+            return true
+          },
+          resolveTerminalWorkspaceLaunchScope: async () => ({}),
+          resolveMobileSessionResumeCommand: async () => ({
+            command: `claude --resume ${SESSION_ID}`
+          }),
+          isProviderSessionLiveInAnotherPane: async () => false,
+          captureAgentRestartHistorySeed: async () => {
+            if (scenario === 'stop') {
+              db.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+            }
+            if (scenario === 'reassignment') {
+              db.completeDispatch(dispatchId)
+              seedReadyWorker(db)
+            }
+            return { busy: false }
+          },
+          createRuntimeOwnedMobileSessionTerminal: async (
+            _home: string,
+            _active: boolean,
+            _surface: unknown,
+            opts: OwnedMobileTerminalCreateOptions
+          ) => {
+            opts.onPtySpawnDispatched?.()
+            if (scenario === 'failed create') {
+              throw new Error('spawn_failed')
+            }
+            await replacePaneWithNewProcess(runtime, 'pty-new', 'inc-new')
+            const terminal = {
+              handle: runtime.getTerminalHandleForPaneKey(PANE_KEY)!,
+              ptyId: 'pty-new',
+              worktreeId: WORKTREE_ID,
+              title: null
+            }
+            opts.onPtyCreated?.('pty-new', terminal)
+            runtime['deliverTerminalStartupFollowup'](
+              terminal,
+              { startupFollowup: opts.startupFollowup },
+              false
+            )
+            reportResumedAgent(runtime)
+            return { tab: { status: 'ready', ptyId: 'pty-new' } }
+          }
+        })
+        const result = await runtime.restartAgentPaneInPlace(PTY_ID, {
+          agent: 'claude',
+          providerSession: { key: 'session_id', id: SESSION_ID },
+          alreadyAtRest: true,
+          useSelectedAccount: true,
+          followupPrompt: 'Continue'
+        })
+        expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
+        if (scenario === 'success') {
+          expect(heldBeforeExit).toBe(true)
+          expect(result.ok && (await result.followupAccepted)).toBe(true)
+          expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
+          expect(prompts).toEqual(['Continue'])
+        } else if (scenario === 'failed create') {
+          expect(exits).toEqual([PTY_ID])
+          expect(db.getDispatchContextById(dispatchId)?.status).toBe('failed')
+        } else {
+          expect(exits).toEqual([])
+          expect(prompts).toEqual([])
+          expect(result).toEqual({ ok: false, reason: 'busy' })
+          if (scenario === 'stop') {
+            await runtime.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+            expect(db.getWorkerDispatch(dispatchId)?.state).toBe('stopped')
+          }
+        }
+      } finally {
+        db.close()
+      }
+    }
+  )
 })

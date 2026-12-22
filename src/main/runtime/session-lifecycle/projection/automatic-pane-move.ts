@@ -11,6 +11,7 @@ import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pan
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 
 export type AutomaticPaneMoveDeps = {
+  capturePaneRestartWorker?: OrcaRuntimeWithRestartAgentPaneInPlace['capturePaneRestartWorker']
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
@@ -55,12 +56,26 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const now = options?.now ?? Date.now
-    const move = this.move(provider, terminal, pane, now, options)
+    let expire: (() => void) | undefined
+    const move = this.move(
+      provider,
+      terminal,
+      pane,
+      now,
+      (cancel) => {
+        expire = cancel
+      },
+      options
+    )
     if (options?.deadline === undefined) {
       return move
     }
     const result = await awaitWithinDeadline(move, options.deadline, now)
-    return result.ok ? result.value : { moved: false, reason: 'timeout' }
+    if (!result.ok) {
+      expire?.()
+      return { moved: false, reason: 'timeout' }
+    }
+    return result.value
   }
 
   private async move(
@@ -68,6 +83,7 @@ export class AutomaticPaneMover {
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
     now: () => number,
+    onTimeout: (cancel: () => void) => void,
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
@@ -95,6 +111,10 @@ export class AutomaticPaneMover {
       if (refusal !== null) {
         return { moved: false, reason: refusal }
       }
+      const worker = this.deps.capturePaneRestartWorker?.(pane)
+      if (worker?.dispatched) {
+        onTimeout(() => worker.finish(false))
+      }
       if (pane.session && (await this.holders.isShared(provider, terminal, pane, target))) {
         return { moved: false, reason: 'shared_session' }
       }
@@ -120,10 +140,14 @@ export class AutomaticPaneMover {
         {
           agent: pane.agent,
           providerSession: pane.session,
+          worker,
           alreadyAtRest: true,
           useSelectedAccount: true,
           assertBeforeCreate: () => {
-            if (!sameAccount()) {
+            if (
+              !sameAccount() ||
+              (worker?.dispatched && deadline !== undefined && now() >= deadline)
+            ) {
               throw new Error('pane_restart_account_changed')
             }
           },
