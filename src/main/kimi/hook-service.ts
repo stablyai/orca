@@ -1,3 +1,4 @@
+import { rethrowFileWriteError } from '../filesystem/file-write-error'
 import {
   copyFileSync,
   chmodSync,
@@ -145,9 +146,7 @@ function checkedKimiConfig(
     state: 'error',
     configPath,
     managedHooksPresent: hooks?.present ?? false,
-    ...(location === 'local' && hooks && !hooks.complete && !hooks.unsafe
-      ? { failureKind: 'parse' }
-      : {}),
+    ...(location === 'local' && !hooks?.unsafe ? { failureKind: hooks ? 'parse' : 'read' } : {}),
     detail:
       text === null
         ? 'Could not read Kimi config.toml'
@@ -186,6 +185,8 @@ function writeConfigToml(configPath: string, text: string): void {
       copyFileSync(configPath, `${configPath}.bak`)
     }
     renameSync(tmpPath, configPath)
+  } catch (error) {
+    rethrowFileWriteError(error, configPath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

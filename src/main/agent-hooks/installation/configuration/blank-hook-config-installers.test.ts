@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join, sep } from 'node:path'
@@ -18,9 +26,13 @@ import { claudeHookService } from '../../../claude/hook-service'
 import { commandCodeHookService } from '../../../command-code/hook-service'
 import { copilotHookService } from '../../../copilot/hook-service'
 import { runCodexHookPassRequest } from '../../../codex/hooks/installation/codex-hook-pass-worker'
+import { readCodexHookHomeStatus } from '../../../codex/hooks/reconciliation/codex-hook-status'
 import { codexHookService } from '../../../codex/hooks/installation/hook-service'
 import { getOrcaManagedCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import { cursorHookService } from '../../../cursor/hook-service'
+import { dshHookService } from '../../../dsh/hook-service'
+import { hermesHookService } from '../../../hermes/hook-service'
+import { jcodeHookService } from '../../../jcode/hook-service'
 import { kiroHookService } from '../../../kiro/hook-service'
 import { kimiHookService } from '../../../kimi/hook-service'
 import { qoderCnHookService } from '../../../qoder/hook-service'
@@ -33,6 +45,7 @@ import { zcodeHookService } from '../../../zcode/hook-service'
 import { readDevinHooksSource } from '../../../devin/hook-config-json'
 import { readMuseSettingsSource } from '../../../muse/hook-config-json'
 import { readZCodeConfigSource } from '../../../zcode/hook-config-json'
+import { mergeManagedAgentHookReport } from '../managed-agent-hook-status-report'
 import { parseHooksJsonText, readHooksJsonWithRaw } from './hooks-json-read'
 
 vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
@@ -92,7 +105,15 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true })
 })
 
-const localServices: [string, Installer][] = [
+type ReaderCases = { parse?: string; read?: string }
+const localServices: [string, Installer | typeof dshHookService, ReaderCases?][] = [
+  ['DSH', dshHookService, {}],
+  ['Hermes', hermesHookService, { parse: 'plugins: [', read: '---\na: 1\n---\nb: 2\n' }],
+  [
+    'Jcode',
+    jcodeHookService,
+    { parse: '[hooks]\npre_tool = "open', read: '[hooks]\npre_tool = { cmd = "ok" }' }
+  ],
   ['Antigravity', antigravityHookService],
   ['Claude', claudeHookService],
   [
@@ -110,7 +131,7 @@ const localServices: [string, Installer][] = [
   ['Droid', droidHookService],
   ['Gemini', geminiHookService],
   ['Grok', grokHookService],
-  ['Kimi', kimiHookService],
+  ['Kimi', kimiHookService, { parse: 'values = [' }],
   ['Kiro', kiroHookService],
   ['ZCode', zcodeHookService],
   ['Muse', museHookService],
@@ -118,12 +139,15 @@ const localServices: [string, Installer][] = [
 ]
 
 it.each(localServices)(
-  '%s identifies only syntax errors and preserves the file',
-  async (name, service) => {
+  '%s distinguishes syntax and read failures and preserves the file',
+  async (name, service, cases = { parse: '{"hooks":', read: '[]' }) => {
     vi.stubEnv('CODEX_HOME', join(home, '.codex'))
     vi.stubEnv('ORCA_USER_DATA_PATH', join(home, 'userData'))
     for (const key of [
       'COPILOT_HOME',
+      'DSH_HOME',
+      'HERMES_HOME',
+      'JCODE_HOME',
       'GROK_HOME',
       'KIMI_CODE_HOME',
       'KIRO_HOME',
@@ -133,24 +157,53 @@ it.each(localServices)(
     ]) {
       vi.stubEnv(key, '')
     }
-    const path = service.getStatus().configPath
+    const path = (await service.getStatus()).configPath
     const configPath = name === 'Kiro' ? join(path, 'demo.json') : path
     expect(configPath.startsWith(home + sep)).toBe(true)
     mkdirSync(dirname(configPath), { recursive: true })
-    const malformed = name === 'Kimi' ? 'values = [' : '{"hooks":'
-    for (const text of name === 'Kimi' ? [malformed] : [malformed, '[]']) {
+    if (name === 'Codex') {
+      const runtimeHome = getOrcaManagedCodexHomePath()
+      expect(readCodexHookHomeStatus(runtimeHome, null).failureKind).toBeUndefined()
+      const refused = readCodexHookHomeStatus(runtimeHome, {
+        kind: 'refused',
+        codexVersion: '0.1',
+        failure: 'unsupported'
+      })
+      expect(refused).toMatchObject({ state: 'not_installed', failureKind: 'version' })
+      const [off] = mergeManagedAgentHookReport([refused], { agentStatusHooksEnabled: false })
+      expect(off.state).toBe('skipped')
+      expect(off.failureKind).toBeUndefined()
+    }
+    for (const [failureKind, text] of Object.entries(cases)) {
       writeFileSync(configPath, text)
       const actions: (keyof Installer)[] = ['getStatus', 'install', 'remove']
       for (const action of actions) {
         const status = await service[action]()
-        if (text === malformed) {
-          expect(status).toMatchObject({ state: 'error', failureKind: 'parse', configPath })
-        } else {
-          expect(status.state).toBe('error')
-          expect(status.failureKind).toBeUndefined()
-        }
+        expect(status).toMatchObject({
+          state: 'error',
+          failureKind,
+          configPath: failureKind === 'parse' ? configPath : path
+        })
         expect(readFileSync(configPath, 'utf8')).toBe(text)
       }
+    }
+    if (name === 'Antigravity') {
+      let edit = 0
+      writeFileSync(configPath, '{}')
+      const result = await antigravityHookService.install({
+        shouldContinue: () => {
+          writeFileSync(configPath, JSON.stringify({ edit: ++edit }))
+          return true
+        }
+      })
+      expect(result).toMatchObject({ state: 'error', failureKind: 'race' })
+    }
+    if (name !== 'Hermes') {
+      if (name !== 'DSH') {
+        renameSync(configPath, `${configPath}.saved`)
+      }
+      mkdirSync(configPath)
+      expect(await service.getStatus()).toMatchObject({ state: 'error', failureKind: 'read' })
     }
   }
 )
