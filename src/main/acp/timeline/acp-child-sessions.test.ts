@@ -188,6 +188,14 @@ describe('OpenCode child sessions', () => {
 
     expect(facts('unknown', 5, 2)).toEqual([])
     status('child', 'running', 3)
+    // A model read before OpenCode saved any tokens must not show a total of 0.
+    const [modelled] = send(
+      'orca/opencode/child_facts',
+      { rootSessionId: 'root', childSessionId: 'child', model: 'model-a' },
+      3
+    )
+    expect(modelled).toMatchObject({ model: 'model-a' })
+    expect(modelled.totalTokens).toBeUndefined()
     expect(facts('child', 10, 4)).toMatchObject([
       { membership: 'live', model: 'model-a', effort: 'high', totalTokens: 10 }
     ])

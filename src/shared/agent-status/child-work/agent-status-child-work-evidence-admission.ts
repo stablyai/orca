@@ -248,12 +248,11 @@ export function applyAgentChildWorkFacts(
     return
   }
   const { model = record.model, effort = record.effort } = edge
-  const totalTokens = Math.max(edge.totalTokens ?? 0, record.totalTokens ?? 0)
   // A repeated read must not commit and publish again.
   if (
     model === record.model &&
     effort === record.effort &&
-    totalTokens === (record.totalTokens ?? 0)
+    (edge.totalTokens ?? 0) <= (record.totalTokens ?? 0)
   ) {
     return
   }
@@ -261,7 +260,7 @@ export function applyAgentChildWorkFacts(
     ...record,
     model,
     effort,
-    totalTokens,
+    totalTokens: edge.totalTokens,
     aliases: currentAgentChildWorkAliases(ctx, record).aliases,
     fence: record.invocation,
     lifetime: 'current'
