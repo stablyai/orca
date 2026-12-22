@@ -1,6 +1,5 @@
 import type { JournalReopenFloor } from './queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from './database/journal-submission-window-indexes'
-import { hasJournalTableIndex } from './journal-sql-index-presence'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import { journalMailSenderKey, type JournalMailCustody } from './journal-writer-host-facts'
@@ -53,7 +52,7 @@ type JournalDomainQueueSelection = {
 export type JournalQueuePicks = { owner: string; owes?: boolean }
 
 // Read only while picks wait. Guarded like the journal's other payload filters, and the same terms
-// as the journal_queue_agent_cards_v2 index, so later pages visit only agent cards: a malformed
+// as the journal_queue_agent_cards index, so later pages visit only agent cards: a malformed
 // payload reads as no sender, so it waits like a person's.
 const FROM_KIND = QUEUE_CARD_SENDER_KIND_SQL
 
@@ -80,14 +79,8 @@ export function nextJournalDomainQueueCard(
   /** An earlier boundary-eligible follow-up is waiting for the model-step boundary; later mail waits behind it. */
   let pastBoundaryQueuedCard = false
   for (;;) {
-    // SQLite can prefer the general order index when both are new and not yet analyzed.
-    const agentIndex =
-      pastWaitingPick &&
-      hasJournalTableIndex(db, 'journal_queue_cards', 'journal_queue_agent_cards_v2')
-        ? 'INDEXED BY journal_queue_agent_cards_v2'
-        : ''
     const rows = db
-      .prepare(`SELECT card.message_id,card.revision,card.queue_state AS state,card.position,card.payload_json,card.item_owner_json,
+      .prepare(`SELECT card.message_id,card.revision,card.state,card.position,card.payload_json,card.item_owner_json,
       ${selection.picks?.owes ? `${FROM_KIND} AS from_kind,` : ''}
       EXISTS(SELECT 1 FROM journal_edit_leases AS lease
         WHERE lease.session_id=card.session_id AND lease.epoch=card.epoch
@@ -100,8 +93,8 @@ export function nextJournalDomainQueueCard(
           AND member.message_id=card.message_id) AS clear_member`
           : ''
       }
-      FROM journal_queue_cards AS card ${agentIndex} WHERE card.session_id=? AND card.epoch=?
-        AND card.queue_state IN ('waiting','returned')
+      FROM journal_queue_cards AS card WHERE card.session_id=? AND card.epoch=?
+        AND card.state IN ('waiting','returned')
         ${after ? 'AND (card.position,card.message_id)>(?,?)' : ''}
         ${pastWaitingPick ? `AND ${FROM_KIND}='agent'` : ''}
       ORDER BY card.position,card.message_id LIMIT 64`)

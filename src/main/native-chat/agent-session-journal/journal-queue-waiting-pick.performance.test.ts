@@ -51,7 +51,7 @@ it.each([100, 1_000])(
       }
       // Open leaves the index out; the selection is the same before it is built (#53792).
       expect(
-        db.prepare(`SELECT 1 FROM sqlite_master WHERE name='journal_queue_agent_cards_v2'`).get()
+        db.prepare(`SELECT 1 FROM sqlite_master WHERE name='journal_queue_agent_cards'`).get()
       ).toBeUndefined()
       const before = nextJournalDomainQueueCard(db, target, {
         reopenFloor: null,
@@ -80,12 +80,12 @@ it.each([100, 1_000])(
       const plan = db
         .prepare(`EXPLAIN QUERY PLAN ${later}`)
         .all(...Array.from({ length: (later.match(/\?/g) ?? []).length }, () => null))
-      expect(JSON.stringify(plan)).toContain('journal_queue_agent_cards_v2')
+      expect(JSON.stringify(plan)).toContain('journal_queue_agent_cards')
       // Only queued cards are indexed, so dispatched agent cards never pile up behind a pick.
       const index = db
-        .prepare(`SELECT sql FROM sqlite_master WHERE name='journal_queue_agent_cards_v2'`)
+        .prepare(`SELECT sql FROM sqlite_master WHERE name='journal_queue_agent_cards'`)
         .get()
-      expect(String(index?.sql)).toContain("queue_state IN ('waiting','returned')")
+      expect(String(index?.sql)).toContain("state IN ('waiting','returned')")
     } finally {
       db.close()
     }

@@ -33,7 +33,7 @@ export function journalChatBusy(
     // Queued text the user has not sent yet.
     !!db
       .prepare(`SELECT 1 FROM journal_queue_cards
-        WHERE session_id=? AND queue_state IN ('waiting','returned') LIMIT 1`)
+        WHERE session_id=? AND state IN ('waiting','returned') LIMIT 1`)
       .get(sessionId)
   )
 }

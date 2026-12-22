@@ -104,7 +104,7 @@ function clearJournalDomainContext(
   const sequence = divider.cursor.sequence + 1
   const unsettled = db
     .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} WHERE session_id=? AND epoch=?
-      AND queue_state IN ('waiting','returned') ORDER BY position, message_id`)
+      AND state IN ('waiting','returned') ORDER BY position, message_id`)
     .all(target.sessionId, target.epoch)
     .map((row) => readJournalDomainQueueRow(target.sessionId, row))
   // Commands belong to the ended context and must move with its divider.

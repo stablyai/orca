@@ -57,10 +57,10 @@ export function readAutomationQueueCards(
 ): AutomationQueuedCard[] {
   return db
     .prepare(
-      `SELECT q.session_id, q.message_id, q.revision, q.queue_state AS state, q.position, q.payload_json, q.item_owner_json
-      FROM journal_queue_cards q
+      `SELECT q.session_id, q.message_id, q.revision, q.state, q.position, q.payload_json, q.item_owner_json
+      FROM journal_queue_cards q INDEXED BY journal_queue_order
       CROSS JOIN journal_chat_state c ON c.session_id=q.session_id AND c.epoch=q.epoch
-      WHERE q.queue_state IN ('waiting','returned')
+      WHERE q.state IN ('waiting','returned')
         AND (${QUEUE_CARD_AUTOMATION_ID_SQL}=? OR q.message_id IN (SELECT value FROM json_each(?)))`
     )
     .all(automationId, JSON.stringify(reuseSendIds))

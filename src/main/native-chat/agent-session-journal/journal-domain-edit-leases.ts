@@ -25,7 +25,7 @@ export type JournalDomainEditLeaseOutcome = {
 /** A hold lives while its card is unsettled at the content/state revision it was taken on. */
 const LIVE_CARD = `card.session_id=lease.session_id AND card.epoch=lease.epoch
   AND card.message_id=lease.message_id AND card.revision=lease.card_revision
-  AND card.queue_state IN ('waiting','returned')`
+  AND card.state IN ('waiting','returned')`
 
 const LIVE_HOLDS = `FROM journal_edit_leases AS lease JOIN journal_queue_cards AS card ON ${LIVE_CARD}
 WHERE lease.session_id=? AND lease.epoch=? AND lease.expires_at>?`
@@ -165,7 +165,7 @@ function acquireOrRenew(
   }
   const card = db
     .prepare(`SELECT revision, payload_json FROM journal_queue_cards
-      WHERE session_id=? AND epoch=? AND message_id=? AND queue_state IN ('waiting','returned')`)
+      WHERE session_id=? AND epoch=? AND message_id=? AND state IN ('waiting','returned')`)
     .get(target.sessionId, target.epoch, operation.messageId)
   if (!card) {
     return { result: { status: 'gone' }, changed }

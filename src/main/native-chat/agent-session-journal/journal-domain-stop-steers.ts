@@ -22,8 +22,8 @@ export function queueWaitingPersonalSteers(
   target: Target
 ): QueuedMessageRow[] {
   return db
-    .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW}
-      WHERE session_id=? AND epoch=? AND queue_state IN ('waiting','returned') AND queue_state='waiting'
+    .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} INDEXED BY journal_queue_order
+      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'
       AND json_extract(payload_json,'$.deliveryMode')='steer'`)
     .all(target.sessionId, target.epoch)
     .flatMap((row) => {
