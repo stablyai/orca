@@ -31,19 +31,24 @@ const app = {
 }
 
 let bot: Bot
+let account = 'sam'
+/** Runs while the cloud's answer is on its way. */
+let meanwhile = (): void => {}
 const sent: unknown[] = []
 const answers: { status: number; body: unknown }[] = []
 
 beforeEach(() => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields Slack setup reads.
   bot = { id: 'scout', name: 'Scout', members: [], slack: null } as unknown as Bot
+  account = 'sam'
+  meanwhile = () => {}
   sent.length = 0
   answers.length = 0
 })
 
 const cloud = {
-  knownAccount: () => 'sam',
-  signedInAccount: () => 'sam',
+  knownAccount: () => account,
+  signedInAccount: () => account,
   cloudFeatures: () => new Set(['slack.teams']),
   withConnection: (run: () => Promise<unknown>) => run(),
   call: (
@@ -60,6 +65,7 @@ const cloud = {
         token: 't',
         fetchImpl: async (_url: unknown, init?: RequestInit) => {
           sent.push([init?.method, init?.body])
+          meanwhile()
           const { status, body: answer } = answers.shift()!
           return status === 204 ? new Response(null, { status }) : Response.json(answer, { status })
         }
@@ -134,4 +140,12 @@ it('forgets a waiting setup once it is removed', async () => {
   await setUp({ viaOrca: true })
   await call('bots.slack.remove', { botId: 'scout', teamId: 'T1' })
   expect(bot.slackPending).toBeUndefined()
+})
+
+it('records nothing from a read during which another account signed in', async () => {
+  answers.push({ status: 200, body: ALLOW }, { status: 200, body: { ...app, teams: [app] } })
+  await setUp({ viaOrca: true })
+  meanwhile = () => void (account = 'lee')
+  await call('bots.slack.state', { botId: 'scout' })
+  expect(bot).toMatchObject({ slackPending: 'T1', slack: null })
 })

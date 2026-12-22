@@ -319,7 +319,8 @@ export function useBotSlackSetup(
     retry: start,
     setUp: (setupTeam: string, sharedAccountId?: string) =>
       setUp(setupTeam, mounted.current, { sharedAccountId }),
-    connectOnly: (setupTeam: string) => setUp(setupTeam, mounted.current, { only: true }),
+    connectOnly: (setupTeam: string, sharedAccountId?: string) =>
+      setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
     continueInSlack,
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,

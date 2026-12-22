@@ -186,10 +186,8 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     entries.push(entry)
     parts.push({ key: entry.key, ...title })
   }
-  const slackTeams = new Set(botSlackApps(bot).map((app) => app.teamId))
-  if (bot.slackPending) {
-    slackTeams.add(bot.slackPending)
-  }
+  const pending = bot.slackPending ? [bot.slackPending] : []
+  const slackTeams = new Set([...botSlackApps(bot).map((app) => app.teamId), ...pending])
   for (const teamId of slackTeams) {
     const face = facts.slack(teamId)
     add(
@@ -204,7 +202,10 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
     )
   }
   // People added in Slack stay listed even after the app is removed, so they can be removed too.
-  if (slackTeams.size === 0 && botMembersFrom(bot.members, 'slack').length > 0) {
+  const unlisted = botMembersFrom(bot.members, 'slack').some(
+    ({ workspaceId }) => workspaceId === undefined || workspaceId !== bot.slackPending
+  )
+  if (botSlackApps(bot).length === 0 && unlisted) {
     add({ kind: 'slack', key: 'slack', needsOwner: false }, { service: 'Slack' })
   }
   for (const workspace of botLinearWorkspaces(bot)) {

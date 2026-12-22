@@ -8,7 +8,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { toast } from 'sonner'
 import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../../shared/bots/slack-orca-setup'
+import { slackOrcaWorkspace } from '../../../../../shared/bots/slack-orca-setup'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { slackTeamState } from '@/lib/bot-slack-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
@@ -157,8 +157,7 @@ function BotSlackSetupFlow({
   }
   const orcaTeamName = (id: string): string | undefined =>
     view.status === 'ready' ? slackOrcaWorkspace(view.slack, id)?.teamName : undefined
-  const overLimitTeam =
-    step.kind === 'failed' && slackOrcaLimit(step.detail) ? step.teamId : undefined
+  const limit = step.kind === 'failed' ? step.limit : undefined
   const installed = step.kind === 'installed'
   const installedState =
     installed && view.status === 'ready' ? slackTeamState(view.slack, step.teamId) : null
@@ -376,11 +375,11 @@ function BotSlackSetupFlow({
         return (
           <div className="space-y-4">
             <p className="text-sm text-destructive">{botSlackErrorMessage(step, hostName)}</p>
-            <DialogFooter className={overLimitTeam ? 'items-center' : undefined}>
-              {overLimitTeam ? (
+            <DialogFooter className={limit ? 'items-center' : undefined}>
+              {limit ? (
                 <SlackConnectOnlyButton
                   botName={bot.name}
-                  onClick={() => void setup.connectOnly(overLimitTeam)}
+                  onClick={() => void setup.connectOnly(limit.teamId, limit.sharedAccountId)}
                 />
               ) : null}
               <Button variant="ghost" onClick={onClose}>

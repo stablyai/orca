@@ -8,14 +8,22 @@ import type { SlackOrcaStep as SlackOrcaStepState } from '../../../../../shared/
 
 export function SlackConnectOnlyButton({
   botName,
+  disabled,
   onClick
 }: {
   botName: string
+  disabled?: boolean
   onClick: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <Button variant="link-muted" size="inlineText" className="mr-auto" onClick={onClick}>
+    <Button
+      variant="link-muted"
+      size="inlineText"
+      className="mr-auto"
+      disabled={disabled}
+      onClick={onClick}
+    >
       {t('bots.slack.orca.only', 'Connect only {{name}}', { name: botName })}
     </Button>
   )
@@ -58,7 +66,9 @@ export function SlackOrcaStep({
         </div>
       )}
       <DialogFooter className="items-center">
-        {step.already ? null : <SlackConnectOnlyButton botName={botName} onClick={onOnly} />}
+        {step.already ? null : (
+          <SlackConnectOnlyButton botName={botName} disabled={step.busy} onClick={onOnly} />
+        )}
         <Button autoFocus={step.already} disabled={step.busy} onClick={onContinue}>
           {t('bots.slack.orca.continue', 'Continue in Slack')}
         </Button>

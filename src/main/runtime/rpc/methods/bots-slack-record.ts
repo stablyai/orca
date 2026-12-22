@@ -22,7 +22,8 @@ function nextSlackApps(bot: Pick<Bot, 'slack' | 'slackApps'>, set: BotSlackApp):
 }
 
 export type SlackRecordChange =
-  | { set: BotSlackApp }
+  /** `added`: only while its setup is still pending, for the account that read it. */
+  | { set: BotSlackApp; added?: { accountChanged: () => boolean } }
   | { pending: string }
   | {
       remove: string | undefined
@@ -70,9 +71,13 @@ export async function recordSlack(
       if ('pending' in change) {
         return bot.slackPending === change.pending ? null : { slackPending: change.pending }
       }
+      const { added, set } = change
+      if (added && (bot.slackPending !== set.teamId || added.accountChanged())) {
+        return null
+      }
       return {
-        slackApps: nextSlackApps(bot, change.set),
-        ...(bot.slackPending === change.set.teamId ? { slackPending: undefined } : {})
+        slackApps: nextSlackApps(bot, set),
+        ...(bot.slackPending === set.teamId ? { slackPending: undefined } : {})
       }
     })
   } catch (cause) {
@@ -89,11 +94,15 @@ export async function recordSlack(
 export async function recordAddedSlack(
   runtime: Pick<OrcaRuntimeService, 'bots'>,
   botId: string,
-  state: BotSlackResult<ConnectorBotSlackStateResponse>
+  state: BotSlackResult<ConnectorBotSlackStateResponse>,
+  accountChanged: () => boolean
 ): Promise<void> {
   const teamId = runtime.bots.list().find((bot) => bot.id === botId)?.slackPending
   const team = state.ok && teamId !== undefined ? slackTeamState(state.value, teamId) : null
   if (team?.state === 'created' || team?.state === 'installed') {
-    await recordSlack(runtime, botId, { set: { appId: team.appId, teamId: team.teamId } })
+    await recordSlack(runtime, botId, {
+      set: { appId: team.appId, teamId: team.teamId },
+      added: { accountChanged }
+    })
   }
 }

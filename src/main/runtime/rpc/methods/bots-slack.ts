@@ -174,8 +174,15 @@ export const BOT_SLACK_METHODS = [
     share: SHARE_BY_BOT,
     params: BotSlackBot,
     handler: async ({ botId, teamId }, context) => {
+      const cloud = context.runtime.getConnectorCloud()
+      const account = cloud?.knownAccount() ?? null
       const state = await withHostCloudClient(context, (client) => client.slackState(botId, teamId))
-      await recordAddedSlack(context.runtime, botId, state)
+      await recordAddedSlack(
+        context.runtime,
+        botId,
+        state,
+        () => (cloud?.knownAccount() ?? null) !== account
+      )
       return viewedAnswer(state, botShareScopedView(context)?.['bots.slack.state'])
     }
   }),
