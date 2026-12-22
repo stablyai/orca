@@ -58,6 +58,7 @@ export type LoadBookkeeping = {
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000]
 
 let hydration: Promise<void> | null = null
+let loadFinished: PromiseWithResolvers<void> | undefined
 let failedLoads = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -129,11 +130,17 @@ function applyLoaded(
     }
     notifyScope(scopeKey)
   }
+  finishLoading()
+  flushNativeChatComposerDrafts()
+}
+
+function finishLoading(): void {
   load.hydrated = true
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
-  flushNativeChatComposerDrafts()
+  loadFinished?.resolve()
+  loadFinished = undefined
 }
 
 function retryLater(error: unknown): void {
@@ -144,11 +151,8 @@ function retryLater(error: unknown): void {
   failedLoads += 1
   if (delay === undefined) {
     // Given up: what was changed meanwhile is all there is, so nothing waits on a load any more.
-    load.hydrated = true
     load.gaveUp = true
-    load.editedBeforeLoad.clear()
-    load.appendsBeforeLoad.clear()
-    load.deletionsBeforeLoad.length = 0
+    finishLoading()
     return
   }
   retryTimer = setTimeout(() => {
@@ -173,6 +177,16 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
   return hydration
 }
 
+/** Unlike startup, pane moves must wait in order across all attempts to read saved drafts. */
+export function waitForNativeChatDraftLoadAttempts(): Promise<void> {
+  if (load.hydrated) {
+    return Promise.resolve()
+  }
+  const pending = (loadFinished ??= Promise.withResolvers<void>())
+  void hydrateNativeChatComposerDrafts()
+  return pending.promise
+}
+
 /** Startup waits this long at most; a load still running fills its drafts in when it lands. */
 export async function waitForNativeChatComposerDrafts(timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -191,5 +205,6 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
+  loadFinished = undefined
   failedLoads = 0
 }

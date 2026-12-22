@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { hydrateNativeChatComposerDrafts } from '@/components/native-chat/drafts/native-chat-composer-draft-load'
 import { nativeChatComposerDraftWritesSettled } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
@@ -18,18 +18,22 @@ import {
   WT
 } from './local-pty-retirement.test-fixture'
 
-it('moves the saved draft with the same live pane across frames without a command reply', async () => {
+it('keeps a draft with the same live pane across two frames and a failed first read', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   const read = Promise.withResolvers<void>()
+  const load = storage.loadAll
+  vi.useFakeTimers()
   storage.loadAll = async () => {
     await read.promise
-    return new Map(storage.drafts)
+    storage.loadAll = load
+    throw new Error('temporary read failure')
   }
   storage.drafts.set(`${TAB_ID}:${LEAF_A}`, { text: 'Follow me', images: [], savedAt: 1 })
   storage.drafts.set(`${TAB_ID}:${LEAF_B}`, { text: 'Different shell', images: [], savedAt: 1 })
   setNativeChatComposerDraftStorageForTests(storage)
   onTestFinished(() => {
     clearNativeChatComposerDraftsForTests()
+    vi.useRealTimers()
     retireAgentPaneAuthorityAliases(`${TAB_ID}:${LEAF_A}`)
   })
   const hydrated = hydrateNativeChatComposerDrafts()
@@ -48,6 +52,7 @@ it('moves the saved draft with the same live pane across frames without a comman
   }
   read.resolve()
   await hydrated
+  await vi.runOnlyPendingTimersAsync()
   await nativeChatComposerDraftWritesSettled()
   expect(Object.fromEntries([...storage.drafts].map(([key, draft]) => [key, draft.text]))).toEqual({
     [`last:${LEAF_A}`]: 'Follow me',

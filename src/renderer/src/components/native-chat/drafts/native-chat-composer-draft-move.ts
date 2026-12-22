@@ -3,7 +3,7 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
+import { waitForNativeChatDraftLoadAttempts } from './native-chat-composer-draft-load'
 import {
   deferredRemovals,
   load,
@@ -30,9 +30,20 @@ import {
   reconcileNativeChatStagedDraft
 } from './native-chat-draft-attachment-staging'
 
-/** A pane in terminal mode can still have a saved draft from its chat view. */
-export function canMoveNativeChatPaneDraft(): boolean {
-  return load.hydrated && !load.gaveUp
+function hasDraftOrAttachments(scope: string): boolean {
+  return (
+    records.has(scope) ||
+    hasNativeChatStagedFiles(scope) ||
+    nativeChatPendingAttachmentSnapshot(scope).length > 0
+  )
+}
+
+/** An ordinary shell can move during startup. Any saved draft follows once the read finishes. */
+export function canMoveNativeChatPaneDraft(scope: string, showingChat: boolean): boolean {
+  return (
+    (load.hydrated && !load.gaveUp) ||
+    (!showingChat && !hasDraftOrAttachments(scope) && !readNativeChatReplyTarget(scope))
+  )
 }
 
 function movePendingText(from: string, to: string): void {
@@ -45,23 +56,14 @@ function movePendingText(from: string, to: string): void {
 }
 
 export function moveNativeChatPaneDraft(from: string, to: string): void {
-  // Another client can move the pane while this window is still reading its saved drafts.
   if (!load.hydrated) {
-    void hydrateNativeChatComposerDrafts().then(() => {
-      if (canMoveNativeChatPaneDraft()) {
-        moveNativeChatPaneDraft(from, to)
-      }
-    })
+    void waitForNativeChatDraftLoadAttempts().then(() => moveNativeChatPaneDraft(from, to))
     return
   }
   const reply = readNativeChatReplyTarget(from)
   if (reply) {
     setNativeChatReplyTarget(to, reply)
-  } else if (
-    !records.has(from) &&
-    !hasNativeChatStagedFiles(from) &&
-    nativeChatPendingAttachmentSnapshot(from).length === 0
-  ) {
+  } else if (!hasDraftOrAttachments(from)) {
     // An ordinary shell has no draft to delete or persist.
     movePendingText(from, to)
     return

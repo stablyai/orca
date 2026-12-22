@@ -113,11 +113,16 @@ type DetachTerminalPaneToTabArgs = {
 const movingLeaves = new Set<string>()
 
 /** Both kinds of tab drop must wait for the previous transfer of the same pane to settle. */
-export function holdPaneTabMove(leafId: string): (() => void) | null {
+export function holdPaneTabMove(
+  state: Pick<AppState, 'terminalLayoutsByTabId'>,
+  tabId: string,
+  leafId: string
+): (() => void) | null {
   if (movingLeaves.has(leafId)) {
     return null
   }
-  if (!canMoveNativeChatPaneDraft()) {
+  const showingChat = state.terminalLayoutsByTabId[tabId]?.chatLeafId === leafId
+  if (!canMoveNativeChatPaneDraft(makePaneKey(tabId, leafId), showingChat)) {
     toast.error(
       translate(
         'terminal.paneMove.draftsUnavailable',
@@ -138,7 +143,7 @@ export async function detachTerminalPaneToTab(
   if (!leafId) {
     return null
   }
-  const release = holdPaneTabMove(leafId)
+  const release = holdPaneTabMove(args.getStore(), args.sourceTabId, leafId)
   if (!release) {
     return null
   }
