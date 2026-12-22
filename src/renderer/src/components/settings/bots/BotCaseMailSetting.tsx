@@ -48,19 +48,15 @@ export function BotCaseMailSetting({
       <Button
         variant="outline"
         disabled={enabled || saving}
-        onClick={async () => {
+        onClick={() => {
           setSaving(true)
-          try {
-            const result = await callRuntimeRpc<{ enabled: boolean }>(
-              botHostTarget(hostId),
-              'bots.caseMail.enable'
+          void callRuntimeRpc<{ enabled: boolean }>(botHostTarget(hostId), 'bots.caseMail.enable')
+            .then(
+              (result) => setEnabled(result.enabled),
+              (error: unknown) =>
+                toast.error(error instanceof Error ? error.message : String(error))
             )
-            setEnabled(result.enabled)
-          } catch (error) {
-            toast.error(error instanceof Error ? error.message : String(error))
-          } finally {
-            setSaving(false)
-          }
+            .finally(() => setSaving(false))
         }}
       >
         {enabled

@@ -15,7 +15,7 @@ import {
 import type { RpcContext } from '../../../core'
 import { parseBotAddress } from '../../../../../../shared/bot-roster'
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
-import { peerMailLocalCaller } from './peer-mail-local-caller'
+import { assertPeerMailReturnAddress, peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { sendClientAsk } from './client-ask-send'
 import type { SendParams } from './send-params'
@@ -68,6 +68,7 @@ export async function sendPeerMail(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
+  assertPeerMailReturnAddress(runtime, caller.address)
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
@@ -75,12 +76,6 @@ export async function sendPeerMail(args: {
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, {
     ...params,
     to
-  })
-  const conversation = runtime.getOrchestrationDb().openHomePeerMailConversation({
-    environmentId: server.environmentId,
-    peerFingerprint: peerMailPairing(server),
-    localParty: caller.address,
-    localPaneKey: caller.paneKey
   })
   const id = peerMailMessageId(args.orchestrationMutation)
   // An Orca from before files keeps the words and drops the files, so they go only where they're taken.
@@ -98,6 +93,13 @@ export async function sendPeerMail(args: {
       : []
   const db = runtime.getOrchestrationDb()
   const bindGroupMail = await groupMailBinding
+  assertPeerMailReturnAddress(runtime, caller.address)
+  const conversation = db.openHomePeerMailConversation({
+    environmentId: server.environmentId,
+    peerFingerprint: peerMailPairing(server),
+    localParty: caller.address,
+    localPaneKey: caller.paneKey
+  })
   bindGroupMail(id)
   if (type === 'question') {
     // Kept until its answer or notice comes back, so an unpair can tell the asker none will;
@@ -158,6 +160,17 @@ export function withPeerMailSend<R>(
     const { on, onClient } = params
     if ((on === undefined && onClient === undefined) || ctx.replayedMutationReceipt !== undefined) {
       return await send(params, ctx)
+    }
+    if (
+      params.caseId !== undefined ||
+      params.actionId !== undefined ||
+      params.caseApproval !== undefined
+    ) {
+      throw new OrchestrationError(
+        'bot_case_mail_refused',
+        'Case mail is scoped to one Orca host. Remove --on or --on-client to send on this case. Nothing was sent.',
+        NOTHING_SENT
+      )
     }
     const attested = ctx.orchestrationCompatibilityCallerAuthority
     if (onClient !== undefined) {

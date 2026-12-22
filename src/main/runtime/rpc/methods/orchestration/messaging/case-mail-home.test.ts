@@ -19,6 +19,9 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import { assertPeerMailNotHome, isCaseMailHome, isPeerMailSender } from './case-mail-home'
 import { caseMailOf } from './case-mail'
 import type { ActingSender } from './bot-recipient'
+import { sendClientAsk } from './client-ask-send'
+import { sendPeerMail } from './peer-mail-send'
+import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 
 const OWNER_HOME = 'home0001'
 const TEAMMATE_HOME = 'team0001'
@@ -206,6 +209,35 @@ describe('case mail Home guard', () => {
       events.mockResolvedValueOnce([wrong])
       await expect(dispatch({ request: null }, 'e3')).rejects.toThrow('explicit owner dispatch')
     }
+  })
+
+  it('refuses starting paired mail that would strand the reply in a Home Chat', async () => {
+    const { runtime } = setup()
+    if (!isOrcaSessionId(OWNER_HOME)) {
+      throw new Error('Fixture needs an Orca session ID')
+    }
+    const args = {
+      runtime,
+      orchestrationCaller: {
+        workspaceId: 'folder:w1',
+        address: `orca_session_id:${OWNER_HOME}`,
+        sessionId: OWNER_HOME,
+        orcaSessionId: OWNER_HOME,
+        paneKey: null,
+        terminalHandle: null
+      },
+      attestedCaller: undefined,
+      orchestrationMutation: undefined,
+      recordMutationReceipt: undefined
+    }
+    const question = { to: 'bot:QA', type: 'question', subject: 'Fixture question' } as const
+    const refused = { code: 'bot_home_mail_refused', data: { effectsApplied: false } }
+    await expect(
+      sendPeerMail({ ...args, params: { ...question, on: 'paired-server' } })
+    ).rejects.toMatchObject(refused)
+    await expect(
+      sendClientAsk({ ...args, params: { ...question, onClient: 'paired-desktop' } })
+    ).rejects.toMatchObject(refused)
   })
 
   it('names the owner Home, an account Home, their /clear roots and a Run alias for one', () => {

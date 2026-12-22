@@ -36,7 +36,7 @@ import {
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import type { SendParams } from './send-params'
 import type { SendRecipientWarning } from './recipient-routing'
-import { peerMailLocalCaller } from './peer-mail-local-caller'
+import { assertPeerMailReturnAddress, peerMailLocalCaller } from './peer-mail-local-caller'
 import { peerMailSendingAskers } from './peer-mail-sending-askers'
 import { clientAskCard } from './client-ask-card'
 
@@ -84,6 +84,7 @@ export async function sendClientAsk(args: {
     )
   }
   const caller = peerMailLocalCaller({ ...args, from: params.from })
+  assertPeerMailReturnAddress(runtime, caller.address)
   const groupMailBinding = prepareGroupMailBinding(runtime, args.orchestrationCaller)
   const askers = await peerMailSendingAskers(runtime, args.orchestrationCaller, caller, { to })
   const cardFor = (
@@ -118,6 +119,8 @@ export async function sendClientAsk(args: {
     { installationId: client.installationId, computer: client.name },
     client.bots
   )
+  const bindGroupMail = await groupMailBinding
+  assertPeerMailReturnAddress(runtime, caller.address)
   const db = runtime.getOrchestrationDb()
   const environmentId = clientEnvironmentId(client.deviceId, client.installationId)
   const conversation = db.openHomePeerMailConversation({
@@ -139,7 +142,6 @@ export async function sendClientAsk(args: {
     ...(askers ? { askers } : {}),
     rootSession: clientAskRootSession(db, caller.address)
   }
-  const bindGroupMail = await groupMailBinding
   bindGroupMail(id)
   if (type.data === 'question') {
     // Kept until its answer or notice comes back, so an ended pairing can tell the asker none will;
