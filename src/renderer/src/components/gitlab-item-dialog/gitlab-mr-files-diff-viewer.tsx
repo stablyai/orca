@@ -362,7 +362,7 @@ function GitLabMRFilesDiffSections({
       loadSection={loadSection}
       retrySection={retrySection}
       toggleSection={toggleSection}
-      openFilesOnGitHub={openFilesOnGitLab}
+      openSection={openFilesOnGitLab}
       renderViewedCheckbox={renderNothing}
       handleAddLineComment={handleAddLineComment}
       getCommentableLineNumbers={getCommentableLineNumbers}

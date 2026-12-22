@@ -42,7 +42,7 @@ export function PRFilesCombinedDiffBody({
   loadSection,
   retrySection,
   toggleSection,
-  openFilesOnGitHub,
+  openSection,
   renderViewedCheckbox,
   handleAddLineComment,
   setSectionHeights,
@@ -79,7 +79,7 @@ export function PRFilesCombinedDiffBody({
   loadSection: (index: number) => void
   retrySection: (index: number) => void
   toggleSection: (index: number) => void
-  openFilesOnGitHub: () => void
+  openSection: () => void
   renderViewedCheckbox: (section: DiffSection) => React.ReactNode
   handleAddLineComment: (
     section: DiffSection,
@@ -149,7 +149,7 @@ export function PRFilesCombinedDiffBody({
                       loadSection={loadSection}
                       retrySection={retrySection}
                       toggleSection={toggleSection}
-                      openSection={openFilesOnGitHub}
+                      openSection={openSection}
                       openSectionTitle={openSectionTitle}
                       renderHeaderTrailingContent={renderViewedCheckbox}
                       imageUploadAddress={imageUploadAddress}

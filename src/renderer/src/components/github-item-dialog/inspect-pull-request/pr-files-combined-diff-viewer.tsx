@@ -369,7 +369,7 @@ function PRFilesCombinedDiffSections({
       loadSection={loadSection}
       retrySection={retrySection}
       toggleSection={toggleSection}
-      openFilesOnGitHub={openFilesOnGitHub}
+      openSection={openFilesOnGitHub}
       renderViewedCheckbox={renderViewedCheckbox}
       handleAddLineComment={handleAddLineComment}
       getCommentableLineNumbers={getCommentableLineNumbers}
