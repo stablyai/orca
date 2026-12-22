@@ -35,6 +35,8 @@ export function structuredAgentSessionStatusSummary({
   record,
   state,
   stopping,
+  compacting,
+  replyItemEvents,
   starting,
   usageLimitContinue,
   runningPermissionMode,
@@ -58,6 +60,8 @@ export function structuredAgentSessionStatusSummary({
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   runningPermissionMode?: string
   stopping: boolean
+  compacting?: boolean
+  replyItemEvents?: readonly string[]
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
   namingFailure: StructuredChatNamingFailure | undefined
   now: () => number
@@ -98,6 +102,11 @@ export function structuredAgentSessionStatusSummary({
     runtimePermission: structuredAgentSessionRuntimePermission(session.child ?? undefined),
     // Only a working session is still being stopped; any other status already ended that work.
     ...(stopping && projected.status === 'working' ? { stopping: true as const } : {}),
+    // The host's own live activity: gone with the agent, whatever it last said.
+    ...(compacting && session.child && projected.status === 'working'
+      ? { compacting: true as const }
+      : {}),
+    ...(replyItemEvents?.length ? { replyItemEvents } : {}),
     ...(record?.rewind?.phase === 'prepared' || record?.rewind?.phase === 'provider-succeeded'
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
@@ -247,6 +256,7 @@ export function releasedStructuredStatusSummary(
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
     stopping: _stopping,
+    compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,

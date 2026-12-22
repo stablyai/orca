@@ -198,6 +198,7 @@ export type FilesystemApi = {
       wakeWslDistro?: boolean
       includeFileIdentity?: boolean
     }) => Promise<PathStat & { fileIdentity?: string }>
+    storeLocalChatImage: (filePath: string, remainingMs: number) => Promise<string>
     /** Saves a JPEG converted from an attached HEIC/HEIF/TIFF where its chat keeps attachments. */
     saveConvertedImage: (args: {
       name: string

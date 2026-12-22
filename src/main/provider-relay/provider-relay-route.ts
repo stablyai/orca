@@ -87,16 +87,24 @@ export async function withRelaySpawnAdmission<T>(
 }
 
 export async function spawnWithProviderAdmission(
-  admit: () => Promise<() => void>,
-  spawn: () => ManagedProviderProcess
+  admit: (() => Promise<() => void>) | undefined,
+  spawn: () => ManagedProviderProcess,
+  beforeSpawn?: () => Promise<void>
 ): Promise<ManagedProviderProcess> {
-  const release = await admit()
+  const release = admit ? await admit() : undefined
   try {
+    if (beforeSpawn) {
+      await beforeSpawn()
+      assertProviderSpawnAllowed()
+    }
     const managed = spawn()
+    if (!release) {
+      return managed
+    }
     void awaitProviderChildSpawn(managed.child).then(release, release)
     return managed
   } catch (error) {
-    release()
+    release?.()
     throw error
   }
 }

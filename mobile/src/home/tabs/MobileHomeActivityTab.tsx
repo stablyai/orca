@@ -180,7 +180,9 @@ export function MobileHomeActivityTab(props: {
 
   const pullToRefresh = () => {
     setRefreshing(true)
-    void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
+    void Promise.all([data.refreshAgents(hostFilter), refetchItems()]).finally(() =>
+      setRefreshing(false)
+    )
   }
 
   // Named only when the list really spans computers.
