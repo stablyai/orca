@@ -115,9 +115,11 @@ export function useManagedServerLifecycle({
           if (!mountedRef.current || readId !== statusReadId.current) {
             return false
           }
-          // A passive read skips the census; keep the last answered terminal count rather than showing unknown.
+          // A passive read skips the census; keep the last answered count only for the same activation, else show unknown.
           setStatus((previous) =>
-            options?.terminalCensus === false && previous
+            options?.terminalCensus === false &&
+            previous &&
+            previous.activeVersion === next.activeVersion
               ? { ...next, terminals: previous.terminals }
               : next
           )
@@ -154,6 +156,8 @@ export function useManagedServerLifecycle({
         if (!mountedRef.current) {
           break
         }
+        // A superseding load's finally may have cleared busy; reclaim it for the repeated full read.
+        setBusy((current) => current ?? 'status')
         published = await readStatus()
       }
     } finally {
