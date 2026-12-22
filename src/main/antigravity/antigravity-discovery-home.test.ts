@@ -118,9 +118,15 @@ function connect(launch: ProviderProcessLaunch) {
       child.agent.fail(frame, -32000, 'Authentication required')
       return
     }
-    const commands = existsSync(join(home, 'config', 'skills', 'review', 'SKILL.md'))
-      ? [{ name: 'review', description: 'Review' }]
-      : []
+    const commands = [
+      ...(existsSync(join(home, 'config', 'skills', 'review', 'SKILL.md'))
+        ? [{ name: 'review', description: 'Review' }]
+        : []),
+      ...(launch.cwd &&
+      existsSync(join(launch.cwd, '.agent', 'skills', 'workspace-cmd', 'SKILL.md'))
+        ? [{ name: 'workspace-cmd', description: 'Workspace' }]
+        : [])
+    ]
     child.agent.notify('session/update', {
       sessionId,
       update: {
@@ -201,6 +207,41 @@ it('reads a resting chat’s slash commands without recovering turns in the host
   try {
     expect(await catalog.settled(record, 9000, true)).toMatchObject([{ name: 'review' }])
     expect(readFileSync(host.step, 'utf8')).toBe('RUNNING')
+  } finally {
+    await catalog.closeAll()
+  }
+})
+
+it('reads workspace .agent/skills slash commands in a resting chat', async () => {
+  const host = fakeHost()
+  const skill = join(host.root, '.agent', 'skills', 'workspace-cmd')
+  mkdirSync(skill, { recursive: true })
+  writeFileSync(join(skill, 'SKILL.md'), 'Workspace')
+  const catalog = new AcpAtRestCommandCatalog(ANTIGRAVITY_LAUNCH_SPEC, {
+    dataDirectory: host.root,
+    resolveEnvironment: async () => host.env,
+    resolveWorkspacePath: async () => host.root,
+    resolveCommand: () => process.execPath,
+    isWindowsProcessStartTimeAvailable: () => true,
+    probeVersion: async () => ({ version: '1.5.17' }),
+    connect
+  })
+  const record = agentSessionRecordFixture({
+    sessionId: 'resting-workspace',
+    provider: 'antigravity',
+    accountHome: { variable: 'GEMINI_HOME', path: host.home },
+    providerHandleChain: [
+      {
+        linkId: 'started',
+        handle: { transport: 'acp', agent: 'antigravity', nativeId: 'workspace-chat' },
+        origin: 'created',
+        mintedAtFence: 1,
+        observedAt: 1
+      }
+    ]
+  })
+  try {
+    expect(await catalog.settled(record, 9000, true)).toMatchObject([{ name: 'workspace-cmd' }])
   } finally {
     await catalog.closeAll()
   }
@@ -441,6 +482,7 @@ it('copies real skill directories privately without symlinks and keeps agy confi
 })
 
 it('preserves other ACP arguments when replacing the home of a listing', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const folder = mkdtempSync(join(host.root, 'probe-'))
   const discovery = ANTIGRAVITY_LAUNCH_SPEC.modelDiscovery
@@ -464,7 +506,7 @@ it('preserves other ACP arguments when replacing the home of a listing', async (
     'acp',
     '--process-per-session',
     '--gemini-dir',
-    join(folder, 'agy-home'),
+    join(folder, '.gemini'),
     '--app-data-dir',
     'antigravity-cli',
     '--',
@@ -577,7 +619,8 @@ it('copies ~/.gemini/config/config.json into personal discovery homes only and d
   await expect(agyDiscoveryHomeArgs(oversizedFolder, host.home)).rejects.toThrow('File too large')
 })
 
-it("gives each probe the home's installation_id, seeding a missing one once", async () => {
+it("gives each probe Orca's private installation_id when the home has none, without mutating ~/.gemini", async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const homeId = join(host.home, 'antigravity-cli', 'installation_id')
   const probeId = async () => {
@@ -588,7 +631,8 @@ it("gives each probe the home's installation_id, seeding a missing one once", as
     return readFileSync(join(home!, appData!, 'installation_id'), 'utf8')
   }
   const first = await probeId()
-  expect(readFileSync(homeId, 'utf8')).toBe(first)
+  expect(existsSync(homeId)).toBe(false)
+  expect(readFileSync(join(host.root, 'agy-installation-id'), 'utf8')).toBe(first)
   expect(await probeId()).toBe(first)
 })
 
@@ -620,8 +664,8 @@ function unifiedHost() {
   writeFileSync(join(host.home, 'antigravity-unified-session'), '')
   const staged = async (env: NodeJS.ProcessEnv) => {
     const folder = mkdtempSync(join(host.root, 'probe-'))
-    await agyDiscoveryHomeArgs(folder, host.home, { env: { ...host.env, ...env } })
-    return readdirSync(join(folder, 'agy-home', 'antigravity-cli'))
+    const [, home] = await agyDiscoveryHomeArgs(folder, host.home, { env: { ...host.env, ...env } })
+    return readdirSync(join(home!, 'antigravity-cli'))
       .filter((name) => name.startsWith('antigravity-oauth-token'))
       .sort()
   }
@@ -641,10 +685,13 @@ it('stages a file-store host’s unified login with its app-data flag, never by 
 
 // Linux CI hosts without a session bus or in containers are file-store hosts.
 it.skipIf(process.platform === 'linux')(
-  'stages a keyring host’s unified login by its ~/.gemini flag, with no app-data flag',
+  'stages a keyring host’s unified login by its ~/.gemini flag, with its app-data flag for file-backed probes',
   async () => {
     const { data, staged } = unifiedHost()
     writeFileSync(join(data, 'antigravity-oauth-token-unified-session'), '')
-    expect(await staged({})).toEqual(['antigravity-oauth-token-unified'])
+    expect(await staged({})).toEqual([
+      'antigravity-oauth-token-unified',
+      'antigravity-oauth-token-unified-session'
+    ])
   }
 )

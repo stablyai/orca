@@ -88,15 +88,8 @@ export function profileService(backend: (home: string) => host.AntigravityCreden
   return service?.home === home ? service : (service = new ProfileService(home, backend(home)))
 }
 export const profileIds = async () => (await readState()).byId
-const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
 type Row = profiles.ProfileAccounts['accounts'][number]
-async function rejected(ledger?: string) {
-  const rows = ledger ? await store().ledgerAt(ledger) : await store().signedOut()
-  const times = new Map(rows.map(([id, time]) => [id, time]))
-  return (row: Row) =>
-    times.get(row.id) === row.updatedAt ||
-    usage.profileChallenged(profilePath(row.id), row.updatedAt)
-}
+import { rejectedProfiles as rejected } from './agy-launch-selection'
 const personal = (row: Row) =>
   !row.needsReauth && ['consumer', 'oauth-personal', ''].includes(row.authMethod)
 export async function profileBackups(paused: ReadonlySet<string>, now: number, ok = () => true) {
@@ -187,12 +180,15 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
   }
 }
 export async function profileSignedOut(id: string, at: number) {
-  const { locked, load, ledgerAt } = store()
+  const { locked, load, update } = store()
   return locked(async (file) => {
     const state = await load()
     const row = state && profiles.selectedRow(state)
     const valid = row?.id === id && !row.needsReauth && row.updatedAt <= at && Number.isFinite(at)
-    return valid && !!(await ledgerAt(file, state!, id, at))
+    if (valid && (await update(file, state!, { id, at, accepted: false }))) {
+      usage.profileAuthChanged(id)
+    }
+    return valid
   })
 }
 const idle = (id: string) => assert(!tracked.hasTrackedProcess(id), 'Close running sessions.')

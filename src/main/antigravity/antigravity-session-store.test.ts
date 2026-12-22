@@ -15,9 +15,12 @@ import {
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
+import { antigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
 import { resolveAntigravityBrainDir } from './antigravity-brain-paths'
+import { credential } from './native-account-test-fixtures'
 import { prepareAntigravityCopySlot } from './antigravity-session-store-hooks'
 import { findAntigravitySessionTranscript } from './antigravity-transcript-import'
 import {
@@ -47,7 +50,10 @@ const makeRoot = async (prefix: string) => {
   }
 }
 
+const pinLegacyRouting = () => vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
+
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -57,6 +63,7 @@ const installationIdPlatforms =
 
 describe('antigravity per-chat session store', () => {
   it('copies only the login slot agy reads on a file-store host, with its flag, and never leaves the other slot behind', async () => {
+    pinLegacyRouting()
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-unified-slot-')
     await mkdir(canonical, { recursive: true })
     const prepare = () =>
@@ -136,6 +143,7 @@ describe('antigravity per-chat session store', () => {
   })
 
   it('isolates slots, dereferences symlinked settings, preserves keyring mtime and slot MCP tokens, and deletes safely', async () => {
+    pinLegacyRouting()
     const { root, dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-slot-')
     const slotA = resolveAntigravitySessionSlot(dataDir, 'chat-a', geminiDir)
     expect(slotA.slotDir).toBe(antigravitySessionSlotDir(dataDir, 'chat-a'))
@@ -214,6 +222,7 @@ describe('antigravity per-chat session store', () => {
   })
 
   it('keeps the MCP tool cache per slot and unlinks one shared by an earlier build', async () => {
+    pinLegacyRouting()
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mcp-cache-')
     const canonicalTool = join(canonical, 'mcp', 'srv', 'tool.json')
     await mkdir(join(canonical, 'mcp', 'srv'), { recursive: true })
@@ -242,6 +251,7 @@ describe('antigravity per-chat session store', () => {
   it.each(installationIdPlatforms)(
     'links every slot to the home installation_id, seeding one only in an existing home (%s)',
     async (platform) => {
+      pinLegacyRouting()
       const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-id-')
       const prepare = (sessionId: string) =>
         prepareAntigravitySessionStore({
@@ -294,6 +304,7 @@ describe('antigravity per-chat session store', () => {
   it.each(installationIdPlatforms)(
     'links concurrent first slots in a fresh home to one seeded installation_id (%s)',
     async (platform) => {
+      pinLegacyRouting()
       const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-install-race-')
       await mkdir(canonical, { recursive: true })
       const sessionIds = Array.from({ length: 10 }, (_, i) => `chat-${i}`)
@@ -323,7 +334,9 @@ describe('antigravity per-chat session store', () => {
   )
 
   it('re-stages uncommitted migration on retry, copies swarm/subagent brains, guards concurrent DB/brain writes, and respects cancel', async () => {
-    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-mig-')
+    const { dataDir, userHome } = await makeRoot('orca-agy-mig-')
+    const geminiDir = join(dataDir, 'antigravity-agy-chat')
+    const canonical = antigravityCanonicalAppDataDir(geminiDir, true)
     const convId = 'f4a656b3-6007-4ca0-8b42-e3223c31ac7b'
     const childId = 'a1b2c3d4-6007-4ca0-8b42-e3223c31ac7b'
     const swarmId = 'c1d2e3f4-6007-4ca0-8b42-e3223c31ac7b'
@@ -353,9 +366,9 @@ describe('antigravity per-chat session store', () => {
       dataDirectory: dataDir,
       geminiDir,
       canonicalAppDataDir: canonical,
-      isOrcaOwnedHome: false,
+      isOrcaOwnedHome: true,
       userHome,
-      isGoogleLogin: true,
+      isGoogleLogin: false,
       clearOverrideAuthState: false,
       resumeNativeId: convId
     }
@@ -438,7 +451,9 @@ describe('antigravity per-chat session store', () => {
   })
 
   it('discards uncommitted staged migrations on replacement and sweeps stale .migrating markers on next launch', async () => {
-    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-discard-')
+    const { dataDir, userHome } = await makeRoot('orca-agy-discard-')
+    const geminiDir = join(dataDir, 'antigravity-agy-chat')
+    const canonical = antigravityCanonicalAppDataDir(geminiDir, true)
     const convA = 'e1a656b3-6007-4ca0-8b42-e3223c31ac7b'
     const subA = 'e2a656b3-6007-4ca0-8b42-e3223c31ac7b'
     const convB = 'e3a656b3-6007-4ca0-8b42-e3223c31ac7b'
@@ -461,9 +476,9 @@ describe('antigravity per-chat session store', () => {
       sessionId: 'chat-replaced',
       geminiDir,
       canonicalAppDataDir: canonical,
-      isOrcaOwnedHome: false,
+      isOrcaOwnedHome: true,
       userHome,
-      isGoogleLogin: true,
+      isGoogleLogin: false,
       clearOverrideAuthState: false
     }
     let cancelled = false
@@ -527,7 +542,16 @@ describe('antigravity per-chat session store', () => {
   })
 
   it('wires unpooled ANTIGRAVITY_LAUNCH_SPEC slots, last-flag brain dir, and isolated fork/CLI copy', async () => {
-    const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-fork-')
+    const { dataDir, userHome } = await makeRoot('orca-agy-fork-')
+    const orcaHome = antigravityAgyOrcaAccountHome(dataDir)
+    const geminiDir = join(dataDir, 'antigravity-agy-chat')
+    const canonical = antigravityCanonicalAppDataDir(geminiDir, true)
+    await mkdir(join(userHome, '.gemini', 'antigravity-cli'), { recursive: true })
+    await writeFile(
+      join(userHome, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+      credential('a')
+    )
+    await mkdir(join(canonical, 'conversations'), { recursive: true })
     expect('sharedServer' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
     expect('sharedToolProcess' in ANTIGRAVITY_LAUNCH_SPEC).toBe(false)
 
@@ -538,6 +562,7 @@ describe('antigravity per-chat session store', () => {
     const slotArgs = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
       sessionId: 'chat-parent',
       dataDirectory: dataDir,
+      accountHome: orcaHome,
       env: testEnv,
       assertCurrent: () => undefined
     })
@@ -566,7 +591,7 @@ describe('antigravity per-chat session store', () => {
       await findAntigravitySessionTranscript({
         sessionId: 'chat-parent',
         providerSessionId: parentConv,
-        accountHome: { variable: 'GEMINI_HOME', path: geminiDir },
+        accountHome: orcaHome,
         launchEnv: testEnv,
         dataDirectory: dataDir
       })
@@ -575,6 +600,7 @@ describe('antigravity per-chat session store', () => {
     // Seed parent slot DB and fork into child slot without modifying parent slot.
     const childConv = '22222222-6007-4ca0-8b42-e3223c31ac7b'
     const cliConv = '33333333-6007-4ca0-8b42-e3223c31ac7b'
+    await mkdir(join(parentSlot, 'conversations'), { recursive: true })
     await writeFile(join(parentSlot, 'conversations', `${parentConv}.db`), 'parent-db')
 
     const forkSlot = await prepareAntigravityCopySlot({
@@ -583,7 +609,7 @@ describe('antigravity per-chat session store', () => {
       targetSessionId: 'chat-child',
       providerSessionId: parentConv,
       geminiDir,
-      isOrcaOwnedHome: false,
+      isOrcaOwnedHome: true,
       userHome,
       isGoogleLogin: true,
       clearOverrideAuthState: false
@@ -616,7 +642,7 @@ describe('antigravity per-chat session store', () => {
       sourceSessionId: 'chat-parent',
       providerSessionId: parentConv,
       geminiDir,
-      isOrcaOwnedHome: false,
+      isOrcaOwnedHome: true,
       userHome,
       isGoogleLogin: true,
       clearOverrideAuthState: false
@@ -640,7 +666,7 @@ describe('antigravity per-chat session store', () => {
       targetSessionId: 'chat-mig-child',
       providerSessionId: migConv,
       geminiDir,
-      isOrcaOwnedHome: false,
+      isOrcaOwnedHome: true,
       userHome,
       isGoogleLogin: true,
       clearOverrideAuthState: false
@@ -657,6 +683,7 @@ describe('antigravity per-chat session store', () => {
     const hooked = await ANTIGRAVITY_LAUNCH_SPEC.prepareSessionStore!({
       sessionId: 'chat-discard-hook',
       dataDirectory: dataDir,
+      accountHome: orcaHome,
       env: testEnv,
       resumeNativeId: migConv,
       assertCurrent: () => undefined
@@ -671,7 +698,6 @@ describe('antigravity per-chat session store', () => {
     ).rejects.toThrow()
 
     // Aborted copy preparation leaves no leaked slot directory or credential copy.
-    await writeFile(join(canonical, 'antigravity-oauth-token'), JSON.stringify({ access: 'tok' }))
     const beforeSlots = new Set(await readdir(join(dataDir, 'agy-sessions')))
     let checks = 0
     await expect(
@@ -680,7 +706,7 @@ describe('antigravity per-chat session store', () => {
         sourceSessionId: 'chat-parent',
         providerSessionId: parentConv,
         geminiDir,
-        isOrcaOwnedHome: false,
+        isOrcaOwnedHome: true,
         userHome,
         isGoogleLogin: true,
         clearOverrideAuthState: false,
@@ -697,17 +723,23 @@ describe('antigravity per-chat session store', () => {
 
   it('shares plugin_bin via Orca fallback when canonical is absent, then canonical once present, replacing legacy slot copies', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-')
-    const prepare = (sessionId: string) =>
-      prepareAntigravitySessionStore({
-        dataDirectory: dataDir,
-        sessionId,
-        geminiDir,
-        canonicalAppDataDir: canonical,
-        isOrcaOwnedHome: false,
-        userHome,
-        isGoogleLogin: true,
-        clearOverrideAuthState: false
-      })
+    const prepare = async (sessionId: string) => {
+      const spy = pinLegacyRouting()
+      try {
+        return await prepareAntigravitySessionStore({
+          dataDirectory: dataDir,
+          sessionId,
+          geminiDir,
+          canonicalAppDataDir: canonical,
+          isOrcaOwnedHome: false,
+          userHome,
+          isGoogleLogin: true,
+          clearOverrideAuthState: false
+        })
+      } finally {
+        spy.mockRestore()
+      }
+    }
 
     // Missing canonical is never created; slots share Orca's fallback folder outside agy-sessions.
     const { slotDir: coldSlot } = await prepare('chat-no-canon')
@@ -757,17 +789,23 @@ describe('antigravity per-chat session store', () => {
   it('guards aliased canonical plugin_bin from deletion and strips only real slot copies and swap backups at rest', async () => {
     const { dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-plugin-bin-guard-')
     await mkdir(canonical, { recursive: true })
-    const prepare = (sessionId: string) =>
-      prepareAntigravitySessionStore({
-        dataDirectory: dataDir,
-        sessionId,
-        geminiDir,
-        canonicalAppDataDir: canonical,
-        isOrcaOwnedHome: false,
-        userHome,
-        isGoogleLogin: true,
-        clearOverrideAuthState: false
-      })
+    const prepare = async (sessionId: string) => {
+      const spy = pinLegacyRouting()
+      try {
+        return await prepareAntigravitySessionStore({
+          dataDirectory: dataDir,
+          sessionId,
+          geminiDir,
+          canonicalAppDataDir: canonical,
+          isOrcaOwnedHome: false,
+          userHome,
+          isGoogleLogin: true,
+          clearOverrideAuthState: false
+        })
+      } finally {
+        spy.mockRestore()
+      }
+    }
 
     // Data-loss & ELOOP guard: if canonical/plugin_bin resolves to or inside slot/plugin_bin,
     // prepare leaves the real directory intact instead of deleting it or creating a symlink loop.

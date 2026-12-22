@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmod,
   mkdir,
@@ -22,11 +23,14 @@ import { agyCredentialPresence } from './agy-credential-presence'
 import { ANTIGRAVITY_LAUNCH_SPEC } from './antigravity-acp-launch-spec'
 import { antigravityAgyOrcaAccountHome } from './antigravity-agy-orca-home'
 import { antigravityHostAccountHome } from './antigravity-host-acp'
+import { credential } from './native-account-test-fixtures'
+import * as roots from '../orca-profiles/profile-storage-paths'
 
 vi.mock('./agy-credential-presence', () => ({ agyCredentialPresence: vi.fn() }))
 
 const folders: string[] = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(folders.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
@@ -37,12 +41,27 @@ async function nameChat(
   agySettings?: unknown,
   /** A folder in the home no one can delete from, as one a scanner holds open. */
   heldFolder?: string,
-  inheritedEnv: NodeJS.ProcessEnv = {}
+  inheritedEnv: NodeJS.ProcessEnv = {},
+  options: { seedLogin?: boolean; installationId?: string; user?: string } = {}
 ) {
   vi.mocked(agyCredentialPresence).mockResolvedValue(presence)
   const dataDirectory = await mkdtemp(join(tmpdir(), 'orca-agy-naming-data-'))
-  const user = await mkdtemp(join(tmpdir(), 'orca-agy-naming-user-'))
-  folders.push(dataDirectory, user)
+  const user = options.user ?? (await mkdtemp(join(tmpdir(), 'orca-agy-naming-user-')))
+  folders.push(dataDirectory, ...(options.user ? [] : [user]))
+  vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(dataDirectory)
+  if (options.seedLogin ?? true) {
+    await mkdir(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
+    await writeFile(
+      join(user, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+      credential('a')
+    )
+    if (options.installationId) {
+      await writeFile(
+        join(user, '.gemini', 'antigravity-cli', 'installation_id'),
+        options.installationId
+      )
+    }
+  }
   if (agySettings) {
     await mkdir(join(user, '.gemini', 'antigravity-cli'), { recursive: true })
     await writeFile(
@@ -130,21 +149,31 @@ describe('Antigravity chat naming', () => {
     expect(JSON.stringify(prompts)).toContain('Name this chat: /\u200bgoal fix')
   })
 
-  it("gives each run the chat home's installation_id, never creating agy's folder for it", async () => {
-    const { title, installationIds, user } = await nameChat('present', {})
+  it("gives each run the chat home's installation_id or Orca's private ID without mutating ~/.gemini", async () => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+    const existingId = '11111111-2222-4333-8444-555555555555'
+    const withHomeId = await nameChat('present', {}, undefined, {}, { installationId: existingId })
 
-    expect(title).toBe('Fix the login bug')
-    const homeId = await readFile(
-      join(user, '.gemini', 'antigravity-cli', 'installation_id'),
+    expect(withHomeId.title).toBe('Fix the login bug')
+    expect(withHomeId.installationIds).toEqual([existingId])
+
+    const withoutHomeId = await nameChat('present', {})
+    expect(withoutHomeId.title).toBe('Fix the login bug')
+    const privateId = await readFile(
+      join(withoutHomeId.dataDirectory, 'agy-installation-id'),
       'utf8'
     )
-    expect(installationIds).toEqual([homeId])
+    expect(withoutHomeId.installationIds).toEqual([privateId])
+    await expect(
+      stat(join(withoutHomeId.user, '.gemini', 'antigravity-cli', 'installation_id'))
+    ).rejects.toMatchObject({ code: 'ENOENT' })
 
-    const withoutAgyFolder = await nameChat('present')
-    expect(withoutAgyFolder.installationIds).toEqual([null])
-    await expect(stat(join(withoutAgyFolder.user, '.gemini'))).rejects.toMatchObject({
-      code: 'ENOENT'
-    })
+    const missingUser = await mkdtemp(join(tmpdir(), 'orca-agy-naming-missing-'))
+    folders.push(missingUser)
+    await expect(
+      nameChat('present', undefined, undefined, {}, { seedLogin: false, user: missingUser })
+    ).rejects.toThrow('switching accounts')
+    await expect(stat(join(missingUser, '.gemini'))).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
   it('starts no agy where its keyring lookup could ask to unlock', async () => {

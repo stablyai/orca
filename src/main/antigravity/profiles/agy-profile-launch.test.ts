@@ -168,7 +168,7 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'keeps a System Default worker on its original login',
   async () => {
-    await writeAntigravityHostPointer(data, null)
+    await profileAccounts(data).select(null)
     const command = await pinAgyCommand('agy -p hello', 'posix', data)
     await select('A')
     await writeFile(join(data, 'agy'), '#!/bin/sh\n', { mode: 0o700 })
@@ -201,14 +201,17 @@ it('refuses directory aliases, unsupported binaries and corrupt selection before
       }
     }
   }
-  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValue({
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValueOnce({
     status: 'unsupported-wrapper'
   })
   await expect(resolveAgyProfileLaunch(data, 'current', [], {})).rejects.toThrow(
     'unsupported-wrapper'
   )
+  await rm(join(data, 'antigravity-profiles', '.accounts.json'))
   await writeFile(antigravityHostPointerPath(data), '../bad')
-  await expect(resolveAgyProfileLaunch(data, 'current', [], {})).rejects.toThrow('Cannot launch')
+  await expect(resolveAgyProfileLaunch(data, 'current', [], {})).rejects.toThrow(
+    'Antigravity account recovery is required.'
+  )
 })
 
 it.skipIf(process.platform === 'win32')(
@@ -542,7 +545,18 @@ it.skipIf(process.platform === 'win32')(
       })
     expect((await run('id:A'))?.env.GEMINI_HOME).toBe(a)
     expect((await run('default'))?.env.ORCA_AGY_PIN).toBe('default')
-    await writeAntigravityHostPointer(data, null)
+    await profileAccounts(data).select(null)
     expect((await run('id:A'))?.env.GEMINI_HOME).toBe(a)
   }
 )
+
+it('leaves native Windows shell launches on the system installation', async () => {
+  vi.stubGlobal('navigator', { userAgent: 'Windows NT 10.0' })
+  try {
+    const env: NodeJS.ProcessEnv = {}
+    await installAgyLauncher(env, data, null)
+    expect(env).toEqual({})
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

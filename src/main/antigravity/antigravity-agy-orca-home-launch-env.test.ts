@@ -1,7 +1,9 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { credential } from './native-account-test-fixtures'
 
 // The one stand-in: the key Settings saved, as the store decrypts it. Everything else (the pinned
 // spec, its env scrub, the chat-auth injection and prepare's check) is the real launch path.
@@ -19,6 +21,7 @@ const { resolveAcpLaunchInvocation } =
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
   store.saved = 'saved-key'
 })
@@ -166,12 +169,12 @@ it('leaves an existing host-home chat on agy own Google login under oauth-person
   expect(invocation.spec.launchAccount?.launchedId?.(invocation, 'acct-1')).toBe('acct-1')
 })
 
-it('clears a persisted key method before a Google chat on agy own home, never for a listing', async () => {
+it('leaves a persisted key method untouched on agy own home for listings and Google chats', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const statePath = join(home, '.gemini', 'antigravity-cli', 'cache', 'acp-auth-state.json')
   mkdirSync(dirname(statePath), { recursive: true })
   writeFileSync(statePath, '{"methodId":"gemini-api-key"}')
-  // ADC makes the account restore step aside, so only the auth-state clear touches disk.
   const shell = { PATH: '/usr/bin', HOME: home, USERPROFILE: home, ProgramData: home }
   const invocation = await resolveAcpLaunchInvocation(
     ANTIGRAVITY_LAUNCH_SPEC,
@@ -188,17 +191,14 @@ it('clears a persisted key method before a Google chat on agy own home, never fo
   )
   const prepare = invocation.spec.account.prepare
   const auth = invocation.antigravityChatAuth
-  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toEqual({
-    foreign: true
-  })
-  expect(existsSync(statePath)).toBe(true)
-  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toEqual({
-    foreign: true
-  })
-  expect(existsSync(statePath)).toBe(false)
+  await expect(prepare?.(invocation.env, auth, undefined, 'listing')).resolves.toBeUndefined()
+  expect(readFileSync(statePath, 'utf8')).toBe('{"methodId":"gemini-api-key"}')
+  await expect(prepare?.(invocation.env, auth, undefined, 'chat')).resolves.toBeUndefined()
+  expect(readFileSync(statePath, 'utf8')).toBe('{"methodId":"gemini-api-key"}')
 })
 
 it('preserves gateway env, syncs config/config.json, and clears stale override state on existing Orca-home chats under oauth-personal, while isolating non-personal methods', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const dataDirectory = folder()
   const userConfigDir = join(home, '.gemini', 'config')
@@ -213,6 +213,7 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   writeFileSync(staleState, '{"methodId":"gemini-api-key"}')
 
   const shell = {
+    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
     PATH: '/usr/bin',
     HOME: home,
     USERPROFILE: home,
@@ -230,11 +231,23 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   expect(personal.env.AGY_LLM_GATEWAY_API_KEY).toBe('mp-env')
   expect(personal.envToDelete).not.toContain('AGY_LLM_GATEWAY_URL')
 
+  // Tokenless gateway-only personal chats succeed through both account preparation and slot setup.
   await personal.spec.account.prepare?.(personal.env, personal.antigravityChatAuth)
   expect(readFileSync(join(orcaPath, 'config', 'config.json'), 'utf8')).toBe(gatewayJson)
   expect(existsSync(staleState)).toBe(false)
+  await expect(
+    personal.spec.prepareSessionStore?.({
+      sessionId: 'gateway-chat',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: personal.env,
+      antigravityChatAuth: personal.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).resolves.toBeDefined()
 
-  // Switching back to Enterprise or API key must strip gateway env and remove the synced config.json.
+  // Switching back to Enterprise must strip gateway env, remove synced config.json, and still
+  // require a real Google OAuth login (never falling back to the personal gateway).
   const enterprise = await resolveAcpLaunchInvocation(ANTIGRAVITY_LAUNCH_SPEC, orcaHome, {
     resolveEnvironment: async () => shell,
     resolveCommandSettings: () => ({
@@ -246,6 +259,36 @@ it('preserves gateway env, syncs config/config.json, and clears stale override s
   })
   expect(enterprise.env).not.toHaveProperty('AGY_LLM_GATEWAY_URL')
   expect(enterprise.envToDelete).toContain('AGY_LLM_GATEWAY_URL')
-  await enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  await expect(
+    enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  ).rejects.toThrow('switching accounts')
   expect(existsSync(join(orcaPath, 'config', 'config.json'))).toBe(false)
+  await expect(
+    enterprise.spec.prepareSessionStore?.({
+      sessionId: 'enterprise-chat-no-token',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: enterprise.env,
+      antigravityChatAuth: enterprise.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).rejects.toThrow()
+
+  // With a Google OAuth token seeded separately, Enterprise preparation and slot setup succeed.
+  mkdirSync(join(home, '.gemini', 'antigravity-cli'), { recursive: true })
+  writeFileSync(
+    join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token'),
+    credential('a')
+  )
+  await enterprise.spec.account.prepare?.(enterprise.env, enterprise.antigravityChatAuth)
+  await expect(
+    enterprise.spec.prepareSessionStore?.({
+      sessionId: 'enterprise-chat',
+      dataDirectory,
+      accountHome: orcaHome,
+      env: enterprise.env,
+      antigravityChatAuth: enterprise.antigravityChatAuth,
+      assertCurrent: () => undefined
+    })
+  ).resolves.toBeDefined()
 })

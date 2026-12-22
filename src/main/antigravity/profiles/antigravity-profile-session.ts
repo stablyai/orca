@@ -1,6 +1,7 @@
 import { antigravityBillingAccountId } from '../agy-usage-limit-accounts'
 import { writeAntigravityChatSettings } from '../antigravity-chat-account'
 import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+import { usageChallenges } from './agy-launch-selection'
 import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { privateEntry } from '../antigravity-private-file'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
@@ -119,6 +120,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       : copyFile(settings, join(target, 'settings.json')).catch(no))
     return a
   }
+  const updatedAt = AGY_HOST_SELECTION.updatedAt(id)
   const fn = () => id
   const wrap = <T extends { accountHome?: Home }, R>(run: (i: T) => R) =>
     name ? undefined : (i: T) => run({ ...i, accountHome: home })
@@ -151,6 +153,11 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
     scrubEnvironment: scrubAgyOrcaHomeEnvironment,
     captureAuthSnapshot: undefined,
     onAuthObserved: undefined,
+    onChatSuccess: () => {
+      if (!name && updatedAt !== undefined && usageChallenges.get(profile) === updatedAt) {
+        usageChallenges.delete(profile)
+      }
+    },
     launchGate: agyProfileRoutingEnabled() ? base.launchGate : undefined,
     launchAccount: {
       atLaunch: async () => id,

@@ -1,7 +1,10 @@
 import { KEYRING_FALLBACK_FUTURE_SKEW_MS } from './native-credential-backend'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { agyHomeCanAuthWithoutGoogleLogin } from './agy-non-google-auth'
+import { agyHomeCanAuthWithoutGoogleLogin, stagedNonGoogle } from './agy-non-google-auth'
+import { envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
+import { openPinnedSubdirectory, readBoundedUserFile } from './antigravity-orca-home-config-sync'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { join, dirname, basename } from 'node:path'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { keepAgySessionKeyringFallback, KEYRING_MARKER } from './agy-credential-presence'
@@ -68,8 +71,11 @@ export async function prepareLogin(
     await shareAntigravityInstallationId(canonical, dir)
     const google =
       input.isGoogleLogin &&
-      (canonical !== join(userHome, '.gemini', 'antigravity-cli') ||
-        !(await agyHomeCanAuthWithoutGoogleLogin(userHome, env)))
+      (canonical === join(userHome, '.gemini', 'antigravity-cli')
+        ? !(await agyHomeCanAuthWithoutGoogleLogin(userHome, env))
+        : input.isOrcaOwnedHome
+          ? !(await orcaHomeCanAuthWithoutGoogle(canonical, dir, env, platform))
+          : true)
     const copied = await copyAgyLoginIntoAppDataDir(dir, userHome, google, env)
     assert(copied === true, 'Cannot prepare Antigravity session login')
     await withPrivateDestination(join(dir, 'cache'), async (cache) => {
@@ -105,6 +111,54 @@ export async function prepareLogin(
 }
 export const hasCode = (e: unknown, ...c: readonly string[]) =>
   typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
+function isBusinessSettings(bytes: Buffer | null): boolean {
+  if (!bytes) {
+    return false
+  }
+  try {
+    const parsed: unknown = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return false
+    }
+    const auth = 'auth' in parsed ? parsed.auth : undefined
+    const type = typeof auth === 'object' && auth !== null && 'type' in auth ? auth.type : undefined
+    return typeof type === 'string' && type.trim() === 'oauth-business'
+  } catch {
+    return false
+  }
+}
+async function orcaHomeCanAuthWithoutGoogle(
+  canonical: string,
+  slotDir: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const settingsBytes = await readBoundedUserFile(join(slotDir, 'settings.json'))
+  if (isBusinessSettings(settingsBytes)) {
+    return false
+  }
+  if (
+    envValue(env, 'AGY_LLM_GATEWAY_URL', platform)?.trim() ||
+    envSelectsAgyAdcAuth(env, platform)
+  ) {
+    return true
+  }
+  const pinned = await statSafe(
+    openPinnedSubdirectory(dirname(canonical), ['config'], {
+      create: false,
+      rejectLinks: true
+    })
+  )
+  let configBytes: Buffer | null = null
+  if (pinned) {
+    try {
+      configBytes = await readBoundedUserFile(join(pinned.dirPath, 'config.json'))
+    } finally {
+      await pinned.close()
+    }
+  }
+  return stagedNonGoogle(env, settingsBytes ?? undefined, configBytes ?? undefined)
+}
 export const statSafe = <T>(p: Promise<T>): Promise<T | null> =>
   p.catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
 export async function syncCopy(src: string, dst: string, plat: NodeJS.Platform, keepTime = false) {

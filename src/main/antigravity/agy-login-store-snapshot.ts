@@ -1,3 +1,4 @@
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -332,12 +333,11 @@ export async function publishAgyLoginStoreChange(
       )
     }
   }
+  const contents = effective?.contents
   const hasStoredCredential =
-    slotLogin === 'present' ||
-    (effective !== undefined &&
-      effective.contents !== 'none' &&
-      effective.contents !== 'unreadable')
+    slotLogin === 'present' || (contents && !['none', 'unreadable'].includes(contents))
   if (
+    (!agyProfileRoutingEnabled() || AGY_HOST_SELECTION.current() === '') &&
     !directLoginChanged &&
     wasSignedOut &&
     options?.notifySignedOut !== false &&

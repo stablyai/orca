@@ -1,3 +1,10 @@
+import { agyConnectionFailed } from '../../../antigravity/antigravity-sign-in-failure'
+import {
+  advanceProfileAuth,
+  usageChallenges as challenges
+} from '../../../antigravity/profiles/agy-launch-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { antigravityChatSignIn } from '../../../antigravity/antigravity-chat-account'
 import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
 import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
@@ -46,12 +53,15 @@ export async function profileUsageCapability(runner: HostAntigravityRunner, sign
     : null
 }
 
-const challenges = new Map<string, number>()
+export function profileAuthChanged(id: string) {
+  if (AGY_HOST_SELECTION.current() === id) {
+    advanceProfileAuth()
+    antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value, auth: 'unknown' })
+  }
+}
 export const forgetChallenge = (dir: string) => challenges.delete(dir)
-export const profileChallenged = (dir: string, updatedAt: number) =>
-  challenges.get(dir) === updatedAt
 type Run = {
-  result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold'>
+  result: Promise<AntigravityVersionProbeResult | false | 'sign-in-hold' | 'network'>
   controller: AbortController
   callers: number
 }
@@ -91,7 +101,7 @@ export async function profileUsage(
     if (!row || row.needsReauth) {
       throw new Error('Sign in again to read usage.')
     }
-    if (!explicitRefresh && profileChallenged(dir, row.updatedAt)) {
+    if (!explicitRefresh && challenges.get(dir) === row.updatedAt) {
       return 'sign-in-hold' as const
     }
     const capability = await profileUsageCapability(runner, signal)
@@ -147,6 +157,27 @@ export async function profileUsage(
       }
     }
     recordProfileAttempt(row)
+    const started = Date.now()
+    const observe = async (accepted: boolean) => {
+      if (
+        accepted &&
+        !(await store.signedOut()).some(
+          ([key, time, at]) => key === id && time === row.updatedAt && at < started
+        )
+      ) {
+        return
+      }
+      await store.locked(async (file) => {
+        const latest = await store.load()
+        if (latest?.byId.get(id)?.updatedAt !== row.updatedAt) {
+          return
+        }
+        const at = accepted ? started : Date.now()
+        if (await store.update(file, latest, { id, at, accepted })) {
+          profileAuthChanged(id)
+        }
+      })
+    }
     const result = await runner.run(
       args,
       usage.ANTIGRAVITY_USAGE_TIMEOUT_MS,
@@ -159,7 +190,15 @@ export async function profileUsage(
     }
     if (!parseAntigravityUsageStdout(result.stdout)) {
       if ((result.timedOut || result.code !== 0) && stderrShowsInteractiveSignIn(result.stderr)) {
+        if (
+          result.timedOut ||
+          result.proxyError ||
+          agyConnectionFailed(`${result.stderr}\n${result.stdout}`)
+        ) {
+          return 'network' as const
+        }
         challenges.set(dir, row.updatedAt)
+        await observe(false)
         return 'sign-in-hold' as const
       }
       return result
@@ -169,7 +208,8 @@ export async function profileUsage(
     await after.assertCurrent()
     await check()
     recordProfileAttempt(row)
-    challenges.delete(dir)
+    forgetChallenge(dir)
+    await observe(true).catch(() => undefined)
     return result
   }
   let run = pending.get(key)

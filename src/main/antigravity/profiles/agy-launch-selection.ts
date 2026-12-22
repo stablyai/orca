@@ -1,9 +1,11 @@
+import type { AntigravityNativeCredential } from '../native-credential-codec'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { pendingLogins, vaultFile, waiting } from './antigravity-profile-upgrade'
 import {
+  type ProfileAccounts,
   profileAccounts,
   readManagedLogin,
   selectedRow,
@@ -50,10 +52,28 @@ function launchAccounts(data: string, retry: boolean) {
   return hasSecretStore() ? profileAccounts(data).read(retry) : awaitPublication(data)
 }
 
+export const isAgyCredentialSignedIn = (
+  parsed: Pick<AntigravityNativeCredential, 'refreshToken' | 'accessTokenExpiresAt'>,
+  now: number
+): boolean =>
+  Boolean(parsed.refreshToken) ||
+  parsed.accessTokenExpiresAt === null ||
+  parsed.accessTokenExpiresAt > now
+
+export async function rejectedProfiles(ledger?: string) {
+  const store = profileAccounts()
+  const rows = ledger ? await store.ledgerAt(ledger) : await store.signedOut()
+  const times = new Map(rows.map(([id, time]) => [id, time]))
+  return (row: ProfileAccounts['accounts'][number]) => times.get(row.id) === row.updatedAt
+}
+
+export const usageChallenges = new Map<string, number>()
+let authRevision = 0
+export const advanceProfileAuth = () => ++authRevision
 type Answer = 'signedIn' | 'signedOut' | 'unknown' | null
 const checks = new InFlightPromiseDedupe<Answer>(0)
 export const loginRevision = () =>
-  agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() : null
+  agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() + authRevision : null
 
 // The background probe and detection can resolve the same launch home at different times.
 export function signInSnapshot() {
@@ -94,10 +114,13 @@ async function readSignIn(data: string, home: string): Promise<Answer> {
   if (row.retiring) {
     return 'unknown'
   }
+  if ((await rejectedProfiles())(row)) {
+    return 'signedOut'
+  }
   const login = row.pending
-    ? await pendingLogins(data, state)(row.id)
-    : await readManagedLogin(state, row.id, home, data, false)
-  return login ? 'signedIn' : 'unknown'
+    ? await pendingLogins(data, state, true)(row.id)
+    : (await readManagedLogin(state, row.id, home, data, false)).login
+  return !login ? 'unknown' : isAgyCredentialSignedIn(login, Date.now()) ? 'signedIn' : 'signedOut'
 }
 
 async function launch(data: string, home: string, retry: boolean) {

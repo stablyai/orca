@@ -88,7 +88,7 @@ export function probeInactiveAccount(
       return { outcome, finishedAt }
     }
     host.state.lastReadAt.set(account.id, finishedAt)
-    if (outcome.kind === 'sign-in-hold') {
+    if (outcome.kind === 'sign-in-hold' && !account.profileRevision) {
       host.state.signInHolds.set(account.id, account.credentials)
     } else if (outcome.kind === 'ok') {
       host.state.signInHolds.delete(account.id)

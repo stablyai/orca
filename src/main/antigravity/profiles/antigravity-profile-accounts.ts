@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import ensure from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
-import { z } from 'zod'
+import { profileRejections } from './agy-profile-rejections'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { accountLedger } from './agy-profile-retirement'
@@ -29,7 +29,6 @@ export const selectedRow = (s: ProfileAccounts) => s.byId.get(s.selectedAccountI
 const cache = generationCache<ProfileAccounts>()
 const cold = new InFlightPromiseDedupe<ProfileAccounts>(0)
 const limit = 4 * 1024 * 1024
-const evidence = generationCache<[string, number, number][]>()
 const repairs = new InFlightPromiseDedupe<ProfileAccounts>(0)
 export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
 export async function readManagedLogin(
@@ -66,25 +65,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
   const writePtr = (d: string | null, u?: boolean) =>
     paths.writeAntigravityHostPointer(data, d, { unavailable: u })
-  const signedOut = async (): Promise<[string, number, number][]> =>
-    (await privateEntry(join(root, '.locks'))) ? accountLedger(root, ledgerAt) : []
-  async function ledgerAt(ledger: string, state?: ProfileAccounts, id?: string, at = 0) {
-    const e = await privateEntry(ledger)
-    const parse = async () => {
-      const rows = JSON.parse(await paths.readPrivate(ledger, e!, limit))
-      return z.array(z.tuple([z.string(), z.number(), z.number()])).parse(rows)
-    }
-    const old = e ? await evidence(ledger, e, parse) : []
-    const next = state ? old.filter(([k, t]) => state.byId.get(k)?.updatedAt === t) : old
-    const index = next.findIndex(([key]) => key === id)
-    if (state && id && at > (next[index]?.[2] ?? -1)) {
-      next[index === -1 ? next.length : index] = [id, state.byId.get(id)!.updatedAt, at]
-    }
-    const write = () =>
-      writeFileDurable(durableWriteTempPath(ledger), ledger, JSON.stringify(next), 0o600)
-    await (!isDeepStrictEqual(old, next) && write())
-    return next
-  }
+  const rejections = profileRejections(root)
   async function publish(state: ProfileAccounts, force = false, sync = false) {
     const [selected, key] = [selectedRow(state), state.selectedAccountId ?? '']
     const dir = selected ? paths.antigravityProfileDir(data, selected.id) : null
@@ -128,20 +109,25 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       const state = change ? await change(before, ledger) : before
       const [changed, selected] = [state !== existing, selectedRow(state)]
       const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
+      let authChanged = false
       if (changed) {
+        const importing = state.accounts.some((a) => 'signedOutAt' in a)
         try {
+          authChanged = importing && (await rejections.update(ledger, state))
           const json = JSON.stringify({ ...state, byId: undefined })
           ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
           await (existing && invalidate ? writePtr(null, true) : 0)
           await paths.profileDirectoryIdentity(root)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
+          if (!importing) {
+            await rejections.update(ledger, state).catch(() => undefined)
+          }
         } catch (error) {
           const restore = invalidate && existing
           await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)
           throw new ProfileWriteError(String(error), { cause: error })
         }
       }
-      await (changed && ledgerAt(ledger, state).catch(() => undefined))
       const force = !existing || invalidate || selected?.needsReauth !== prev?.needsReauth
       if (quiet && !force) {
         return (changed && sel.note(state), state)
@@ -151,7 +137,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       await (changed ? publication.catch(retry) : publication).catch((cause: unknown) => {
         throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
       })
-      const repaired = selected && prev?.id === selected.id && selected.updatedAt !== prev.updatedAt
+      const repaired =
+        selected &&
+        prev?.id === selected.id &&
+        (authChanged || selected.updatedAt !== prev.updatedAt)
       return (repaired && sel.noteVerifiedLogin(selected.id, { repaired: true }), state)
     })
   }
@@ -270,7 +259,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       return accounts ? metadata.parse({ ...s, accounts }) : s
     }, true)
   const index = { locked, load, publish, root, ptr, saveUsage }
-  return { fill, read, renew, login, edit, select, signedOut, ledgerAt, rebuildPointer, ...index }
+  return { fill, read, renew, login, edit, select, ...rejections, rebuildPointer, ...index }
 }
 export function profileAccountState(state: ProfileAccounts): AntigravityAccountState {
   const s = selectedRow(state)

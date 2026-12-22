@@ -1,4 +1,3 @@
-import { profileAccounts } from './antigravity-profile-accounts'
 import * as capabilities from './agy-isolation-capability'
 import { resolveAgyProfileLaunch } from './agy-profile-launch'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
@@ -28,6 +27,7 @@ import { resolveAntigravityBrainDir } from '../antigravity-brain-paths'
 import { stageAntigravitySessionMigration } from '../antigravity-session-migration'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import * as imports from '../antigravity-transcript-import'
+import { profileAccounts } from './antigravity-profile-accounts'
 import { ensureAntigravityProfileDir } from './antigravity-profile-paths'
 
 vi.mock('node:fs/promises', async (orig) => {
@@ -70,6 +70,21 @@ async function profile(id: string) {
   const opt = { userHome }
   const { profileDir, appDataDir } = await ensureAntigravityProfileDir(dataDirectory, id, opt)
   await putAll(appDataDir, { [token]: tok(id), installation_id: install(id) })
+  await profileAccounts(dataDirectory).edit((state) => ({
+    accounts: [
+      ...state.accounts.filter((a) => a.id !== id),
+      {
+        id,
+        email: null,
+        subject: id,
+        authMethod: 'consumer',
+        createdAt: 1,
+        updatedAt: 1,
+        needsReauth: false
+      }
+    ],
+    selectedAccountId: state.selectedAccountId
+  }))
   const accountHome = { variable: 'GEMINI_HOME', path: profileDir }
   const bound = acpLaunchSpecForAccount(spec, accountHome)
   const baseEnv = { HOME: userHome, USERPROFILE: userHome, ...bound.env }
@@ -136,10 +151,12 @@ it('copies an old conversation for chat and fork without changing the original',
   expect(await fs.readdir(external)).not.toContain('installation_id')
 })
 it('uses the bound profile for tool configuration, discovery and disposable naming', async () => {
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const { bound, input, profileDir } = await profile('A')
   const opts = { dataDirectory, resolveEnvironment: async () => input.env }
+  await profileAccounts(dataDirectory).edit(() => ({ selectedAccountId: 'A' }))
   const bot = chat('bot')
-  expect(await acpChatHomeNow(spec, bot, opts)).toEqual(bot.accountHome)
+  expect(await acpChatHomeNow(spec, bot, opts)).toEqual(input.accountHome)
   expect(input.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
   expect(await bound.launchAccount?.atLaunch()).toBe('A')
   const homeArgs = ['acp', '--gemini-dir', profileDir, '--app-data-dir', 'antigravity-cli']
@@ -153,13 +170,14 @@ it('uses the bound profile for tool configuration, discovery and disposable nami
     throw new Error('Expected session discovery')
   }
   const probe = await listing.createSessionFolder!(dataDirectory)
-  const pArgs = await listing.argsInSessionFolder!(probe.path, bound.args(launch), input.env)
-  expect(store(pArgs)).toBe(probe.path)
+  const args = await listing.argsInSessionFolder!(probe.path, bound.args(launch), input.env)
+  const probeAppData = join(probe.path, 'agy-home', 'antigravity-cli')
+  expect(store(args)).toBe(probeAppData)
   const folder = await fs.mkdtemp(join(dataDirectory, 'naming-'))
   const task = spec.textTaskHome(input.accountHome, folder)!
   await task.spec.account.prepare?.(input.env)
   expect(store(task.spec.args(launch))).toBe(folder)
-  for (const dir of [folder, probe.path]) {
+  for (const dir of [folder, probeAppData]) {
     expect(await readAll(dir, 'installation_id', token)).toEqual([install('A'), tok('A')])
   }
   await probe.remove()
@@ -267,7 +285,7 @@ it('imports a terminal conversation from another saved account once', async () =
   const a = await profile('A')
   const b = await profile('B')
   const { db, log, external } = await history()
-  const enabled = vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.spyOn(app, 'hasAppEnvironment').mockReturnValue(true)
   const query = {
     store: join(userHome, '.gemini', 'antigravity-cli'),
@@ -283,7 +301,6 @@ it('imports a terminal conversation from another saved account once', async () =
       transcriptPath: found!
     })
   ).toBe(found)
-  enabled.mockRestore()
   const slot = await b.start('chat', 'old')
   expect(await readAll(slot, db, token)).toEqual(['external', tok('B')])
   await w(slot, db, 'updated')
@@ -644,6 +661,10 @@ it('checks the first private login for chats, Google method detection and pictur
     accounts: s.accounts.map((a) => ({ ...a, needsReauth: true }))
   }))
   await check(false)
+  const { publishAgyLoginStoreChange } = await import('../agy-login-store-snapshot')
+  const { antigravityChatSignIn } = await import('../antigravity-chat-account')
+  await publishAgyLoginStoreChange(undefined, () => true, { slotLogin: 'present' })
+  expect(antigravityChatSignIn.get().value.auth).toBe('signedOut')
   noteAgyLoginChanged()
 })
 
@@ -665,4 +686,30 @@ it('drops a computer login answer when a saved account is picked during detectio
   expect(detected.googleSignIn.personal).toBe(true)
   expect(detected.gateway?.available).toBe(false)
   expect(detected.agySignedOut).toBe(false)
+})
+
+it('keeps a rejection until a fresh login on the same account', async () => {
+  const { profileSignedOut } = await import('./agy-profile-service')
+  const { selectedAgySignIn } = await import('./agy-launch-selection')
+  const { home, add } = await terminalFixture()
+  const dir = await add('a', 1)
+  const read = () => selectedAgySignIn(home)
+  await profileSignedOut('a', 3)
+  expect(await read()).toBe('signedOut')
+  const { antigravityChatSignIn } = await import('../antigravity-chat-account')
+  const before = antigravityChatSignIn.get().revision
+  await profileSignedOut('a', 5)
+  expect(antigravityChatSignIn.get().revision).toBe(before)
+  const login = await profileAccounts().login('a')
+  const file = join(dir, 'antigravity-cli', token)
+  await fs.writeFile(file, credential('a', 2))
+  await login.save(login.account!, login.account)
+  expect(await read()).toBe('signedIn')
+  const expired = JSON.parse(credential('a', 2))
+  expired.token.expiry = '2020-01-01T00:00:00Z'
+  await fs.writeFile(file, JSON.stringify(expired))
+  expect(await read()).toBe('signedIn')
+  delete expired.token.refresh_token
+  await fs.writeFile(file, JSON.stringify(expired))
+  expect(await read()).toBe('signedOut')
 })

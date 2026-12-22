@@ -25,7 +25,7 @@ import {
   withProviderDiagnostic
 } from '../../shared/agent-session/failures/agent-session-failure'
 import { hasAntigravityChatApiKey } from './antigravity-chat-api-key-store'
-import { envHasGeminiApiKey } from './antigravity-chat-credential'
+import { envHasGeminiApiKey, envSelectsAgyAdcAuth, envValue } from './antigravity-chat-credential'
 import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { privateEntry } from './antigravity-private-file'
 import { chmod, unlink } from 'node:fs/promises'
@@ -34,13 +34,13 @@ import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   agyUserConfigPath,
   agyUserSettingsPath,
-  classifyAgySettingsBytes
+  classifyAgySettingsBytes,
+  stagedNonGoogle
 } from './agy-non-google-auth'
 import {
   clearContainedStaleOverrideAuthState,
   readBoundedUserFile,
   removeContainedSubdirectoryFile,
-  syncBoundedUserFile,
   writeBoundedUserBytes
 } from './antigravity-orca-home-config-sync'
 import { restoreSelectedAntigravityAccount } from './native-account-launch'
@@ -162,17 +162,17 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
       }
+      let userConfigBytes: Buffer | null = null
+      let syncedCustomSettings = false
       try {
-        await (personalChat
-          ? syncBoundedUserFile(
-              home,
-              'config',
-              'config.json',
-              agyUserConfigPath(user),
-              assertCurrent
-            )
-          : removeContainedSubdirectoryFile(home, 'config', 'config.json', assertCurrent))
-        let syncedCustomSettings = false
+        if (personalChat) {
+          userConfigBytes = await readBoundedUserFile(agyUserConfigPath(user))
+          await (userConfigBytes
+            ? writeBoundedUserBytes(home, 'config', 'config.json', userConfigBytes, assertCurrent)
+            : removeContainedSubdirectoryFile(home, 'config', 'config.json', assertCurrent))
+        } else {
+          await removeContainedSubdirectoryFile(home, 'config', 'config.json', assertCurrent)
+        }
         if (personalChat) {
           // Read and classify one settings snapshot so an edit cannot slip between check and copy.
           let userSettingsBytes: Buffer | null
@@ -222,11 +222,19 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
             : await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       await check()
+      const childEnv = resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env)
+      const nonGooglePersonal =
+        personalChat &&
+        (syncedCustomSettings ||
+          Boolean(envValue(childEnv, 'AGY_LLM_GATEWAY_URL')?.trim()) ||
+          envSelectsAgyAdcAuth(childEnv) ||
+          (await stagedNonGoogle(childEnv, undefined, userConfigBytes ?? undefined)))
+      const google = isGoogle(auth.method) && !nonGooglePersonal
       const copied = await loginCopy.copyAgyLoginIntoAppDataDir(
         app,
         user,
-        isGoogle(auth.method),
-        resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env),
+        google,
+        childEnv,
         role === 'chat'
       )
       if (copied === 'pending') {
@@ -234,7 +242,7 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
         failListingBoundary(purpose, error)
       }
       // Non-Google listings must never proceed if a stale OAuth token copy could not be removed.
-      if (!copied && purpose === 'listing' && !isGoogle(auth.method)) {
+      if (!copied && purpose === 'listing' && !google) {
         throw new AcpListingRefused("agy's login file could not be cleared from the chat home")
       }
       // A fresh naming home has no earlier copy to fall back on.

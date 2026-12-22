@@ -289,6 +289,7 @@ unix('reports publication failure after committed login and keeps new grant', as
   expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ accountId: id })
 })
 unix.each([true, false])('retains pending marker on ambiguous save (%s)', async (reauth) => {
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   await (reauth && signIn('a'))
   const flow = await profileAccounts().login(reauth ? 'a' : undefined)
   let [pending, read] = ['', flow.read]
@@ -302,7 +303,11 @@ unix.each([true, false])('retains pending marker on ambiguous save (%s)', async 
     stagedGrantDigest: expect.stringMatching(/^[a-f0-9]{64}$/)
   })
   expect(await text(token(dir))).toBe(credential('a', 2))
-  await msgErr(resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data }), 'Pending')
+  await msgErr(
+    resolveAgyProfileLaunch(data, `id:${pending}`, [], { HOME: data }),
+    reauth ? 'Pending' : 'Antigravity profile is unavailable.'
+  )
+  await msgErr(paths.assertCommitted(dir), 'Pending')
   if (reauth) {
     await assertPending()
     await complete(await profileAccounts().login('a'))

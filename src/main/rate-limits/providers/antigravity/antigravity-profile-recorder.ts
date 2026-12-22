@@ -214,7 +214,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
           }
           changed = true
           const usage = schema.withStoredAntigravityReading(row, host, limits, 'verified-profile')
-          return { ...row, usage, signedOutAt: undefined }
+          return { ...row, usage }
         })
         return changed ? accounts : undefined
       })

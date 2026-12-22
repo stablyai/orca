@@ -201,6 +201,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     signedIn: boolean,
     launch: AcpAuthObservedLaunch & { authSnapshot?: Promise<string> }
   ): void
+  /** A live chat opened signed in or finished a prompt successfully. */
+  onChatSuccess?(): void
   classifyAuthError?: AcpAuthErrorClassifier
   /** Launches read the account type Orca's Chat saves (its key, gcloud project and settings),
    *  like the managed server's; set for a host program run on Orca's own home for it. */
