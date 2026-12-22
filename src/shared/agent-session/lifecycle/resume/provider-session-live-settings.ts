@@ -2,9 +2,54 @@ import { readAgentEffortLevel } from '../../../agent-launch/choices/agent-effort
 
 // Why a shape, not Claude's mode list: a mode a newer Claude adds must still round-trip.
 const CLAUDE_PERMISSION_MODE = /^[A-Za-z]{1,32}$/
+export const MAX_PROVIDER_SESSION_MODEL_LENGTH = 256
+export const PROVIDER_SESSION_MODEL = /^[A-Za-z0-9][A-Za-z0-9._:/@-]*$/
+const ANTIGRAVITY_PLACEHOLDER_MODEL = /^MODEL_PLACEHOLDER_[A-Za-z0-9_]+$/
 
 export function readClaudePermissionMode(value: unknown): string | undefined {
   return typeof value === 'string' && CLAUDE_PERMISSION_MODE.test(value) ? value : undefined
+}
+
+export function normalizeProviderSessionLiveSettings(record: Record<string, unknown>): {
+  model?: string
+  effort?: string
+  permissionMode?: string
+} {
+  const model = normalizeProviderSessionModel(record.model)
+  const effort = readAgentEffortLevel(record.effort)
+  const permissionMode = readClaudePermissionMode(record.permissionMode)
+  return {
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(permissionMode ? { permissionMode } : {})
+  }
+}
+
+export function normalizeProviderSessionModel(value: unknown): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (
+    trimmed.length === 0 ||
+    trimmed.length > MAX_PROVIDER_SESSION_MODEL_LENGTH ||
+    !PROVIDER_SESSION_MODEL.test(trimmed) ||
+    ANTIGRAVITY_PLACEHOLDER_MODEL.test(trimmed)
+  ) {
+    return undefined
+  }
+  return trimmed
+}
+
+/** Antigravity hooks report the concrete leveled model id (e.g. `gemini-helium-low`) in `modelName`. */
+export function readAntigravityLiveModel(p: Record<string, unknown>, prev?: string) {
+  for (const key of ['model', 'modelId', 'model_id', 'modelName'] as const) {
+    const normalized = normalizeProviderSessionModel(p[key])
+    if (normalized) {
+      return normalized
+    }
+  }
+  return prev
 }
 
 const isSubagent = (p: Record<string, unknown>) =>

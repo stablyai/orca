@@ -179,6 +179,7 @@ export function liveResumeRecordChange(
             ...existing,
             providerSession: {
               ...existing.providerSession,
+              model: live.providerSession.model,
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
