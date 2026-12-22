@@ -81,6 +81,47 @@ describe('claudeElicitationForm', () => {
   })
 })
 
+describe('claudeElicitationForm "other" box', () => {
+  // The same shape as Droid's AskUser: an "other" choice and its `<key>_other` text box.
+  const form = claudeElicitationForm({
+    serverName: 's',
+    message: 'Which region?',
+    requestedSchema: {
+      type: 'object',
+      properties: {
+        region: {
+          type: 'string',
+          oneOf: [
+            { const: 'eu-1', title: 'Europe' },
+            { const: 'us-1', title: 'America' },
+            { const: 'other', title: 'Other' }
+          ]
+        },
+        region_other: { type: 'string' }
+      },
+      required: ['region']
+    }
+  })!
+  const send = (optionIds: string[], other?: string) =>
+    form.reply({
+      kind: 'answers',
+      answers: [{ questionId: 'q1', optionIds, ...(other === undefined ? {} : { other }) }]
+    })
+
+  it('sends a pick, a note, or both as the form content Claude gets back', () => {
+    expect(send(['o2'])).toEqual({ action: 'accept', content: { region: 'us-1' } })
+    expect(send([], ' Seoul ')).toEqual({
+      action: 'accept',
+      content: { region: 'other', region_other: ' Seoul ' }
+    })
+    // A pick with a note goes as "other", the picked title leading the trimmed note.
+    expect(send(['o2'], ' Seoul ')).toEqual({
+      action: 'accept',
+      content: { region: 'other', region_other: 'America, Seoul' }
+    })
+  })
+})
+
 describe('Claude elicitation invariants', () => {
   it('declines in read-only sessions without emitting a card', async () => {
     const ro = launch('look-around')
