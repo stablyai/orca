@@ -75,21 +75,102 @@ describe('acpFormElicitationPresentation', () => {
     })
   })
 
-  it('keeps a picked choice and puts its note in the text companion', () => {
+  it('sends a Droid pick alone as its choice, a blank note included', () => {
     const presentation = acpFormElicitationPresentation(droidForm())
     expect(
       presentation.reply({
         kind: 'answers',
         answers: [
-          { questionId: 'q1', optionIds: ['o2'], other: 'but darker' },
+          { questionId: 'q1', optionIds: ['o2'] },
+          { questionId: 'q2', optionIds: ['o1'] },
+          { questionId: 'q3', optionIds: ['o1'], other: '  \n' },
+          { questionId: 'q4', optionIds: ['o2'] }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        question_1: 'option_1',
+        question_2: ['option_0'],
+        question_3: 'option_0',
+        question_4: 'option_1'
+      }
+    })
+  })
+
+  it('sends a Droid note alone as the "other" choice with its text as written', () => {
+    const presentation = acpFormElicitationPresentation(droidForm())
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: [], other: ' Navy\n' },
           { questionId: 'q2', optionIds: ['o1'] },
           { questionId: 'q3', optionIds: ['o1'] },
           { questionId: 'q4', optionIds: ['o1'] }
         ]
       })
-    ).toMatchObject({
+    ).toEqual({
       action: 'accept',
-      content: { question_1: 'option_1', question_1_other: 'but darker' }
+      content: {
+        question_1: 'other',
+        question_1_other: ' Navy\n',
+        question_2: ['option_0'],
+        question_3: 'option_0',
+        question_4: 'option_0'
+      }
+    })
+  })
+
+  it('sends a Droid pick with a note as "other", the picked label leading the trimmed note', () => {
+    // Droid reads `question_N_other` only for the "other" choice; beside a pick it drops the note.
+    const form = droidForm()
+    const properties = form.requestedSchema.properties as Record<string, Record<string, unknown>>
+    properties.question_1!.default = 'option_1'
+    const presentation = acpFormElicitationPresentation(form)
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'], other: '  but darker\n' },
+          { questionId: 'q2', optionIds: ['o1'] },
+          { questionId: 'q3', optionIds: ['o1'] },
+          { questionId: 'q4', optionIds: ['o1'] }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        question_1: 'other',
+        question_1_other: 'Green, but darker',
+        question_2: ['option_0'],
+        question_3: 'option_0',
+        question_4: 'option_0'
+      }
+    })
+  })
+
+  it('sends Droid multiple picks with a note as the picks, "other" and the note as written', () => {
+    const presentation = acpFormElicitationPresentation(droidForm())
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o1'] },
+          { questionId: 'q2', optionIds: ['o1', 'o2'], other: ' Teal\n' },
+          { questionId: 'q3', optionIds: ['o1'] },
+          { questionId: 'q4', optionIds: ['o1'] }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        question_1: 'option_0',
+        question_2: ['option_0', 'option_1', 'other'],
+        question_2_other: ' Teal\n',
+        question_3: 'option_0',
+        question_4: 'option_0'
+      }
     })
   })
 
