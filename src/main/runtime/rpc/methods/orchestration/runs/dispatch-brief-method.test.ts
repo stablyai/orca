@@ -4,6 +4,7 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { buildDispatchPreamble } from '../../../../orchestration/workers/launch/worker-dispatch-preamble'
 import { peerCoordinatorCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { recordReadyFederatedDispatch } from '../../../../orchestration/legacy-remote-home/federated-worker-ready-record'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { COORDINATOR_PANE_KEY } from '../rpc-test-harness'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
@@ -190,6 +191,48 @@ describe('orchestration.brief RPC and CLI command', () => {
         setting.mockReturnValue(enabled)
         expect(await callBrief({ dispatch: id }, { runtime })).toEqual(first)
       }
+    }
+  )
+
+  it.each([true, false, undefined])(
+    'previews the execution host choice (%s) even when the home setting differs',
+    async (enabled) => {
+      const { db, runtime, run } = setupFixture()
+      vi.spyOn(runtime, 'workerNativeSubagentsEnabled').mockReturnValue(!enabled)
+      const { dispatch, task } = db.createStartingWorkerDispatch({
+        creator: { kind: 'system' },
+        maxDepth: 4,
+        taskSpec: 'Remote task',
+        taskRunId: run.id,
+        startOptions: {},
+        federation: {
+          environmentId: 'remote',
+          environmentName: 'Remote',
+          peerFingerprint: 'peer',
+          protocolVersion: 3
+        }
+      })
+      recordReadyFederatedDispatch(db, dispatch.id, {
+        dispatchId: dispatch.id,
+        state: 'ready',
+        runtimeEpoch: 'remote_epoch',
+        terminalHandle: 'term_remote',
+        worktreeId: 'remote::worktree',
+        ...(enabled === undefined ? {} : { nativeSubagentsEnabled: enabled })
+      })
+      db.markWorkerDispatchReady(dispatch.id)
+      const show = eraseRpcMethods(ORCHESTRATION_METHODS).find(
+        (entry) => entry.name === 'orchestration.dispatchShow'
+      )
+      if (!show || isStreamingMethod(show)) {
+        throw new Error('Expected orchestration.dispatchShow method')
+      }
+      const preview = await show.handler(show.params!.parse({ task: task.id, preamble: true }), {
+        runtime
+      })
+      const brief = await callBrief({ dispatch: dispatch.id }, { runtime })
+      expect(brief.preamble.includes('no subagents or helper workers')).toBe(!enabled)
+      expect(preview).toMatchObject({ preamble: brief.preamble })
     }
   )
 

@@ -64,6 +64,7 @@ export function recordDispatchBriefContext(
   context: DispatchBriefContext
 ): void {
   const hasFields =
+    context.nativeSubagentsEnabled === true ||
     context.extraSpec !== undefined ||
     context.taskSpecOverride !== undefined ||
     context.baseDrift !== undefined ||

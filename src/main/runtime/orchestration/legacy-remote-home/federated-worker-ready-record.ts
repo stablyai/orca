@@ -13,6 +13,9 @@ export function recordReadyFederatedDispatch(
     worktreeId: remote.worktreeId,
     terminalHandle: remote.terminalHandle
   })
+  if (remote.nativeSubagentsEnabled === true) {
+    db.recordDispatchBriefContext(dispatchId, { nativeSubagentsEnabled: true })
+  }
   db.recordWorkerStage({
     dispatchId,
     stage: 'remote_input_accepted',
