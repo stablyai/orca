@@ -172,6 +172,10 @@ its chat after it reports: they want to watch it or talk to it. To keep one alre
 started, run
 `ORCA orchestration worker-keep-open --dispatch <dispatch_id>`.
 
+To hand a worker to another chat of your bot, run
+`ORCA orchestration worker-transfer --dispatch <dispatch_id> --to-chat <chat_id>`;
+its questions and results then go to that chat, and the worker keeps running.
+
 ## Task spec
 
 Make each spec self-contained: the target, the change, constraints, what the

@@ -850,7 +850,8 @@ import {
 } from './orchestration/orchestration-runs-params'
 import {
   WorkerDispatchParams,
-  WorkerReadParams
+  WorkerReadParams,
+  WorkerTransferParams
 } from './orchestration/orchestration-worker-control-params'
 import {
   OrchestrationWorkerKeepOpenParams,
@@ -2347,6 +2348,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orchestration.workerStop': WorkerDispatchParamsOfOrchestrationWorkerStopParams,
   'orchestration.workerTerminalUserInput': OrchestrationWorkerSubjectParams,
   'orchestration.workerTranscript': WorkerTranscriptParams,
+  'orchestration.workerTransfer': WorkerTransferParams,
   'pairedServerAsks.decide': PairedServerAskDecideParams,
   'pairedServerAsks.list': PairedServerAskListParams,
   'pairedServerAsks.servers': PairedServerServersParams,

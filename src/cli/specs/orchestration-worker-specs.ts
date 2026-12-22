@@ -104,6 +104,19 @@ export const ORCHESTRATION_WORKER_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['orchestration', 'worker-transfer'],
+    summary: 'Hand a worker’s coordination to another chat of the same bot',
+    usage:
+      'orca orchestration worker-transfer --dispatch <dispatch_id> --to-chat <chat_id> [--from <handle>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'to-chat', 'from'],
+    identityFlagRoles: { from: 'caller' },
+    notes: [
+      'Run it from a chat of the bot; --to-chat takes an id from `orca bot chats`.',
+      'The worker keeps its chat, history and worktree and is not messaged. Its later questions, permission requests and worker_done go to the new chat, with unanswered questions and unread mail.',
+      'Its Task, retries, follow-ups, helpers and open Items move together, so each has one owner. Repeating the command changes nothing.'
+    ]
+  },
+  {
     // Gated by a user setting; the escalation names it only when on, so group help never does.
     path: ['orchestration', 'approve'],
     hidden: true,

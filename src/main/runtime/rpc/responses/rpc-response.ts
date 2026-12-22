@@ -142,6 +142,11 @@ const STRUCTURED_RUNTIME_PASSTHROUGH_CODES: ReadonlySet<string> = new Set([
   'terminal_kept_open',
   'worker_cannot_coordinate_own_run',
   'worker_cannot_take_over_run',
+  'transfer_forbidden',
+  'transfer_unsupported',
+  'transfer_destination_unavailable',
+  'transfer_splits_task_graph',
+  'transfer_worker_unsettled',
   'request_mismatch',
   'mutation_ledger_full',
   // A replay-only retry that could not replay was refused; the CLI reports the original timeout.
