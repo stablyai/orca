@@ -46,7 +46,7 @@ const { ensureBotHomeChat } = await import('./host-bots-read')
 const { useOpenBotHome } = await import('./use-open-bot-home')
 const { useStillShown } = await import('../home/use-still-shown')
 
-const place = { pairedHostId: 'mac-1', executionHost: LOCAL_EXECUTION_HOST_ID }
+const place = { pairedHostId: 'mac-1', executionHost: LOCAL_EXECUTION_HOST_ID } as const
 const bot = { id: 'b1', name: 'Scout', folderWorkspaceId: 'scout' } as HostBot
 const other = { id: 'b2', name: 'Pilot', folderWorkspaceId: 'pilot' } as HostBot
 
