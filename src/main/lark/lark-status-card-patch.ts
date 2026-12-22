@@ -118,11 +118,12 @@ export async function updateOrRecallStatusCard(
   card: LarkCard2,
   options: {
     pendingFinal?: string
+    pendingFinalAnswered?: boolean
     answerDeliveryId?: string
     singleCardStatus?: string
     singleCardRoot?: string
     folded?: boolean
-    partial?: { id: string; ids: string[]; text: string; root?: string }
+    partial?: { id: string; ids: string[]; text: string; root?: string; answered?: boolean }
     releaseClaim?: () => void
   } = {}
 ): Promise<boolean> {
@@ -143,26 +144,22 @@ export async function updateOrRecallStatusCard(
         await cardWrites.get(stateStore)?.get(key)
       }
       // 直接完成没有发件箱。先保存共享卡上的这份答案，后续编辑也能一起带上。
-      const partial = options.partial
-      if (options.pendingFinal !== undefined) {
+      const { partial, pendingFinal } = options
+      if (pendingFinal !== undefined || (partial && !answerDeliveryId)) {
         const current = stateStore.getPendingStatusCard(appId, messageId)
         if (!current) {
           throw new Error('Missing original card')
         }
-        stateStore.upsertPendingStatusCard({ ...current, pendingFinal: options.pendingFinal })
-        await stateStore.flush({ throwOnError: true })
-      } else if (partial && !answerDeliveryId) {
-        const current = stateStore.getPendingStatusCard(appId, messageId)
-        if (!current) {
-          throw new Error('Missing shared card')
-        }
-        stateStore.upsertPendingStatusCard({
-          ...current,
-          singleCardReplies: [
+        if (partial) {
+          current.singleCardReplies = [
             ...(current.singleCardReplies ?? []).filter((r) => r.id !== partial.id),
             { ...partial, pending: true }
           ]
-        })
+        } else {
+          current.pendingFinal = pendingFinal
+          current.pendingFinalAnswered = options.pendingFinalAnswered
+        }
+        stateStore.upsertPendingStatusCard(current)
         await stateStore.flush({ throwOnError: true })
       }
       if (answerDeliveryId && !options.partial) {
@@ -181,13 +178,11 @@ export async function updateOrRecallStatusCard(
         if (!current) {
           throw new Error('Lost partial reply card')
         }
-        stateStore.upsertPendingStatusCard({
-          ...current,
-          singleCardReplies: [
-            ...(current.singleCardReplies ?? []).filter((r) => r.id !== options.partial?.id),
-            options.partial
-          ]
-        })
+        current.singleCardReplies = [
+          ...(current.singleCardReplies ?? []).filter((r) => r.id !== options.partial?.id),
+          options.partial
+        ]
+        stateStore.upsertPendingStatusCard(current)
         await stateStore.flush({ throwOnError: true })
       } else if (answerDeliveryId) {
         await setCardPatchState(stateStore, appId, messageId, {
@@ -203,6 +198,7 @@ export async function updateOrRecallStatusCard(
           stateStore.upsertPendingStatusCard({
             ...current,
             pendingFinal: undefined,
+            pendingFinalAnswered: undefined,
             patchConfirmed: true,
             singleCardStatus: options.singleCardStatus
           })
@@ -215,6 +211,14 @@ export async function updateOrRecallStatusCard(
     return true
   } catch (error) {
     if (patchSucceeded) {
+      if (stateStore && options.partial && !answerDeliveryId) {
+        const latest = stateStore.getPendingStatusCard(appId, messageId)
+        const reply = latest?.singleCardReplies?.find((r) => r.id === options.partial?.id)
+        if (latest && reply) {
+          reply.pending = true
+          stateStore.upsertPendingStatusCard(latest)
+        }
+      }
       // Card already holds the answer: keep patchConfirmed in memory, never recall, and fail so the outbox retries durability.
       console.warn('[lark-bridge] failed to persist patched status card state; will retry', {
         appId,

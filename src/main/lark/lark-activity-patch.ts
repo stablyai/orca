@@ -1,3 +1,9 @@
+import type { LarkRestClient } from './lark-rest-client'
+import type { LarkStateStore } from './lark-state-store'
+import type { LarkRouter } from './lark-router'
+import type { LarkTurnSlot } from './lark-status-cards'
+import { isSingleCardStatus } from './lark-single-card-scope'
+import { patchLiveStatusCard } from './lark-status-card-patch'
 // Live activity PATCH throttling, no-op patch skipping, and trailing-edge flush timer lifecycle.
 import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
 import type { ActiveTurnSlot } from '../local-connectors/turn-ui'
@@ -27,14 +33,14 @@ function liveActivityRenderState(turn: LarkTurnActivityState): { statusText: str
 }
 
 function buildLiveActivityCard(
-  turn: LarkTurnActivityState,
+  turn: LarkTurnActivityState | undefined,
   externalId: string,
   statusText: string,
   turnId?: number
 ): LarkCard2 {
   return buildStatusCard({
     statusText,
-    steps: turn.planSteps,
+    steps: turn?.planSteps,
     canStop: true,
     stopValue: {
       action: 'stop',
@@ -190,4 +196,56 @@ export async function dispatchLarkActivityPatch<
   if (client) {
     scheduleTrailing()
   }
+}
+
+export async function restorePromptStatus(
+  {
+    client,
+    stateStore,
+    router,
+    activeSlot
+  }: {
+    client: LarkRestClient | null
+    stateStore: LarkStateStore
+    router: LarkRouter
+    activeSlot?: LarkTurnSlot
+  },
+  appId: string,
+  externalId: string,
+  messageId: string,
+  unansweredId?: string
+): Promise<boolean> {
+  if (!client) {
+    return false
+  }
+  const outcome = await patchLiveStatusCard(
+    client,
+    stateStore,
+    appId,
+    messageId,
+    buildLiveActivityCard(
+      undefined,
+      externalId,
+      unansweredId ? 'Waiting for confirmation in Orca' : 'Resuming',
+      activeSlot?.turnId ?? stateStore.getPendingStatusCard(appId, messageId)?.singleCardTurnId
+    ),
+    () => {
+      // 排队期间可能已有新的确认按钮或最终答案。
+      const current = stateStore.getPendingStatusCard(appId, messageId)
+      return (
+        router.promptCards.hasPending(externalId, unansweredId) ||
+        !current ||
+        !isSingleCardStatus(stateStore, current) ||
+        Boolean(
+          current.patchedAnswerDeliveryId ||
+          current.patchConfirmed ||
+          current.pendingFinal !== undefined
+        )
+      )
+    }
+  )
+  if (outcome === 'sent' && activeSlot?.statusRef === messageId) {
+    activeSlot.meta.lastPatchedKey = undefined
+  }
+  return outcome === 'sent'
 }

@@ -1,8 +1,11 @@
+import { lookupLarkSentReply } from './lark-topic-history'
 import { expect, it, vi } from 'vitest'
 import { LarkApiError } from './lark-http-transport'
 import { APP, setup, answeredRow } from './lark-bridge-status-card.test-fixture'
 const singleCardDeliveryOutcomes = [
   'answered',
+  'button',
+  'next prompt',
   'handoff',
   'rejected',
   'failed',
@@ -14,7 +17,8 @@ const singleCardDeliveryOutcomes = [
 ] as const
 it.each(singleCardDeliveryOutcomes)(
   'keeps one message throughout %s, including repeated drains',
-  async (outcome) => {
+  async (scenario) => {
+    const outcome = scenario === 'button' || scenario === 'next prompt' ? 'answered' : scenario
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_BOT_ID', 'bot-1')
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_APP_ID', APP)
     vi.stubEnv('ORCA_LARK_SINGLE_CARD_CHAT_ID', 'oc_group')
@@ -105,21 +109,47 @@ it.each(singleCardDeliveryOutcomes)(
           expect(test.promptCards.find(`${APP}:om_reply_1`)?.singleCard).toBe(true)
         )
         expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('optionId')
-        for (const listener of test.listeners) {
-          listener({
-            kind: 'prompt',
-            conversation: { source: 'lark', externalId: test.externalId },
-            worktreeId: 'ws',
-            paneKey: 'pane',
-            answered: true,
-            prompt: {
-              kind: 'approval',
-              promptId: 'approval',
-              tool: 'Bash',
-              options: [],
-              raisedBy: 'conversation'
-            }
-          })
+        const prompt = test.promptCards.find(`${APP}:om_reply_1`)!
+        if (scenario === 'button') {
+          expect(await bridge.answerPrompt(prompt, 'allow', 'ou_first')).toBe(true)
+          expect(test.promptCards.hasPending(test.externalId)).toBe(false)
+        } else {
+          if (scenario === 'next prompt') {
+            const handle = test.promptCards.handle.bind(test.promptCards)
+            vi.spyOn(test.promptCards, 'handle').mockImplementationOnce(async (event, ops) => {
+              await handle(event, ops)
+              if (event.kind === 'prompt') {
+                await handle(
+                  { ...event, answered: undefined, prompt: { ...event.prompt, promptId: 'next' } },
+                  { ...ops, post: async () => ({ ...prompt, promptId: 'next' }) }
+                )
+              }
+              return true
+            })
+          }
+          for (const listener of test.listeners) {
+            listener({
+              kind: 'prompt',
+              conversation: { source: 'lark', externalId: test.externalId },
+              worktreeId: 'ws',
+              paneKey: 'pane',
+              answered: true,
+              prompt: {
+                kind: 'approval',
+                promptId: 'approval',
+                tool: 'Bash',
+                options: [],
+                raisedBy: 'conversation'
+              }
+            })
+          }
+        }
+        if (scenario === 'next prompt') {
+          await vi.waitFor(() =>
+            expect(test.promptCards.find(`${APP}:om_reply_1`)?.promptId).toBe('next')
+          )
+          expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('optionId')
+          return
         }
         await vi.waitFor(() =>
           expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('Resuming')
@@ -261,6 +291,7 @@ it.each(singleCardGroupDeliveryModes)(
           deliveryIds:
             mode === 'shared' ? [first.deliveryId, second.deliveryId] : [first.deliveryId],
           createdAt: 1,
+          singleCardTurnId: mode === 'restart' ? 101 : undefined,
           singleCard: mode !== 'legacy' && mode !== 'other',
           singleCardAsker: 'ou_owner'
         })
@@ -287,6 +318,7 @@ it.each(singleCardGroupDeliveryModes)(
             'Waiting for confirmation in Orca'
           )
         )
+        expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain('"turnId":"101"')
         expect(raw.replyMessage).not.toHaveBeenCalled()
         return
       }
@@ -345,7 +377,9 @@ const singleCardLiveUpdateAndRecoveryModes = [
   'both',
   'partial failure',
   'partial retry',
+  'partial flush',
   'partial double',
+  'partial cancelled',
   'unpersisted',
   'files',
   'report',
@@ -434,20 +468,25 @@ it.each(singleCardLiveUpdateAndRecoveryModes)(
         }
         if (row === b) {
           if (mode === 'both' || mode.startsWith('partial')) {
-            if (mode.startsWith('partial')) {
+            if (mode === 'partial flush') {
+              raw.patchCardMessage.mockImplementationOnce(async () => {
+                vi.spyOn(store, 'flush').mockRejectedValueOnce(new Error('disk'))
+              })
+            } else if (mode.startsWith('partial')) {
               raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
             }
-            if (mode === 'partial double') {
+            if (mode === 'partial double' || mode === 'partial cancelled') {
               raw.patchCardMessage.mockRejectedValueOnce(new Error('offline'))
             }
             for (const r of [a, b]) {
-              if (r === b && mode === 'partial retry') {
+              if (r === b && (mode === 'partial retry' || mode === 'partial flush')) {
                 await vi.waitFor(() =>
                   expect(
                     store.getPendingStatusCard(APP, 'om_reply_1')?.singleCardReplies?.[0]?.pending
                   ).toBe(true)
                 )
                 await bridge.drainReplies(APP)
+                expect(lookupLarkSentReply('om_reply_1')).toContain(a.deliveryId)
                 expect(JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))).toContain(
                   a.deliveryId
                 )
@@ -462,18 +501,31 @@ it.each(singleCardLiveUpdateAndRecoveryModes)(
               })
             }
             await vi.waitFor(() =>
-              expect(raw.patchCardMessage).toHaveBeenCalledTimes(mode === 'partial retry' ? 3 : 2)
+              expect(raw.patchCardMessage).toHaveBeenCalledTimes(
+                mode === 'partial retry' || mode === 'partial flush' ? 3 : 2
+              )
             )
-            if (mode === 'partial double') {
+            if (mode === 'partial double' || mode === 'partial cancelled') {
               expect(store.getPendingStatusCard(APP, 'om_reply_1')?.pendingFinal).toContain(
                 b.deliveryId
               )
+              if (mode === 'partial cancelled') {
+                const pending = store.getPendingStatusCard(APP, 'om_reply_1')!
+                store.upsertPendingStatusCard({
+                  ...pending,
+                  pendingFinalAnswered: false,
+                  pendingFinal: 'Stopped'
+                })
+              }
               await bridge.drainReplies(APP)
               expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
+              expect(lookupLarkSentReply('om_reply_1')).toContain(
+                mode === 'partial cancelled' ? 'Stopped' : b.deliveryId
+              )
             }
             const last = JSON.stringify(raw.patchCardMessage.mock.calls.at(-1))
             expect(last).toContain(a.deliveryId)
-            expect(last).toContain(b.deliveryId)
+            expect(last).toContain(mode === 'partial cancelled' ? 'Stopped' : b.deliveryId)
             expect(store.hasPendingStatusCard(APP, 'om_reply_1')).toBe(false)
             break
           }

@@ -63,6 +63,7 @@ export async function deliverSingleCardReply(
       answer,
       {
         answerDeliveryId: patchId,
+        pendingFinalAnswered: success,
         pendingFinal: !patchId && !claimed.partialIds ? text : undefined,
         singleCardRoot: params.handoffRoot,
         singleCardStatus:
@@ -70,7 +71,13 @@ export async function deliverSingleCardReply(
             ? text
             : undefined,
         partial: claimed.partialIds
-          ? { id: answerDeliveryId, ids: claimed.partialIds, text, root: params.handoffRoot }
+          ? {
+              id: answerDeliveryId,
+              ids: claimed.partialIds,
+              text,
+              answered: success,
+              root: params.handoffRoot
+            }
           : undefined
       }
     )
@@ -113,12 +120,18 @@ export async function retrySingleCardReplies(
           return
         }
         const card = makeCard([])
-        appendSingleCardResults(
+        const visible = appendSingleCardResults(
           card,
           current,
           [current.singleCardStatus, current.pendingFinal].filter(Boolean).join('\n\n')
         )
         await client.patchCardMessage(current.messageId, card)
+        const answered =
+          (current.pendingFinal !== undefined && current.pendingFinalAnswered) ||
+          current.singleCardReplies?.some((r) => r.pending && r.answered)
+        if (answered) {
+          recordLarkSentReply(current.messageId, visible)
+        }
         const latest = stateStore.getPendingStatusCard(appId, current.messageId)
         if (!latest) {
           return
@@ -131,6 +144,7 @@ export async function retrySingleCardReplies(
             ...(current.pendingFinal !== undefined
               ? {
                   pendingFinal: undefined,
+                  pendingFinalAnswered: undefined,
                   patchConfirmed: true,
                   singleCardStatus: current.pendingFinal
                 }

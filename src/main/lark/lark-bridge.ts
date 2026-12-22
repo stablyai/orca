@@ -178,6 +178,7 @@ export class LarkBridge {
 
   answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
     return answerLarkPrompt({
+      activeSlot: this.turnUi.activeSlot(prompt.externalId),
       ...this.deps,
       seam: this.deps.seam(),
       client: this.deps.getClient(prompt.appId),

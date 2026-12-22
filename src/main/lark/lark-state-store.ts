@@ -69,9 +69,7 @@ export class LarkStateStore {
     }
     if (res.status === 'ok') {
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
-      if (!(await this.handoffs.restore(threads, pendingStatusCards))) {
-        return
-      }
+      await this.handoffs.restore(threads, pendingStatusCards)
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))

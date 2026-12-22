@@ -25,31 +25,7 @@ export type LarkSeenPerson = {
   dmChatId?: string
 }
 
-export type LarkPendingStatusCard = {
-  appId: string
-  externalId: string
-  messageId: string
-  deliveryIds: string[]
-  createdAt: number
-  patchedAnswerDeliveryId?: string
-  patchConfirmed?: boolean
-  singleCard?: boolean
-  singleCardTurnId?: number
-  singleCardTurnEnded?: boolean
-  singleCardReplies?: {
-    id: string
-    ids: string[]
-    text: string
-    pending?: boolean
-    root?: string
-  }[]
-  singleCardRoot?: string
-  pendingFinal?: string
-  singleCardStatus?: string
-  singleCardAsker?: string
-  singleCardNotified?: boolean
-  patchFolded?: boolean
-}
+export type LarkPendingStatusCard = z.infer<typeof LarkPendingStatusCardSchema>
 
 const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
@@ -100,12 +76,14 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
           id: z.string(),
           ids: z.array(z.string()),
           text: z.string(),
+          answered: z.boolean().optional(),
           pending: z.boolean().optional(),
           root: z.string().optional()
         })
       )
       .optional(),
     singleCardRoot: z.string().optional(),
+    pendingFinalAnswered: z.boolean().optional(),
     pendingFinal: z.string().optional(),
     singleCardStatus: z.string().optional(),
     singleCardAsker: z.string().optional(),

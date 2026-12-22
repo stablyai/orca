@@ -123,6 +123,7 @@ export function setup(
   const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, linkedChat, start, send and cancel
   const seam = {
+    answer: async () => ({ outcome: 'accepted' }),
     watch: (_host: unknown, listener: ConversationWatchListener) => {
       listeners.add(listener)
       return () => listeners.delete(listener)

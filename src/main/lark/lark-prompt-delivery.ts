@@ -1,7 +1,6 @@
 import { isSingleCardStatus } from './lark-single-card-scope'
-import { clearTrailingPatchTimer } from './lark-activity-patch'
+import { clearTrailingPatchTimer, restorePromptStatus } from './lark-activity-patch'
 import { patchLiveStatusCard } from './lark-status-card-patch'
-import { buildStatusCard } from './lark-progress-cards'
 import type { LarkTurnSlot } from './lark-status-cards'
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
@@ -223,22 +222,13 @@ export async function handleLarkPromptSeamEvent(input: {
           post: async () => null,
           retire: (cards, why) => retireLarkPrompts(client, cards, why)
         })
-        return patchLiveStatusCard(
-          client,
-          input.stateStore,
+        return restorePromptStatus(
+          input,
           appId,
+          externalId,
           card.messageId,
-          buildStatusCard({
-            statusText: event.answered ? 'Resuming' : 'Waiting for confirmation in Orca',
-            canStop: true,
-            stopValue: { action: 'stop', externalId }
-          })
-        ).then((outcome) => {
-          if (outcome === 'sent' && slot) {
-            slot.meta.lastPatchedKey = undefined
-          }
-          return outcome === 'sent'
-        })
+          event.answered ? undefined : event.prompt.promptId
+        )
       }
     }
   }
@@ -264,6 +254,8 @@ export async function handleLarkPromptSeamEvent(input: {
 }
 
 export async function answerLarkPrompt(input: {
+  stateStore: LarkStateStore
+  activeSlot?: LarkTurnSlot
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
   client: LarkRestClient | null
@@ -289,6 +281,14 @@ export async function answerLarkPrompt(input: {
       }
     }
     return false
+  }
+  if (prompt.singleCard) {
+    const { appId, externalId, openMessageId } = prompt
+    if (input.router.promptCards.find(`${appId}:${openMessageId}`) === prompt) {
+      input.router.promptCards.drop(prompt)
+      await restorePromptStatus(input, appId, externalId, openMessageId)
+    }
+    return true
   }
   void patchResolvedLarkPromptCard(
     input.client,

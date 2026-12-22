@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { it, vi, expect } from 'vitest'
@@ -142,3 +142,72 @@ it('reserves each original mention once across restart and ignores invalid sende
     vi.unstubAllEnvs()
   }
 })
+
+it.each(['interrupted write', 'unreadable sidecar'])(
+  'preserves shared state after %s',
+  async (mode) => {
+    const dir = mkdtempSync(join(tmpdir(), 'single-card-'))
+    const path = join(dir, 'state.json')
+    try {
+      const first = new LarkStateStore(path)
+      await first.load()
+      first.upsertThread({
+        appId: APP,
+        threadId: 'omt_a',
+        rootMessageId: 'om_root',
+        chatId: 'oc_group',
+        botId: 'bot-1',
+        now: 1
+      })
+      first.markMessageSeen(APP, 'om_first')
+      const card = {
+        appId: APP,
+        externalId: larkConversationExternalId(APP, 'omt_a'),
+        messageId: 'om_shared',
+        createdAt: 1,
+        deliveryIds: ['a', 'b'],
+        singleCard: true
+      }
+      if (mode === 'interrupted write') {
+        first.upsertPendingStatusCard({
+          ...card,
+          singleCardReplies: [{ id: 'a', ids: ['a'], root: 'job', text: 'working' }]
+        })
+        await first.flush({ throwOnError: true })
+        const oldMain = readFileSync(path)
+        first.upsertPendingStatusCard({
+          ...card,
+          singleCardReplies: [{ id: 'a', ids: ['a'], text: 'done' }]
+        })
+        await first.flush({ throwOnError: true })
+        // 模拟转派完成时只写完附属文件就退出。
+        writeFileSync(path, oldMain)
+      } else {
+        await first.flush({ throwOnError: true })
+        mkdirSync(`${path}.handoffs`)
+        const second = new LarkStateStore(path)
+        await second.load()
+        expect(second.markMessageSeen(APP, 'om_first')).toBe(false)
+        second.upsertPendingStatusCard({ ...card, singleCardRoot: 'new-job' })
+        second.markMessageSeen(APP, 'om_second')
+        await expect(second.flush({ throwOnError: true })).rejects.toThrow(
+          'unreadable Lark handoffs'
+        )
+      }
+      const restored = new LarkStateStore(path)
+      await restored.load()
+      expect(restored.markMessageSeen(APP, 'om_first')).toBe(false)
+      if (mode === 'interrupted write') {
+        expect(restored.getPendingStatusCard(APP, 'om_shared')).toMatchObject({
+          ...card,
+          singleCardReplies: [{ text: 'done' }]
+        })
+      } else {
+        expect(restored.markMessageSeen(APP, 'om_second')).toBe(false)
+        expect(restored.getPendingStatusCard(APP, 'om_shared')?.singleCardRoot).toBe('new-job')
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
