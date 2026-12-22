@@ -101,13 +101,22 @@ const reviewTextDiffSchema = z
   .looseObject({
     kind: z.literal('text'),
     originalContent: z.string(),
-    modifiedContent: z.string()
+    modifiedContent: z.string(),
+    // The host blanks both sides past its render limit; only this marker tells that from no text.
+    largeDiffRenderLimit: salvagedOptional(
+      'largeDiffRenderLimit',
+      z.looseObject({ limited: z.boolean() })
+    )
   })
-  .transform((diff) => ({
-    kind: 'text' as const,
-    originalContent: diff.originalContent,
-    modifiedContent: diff.modifiedContent
-  }))
+  .transform((diff) =>
+    diff.largeDiffRenderLimit?.limited === true
+      ? { kind: 'too-large' as const, byteLength: undefined }
+      : {
+          kind: 'text' as const,
+          originalContent: diff.originalContent,
+          modifiedContent: diff.modifiedContent
+        }
+  )
 
 // Keep what the image preview reads; a side past the host's 10 MiB read cap is too large, not binary.
 const reviewBinaryDiffSchema = z

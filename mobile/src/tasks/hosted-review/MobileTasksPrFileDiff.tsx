@@ -60,6 +60,18 @@ export function GitHubPrFileDiff({
   )
   const hiddenDiffLineCount = Math.max(0, diffPreview.totalLineCount - visibleDiffLines.length)
 
+  // A side past the host's read cap arrives empty, so diffing it shows no change or a false one.
+  if (contents.originalTooLarge === true || contents.modifiedTooLarge === true) {
+    return (
+      <Text style={styles.detailMuted}>
+        {t(
+          'components.diffReviewBody.tooLargeMessage',
+          'This diff is too large for the mobile preview.'
+        )}
+      </Text>
+    )
+  }
+
   if (diffPreview.totalLineCount === 0) {
     return (
       <Text style={styles.detailMuted}>

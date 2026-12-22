@@ -22,7 +22,11 @@ export const fileTabImageSchema = z.looseObject({
 const fileTabTextDiffSchema = z.looseObject({
   kind: z.literal('text'),
   originalContent: z.string(),
-  modifiedContent: z.string()
+  modifiedContent: z.string(),
+  largeDiffRenderLimit: salvagedOptional(
+    'largeDiffRenderLimit',
+    z.looseObject({ limited: z.boolean() })
+  )
 })
 
 // Unknown kind strings follow the caller’s non-text branch; exclude text so missing text content cannot masquerade as an unpreviewable binary.
@@ -36,7 +40,8 @@ const fileTabBinaryDiffSchema = z.looseObject({
   modifiedContent: salvagedOptional('modifiedContent', z.string()),
   isImage: salvagedOptional('isImage', z.boolean()),
   modifiedDeleted: salvagedOptional('modifiedDeleted', z.boolean()),
-  mimeType: z.string().optional()
+  mimeType: z.string().optional(),
+  tooLarge: salvagedOptional('tooLarge', z.boolean())
 })
 
 export type MobileFileTabDiff =
