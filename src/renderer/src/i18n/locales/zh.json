@@ -1098,7 +1098,8 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天"
+        "chat": "删除聊天",
+        "phone": "移除手机"
       },
       "pages": {
         "folder": "工作区文件夹",
@@ -2340,10 +2341,6 @@
           "bots": "机器人",
           "items": "事项"
         }
-      },
-      "threadsView": {
-        "title": "对话视图",
-        "description": "在侧边栏中显示各工作区的智能体对话。"
       }
     },
     "recoverServer": {
@@ -8195,7 +8192,7 @@
           "80611a8b10": "搜索",
           "0c3395fd32": "搜索工作树和浏览器标签页",
           "c86d83b5c3": "新功能",
-          "1b5c41caee": "Orca 手机端",
+          "1b5c41caee": "Orca Mobile",
           "f323383e9a": "自动化",
           "e7ad3c540d": "打开 Jira 任务",
           "c39ab10000": "打开 Linear 任务",
@@ -9640,7 +9637,7 @@
           "3a5d06686d": "状态栏",
           "7be0027489": "显示自动化按钮",
           "8063dd3b6b": "在标题栏显示应用名称",
-          "d2b4ddbea0": "显示 Orca 手机端按钮",
+          "d2b4ddbea0": "显示 Orca Mobile 按钮",
           "657a7230a2": "界面字体",
           "95a5581f66": "关闭时最小化到托盘",
           "e90c5d745a": "窗口和侧边栏"
@@ -10073,7 +10070,7 @@
           "externalWorktrees": "外部工作树",
           "externalWorktreesDescription": "选择此主机上显示哪些在 Orca 外创建的工作树。",
           "ad65d146f6": "在应用程序中打开",
-          "2ffd7c4fc8": "删除工件之前询问",
+          "2ffd7c4fc8": "删除产物前询问",
           "c2d4beaf3a": "删除工作区之前询问",
           "9d0ef6a2a6": "工作区目录",
           "3ae2a59ce9": "删除自动化之前询问"
@@ -10255,14 +10252,12 @@
           "b2c384cfd6": "没有找到接口"
         },
         "MobilePane": {
-          "dd3cd78d04": "使用 Orca 手机端 扫描",
+          "dd3cd78d04": "使用 Orca Mobile 扫描",
           "ee56f1c7e4": "离开移动端后的终端尺寸",
-          "3939fd062c": "撤销设备会立即断开连接",
+          "3939fd062c": "移除手机会立即断开其连接",
           "254a6d09e4": "配对",
           "e778ecb209": "或者将此代码粘贴到手机应用程序中：",
           "310924ad2c": "使用 Orca 手机应用程序扫描此代码，每个代码都会创建一个唯一的设备 Token",
-          "870e1b5ca5": "撤销设备失败",
-          "2e3dd0bc29": "设备已撤销",
           "711231348f": "复制配对码失败",
           "e3c427e020": "生成二维码失败",
           "d714614dbf": "刷新网络接口失败",
@@ -10271,8 +10266,8 @@
           "c474aa09d8": "1分钟后",
           "aa1263e881": "保持手机尺寸(默认)",
           "6436e56546": "用于手机配对的二维码",
-          "1b1b70279a": "尚未配对任何设备",
-          "1592afcc7a": "尚未配对任何设备，使用 Orca 手机应用程序扫描二维码",
+          "1b1b70279a": "尚未配对任何手机",
+          "1592afcc7a": "尚未配对任何手机，使用 Orca 手机应用程序扫描二维码",
           "pairingQrError": "无法将此配对码呈现为二维码，请改为将其复制到 Orca Mobile",
           "pairingCodeReady": "配对码已就绪",
           "copyPairingCode": "复制配对码",
@@ -10281,18 +10276,20 @@
           "codeRefreshesAutomatically": "配对码会自动刷新。复制的配对码最多可使用 10 分钟",
           "legacyEncryption": "使用旧版加密。请在此设备上更新 Orca 应用",
           "olderPairingMethod": "使用较旧的配对方式。请更新这部手机上的 Orca 应用",
-          "5f539ff331": "配对设备"
+          "5f539ff331": "已配对的手机"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "Apple Store",
           "e7a3ae8c4e": "移动端",
           "174f4a3c6d": "用手机控制终端和智能体",
-          "682293cadf": "在左侧边栏顶部显示 Orca 手机端按钮",
-          "d4f2b65f30": "在边栏中显示 Orca 手机端 快捷入口",
+          "682293cadf": "在左侧边栏顶部显示 Orca Mobile 按钮",
+          "d4f2b65f30": "在边栏中显示 Orca Mobile 快捷入口",
           "installIntro": "从",
           "installOutro": " 安装 Orca Mobile，然后在下方配对",
           "androidApkLabel": "Android APK",
-          "49089c92b3": "显示 Orca 手机端按钮"
+          "49089c92b3": "显示 Orca Mobile 按钮",
+          "signInOutro": " 安装 Orca Mobile，然后在下方登录或配对",
+          "accountAccessNote": "已登录你账户的手机可以打开此电脑"
         },
         "NotificationsPane": {
           "2772d2f257": "当触发工作树已经可见时跳过通知",
@@ -11624,7 +11621,7 @@
             "5bff6a2ef0": "侧边栏",
             "5e5b8878bf": "手机",
             "74618577c7": "移动端",
-            "682293cadf": "在左侧边栏顶部显示 Orca 手机端按钮",
+            "682293cadf": "在左侧边栏顶部显示 Orca Mobile 按钮",
             "4c920ab2d1": "日程",
             "58f4e22fa2": "自动化",
             "b186f3cefb": "自动化",
@@ -11762,7 +11759,7 @@
             "matchTerminal": "匹配终端",
             "37e6b58b0e": "用户界面缩放",
             "931c53cd16": "Claude 使用情况",
-            "1b404ee6ad": "显示 Orca 手机端按钮",
+            "1b404ee6ad": "显示 Orca Mobile 按钮",
             "183e6b8ef9": "Z代码使用",
             "d408ece868": "关闭时最小化到托盘",
             "585be839e9": "Gemini 使用情况",
@@ -14458,8 +14455,8 @@
           "keywordHtml": "HTML",
           "keywordMarkdown": "Markdown",
           "keywordUpload": "上传",
-          "09f41ce46c": "显示工件按钮",
-          "7b2b114099": "打开工件"
+          "09f41ce46c": "显示产物按钮",
+          "7b2b114099": "打开产物"
         },
         "orcaAccount": {
           "connected": "已连接",
@@ -17788,11 +17785,11 @@
           "0d9b33299e": "下载应用",
           "92ddfdfa1f": "第 1 步(共 2 步)",
           "ff48d9d520": "与另一台设备配对",
-          "f9cbf4bb53": "撤销设备",
-          "34f878d04f": "撤销 {{value0}}",
+          "f9cbf4bb53": "移除手机",
+          "34f878d04f": "移除 {{value0}}",
           "94829abdb1": "配对",
-          "266c18c105": "打开 Orca 手机端 从上次中断的地方继续，或配对其他设备",
-          "5410d55d79": "Orca 手机端",
+          "266c18c105": "打开 Orca Mobile，从上次中断的地方继续，或配对其他设备",
+          "5410d55d79": "Orca Mobile",
           "10d27b4cba": "开始使用",
           "da1d5e5ed0": "可用于",
           "ec0607bf66": "支持的手机平台",
@@ -17826,13 +17823,11 @@
           "6a66e38943": "复制配对码失败",
           "3c1f7168bb": "配对码已复制",
           "4c8bd11c1a": "生成配对码失败",
-          "4e1eb5d55c": "撤销设备失败",
-          "255372e6e8": "设备已撤销",
           "diagnosticsCopyFailed": "复制诊断信息失败"
         },
         "MobilePageToolbar": {
           "ad2284a9e2": "关闭 · Esc",
-          "9883b58693": "关闭 Orca 手机",
+          "9883b58693": "关闭 Orca Mobile",
           "fb5f28330e": "在侧边栏中显示",
           "c669abcf8f": "从侧边栏隐藏",
           "e1c7b4a92d": "在设置 > 移动端中配置",
@@ -17841,7 +17836,7 @@
         "PhoneCarousel": {
           "96d651cb87": "终端会话",
           "93217b41c1": "工作树列表",
-          "89c7713645": "Orca 手机主屏幕"
+          "89c7713645": "Orca Mobile 主屏幕"
         },
         "mobile": {
           "platform": {
@@ -17932,22 +17927,22 @@
         },
         "MobileRelayMintFailureNotice": {
           "retryingTitle": "正在重试 Orca Relay…",
-          "unavailableTitle": "此桌面不可用 Orca Relay",
+          "unavailableTitle": "此桌面端无法使用 Orca Relay",
           "title": "无法创建 Relay 配对码",
           "retryingBody": "正在创建新配对码，远程连接时可能需要一点时间",
-          "unavailableBody": "使用 LAN 通过 Tailscale 或同一 Wi‑Fi 配对",
-          "body": "请重试，或使用 LAN 通过 Tailscale 或同一 Wi‑Fi 配对",
-          "useLan": "使用 LAN",
+          "unavailableBody": "通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
+          "body": "请重试，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
+          "useLan": "使用局域网",
           "retrying": "正在重试…",
           "retry": "重试 Relay",
           "copyDiagnostics": "复制诊断信息",
           "reconnectTitle": "你的 Orca 账户会话已过期",
           "reconnectBody": "请重新登录以使用 Orca Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
           "notEntitledTitle": "此 Orca 账户不包含 Orca Relay",
-          "certificateBody": "Orca 无法验证服务器证书。请尝试其他网络，或选择 LAN，通过 Tailscale 或同一 Wi‑Fi 配对。",
-          "rateLimitedBody": "Orca Relay 正忙，请等待一分钟再重试，或使用 LAN 通过 Tailscale 或同一 Wi‑Fi 配对",
+          "certificateBody": "Orca 无法验证服务器证书。请尝试其他网络，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对。",
+          "rateLimitedBody": "Orca Relay 正忙，请等待一分钟再重试，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对",
           "signInTitle": "Orca Relay 需要 Orca 账户。",
-          "signInBody": "请在「设置 > Orca 账户」中登录以使用 Orca Relay，或使用局域网通过 Tailscale 或同一 Wi-Fi 进行配对。"
+          "signInBody": "请在「设置 > Orca 账户」中登录以使用 Orca Relay，或通过 Tailscale 或同一 Wi‑Fi 使用局域网配对。"
         },
         "relayClockSkewMessage": {
           "message": "你的电脑时钟偏差约 {{seconds}} 秒。请开启自动设置时间，然后重试"
@@ -17956,32 +17951,38 @@
           "dismiss": "关闭",
           "revokedTitle": "已撤销访问权限",
           "revokedOfferBody": "此配对链接已失效。",
-          "revokedDeviceBody": "已断开与 {{deviceName}} 的连接，该设备无法再连接。",
           "cliMobileTitle": "已创建手机配对链接",
           "cliRuntimeTitle": "已创建远程访问链接",
-          "pairedMobileTitle": "手机已配对",
+          "pairedMobileTitle": "手机已连接",
           "pairedRuntimeTitle": "远程客户端已配对",
-          "cliBadge": "CLI",
-          "localBadge": "本机",
-          "relayBadge": "中继",
           "cliBody": "此链接通过本机命令行创建。如果你没有运行过 <code>orca pair</code>，请撤销链接。",
-          "pairedLoopbackBody": "{{deviceName}} 已从本机连接。如果这不是你预期的连接，请撤销访问权限。",
-          "pairedPublicBody": "{{deviceName}} 已从外部网络连接。如果这不是你预期的连接，请撤销访问权限。",
           "pairedRelayBody": "{{deviceName}} 已通过 Orca Relay 连接。",
           "pairedLocalNetworkBody": "{{deviceName}} 已通过你的局域网连接。",
           "revokeError": "无法撤销访问权限。请打开设置查看已连接的设备。",
           "manage": "管理",
           "revoking": "正在撤销…",
           "revoke": "撤销",
-          "publicBadge": "外部网络",
           "defaultDeviceName": "一台设备",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} 已通过 Tailnet 连接。",
-          "okay": "知道了"
+          "okay": "知道了",
+          "accountPhoneBody": "{{deviceName}} 已通过你的 Orca 账户连接。",
+          "cliManageBody": "此链接通过本机命令行创建。如果你没有运行过 <code>orca pair</code>，请选择“管理”。",
+          "loopbackManageBody": "{{deviceName}} 已从此电脑连接。如果这不是你预期的连接，请选择“管理”。",
+          "publicManageBody": "{{deviceName}} 已从外部网络连接。如果这不是你预期的连接，请选择“管理”。"
         },
         "MobilePairingLocalPathSwitch": {
           "label": "本地连接",
           "relayOnly": "仅使用 Relay：配对时不会向你的 Wi‑Fi 或 Tailscale 网络开放此电脑。"
+        },
+        "phoneRemoval": {
+          "title": "移除 {{deviceName}}？",
+          "description": "它将退出 Orca 登录，并且无法再打开你的电脑。",
+          "remove": "移除",
+          "removedHere": "已从此电脑移除",
+          "stillSignedIn": "Orca 暂时无法让该手机退出登录，因此它仍可打开你的其他电脑。Orca 会继续尝试。",
+          "pairedDescription": "重新配对之前，它无法连接。",
+          "removed": "手机已移除",
+          "notRemoved": "无法移除手机"
         }
       },
       "gitlab": {
@@ -20245,9 +20246,6 @@
           "4c22bc9913": "外部自动化已删除",
           "3a4c476aa0": "无法重新运行自动化",
           "a1bdb57008": "自动化运行排队",
-          "8a3226f172": "打开设置",
-          "d2a01b0b6f": "你可以在“设置”中更改此设置",
-          "690b94da54": "下次我们将跳过此确认",
           "b11170a008": "无法保存自动化",
           "2a20596d6b": "自动化已保存",
           "244727e655": "自动化已更新",
@@ -21149,7 +21147,7 @@
           "loadMoreFailed": "无法加载更多产物",
           "publishingOff": "发布已关闭",
           "publishingOffCopy": "此设备尚不能创建公开产物链接，请在 设置 → 产物中允许发布，然后从打开的 HTML 或 Markdown 文件分享，或让智能体分享",
-          "openArtifactsSettings": "制品设置",
+          "openArtifactsSettings": "产物设置",
           "retry": "重试",
           "reconnectHeading": "重新登录 Orca",
           "reconnectCopy": "重新登录以查看和管理通过账户分享的产物",
@@ -24865,7 +24863,7 @@
         "composerMarkdownSearchMarkdown": "markdown",
         "composerMarkdownSearchRichText": "富文本",
         "claudeArtifactToolCopy": "允许 Claude 发布到 claude.ai。从下次启动智能体起，每次请求都会增加上下文和用量。",
-        "claudeArtifactToolSearchArtifacts": "制品",
+        "claudeArtifactToolSearchArtifacts": "产物",
         "claudeArtifactToolSearchPublish": "发布",
         "claudeArtifactToolSearchTokens": "令牌",
         "claudeArtifactToolTitle": "Claude Artifacts",
@@ -32444,6 +32442,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",
       "mentionMissing": "此 bot 已不存在，此消息不会送达给它",
@@ -34068,7 +34067,7 @@
         "settingUp": "正在设置你的 Slack 应用…",
         "create": "创建 Slack 应用",
         "waiting": "正在等待 Slack…",
-        "waitingDetail": "请在 Slack 中完成操作。如果你的工作区需要管理员批准新应用，{{name}} 会在管理员批准后加入。如果管理员拒绝，点击“重新安装”会复用同一个应用",
+        "waitingDetail": "请在 Slack 中完成操作。Slack 可能会要求管理员先批准 {{name}}。管理员批准后，请返回此处",
         "close": "关闭",
         "installAgain": "重新安装",
         "uncertain": "Slack 可能已创建一个名为 {{name}} 的应用，但 Orca 无法使用它。如果该应用存在，请在 Slack 应用设置中将其删除，然后重新设置",
@@ -34081,7 +34080,7 @@
         "ready": "你的 Slack 应用已准备就绪。请在 Slack 中批准以完成设置",
         "approve": "在 Slack 中批准",
         "approveAsYourself": "请以你本人的身份在 Slack 中批准。要在其他浏览器中批准？",
-        "waitingAdmin": "如果你的工作区需要管理员批准新应用，{{name}} 会在管理员批准后加入。如果管理员拒绝，点击“重新安装”会复用同一个应用",
+        "waitingAdmin": "Slack 可能会要求管理员先批准 {{name}}。管理员批准后，请返回此处完成操作",
         "newLink": "获取新链接",
         "linkCopied": "链接已复制",
         "copyLink": "复制链接",
@@ -34239,9 +34238,7 @@
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",
-      "serverReconnectingTitle": "正在重新连接到 {{host}}",
       "serverDownBody": "请确认 {{host}} 上正在运行 Orca，然后重新连接",
-      "serverReconnectingBody": "与服务器的连接已断开。Orca 正在自动重试",
       "serverReconnect": "重新连接"
     },
     "setup": {
@@ -34336,8 +34333,9 @@
       "groupAttachFailed": "无法附加文件。请稍后再发送",
       "groupMentionAmbiguous": "请先修正有歧义的机器人提及，再发送",
       "groupMentionUnavailable": "请先修正不可用或有歧义的机器人提及，再发送",
-      "groupReplierNotMember": "请在“房间回复”中选择一位当前的房间成员",
+      "groupReplierNotMember": "请先在“回复：”中选择一位房间成员",
       "groupMailNeverStarted": "这封邮件从未开始一轮对话",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上运行，无法从此处压缩",
       "groupRemoteUnreachable": "无法连接 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
@@ -34768,7 +34766,9 @@
         "noMatchWithGroupsDetail": "这里会显示 {{name}} 所在的群组，以及它在 {{org}} 中见过的人员。",
         "outsidersWithGroups": "{{org}} 中不属于 {{groups}} 的其他人会收到提示，告知只有所有者或受邀者可以提问。",
         "groupNoteOne": "{{groups}} 的所有成员都可以在该群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
-        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。"
+        "groupNoteMany": "{{groups}} 的所有成员都可以在这些群组中 @{{name}} 提问，但不能给它发私信或批准操作。",
+        "hearAppsFeishu": "要接收 {{names}} 的 @ 消息，请在 <permissions>飞书权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）",
+        "hearAppsLark": "要接收 {{names}} 的 @ 消息，请在 <permissions>Lark 权限设置</permissions>中开启“获取群组中其他机器人和用户@当前机器人的消息”（Receive mentions from other bots and users）"
       },
       "connection": {
         "diagnosticsCopied": "诊断信息已复制到剪贴板",
@@ -35320,8 +35320,14 @@
     "remindHelp": "显示更新提醒",
     "auto": "自动更新",
     "policy": "更新由团队管理",
-    "invite": "自动更新智能体 CLI？",
-    "keep": "保留提醒",
+    "defaultOn": "更快用上最新模型",
+    "defaultOnBody": "Orca 会在可行时安装智能体更新，否则会提醒你。",
+    "gotIt": "知道了",
+    "turnOff": "关闭自动更新",
+    "turnedOff": "自动更新已关闭",
+    "turnedOffBody": "你仍会收到更新提醒。",
+    "latestModel": "最新模型",
+    "newBadge": "新",
     "updating": "正在更新…",
     "tryAgain": "重试",
     "update": "更新",
@@ -35503,10 +35509,10 @@
       "keep": "保留",
       "keepFailed": "无法保存应用栏，请重试。",
       "keptTitle": "应用栏和活动中心已开启",
-      "keptDescription": "你可以随时在“设置 › 实验性”中更改或关闭它们。",
+      "keptDescription": "你可以随时在“设置”中更改或关闭它们。",
       "openSettings": "打开设置",
       "declinedTitle": "应用栏保持关闭",
-      "declinedDescription": "你可以随时在“设置 › 实验性”中开启应用栏。"
+      "declinedDescription": "你可以随时在“设置 › 外观”中开启应用栏。"
     }
   },
   "chats": {
@@ -36014,7 +36020,9 @@
     "expand": "展开对话",
     "collapse": "收起对话",
     "reopen": "重新打开对话",
-    "markDone": "标记为已完成",
+    "moveToDone": "移至“已完成”",
+    "finished": "代理已完成",
+    "finishedUnread": "代理已完成 · 未读",
     "delete": "删除对话",
     "deleteTitle": "删除对话“{{title}}”？",
     "deleteClosed": "此操作会从侧边栏移除该对话。已保存的会话和工作区文件会保留。",
@@ -36054,5 +36062,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",
     "startAndRetry": "启动并重试"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "无法移除 {{agent}} 的 CLI 钩子",
+    "removeFailedTitleCount": "无法移除 {{n}} 个智能体的 CLI 钩子",
+    "tryAgain": "重试",
+    "copyPath": "复制路径",
+    "copyPaths": "复制路径",
+    "liveStatusFailedTitle": "无法为 {{agent}} 开启实时状态",
+    "liveStatusFailedTitleCount": "无法为 {{n}} 个智能体开启实时状态",
+    "liveStatusFailedBody": "请修复 <file>{{agent}} 设置文件</file>中的语法错误，然后重试。",
+    "liveStatusFailedBodyMany": "请修复其<file>设置文件</file>中的语法错误，然后重试。",
+    "failedPermission": "Orca 没有权限更改 <file>{{agent}} 设置文件</file>。",
+    "failedPermissionMany": "Orca 没有权限更改其<file>设置文件</file>。",
+    "failedRead": "Orca 无法读取 <file>{{agent}} 设置文件</file>。",
+    "failedReadMany": "Orca 无法读取其<file>设置文件</file>。",
+    "failedDiskFull": "你的磁盘已满。",
+    "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
+    "failedVersion": "此 {{agent}} 版本不支持实时状态。",
+    "failedSave": "Orca 无法保存你的设置。",
+    "noticeTitle": "智能体实时状态已开启",
+    "noticeBody": "Orca 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。",
+    "noticeSettingsLink": "设置 › 智能体",
+    "turnOff": "关闭",
+    "gotIt": "知道了"
   }
 }

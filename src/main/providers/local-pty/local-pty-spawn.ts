@@ -1,3 +1,4 @@
+import * as hooks from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
 import {
   isDaemonRestartInFlight,
@@ -105,7 +106,8 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const envResult = buildLocalPtySpawnEnvironment({
+    const plugins: hooks.PluginPreparation = { files: {} }
+    const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
       id,
       spawn: args,
       getOptions,
@@ -203,6 +205,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
+      plugins.publish?.(id)
       return { ...session, releaseUsersRecorded: true }
     })
   })

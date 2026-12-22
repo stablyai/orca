@@ -22,7 +22,7 @@ export const ORCA_CLOUD_RELAY_ONE_LINK_FLAG = 'relay.oneLink'
 export const ORCA_CLOUD_TEAM_SHARING_FLAG = 'bots.teamSharing'
 
 /** Phones signed in to the account opening its computers, resolved per account; absent means off. */
-export const ORCA_CLOUD_PHONE_SIGN_IN_FLAG = 'mobile.signIn'
+export const ORCA_CLOUD_PHONE_SIGN_IN_FLAG = 'mobile.signInWithPass'
 
 /** Feishu/Lark connector off switch: on when absent, off for an account Orca Cloud sends false to. */
 export const ORCA_CLOUD_LARK_CONNECTOR_FLAG = 'bots.larkConnector'

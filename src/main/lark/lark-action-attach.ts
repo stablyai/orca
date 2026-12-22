@@ -14,10 +14,10 @@ import { abortedLarkAction, resolveBotLarkClient, type LarkActionHost } from './
 import {
   larkActionUuid,
   mapLarkActionError,
-  normalizeLarkCardMentions,
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
+import { larkMentionText } from './lark-mentions'
 import {
   checkNotLarkWaking,
   LarkActionAbortedError,
@@ -86,19 +86,23 @@ export async function handleLarkAttach(
     const file = prepared.item
     const comment = args.text?.trim()
     if (comment) {
+      const text = await larkMentionText(client, target, comment)
+      const abortedAfterLookup = abortedLarkAction(context.signal)
+      if (abortedAfterLookup) {
+        return abortedAfterLookup
+      }
       // Mark attempted before sending the comment so a 5xx/timeout returns post_uncertain, never "Nothing sent".
       sendAttempted = true
-      const normalized = normalizeLarkCardMentions(comment)
       const note = await sendLarkToDestination(
         host,
         client,
         target,
         'interactive',
-        buildAnswerCard({ markdown: normalized }),
+        buildAnswerCard(text),
         larkActionUuid(args.postId, 't'),
         context.signal
       )
-      recordLarkSentReply(note.messageId, normalized)
+      recordLarkSentReply(note.messageId, text.plain)
       commentPosted = true
     }
     const sendAs = async (
