@@ -1,7 +1,7 @@
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
-import { showsClaudeQuestion, showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { moveScreenInput, showsMoveDialog } from './terminal-move-screen'
 import { isPtyActivelyTyping } from '../wait/terminal-delivery-hold'
 import { readFreshComposerHold } from '../wait/launched-agent-composer-readiness'
 import {
@@ -17,43 +17,51 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
     ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
   ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
 
+  private moveInputKnownClear(ptyId: string) {
+    const facts = this.terminalRunFacts
+    const typed = facts.readLastTypedInputAt(ptyId)
+    if (typed === null) {
+      return facts.readProcessStartedAt(ptyId, this.ptysById.get(ptyId)?.incarnationId) !== null
+    }
+    // Enter alone can be swallowed or advance just one page of a question.
+    if (!facts.lastKeyWasEnter(ptyId)) {
+      return false
+    }
+    const join = this.readHookRowJoinForPty(ptyId)
+    const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+    return (row?.turnStartedAt ?? 0) > typed
+  }
+
   async prepareMoveInputCheck(ptyId: string) {
-    const screen = await this.readCurrentTerminalWaitScreen(ptyId).catch(() => null)
+    const facts = this.terminalRunFacts
+    const revision = facts.readTypedInputRevision(ptyId)
+    const clear = this.moveInputKnownClear(ptyId)
+    const screen = clear ? null : await this.readCurrentTerminalWaitScreen(ptyId).catch(() => null)
     return () => {
-      if (isPtyActivelyTyping(this.terminalRunFacts, ptyId)) {
+      if (facts.readTypedInputRevision(ptyId) !== revision) {
         return 'typing' as const
       }
-      if (!screen || screen.sequence < this.getPtyOutputSequence(ptyId)) {
-        return 'screen_unavailable' as const
+      if (clear) {
+        return null
       }
+      if (isPtyActivelyTyping(facts, ptyId)) {
+        return 'typing' as const
+      }
+      const uncertain =
+        facts.readLastTypedInputAt(ptyId) === null
+          ? ('screen_unavailable' as const)
+          : ('draft' as const)
+      if (!screen || screen.sequence < this.getPtyOutputSequence(ptyId)) {
+        return uncertain
+      }
+      const agent = this.getPtyAgent(ptyId)
       if (this.composerDraft(ptyId, screen)) {
         return 'draft' as const
       }
-      if (showsAgentDialog(screen.lines)) {
-        const typed = this.terminalRunFacts.readLastTypedInputAt(ptyId)
-        if (typed !== null) {
-          const join = this.readHookRowJoinForPty(ptyId)
-          const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
-          if (
-            !row ||
-            (row.state !== 'waiting' && row.state !== 'blocked') ||
-            typed >= row.stateStartedAt
-          ) {
-            return 'draft' as const
-          }
-        }
-        // A restored free answer can predate this runtime's input history.
-        if (
-          showsClaudeQuestion(screen.lines) &&
-          !screen.lines
-            .slice(-14)
-            .some((line) => /^\s*(?:\u276f\s*)?\d+\. Type something\.?\s*$/.test(line))
-        ) {
-          return 'draft' as const
-        }
-        return null
+      const input = moveScreenInput(screen.lines, agent)
+      if (input !== 'unknown') {
+        return input === 'empty' ? null : input
       }
-      const agent = this.getPtyAgent(ptyId)
       if (agent === 'antigravity' && isAntigravityProviderComposerEmpty(screen)) {
         return null
       }
@@ -65,7 +73,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
         agent,
         agent === 'antigravity'
       )
-      return draft === '' ? null : draft ? ('draft' as const) : ('screen_unavailable' as const)
+      return draft === '' ? null : draft ? ('draft' as const) : uncertain
     }
   }
 
@@ -79,9 +87,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
     }
     const { screen, checkNow } = guard
     guard.checkNow = (current) =>
-      !screen ||
-      screen.sequence < this.getPtyOutputSequence(ptyId) ||
-      showsAgentDialog(screen.lines)
+      !screen || screen.sequence < this.getPtyOutputSequence(ptyId) || showsMoveDialog(screen.lines)
         ? 'agent-interactive-prompt'
         : (checkNow?.(current) ?? null)
     return guard
@@ -140,7 +146,7 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
       screen.sequence < this.getPtyOutputSequence(ptyId) ||
       isPtyActivelyTyping(this.terminalRunFacts, ptyId) ||
       this.readPtyDeliveryInputHold(ptyId) ||
-      showsAgentDialog(screen.lines) ||
+      showsMoveDialog(screen.lines) ||
       readFreshComposerHold(screen.lines.join('\n'), screen.lines) ||
       (expected === undefined
         ? !!this.composerDraft(ptyId, screen)

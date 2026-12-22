@@ -1,3 +1,4 @@
+import { QUESTION_ANSWER_ENTER_INPUTS } from '../../../../shared/agent-status/lifecycle/agent-question-answered-intent'
 import {
   spawnCommitBindingOrigin,
   type PtySpawnCommitOrigin
@@ -32,6 +33,7 @@ type TerminalRunSpawnOrigin = PtySpawnCommitOrigin | 'cold-restore'
 
 type TerminalRunRecord = {
   incarnationId: string | null
+  lastKeyWasEnter?: boolean
   spawnOrigin: TerminalRunSpawnOrigin
   firstUserInputAt: number | null
   /** When main committed a process it started (spawn, split or cold restore); null for one it
@@ -137,6 +139,9 @@ export class TerminalRunFactsRegister {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
         if (!isTerminalPointerReportOnly(data)) {
+          if (run) {
+            run.lastKeyWasEnter = QUESTION_ANSWER_ENTER_INPUTS.has(data)
+          }
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
         }
@@ -217,6 +222,10 @@ export class TerminalRunFactsRegister {
    *  pointer reports (hover, clicks, wheel) don't count. */
   readLastTypedInputAt(ptyId: string): number | null {
     return this.lastTypedInputAtByPtyId.get(ptyId) ?? null
+  }
+
+  lastKeyWasEnter(ptyId: string): boolean {
+    return this.runsByPtyId.get(ptyId)?.lastKeyWasEnter === true
   }
 
   /** Monotonic count of typed (non-pointer) driving inputs on this PTY's current process. */
