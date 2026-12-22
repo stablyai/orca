@@ -12,9 +12,9 @@ import {
 import { McpPeer } from './shared-mcp-peer'
 
 export type ChildRequestWatch = {
-  sent: () => void
+  sent: () => unknown
   /** The child answered, even long after Orca stopped waiting. */
-  answered: () => void
+  answered: () => unknown
 }
 
 export class SharedMcpChildPeer extends McpPeer {
@@ -40,6 +40,14 @@ export class SharedMcpChildPeer extends McpPeer {
       }
     }
     await super.connect(transport)
+  }
+
+  /** A request of Orca's own, which the child may ask about as it may an agent's. */
+  ask(request: Request, watch: ChildRequestWatch): Promise<Result> {
+    this.sending = watch
+    const reply = this.request(request, ResultSchema)
+    this.sending = null
+    return reply
   }
 
   /** An agent's request, sent on as this peer's own; its progress and cancel go along. */

@@ -15,7 +15,6 @@ import {
   LoggingMessageNotificationSchema,
   McpError,
   ResourceUpdatedNotificationSchema,
-  ResultSchema,
   type InitializeResult,
   type JSONRPCRequest,
   type LoggingLevel,
@@ -266,10 +265,7 @@ export class SharedMcpProcess {
     const previous = this.childLogLevel
     this.childLogLevel = target
     try {
-      await this.client.request(
-        { method: 'logging/setLevel', params: { level: target } },
-        ResultSchema
-      )
+      await this.askChild({ method: 'logging/setLevel', params: { level: target } })
     } catch (error) {
       if (this.childLogLevel === target) {
         this.childLogLevel = previous
@@ -320,9 +316,11 @@ export class SharedMcpProcess {
   }
 
   private unsubscribeChild(uri: string): void {
-    void this.client
-      .request({ method: 'resources/unsubscribe', params: { uri } }, ResultSchema)
-      .catch(() => {})
+    void this.askChild({ method: 'resources/unsubscribe', params: { uri } }).catch(() => {})
+  }
+
+  private askChild(request: Request): Promise<Result> {
+    return this.forwarded.trackOwn((watch) => this.client.ask(request, watch))
   }
 
   /** The last agent's session ended: nothing else uses the child. */

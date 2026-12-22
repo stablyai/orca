@@ -43,6 +43,16 @@ export class ForwardedRequests {
   private readonly waiting = new Set<ForwardedRequest>()
   /** Cancelled or timed-out ones: a child needn't stop for either, so each counts until answered. */
   private readonly unfinished = new Set<{ sessionId: string | undefined }>()
+  /** Orca's own requests the child hasn't answered, which no agent may answer for. */
+  private readonly own = new Set<object>()
+
+  trackOwn(send: (watch: ChildRequestWatch) => Promise<Result>): Promise<Result> {
+    const mark = {}
+    return send({
+      sent: () => this.own.add(mark),
+      answered: () => this.own.delete(mark)
+    })
+  }
 
   async track(
     request: ForwardedRequest,
@@ -59,6 +69,8 @@ export class ForwardedRequests {
         answered: () => {
           owed = false
           this.unfinished.delete(mark)
+          // Its reply can settle after the child's next message is handled.
+          this.waiting.delete(request)
         }
       })
     } catch (error) {
@@ -82,6 +94,7 @@ export class ForwardedRequests {
     // The child can't say which request asks, so another agent's possible one refuses it.
     if (
       !request ||
+      this.own.size > 0 ||
       [...this.waiting].some((other) => other.session !== request.session) ||
       [...this.unfinished].some((mark) => mark.sessionId !== sessionId) ||
       !supportsElicitationMode(request.session.capabilities(), params?.mode)
