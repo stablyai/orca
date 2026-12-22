@@ -1,4 +1,5 @@
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -60,7 +61,7 @@ type ProviderUsageRefreshArgs = {
   applyLocalTargetUsage: RosterState['applyLocalTargetUsage']
   isCurrentScope: () => boolean
   isMounted: () => boolean
-  onClaudeLoginWorks: () => void
+  onClaudeRefreshed: (loginWorks: boolean) => void
   onSettled: () => void
 }
 
@@ -72,8 +73,8 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
       if (args.isMounted() && args.isCurrentScope()) {
         args.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, snapshot.rateLimits)
       }
-      if (provider === 'claude' && snapshot.rateLimits?.claude?.status === 'ok') {
-        args.onClaudeLoginWorks()
+      if (provider === 'claude') {
+        args.onClaudeRefreshed(snapshot.rateLimits?.claude?.status === 'ok')
       }
       return
     }
@@ -100,9 +101,7 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
         })
     if (provider === 'claude') {
       const [active] = await Promise.allSettled([activeRefresh])
-      if (active.status === 'fulfilled' && active.value?.status === 'ok') {
-        args.onClaudeLoginWorks()
-      }
+      args.onClaudeRefreshed(active.status === 'fulfilled' && active.value?.status === 'ok')
       if (!(isLiveTarget && window.api.rateLimits.claudeTargetRefreshIncludesInactive)) {
         await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
       }
@@ -182,12 +181,17 @@ export function useAccountsPaneUsageActions(
       applyLocalTargetUsage: roster.applyLocalTargetUsage,
       isCurrentScope: () => currentScopeKeyRef.current === scopeAtStart,
       isMounted: () => mountedRef.current,
-      // Why a working login: macOS drops the roster's sign-in warning on a timer, signed in or not.
-      onClaudeLoginWorks: () => {
+      onClaudeRefreshed: (loginWorks) => {
+        // Local macOS and Linux owners report no platform.
+        const ownerPlatform =
+          model.accountVisibilityOptions.ownerPlatform ??
+          (isRemoteAccountScope ? null : getRendererAppPlatform())
         if (
           mountedRef.current &&
           currentScopeKeyRef.current === scopeAtStart &&
-          model.claudeAccounts.systemDefaultNeedsSignIn
+          model.claudeAccounts.systemDefaultNeedsSignIn &&
+          // macOS drops the roster's warning on a timer, signed in or not; other hosts check the login file.
+          (loginWorks || ownerPlatform !== 'darwin')
         ) {
           roster.reloadRoster()
         }
