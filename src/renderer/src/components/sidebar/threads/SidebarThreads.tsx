@@ -290,7 +290,6 @@ export default function SidebarThreads({
       projectsFirst={projectsFirst}
       collapsed={folded}
       savedHeight={savedHeight}
-      setHeight={appStoreActions.setSidebarThreadsHeight}
     >
       <SidebarSectionHeader
         title={t('threads.title', 'Threads')}
