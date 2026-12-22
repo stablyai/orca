@@ -274,8 +274,10 @@ export async function readBotChatTreeParts(
       }
     : built
   return {
-    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it.
-    tree: { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
+    // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
+    tree: page
+      ? tree
+      : { ...tree, workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists) },
     placed,
     workerChats,
     rootOf,
