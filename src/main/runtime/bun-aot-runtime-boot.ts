@@ -262,10 +262,7 @@ export async function initializeInstalledBunAotRuntime(options: {
   enrollment?: BunAotRolloutEnrollment
   trackBoot?: boolean
 }): Promise<BunAotBootInitResult> {
-  const disabledAfterFailure = await hasBunAotDisabledAfterFailureMarker(
-    options.userDataPath,
-    options.appVersion
-  )
+  // Return before touching disk whenever Bun AOT is disabled so default profiles pay zero startup I/O.
   if (
     !options.enabled ||
     process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1' ||
@@ -273,8 +270,12 @@ export async function initializeInstalledBunAotRuntime(options: {
   ) {
     setInstalledBunAotRuntimePath(null)
     setBunAotHealthEnrollment(undefined)
-    return { active: false, bundled: false, disabledAfterFailure }
+    return { active: false, bundled: false, disabledAfterFailure: false }
   }
+  const disabledAfterFailure = await hasBunAotDisabledAfterFailureMarker(
+    options.userDataPath,
+    options.appVersion
+  )
   if (disabledAfterFailure) {
     setInstalledBunAotRuntimePath(null)
     setBunAotHealthEnrollment(undefined)

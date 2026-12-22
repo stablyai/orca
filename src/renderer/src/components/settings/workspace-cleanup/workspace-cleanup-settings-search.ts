@@ -210,6 +210,5 @@ export function useWorkspaceCleanupSettingsSearchParts(): ReturnType<
 }
 
 export function getWorkspaceCleanupSettingsSearchEntries(): SettingsSearchEntry[] {
-  const { botWorkspaces: _botWorkspaces, ...cleanupPage } = getWorkspaceCleanupSettingsSearchParts()
-  return Object.values(cleanupPage)
+  return Object.values(getWorkspaceCleanupSettingsSearchParts())
 }

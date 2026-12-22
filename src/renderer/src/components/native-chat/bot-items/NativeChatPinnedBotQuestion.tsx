@@ -14,6 +14,7 @@ import {
   botItemHeldAnswersScope,
   returnBotItemHeldAnswer
 } from '@/components/bots/items/bot-item-held-answers'
+import { useBotItemOffline } from '@/components/bots/items/bot-item-offline-context'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { useBotItemPendingComments } from '@/components/bots/items/use-bot-item-pending-comments'
 import { useBotItemQuestionSteps } from '@/components/bots/items/use-bot-item-question-steps'
@@ -46,6 +47,7 @@ export function NativeChatPinnedBotQuestion({
   stepper?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const view = useBotItemView(bot, listed.uid, listed)
   const item = view.item ?? listed
   const pending = useBotItemPendingComments(bot, item.uid, view.events)
@@ -125,6 +127,7 @@ export function NativeChatPinnedBotQuestion({
             asked
               ? {
                   send: quick,
+                  sendDisabled: offline,
                   edit: (text) => void toBox(botItemHeldAnswer(text)),
                   restore: toBox,
                   type: (words) => void toBox(words ? botItemHeldAnswer(words) : null),
@@ -141,6 +144,7 @@ export function NativeChatPinnedBotQuestion({
           notice={botItemPendingCommentNotice(unconfirmed)}
           onRetry={() => pending.retry(unconfirmed.event.id)}
           onDiscard={() => pending.discard(unconfirmed.event.id)}
+          offline={offline}
         />
       ) : null}
     </NativeChatCardFrame>

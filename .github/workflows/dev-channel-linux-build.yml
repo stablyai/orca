@@ -147,7 +147,19 @@ jobs:
           # the commit graph; reftable avoids case-only refs failing the entire fetch on case-insensitive disks.
           scratch="$RUNNER_TEMP/vet-requested-ref"
           git init -q --bare --ref-format=reftable "$scratch"
-          git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          refs=('+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*')
+          # Hourly builds pin recent main commits. Ad hoc builds usually pin a branch or tag tip.
+          if [[ "$CHANNEL" == hourly ]]; then
+            initial=(--depth=64 --no-tags "$REPO_URL" '+refs/heads/main:refs/heads/main')
+          else
+            initial=(--depth=1 "$REPO_URL" "${refs[@]}")
+          fi
+          if ! git -C "$scratch" fetch -q --filter=tree:0 "${initial[@]}" ||
+             [[ -z "$(git --no-lazy-fetch -C "$scratch" for-each-ref --count=1 --format='%(refname)' --contains "$REQUESTED_SHA" refs/heads refs/tags 2>/dev/null)" ]]; then
+            scratch="$RUNNER_TEMP/vet-requested-history"
+            git init -q --bare --ref-format=reftable "$scratch"
+            git -C "$scratch" fetch -q --filter=tree:0 "$REPO_URL" "${refs[@]}"
+          fi
           if ! git -C "$scratch" rev-parse --verify --quiet "$REQUESTED_SHA^{commit}" >/dev/null; then
             echo "::error::Commit $REQUESTED_SHA is not in stablyai/orca."
             exit 1

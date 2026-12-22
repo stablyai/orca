@@ -14,11 +14,14 @@ const useBotItemSendingCue = createBotItemSendingCueHook({ useEffect, useState }
 export function BotItemPendingNotice({
   notice,
   onRetry,
-  onDiscard
+  onDiscard,
+  offline = false
 }: {
   notice: BotItemPendingCommentNotice | null | undefined
   onRetry?: () => void
   onDiscard?: () => void
+  /** The host is down: Retry and Discard wait until it is back. */
+  offline?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (notice?.kind === 'uploading') {
@@ -27,7 +30,12 @@ export function BotItemPendingNotice({
         <span>
           {t('components.native-chat.composer.waitingForUpload', 'Waiting for upload to finish…')}
         </span>
-        <button type="button" className="hover:underline" onClick={onDiscard}>
+        <button
+          type="button"
+          disabled={offline}
+          className="hover:underline disabled:pointer-events-none disabled:opacity-50"
+          onClick={onDiscard}
+        >
           {t('bots.items.activity.discard', 'Discard')}
         </button>
       </div>
@@ -54,10 +62,16 @@ export function BotItemPendingNotice({
             : t('bots.items.activity.notSent', 'Not sent.')}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button type="button" variant="outline" size="xs" onClick={onRetry}>
+        <Button type="button" variant="outline" size="xs" disabled={offline} onClick={onRetry}>
           {t('bots.items.activity.retry', 'Retry')}
         </Button>
-        <Button type="button" variant="ghost-muted" size="xs" onClick={onDiscard}>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="xs"
+          disabled={offline}
+          onClick={onDiscard}
+        >
           {t('bots.items.activity.discard', 'Discard')}
         </Button>
       </div>

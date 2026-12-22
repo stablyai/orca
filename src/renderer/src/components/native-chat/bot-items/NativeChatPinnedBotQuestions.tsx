@@ -4,7 +4,9 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNow } from '@/lib/window-activity/use-now'
+import { BotItemOfflineContext } from '@/components/bots/items/bot-item-offline-context'
 import { useBotItems } from '@/components/bots/items/use-bot-items'
+import { useBotHostOffline } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -24,13 +26,13 @@ export function NativeChatPinnedBotQuestions({
   chat: { sessionId: string; target: RuntimeClientTarget }
   focusComposer: () => void
 }): React.JSX.Element {
-  // An unreachable or stopped host takes no answer, so no question is offered.
-  const down = useNativeChatHostOutage(chat.target) !== null
+  const hostDown = useNativeChatHostOutage(chat.target) !== null
+  const botHostDown = useBotHostOffline(bot.hostId)
   return (
-    // Hidden, not unmounted: unfinished answers are kept, and nothing hidden reads.
-    <Activity mode={down ? 'hidden' : 'visible'}>
+    // Down or reconnecting, an answer can still be drafted; sending waits for the host.
+    <BotItemOfflineContext value={hostDown || botHostDown}>
       <PinnedQuestions bot={bot} sessionId={chat.sessionId} focusComposer={focusComposer} />
-    </Activity>
+    </BotItemOfflineContext>
   )
 }
 

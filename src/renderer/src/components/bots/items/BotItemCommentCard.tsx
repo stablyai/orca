@@ -64,6 +64,7 @@ export function BotItemCommentCard({
   onJump,
   liveAskId,
   notice,
+  offline = false,
   onRetry,
   onDiscard,
   quickReplies,
@@ -77,6 +78,7 @@ export function BotItemCommentCard({
   /** The ask the item waits on now, which a replaced ask leads to. */
   liveAskId?: string | null
   notice?: BotItemPendingCommentNotice | null
+  offline?: boolean
   onRetry?: () => void
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
@@ -282,7 +284,12 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
-        <BotItemPendingNotice notice={notice} onRetry={onRetry} onDiscard={onDiscard} />
+        <BotItemPendingNotice
+          notice={notice}
+          onRetry={onRetry}
+          onDiscard={onDiscard}
+          offline={offline}
+        />
       </div>
     </BotItemActivityCard>
   )

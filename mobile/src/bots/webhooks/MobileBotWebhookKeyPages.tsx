@@ -1,5 +1,5 @@
 // The desktop's Rotate key and signing secret dialogs, as pages inside Settings like its other confirms.
-import { useState, useSyncExternalStore } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { View } from 'react-native'
 import {
   webhookAdapterGeneratesSecret,
@@ -142,6 +142,20 @@ export function MobileBotWebhookSecret(props: {
   const { runCopy, copiedKey, copiedLabel, copyAnnouncement } = useMobileCopyResult(
     t('bots.webhooks.secret.copied', 'Secret copied')
   )
+  const copyAttempt = useRef(0)
+  // Surface a late clipboard failure on the parent toast even after Done/Back unmounts this page.
+  const copySecret = async (value: string) => {
+    const attempt = ++copyAttempt.current
+    try {
+      await clipboard.writeText(value)
+      return true
+    } catch {
+      if (attempt === copyAttempt.current) {
+        props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+      }
+      return false
+    }
+  }
   const [adapter, setAdapter] = useState<WebhookAdapterId>(props.hook.adapter ?? 'standard')
   const [mode, setMode] = useState<'generate' | 'paste'>('generate')
   const [secret, setSecret] = useState('')
@@ -197,14 +211,7 @@ export function MobileBotWebhookSecret(props: {
                 }
                 accessibilityLabel={t('bots.webhooks.secret.copy', 'Copy secret')}
                 accent
-                onPress={() =>
-                  void runCopy(
-                    props.hook.hookId,
-                    () => clipboard.writeText(generated.secret),
-                    () =>
-                      props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
-                  )
-                }
+                onPress={() => void runCopy(props.hook.hookId, () => copySecret(generated.secret))}
               />
             }
           />
