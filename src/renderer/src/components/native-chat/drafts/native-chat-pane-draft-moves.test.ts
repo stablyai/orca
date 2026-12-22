@@ -189,7 +189,7 @@ it.each([true, false])(
     // Capture the journal before the storage callbacks acknowledge the move.
     window.dispatchEvent(new Event('pagehide'))
     const key = 'orca:nativeChatComposerDraftJournal:v1'
-    const pending = JSON.parse(localStorage.getItem(key)!) as { run: string }[]
+    const pending: { run: string }[] = JSON.parse(localStorage.getItem(key)!)
     await nativeChatComposerDraftWritesSettled()
     clearNativeChatComposerDraftsForTests()
     storage.refuseWrites = false

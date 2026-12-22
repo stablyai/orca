@@ -92,7 +92,7 @@ export async function writeMovedPaneDraft(
   const { draft: input, retire } = change
   const earlier = capturedPaneEdits(retire)
     .flatMap(({ submitted, base }) => [base.settled, submitted && paneWrites.get(submitted)])
-    .filter(Boolean)
+    .filter((write) => write !== undefined)
   if (earlier.length) {
     await Promise.all(earlier)
   }
