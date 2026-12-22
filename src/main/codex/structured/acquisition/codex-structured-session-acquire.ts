@@ -282,7 +282,7 @@ export async function acquireCodexStructuredSession(input: {
         openInput
       )
     }
-    return { process, acquisitionGeneration, launchAccount }
+    return { process, acquisitionGeneration, launchAccount, checkNamed: launch.checkNamed }
   } catch (error) {
     const failure = startupOutcome.codexUnsentAcquireFailure(error, launchHome)
     acquisitions.endings.retire(sessionId, acquisitionGeneration)

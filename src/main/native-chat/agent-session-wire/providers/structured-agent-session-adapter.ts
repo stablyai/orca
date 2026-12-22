@@ -57,6 +57,7 @@ import type {
 } from '../options/structured-agent-session-option-models'
 
 export type AgentSessionAcquisition = {
+  checkNamed?: () => Promise<void>
   process: AgentSessionProcessIdentity
   /** Spawn-time handles only; protocol handles come from open. */
   link?: AgentSessionProviderHandleLink

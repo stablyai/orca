@@ -36,6 +36,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
   resolvePreparedAccount,
+  wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
 export {
@@ -197,7 +198,7 @@ export function codexStructuredLaunchPart(
       record,
       launchDirectory,
       basis.accountFence,
-      basis.targetAccount
+      wantedCodexTarget(basis)
     )
     const { selectedHome, accountHome, codexHome, launchAccount, checkNamed } =
       await resolvePreparedAccount(basis, preparedSelection, environment)
@@ -228,8 +229,8 @@ export function codexStructuredLaunchPart(
       if (basis.start?.current() === false) {
         throw new Error('Codex launch superseded')
       }
-      checkNamed?.()
       await moveCodexThreadIntoAccountHome({
+        checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
         toHome: accountHome.path

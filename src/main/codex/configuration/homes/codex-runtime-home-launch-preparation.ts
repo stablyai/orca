@@ -34,13 +34,12 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    const verification: { check?: () => void } = {}
+    const verification: { check?: () => Promise<void> } = {}
     let mirrorHomes: CodexSettingsPromotionHomes | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
       pendingMirror: () => {
-        verification.check?.()
         return mirrorHomes && !configResult ? mirrorHomes : null
       },
       settle: (result) => {
@@ -51,7 +50,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           return true
         }
         if (!configResult) {
-          verification.check?.()
+          if (targetAccount) {
+            throw launchAccountFencedError()
+          }
           try {
             configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
           } catch (error) {
@@ -85,7 +86,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         if (target?.runtime === 'wsl' || !runtimeHome.prepareNamedCodexLaunch) {
           throw launchAccountFencedError()
         }
-        options.onVerified = (check) => {
+        options.onVerified = (check, guard) => {
+          configPreparation.guard = guard
           verification.check = () => check(runtimeHomePath)
           configPreparation.check = verification.check
           launchContext?.onVerified?.(check)
@@ -98,7 +100,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         if (!verification.check) {
           throw launchAccountFencedError()
         }
-        verification.check()
+        await verification.check()
       } else {
         runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
       }
@@ -110,13 +112,17 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       const birthProof = target?.runtime !== 'wsl' && pendingAgentHookBirthProof()
       if (birthProof) {
         await birthProof
-        verification.check?.()
+        if (verification.check) {
+          await verification.check()
+        }
       }
       if (runtimeHomePath === null && target?.runtime !== 'wsl') {
         if (launchesCodex) {
           await reconcileCodexHooksForLaunch()
         }
-        verification.check?.()
+        if (verification.check) {
+          await verification.check()
+        }
         return null
       }
       const hookTarget =
@@ -149,7 +155,9 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           )
         }
       } catch (error) {
-        verification.check?.()
+        if (verification.check) {
+          await verification.check()
+        }
         if (configResult && 'error' in configResult && error === configResult.error) {
           throw error
         }
@@ -159,15 +167,35 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           error
         )
       }
+      if (verification.check) {
+        await verification.check()
+      }
       if (!configComplete) {
-        configPreparation.run()
+        if (targetAccount && runtimeHomePath && !configResult) {
+          await codexHookService.prepareRuntimeHomeForLaunch(
+            runtimeHomePath,
+            hookTarget,
+            isHooksEnabled,
+            launchesCodex,
+            configPreparation,
+            true
+          )
+        }
+        if (!configComplete) {
+          configPreparation.run()
+        }
+        if (verification.check) {
+          await verification.check()
+        }
       }
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
           pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
         })
       }
-      verification.check?.()
+      if (verification.check) {
+        await verification.check()
+      }
       return runtimeHomePath
     } finally {
       if (!targetAccount && !configComplete) {

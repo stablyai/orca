@@ -150,6 +150,15 @@ export async function acquireOwner(
     }
     if (target && record.provider === 'codex') {
       const proof = acquired.launchAccount
+      if (!acquired.checkNamed) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      try {
+        await acquired.checkNamed()
+        input.acquireSignal?.throwIfAborted()
+      } catch {
+        throw new Error('agent_session_ownership_unknown')
+      }
       if (
         !target.current() ||
         proof.kind !== 'fresh' ||

@@ -1,11 +1,20 @@
-import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
-import { lstatSync, readFileSync, statSync } from 'node:fs'
+import {
+  codexUsesHostCredentials,
+  readCodexHomeFile
+} from '../../../codex/structured/launch/codex-configured-launch-defaults'
+import { lstat, stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import {
+  codexHomeOverrideOffMain,
+  mirrorCodexResourcesOffMain
+} from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
+import type { NamedCodexHomeGuard } from '../../../codex/trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -13,22 +22,16 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
-import {
-  getSystemCodexHomePath,
-  syncSystemCodexResourcesIntoManagedHome
-} from '../../../codex/configuration/homes/codex-home-paths'
-import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
+import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
 import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
 } from '../../../codex/structured/launch/codex-auth-epoch'
-import {
-  codexAuthMatchesManagedAccount,
-  readCodexAuthIdentity
-} from '../../credentials/codex-auth-identity'
+import { readCodexAuthIdentity } from '../../credentials/codex-auth-identity'
 import {
   hasStoredCodexSubscription,
-  waitForManagedCodexAuthReady
+  waitForNamedCodexAuth,
+  matchesNamedCodexLogin
 } from '../../credentials/managed-codex-auth-readiness'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
 import { sameLaunchHomePath } from './self-contained-managed-home-resolution'
@@ -38,7 +41,7 @@ import type {
 } from '../runtime-home-service-types'
 
 export type NamedLaunchOptions = CodexHomeLaunchOptions & {
-  onVerified?: (check: (path: string | null) => void) => void
+  onVerified?: (check: (path: string | null) => Promise<void>, guard?: NamedCodexHomeGuard) => void
 }
 
 function requireLaunch(condition: unknown): asserts condition {
@@ -79,9 +82,9 @@ export async function prepareNamedCodexLaunchHome(
   deps: {
     settings: () => GlobalSettings
     resolve: (account: CodexManagedAccount) => Promise<CodexSelfContainedManagedHomeResolution>
-    stillOwned: (account: CodexManagedAccount) => boolean
+    managedAccountsRoot: string
     prepared: (home: string, shared: boolean) => boolean
-    prepareHistory: (home: string) => Promise<void>
+    prepareHistory: (home: string, shared: boolean, check: () => Promise<void>) => Promise<void>
   }
 ): Promise<string | null> {
   const { accountId } = target
@@ -103,7 +106,6 @@ export async function prepareNamedCodexLaunchHome(
         target.accountId === accountId &&
         codexAuthIdentityCurrent(home, epoch) &&
         getSystemCodexHomePath() === system &&
-        (account || !hasCustomCodexHomeOverrideForLaunch(launchEnv)) &&
         isCodexHistorySharedAcrossAccounts(current) === shared
     )
     const row = namedAccount(current, accountId)
@@ -115,95 +117,86 @@ export async function prepareNamedCodexLaunchHome(
         row?.lastAuthenticatedAt === account?.lastAuthenticatedAt
     )
   }
+  const guard = account
+    ? { account, systemHome: system, managedAccountsRoot: deps.managedAccountsRoot }
+    : undefined
   const verifyOwnership = async () => {
     check()
     if (account) {
       const resolved = await deps.resolve(account)
       requireLaunch(resolved.kind === 'owned' && resolved.homePath === home)
-      check()
     } else {
-      requireLaunch(lstatSync(system, { throwIfNoEntry: false })?.isDirectory())
+      requireLaunch(!(await codexHomeOverrideOffMain(launchEnv)))
+      requireLaunch((await lstat(system).catch(() => null))?.isDirectory())
+    }
+    check()
+  }
+  const readLogin = async () => {
+    try {
+      const file = await (account ? lstat : stat)(auth)
+      if (!file.isFile()) {
+        throw launchAccountFencedError()
+      }
+      return await readCodexHomeFile(home, 'auth.json')
+    } catch (error) {
+      if (
+        isDefinitiveAbsence(error) ||
+        (error instanceof Error &&
+          'code' in error &&
+          (error.code === 'EPERM' || error.code === 'EBUSY'))
+      ) {
+        return null
+      }
+      throw error
     }
   }
   await verifyOwnership()
   if (account) {
-    const initial = lstatSync(auth, { throwIfNoEntry: false })
-    requireLaunch(!initial || initial.isFile())
-    const ready = waitForManagedCodexAuthReady({
-      codexHomePath: home,
-      settings,
-      target: { runtime: 'host' },
-      current: () => target.current()
-    })
-    if (ready) {
-      requireLaunch(await ready)
-      await verifyOwnership()
-    }
+    requireLaunch(await waitForNamedCodexAuth(readLogin, target.current))
   }
-  requireLaunch(codexUsesHostCredentials(home, launchEnv ?? {}))
-  const readLogin = () => {
-    try {
-      const file = (account ? lstatSync : statSync)(auth, { throwIfNoEntry: false })
-      if (file?.isFile()) {
-        const contents = readFileSync(auth, 'utf8')
-        if (hasStoredCodexSubscription(contents)) {
-          return contents
-        }
-      }
-    } catch {
-      // A missing file cannot prove a saved subscription.
-    }
-    return null
+  const systemLogin = async () => {
+    const contents = await readLogin()
+    return contents && hasStoredCodexSubscription(contents) ? readCodexAuthIdentity(contents) : null
   }
-  const systemLogin = () => {
-    const contents = readLogin()
-    return contents ? readCodexAuthIdentity(contents) : null
-  }
-  const initialSystemLogin = account ? null : systemLogin()
-  const assertCurrent = (path: string | null = result) => {
+  const initialSystemLogin = account ? null : await systemLogin()
+  const recheck = async (path: string | null = result) => {
     requireLaunch(path === result)
     check()
+    requireLaunch(await codexUsesHostCredentials(home, launchEnv ?? {}))
+    await verifyOwnership()
     if (account) {
-      const contents = readLogin()
-      requireLaunch(contents && codexAuthMatchesManagedAccount(contents, account, null))
-      requireLaunch(
-        account.email.trim() && readCodexAuthIdentity(contents)?.email === account.email.trim()
-      )
+      const contents = await readLogin()
+      requireLaunch(contents && matchesNamedCodexLogin(contents, account))
+      requireLaunch(!options.reusePreparedLaunch || deps.prepared(home, shared))
     } else {
-      const login = systemLogin()
+      const login = await systemLogin()
       requireLaunch(
         login?.providerAccountId === initialSystemLogin?.providerAccountId &&
           login?.workspaceAccountId === initialSystemLogin?.workspaceAccountId &&
           login?.email === initialSystemLogin?.email
       )
     }
+    check()
   }
   const verify = async () => {
     await options.assertHome?.(result)
-    await verifyOwnership()
-    assertCurrent()
+    await recheck()
+    check()
   }
   await verify()
   if (options.reusePreparedLaunch) {
-    requireLaunch(options.assertHome && (!account || deps.prepared(home, shared)))
-  } else if (account) {
+    requireLaunch(options.assertHome)
+  } else if (guard) {
     requireLaunch(options.deferConfigSync)
-    await deps.prepareHistory(home)
+    check()
+    await deps.prepareHistory(home, shared, recheck)
     await verify()
-    syncSystemCodexResourcesIntoManagedHome(home)
+    check()
+    await mirrorCodexResourcesOffMain(guard)
+    await recheck()
     options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system })
   }
-  const recheck = (path: string | null) => {
-    assertCurrent(path)
-    if (account) {
-      requireLaunch(
-        deps.stillOwned(account) && (!options.reusePreparedLaunch || deps.prepared(home, shared))
-      )
-    } else {
-      requireLaunch(lstatSync(system, { throwIfNoEntry: false })?.isDirectory())
-    }
-  }
-  options.onVerified?.(recheck)
+  options.onVerified?.(recheck, guard)
   return result
 }
 
@@ -221,26 +214,27 @@ export function namedPreparation(record: AgentSessionRecord, targetAccount?: Tar
     throw launchAccountFencedError()
   }
   const id = targetAccount.accountId
-  let check: ((path: string | null) => void) | undefined
+  let check: ((path: string | null) => Promise<void>) | undefined
   let verified: string | null | undefined
-  const checkNamed = () => {
+  const checkNamed = async () => {
     requireLaunch(
       verified !== undefined && check && targetAccount.current() && targetAccount.accountId === id
     )
-    check(verified)
+    await check(verified)
+    requireLaunch(targetAccount.current() && targetAccount.accountId === id)
   }
   return {
     targetAccount,
-    onVerified: (current: (path: string | null) => void) => {
+    onVerified: (current: (path: string | null) => Promise<void>) => {
       check = current
     },
-    verify(path: string | null) {
+    async verify(path: string | null) {
       verified = path
-      checkNamed()
+      await checkNamed()
       requireLaunch(id === null ? path === null : !!path)
     },
-    prepared(home: AgentSessionAccountHome | null): CodexPreparedLaunchAccount {
-      checkNamed()
+    async prepared(home: AgentSessionAccountHome | null): Promise<CodexPreparedLaunchAccount> {
+      await checkNamed()
       requireLaunch(
         home &&
           requireLegacyAgentSessionAccountHome(home).path === (verified ?? getSystemCodexHomePath())

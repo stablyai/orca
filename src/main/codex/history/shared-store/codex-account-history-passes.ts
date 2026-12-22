@@ -110,18 +110,9 @@ export class CodexAccountHistoryPasses {
                   }
                 }),
               waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
-              requestIndexHeal: () =>
-                requestHostCodexIndexHeal(
-                  INDEX_PENDING_DIR(),
-                  getSystemCodexHomePath(),
-                  this.passProgress
-                ),
+              requestIndexHeal: () => this.requestIndexHeal(),
               imported: () => {
-                requestHostCodexIndexHeal(
-                  INDEX_PENDING_DIR(),
-                  getSystemCodexHomePath(),
-                  this.passProgress
-                )
+                this.requestIndexHeal()
               }
             })
         )
@@ -148,6 +139,10 @@ export class CodexAccountHistoryPasses {
     started: (): number => this.startedPasses
   }
 
+  private requestIndexHeal(): void {
+    requestHostCodexIndexHeal(INDEX_PENDING_DIR(), getSystemCodexHomePath(), this.passProgress)
+  }
+
   isPreparedForLaunch(accountHome: string, shared: boolean): boolean {
     const key = normalizeHome(accountHome)
     return this.settledThisRun.get(key) === shared && !this.requests.has(key)
@@ -157,7 +152,11 @@ export class CodexAccountHistoryPasses {
   run(
     accountHome: string,
     shared: boolean,
-    options: { forLaunch?: boolean; stillWanted?: () => boolean } = {}
+    options: {
+      forLaunch?: boolean
+      stillWanted?: () => boolean
+      beforePass?: () => Promise<void>
+    } = {}
   ): Promise<void> {
     const key = normalizeHome(accountHome)
     if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
@@ -179,23 +178,19 @@ export class CodexAccountHistoryPasses {
         if (this.settledThisRun.get(key) === shared) {
           // Moves are done; only index work a stopped or failed heal left behind is retried.
           if (hasIncompleteHostCodexIndexHeal(INDEX_PENDING_DIR())) {
-            requestHostCodexIndexHeal(
-              INDEX_PENDING_DIR(),
-              getSystemCodexHomePath(),
-              this.passProgress
-            )
+            this.requestIndexHeal()
           }
           return
         }
         this.activePasses += 1
         this.startedPasses += 1
         try {
-          await this.runPass(key, accountHome, shared, options.forLaunch === true)
+          await this.runPass(key, accountHome, shared, options)
         } finally {
           this.activePasses -= 1
         }
         // Index once no pass is moving files.
-        requestHostCodexIndexHeal(INDEX_PENDING_DIR(), getSystemCodexHomePath(), this.passProgress)
+        this.requestIndexHeal()
       }
     )
   }
@@ -245,10 +240,13 @@ export class CodexAccountHistoryPasses {
     key: string,
     accountHome: string,
     shared: boolean,
-    forLaunch: boolean
+    options: { forLaunch?: boolean; beforePass?: () => Promise<void> }
   ): Promise<void> {
     // A pass may move files in that home's folders: no copy is deleted beside it.
     await this.copiesCleanup.stop()
+    if (options.beforePass) {
+      await options.beforePass()
+    }
     this.settledThisRun.delete(key)
     // Recorded in the trace log, so a home that never moves shows why.
     const outcome = await withSpan('codex-account-history.pass', async (span) => {
@@ -262,7 +260,7 @@ export class CodexAccountHistoryPasses {
       this.moveReport.record(key, moveOutcome)
       // A retry, or a home a later launch added, can complete the listing; a launch's own pass
       // leaves it to the census that follows.
-      if (!forLaunch) {
+      if (!options.forLaunch) {
         void this.reportUnlessPending(key)
       }
     } else {

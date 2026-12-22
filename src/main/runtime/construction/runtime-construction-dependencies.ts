@@ -109,7 +109,7 @@ export type RuntimeConstructionDependencies = {
   ) => Promise<AiVaultPrepareSessionResumeResult>
   prepareCodexStructuredLaunch?: (input: {
     targetAccount?: TargetAccount
-    onVerified?: (check: (path: string | null) => void) => void
+    onVerified?: (check: (path: string | null) => Promise<void>) => void
     assertHome?: (home: string | null) => void | Promise<void>
     reusePreparedLaunch?: boolean
     launchEnv: NodeJS.ProcessEnv

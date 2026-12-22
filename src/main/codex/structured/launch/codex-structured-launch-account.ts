@@ -35,7 +35,7 @@ export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
-  checkNamed?: () => void
+  checkNamed?: () => Promise<void>
 }
 
 export function classifyPreparedCodexLaunchAccount(
@@ -97,11 +97,10 @@ export function codexRunAccount(
   launch: {
     codexHome: string | null
     launchAccount?: CodexLaunchAccountBinding
-    checkNamed?: () => void
+    checkNamed?: () => Promise<void>
   },
   connection?: Pick<CodexAppServerConnection, 'relay' | 'launchAccount'>
 ): AgentSessionLaunchAccountProof {
-  launch.checkNamed?.()
   if (connection?.relay?.reattached === true || connection?.relay?.rebuilt === true) {
     return { kind: 'kept' }
   }
@@ -235,7 +234,7 @@ export function fencedCodexLaunchPreparer(
         targetAccount: named.targetAccount,
         onVerified: named.onVerified
       })
-      named.verify(path)
+      await named.verify(path)
       return path
     }
   }
@@ -293,7 +292,19 @@ export async function resolvePreparedAccount(
     ) {
       throw launchAccountFencedError()
     }
-    checkNamed()
+    await checkNamed()
   }
   return { selectedHome, accountHome, codexHome, launchAccount, checkNamed }
+}
+
+export function wantedCodexTarget(basis: StructuredAgentLaunchBasis) {
+  const { targetAccount: target, start } = basis
+  if (!target || !start) {
+    return target
+  }
+  const { accountId } = target
+  return {
+    accountId,
+    current: () => start.current() && target.current() && target.accountId === accountId
+  }
 }

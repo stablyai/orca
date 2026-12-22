@@ -1,3 +1,5 @@
+import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
+import { codexAuthMatchesManagedAccount, readCodexAuthIdentity } from './codex-auth-identity'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -37,12 +39,11 @@ export function waitForManagedCodexAuthReady(args: {
   codexHomePath: string | null
   settings: GlobalSettings | undefined
   target: CodexAccountSelectionTarget
-  current?: () => boolean
 }): Promise<boolean> | undefined {
   if (isCodexHomeAuthReadyForLaunch(args)) {
     return
   }
-  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'), args.current)
+  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'))
 }
 
 export function isCodexHomeAuthReadyForLaunch(args: {
@@ -58,16 +59,10 @@ export function isCodexHomeAuthReadyForLaunch(args: {
   )
 }
 
-async function waitForStoredCodexCredential(
-  authPath: string,
-  current?: () => boolean
-): Promise<boolean> {
+async function waitForStoredCodexCredential(authPath: string): Promise<boolean> {
   const deadline = Date.now() + AUTH_READY_TIMEOUT_MS
   do {
     await delay(AUTH_READY_RETRY_MS)
-    if (current && !current()) {
-      return false
-    }
     if (hasStoredCodexCredential(authPath)) {
       return true
     }
@@ -110,6 +105,10 @@ export function readStoredCodexCredentialState(authPath: string): StoredCodexCre
     // Windows rotation can temporarily fail reads with EPERM/EBUSY.
     return code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable'
   }
+  return storedCredentialState(raw)
+}
+
+function storedCredentialState(raw: string): StoredCodexCredentialState {
   let parsed: unknown
   try {
     parsed = JSON.parse(raw)
@@ -231,4 +230,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+export async function waitForNamedCodexAuth(
+  read: () => Promise<string | null>,
+  current: () => boolean
+): Promise<boolean> {
+  const deadline = Date.now() + AUTH_READY_TIMEOUT_MS
+  while (current()) {
+    const contents = await read()
+    if (contents && storedCredentialState(contents) === 'present') {
+      return current()
+    }
+    if (!current() || Date.now() >= deadline) {
+      return false
+    }
+    await delay(AUTH_READY_RETRY_MS)
+  }
+  return false
+}
+
+export function matchesNamedCodexLogin(contents: string, account: CodexManagedAccount): boolean {
+  return Boolean(
+    account.email.trim() &&
+    hasStoredCodexSubscription(contents) &&
+    codexAuthMatchesManagedAccount(contents, account, null) &&
+    readCodexAuthIdentity(contents)?.email === account.email.trim()
+  )
 }

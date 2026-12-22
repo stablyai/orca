@@ -125,7 +125,14 @@ export async function codexSharedServerSpec(
     codexVersion: version,
     // Otherwise the stock CLI runs the same from any folder, and a worktree cwd would pin that
     // folder (Windows can't delete it) for every chat on the server.
-    launch: { command: launch.command, args, cwd, env, envToDelete },
+    launch: {
+      command: launch.command,
+      args,
+      cwd,
+      env,
+      envToDelete,
+      ...(launch.beforeSpawn ? { beforeSpawn: launch.beforeSpawn } : {})
+    },
     chatEnv,
     ...(launchAccount ? { launchAccount } : {})
   }

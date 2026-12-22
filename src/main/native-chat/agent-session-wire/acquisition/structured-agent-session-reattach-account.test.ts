@@ -166,19 +166,20 @@ it.each(['match', 'wrong account', 'wrong home', 'kept'])(
             return acquired
           }
           running = true
+          const checkNamed = async () => {}
           const launchAccount =
             mode === 'kept'
               ? { kind: 'kept' as const }
               : codexRunAccount({
                   codexHome: home,
-                  checkNamed: () => {},
+                  checkNamed,
                   launchAccount: {
                     route: 'managed',
                     accountId: mode === 'wrong account' ? 'b' : 'a',
                     codexHome: mode === 'wrong home' ? '/profiles/b' : home
                   }
                 })
-          return { ...acquired, launchAccount }
+          return { ...acquired, launchAccount, checkNamed }
         },
         releaseAcquisition: async (input) => {
           const released = await adapter.releaseAcquisition!(input)

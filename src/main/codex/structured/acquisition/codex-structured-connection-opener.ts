@@ -81,7 +81,8 @@ export function codexConnectionOpener(
     | 'ephemeral'
     | 'threadConfig'
     | 'launchAccount'
-  > & { checkNamed?: () => void },
+    | 'checkNamed'
+  >,
   /** The chat's start: cancelled or superseded, or its Stop aborted the signal. */
   startup: {
     attempt?: { readonly cancelled: boolean }
@@ -94,8 +95,8 @@ export function codexConnectionOpener(
   if (deps.openConnection) {
     const open = deps.openConnection
     return launch.checkNamed
-      ? (...args) => {
-          launch.checkNamed?.()
+      ? async (...args) => {
+          await launch.checkNamed?.()
           return open(...args)
         }
       : open
@@ -117,7 +118,9 @@ export function codexConnectionOpener(
   const own =
     (fallbackReason?: CodexServerFallbackReason): CodexConnectionOpen =>
     async (connectionLaunch, handlers) => {
-      launch.checkNamed?.()
+      if (launch.checkNamed) {
+        connectionLaunch.beforeSpawn = launch.checkNamed
+      }
       const connection = await launchOwn(connectionLaunch, handlers)
       reportCodexServerLaunch(
         wantsShared ? 'fallback' : 'dedicated',
@@ -197,7 +200,10 @@ export function codexConnectionOpener(
   }
   const viaPool: CodexConnectionOpen = async (connectionLaunch, handlers) => {
     // A pooled thread isn't kept by a daemon start, so its tools may not name one's front.
-    launch.checkNamed?.()
+    if (launch.checkNamed) {
+      await launch.checkNamed()
+      connectionLaunch.beforeSpawn = launch.checkNamed
+    }
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
@@ -223,7 +229,6 @@ export function codexConnectionOpener(
         if (error instanceof CodexSharedServerUncontainedError && !stopped) {
           // The chat's own server from here: recovery may signal it.
           sharedOpeners.delete(open)
-          launch.checkNamed?.()
           const connection = await spawnCodexAppServerConnection(connectionLaunch, handlers)
           reportCodexServerLaunch('fallback', 'uncontained')
           return connection
@@ -278,16 +283,16 @@ export async function prepareCodexConnectionLaunch(
   }
   if (acquireInput.targetAccount) {
     const { launchAccount, env, codexHome, envToDelete } = resolvedLaunch
+    const childEnv = resolveProviderChildEnv(resolvedLaunch, process.env)
     if (
-      !('checkNamed' in resolvedLaunch) ||
-      typeof resolvedLaunch.checkNamed !== 'function' ||
+      !resolvedLaunch.checkNamed ||
       !acquireInput.targetAccount.current() ||
       start?.current() === false ||
       !codexHome ||
       codexHome !== env?.CODEX_HOME ||
       codexHome !== launchAccount?.codexHome ||
       envToDelete?.includes('CODEX_HOME') ||
-      !codexUsesHostCredentials(codexHome, resolveProviderChildEnv(resolvedLaunch, process.env)) ||
+      !(await codexUsesHostCredentials(codexHome, childEnv)) ||
       (acquireInput.targetAccount.accountId === null
         ? launchAccount.route !== 'system'
         : launchAccount.route !== 'managed' ||
@@ -295,7 +300,7 @@ export async function prepareCodexConnectionLaunch(
     ) {
       throw launchAccountFencedError()
     }
-    resolvedLaunch.checkNamed()
+    await resolvedLaunch.checkNamed()
   }
   return withLaunchModel(resolvedLaunch, acquireInput.options)
 }

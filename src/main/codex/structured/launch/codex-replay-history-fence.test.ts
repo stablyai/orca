@@ -1,3 +1,4 @@
+import * as rollouts from '../../history/rollouts/codex-store-rollout'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { OrcaRuntimeWithStructuredSessionAccountHome as AccountRuntime } from '../../../runtime/session-tabs/chat/structured-session-account-home'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
@@ -29,15 +30,11 @@ import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
 // Run hook effects under the fixture's homedir instead of the worker's inherited home.
-vi.mock(
-  '../../../codex/trust/project-trust/codex-project-trust-worker-client',
-  async (original) => ({
-    ...(await original<object>()),
-    runCodexHookPassOnTrustWorker: (
-      await import('../../../codex/hooks/installation/codex-hook-pass-worker')
-    ).runCodexHookPassRequest
-  })
-)
+vi.mock('../../trust/project-trust/codex-project-trust-worker-spawn', async () => ({
+  spawnCodexProjectTrustWorker: (
+    await import('../../trust/project-trust/codex-project-trust-worker.test-fixture')
+  ).codexProjectTrustTestWorker.factory
+}))
 
 let root: string
 afterEach(async () => {
@@ -214,6 +211,19 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
     await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
     delete projectEnv.OPENAI_SPIFFE_ID
+    const find = rollouts.findCodexStoreRollout
+    const lookup = vi
+      .spyOn(rollouts, 'findCodexStoreRollout')
+      .mockImplementationOnce(async (...args) => {
+        const path = await find(...args)
+        const other = createCodexAuthJson('other@synthetic.test', 'C', 'swap')
+        await writeFile(join(c, 'auth.json'), other)
+        return path
+      })
+    await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
+    lookup.mockRestore()
+    await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
+    managed('C')
     const next = await start('C')
     expect(next.env?.CODEX_HOME).toBe(c)
     expect(codexRunAccount(next)).toMatchObject({
@@ -243,16 +253,17 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     ] as const) {
       const file = join(home, 'auth.json')
       await writeFile(file, createCodexAuthJson(`${id}@synthetic.test`, id, 'rotated'))
+      await launch.checkNamed!()
       expect(codexRunAccount(launch, { launchAccount: launch.launchAccount })).toMatchObject({
         kind: 'fresh',
         accountHome: { path: home }
       })
       await writeFile(file, createCodexAuthJson('teammate@synthetic.test', id, 'replaced'))
-      expect(() => codexRunAccount(launch)).toThrow()
+      await expect(launch.checkNamed!()).rejects.toThrow()
       await writeFile(file, createCodexAuthJson('B@synthetic.test', 'B', 'replaced'))
-      expect(() => codexRunAccount(launch)).toThrow()
+      await expect(launch.checkNamed!()).rejects.toThrow()
       await rm(file)
-      expect(() => codexRunAccount(launch)).toThrow()
+      await expect(launch.checkNamed!()).rejects.toThrow()
     }
     expect(store.getSettings().activeCodexManagedAccountId).toBe('B')
     return

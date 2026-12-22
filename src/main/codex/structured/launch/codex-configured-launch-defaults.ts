@@ -2,7 +2,9 @@ import { parseEnv } from 'node:util'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
-import { observeAgentStateFile } from '../../configuration/codex-path-observation'
+import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { MAX_AGENT_STATE_FILE_BYTES } from '../../configuration/agent-state-file-reader'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -41,30 +43,39 @@ function hostProvider(provider: unknown, store: unknown): boolean {
   return (provider == null || provider === 'openai') && store === 'file'
 }
 
-function homeFile(home: string, name: string): string {
-  const file = observeAgentStateFile(join(home, name))
-  if (file.kind === 'indeterminate') {
-    throw file.error
+export async function readCodexHomeFile(home: string, name: string): Promise<string> {
+  try {
+    const file = await readNodeFileWithinLimit(join(home, name), MAX_AGENT_STATE_FILE_BYTES, {
+      regularFileOnly: true
+    })
+    return file.buffer.toString('utf8')
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return ''
+    }
+    throw error
   }
-  return file.kind === 'present' ? file.value : ''
 }
 
 // Both homes can supply settings during two-way sync. Only the launch home supplies .env.
-export function codexUsesHostCredentials(home: string, env: NodeJS.ProcessEnv): boolean {
+export async function codexUsesHostCredentials(
+  home: string,
+  env: NodeJS.ProcessEnv
+): Promise<boolean> {
   try {
     if (
       codexEnvironmentOverridesLogin(env) ||
-      codexEnvironmentOverridesLogin(parseEnv(homeFile(home, '.env')))
+      codexEnvironmentOverridesLogin(parseEnv(await readCodexHomeFile(home, '.env')))
     ) {
       return false
     }
     for (const path of new Set([home, getSystemCodexHomePath()])) {
-      const config = parseToml(homeFile(path, 'config.toml'))
+      const config = parseToml(await readCodexHomeFile(path, 'config.toml'))
       if (!hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file')) {
         return false
       }
     }
-    const login = homeFile(home, 'auth.json')
+    const login = await readCodexHomeFile(home, 'auth.json')
     return !login || isCodexSubscriptionAuth(JSON.parse(login))
   } catch {
     return false

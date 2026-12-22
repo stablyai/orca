@@ -145,7 +145,7 @@ it('accepts System Default without a stored file and through a link, fencing cha
   const linked = join(testState.fakeHomeDir, 'linked.json')
   renameSync(file, linked)
   const launchEnv = { CODEX_HOME: system }
-  let check!: (path: string | null) => void
+  let check!: (path: string | null) => Promise<void>
   const onVerified = (verify: typeof check) => {
     check = verify
   }
@@ -156,14 +156,14 @@ it('accepts System Default without a stored file and through a link, fencing cha
   writeFileSync(join(system, 'config.toml'), 'model_provider = "openai"\n')
   expect(await start()).toBeNull()
   launchEnv.CODEX_HOME = b
-  expect(() => check(null)).toThrow()
+  await expect(check(null)).rejects.toThrow()
   launchEnv.CODEX_HOME = system
   if (process.platform !== 'win32') {
     symlinkSync(linked, file)
   }
   expect(await start()).toBeNull()
   advanceCodexAuthEpochForHome(system)
-  expect(() => check(null)).toThrow()
+  await expect(check(null)).rejects.toThrow()
 })
 
 it('allows an unsettled history link only on fresh starts and fences sharing changes', async () => {
@@ -171,7 +171,7 @@ it('allows an unsettled history link only on fresh starts and fences sharing cha
   const own = join(testState.fakeHomeDir, 'own')
   mkdirSync(own)
   symlinkSync(own, join(a, 'sessions'), 'junction')
-  let check!: (path: string | null) => void
+  let check!: (path: string | null) => Promise<void>
   const onVerified = (verify: typeof check) => {
     check = verify
   }
@@ -186,7 +186,7 @@ it('allows an unsettled history link only on fresh starts and fences sharing cha
     })
   ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
   store.updateSettings({ codexShareHistoryAcrossAccounts: false })
-  expect(() => check(a)).toThrow()
+  await expect(check(a)).rejects.toThrow()
 })
 
 it('leaves a local edit pending when the attempt expires during hook admission', async () => {

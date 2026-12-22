@@ -16,11 +16,18 @@ import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-ses
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 
-async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
+async function replaceStaleTarget(
+  targetPath: string,
+  checkNamed: CodexThreadAccountMoveArgs['checkNamed'],
+  install: () => Promise<void>
+): Promise<void> {
   const backup = join(
     dirname(targetPath),
     `.${basename(targetPath)}.replacing-${randomBytes(4).toString('hex')}`
   )
+  if (checkNamed) {
+    await checkNamed()
+  }
   await rename(targetPath, backup)
   try {
     await install()
@@ -33,22 +40,30 @@ async function replaceStaleTarget(targetPath: string, install: () => Promise<voi
 
 async function installReplacingIfPresent(
   targetPath: string,
+  checkNamed: CodexThreadAccountMoveArgs['checkNamed'],
   install: () => Promise<void>
 ): Promise<void> {
-  await ((await lstatIfPresent(targetPath)) ? replaceStaleTarget(targetPath, install) : install())
+  await ((await lstatIfPresent(targetPath))
+    ? replaceStaleTarget(targetPath, checkNamed, install)
+    : install())
 }
 
-async function installRolloutIntoHome(transcriptPath: string, targetHome: string): Promise<void> {
+async function installRolloutIntoHome(
+  transcriptPath: string,
+  { toHome: targetHome, checkNamed }: Pick<CodexThreadAccountMoveArgs, 'toHome' | 'checkNamed'>
+): Promise<void> {
   await prepareCodexAccountRestartResume({
     // <home>/sessions/<yyyy>/<mm>/<dd>/rollout-*.jsonl
     sourceHome: resolve(transcriptPath, '../../../../..'),
     transcriptPath,
+    checkNamed,
     targetHome,
     systemCodexHomePath: getSystemCodexHomePath()
   })
 }
 
 type CodexThreadAccountMoveArgs = {
+  checkNamed?: () => Promise<void>
   threadId: string
   /** Where the chat last ran; searched before every other known Codex home. */
   fromHome: string
@@ -113,10 +128,10 @@ async function moveCodexRolloutIntoAccountHome(
     if (sourceStats.size === 0n || sourceStats.mtimeNs <= targetStats.mtimeNs) {
       return
     }
-    const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+    const install = () => installRolloutIntoHome(transcriptPath, args)
     // The plain moves aside first: Codex reads it before a `.zst`, so one left behind would win.
-    await replaceStaleTarget(inTarget, () =>
-      installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+    await replaceStaleTarget(inTarget, args.checkNamed, () =>
+      installReplacingIfPresent(rolloutTwinPath(inTarget), args.checkNamed, install)
     )
     return
   }
@@ -162,15 +177,15 @@ async function moveCodexRolloutIntoAccountHome(
   ) {
     return
   }
-  const install = () => installRolloutIntoHome(transcriptPath, args.toHome)
+  const install = () => installRolloutIntoHome(transcriptPath, args)
   if (inTarget && replaceTargetCompressed) {
     // An older plain twin moves aside first, or Codex would read it before the newer `.zst`.
-    await installReplacingIfPresent(rolloutTwinPath(inTarget), () =>
-      replaceStaleTarget(inTarget, install)
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), args.checkNamed, () =>
+      replaceStaleTarget(inTarget, args.checkNamed, install)
     )
   } else if (inTarget) {
     // A plain twin the target's `.zst` already outdated would refuse the newer plain its name.
-    await installReplacingIfPresent(rolloutTwinPath(inTarget), install)
+    await installReplacingIfPresent(rolloutTwinPath(inTarget), args.checkNamed, install)
   } else {
     await install()
   }
