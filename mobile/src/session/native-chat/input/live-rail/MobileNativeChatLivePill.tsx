@@ -52,8 +52,8 @@ export function MobileNativeChatLivePill({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const toneStyle =
-    pill.kind === 'failed' ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
+  const failed = pill.kind === 'failed' || pill.failures > 0
+  const toneStyle = failed ? styles.red : pill.kind === 'needs-you' ? styles.amber : null
   return (
     <View
       style={[styles.pill, pill.lone ? styles.lone : styles.capped, toneStyle]}
@@ -68,10 +68,7 @@ export function MobileNativeChatLivePill({
             onPress={onOpen}
           >
             <View style={styles.glyph}>
-              <Glyph
-                pill={pill}
-                color={pill.kind === 'failed' ? colors.statusRed : colors.textMuted}
-              />
+              <Glyph pill={pill} color={failed ? colors.statusRed : colors.textMuted} />
             </View>
             {words ? (
               <Text
@@ -79,7 +76,7 @@ export function MobileNativeChatLivePill({
                   styles.words,
                   chatRowType(fontScale),
                   pill.kind === 'needs-you' && styles.amberWords,
-                  pill.kind === 'failed' && styles.redWords
+                  failed && styles.redWords
                 ]}
                 numberOfLines={1}
               >
@@ -124,6 +121,9 @@ function Glyph({ pill, color }: { pill: LiveRailPill; color: string }): ReactNod
   }
   if (pill.kind === 'plan') {
     return <ListChecks size={GLYPH} color={color} strokeWidth={2} />
+  }
+  if (pill.kind === 'workflows') {
+    return <BackgroundTaskKindIcon kind="workflow" size={GLYPH} color={color} />
   }
   if (pill.kind === 'tasks') {
     return (

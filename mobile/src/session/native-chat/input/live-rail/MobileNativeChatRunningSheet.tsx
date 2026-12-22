@@ -12,6 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styl
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
+import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
@@ -23,6 +24,7 @@ import {
   liveRailWorkerName
 } from './mobile-native-chat-live-rail-copy'
 import {
+  liveRailOnlyEndedWorkflows,
   liveRailPlanDone,
   liveRailWorkerFailed,
   type LiveRailTask,
@@ -115,7 +117,14 @@ export function MobileNativeChatRunningSheet({
   const plan = work.plan
   return (
     <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
-      <SheetHeader title={t('chat.liveRail.title', 'Running now')} onClose={onClose} />
+      <SheetHeader
+        title={
+          liveRailOnlyEndedWorkflows(work)
+            ? t('chat.liveRail.endedTitle', 'Finished')
+            : t('chat.liveRail.title', 'Running now')
+        }
+        onClose={onClose}
+      />
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         {failed.length ? (
           <>
@@ -142,10 +151,30 @@ export function MobileNativeChatRunningSheet({
             </ListGroup>
           </>
         ) : null}
-        {work.tasks.length || work.unlisted ? (
+        {work.workflows.length ? (
           <>
             <SectionHeader
               first={!failed.length && !plan?.tasks.length}
+              title={t('chat.liveRail.workflowsSection', 'Workflows')}
+            />
+            <ListGroup separatorInset={ROW_PAD + SLOT + spacing.md}>
+              {work.workflows.map((workflow) => (
+                <MobileNativeChatWorkflowRows
+                  key={workflow.id}
+                  workflow={workflow}
+                  stopping={Boolean(
+                    workflow.task?.stopId && stoppingTasks.has(workflow.task.stopId)
+                  )}
+                  onStop={onStopTask}
+                />
+              ))}
+            </ListGroup>
+          </>
+        ) : null}
+        {work.tasks.length || work.unlisted ? (
+          <>
+            <SectionHeader
+              first={!failed.length && !plan?.tasks.length && !work.workflows.length}
               title={t('chat.liveRail.tasksSection', 'In the background')}
             />
             {work.tasks.length ? (

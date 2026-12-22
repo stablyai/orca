@@ -106,6 +106,15 @@ export function liveRailPillWords(
     return String(count)
   }
   switch (pill.kind) {
+    case 'workflows': {
+      const named = t('chat.liveRail.workflowCount', '{{count}} workflows', {
+        count,
+        defaultValue_one: '{{count}} workflow'
+      })
+      return pill.failures
+        ? `${named} · ${t('chat.liveRail.failedCount', '{{count}} failed', { count: pill.failures })}`
+        : named
+    }
     case 'failed':
       return count === 1
         ? t('chat.liveRail.failed', 'Failed')

@@ -32,6 +32,8 @@ import type { StructuredCommandDetailRecord } from '../../observations/structure
 import { eligibleStructuredCommandDetail } from '../../command-details/structured-command-detail-eligibility'
 import type { BackgroundTaskLaneRead } from './agent-session-subscriber-frame-fields'
 
+const FINISHED_RUN_LIMIT = 10
+
 /** Derive modern/legacy rosters from child records; null hides the strip only when no known/unlisted work remains. */
 export class StructuredAgentSessionBackgroundTaskChannel {
   constructor(
@@ -242,7 +244,11 @@ export class StructuredAgentSessionBackgroundTaskChannel {
     const views = structuredRunningChildWork(all)
     // Settled records stay until the next user send, so an ended run is readable that long.
     const listed = new Set(views.map((view) => view.id))
-    const finishedRuns = all.filter((view) => view.workflow && !listed.has(view.id))
+    // Capped: an unattended chat can end runs for hours without a send to retire them.
+    const finishedRuns = all
+      .filter((view) => view.workflow && !listed.has(view.id))
+      .sort((a, b) => (a.settledAt ?? 0) - (b.settledAt ?? 0))
+      .slice(-FINISHED_RUN_LIMIT)
     // Untracked work still needs a visible Stop.
     const incomplete = this.childWorkIncomplete(sessionId)
     if (
