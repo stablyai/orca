@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { translate } from '@/i18n/i18n'
@@ -32,6 +32,8 @@ function showLaterToast(): void {
 }
 
 type IntroPatch = Parameters<typeof appStoreActions.updateSettings>[0]
+
+const sectionKeys = ['showProjectsSection', 'showBotsSection', 'showThreadsSection'] as const
 
 async function persistIntro(patch: IntroPatch, done?: () => void): Promise<void> {
   try {
@@ -77,7 +79,29 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
       void persistIntro(patch, done).finally(() => setSaving(false))
     }
   }
-  const controls = useSidebarSectionControls(settings, save)
+  const undo = useRef<IntroPatch>({})
+  useEffect(() => {
+    // A second toggle or an independent edit back to the previous value ends our ownership.
+    for (const key of sectionKeys) {
+      if (undo.current[key] !== undefined && settings?.[key] === undo.current[key]) {
+        delete undo.current[key]
+      }
+    }
+  }, [settings])
+  const controls = useSidebarSectionControls(settings, (patch) => {
+    save(patch, () => {
+      for (const key of sectionKeys) {
+        if (patch[key] === undefined) {
+          continue
+        }
+        if (patch[key] === undo.current[key]) {
+          delete undo.current[key]
+        } else {
+          undo.current[key] = settings?.[key] ?? !patch[key]
+        }
+      }
+    })
+  })
   const offered =
     settings?.sidebarSectionsIntro === 'ready' &&
     settings.showProjectsSection === undefined &&
@@ -110,17 +134,10 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
           })
         }}
         onGoBack={() => {
-          save(
-            {
-              showProjectsSection: true,
-              showBotsSection: true,
-              showThreadsSection: false
-            },
-            () => {
-              setPreview(false)
-              showLaterToast()
-            }
-          )
+          save(undo.current, () => {
+            setPreview(false)
+            showLaterToast()
+          })
         }}
         onKeep={() => {
           setPreview(false)
