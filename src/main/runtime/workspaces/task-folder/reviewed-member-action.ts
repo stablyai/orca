@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { collectMultiRepoWorkspaceStatus } from '../source-control/multi-repo-status-aggregator'
+import {
+  collectMultiRepoWorkspaceStatus,
+  matchesReviewedIndex
+} from '../source-control/multi-repo-status-aggregator'
 import { bulkPathspecCommands } from '../../../git/source-control/git-pathspec'
 import { getGitCurrentBranchNameStrict } from '../../../../shared/git/refs/git-current-branch'
 import { companionMarkerInodeMatches } from './companion-marker-identity'
@@ -43,7 +46,8 @@ export async function assertMemberIdentity(member: TaskFolderMemberCheckout): Pr
 
 export async function reviewedStatus(
   member: TaskFolderMemberCheckout,
-  expectedStatus: string | undefined
+  expectedStatus: string | undefined,
+  stagedOnly = false
 ) {
   if (!expectedStatus) {
     throw new Error(
@@ -57,7 +61,11 @@ export async function reviewedStatus(
     discoverNested: false
   })
   const current = snapshot.repositories[0]
-  if (!current || current.statusToken !== expectedStatus) {
+  if (
+    !current?.statusToken ||
+    (current.statusToken !== expectedStatus &&
+      !(stagedOnly && matchesReviewedIndex(current.statusToken, expectedStatus)))
+  ) {
     throw new Error(
       'Repository changed or could not be verified. Refresh and review the changes before retrying.'
     )
@@ -94,7 +102,8 @@ export async function prepareReviewedCommit(
   member: TaskFolderMemberCheckout,
   args: { expectedStatus?: string; selectedPaths?: string[]; stageAllIfIndexEmpty?: boolean }
 ): Promise<boolean> {
-  const status = await reviewedStatus(member, args.expectedStatus)
+  const stagedOnly = args.stageAllIfIndexEmpty === false && args.selectedPaths === undefined
+  const status = await reviewedStatus(member, args.expectedStatus, stagedOnly)
   const committedStagedOnly = status.changes.some((change) => change.staged)
   if (committedStagedOnly && args.selectedPaths !== undefined) {
     throw new Error('Review the staged changes before committing.')

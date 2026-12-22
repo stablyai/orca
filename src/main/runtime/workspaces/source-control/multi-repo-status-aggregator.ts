@@ -113,7 +113,13 @@ async function statusToken(
 ): Promise<string> {
   const hash = createHash('sha256').update(root).update('\0').update(porcelain)
   // Porcelain captures HEAD and index blobs but omits content-only edits to already dirty files.
-  const unstaged = changes.filter((change) => change.unstaged)
+  let hasStaged = false
+  const unstaged = changes.filter((change) => {
+    hasStaged ||= change.staged
+    return change.unstaged
+  })
+  // A staged-only commit needs the exact branch and index, independent of working file timestamps.
+  const porcelainToken = hasStaged && unstaged.length ? hash.copy().digest('hex') : undefined
   for (let i = 0; i < unstaged.length; i += 16) {
     const signatures = await Promise.all(
       unstaged.slice(i, i + 16).map(async (change) => {
@@ -157,7 +163,15 @@ async function statusToken(
     )
     hash.update(signatures.join('\0')).update('\0')
   }
-  return hash.digest('hex')
+  const fullToken = hash.digest('hex')
+  return porcelainToken ? `${fullToken}:${porcelainToken}` : fullToken
+}
+
+const mixedStatusToken = /^[a-f0-9]{64}:([a-f0-9]{64})$/
+
+export function matchesReviewedIndex(current: string, expected: string): boolean {
+  const index = mixedStatusToken.exec(current)?.[1]
+  return index !== undefined && index === mixedStatusToken.exec(expected)?.[1]
 }
 
 function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRepoRepositoryStatus {

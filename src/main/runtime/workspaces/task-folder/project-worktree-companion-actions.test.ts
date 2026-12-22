@@ -74,6 +74,52 @@ it('refuses a stale commit before touching the index and stages only reviewed li
   expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
 })
 
+it('commits the reviewed index despite a content-only rewrite of an unstaged file', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-index-')))
+  tempDirs.push(root)
+  git(root, 'init', '-q', '-b', 'main')
+  git(root, 'config', 'user.name', 'Test')
+  git(root, 'config', 'user.email', 'test@example.invalid')
+  const dirty = path.join(root, 'dist/tracked.txt')
+  await fs.mkdir(path.dirname(dirty))
+  await fs.writeFile(dirty, 'base\n')
+  git(root, 'add', '.')
+  git(root, 'commit', '-qm', 'base')
+  await fs.writeFile(dirty, 'first\n')
+  const stage = async (text: string) => {
+    await fs.writeFile(path.join(root, 'ready.txt'), text)
+    git(root, 'add', 'ready.txt')
+  }
+  await stage('reviewed')
+  const expectedStatus = await readStatusToken(root)
+  const args = {
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root,
+    message: 'staged only',
+    stageAllIfIndexEmpty: false,
+    expectedStatus
+  }
+  await fs.writeFile(dirty, 'second\n')
+  for (const token of [expectedStatus?.slice(0, 64), expectedStatus?.replace(/^./, '!')]) {
+    await expect(commitCompanionMember({ ...args, expectedStatus: token })).rejects.toThrow(
+      'Repository changed'
+    )
+  }
+  await expect(pushCompanionMember(args)).rejects.toThrow('Repository changed')
+  await expect(commitCompanionMember({ ...args, stageAllIfIndexEmpty: true })).rejects.toThrow(
+    'Repository changed'
+  )
+  await stage('replaced')
+  await expect(commitCompanionMember(args)).rejects.toThrow('Repository changed')
+  expect(gitOutput(root, 'show', ':ready.txt')).toBe('replaced')
+  await stage('reviewed')
+  await commitCompanionMember(args)
+  expect(gitOutput(root, 'show', 'HEAD:ready.txt')).toBe('reviewed')
+  expect(gitOutput(root, 'show', 'HEAD:dist/tracked.txt')).toBe('base\n')
+  expect(await fs.readFile(dirty, 'utf8')).toBe('second\n')
+})
+
 function diffHeaders(diff: string): string[] {
   return diff.split('\n').filter((line) => line.startsWith('diff --git '))
 }
