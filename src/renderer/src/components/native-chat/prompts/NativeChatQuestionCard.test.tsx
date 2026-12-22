@@ -19,6 +19,21 @@ import {
 
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 
+// The real memory keeps a form only for a tab open in the app store; this keeps it for the test, so
+// a card mounted again with the same memoryKey reads back what the last one kept.
+const keptForms = vi.hoisted(() => new Map<string, unknown>())
+vi.mock('../pane/ownership/native-chat-view-memory', async () => ({
+  ...(await vi.importActual('../pane/ownership/native-chat-view-memory')),
+  useNativeChatViewMemory: (key: string | undefined) => ({
+    saved: key === undefined ? undefined : keptForms.get(key),
+    write: (value: unknown) => {
+      if (key !== undefined) {
+        keptForms.set(key, value)
+      }
+    }
+  })
+}))
+
 // Answers must use option indices; labels can be duplicated and a non-first choice must retain its position.
 
 let container: HTMLDivElement
@@ -33,6 +48,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
+  keptForms.clear()
   vi.useRealTimers()
 })
 
@@ -286,6 +302,121 @@ describe('NativeChatQuestionCard', () => {
       pressKey({ key: 'Enter' }, answerField())
       expect(onAnswer).toHaveBeenCalledWith([{ indices: [0], other: 'both' }])
     })
+  })
+
+  describe('where a pick and its note were kept while picks took notes', () => {
+    const answerField = (): HTMLTextAreaElement =>
+      container.querySelector<HTMLTextAreaElement>('[data-native-chat-answer-field]')!
+    const noteButtons = (): HTMLElement[] => [
+      ...container.querySelectorAll<HTMLElement>('[aria-label="Add a note"]')
+    ]
+    const pressed = (): (string | null)[] =>
+      optionRows().map((row) => row.getAttribute('aria-pressed'))
+    const type = (value: string): void => {
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!
+        setter.call(answerField(), value)
+        answerField().dispatchEvent(new Event('input', { bubbles: true }))
+      })
+    }
+    // A pick and a typed note on the second row, as a host that takes notes keeps them.
+    const keepPickAndNote = (props: Partial<NativeChatQuestionCardProps>): void => {
+      renderCard({ prompt: tabsOrSpaces, ...props, singlePickTakesNote: true })
+      act(() => noteButtons()[1]!.click())
+      type('NOTE')
+    }
+
+    it('shows and sends only the note once picks take no note', () => {
+      const onAnswer = vi.fn()
+      keepPickAndNote({ onAnswer })
+      // A host reconnected without notes, or one not yet confirmed.
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: false })
+      expect(noteButtons()).toHaveLength(0)
+      // No row shows as picked, and the typed note stays in the field as the answer.
+      expect(pressed()).toEqual(['false', 'false'])
+      expect(answerField().value).toBe('NOTE')
+      expect(getByRole(container, 'button', { name: 'Submit' })).toBeTruthy()
+      pressKey({ key: 'Enter' }, answerField())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [], other: 'NOTE' }])
+    })
+
+    it('picks the row its digit names, alone, as a row picked beside no note', () => {
+      vi.useFakeTimers()
+      const onAnswer = vi.fn()
+      keepPickAndNote({ onAnswer })
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: false })
+      pressKey({ key: '2' }, card())
+      expect(pressed()).toEqual(['false', 'true'])
+      act(() => vi.runAllTimers())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [1], other: '' }])
+      // The typed words leave the answer, not the field.
+      expect(answerField().value).toBe('NOTE')
+    })
+
+    it('returns the pick beside its note once picks take notes again', () => {
+      const onAnswer = vi.fn()
+      keepPickAndNote({ onAnswer })
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: false })
+      expect(pressed()).toEqual(['false', 'false'])
+      // With the note emptied the kept pick answers, and with words typed again the note does.
+      type('')
+      expect(pressed()).toEqual(['false', 'true'])
+      type('NOTE')
+      expect(pressed()).toEqual(['false', 'false'])
+      renderCard({ prompt: tabsOrSpaces, onAnswer, singlePickTakesNote: true })
+      expect(noteButtons()).toHaveLength(2)
+      expect(pressed()).toEqual(['false', 'true'])
+      pressKey({ key: 'Enter' }, answerField())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [1], other: 'NOTE' }])
+    })
+
+    it('reads a step the same way after stepping away and back, and sends what it shows', () => {
+      vi.useFakeTimers()
+      const onAnswer = vi.fn()
+      const prompt = { questions: [question('One'), question('Two')] }
+      keepPickAndNote({ prompt, onAnswer })
+      renderCard({ prompt, onAnswer, singlePickTakesNote: false })
+      act(() => getByRole(container, 'button', { name: 'Next' }).click())
+      act(() => getByRole(container, 'button', { name: 'Back' }).click())
+      expect(pressed()).toEqual(['false', 'false'])
+      expect(answerField().value).toBe('NOTE')
+      act(() => getByRole(container, 'button', { name: 'Next' }).click())
+      act(() => optionRows()[0]!.click())
+      act(() => vi.runAllTimers())
+      expect(onAnswer).toHaveBeenCalledWith([
+        { indices: [], other: 'NOTE' },
+        { indices: [0], other: '' }
+      ])
+    })
+
+    it('reads a remembered pick and note the same way when the card mounts again', () => {
+      const onAnswer = vi.fn()
+      keepPickAndNote({ onAnswer, memoryKey: 'indent' })
+      act(() => root.unmount())
+      root = createRoot(container)
+      // A reopened tab's remote host is unconfirmed at first, then takes notes.
+      renderCard({
+        prompt: tabsOrSpaces,
+        onAnswer,
+        memoryKey: 'indent',
+        singlePickTakesNote: false
+      })
+      expect(pressed()).toEqual(['false', 'false'])
+      expect(answerField().value).toBe('NOTE')
+      renderCard({ prompt: tabsOrSpaces, onAnswer, memoryKey: 'indent', singlePickTakesNote: true })
+      expect(pressed()).toEqual(['false', 'true'])
+      pressKey({ key: 'Enter' }, answerField())
+      expect(onAnswer).toHaveBeenCalledWith([{ indices: [1], other: 'NOTE' }])
+    })
+  })
+
+  it('keeps the cursor in place when a note is added while the answer is being cancelled', () => {
+    renderCard({ prompt: tabsOrSpaces, isCancelling: true })
+    act(() => getAllByLabelText(container, 'Add a note')[1]!.click())
+    expect(optionRows()[1]!.getAttribute('aria-pressed')).toBe('false')
+    expect(document.activeElement).not.toBe(
+      container.querySelector('[data-native-chat-answer-field]')
+    )
   })
 
   it('submits with a second Enter on the last step instead of deselecting the pick', () => {

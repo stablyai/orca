@@ -113,6 +113,46 @@ describe('acpFormElicitationPresentation', () => {
     ).toEqual({ action: 'accept', content: { region: 'eu, closest to users' } })
   })
 
+  it('trims only the note it joins to a pick, and leaves other typed text as written', () => {
+    const presentation = acpFormElicitationPresentation(
+      {
+        mode: 'form',
+        message: 'Configure the deploy',
+        requestedSchema: {
+          properties: {
+            region: { type: 'string', title: 'Region', enum: ['us', 'eu'] },
+            zone: { type: 'string', title: 'Zone', enum: ['a', 'b'] },
+            colors: { type: 'array', title: 'Colors', items: { anyOf: options } },
+            size: { type: 'string', title: 'Size', enum: ['s', 'l'] },
+            size_other: { type: 'string', title: 'Other size' }
+          },
+          required: ['region']
+        }
+      },
+      { writeIns: true }
+    )
+    expect(
+      presentation.reply({
+        kind: 'answers',
+        answers: [
+          { questionId: 'q1', optionIds: ['o2'], other: '  closest to users\n' },
+          { questionId: 'q2', optionIds: [], other: '  zone c\n' },
+          { questionId: 'q3', optionIds: ['o1'], other: ' Teal\n' },
+          { questionId: 'q4', optionIds: ['o1'], other: ' medium\n' }
+        ]
+      })
+    ).toEqual({
+      action: 'accept',
+      content: {
+        region: 'eu, closest to users',
+        zone: '  zone c\n',
+        colors: ['option_0', ' Teal\n'],
+        size: 's',
+        size_other: ' medium\n'
+      }
+    })
+  })
+
   it('sends write-in text only to the companion field when a choice field has one', () => {
     // Copilot write-ins meet a forwarded MCP form that pairs its choice fields with text companions.
     const presentation = acpFormElicitationPresentation(

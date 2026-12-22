@@ -51,4 +51,7 @@ it('sends a pick and its note as answers even when the answers probe fails', asy
 it('leaves a pick beside a blank note as a pick', async () => {
   const blank = { ...picked, other: '  ' }
   expect(await sentFields(blank)).toEqual({ itemId: 'ask', expectedRevision: 1, answers: [blank] })
+  // A host without answers takes it as the lone pick, which a blank note does not hold back.
+  host.answers = false
+  expect(await sentFields(blank)).toEqual({ itemId: 'ask', expectedRevision: 1, optionId: 'm' })
 })

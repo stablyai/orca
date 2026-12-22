@@ -210,6 +210,8 @@ it('answers a retry of typed words saved before answers were kept, spaces and al
 it('does not answer a retry that sends a saved pick and note as typed words, or the reverse', async () => {
   const split = { questionId: 'q1', optionIds: ['main'], other: 'wider' }
   const typed = { questionId: 'q1', optionIds: [], other: 'main, wider' }
+  // The note typed alone reads as the same note as the one beside the pick; only the pick differs.
+  const noteOnly = { questionId: 'q1', optionIds: [], other: 'wider' }
   const retry = (stored: typeof split | typeof typed, sent: typeof split | typeof typed) => {
     const saved: AgentJournalRenderItem = {
       ...card,
@@ -243,6 +245,9 @@ it('does not answer a retry that sends a saved pick and note as typed words, or 
   expect((await retry(split, split)).ok).toBe(true)
   expect((await retry(split, typed)).ok).toBe(false)
   expect((await retry(typed, split)).ok).toBe(false)
+  expect((await retry(noteOnly, noteOnly)).ok).toBe(true)
+  expect((await retry(split, noteOnly)).ok).toBe(false)
+  expect((await retry(noteOnly, split)).ok).toBe(false)
 })
 
 it('does not answer a retry that changes the spaces of words an empty-taking input kept', async () => {

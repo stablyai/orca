@@ -6,20 +6,28 @@ import { getByRole, queryAllByLabelText } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalQuestion } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
-import { AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
+} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatStructuredQuestionCard } from './NativeChatStructuredQuestionCard'
 
 const host = vi.hoisted(() => ({
-  notes: 'unknown' as StructuredAgentSessionHostCapabilityState
+  notes: 'unknown' as StructuredAgentSessionHostCapabilityState,
+  attachments: 'unknown' as StructuredAgentSessionHostCapabilityState
 }))
 
 // As the real hook, a card with no host to ask reads `unknown`.
 vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability', () => ({
   useStructuredAgentSessionHostCapabilityState: (target: unknown, capability: string) =>
-    target !== null && capability === AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
-      ? host.notes
-      : 'unknown'
+    target === null
+      ? 'unknown'
+      : capability === AGENT_SESSION_QUESTION_ANSWER_NOTES_RUNTIME_CAPABILITY
+        ? host.notes
+        : capability === AGENT_SESSION_QUESTION_ANSWER_ATTACHMENTS_RUNTIME_CAPABILITY
+          ? host.attachments
+          : 'unknown'
 }))
 
 let container: HTMLDivElement
@@ -27,6 +35,7 @@ let root: ReturnType<typeof createRoot>
 
 beforeEach(() => {
   host.notes = 'unknown'
+  host.attachments = 'unknown'
   vi.useFakeTimers()
   container = document.createElement('div')
   document.body.appendChild(container)
@@ -229,5 +238,33 @@ it('offers a note beside a choice only when the host takes a pick and a note tog
 
   // With no host named, there is none to take a note.
   renderCard([typed])
+  expect(notes()).toBe(0)
+})
+
+it('offers a note beside a choice by the same rule on a card that also takes files', () => {
+  const typed = { ...question(1), freeTextQuestionId: 'q1' }
+  const notes = (): number => queryAllByLabelText(container, 'Add a note').length
+  const attachTo = {
+    target: { kind: 'local' } as const,
+    paneKey: 'p',
+    tabId: 't',
+    sessionId: 's',
+    runtimeEnvironmentId: null
+  }
+  host.attachments = 'supported'
+
+  host.notes = 'supported'
+  renderCard([typed], { attachTo })
+  // The card takes files, so its notes follow the host's notes probe through that card too.
+  expect(queryAllByLabelText(container, 'Attach files')).toHaveLength(1)
+  expect(notes()).toBe(2)
+
+  host.notes = 'unsupported'
+  renderCard([typed], { attachTo })
+  expect(queryAllByLabelText(container, 'Attach files')).toHaveLength(1)
+  expect(notes()).toBe(0)
+
+  host.notes = 'unknown'
+  renderCard([typed], { attachTo })
   expect(notes()).toBe(0)
 })
