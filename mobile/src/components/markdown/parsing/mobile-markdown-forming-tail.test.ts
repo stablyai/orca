@@ -61,6 +61,8 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('`a\n|b`', true).text).toBe('a |b\n')
     expect(drawn('`a\nb`\n| A | B |', true).text).not.toContain('|')
     expect(drawn('`x`\n| A | B |', true).text).not.toContain('|')
+    expect(drawn('`a\nb`\n| `x` | B |', true).text).not.toContain('|')
+    expect(drawn('`x` and `a\n| b`', true).text).toContain('a | b')
   })
 
   it('keeps the last line when a lone CR earlier shifts the line maps', () => {

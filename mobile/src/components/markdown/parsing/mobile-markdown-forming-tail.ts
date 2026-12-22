@@ -3,6 +3,24 @@ import type { Token } from '../blocks/mobile-markdown-code-nodes'
 /** A block's words when it has none yet: nothing, a task box, or emphasis markers still opening. */
 const NO_WORDS = /^(?:\[[ xX]?\]?)?[ \t*_`~]*$/
 
+/** How many trailing rows start outside inline code: those after the last code that wraps a line. */
+function rowsAfterWrappedCode(rows: readonly string[], children: readonly Token[]): number {
+  let after = 0
+  for (const child of children.toReversed()) {
+    if (child.type === 'softbreak' || child.type === 'hardbreak') {
+      after += 1
+    } else if (child.type === 'code_inline') {
+      // Code on one row is there as typed, less the space markdown-it trims from each side.
+      const row = rows[rows.length - 1 - after] ?? ''
+      const { markup, content } = child
+      if (!row.includes(markup + content) && !row.includes(`${markup} ${content}`)) {
+        return after
+      }
+    }
+  }
+  return rows.length
+}
+
 /** The last block's lines without what would draw raw before it forms: a paragraph's trailing
  *  pipe rows, until their delimiter row turns them into a table, and a list item or `#` heading
  *  with no word yet. The parser decides: the block holding the last line, and its own content,
@@ -45,11 +63,7 @@ export function withoutFormingTail(
   if (holder.type === 'paragraph_open') {
     // A paragraph's content has one line per source line, so its trailing rows map back.
     const rows = content.split('\n')
-    // A line break inside inline code is no break token, so rows up to that code's end stay.
-    const breaks = (inline?.children ?? []).map((child) => /^(?:soft|hard)break$/.test(child.type))
-    const inCode = breaks.filter(Boolean).length < rows.length - 1
-    const lastCode = inline?.children?.findLastIndex((child) => child.type === 'code_inline') ?? -1
-    const loose = inCode ? breaks.slice(lastCode + 1).filter(Boolean).length : rows.length
+    const loose = rowsAfterWrappedCode(rows, inline?.children ?? [])
     let pipes = 0
     while (pipes < loose && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
       pipes += 1
