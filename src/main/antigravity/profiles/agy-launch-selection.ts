@@ -7,7 +7,12 @@ import { homedir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { privateEntry } from '../antigravity-private-file'
-import { assertCommitted, requireAntigravityProfile } from './antigravity-profile-paths'
+import { linkMcpLogin } from './agy-mcp-login'
+import {
+  assertCommitted,
+  requireAntigravityProfile,
+  antigravityProfileAppDataDir
+} from './antigravity-profile-paths'
 
 const launches = new InFlightPromiseDedupe<string | null>(0)
 export class PublicationPending extends Error {}
@@ -65,6 +70,9 @@ export async function pinnedProfile(data: string, id: string, home: string, retr
   }
   const dir = await requireAntigravityProfile(data, id, home)
   await assertCommitted(dir)
+  await linkMcpLogin(home, antigravityProfileAppDataDir(dir), () =>
+    requireAntigravityProfile(data, id, home)
+  )
   return dir
 }
 

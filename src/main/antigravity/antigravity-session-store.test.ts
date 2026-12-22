@@ -36,6 +36,7 @@ const makeRoot = async (prefix: string) => {
   const root = await mkdtemp(join(tmpdir(), prefix))
   dirs.push(root)
   const [dataDir, userHome] = [join(root, 'orca-data'), join(root, 'home')]
+  await mkdir(userHome)
   const geminiDir = join(userHome, '.gemini')
   return {
     root,

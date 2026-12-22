@@ -1,9 +1,11 @@
+import { homedir } from 'node:os'
+import { linkMcpLogin, mcpLogin } from './agy-mcp-login'
 import { rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
-import { seedInstallationId } from '../antigravity-installation-id'
+import { installationBytes } from '../antigravity-installation-id'
 import * as slot from '../native-credential-slot'
 import { privateFile } from './antigravity-history-destination'
 import { profileCredential } from './antigravity-profile-credential'
@@ -38,23 +40,23 @@ export async function copyProfileLogin(
       return true
     }
     const id = join(app, 'installation_id')
-    await seedInstallationId(id)
-    const bytes = await contents(id)
-    if (!bytes || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())) {
-      throw new Error('Invalid Antigravity installation ID')
-    }
+    const bytes = await installationBytes(id, dirname(dirname(profile)))
     await write(join(target, 'installation_id'), bytes, check)
     const token = join(target, basename(credential.path))
     const marker = join(target, slot.ANTIGRAVITY_UNIFIED_SESSION_FILE)
     const [previous, selected] = [await contents(token), await privateFile(marker)]
     const { unified } = credential.login
-    const mcp = 'mcp_oauth_tokens.json'
-    const dest = join(target, mcp)
-    const oauth = (await privateFile(dest)) ? null : await contents(join(app, mcp))
+    const dest = join(target, mcpLogin)
+    const windows = process.platform === 'win32'
+    const oauth = windows && !(await privateFile(dest)) && (await contents(join(app, mcpLogin)))
+    let linked = false
     let switched = false
     let published = false
     try {
-      if (oauth) {
+      if (!windows) {
+        await linkMcpLogin(homedir(), app, check)
+        linked = await linkMcpLogin(homedir(), target, check)
+      } else if (oauth) {
         await write(dest, oauth, check)
       }
       published = await write(token, Buffer.from(credential.login.contents), check)
@@ -69,7 +71,7 @@ export async function copyProfileLogin(
       if (identity === (await profileDirectoryIdentity(target))) {
         await (switched ? (selected ? slot.writeUnifiedSessionFlag(marker) : drop(marker)) : null)
         await (published ? (previous ? write(token, previous) : drop(token)) : null)
-        await (oauth ? drop(dest) : null)
+        await (linked || oauth ? drop(dest) : null)
       }
       throw error
     }

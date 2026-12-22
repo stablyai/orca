@@ -99,6 +99,8 @@ const complete = (flow: ProfileLogin, subject = 'a') => {
 }
 beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-accounts-'))
+  vi.stubEnv('HOME', data)
+  vi.stubEnv('USERPROFILE', data)
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   const binaryPath = await fs.realpath(process.execPath)
   vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
@@ -118,6 +120,13 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = join(data, 'home')
   vi.stubEnv('HOME', home)
+  const linked = join(home, 'dotfiles')
+  await mkdir(join(linked, 'antigravity-cli'), { recursive: true })
+  await fs.symlink(linked, join(home, '.gemini'))
+  await writeFile(join(home, 'rules'), 'rules')
+  await fs.symlink(join(home, 'rules'), join(linked, 'GEMINI.md'))
+  const tools = join(linked, 'antigravity-cli', 'mcp_oauth_tokens.json')
+  await writeFile(tools, '{}')
   const storeKey = createOrcadSecretStore()
   await storeKey.prepare({
     keyDir: data,
@@ -172,6 +181,10 @@ unix('upgrades ordered metadata without substituting System Default', async () =
   const state = profileAccountState(await store.read())
   await codeErr(lstat(join(root(), 'a')), 'ENOENT')
   await store.fill('a')
+  expect(await text(join(root(), 'a', 'GEMINI.md'))).toBe('rules')
+  expect(await fs.realpath(join(root(), 'a', 'antigravity-cli', 'mcp_oauth_tokens.json'))).toBe(
+    await fs.realpath(tools)
+  )
   await codeErr(lstat(join(root(), 'b')), 'ENOENT')
   await store.fill('b')
   expect(await text(token(join(root(), 'a')))).toBe(credential('a'))

@@ -46,7 +46,7 @@ async function resume(source: string, key = false) {
 it('resumes a private conversation with a keyring-only system login', async () => {
   await resume(slot)
   expect(await readFile(join(slot, token), 'utf8')).toBe(credential('me'))
-  expect(await readdir(app)).toEqual([])
+  expect(await readdir(app)).toEqual(process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json'])
 })
 it('keeps API key state private and leaves the outside conversation intact', async () => {
   const store = await resume(app, true)

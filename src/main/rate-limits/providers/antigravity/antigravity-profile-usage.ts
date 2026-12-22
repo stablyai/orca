@@ -1,3 +1,4 @@
+import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
 import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
@@ -105,6 +106,7 @@ export async function profileUsage(
       signal.throwIfAborted()
     }
     const before = await read()
+    await linkMcpLogin(userHome, paths.antigravityProfileAppDataDir(dir), before.assertCurrent)
     const { unified } = before.login
     if (unified && !capability.supportsUnified) {
       throw new Error('Update agy to read this login.')

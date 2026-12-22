@@ -19,7 +19,9 @@ export const output = (stdout = okUsageEnvelope()) => ({
 })
 export async function profiles(size = 1) {
   const data = await mkdtemp(join(tmpdir(), 'agy-usage-'))
+  vi.stubEnv('HOME', data)
   onTestFinished(async () => {
+    vi.unstubAllEnvs()
     vi.restoreAllMocks()
     await rm(data, { recursive: true, force: true })
   })

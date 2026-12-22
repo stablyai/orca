@@ -4,7 +4,7 @@ import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-fi
 import { readBoundedUserFile } from './antigravity-orca-home-config-sync'
 import { privateEntry, readPrivateBytes } from './antigravity-private-file'
 import { randomUUID } from 'node:crypto'
-import { copyFile, lstat, rm, writeFile } from 'node:fs/promises'
+import { copyFile, lstat, rm, writeFile, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { linkFileWithoutOverwrite } from './native-file-credential-archive'
@@ -12,7 +12,8 @@ import { linkFileWithoutOverwrite } from './native-file-credential-archive'
 const INSTALLATION_ID = 'installation_id'
 
 /** Never creates agy's folder (MCP sharing); publishes via link so readers never see an empty file. */
-export async function seedInstallationId(path: string): Promise<void> {
+export const seedInstallationId = (path: string) => seedSharedFile(path)
+export async function seedSharedFile(path: string, initial?: string): Promise<void> {
   const existing = await lstat(path).catch((error: unknown) => {
     if (isDefinitiveAbsence(error)) {
       return null
@@ -24,7 +25,7 @@ export async function seedInstallationId(path: string): Promise<void> {
   }
   const tmp = `${path}.${process.pid}-${randomUUID()}.tmp`
   try {
-    await writeFile(tmp, randomUUID(), { flag: 'wx', mode: 0o600 })
+    await writeFile(tmp, initial ?? randomUUID(), { flag: 'wx', mode: 0o600 })
     await linkFileWithoutOverwrite(tmp, path)
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {
@@ -39,17 +40,24 @@ const valid = (bytes?: Buffer | null) =>
   bytes && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())
 
 export async function installationBytes(source: string, data: string) {
-  const entry = await privateEntry(source)
-  if (entry?.isFile() && entry.size <= 128n) {
-    const bytes = await readBoundedUserFile(source, entry)
-    if (bytes && valid(bytes)) {
-      return bytes
+  try {
+    source = await realpath(source)
+    const entry = await privateEntry(source)
+    if (entry?.isFile() && entry.size <= 128n) {
+      const bytes = await readBoundedUserFile(source, entry)
+      if (bytes && valid(bytes)) {
+        return bytes
+      }
+    }
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      console.warn('[antigravity] Using the shared installation ID.')
     }
   }
   const path = join(data, 'agy-installation-id')
   await seedInstallationId(path)
   const saved = await privateEntry(path)
-  const bytes = saved?.isFile() && (await readBoundedUserFile(path, saved))
+  const bytes = saved?.isFile() && saved.size <= 128n && (await readBoundedUserFile(path, saved))
   if (!bytes || !valid(bytes)) {
     throw new Error('Invalid private Antigravity installation ID')
   }

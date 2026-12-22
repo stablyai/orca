@@ -86,6 +86,10 @@ export async function scrub(data: string, name: string, key: string, prepare?: P
           (!login && /^antigravity-oauth-token(?:-unified)?\./.test(file))
     const remove = async (file: string) => {
       const [target, generation] = [join(base, file), await check()]
+      if (file === 'mcp_oauth_tokens.json' && (await privateEntry(target))?.isSymbolicLink()) {
+        await check()
+        return unlink(target)
+      }
       if (process.platform !== 'linux') {
         const before = (await privateFile(target)) ?? assert.fail()
         const truncate = async () => {
