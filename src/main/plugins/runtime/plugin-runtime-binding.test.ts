@@ -182,6 +182,7 @@ describe('watchPluginWorkspaceContext ordering', () => {
       }
       const answer = shown
       // The read of B is slow; the read of C that starts after it is fast.
+      // ast-grep-ignore: test-no-real-time-wait -- fake timers drive this delay
       await new Promise((done) => setTimeout(done, answer.displayName === 'B' ? 50 : 1))
       return answer
     })
@@ -230,6 +231,7 @@ describe('watchPluginWorkspaceContext ordering', () => {
           return null
         }
         const answer = shown
+        // ast-grep-ignore: test-no-real-time-wait -- fake timers drive this delay
         await new Promise((done) => setTimeout(done, 20))
         return answer
       },
