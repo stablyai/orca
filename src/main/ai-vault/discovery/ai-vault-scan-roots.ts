@@ -1,5 +1,3 @@
-import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { profileAccounts } from '../../antigravity/profiles/antigravity-profile-accounts'
 import { join } from 'node:path'
 import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -38,7 +36,6 @@ type LocalAiVaultScanRoots = Required<
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
-    | 'antigravityProfiles'
     | 'antigravityChatBrainDir'
     | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
@@ -97,7 +94,6 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
       // The chat host's state root, as structured-session-account-home resolves it.
-      antigravityProfiles: await savedAntigravityProfiles(),
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
@@ -160,16 +156,4 @@ export async function getAiVaultWslHomeDirs(): Promise<string[]> {
     return []
   }
   return listLastKnownRunningWslHomeDirs()
-}
-
-export async function savedAntigravityProfiles() {
-  if (!agyProfileRoutingEnabled()) {
-    return undefined
-  }
-  const dataDirectory = getProfileUserDataPath()
-  const state = await profileAccounts(dataDirectory)
-    .load()
-    .catch(() => null)
-  const accountIds = state?.accounts.filter((a) => !a.pending && !a.retiring).map((a) => a.id)
-  return accountIds?.length ? { dataDirectory, accountIds } : undefined
 }
