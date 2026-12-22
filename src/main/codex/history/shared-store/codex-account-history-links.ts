@@ -72,6 +72,7 @@ export type CodexAccountHistoryShareResult = 'shared' | 'incomplete' | 'private'
 export type CodexAccountHistoryShareArgs = {
   accountHome: string
   storeHome: string
+  assertStoreCurrent?: () => Promise<void>
   /** Where Codex keeps the store's databases, written into the home's config; null writes none. */
   sqliteHome: string | null
   /** Rollouts the store's index still has to learn, one empty file each, shared by every account. */
@@ -103,6 +104,7 @@ export async function isCodexAccountHistoryLinked(
 export async function shareCodexAccountHistory(
   args: CodexAccountHistoryShareArgs
 ): Promise<CodexAccountHistoryShareResult> {
+  await args.assertStoreCurrent?.()
   if (await isSameDirectory(args.accountHome, args.storeHome)) {
     // Linking the store into itself would park its history in a pending folder.
     return 'private'
@@ -148,9 +150,12 @@ export async function shareCodexAccountHistory(
       destination: join(args.storeHome, name),
       platform: args.platform,
       onWarning,
-      beforeShare: HISTORY_DIRECTORIES.has(name)
-        ? (path) => recordIndexPending(args.indexPendingDir, path)
-        : undefined,
+      beforeShare: async (path) => {
+        if (HISTORY_DIRECTORIES.has(name)) {
+          await recordIndexPending(args.indexPendingDir, path)
+        }
+        await args.assertStoreCurrent?.()
+      },
       ...(HISTORY_DIRECTORIES.has(name) && {
         setAsidePath: async (from: string, to: string) =>
           (await isRolloutTwinKeptFromStore(from, to))
@@ -177,6 +182,7 @@ export async function shareCodexAccountHistory(
       const previous = await previousHistoryStore(args.accountHome, args.storeHome)
       const oldLocks = previous && join(previous, WRITER_LOCKS)
       const moved = await moveIdleThreadLockFolder(args.accountHome, args.storeHome, async () => {
+        await args.assertStoreCurrent?.()
         // Only detach links proven by the prior sharing manifest, while both lock folders are idle.
         if (previous && oldLocks && (await isLinkedDirectory(accountLocks, oldLocks))) {
           if (!(await detachFromStore({ ...args, storeHome: previous }))) {
@@ -218,6 +224,7 @@ export async function shareCodexAccountHistory(
     failed = true
   }
   for (const name of await sharedDirectoryNames(args.storeHome, args.accountHome)) {
+    await args.assertStoreCurrent?.()
     try {
       await link(name)
     } catch (error) {
@@ -227,6 +234,7 @@ export async function shareCodexAccountHistory(
   if (!(await isCodexAccountHistoryLinked(args.accountHome, args.storeHome))) {
     return 'private'
   }
+  await args.assertStoreCurrent?.()
   await writeSharedSqliteHome(args.accountHome, args.sqliteHome)
   const result = failed ? 'incomplete' : 'shared'
   if (result === 'shared') {

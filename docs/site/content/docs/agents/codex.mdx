@@ -31,6 +31,8 @@ History index repair follows the resolved store, including when `CODEX_HOME` or 
 
 A managed account also refuses to launch after a home switch if Orca cannot read or install the new home's global instructions or rules, or verify ownership of an old copy. An interrupted resource transfer stays pending even when you return to the original home. Retry when the source and ownership records are readable. Orca preserves verified private edits and unrelated user links.
 
+When you explicitly select a managed account for a new conversation, Orca requires its settings and resources to refresh together under the account’s write guard. Even if the previous settings came from the same home, an incomplete refresh blocks that launch. Retry once the selected home and its files are accessible.
+
 For legacy copies of `AGENTS.md` without a recorded digest, Orca compares the copy with its original source. If the files differ, Orca cannot tell which one changed and pauses the switch. Back up both files, move the copy out of the managed account's home, then retry and reapply any private edits you want to keep.
 
 Fallback copies of resource directories are preserved because their filesystem identity alone cannot prove their contents are unchanged. If such a copy prevents a home switch from completing, back up the managed copy and move it aside before retrying. Check the backup for private edits before discarding it.
@@ -49,9 +51,11 @@ Orca installs its status hooks in the home each launch uses: its inherited `CODE
 
 ## Downgrading Orca
 
-Older builds ignore custom-home state and settings handoff journals. Before downgrading, stop Codex writers and finish pending settings edits in their original homes. Restart the current build with `CODEX_HOME` unset, sync each managed account, and verify that its runtime config and baseline both match the default source with no pending edits or source changes. Completing a custom-home handoff alone does not make downgrading safe.
+Older builds ignore custom-home state and settings handoff journals. They also cannot finish store-specific history index repairs, even for the default home.
 
-Older builds also cannot finish store-specific history index repairs, even for the default home. Before downgrading, check that the conversations you imported or shared appear in Codex’s resume list. If any are missing, use a build that supports store-specific repairs, select the original store, and launch a managed account with history sharing enabled to retry indexing. Keep the original transcripts and the `codex-account-history/index-pending-*` directories in Orca’s user data intact. Do not combine or rename repair directories across stores.
+1. Stop Codex writers and finish pending settings edits in their original homes.
+2. Check that imported and shared conversations appear in Codex’s resume list. If any are missing, restart the current build with the original store selected and launch a managed account to retry indexing. **Keep history sharing off if you want local conversations to stay private.** Index repair works with sharing off. Enabling sharing also moves managed-account history into that store, and turning it off later does not retract those conversations. Keep the original transcripts and the `codex-account-history/index-pending-*` directories in Orca’s user data intact.
+3. After any repairs, stop Codex writers again. Restart the current build with `CODEX_HOME` unset, sync each managed account, and verify that its runtime config and baseline both match the default source with no pending edits or source changes. Repeat this final check if you launch with a custom home again before downgrading.
 
 ## Codex 0.157 and later
 

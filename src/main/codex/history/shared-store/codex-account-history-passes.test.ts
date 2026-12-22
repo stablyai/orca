@@ -40,6 +40,7 @@ it('resumes a paused index heal when the next history pass is refused', async ()
   const resume = Promise.withResolvers<void>()
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
+  vi.stubEnv('CODEX_HOME', '')
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
   const pending = (await resolveHistoryStoreState(join(homedir(), '.codex'))).indexPendingDir
   const lookup = vi
@@ -71,6 +72,45 @@ it('resumes a paused index heal when the next history pass is refused', async ()
     resume.resolve()
     lookup.mockRestore()
     vi.unstubAllEnvs()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('keeps local history private when the selected store changes during pre-pass checks', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-prepass-')))
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const alias = join(root, 'selected')
+  const account = join(root, 'account')
+  const transcript = join('sessions', 'local.jsonl')
+  try {
+    await Promise.all(
+      [first, second, join(account, 'sessions')].map((path) => mkdir(path, { recursive: true }))
+    )
+    await writeFile(join(account, '.orca-managed-home'), 'account-1\n')
+    await writeFile(join(account, transcript), 'private')
+    await symlink(first, alias, 'junction')
+    vi.stubEnv('CODEX_HOME', alias)
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    const passes = new CodexAccountHistoryPasses({
+      sharedHomes: () => [account],
+      wslHomeCount: () => 0
+    })
+    await expect(
+      passes.run(account, true, {
+        forLaunch: true,
+        beforePass: async () => {
+          await rm(alias)
+          await symlink(second, alias, 'junction')
+        }
+      })
+    ).rejects.toThrow('selected store')
+    expect(await readFile(join(account, transcript), 'utf8')).toBe('private')
+    expect(await readdir(first)).toEqual([])
+    await passes.run(account, true, { forLaunch: true })
+    expect(await readFile(join(second, transcript), 'utf8')).toBe('private')
+    expect(await readdir(first)).toEqual([])
+  } finally {
     await rm(root, { recursive: true, force: true })
   }
 })

@@ -192,7 +192,12 @@ export async function prepareNamedCodexLaunchHome(
     historyReady = deps.captureReadiness(home, shared)
     await verify()
     check()
-    options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system, syncResources: true })
+    await options.deferConfigSync({
+      runtimeHomePath: home,
+      systemHomePath: system,
+      syncResources: true
+    })
+    await recheck()
   }
   options.onVerified?.(recheck, guard)
   return result

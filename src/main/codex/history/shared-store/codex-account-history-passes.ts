@@ -2,6 +2,7 @@ import {
   isSettledHistoryPassCurrent,
   historyStoreIdentity,
   assertHistoryLaunchReady,
+  assertSelectedHistoryStore,
   HISTORY_PASS_MOVE_OUTCOMES,
   resolveHistoryPassTarget,
   type HistoryPassOptions,
@@ -299,6 +300,7 @@ export class CodexAccountHistoryPasses {
       const result = await shareCodexAccountHistory({
         accountHome,
         storeHome,
+        assertStoreCurrent: () => assertSelectedHistoryStore(storeHome),
         // A user's own CODEX_SQLITE_HOME already points every home's databases at the store.
         sqliteHome: process.env.CODEX_SQLITE_HOME?.trim() ? null : storeHome,
         indexPendingDir,
@@ -340,15 +342,10 @@ export class CodexAccountHistoryPasses {
       setTimeout(() => {
         this.busyRetries.delete(key)
         // A request queued since (an unshare above all) decides instead; the retry would replace it.
-        if (
-          !isCodexAccountHistoryWorkStopping() &&
-          this.isStillShared(accountHome) &&
-          !this.requests.has(key)
-        ) {
-          void this.run(accountHome, true, {
-            stillWanted: () =>
-              !isCodexAccountHistoryWorkStopping() && this.isStillShared(accountHome)
-          }).catch(() => {})
+        const stillWanted = () =>
+          !isCodexAccountHistoryWorkStopping() && this.isStillShared(accountHome)
+        if (stillWanted() && !this.requests.has(key)) {
+          void this.run(accountHome, true, { stillWanted }).catch(() => {})
         }
       }, BUSY_RETRY_MS)
     )

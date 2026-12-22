@@ -124,7 +124,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       return this.getRuntimeHomePath()
     }
     if (options?.deferConfigSync) {
-      options.deferConfigSync({
+      await options.deferConfigSync({
         runtimeHomePath: getOrcaManagedCodexHomePath(),
         systemHomePath: getSystemCodexHomePath()
       })

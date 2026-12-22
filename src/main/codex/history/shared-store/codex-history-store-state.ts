@@ -2,7 +2,10 @@ import { realpath } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
+import {
+  getOrcaUserDataPath,
+  getSystemCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
@@ -82,6 +85,17 @@ async function resolveStorePath(path: string): Promise<string> {
       throw error
     }
     return join(await resolveStorePath(parent), basename(path))
+  }
+}
+
+export async function assertSelectedHistoryStore(storeHome: string): Promise<void> {
+  const selected = getSystemCodexHomePath()
+  const current = await resolveStorePath(selected)
+  if (
+    getSystemCodexHomePath() !== selected ||
+    historyStoreIdentity(current) !== historyStoreIdentity(storeHome)
+  ) {
+    throw new Error('The selected Codex history store changed during sharing.')
   }
 }
 
