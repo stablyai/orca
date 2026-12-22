@@ -226,6 +226,34 @@ export function createBoundedTimerPool(): BoundedTimerPool {
   }
 }
 
+/** A workspace drawn before its saved view arrived shows its first tabs: show the saved ones, unless the user picked since. */
+function restoreSavedSelection(state: AppState, ws: string, session: WorkspaceSessionState): void {
+  const groups = state.groupsByWorktree[ws] ?? []
+  const untouched =
+    state.activeGroupIdByWorktree[ws] === groups[0]?.id &&
+    groups.every(
+      ({ tabOrder, activeTabId, recentTabIds }) =>
+        activeTabId === (tabOrder[0] ?? null) && (recentTabIds?.length ?? 0) <= 1
+    )
+  if (!untouched) {
+    return
+  }
+  for (const { id, activeTabId } of session.tabGroups?.[ws] ?? []) {
+    const group = groups.find((entry) => entry.id === id)
+    if (
+      activeTabId &&
+      activeTabId !== group?.activeTabId &&
+      group?.tabOrder.includes(activeTabId)
+    ) {
+      state.activateTab(activeTabId, { worktreeId: ws, preservePreview: true, recordFocus: false })
+    }
+  }
+  const activeGroupId = session.activeGroupIdByWorktree?.[ws]
+  if (activeGroupId && groups.some((entry) => entry.id === activeGroupId)) {
+    state.focusGroup(ws, activeGroupId)
+  }
+}
+
 /** Apply moved-in session state for either a runtime partition (full scoped hydration) or a main-owned partition (local/ssh). */
 export function applyMovedInSessionRehydration(params: {
   readonly store: RehydrationStore
@@ -255,7 +283,9 @@ export function applyMovedInSessionRehydration(params: {
     const hasLivePty = (state.tabsByWorktree[ws] ?? []).some(
       (tab) => (state.ptyIdsByTabId[tab.id]?.length ?? 0) > 0
     )
-    if (ws === state.activeWorktreeId || splitWorkspaceKeys.has(ws) || hasLivePty) {
+    // Shown but not drawn yet: nothing to clobber, and hydrating first lets it draw the saved tabs.
+    const isDrawn = (state.groupsByWorktree[ws]?.length ?? 0) > 0
+    if ((ws === state.activeWorktreeId && isDrawn) || splitWorkspaceKeys.has(ws) || hasLivePty) {
       activeOrLiveOrSplit.push(ws)
     } else {
       unvisitedNonSplit.push(ws)
@@ -265,4 +295,9 @@ export function applyMovedInSessionRehydration(params: {
     hydrateScopedWorkspaces(state, unvisitedNonSplit, session)
   }
   mergeNonClobberingMainOwnedState(store, activeOrLiveOrSplit, stillOwned, session)
+  for (const ws of activeOrLiveOrSplit) {
+    if (!splitWorkspaceKeys.has(ws)) {
+      restoreSavedSelection(store.getState(), ws, session)
+    }
+  }
 }
