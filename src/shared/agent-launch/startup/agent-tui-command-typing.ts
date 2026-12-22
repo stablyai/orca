@@ -25,8 +25,14 @@ export async function typeAgentTuiCommand(args: {
   command: string
   write: (key: string) => Promise<AgentTuiCommandWriteOutcome>
   signal?: AbortSignal
+  /** False when the caller verified an empty input: a clear would erase what the user typed since. */
+  clearInput?: false
 }): Promise<AgentTuiCommandWriteOutcome> {
-  const keys = [AGENT_TUI_CLEAR_INPUT_LINE, ...args.command, '\r']
+  const keys = [
+    ...(args.clearInput === false ? [] : [AGENT_TUI_CLEAR_INPUT_LINE]),
+    ...args.command,
+    '\r'
+  ]
   for (let index = 0; index < keys.length; index += 1) {
     if (args.signal?.aborted) {
       return 'rejected'

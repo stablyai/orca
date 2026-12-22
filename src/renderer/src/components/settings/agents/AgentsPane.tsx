@@ -35,6 +35,7 @@ import { AgentRuntimeSetting } from './runtime/AgentRuntimeSetting'
 import { CodexTerminalServerIsolationSetting } from './runtime/CodexTerminalServerIsolationSetting'
 import { CodexHistorySharingSetting } from './behavior/CodexHistorySharingSetting'
 import { DeleteAgentHistoryWithWorkspaceSetting } from './behavior/DeleteAgentHistoryWithWorkspaceSetting'
+import { AgentSessionNameSyncSetting } from './behavior/AgentSessionNameSyncSetting'
 import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesTitle
@@ -150,6 +151,11 @@ export function AgentsPane({
           </>
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
+        <AgentSessionNameSyncSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+        />
         {!isPairedWebClientWindow() ? (
           <>
             <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />

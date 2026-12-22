@@ -6,12 +6,18 @@ import type {
 import { RuntimeWorkspaceArchive } from '../../workspaces/archive/runtime-workspace-archive'
 
 export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
-  async renameTerminal(handle: string, title: string | null): Promise<RuntimeTerminalRename> {
+  /** `userRename`: the user typed this name; without it, a client applied the title. */
+  async renameTerminal(
+    handle: string,
+    title: string | null,
+    options?: { userRename?: true }
+  ): Promise<RuntimeTerminalRename> {
     // A terminal main owns is renamed in main's layout, with or without a window.
-    const mainRename = await this.renameTerminalInMainLayout(handle, title)
+    const mainRename = await this.renameTerminalInMainLayout(handle, title, options)
     if (mainRename) {
       return mainRename
     }
+    const windowOptions = options?.userRename ? undefined : ({ recordInteraction: false } as const)
     // As the tab rename in the window: the name is stored trimmed, a blank one resets it.
     const customTitle = title?.trim() || null
     const pty = this.getLivePtyForHandle(handle)
@@ -35,7 +41,7 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       }
       for (const leaf of this.leaves.values()) {
         if (leaf.ptyId === pty.pty.ptyId) {
-          this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
+          this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId, windowOptions)
           return { handle, tabId: leaf.tabId, title }
         }
       }
@@ -43,13 +49,13 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       // A window without this pane cannot publish the rename for paired clients.
       if (this.notifier?.renameTerminal && tabId) {
         this.publishUnrenderedTerminalTitle(pty.pty.worktreeId, tabId, customTitle)
-        this.notifier.renameTerminal(tabId, customTitle, list)
+        this.notifier.renameTerminal(tabId, customTitle, list, windowOptions)
       }
       return { handle, tabId, title }
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
-    this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId)
+    this.notifier?.renameTerminal(leaf.tabId, customTitle, leaf.worktreeId, windowOptions)
     return { handle, tabId: leaf.tabId, title }
   }
 

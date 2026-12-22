@@ -161,4 +161,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     computerAwakeMode?: ComputerAwakeMode
     /** While Keep computer awake holds, hold the display too. Off by default; Modern Standby PCs hold it regardless. */
     keepScreenOn?: boolean
+    /** User tab renames also rename the agent session in the tab. Host-owned; absent reads as on. */
+    syncTabNameToAgentSession?: boolean
   }

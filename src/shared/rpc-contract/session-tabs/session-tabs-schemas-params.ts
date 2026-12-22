@@ -139,6 +139,8 @@ export const SetTabProps = lazyZodSchema(() =>
     viewMode: z.enum(['terminal', 'chat']).optional(),
     // A terminal tab's manual name; null clears it. Older hosts strip it and change nothing.
     customTitle: z.string().max(512).nullable().optional(),
+    // The user typed customTitle, so the tab's agent takes it as its session name; absent, it was applied.
+    userRename: z.literal(true).optional(),
     person: SessionTabListPerson.optional()
   })
 )

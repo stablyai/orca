@@ -9,9 +9,11 @@ import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/
 import { setWebRuntimeTabProps } from './web-runtime-tab-properties'
 
 // Push remote names to their owner so CLI, phones and other desktops agree (#29975).
+// Only a name the user typed (`userRename`) renames the host agent's session too.
 export function renameWebRuntimeTerminal(
   ptyId: string | null | undefined,
-  title: string | null
+  title: string | null,
+  userRename: boolean
 ): boolean {
   const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
   const environmentId = remote?.environmentId?.trim()
@@ -22,7 +24,11 @@ export function renameWebRuntimeTerminal(
     .call({
       selector: environmentId,
       method: 'terminal.rename',
-      params: { terminal: remote.handle, title },
+      params: {
+        terminal: remote.handle,
+        title,
+        ...(userRename ? { userRename: true } : {})
+      },
       timeoutMs: 15_000
     })
     .then((response) => {
@@ -55,7 +61,9 @@ function boundRemotePtyId(state: RenameStoreState, tab: TerminalTab): string | n
 export function renameHostTerminalTab(
   state: RenameStoreState,
   tabId: string,
-  title: string | null
+  title: string | null,
+  /** The user committed this name (not an applied title). */
+  byUser: boolean
 ): void {
   const entry = Object.entries(state.tabsByWorktree)
     .map(([worktreeId, tabs]) => ({ worktreeId, tab: tabs?.find((tab) => tab.id === tabId) }))
@@ -63,8 +71,15 @@ export function renameHostTerminalTab(
   if (!entry?.tab) {
     return
   }
-  renameWebRuntimeTerminal(boundRemotePtyId(state, entry.tab), title)
+  // An unchanged name committed on blur renames nothing.
+  const userRename = byUser && (entry.tab.customTitle ?? null) !== title
+  renameWebRuntimeTerminal(boundRemotePtyId(state, entry.tab), title, userRename)
   if (isWebTerminalSurfaceTabId(tabId)) {
-    setWebRuntimeTabProps({ worktreeId: entry.worktreeId, tabId, customTitle: title })
+    setWebRuntimeTabProps({
+      worktreeId: entry.worktreeId,
+      tabId,
+      customTitle: title,
+      ...(userRename ? { userRename: true as const } : {})
+    })
   }
 }

@@ -26,6 +26,20 @@ import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-st
 
 export type DeferredPointerComposerState = 'matched' | 'missing' | 'unreadable'
 
+/** Agents whose composer readRecognizedAgentComposerDraftFromContext reads: on their screens a null
+ *  read is a dialog (a folder-trust menu) or a repaint, never a composer Orca does not know. */
+export const RECOGNIZED_COMPOSER_AGENTS: ReadonlySet<string> = new Set<TerminalAgent>([
+  'claude',
+  'claude-agent-teams',
+  'codex',
+  'opencode',
+  'opencode2',
+  'pi',
+  'omp',
+  'antigravity',
+  'copilot'
+])
+
 const MAX_COMPOSER_FOOTER_LINES = 12
 const OPENCODE_BOX_GUTTER = '┃'
 
@@ -289,4 +303,20 @@ export function isAntigravityEmulatorComposerEmpty(emulator: {
     return false
   }
   return isAntigravityVisibleComposerEmpty(projectTerminalRows(emulator.getVisibleRows()).lines)
+}
+
+/** Antigravity's composer text on a caught-up emulator: '' when only its idle mode hint shows, null
+ *  outside the composer or while a turn or overlay shows. Unlike isAntigravityEmulatorComposerEmpty,
+ *  it reads agy 1.6's composer on the alternate screen. */
+export function readAntigravityEmulatorComposerDraft(
+  emulator: Parameters<typeof isAntigravityEmulatorComposerEmpty>[0]
+): string | null {
+  const context = emulator.getCursorLineContext()
+  const draft = readAntigravityComposerDraft(context)
+  if (draft === null || !context || antigravityComposerHoldsDraft(context)) {
+    return draft
+  }
+  return isAntigravityVisibleComposerEmpty(projectTerminalRows(emulator.getVisibleRows()).lines)
+    ? ''
+    : null
 }

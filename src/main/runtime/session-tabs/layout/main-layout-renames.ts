@@ -85,10 +85,12 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
     this.touchMobileSessionSnapshotsForPty(pty.ptyId)
   }
 
-  /** `terminal.rename` of a terminal main owns: names its tab in main's layout. */
+  /** `terminal.rename` of a terminal main owns: names its tab in main's layout. Only `userRename`
+   *  marks a name the user typed; any other is a title a client applied. */
   protected async renameTerminalInMainLayout(
     handle: string,
-    title: string | null
+    title: string | null,
+    options?: { userRename?: true }
   ): Promise<RuntimeTerminalRename | null> {
     const pane = this.mainOwnedPaneOfHandle(handle)
     if (!pane) {
@@ -104,7 +106,8 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       workspace: pane.worktreeId,
       tabId: pane.tabId,
       kind: 'custom',
-      title: written
+      title: written,
+      ...(options?.userRename ? { userRename: true as const } : {})
     })
     return { handle, tabId: pane.tabId, title }
   }
@@ -140,6 +143,8 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       isPinned?: boolean
       viewMode?: 'terminal' | 'chat'
       customTitle?: string | null
+      /** The user typed customTitle; absent, a client applied it. */
+      userRename?: true
     }
   ): Promise<boolean> {
     const surfaces = startedMainTerminalSurfaces(this)
@@ -185,7 +190,8 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
           workspace: worktreeId,
           tabId: ownedTab.id,
           kind: 'custom',
-          title
+          title,
+          ...(props.userRename ? { userRename: true as const } : {})
         })
       } else if (ownedTab.kind === 'agent-session') {
         await renameStructuredSessionConversation(ownedTab.entityId, props.customTitle, () =>

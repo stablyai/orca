@@ -271,6 +271,26 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
         isAntigravity
       )
     }
+    const composer = this.readCaughtUpRecognizedComposerDraft(ptyId, agent, isAntigravity)
+    if (!composer) {
+      return 'unreadable'
+    }
+    if (composer.draft === null) {
+      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
+      // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
+      // its caret under a selector, which an Enter would answer.
+      return isAntigravity || (agent === 'omp' && composer.cursorHidden) ? 'unreadable' : 'matched'
+    }
+    return isHeldAgentPromptDraft(composer.draft || undefined, pointer, 0) ? 'matched' : 'missing'
+  }
+
+  /** The live grid's composer once caught up to all output: its draft ('' when empty, null when no
+   *  known composer shows) and whether the cursor is hidden; null while the grid lags or is partial. */
+  protected readCaughtUpRecognizedComposerDraft(
+    ptyId: string,
+    agent: TerminalAgent | null,
+    isAntigravity: boolean
+  ): { draft: string | null; cursorHidden: boolean } | null {
     const state = this.readWholeScreenModel(ptyId)
     if (
       !state ||
@@ -278,17 +298,13 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       state.outputSequence < this.getPtyOutputSequence(ptyId) ||
       state.emulator.isSynchronizedOutput
     ) {
-      return 'unreadable'
+      return null
     }
     const context = state.emulator.getCursorLineContext()
-    const draft = readRecognizedAgentComposerDraftFromContext(context, agent, isAntigravity)
-    if (draft === null) {
-      // Unrecognised composers (cursor/droid/amp, or focus-out frames) keep pre-fix Enter instead
-      // of releasing into a blind redrive that would double-stage over the first pointer. OMP hides
-      // its caret under a selector, which an Enter would answer.
-      return isAntigravity || (agent === 'omp' && context?.cursorHidden) ? 'unreadable' : 'matched'
+    return {
+      draft: readRecognizedAgentComposerDraftFromContext(context, agent, isAntigravity),
+      cursorHidden: context?.cursorHidden === true
     }
-    return isHeldAgentPromptDraft(draft || undefined, pointer, 0) ? 'matched' : 'missing'
   }
 
   /** The composer's text: undefined when empty, null when the screen could not be read. */

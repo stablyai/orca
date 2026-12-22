@@ -15,6 +15,7 @@ import {
   getAgentGeneratedTabTitlesSearchKeywords,
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
+import { getAgentSessionNameSyncSearchEntry } from './behavior/agent-session-name-sync-copy'
 import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksSearchKeywords,
@@ -238,6 +239,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
+  getAgentSessionNameSyncSearchEntry(),
   getAgentAwakeSearchEntry(),
   getKeepScreenOnSearchEntry(),
   getDefaultAgentSearchEntry(),

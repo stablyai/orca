@@ -197,7 +197,11 @@ export const TERMINAL_QUERY_METHODS = [
     share: 'not-shared',
     params: TerminalRename,
     handler: async (params, { runtime }) => ({
-      rename: await runtime.renameTerminal(params.terminal, params.title || null)
+      rename: await runtime.renameTerminal(
+        params.terminal,
+        params.title || null,
+        params.userRename === true ? { userRename: true } : undefined
+      )
     })
   }),
   defineLayoutWriteMethod({
