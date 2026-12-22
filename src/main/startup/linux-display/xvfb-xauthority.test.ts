@@ -1,12 +1,13 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   createVirtualDisplayAuthFile,
   encodeXauthorityFile,
-  removeVirtualDisplayAuthFile,
-  virtualDisplayAuthPath
+  parseXvfbAuthArgFromCmdline,
+  readRunningXvfbAuthPath,
+  removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
 
 const tempDirs: string[] = []
@@ -49,18 +50,63 @@ describe('xvfb-xauthority', () => {
     expect(offset).toBe(buf.length)
   })
 
-  it('creates an owner-only 0600 Xauthority file and cleans it up', () => {
+  it('creates unique owner-only 0600 auth files per startup so concurrent starts do not clobber each other', () => {
     const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-xauth-test-'))
     tempDirs.push(runtimeDir)
     const env = { XDG_RUNTIME_DIR: runtimeDir }
 
-    const filePath = createVirtualDisplayAuthFile(99, env)
-    expect(virtualDisplayAuthPath(99, env)).toBe(filePath)
+    const first = createVirtualDisplayAuthFile(99, env)
+    const second = createVirtualDisplayAuthFile(99, env)
+    expect(first).not.toBe(second)
     if (process.platform !== 'win32') {
+      expect(statSync(first).mode & 0o777).toBe(0o600)
+      expect(statSync(second).mode & 0o777).toBe(0o600)
+    }
+
+    removeVirtualDisplayAuthFile(first)
+    expect(existsSync(first)).toBe(false)
+    expect(existsSync(second)).toBe(true)
+
+    removeVirtualDisplayAuthFile(second)
+    expect(existsSync(second)).toBe(false)
+  })
+
+  it('falls back to a private ephemeral directory when XDG_RUNTIME_DIR is unwritable', () => {
+    const blockedParent = mkdtempSync(join(tmpdir(), 'orca-xauth-blocked-'))
+    tempDirs.push(blockedParent)
+    const fileBlocker = join(blockedParent, 'not-a-dir')
+    writeFileSync(fileBlocker, 'block')
+
+    const filePath = createVirtualDisplayAuthFile(99, { XDG_RUNTIME_DIR: fileBlocker })
+    const ephemeralDir = dirname(filePath)
+    expect(existsSync(filePath)).toBe(true)
+    if (process.platform !== 'win32') {
+      expect(statSync(ephemeralDir).mode & 0o777).toBe(0o700)
       expect(statSync(filePath).mode & 0o777).toBe(0o600)
     }
 
     removeVirtualDisplayAuthFile(filePath)
-    expect(virtualDisplayAuthPath(99, env)).toBeNull()
+    expect(existsSync(filePath)).toBe(false)
+    expect(existsSync(ephemeralDir)).toBe(false)
+  })
+
+  it('parses -auth from /proc cmdline and rejects missing or world-readable auth files', () => {
+    const runtimeDir = mkdtempSync(join(tmpdir(), 'orca-xauth-proc-'))
+    tempDirs.push(runtimeDir)
+    const authPath = createVirtualDisplayAuthFile(99, { XDG_RUNTIME_DIR: runtimeDir })
+    const cmdline = Buffer.from(
+      ['Xvfb', ':99', '-auth', authPath, '-screen', '0', '1280x1024x24', ''].join('\0')
+    )
+
+    expect(parseXvfbAuthArgFromCmdline(cmdline)).toBe(authPath)
+    expect(parseXvfbAuthArgFromCmdline(['Xvfb', ':99', '-screen', '0', ''].join('\0'))).toBeNull()
+    expect(readRunningXvfbAuthPath(1234, () => cmdline)).toBe(authPath)
+
+    if (process.platform !== 'win32') {
+      chmodSync(authPath, 0o644)
+      expect(readRunningXvfbAuthPath(1234, () => cmdline)).toBeNull()
+    }
+    removeVirtualDisplayAuthFile(authPath)
+    expect(readRunningXvfbAuthPath(1234, () => cmdline)).toBeNull()
   })
 })

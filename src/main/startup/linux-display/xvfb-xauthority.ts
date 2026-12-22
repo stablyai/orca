@@ -1,11 +1,21 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmdirSync,
+  unlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 const FAMILY_LOCAL = 0x0100
 const FAMILY_WILD = 0xffff
 const MIT_MAGIC_COOKIE_NAME = 'MIT-MAGIC-COOKIE-1'
+const EPHEMERAL_DIR_PREFIX = 'orca-xvfb-'
 
 function encodeXauthField(value: Buffer): Buffer {
   const header = Buffer.allocUnsafe(2)
@@ -43,34 +53,65 @@ export function encodeXauthorityFile(
   ])
 }
 
-function resolveXauthDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  const uid = process.getuid?.() ?? 0
-  const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
-  const base = runtimeDir ? join(runtimeDir, 'orca-xvfb') : join(tmpdir(), `orca-xvfb-${uid}`)
-  mkdirSync(base, { recursive: true, mode: 0o700 })
-  const stat = lstatSync(base)
-  if (!stat.isDirectory() || stat.isSymbolicLink() || stat.uid !== uid) {
-    throw new Error(`Unsafe Xauthority directory: ${base}`)
+export function parseXvfbAuthArgFromCmdline(cmdline: Buffer | string): string | null {
+  const text = Buffer.isBuffer(cmdline) ? cmdline.toString('utf8') : cmdline
+  const args = text.split('\0')
+  for (let i = 0; i < args.length - 1; i += 1) {
+    if (args[i] === '-auth') {
+      const candidate = args[i + 1]?.trim()
+      return candidate ? candidate : null
+    }
   }
-  return base
+  return null
 }
 
-export function virtualDisplayAuthPath(
-  displayNumber: number,
-  env: NodeJS.ProcessEnv = process.env
+function isPrivateOwnedAuthFile(filePath: string, uid: number = process.getuid?.() ?? 0): boolean {
+  try {
+    const stat = lstatSync(filePath)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.uid !== uid) {
+      return false
+    }
+    return process.platform === 'win32' || (stat.mode & 0o077) === 0
+  } catch {
+    return false
+  }
+}
+
+export function readRunningXvfbAuthPath(
+  pid: number,
+  readCmdline: (targetPid: number) => Buffer | string = (targetPid) =>
+    readFileSync(`/proc/${targetPid}/cmdline`)
 ): string | null {
   try {
-    const dir = resolveXauthDirectory(env)
-    const file = join(dir, `xauth-${displayNumber}`)
-    if (!existsSync(file)) {
+    const authPath = parseXvfbAuthArgFromCmdline(readCmdline(pid))
+    if (!authPath) {
       return null
     }
-    const stat = lstatSync(file)
-    const uid = process.getuid?.() ?? 0
-    return stat.isFile() && !stat.isSymbolicLink() && stat.uid === uid ? file : null
+    return isPrivateOwnedAuthFile(authPath) ? authPath : null
   } catch {
     return null
   }
+}
+
+function resolveXauthDirectory(env: NodeJS.ProcessEnv = process.env): string {
+  const uid = process.getuid?.() ?? 0
+  const runtimeDir = env.XDG_RUNTIME_DIR?.trim()
+  if (runtimeDir) {
+    const candidate = join(runtimeDir, 'orca-xvfb')
+    try {
+      mkdirSync(candidate, { recursive: true, mode: 0o700 })
+      const stat = lstatSync(candidate)
+      if (stat.isDirectory() && !stat.isSymbolicLink() && stat.uid === uid) {
+        if (process.platform !== 'win32' && (stat.mode & 0o077) !== 0) {
+          chmodSync(candidate, 0o700)
+        }
+        return candidate
+      }
+    } catch {
+      // Unwritable or missing XDG_RUNTIME_DIR falls back to a private mkdtemp directory.
+    }
+  }
+  return mkdtempSync(join(tmpdir(), EPHEMERAL_DIR_PREFIX))
 }
 
 export function createVirtualDisplayAuthFile(
@@ -78,10 +119,8 @@ export function createVirtualDisplayAuthFile(
   env: NodeJS.ProcessEnv = process.env
 ): string {
   const dir = resolveXauthDirectory(env)
-  const file = join(dir, `xauth-${displayNumber}`)
-  try {
-    unlinkSync(file)
-  } catch {}
+  const uniqueSuffix = `${process.pid}-${randomBytes(4).toString('hex')}`
+  const file = join(dir, `xauth-${displayNumber}-${uniqueSuffix}`)
   writeFileSync(file, encodeXauthorityFile(displayNumber), { mode: 0o600, flag: 'wx' })
   return file
 }
@@ -93,4 +132,10 @@ export function removeVirtualDisplayAuthFile(filePath: string | null): void {
   try {
     unlinkSync(filePath)
   } catch {}
+  const parent = dirname(filePath)
+  if (dirname(parent) === tmpdir() && basename(parent).startsWith(EPHEMERAL_DIR_PREFIX)) {
+    try {
+      rmdirSync(parent)
+    } catch {}
+  }
 }

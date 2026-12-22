@@ -13,8 +13,8 @@ import {
 } from './x-display-artifacts'
 import {
   createVirtualDisplayAuthFile,
-  removeVirtualDisplayAuthFile,
-  virtualDisplayAuthPath
+  readRunningXvfbAuthPath,
+  removeVirtualDisplayAuthFile
 } from './xvfb-xauthority'
 
 // Linux offscreen serve needs X11 before ready; Electron headless/Ozone-headless also crash on page load, so provision Xvfb when absent.
@@ -204,10 +204,12 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
       // Reuse only a live server: orphan sockets would advertise browser support that crashes on first tab.
       if (isManagedDisplayServerAlive(displayNumber)) {
         if (isUnixSocket(xvfbSocketPath(displayNumber))) {
-          const existingAuth = virtualDisplayAuthPath(displayNumber)
-          if (existingAuth) {
-            process.env.XAUTHORITY = existingAuth
+          const lockPid = readDisplayLockPid(displayNumber)
+          const existingAuth = lockPid !== null ? readRunningXvfbAuthPath(lockPid) : null
+          if (!existingAuth) {
+            continue
           }
+          process.env.XAUTHORITY = existingAuth
           process.env.DISPLAY = `:${displayNumber}`
           servesOnOwnVirtualDisplay = true
           return true
@@ -234,14 +236,16 @@ export function ensureVirtualDisplayForHeadlessServe(options: { isServeMode: boo
 
 function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable' {
   const display = `:${displayNumber}`
+  let authFilePath: string | null = null
   try {
-    xvfbAuthFilePath = createVirtualDisplayAuthFile(displayNumber)
+    authFilePath = createVirtualDisplayAuthFile(displayNumber)
+    xvfbAuthFilePath = authFilePath
     xvfbProcess = spawn(
       'Xvfb',
       [
         display,
         '-auth',
-        xvfbAuthFilePath,
+        authFilePath,
         '-screen',
         '0',
         '1280x1024x24',
@@ -255,18 +259,25 @@ function startVirtualDisplay(displayNumber: number): DisplayStart | 'unavailable
         detached: true
       }
     )
+    const ownedAuthPath = authFilePath
+    xvfbProcess.once('exit', () => {
+      removeVirtualDisplayAuthFile(ownedAuthPath)
+      if (xvfbAuthFilePath === ownedAuthPath) {
+        xvfbAuthFilePath = null
+      }
+    })
     xvfbProcess.once('error', (error) => {
       console.warn('[serve] Xvfb failed to start:', error instanceof Error ? error.message : error)
     })
     // Successful spawn supplies PID immediately; failed PATH lookup reports asynchronously.
     if (xvfbProcess.pid === undefined) {
       xvfbProcess = null
-      removeVirtualDisplayAuthFile(xvfbAuthFilePath)
+      removeVirtualDisplayAuthFile(authFilePath)
       xvfbAuthFilePath = null
       return 'unavailable'
     }
   } catch (error) {
-    removeVirtualDisplayAuthFile(xvfbAuthFilePath)
+    removeVirtualDisplayAuthFile(authFilePath)
     xvfbAuthFilePath = null
     console.warn(
       '[serve] Could not start Xvfb:',
