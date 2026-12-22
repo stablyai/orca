@@ -128,10 +128,11 @@ const parseMs = (v?: string): number | undefined =>
 
 function formatHistoryMessage(
   msg: LarkListedMessage,
-  routed: LarkRoutedMessage
+  routed: LarkRoutedMessage,
+  mentionNames?: ReadonlyMap<string, string>
 ): { text: string; baseText: string } | null {
   const localCardText = msg.senderType !== 'user' ? sentReplies.get(msg.messageId) : undefined
-  const rawText = formatLarkListedMessage(msg, { localCardText })
+  const rawText = formatLarkListedMessage(msg, { localCardText, mentionNames })
   const baseText = rawText ? clipTopicText(rawText) : ''
   const fileLines = formatLarkTopicAttachmentLines(msg, routed)
   const text = [baseText, fileLines].filter(Boolean).join('\n\n')
@@ -266,7 +267,14 @@ async function fetchHistory(
 
   const items: ConnectorContextItem[] = leadMore ? [{ kind: 'more' }] : []
   const baseTexts: string[] = leadMore ? [''] : []
-  selected.forEach(({ msg, text, baseText }, idx) => {
+  selected.forEach((entry, idx) => {
+    const { msg } = entry
+    const resolved =
+      msg.msgType === 'interactive' && names.size > 0
+        ? formatHistoryMessage(msg, routed, names)
+        : null
+    const text = resolved?.text ?? entry.text
+    const baseText = resolved?.baseText ?? entry.baseText
     const id = msg.senderId ?? ''
     if (msg.senderType !== 'user') {
       const botName = id ? (deps.resolveLocalBotName?.(id) ?? names.get(id)) : undefined
