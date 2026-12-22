@@ -17,6 +17,7 @@ import {
   withoutMath
 } from '../math/mobile-markdown-math-nodes'
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
+import { normalizeHtmlBlock } from './mobile-markdown-html-indentation'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
@@ -265,7 +266,9 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (typeof piece !== 'string') {
         return inline ? [piece] : [{ type: 'paragraph', children: [piece] }]
       }
-      const text = unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
+      const text = inline
+        ? unindentImages(normalizeMobileMarkdownPreviewHtml(piece))
+        : normalizeHtmlBlock(piece, markdown)
       if (!text) {
         return []
       }

@@ -1,0 +1,94 @@
+import type MarkdownIt from 'markdown-it'
+import type { Token } from '../blocks/mobile-markdown-code-nodes'
+import { unindentImages } from './mobile-markdown-html-images'
+import { LINK_LINE, normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
+
+// Match whole tags so a quoted '<pre>' cannot change the indentation mode.
+const HTML_LAYOUT =
+  /(?:^|\n)(?: {4}| {0,3}\t)[ \t]*|<br\s*\/?>[ \t]+(?=<a\s)|<\/?[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi
+
+// Double the marker so punctuation inside a pre cannot become a separator between links.
+const PRE_LINE = LINK_LINE + LINK_LINE
+const MARKDOWN_BLOCK = /^(?:>|(?:#{1,6}|[-+*]|\d{1,9}[.)])(?:\s|$)|`{3}|~{3})/
+const isLinkLine = (line: string | undefined) =>
+  line?.includes(LINK_LINE) && !line.includes(PRE_LINE) && !MARKDOWN_BLOCK.test(line.trimStart())
+
+function markLinkLines(html: string): string {
+  let preformatted = false
+  const cellLink = /[ \t]*<br\s*\/?>[ \t]*\n(?: {4}| {0,3}\t)[ \t]*<a\s/iy
+  let boundary: { end: number; isBreak: boolean } | undefined
+  return html.replace(HTML_LAYOUT, (token, offset: number) => {
+    if (/^<\/?pre[\s>]/i.test(token)) {
+      preformatted = token[1] !== '/'
+      if (preformatted) {
+        return token + PRE_LINE
+      }
+    }
+    if (preformatted) {
+      return token
+    }
+    if (token[0] === '<') {
+      boundary = /^<(?:br|t[dh])\b/i.test(token)
+        ? { end: offset + token.length, isBreak: /^<br/i.test(token) }
+        : undefined
+      return token.trimEnd() === token ? token : token + LINK_LINE
+    }
+    const start = offset + token.length
+    const end = html.indexOf('\n', start)
+    const line = html.slice(start, end === -1 ? html.length : end)
+    const previous = boundary && !html.slice(boundary.end, offset).trim() ? boundary : undefined
+    boundary = undefined
+    cellLink.lastIndex = end + 1
+    if (/<pre[\s>]/i.test(line)) {
+      return token
+    }
+    if (
+      (previous && !previous.isBreak && end !== -1 && cellLink.test(html)) ||
+      /^(?:<(?:strong|span|b|em|i)\b[^<>]*>)*<a(?:\s|$)/i.test(line) ||
+      (previous?.isBreak && /^[^<]*<a(?:\s|$)/i.test(line))
+    ) {
+      return token + LINK_LINE
+    }
+    return token
+  })
+}
+
+// Reflow only indented code made from layout whitespace. Lists, fences and pre remain untouched.
+export function normalizeHtmlBlock(html: string, markdown: MarkdownIt): string {
+  const mark = /<a\s/i.test(html) && !html.includes(LINK_LINE) ? markLinkLines : undefined
+  const text = unindentImages(normalizeMobileMarkdownPreviewHtml(html, mark))
+  if (!mark || !text.includes(LINK_LINE)) {
+    return text
+  }
+  const plain = text.replaceAll(LINK_LINE, '')
+  const blocks: Token[] = []
+  markdown.block.parse(plain, markdown, {}, blocks)
+  const lines = text.split('\n')
+  for (const block of blocks) {
+    if (block.type !== 'code_block' || block.level || !block.map) {
+      continue
+    }
+    let afterLink = false
+    for (let row = block.map[0]; row < block.map[1]; row++) {
+      const line = lines[row] ?? ''
+      if (isLinkLine(line)) {
+        lines[row] = line.trimStart()
+        afterLink = true
+      } else if (afterLink) {
+        afterLink = false
+        // Keep a separator between links, but preserve a following example as code.
+        const separator =
+          !line.includes(PRE_LINE) &&
+          isLinkLine(lines[row + 1]) &&
+          /^[\s\p{P}\p{S}]*$/u.test(markdown.utils.unescapeAll(line))
+        if (line.trim() && !separator) {
+          lines[row] = '\n' + line
+        }
+      }
+    }
+    if (afterLink) {
+      lines[block.map[1] - 1] += '\n'
+    }
+  }
+  return lines.join('\n').replaceAll(LINK_LINE, '')
+}
