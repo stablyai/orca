@@ -201,6 +201,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
+    if (this.accountPhones.refuses(device.accountPhone, request.method)) {
+      return reply(JSON.stringify(this.buildError(request.id, 'phone_pass_required', 'No pass')))
+    }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     // The owner's own device naming a teammate's workspace acts there as his window's view does.
     const route = routeOwnerDeviceViewRequest(

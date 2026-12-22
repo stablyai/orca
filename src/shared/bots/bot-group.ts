@@ -218,12 +218,25 @@ export const BOT_GROUP_CONTEXT_MAX = 24_000
 /** Room history lines serialized under the context budget: the oldest go first, never the last
  *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
+  // Try the whole history and one trim before encoding individual lines.
   let start = 0
-  while (
-    start < lines.length - kept &&
-    JSON.stringify(lines.slice(start)).length > BOT_GROUP_CONTEXT_MAX
-  ) {
-    start += 1
+  while (start < 2) {
+    const context = JSON.stringify(lines.slice(start))
+    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
+      return context
+    }
+    start++
   }
-  return JSON.stringify(lines.slice(start))
+  const tail: string[] = []
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let length = 1
+  for (let index = lines.length - 1; index >= start; index--) {
+    const encoded = JSON.stringify(lines[index]) ?? 'null'
+    length += encoded.length + 1
+    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+      break
+    }
+    tail.push(encoded)
+  }
+  return `[${tail.toReversed().join(',')}]`
 }

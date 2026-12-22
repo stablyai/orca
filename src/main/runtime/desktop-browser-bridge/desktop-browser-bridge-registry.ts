@@ -312,11 +312,11 @@ function unavailableError(): BrowserError {
   )
 }
 
-const registries = new WeakMap<object, DesktopBrowserBridgeRegistry>()
+const registries = new WeakMap<WeakKey, DesktopBrowserBridgeRegistry>()
 
-export function peekDesktopBrowserBridgeRegistry(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRegistry | undefined {
+export function peekDesktopBrowserBridgeRegistry(
+  runtime: WeakKey
+): DesktopBrowserBridgeRegistry | undefined {
   return registries.get(runtime)
 }
 
