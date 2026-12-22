@@ -60,9 +60,37 @@ export function SidebarSectionContextMenu({
   )
 }
 
-export function SidebarSectionsSubmenu() {
+function SidebarSectionItems() {
   const t = useTranslate()
   const controls = useSectionMenuControls()
+  return (
+    <>
+      <DropdownMenuLabel>
+        {t('settings.sidebarSections.title', 'Sidebar sections')}
+      </DropdownMenuLabel>
+      {Object.entries(controls).map(([id, control]) => (
+        <DropdownMenuCheckboxItem
+          key={id}
+          checked={control.checked}
+          disabled={control.disabled}
+          onSelect={(event) => event.preventDefault()}
+          onCheckedChange={control.onChange}
+        >
+          <control.icon className="size-4 text-muted-foreground" />
+          {control.label}
+        </DropdownMenuCheckboxItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
+        <Settings className="size-4" />
+        {t('settings.sidebarSections.open', 'Sidebar settings')}
+      </DropdownMenuItem>
+    </>
+  )
+}
+
+export function SidebarSectionsSubmenu() {
+  const t = useTranslate()
   if (!isMainWindow()) {
     return null
   }
@@ -75,26 +103,7 @@ export function SidebarSectionsSubmenu() {
           {t('settings.sidebarSections.customize', 'Customize sidebar')}
         </DropdownMenuSubTrigger>
         <DropdownMenuSubContent density="comfortable">
-          <DropdownMenuLabel>
-            {t('settings.sidebarSections.title', 'Sidebar sections')}
-          </DropdownMenuLabel>
-          {Object.entries(controls).map(([id, control]) => (
-            <DropdownMenuCheckboxItem
-              key={id}
-              checked={control.checked}
-              disabled={control.disabled}
-              onSelect={(event) => event.preventDefault()}
-              onCheckedChange={control.onChange}
-            >
-              <control.icon className="size-4 text-muted-foreground" />
-              {control.label}
-            </DropdownMenuCheckboxItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={openSidebarSectionsSettings}>
-            <Settings className="size-4" />
-            {t('settings.sidebarSections.open', 'Sidebar settings')}
-          </DropdownMenuItem>
+          <SidebarSectionItems />
         </DropdownMenuSubContent>
       </DropdownMenuSub>
     </>
