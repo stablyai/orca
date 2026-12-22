@@ -1,3 +1,4 @@
+import { openSharedCodexChat } from '../../app-server/shared-servers/codex-shared-server-key'
 import {
   codexUsesHostCredentials,
   readCodexConfiguredLaunchDefaults
@@ -207,18 +208,17 @@ export function codexConnectionOpener(
     refuseFrontOutsideRelay(sessionId)
     // A pooled launch retires a hand-back's exemption, as a relayed one does.
     takeProviderRelayHandedBack(sessionId)
-    return pool()
-      .open(connectionLaunch, handlers ?? {}, {
-        sessionId,
-        start: startup.start,
-        skillRoots,
-        codexVersion: launch.codexVersion ?? null,
-        ...(freshStart ? { freshStart } : {}),
-        ...(launch.launchAccount ? { launchAccount: launch.launchAccount } : {}),
-        // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
-        // history to rebuild after a restart, so either ends with this app.
-        keepable: !appBound
-      })
+    return openSharedCodexChat(pool(), connectionLaunch, handlers ?? {}, {
+      sessionId,
+      start: startup.start,
+      skillRoots,
+      codexVersion: launch.codexVersion ?? null,
+      ...(freshStart ? { freshStart } : {}),
+      ...(launch.launchAccount ? { launchAccount: launch.launchAccount } : {}),
+      // A shared server runs no daemon tool front, and an ephemeral thread has no persisted
+      // history to rebuild after a restart, so either ends with this app.
+      keepable: !appBound
+    })
       .then((connection) => {
         reportCodexServerLaunch('shared')
         return connection
