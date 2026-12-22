@@ -35,6 +35,7 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
 
   protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+  protected abstract orchestrationDbPath(): string
 
   redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
     const restored: string[] = []
@@ -113,9 +114,10 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
         }
         const { resolveChatProjectEnv } =
           await import('./agent-session/environment/chat-project-env')
-        return resolveChatProjectEnv(record, store(), this.botGroupHomeIds, () =>
-          this.getExistingOrchestrationDbForReceipts()
-        )
+        return resolveChatProjectEnv(record, store(), this.botGroupHomeIds, {
+          read: () => this.getExistingOrchestrationDbForReceipts(),
+          path: () => this.orchestrationDbPath()
+        })
       },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),

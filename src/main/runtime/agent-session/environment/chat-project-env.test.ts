@@ -1,4 +1,5 @@
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished } from 'vitest'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { projectHostSetupProjectionFromRepos } from '../../../../shared/project/host-setup/project-host-setup-projection'
 import { composeWorktreeId } from '../../../../shared/worktree/id'
@@ -11,7 +12,7 @@ import {
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { resolveChatProjectEnv } from './chat-project-env'
 
-it('keeps a project environment out of a worker launched in the same user checkout', async () => {
+it('keeps project defaults out of other users and workers in the same checkout', async () => {
   const repo = { id: 'api', displayName: 'API', path: '/projects/api', badgeColor: '', addedAt: 1 }
   const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
   const store = partialRuntimeStore({
@@ -23,13 +24,10 @@ it('keeps a project environment out of a worker launched in the same user checko
   const record = agentSessionRecordFixture()
   const worktreeId = composeWorktreeId(repo.id, repo.path)
   record.location.workspaceId = worktreeId
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
   const read = () =>
-    resolveChatProjectEnv(
-      record,
-      store,
-      () => [],
-      () => null
-    )
+    resolveChatProjectEnv(record, store, () => [], { read: () => db, path: () => ':memory:' })
   expect(await read()).toEqual({ API_TOKEN: 'fixture' })
   const { sessionId } = record
   const handle = mintStructuredWorkerHandle()
@@ -47,4 +45,10 @@ it('keeps a project environment out of a worker launched in the same user checko
   } finally {
     structuredWorkerIdentities.forget(handle)
   }
+  db.recordBotConversationActsFor(sessionId, {
+    actsFor: [
+      { kind: 'person', source: 'orca', userId: 'teammate', role: 'member', workspaceId: null }
+    ]
+  })
+  expect(await read()).toEqual({})
 })

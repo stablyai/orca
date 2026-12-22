@@ -1,8 +1,14 @@
+import { stat } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { actsForOwner } from '../../../../shared/bots/bot-acts-for'
+import { lastOrchestrationDbRecovery } from '../../orchestration/db/orchestration-db-file'
+import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
 import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   isRecordedStructuredWorkerSession,
+  readStructuredAgentSessionRecord,
   resolveStructuredWorkerIdentityForSession
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -15,11 +21,25 @@ import { botOwnerOf } from '../../../bots/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
 
+async function databaseExists(path: string): Promise<boolean> {
+  try {
+    await stat(path)
+    return true
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
+  }
+}
+
+const lastRecoveryByDatabase = new WeakMap<OrchestrationDb, number>()
+
 export async function resolveChatProjectEnv(
-  { location, provider, sessionId }: AgentSessionRecord,
+  { location, provider, sessionId, createdAt }: AgentSessionRecord,
   store: RuntimeStore,
   readExtraHomeFolderIds: () => readonly string[],
-  readWorkerDb: () => OrchestrationDb | null
+  authority: { read: () => OrchestrationDb | null; path: () => string }
 ): Promise<Record<string, string>> {
   if (
     // Hermes tools share one profile gateway across unrelated chats.
@@ -71,12 +91,36 @@ export async function resolveChatProjectEnv(
     return {}
   }
   // A worker can launch inside a user's existing worktree without owning it.
-  const db = readWorkerDb()
-  if (
-    resolveStructuredWorkerIdentityForSession(sessionId, db) ||
-    (db && isRecordedStructuredWorkerSession(canonicalOrcaSessionId(sessionId), db))
-  ) {
+  let db = authority.read()
+  if (!db && (await databaseExists(authority.path()))) {
+    // The file may have appeared since startup while its lazy reader is still loading.
+    await loadOrchestrationDbClass()
+    db = authority.read()
+    if (!db) {
+      return {}
+    }
+  }
+  if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
     return {}
+  }
+  if (db) {
+    const root = canonicalOrcaSessionId(sessionId)
+    let recovery = lastRecoveryByDatabase.get(db)
+    if (recovery === undefined) {
+      recovery = await lastOrchestrationDbRecovery(authority.path())
+      lastRecoveryByDatabase.set(db, recovery)
+    }
+    if (recovery) {
+      const started =
+        root === sessionId ? createdAt : readStructuredAgentSessionRecord(root)?.createdAt
+      if (!started || started <= recovery) {
+        return {}
+      }
+    }
+    const stamp = db.getBotConversationActsFor(root)
+    if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
+      return {}
+    }
   }
   const context = await resolveProjectRuntimeContext({
     store: {
@@ -86,11 +130,11 @@ export async function resolveChatProjectEnv(
     },
     repoId,
     projectId: setup.projectId,
-    principal: { kind: 'agent' },
+    principal: { kind: 'chat' },
     stage: 'runtime',
     timeoutMs: 3500
   })
-  if (context.timedOut) {
+  if (context.timedOutRequired) {
     throw new Error('Project secret lookup timed out. Check your secret manager and try again.')
   }
   const missing = [

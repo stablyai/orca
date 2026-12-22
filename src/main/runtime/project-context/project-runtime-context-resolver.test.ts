@@ -132,17 +132,32 @@ describe('resolveProjectRuntimeContext', () => {
 
     vi.useFakeTimers()
     try {
-      const pending = resolveProjectRuntimeContext({
-        store,
-        repoId: 'repo-api',
-        principal: { kind: 'user-terminal' },
-        timeoutMs: 15,
-        resolveSecrets: () => new Promise(() => undefined)
+      const slowLookup = (project: Project) =>
+        resolveProjectRuntimeContext({
+          store: { ...store, getProjects: () => [project] },
+          repoId: 'repo-api',
+          principal: { kind: 'chat' },
+          timeoutMs: 15,
+          resolveSecrets: () => new Promise(() => undefined)
+        })
+      const required = slowLookup(sampleProject)
+      const optional = slowLookup({
+        ...sampleProject,
+        config: {
+          ...sampleProject.config,
+          secretDeclarations: [
+            { name: 'NPM_TOKEN', required: true, stage: 'build' },
+            { name: 'DATABASE_URL', required: false, stage: 'runtime' }
+          ]
+        }
       })
       await vi.advanceTimersByTimeAsync(20)
-      const timedOutCtx = await pending
-      expect(timedOutCtx.timedOut).toBe(true)
-      expect(timedOutCtx.env).toEqual({ APP_ENV: 'development' })
+      expect((await required).timedOutRequired).toBe(true)
+      expect(await optional).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { APP_ENV: 'development' }
+      })
     } finally {
       vi.useRealTimers()
     }

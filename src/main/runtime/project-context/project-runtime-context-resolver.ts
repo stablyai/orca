@@ -19,6 +19,7 @@ import type { ProjectSecretReadinessResult } from '../../../shared/project/secre
 export type ProjectRuntimePrincipal =
   | { kind: 'user-terminal' }
   | { kind: 'agent' }
+  | { kind: 'chat' }
   | { kind: 'bot'; isOwnerTurn: boolean; secretGrants?: readonly string[] }
 
 export type ProjectRuntimeContextStore = Pick<
@@ -48,6 +49,7 @@ export type ResolvedProjectRuntimeContext = {
   missingRequiredSecrets: string[]
   failedRequiredSecrets: { name: string; error?: string }[]
   timedOut: boolean
+  timedOutRequired?: boolean
   mcpServers: Record<string, ProjectMcpServerEntry>
   disabledSkills: Record<string, boolean>
   instructionsPath: string | null
@@ -203,7 +205,7 @@ export async function resolveProjectRuntimeContext(
   const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
   // Only Project Settings can request secrets for native Chat, never an untrusted checkout.
   const yamlSecrets =
-    args.principal.kind === 'agent'
+    args.principal.kind === 'chat'
       ? undefined
       : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
   const mergedDeclarations = mergeSecretDeclarations(
@@ -262,7 +264,11 @@ export async function resolveProjectRuntimeContext(
       env,
       missingRequiredSecrets: [],
       failedRequiredSecrets: [],
-      timedOut: true
+      timedOut: true,
+      timedOutRequired: effectiveDeclarations.some(
+        ({ required, stage: scope = 'runtime' }) =>
+          required !== false && (scope === 'both' || scope === stage)
+      )
     }
   }
 
