@@ -329,10 +329,10 @@ describe('Lark Card JSON 2.0 builder', () => {
 
     expect(
       await contentOf(
-        'A ![chart](https://a.test/c.png "t"), ![](https://a.test/d.png), [![build](b.svg)](https://a.test)!'
+        'A ![chart](https://a.test/c.png "t"), ![](https://a.test/d.png), [![a\\]b](b.svg)](https://a.test)!'
       )
     ).toBe(
-      'A [chart](https://a.test/c.png "t"), [https://a.test/d.png](https://a.test/d.png), [build](https://a.test)!'
+      'A [chart](https://a.test/c.png "t"), [https://a.test/d.png](https://a.test/d.png), [a\\]b](https://a.test)!'
     )
 
     expect(

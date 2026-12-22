@@ -28,8 +28,9 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
       cursor = end
     }
     if (node.type === 'image') {
-      const label = node.alt || node.url
-      replaceWith(inLink ? label : node.alt ? raw.slice(1) : raw.replace('![', `[${label}`))
+      const labelEnd = raw.lastIndexOf('](')
+      const label = raw.slice(2, labelEnd) || node.url
+      replaceWith(inLink ? label : `[${label}${raw.slice(labelEnd)}`)
     } else if (node.type === 'table' && ++tables > LARK_CARD_MAX_TABLES) {
       const lineStart = markdown.lastIndexOf('\n', start - 1) + 1
       // Keeps the fence inside the quote or list item the table is in.
