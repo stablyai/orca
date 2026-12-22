@@ -1,5 +1,9 @@
 import { readObservedFileSync as readFileSync } from '../../../filesystem/file-content-observation'
 
+import type {
+  AgentHookInstallStatus,
+  AgentHookTarget
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type { HooksConfig } from './hook-config-schema'
 import { readCrashNulFilledHookConfigBackup } from './crash-nul-filled-hook-config-backup'
@@ -16,7 +20,7 @@ export type HooksJsonSnapshot = {
   unparsable?: boolean
 }
 
-function parseHooksJson(raw: string): Pick<HooksJsonSnapshot, 'config' | 'unparsable'> {
+export function parseHooksJson(raw: string): Pick<HooksJsonSnapshot, 'config' | 'unparsable'> {
   // JSON.parse rejects a decoded UTF-8 BOM.
   const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw
   try {
@@ -47,4 +51,20 @@ export function readHooksJsonWithRaw(configPath: string): HooksJsonSnapshot {
 
 export function readHooksJson(configPath: string): HooksConfig | null {
   return readHooksJsonWithRaw(configPath).config
+}
+
+export function hooksJsonErrorStatus(
+  agent: AgentHookTarget,
+  configPath: string,
+  detail: string,
+  unparsable = false
+): AgentHookInstallStatus {
+  return {
+    agent,
+    state: 'error',
+    configPath,
+    managedHooksPresent: false,
+    detail,
+    ...(unparsable ? { failureKind: 'parse' } : {})
+  }
 }

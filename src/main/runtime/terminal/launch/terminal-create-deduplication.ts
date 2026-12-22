@@ -193,11 +193,16 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     if (adoptedStablePane) {
       followup?.onSettled?.(false)
     } else if (followup) {
-      void this.deliverStartupFollowup(terminal.handle, followup, {
-        terminalCreation: terminal,
-        assertBeforePromptWrite: followup.assertBeforePromptWrite,
-        ...(opts.signal ? { signal: opts.signal } : {})
-      }).then(followup.onSettled)
+      const deliver = () =>
+        this.deliverStartupFollowup(terminal.handle, followup, {
+          terminalCreation: terminal,
+          assertBeforePromptWrite: followup.assertBeforePromptWrite,
+          ...(opts.signal ? { signal: opts.signal } : {})
+        })
+      const accepted = followup.workerBound
+        ? followup.workerBound.then((bound) => bound && deliver())
+        : deliver()
+      void accepted.then(followup.onSettled)
     }
     return terminal
   }
