@@ -27,14 +27,19 @@ import {
   settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { OrcaRuntimeWithContinuationGuard } from './terminal-continuation-guard'
+import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
+import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
 import {
   prepareWindowsAntigravityPromptWrite,
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithContinuationGuard {
+export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
+  protected abstract createAgentPromptRenderGate(
+    ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
+  ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
+
   protected async writeTerminalAgentPrompt(
     handle: string,
     ptyId: string,
@@ -84,7 +89,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
-    let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
+    let renderGate: ReturnType<
+      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
+    > = null
     const ensurePermissionSafe = (): Promise<void> | null => {
       assertWritable(admissionSignal)
       const catchUp = permission.checkSafe()
@@ -98,11 +105,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const createArmedRenderGate = () => {
       renderGate?.dispose()
-      renderGate = options.composerReady
+      const next = options.composerReady
         ? null
         : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
-      renderGate?.arm()
-      return renderGate
+      next?.arm()
+      return next
     }
     try {
       await beforeWrite(admissionSignal)
@@ -125,13 +132,6 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       const pasteSafe = ensurePermissionSafe()
       if (pasteSafe) {
         await pasteSafe
-      }
-      if (options.manualContinuation) {
-        const screen = await this.readCurrentTerminalWaitScreen(ptyId)
-        assertWritable(admissionSignal)
-        options.manualContinuation()
-        this.assertContinuationInputClear(ptyId, screen)
-        permission.assertSafe()
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
@@ -170,7 +170,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             readLaunchWatch: () =>
               this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
             guardSubmit: (currentPastedAt) =>
-              this.guardContinuationOrPrompt(
+              this.guardAgentPromptSubmit(
                 handle,
                 ptyId,
                 { ...options, promptForSchedule: activeWrite.prompt },
@@ -194,7 +194,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
                 current,
                 screen
               ),
-            rearmRenderGate: createArmedRenderGate,
+            rearmRenderGate: () => {
+              renderGate = createArmedRenderGate()
+              return renderGate
+            },
             writePaste: () => {
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
               return Boolean(
@@ -219,10 +222,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : (options.manualContinuation && agent !== 'codex') || (submitWithPaste && agent !== 'omp')
+      : submitWithPaste && agent !== 'omp'
         ? 1
         : 1 +
-          (await this.retryContinuationOrPrompt(
+          (await this.resubmitHeldAgentPromptForSend(
             ptyId,
             generation,
             {

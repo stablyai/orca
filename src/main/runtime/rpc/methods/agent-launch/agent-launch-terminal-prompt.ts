@@ -11,10 +11,7 @@ import {
   type LaunchedAgentReadinessRuntime
 } from '../../../terminal/wait/launched-agent-composer-readiness'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import {
-  waitForAgentPromptDelay,
-  assertAgentPromptRequestActive
-} from '../../../terminal/input/agent-prompt-signals'
+import { assertAgentPromptRequestActive } from '../../../terminal/input/agent-prompt-signals'
 import {
   createLaunchedAgentWriteGuard,
   type LaunchedAgentWriteGuardRuntime,
@@ -72,9 +69,7 @@ async function waitThroughBlockingPrompts(
     if (!wait?.blockedReason || wait.satisfied || deadline - clock.now() <= BLOCKED_RECHECK_MS) {
       return wait
     }
-    await (signal && clock === REAL_CLOCK
-      ? waitForAgentPromptDelay(BLOCKED_RECHECK_MS, signal)
-      : clock.sleep(BLOCKED_RECHECK_MS))
+    await clock.sleep(BLOCKED_RECHECK_MS)
     assertAgentPromptRequestActive(signal)
   }
 }
@@ -111,7 +106,6 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   agent: TuiAgent
   /** False for a reused terminal, whose agent was already running before this launch. */
   freshLaunch: boolean
-  manualContinuation?: { unconfirmed: () => void }
   terminalCreation?: TerminalReadinessCreation
   text: string
   /** See `createLaunchedAgentWriteGuard`; default `refuse`. */
@@ -171,20 +165,8 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       )
       return false
     }
-    const created = args.terminalCreation
-    if (
-      args.manualContinuation &&
-      (!created?.ptyId || !created.incarnationId || !args.assertBeforePromptWrite)
-    ) {
-      return false
-    }
     const sent = await args.runtime.sendTerminalAgentPrompt(args.handle, args.text, {
       inputKind: 'launch',
-      ...(args.manualContinuation && {
-        expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
-        manualContinuation: args.assertBeforePromptWrite,
-        withholdSubmitOnDialog: true
-      }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.
       composerReady: args.freshLaunch,
       beforeWrite,
@@ -192,32 +174,23 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       acceptQueued: true,
       requestId: randomUUID(),
       // Once handed over, let the pane show progress; the launch receipt does not claim turn observation.
-      observationTimeoutMs: args.manualContinuation ? undefined : 0,
+      observationTimeoutMs: 0,
       onHeldPromptRetry: (retry) => {
         heldPromptRetry = retry
       },
-      ...(args.signal || args.manualContinuation
+      ...(args.signal
         ? {
             signal: args.signal,
             onSubmitWritten: () => {
               submitted = true
-              args.manualContinuation?.unconfirmed()
             }
           }
         : {})
     })
-    if (args.manualContinuation) {
-      const submit = sent.prompt?.submit
-      if (sent.accepted && (!submit || !('withheldFor' in submit))) {
-        args.manualContinuation.unconfirmed()
-      }
-      return sent.accepted && sent.prompt?.stages.includes('turn_started') === true
-    }
     return sent.accepted
   } catch (error) {
     if (isAgentPromptStalledError(error) || submitted) {
-      args.manualContinuation?.unconfirmed()
-      return !args.manualContinuation
+      return true
     }
     console.warn(
       '[agent-launch] the terminal agent started, its launch prompt was not delivered',
