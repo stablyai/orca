@@ -242,6 +242,7 @@ export function useThreadHistory(
       ...record,
       archived: undefined,
       done,
+      unread: done ? false : record.unread,
       completionAt,
       reopenedAt: done ? undefined : completionAt
     }

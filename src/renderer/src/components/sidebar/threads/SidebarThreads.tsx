@@ -23,6 +23,7 @@ import { ThreadMenu } from './ThreadMenu'
 import { ThreadFilterBar, useThreadFilter } from './ThreadFilterBar'
 import { ThreadList } from './ThreadList'
 import { useThreadBots } from './use-thread-bots'
+import { threadBranch } from './thread-tree'
 import { toggleBranch, useThreadBranches } from './use-thread-branches'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreEntry, useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -310,7 +311,16 @@ export default function SidebarThreads({
               editable && !record.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
             const toggleDone = async () => {
               try {
-                await history.setDone(thread.paneKey, !done)
+                const branch = done ? [thread] : threadBranch(threads, parents, thread)
+                await Promise.all(
+                  branch.map((moved) => {
+                    // Only what happens from here on shows as unread in Done.
+                    if (!done && moved.unread && !moved.saved) {
+                      markThreadRead(moved)
+                    }
+                    return history.setDone(moved.paneKey, !done)
+                  })
+                )
               } catch {
                 toast.error(t('threads.doneError', 'Could not save the thread status.'))
               }

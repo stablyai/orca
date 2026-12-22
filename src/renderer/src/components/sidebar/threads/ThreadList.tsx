@@ -96,6 +96,7 @@ export function ThreadList({
       >
         <DoneHeader
           count={count}
+          unread={doneThreads.some((thread) => thread.unread)}
           expanded={expanded && hasDone}
           onToggle={() => {
             if (!expanded) {

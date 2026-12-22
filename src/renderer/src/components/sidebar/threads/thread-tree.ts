@@ -93,8 +93,27 @@ export function linkThreads(threads: readonly SidebarThread[], parents: ThreadPa
   return roots.sort((a, b) => b.latest - a.latest)
 }
 
-function flatten(nodes: readonly Node[]): string[] {
-  return nodes.flatMap((node) => [node.thread.paneKey, ...flatten(node.children)])
+function flatten(nodes: readonly Node[]): SidebarThread[] {
+  return nodes.flatMap((node) => [node.thread, ...flatten(node.children)])
+}
+
+/** A thread and every one listed below it, at any depth. */
+export function threadBranch(
+  threads: readonly SidebarThread[],
+  parents: ThreadParents,
+  top: SidebarThread
+): SidebarThread[] {
+  const find = (nodes: readonly Node[]): Node | undefined => {
+    for (const node of nodes) {
+      const found = node.thread.paneKey === top.paneKey ? node : find(node.children)
+      if (found) {
+        return found
+      }
+    }
+    return undefined
+  }
+  const node = find(linkThreads(threads, parents))
+  return node ? flatten([node]) : [top]
 }
 
 function countBelow(node: Node, counts: ThreadCounts = {}): ThreadCounts {
@@ -149,7 +168,7 @@ export function useThreadRows(
 ): ThreadRow[] {
   const roots = useMemo(() => linkThreads(threads, parents), [threads, parents])
   const order = useOrderHeldWhileEngaged(
-    useMemo(() => flatten(roots), [roots]),
+    useMemo(() => flatten(roots).map((thread) => thread.paneKey), [roots]),
     'recent',
     'threads'
   )

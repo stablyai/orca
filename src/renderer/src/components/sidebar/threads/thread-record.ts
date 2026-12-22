@@ -39,6 +39,8 @@ export type SavedThread = {
   provider: string | null
   pane: string
   origin?: ThreadOrigin
+  /** As last seen open: a worker's tab can close before anyone reads its result. */
+  unread?: boolean
 }
 /** A bot's chat, or an agent another one started; the user's own threads have none. */
 export type ThreadOrigin = 'bot' | 'delegated'
@@ -100,6 +102,8 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     cwd: entry?.providerSession?.cwd,
     pane,
     origin: thread.origin,
+    // A closing tab loses its events first, and with them what is unread.
+    unread: thread.latestEvent || thread.currentAgentState ? thread.unread : undefined,
     title: thread.paneTitle,
     turn:
       entry?.turnStartedAt ??
@@ -150,7 +154,7 @@ export function closedThread(
       color: null,
       sortOrder: 0
     },
-    unread: false,
+    unread: saved.unread === true,
     events: [],
     latestEvent: null,
     currentAgentEntry: null,
@@ -161,13 +165,7 @@ export function closedThread(
   return thread
 }
 
-const DAY = 24 * 60 * 60 * 1000
-const WEEK = 7 * DAY
-
-/** Orca starts workers by the dozen, so old ones leave the history instead of filling Done. */
-export function isExpiredWorker(row: SavedThread, now: number) {
-  return row.origin === 'delegated' && row.at < now - 30 * DAY
-}
+const WEEK = 7 * 24 * 60 * 60 * 1000
 
 export function completionDeadline(row: SavedThread) {
   return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
@@ -255,6 +253,7 @@ export function mergeThread(
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
   const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
+  const unread = row.unread ?? prior?.unread
   if (
     old &&
     old.at === at &&
@@ -265,6 +264,7 @@ export function mergeThread(
     old.pendingClose === pendingClose &&
     old.agent === row.agent &&
     old.origin === row.origin &&
+    old.unread === unread &&
     old.done === done &&
     old.completionAt === completionAt &&
     old.turn === turn &&
@@ -283,6 +283,7 @@ export function mergeThread(
       at,
       archived: undefined,
       done,
+      unread,
       completionAt,
       turn,
       reopenedAt

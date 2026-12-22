@@ -137,7 +137,9 @@ export const ThreadCard = memo(function ThreadCard({
   const status = thread.saved?.pendingClose
     ? t('threads.stopUnconfirmed', 'Could not confirm the agent stopped. Retry Delete thread.')
     : thread.saved
-      ? t('threads.closed', 'Closed')
+      ? [t('threads.closed', 'Closed'), thread.unread && t('threads.filterUnread', 'Unread')]
+          .filter(Boolean)
+          .join(' · ')
       : pending
         ? t('threads.open', 'Open')
         : null
@@ -269,7 +271,9 @@ export const ThreadCard = memo(function ThreadCard({
             {/* The empty slot keeps times aligned. */}
             {display.status && (
               <span aria-hidden className="flex size-2.5 shrink-0">
-                {showState && <ThreadStatusMark state={state} unread={thread.unread} />}
+                {(showState || thread.unread) && (
+                  <ThreadStatusMark state={showState ? state : 'done'} unread={thread.unread} />
+                )}
               </span>
             )}
           </span>
@@ -287,10 +291,13 @@ export const ThreadCard = memo(function ThreadCard({
 export function DoneHeader({
   expanded,
   count,
+  unread,
   onToggle
 }: {
   expanded: boolean
   count: number
+  /** Something happened in one of them since it was filed away. */
+  unread: boolean
   onToggle: () => void
 }) {
   const t = useTranslate()
@@ -305,6 +312,12 @@ export function DoneHeader({
     >
       {t('threads.done', 'Done')}
       <span className="text-2xs font-normal tabular-nums">{count}</span>
+      {unread && (
+        <>
+          <span className="size-1.5 shrink-0 rounded-full bg-unread" />
+          <span className="sr-only">{t('threads.filterUnread', 'Unread')}</span>
+        </>
+      )}
       {count > 0 && (
         <ChevronRight className={cn('ml-auto size-3.5 shrink-0', expanded && 'rotate-90')} />
       )}

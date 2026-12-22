@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { writerForProfile } from './thread-history-writer'
-import { isExpiredWorker, type SavedThread } from './thread-record'
+import type { SavedThread } from './thread-record'
+
+const WORKER_KEPT_MS = 30 * 24 * 60 * 60 * 1000
+
+/** Orca starts workers by the dozen, so old ones leave the history instead of filling Done. */
+function isExpiredWorker(row: SavedThread, now: number) {
+  return row.origin === 'delegated' && row.at < now - WORKER_KEPT_MS
+}
 
 export function useProfileHistory() {
   const profile = useAppStoreKey('activeOrcaProfileId')
