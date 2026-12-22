@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import {
   hashKey,
   useQueries,
@@ -13,7 +13,13 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
-import { compareHomeBotRows, homeBotRows } from './home-bot-rows'
+import {
+  compareHomeBotRows,
+  homeBotRows,
+  reuseUnchangedHomeBotRows,
+  type HomeBots,
+  type HomeBotRowsInput
+} from './home-bot-rows'
 import { useHomeSharedAgentRows } from './use-home-shared-agent-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
@@ -219,21 +225,25 @@ export function useHomeBots(args: {
         : host
     })
   }, [hosts, pairings])
-  const bots = useMemo(
-    () =>
-      homeBotRows({
-        hosts: hostsWithInstallations,
-        hostStates,
-        unreachableHosts,
-        botsByHost: reads,
-        ownWorkByHost,
-        freshHosts: fresh,
-        kept,
-        hydrated,
-        worktreeInfo,
-        now,
-        t
-      }),
+  type BotsCache = {
+    input: Omit<HomeBotRowsInput, 'now'>
+    computedAt: number
+    result: HomeBots
+  }
+  const botsCacheRef = useRef<BotsCache | null>(null)
+  const botsInput = useMemo<Omit<HomeBotRowsInput, 'now'>>(
+    () => ({
+      hosts: hostsWithInstallations,
+      hostStates,
+      unreachableHosts,
+      botsByHost: reads,
+      ownWorkByHost,
+      freshHosts: fresh,
+      kept,
+      hydrated,
+      worktreeInfo,
+      t
+    }),
     [
       hostsWithInstallations,
       hostStates,
@@ -244,10 +254,29 @@ export function useHomeBots(args: {
       kept,
       hydrated,
       worktreeInfo,
-      now,
       t
     ]
   )
+  const botsEntry = useMemo((): BotsCache => {
+    const prev = botsCacheRef.current
+    if (
+      prev &&
+      prev.input === botsInput &&
+      now >= prev.computedAt &&
+      now < prev.result.nextTimeChangeAt
+    ) {
+      return prev
+    }
+    const next = homeBotRows({ ...botsInput, now })
+    const rows = prev ? reuseUnchangedHomeBotRows(prev.result.rows, next.rows) : next.rows
+    const result: HomeBots =
+      rows === next.rows ? next : { ...next, rows, folderSource: { ...next.folderSource, rows } }
+    return { input: botsInput, computedAt: now, result }
+  }, [botsInput, now])
+  useLayoutEffect(() => {
+    botsCacheRef.current = botsEntry
+  }, [botsEntry])
+  const bots = botsEntry.result
   // Folds each live read into its computer's record; the record skips a read it already holds. Only a
   // shown Home folds: a hidden one's reads are frozen, and two Homes folding different reads never settle.
   useEffect(() => {

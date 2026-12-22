@@ -28,10 +28,10 @@ import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import {
-  queueBatchRevision,
   queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
@@ -113,7 +113,13 @@ export function admitJournalQueueBatch(
   }
   const live = readJournalDomainLiveQueueRows(db, target)
   const liveCards = live.map(({ card, revision }) => ({ ...card, rowRevision: revision }))
-  const pauses = readJournalDomainQueuePauses(db, target, facts.reopenFloor ?? null, live)
+  const pauses = readJournalDomainQueuePauses(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    live,
+    facts.releasedMailTurn
+  )
   if (batch.revision !== queueBatchRevision(target.epoch, liveCards, pauses)) {
     refuseBatch('changed')
   }

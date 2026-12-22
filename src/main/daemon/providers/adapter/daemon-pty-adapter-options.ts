@@ -1,6 +1,38 @@
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
+import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import type { HistoryCheckpointResult } from '../../history/storage/terminal-history-manager-options'
+import type { HistoryRecoveryFreeze } from '../../history/storage/terminal-history-recovery-quarantine'
 import type { ReadRunningWslDistros } from '../wsl/daemon-wsl-pane-exit'
 import type { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
+
+export type PendingDaemonSpawnOperation = {
+  exitsBySessionId: Map<string, Omit<DaemonPtyRouterExitEvent, 'id'>[]>
+  ignoredExitIncarnationIds: Set<string>
+  ignoreNextExit: boolean
+}
+
+export type HistoryRecoveryContext = {
+  freeze: HistoryRecoveryFreeze | null
+  unreadableSessionId: string | null
+  identityChanged: boolean
+}
+
+export type SnapshotCheckpointResult = {
+  checkpoint: HistoryCheckpointResult
+  snapshot: NonNullable<TakePendingOutputResult['snapshot']> | null
+}
+
+export type DaemonIdentityChangeEvent = {
+  previous: DaemonEndpointIdentity
+  current: DaemonEndpointIdentity
+}
+
+export type DaemonIdleRetirementResult =
+  | { state: 'retiring' }
+  | { state: 'busy'; liveSessions: number | null; admissionReopened?: true }
+  | { state: 'unsupported' }
+  | { state: 'unverifiable' }
 
 export type DaemonPtyAdapterOptions = {
   socketPath: string

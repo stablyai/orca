@@ -1,3 +1,6 @@
+import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
@@ -29,7 +32,8 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
-  verifyCodexLaunchAccountBinding,
+  resolvePreparedAccount,
+  wantedCodexTarget,
   type CodexPreparedLaunchAccount
 } from './codex-structured-launch-account'
 export {
@@ -47,7 +51,7 @@ import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch
 import { codexArgsMcpServerNames, codexStructuredLaunchArgs } from './codex-structured-launch-args'
 import { codexReadOnlyThreadConfig } from '../prompts/codex-read-only-thread-config'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV,
@@ -66,7 +70,9 @@ export type CodexStructuredLaunchPartDeps = {
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome,
+    targetAccount?: TargetAccount
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
   resolveCommand?: (options?: {
     pathEnv?: string | null
@@ -171,6 +177,9 @@ export function codexStructuredLaunchPart(
       resolveEnvironment: basis.environment
     })
     const environment = await basis.environment()
+    if (basis.targetAccount) {
+      await checkNamedEnvironment(basis, environment)
+    }
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null
@@ -178,19 +187,16 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(record, launchDirectory)
-    const preparedAccount: CodexPreparedLaunchAccount | null =
-      preparedSelection && 'home' in preparedSelection ? preparedSelection : null
-    const selectedHome: AgentSessionAccountHome | null | undefined = preparedAccount
-      ? preparedAccount.home
-      : preparedSelection && !('home' in preparedSelection)
-        ? preparedSelection
-        : null
-    const accountHome = selectedHome
-      ? requireLegacyAgentSessionAccountHome(selectedHome)
-      : recordHome
-    const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
-    const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
+    const selection = await deps.prepareLaunchAccountHome?.(
+      record,
+      launchDirectory,
+      basis.accountFence,
+      wantedCodexTarget(basis)
+    )
+    const prepared = await resolvePreparedAccount(basis, selection, environment)
+    const { accountHome, codexHome, launchAccount, checkNamed } = prepared
+    const current = () =>
+      basis.start?.current() !== false && basis.targetAccount?.current() !== false
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -202,23 +208,19 @@ export function codexStructuredLaunchPart(
             resumeThreadId
           )
         : true)
-    if (basis.start?.current() === false) {
+    if (!current()) {
       throw new Error('Codex launch superseded')
     }
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
       }
-      if (basis.start?.current() === false) {
+      if (!current()) {
         throw new Error('Codex launch superseded')
       }
       await moveCodexThreadIntoAccountHome({
+        checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
         toHome: accountHome.path
@@ -281,6 +283,7 @@ export function codexStructuredLaunchPart(
         args: [...prefixArgs, ...codexOrcaHooksOffArgs(codexHome), ...args, 'app-server'],
         codexHome: accountHome.path,
         launchAccount,
+        ...(checkNamed ? { checkNamed } : {}),
         resumeThreadId,
         ...(supersedeIfUnsaved ? { supersedeIfUnsaved } : {}),
         // Own settings leaves a new thread to config and a resumed thread to its saved policy.

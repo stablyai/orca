@@ -16,7 +16,10 @@ export const AGENT_SESSION_HOST_STATUS_COPY = {
   'continued-in-new-home': 'Continued in a new Home Chat.',
   /** An `agy` that can lose a background subagent to the idle stop. */
   'antigravity-outdated':
-    'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.'
+    'Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run "agy update", then start a new chat.',
+  /** A DSH session saved with stricter settings than the chat's Full access. */
+  'dsh-sandbox-kept':
+    'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
 } as const
 
 export type AgentSessionHostStatusPresentation = keyof typeof AGENT_SESSION_HOST_STATUS_COPY
