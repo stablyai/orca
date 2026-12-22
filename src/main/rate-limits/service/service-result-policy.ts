@@ -1,7 +1,5 @@
-import type {
-  RateLimitWindow,
-  ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { retainSpentWindows } from './retained-usage-windows'
 import { hasUsageData } from '../../../shared/agent-usage/display/usage-provider-windows'
@@ -55,21 +53,7 @@ export function hasKnownProvenanceChange(
   )
 }
 
-// Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
-export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
-  const isCurrent = (window: RateLimitWindow): boolean =>
-    typeof window.resetsAt !== 'number' || window.resetsAt > now
-  const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
-    window && isCurrent(window) ? window : null
-  return {
-    ...limits,
-    session: current(limits.session),
-    weekly: current(limits.weekly),
-    ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
-    ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
-  }
-}
+export { withoutResetWindows }
 
 /** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
 export function withSignOutVerdict(
