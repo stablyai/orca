@@ -38,19 +38,19 @@ final class OnDeviceSpeechController: @unchecked Sendable {
         }
     }
 
-    func download(locale identifier: String) async -> Bool {
+    func download(locale identifier: String) async -> String {
         guard let locale = await OnDeviceTranscriber.supportedLocale(for: identifier) else {
-            return false
+            return "failed"
         }
         let resolved = locale.identifier(.bcp47)
         do {
             try await OnDeviceSpeechAssets.install(locale) { [emit] fraction in
                 emit(ON_SPEECH_DOWNLOAD_PROGRESS_EVENT_NAME, ["locale": resolved, "fraction": fraction])
             }
-            return await OnDeviceSpeechAssets.readiness(for: locale) == .ready
+            return await OnDeviceSpeechAssets.readiness(for: locale) == .ready ? "installed" : "failed"
         } catch {
             print("Could not install on-device speech assets for \(resolved): \(error)")
-            return false
+            return "failed"
         }
     }
 

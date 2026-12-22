@@ -43,12 +43,15 @@ export type SpeechErrorEvent = { code: SpeechFailureCode }
 // fraction is 0..1 for the locale's assets; a download that ends emits no final event, its promise settles instead.
 export type SpeechDownloadProgressEvent = { locale: string; fraction: number }
 
+export type SpeechDownloadOutcome = 'installed' | 'scheduled' | 'failed'
+
 type SpeechNativeModule = {
   // Never prompts and never downloads. Must be cheap: called before every dictation.
   // Rejects with code 'busy' when the OS speech service didn't answer in time; asking again later is safe.
   speechAvailability?: (locale: string) => Promise<SpeechAvailability>
-  // Installs the assets for locale; resolves true when ready, false when it failed or isn't possible.
-  speechDownload?: (locale: string) => Promise<boolean>
+  // Installs the assets for locale. 'scheduled': the OS took the request and installs later without telling us (Android).
+  // A shell from before this answered true or false: read as installed and failed.
+  speechDownload?: (locale: string) => Promise<SpeechDownloadOutcome | boolean>
   // Arms a session. Prompts for any speech permission the OS needs (the microphone prompt is not its job).
   // Resolve quickly: audio fed before the recognizer is warm must be queued natively, never dropped.
   speechStart?: (locale: string, sampleRate: number) => Promise<SpeechStartResult>
@@ -82,8 +85,12 @@ export async function speechAvailability(locale: string): Promise<SpeechAvailabi
   return speech.speechAvailability(locale)
 }
 
-export async function speechDownload(locale: string): Promise<boolean> {
-  return hasNativeSpeech() && speech.speechDownload ? speech.speechDownload(locale) : false
+export async function speechDownload(locale: string): Promise<SpeechDownloadOutcome> {
+  if (!hasNativeSpeech() || !speech.speechDownload) {
+    return 'failed'
+  }
+  const outcome = await speech.speechDownload(locale)
+  return typeof outcome === 'boolean' ? (outcome ? 'installed' : 'failed') : outcome
 }
 
 export async function speechStart(locale: string, sampleRate: number): Promise<SpeechStartResult> {
