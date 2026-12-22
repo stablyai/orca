@@ -67,7 +67,7 @@ export async function initializeChild(
       method: 'initialize',
       params: {
         protocolVersion: LATEST_PROTOCOL_VERSION,
-        capabilities: { elicitation: {} },
+        capabilities: { elicitation: { form: {}, url: {} } },
         clientInfo: { name: 'orca', version: '1.0.0' }
       }
     },

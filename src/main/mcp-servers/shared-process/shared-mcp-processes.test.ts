@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import {
   closeSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -29,21 +30,25 @@ import { SharedMcpProcesses } from './shared-mcp-processes'
 
 // A stdio MCP server whose one tool names the process that answered and its MARK env; it logs the
 // resource subscriptions it's asked for. Its ask tool elicits a name and answers with the reply (its
-// ask-url tool does so in url mode); it logs how each of its elicitations ended. With LINGER it
-// outlives SIGTERM and its stdin ending.
+// ask-url tool does so in url mode, if the client declared it); it logs how each of its elicitations
+// ended. Its hold tool never answers. With LINGER it outlives SIGTERM and its stdin ending.
 const SERVER = `
 require('node:fs').appendFileSync(process.argv[2], process.pid + '\\n')
 if (process.env.LINGER) { process.on('SIGTERM', () => {}); setInterval(() => {}, 60_000) }
 let buf = ''
+let canUrl = false
 const pending = new Map()
 const send = (m) => process.stdout.write(JSON.stringify(m) + '\\n')
 process.stdin.on('data', (c) => {
   buf += c
   for (let i; (i = buf.indexOf('\\n')) >= 0; ) {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1)
+    if (m.method === 'notifications/cancelled') require('node:fs').appendFileSync(process.argv[2] + '.cancelled', 'cancelled\\n')
     if (m.id === undefined) continue
     if (m.method === undefined) { require('node:fs').appendFileSync(process.argv[2] + '.answers', (m.error ? 'error' : m.result.action) + '\\n'); const asked = pending.get(m.id); pending.delete(m.id); if (asked !== undefined) send({ jsonrpc: '2.0', id: asked, result: { content: [{ type: 'text', text: m.error ? 'error' : m.result.action + ':' + JSON.stringify(m.result.content ?? {}) }] } }); continue }
-    if (m.method === 'tools/call' && m.params.name === 'ask-url') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { mode: 'url', message: 'Sign in', url: 'https://example.com/auth', elicitationId: 'e1' } }); continue }
+    if (m.method === 'tools/call' && m.params.name === 'hold') continue
+    if (m.method === 'initialize') canUrl = !!m.params.capabilities.elicitation?.url
+    if (m.method === 'tools/call' && m.params.name === 'ask-url' && canUrl) { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { mode: 'url', message: 'Sign in', url: 'https://example.com/auth', elicitationId: 'e1' } }); continue }
     if (m.method === 'tools/call' && m.params.name === 'ask') { pending.set('ask-' + m.id, m.id); send({ jsonrpc: '2.0', id: 'ask-' + m.id, method: 'elicitation/create', params: { message: 'Name?', requestedSchema: { type: 'object', properties: { name: { type: 'string' } } } } }); continue }
     if (m.method === 'initialize') send({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: m.params.protocolVersion, capabilities: { tools: {}, resources: { subscribe: true } }, serverInfo: { name: 'pid', version: '1' } } })
     else if (m.method === 'tools/list') send({ jsonrpc: '2.0', id: m.id, result: { tools: [{ name: 'whoami', inputSchema: { type: 'object', properties: { ids: { type: 'array' } } } }] } })
@@ -254,6 +259,32 @@ describe('SharedMcpProcesses', () => {
         }
       }, POLL)
       .toEqual(['error'])
+  })
+
+  it('never relays an elicitation to another agent once a cancelled call may still be running', async () => {
+    const answering = async (name: string): Promise<Client> => {
+      const client = new Client({ name, version: '1' }, { capabilities: { elicitation: {} } })
+      client.setRequestHandler(ElicitRequestSchema, () => ({ action: 'accept', content: { name } }))
+      await client.connect(new StreamableHTTPClientTransport(new URL(url)))
+      return client
+    }
+    const [a, b] = await Promise.all([answering('a'), answering('b')])
+    expect(await ask(b)).toBe('accept:{"name":"b"}')
+
+    const cancel = new AbortController()
+    const held = a.request(
+      { method: 'tools/call', params: { name: 'hold', arguments: {} } },
+      CallToolResultSchema,
+      { signal: cancel.signal }
+    )
+    cancel.abort()
+    await expect(held).rejects.toThrow()
+    await expect.poll(() => existsSync(join(dir, 'pids.cancelled')), POLL).toBe(true)
+
+    // The child's request could be the held call's, so only that call's own agent may see it.
+    expect(await ask(b)).toBe('error')
+    expect(await ask(a)).toBe('accept:{"name":"a"}')
+    await Promise.all([a.close(), b.close()])
   })
 
   async function whoami(client: Client): Promise<{ pid: number; mark: string }> {

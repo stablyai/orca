@@ -65,10 +65,7 @@ export async function openAgentSession(
     onClose: (session: AgentSession) => void
   }
 ): Promise<AgentSession> {
-  const { peer: server, wants, level, capabilities } = agentSessionPeer(
-    child,
-    callbacks.onSetLevel
-  )
+  const { peer: server, wants, level, capabilities } = agentSessionPeer(child, callbacks.onSetLevel)
   const session: AgentSession = {
     server,
     wants,

@@ -28,7 +28,7 @@ import { ChildStdioMcpTransport, logChildStderr } from './child-stdio-mcp-transp
 import { prepareLinuxFdClosingLaunch } from '../../daemon/launch/daemon-fd-closing-exec'
 import { answerNoSession, answerSessionGone, cut } from './shared-mcp-http-answers'
 import { SharedMcpResourceSubscriptions } from './shared-mcp-resource-subscriptions'
-import { relayElicitation, type ToolCall } from './shared-mcp-elicitation'
+import { WaitingToolCalls } from './shared-mcp-elicitation'
 import { abortAll, initializeChild, McpPeer, minLoggingLevel } from './shared-mcp-peer'
 import {
   closeAgentSession,
@@ -66,8 +66,7 @@ export class SharedMcpProcess {
   /** The child's answer to Orca's initialize, which every agent session is introduced with. */
   private child: InitializeResult | null = null
   private readonly sessions = new Map<string, AgentSession>()
-  /** Tool calls waiting on the child, so a request it sends mid-call can reach that call's agent. */
-  private readonly toolCalls = new Set<ToolCall>()
+  private readonly toolCalls = new WaitingToolCalls()
   private readonly subscriptions = new SharedMcpResourceSubscriptions((id) => this.sessions.has(id))
   private process: ChildProcessWithoutNullStreams | null = null
   /** Settles once its child has exited, or at once if it never started one. */
@@ -105,7 +104,7 @@ export class SharedMcpProcess {
       if (request.method !== 'elicitation/create') {
         throw new McpError(ErrorCode.MethodNotFound, `Orca doesn't relay ${request.method}`)
       }
-      return relayElicitation(this.toolCalls, request, extra.signal, CALL_TIMEOUT_MS)
+      return this.toolCalls.relayElicitation(request, extra.signal, CALL_TIMEOUT_MS)
     }
     this.client.onerror = (error) => {
       if (!this.stopped) {
@@ -289,11 +288,6 @@ export class SharedMcpProcess {
     // while it waits on a resource's first subscribe.
     const cancelled = (): void => session.transport.closeSSEStream(extra.requestId)
     signal.addEventListener('abort', cancelled, { once: true })
-    const call: ToolCall | null =
-      request.method === 'tools/call' ? { session, extra, signal } : null
-    if (call) {
-      this.toolCalls.add(call)
-    }
     const reply =
       this.subscriptions.forward(
         request,
@@ -301,12 +295,11 @@ export class SharedMcpProcess {
         () => this.client.passOn(request, extra, undefined, CALL_TIMEOUT_MS),
         { signal, unsubscribe: (uri) => this.unsubscribeChild(uri) }
       ) ?? this.client.passOn(request, extra, signal, CALL_TIMEOUT_MS)
-    return reply.finally(() => {
-      signal.removeEventListener('abort', cancelled)
-      if (call) {
-        this.toolCalls.delete(call)
-      }
-    })
+    const tracked =
+      request.method === 'tools/call'
+        ? this.toolCalls.track({ session, extra, signal }, reply)
+        : reply
+    return tracked.finally(() => signal.removeEventListener('abort', cancelled))
   }
 
   private ended(session: AgentSession): void {
