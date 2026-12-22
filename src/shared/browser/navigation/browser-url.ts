@@ -22,6 +22,8 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
+// Numeric fractions (10/2.5, 2.5/10) are queries, not IPv4 shorthand hosts with a path; 127.x loopback shorthand still navigates.
+const NUMERIC_FRACTION_PATTERN = /^(?!127\.)\d+(?:\.\d+)?\/\d+(?:\.\d+)?$/
 
 export { isAbsoluteFilesystemPathInput }
 
@@ -209,6 +211,7 @@ export function looksLikeSearchQuery(input: string): boolean {
   return (
     input.includes(' ') ||
     SHORT_DOTTED_NUMBER_PATTERN.test(input) ||
+    NUMERIC_FRACTION_PATTERN.test(input) ||
     (!LOOKS_LIKE_URL_PATTERN.test(input) &&
       !SINGLE_LABEL_HOST_URL_PATTERN.test(input) &&
       !input.includes('.') &&

@@ -41,6 +41,13 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl('3/4', 'google')).toBe(
       'https://www.google.com/search?q=3%2F4'
     )
+    expect(normalizeBrowserNavigationUrl('10/2.5', 'google')).toBe(
+      'https://www.google.com/search?q=10%2F2.5'
+    )
+    expect(normalizeBrowserNavigationUrl('2.5/10', 'google')).toBe(
+      'https://www.google.com/search?q=2.5%2F10'
+    )
+    expect(normalizeBrowserNavigationUrl('127.1/2', 'google')).toBe('http://127.0.0.1/2')
   })
 
   it.each([
