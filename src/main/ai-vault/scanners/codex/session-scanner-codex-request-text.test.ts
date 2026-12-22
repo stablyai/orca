@@ -102,6 +102,26 @@ describe('Codex request context wrappers', () => {
     expect(session?.title).toBe('Fix the login retry bug shown in the screenshot')
   })
 
+  it('skips the legacy environment only before the first turn, keeping pasted XML', async () => {
+    const text =
+      '<environment_context>\n  <cwd>/repo</cwd>\n  <shell>bash</shell>\n</environment_context>'
+    const environment = line('response_item', {
+      type: 'message',
+      role: 'user',
+      content: [{ type: 'input_text', text }]
+    })
+    const prefix = [
+      line('session_meta', { id: 'session-1', cwd: '/repo' }),
+      environment,
+      line('turn_context', { cwd: '/repo' })
+    ]
+    const session = await parse([...prefix, ...legacyRollout('Count the blue cups').slice(1)])
+    expect(session?.title).toBe('Count the blue cups')
+    expect(session?.firstUserPrompt).toBe('Count the blue cups')
+    expect(session?.previewMessages[0]?.text).toBe('Count the blue cups')
+    expect((await parse([...prefix, environment]))?.firstUserPrompt).toBe(text)
+  })
+
   it('keeps an attachment-only turn as written instead of dropping it', async () => {
     const attachmentOnly = DESKTOP_ATTACHMENT_TEXT.replace(REQUEST, '')
     const session = await parse([

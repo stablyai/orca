@@ -48,19 +48,21 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
       // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
       const resolvedArgs =
         typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
-      if (deps.ptyWindowHolders) {
-        if (deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null) {
-          return
-        }
-        if (
-          typeof resolvedArgs?.id === 'string' &&
-          resolvedArgs.id &&
-          !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)
-        ) {
-          return
-        }
+      const holders = deps.ptyWindowHolders
+      const mayStop = () =>
+        !holders ||
+        (holders.resolveSlotForSender(event.sender) !== null &&
+          (typeof resolvedArgs?.id !== 'string' ||
+            !resolvedArgs.id ||
+            holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
+      if (!mayStop()) {
+        return
       }
-      return stopRendererOwnedPty(deps, resolvedArgs)
+      return stopRendererOwnedPty(deps, resolvedArgs, () => {
+        if (!mayStop()) {
+          throw new Error('terminal_pane_owner_changed')
+        }
+      })
     }
   )
   getPtyIpc().handle(
@@ -97,32 +99,44 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
 export async function stopReplacedPanePty(
   deps: PtyKillIpcDeps,
   id: string,
-  options?: { resumesAgent?: boolean }
+  options?: { resumesAgent?: boolean; validateOwner?: () => void }
 ): Promise<void> {
-  await stopRendererOwnedPtyAs(deps, { id }, options?.resumesAgent ? 'replaced-resume' : 'replaced')
+  await stopRendererOwnedPtyAs(
+    deps,
+    { id },
+    options?.resumesAgent ? 'replaced-resume' : 'replaced',
+    options?.validateOwner
+  )
 }
 
 /** Settle only after shutdown is observed or synthesized. */
 export async function stopRendererOwnedPty(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean; replaced?: boolean }
+  args: { id: string; keepHistory?: boolean; replaced?: boolean },
+  validateOwner?: () => void
 ): Promise<void> {
   // A restart whose replacement never spawned still keeps its pane.
   if (args?.replaced === true) {
-    await stopReplacedPanePty(deps, args.id)
+    await stopReplacedPanePty(deps, args.id, { validateOwner })
     return
   }
   // Hibernation must retain the pane's wake binding.
   if (args?.keepHistory === true && typeof args.id === 'string') {
     deps.runtime?.assertAgentSleepAdmitted(args.id)
   }
-  await stopRendererOwnedPtyAs(deps, args, args?.keepHistory === true ? 'reversible' : null)
+  await stopRendererOwnedPtyAs(
+    deps,
+    args,
+    args?.keepHistory === true ? 'reversible' : null,
+    validateOwner
+  )
 }
 
 async function stopRendererOwnedPtyAs(
   deps: PtyKillIpcDeps,
   args: { id: string; keepHistory?: boolean },
-  intentionalStop: TerminalIntentionalStopKind | null
+  intentionalStop: TerminalIntentionalStopKind | null,
+  validateOwner?: () => void
 ): Promise<void> {
   if (typeof args?.id !== 'string' || !args.id || isRemoteRuntimePtyId(args.id)) {
     // Runtime handles belong to terminal.close; unowned routing could target a local provider.
@@ -137,7 +151,7 @@ async function stopRendererOwnedPtyAs(
     : undefined
   let stopped = false
   try {
-    await stopRendererOwnedPtyProcess(deps, args)
+    await stopRendererOwnedPtyProcess(deps, args, validateOwner)
     stopped = true
   } finally {
     settleStop?.(stopped)
@@ -150,7 +164,8 @@ async function stopRendererOwnedPtyAs(
 
 async function stopRendererOwnedPtyProcess(
   deps: PtyKillIpcDeps,
-  args: { id: string; keepHistory?: boolean }
+  args: { id: string; keepHistory?: boolean },
+  validateOwner?: () => void
 ): Promise<void> {
   const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
@@ -164,6 +179,7 @@ async function stopRendererOwnedPtyProcess(
   const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {
     await startupPromise
+    validateOwner?.()
   }
   const provider = tryGetProviderForPty(args.id)
   if (!provider && connectionId) {

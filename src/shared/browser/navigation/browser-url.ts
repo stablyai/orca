@@ -2,6 +2,11 @@ import { ORCA_BROWSER_BLANK_URL } from '../browser-blank-page'
 import { kagiQueryWithoutToken } from './kagi-token-query'
 import { browserFilePathToUrl, isAbsoluteFilesystemPathInput } from './browser-file-path-url'
 import { isHttpDefaultLocalHostname, isHttpDefaultLocalIpv6 } from './http-default-local-host'
+import {
+  classifySchemeLessDomainPortAddress,
+  isValidDnsName,
+  normalizeCertificateHostname
+} from './scheme-less-host-port'
 import { isSearchableUnknownSchemeInput } from './unknown-scheme-search'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { encodeWellFormedURIComponent } from '../../text/well-formed-uri-component'
@@ -53,45 +58,6 @@ export function classifySchemeLessLocalDevAddress(rawInput: string): URL | null 
     return url.hostname.startsWith('[') &&
       (url.port === '443' || !isHttpDefaultLocalIpv6(url.hostname))
       ? new URL(`https://${trimmed}`)
-      : url
-  } catch {
-    return null
-  }
-}
-
-function normalizeCertificateHostname(hostname: string): string {
-  const lower = hostname.trim().toLowerCase()
-  const unbracketed = lower.startsWith('[') && lower.endsWith(']') ? lower.slice(1, -1) : lower
-  return unbracketed.endsWith('.') ? unbracketed.slice(0, -1) : unbracketed
-}
-
-function isValidDnsName(name: string): boolean {
-  if (name.length === 0 || name.length > 253) {
-    return false
-  }
-  return name
-    .split('.')
-    .every(
-      (label) =>
-        label.length > 0 && label.length <= 63 && /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(label)
-    )
-}
-
-/** Avoids parsing a dotted host and port as a scheme; local names and private IPv4 default to HTTP. */
-function classifySchemeLessDomainPortAddress(input: string): URL | null {
-  const match = /^([^\s/\\:@?#]+):\d+(?:[/?#].*)?$/.exec(input)
-  if (!match || !match[1].includes('.')) {
-    return null
-  }
-  try {
-    const url = new URL(`https://${input}`)
-    const hostname = normalizeCertificateHostname(url.hostname)
-    if (!isValidDnsName(hostname)) {
-      return null
-    }
-    // The parser drops a default port, so an empty one here means the input named 443.
-    return url.port !== '' && isHttpDefaultLocalHostname(hostname)
-      ? new URL(`http://${input}`)
       : url
   } catch {
     return null
@@ -272,13 +238,15 @@ export function resolveBrowserNavigationTarget(
   if (fileUrl) {
     return { url: fileUrl, isSearch: false }
   }
-  const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed)
+  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
+  const searchEnabled = searchEngine !== undefined
+  // Typed input only: guest navigation guards must keep `zoommtg:12345` an app launch.
+  const domainPortAddress = classifySchemeLessDomainPortAddress(trimmed, {
+    allowSingleLabelHost: searchEnabled
+  })
   if (domainPortAddress) {
     return { url: domainPortAddress.toString(), isSearch: false }
   }
-
-  // Only address bars opt into search fallback; main navigation/webview validation must reject non-URLs.
-  const searchEnabled = searchEngine !== undefined
   try {
     const parsed = new URL(trimmed)
     // Allow local file previews only in sandboxed guests (no Node, isolated context, web security); continue rejecting javascript/arbitrary data schemes.

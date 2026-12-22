@@ -99,8 +99,11 @@ function getLinkedWorkItemTitleSubject(item: LinkedWorkItemTitle): string {
     .replace(/^#\d+\s*[:-]\s*/, '')
   // GitLab merge requests use !N, so #N can refer to a separate issue.
   const ownReference = item.number && item.type !== 'mr' ? `#${item.number}` : null
+  const ownParenthesized = item.number ? `(${item.number})` : null
   const subject = title.replace(/\([#!]?\d+\)|(?<!\S)#\d+(?!\S)/g, (reference) =>
-    reference.startsWith('(') || reference === ownReference ? '' : reference
+    /^\([#!]/.test(reference) || reference === ownReference || reference === ownParenthesized
+      ? ''
+      : reference
   )
   return subject === title ? title : subject.replace(/\s+/g, ' ').trim()
 }
@@ -178,7 +181,7 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
     title
       .trim()
       .replace(LEADING_WORK_ITEM_REFERENCE, '')
-      .replace(/\([#!]?\d+\)/g, '')
+      .replace(/\([#!]\d+\)/g, '')
       .replace(/^[^:]{1,32}:\s*/, '')
       .trim() || title
   if (item.number > 0) {
@@ -189,6 +192,7 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
         `^${ownNumber}\\s*[:-]\\s+`,
         `(?<![\\w-])${WORK_ITEM_REFERENCE_KEYWORDS}[\\s-]*[#!]?${ownNumber}[\\s.:,-]*`,
         `\\[[#!]?${ownNumber}\\]`,
+        `\\(${ownNumber}\\)`,
         `(?:[#!]|(?<![\\w-])gh-)${ownNumber}`
       ].join('|'),
       'gi'
@@ -241,8 +245,12 @@ export function getLinkedWorkItemWorkspaceName(
       : undefined,
     options.jiraIssueKeyCasing
   )
-  // Titles with no ASCII-sluggable text (CJK, Cyrillic, emoji) fall back to the item identity.
-  return { displayName, seedName: seedName || slugifyForWorkspaceName(workItemIdentity(item)) }
+  // Non-ASCII titles whose letters all drop out of the slug fall back to the item identity.
+  const lostLetters = !/[a-z]/i.test(seedName) && /\p{L}/u.test(displayName)
+  return {
+    displayName,
+    seedName: seedName && !lostLetters ? seedName : slugifyForWorkspaceName(workItemIdentity(item))
+  }
 }
 
 function defaultActionForWorkItem(item: WorkspaceIntentWorkItem): string | null {

@@ -4,7 +4,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { CONNECTOR_CLOUD_BOT_SHARES_FEATURE } from '../../shared/connector-cloud-features'
+import {
+  CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_FEATURE,
+  CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE
+} from '../../shared/connector-cloud-features'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
@@ -46,5 +50,41 @@ describe('the hello and held messages', () => {
       await server.stop()
       rmSync(userDataPath, { recursive: true, force: true })
     }
+  })
+
+  it('advertises item.ask.card only when opted in and itemAnswer is wired, and changes ConnectorHelloSaid live', () => {
+    let optedIn = false
+    const withoutHandler = fakeMachine(() => null)
+    withoutHandler.itemAskCardsEnabled = () => true
+    const withoutSaid = connectorHelloSaid(withoutHandler, null)
+    expect(withoutSaid.itemAskCard).toBe(false)
+    const { body: withoutBody } = connectorHello(withoutHandler, withoutSaid)
+    expect(withoutBody.features).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
+
+    // Default OFF: even with itemAnswer wired, item.ask.card stays omitted until opted in.
+    const machine = fakeMachine(() => null)
+    machine.itemAnswer = async () => ({ outcome: 'accepted' })
+    machine.itemAskCardsEnabled = () => optedIn
+    const offSaid = connectorHelloSaid(machine, null)
+    expect(offSaid.itemAskCard).toBe(false)
+    const { body: offBody } = connectorHello(machine, offSaid)
+    expect(offBody.features).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
+    expect(offBody.features).toContain(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
+
+    // Toggle OFF -> ON: ConnectorHelloSaid changes so helloIfOwed triggers a live PUT /hello.
+    optedIn = true
+    const onSaid = connectorHelloSaid(machine, null)
+    expect(onSaid.itemAskCard).toBe(true)
+    expect(JSON.stringify(onSaid)).not.toBe(JSON.stringify(offSaid))
+    const { body: onBody } = connectorHello(machine, onSaid)
+    expect(onBody.features).toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
+
+    // Toggle ON -> OFF: ConnectorHelloSaid changes back and stops advertising item.ask.card.
+    optedIn = false
+    const backOffSaid = connectorHelloSaid(machine, null)
+    expect(backOffSaid.itemAskCard).toBe(false)
+    expect(JSON.stringify(backOffSaid)).toBe(JSON.stringify(offSaid))
+    const { body: backOffBody } = connectorHello(machine, backOffSaid)
+    expect(backOffBody.features).not.toContain(CONNECTOR_ITEM_ASK_CARD_FEATURE)
   })
 })
