@@ -1,5 +1,5 @@
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { withProfileLock } from './antigravity-profile-lock'
+import { waiting, withProfileLock } from './antigravity-profile-lock'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
 import { rename, rm } from 'node:fs/promises'
@@ -39,7 +39,7 @@ export class DamagedVault extends Error {
     super(`Your saved Antigravity accounts could not be read.${action} The original file was kept.`)
   }
 }
-export const waiting = 'Open Orca to finish updating your Antigravity accounts.'
+export { waiting }
 const failed = new Map<string, { version?: string; until: number; error: Error }>()
 export async function needsImport(data: string, state: ProfileAccounts | null, retry = false) {
   const version = await vaultVersion(data).catch((e) =>
