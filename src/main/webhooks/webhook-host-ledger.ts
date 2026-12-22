@@ -67,7 +67,11 @@ export class WebhookHostLedger {
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */
   refile(): void {
     const ledger = this.ledger()
-    if (ledger && this.newerAgentHooks.unfiled(ledger.hooks)) {
+    if (!ledger) {
+      return
+    }
+    this.newerAgentHooks.recoverDaybreak(ledger.account, ledger.hooks)
+    if (this.newerAgentHooks.unfiled(ledger.hooks)) {
       this.write()
     }
   }

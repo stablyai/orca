@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -32,7 +32,12 @@ it('preserves a Blue webhook without exposing it in either file a downgraded hos
     host.refile()
     expect(botsIn('webhook-host.json')).toEqual([])
     expect(botsIn('webhook-host-newer-agents.json')).toEqual(['other'])
-    expect(open('different').hooks()).toEqual([])
+    const primary = join(root, 'webhook-host.json')
+    const before = readFileSync(primary, 'utf8')
+    const otherAccount = open('different')
+    expect(otherAccount.hooks()).toEqual([])
+    otherAccount.refile()
+    expect(readFileSync(primary, 'utf8')).toBe(before)
     const restored = open()
     expect(restored.hook(hook.hookId)).toEqual(hook)
     files.delete('bot')
@@ -44,3 +49,44 @@ it('preserves a Blue webhook without exposing it in either file a downgraded hos
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it.each(['{', '{"account":"owner","hooks":[{}]}'])(
+  'keeps an unreadable Blue file intact and recovers its other registrations (%s)',
+  (unreadable) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-hook-recovery-'))
+    const file = join(root, 'webhook-host-daybreak.json')
+    const groups = new Map<string, 'daybreak'>()
+    const open = () =>
+      new WebhookHostLedger(
+        root,
+        () => 'owner',
+        () => groups
+      )
+    const hook = {
+      hookId: 'wh_1111111111111111',
+      botId: 'one',
+      automationId: 'rule',
+      epoch: 5,
+      state: 'live'
+    } as const
+    const other = { ...hook, botId: 'two', hookId: 'wh_2222222222222222' }
+    try {
+      open().saveHook(hook)
+      groups.set('one', 'daybreak')
+      groups.set('two', 'daybreak')
+      writeFileSync(file, unreadable)
+      const host = open()
+      host.refile()
+      expect(readFileSync(file, 'utf8')).toBe(unreadable)
+      expect(open().hooks()).toEqual([hook])
+      writeFileSync(file, JSON.stringify({ account: 'owner', hooks: [other] }))
+      host.refile()
+      const restored = open()
+      expect(restored.hook(hook.hookId)).toEqual(hook)
+      expect(restored.hook(other.hookId)).toEqual(other)
+      expect(JSON.parse(readFileSync(join(root, 'webhook-host.json'), 'utf8')).hooks).toEqual([])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

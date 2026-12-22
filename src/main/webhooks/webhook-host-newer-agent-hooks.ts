@@ -82,7 +82,8 @@ export class NewerAgentHooks<H extends FiledHook> {
         onPublished: () => {
           if (partition === 'legacy') {
             this.ledgerText = null
-          } else {
+          } else if (this.written.has(partition)) {
+            // A move can repair the file, but the live ledger still needs its other hooks.
             this.written.set(partition, hooks)
           }
         }
@@ -154,6 +155,10 @@ export class NewerAgentHooks<H extends FiledHook> {
     const hooks = new Map(ledgerHooks.map((hook) => [hook.hookId, hook]))
     for (const group of groups) {
       const stored = this.read(group, account)
+      if (!stored) {
+        this.written.delete(group)
+        continue
+      }
       this.written.set(group, structuredClone(stored))
       for (const hook of stored) {
         if (!hooks.has(hook.hookId)) {
@@ -164,18 +169,40 @@ export class NewerAgentHooks<H extends FiledHook> {
     return [...hooks.values()]
   }
 
-  private read(group: Group, account: string): H[] {
+  private read(group: Group, account: string): H[] | undefined {
     const file = FILES[group]
     try {
       const parsed = z
         .object({ account: z.string(), hooks: z.array(this.hookSchema) })
         .safeParse(JSON.parse(readFileSync(join(this.userDataPath, file), 'utf8')))
-      return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
-    } catch (error) {
-      if (!isMissingFileError(error)) {
-        console.warn(`[webhooks] ${file} was unreadable; starting a new one`)
+      if (parsed.success) {
+        if (parsed.data.account === account) {
+          return parsed.data.hooks
+        }
+        return group === 'daybreak' && parsed.data.hooks.length ? undefined : []
       }
-      return []
+    } catch (error) {
+      if (isMissingFileError(error)) {
+        return []
+      }
+    }
+    if (group === 'daybreak') {
+      return undefined
+    }
+    console.warn(`[webhooks] ${file} was unreadable; starting a new one`)
+    return []
+  }
+
+  /** Reconcile a previously unreadable partition before allowing writes to its only copy. */
+  recoverDaybreak(account: string, hooks: H[]): void {
+    if (this.written.has('daybreak')) {
+      return
+    }
+    const recovered = this.read('daybreak', account)
+    if (recovered) {
+      const known = new Set(hooks.map((hook) => hook.hookId))
+      hooks.push(...recovered.filter((hook) => !known.has(hook.hookId)))
+      this.written.set('daybreak', structuredClone(recovered))
     }
   }
 
@@ -186,7 +213,7 @@ export class NewerAgentHooks<H extends FiledHook> {
       groups.some(
         (group) =>
           JSON.stringify(hooks.filter((hook) => files.get(hook.botId) === group)) !==
-          JSON.stringify(this.written.get(group))
+          JSON.stringify(this.written.get(group) ?? [])
       )
     )
   }
@@ -198,9 +225,18 @@ export class NewerAgentHooks<H extends FiledHook> {
   ): void {
     this.revision++
     const files = this.filesByBot()
+    if (
+      !this.written.has('daybreak') &&
+      ledger.hooks.some((hook) => files.get(hook.botId) === 'daybreak')
+    ) {
+      throw new Error('Cannot save webhook registrations until the Daybreak file is readable.')
+    }
     const persist = (file: string, text: string) => writeSecureFile(file, text, { durable })
     const write = (group: Group, hooks: H[]) => {
-      if (JSON.stringify(this.written.get(group)) === JSON.stringify(hooks)) {
+      if (
+        !this.written.has(group) ||
+        JSON.stringify(this.written.get(group)) === JSON.stringify(hooks)
+      ) {
         return
       }
       const text = JSON.stringify({ account: ledger.account, hooks }, null, 2)
