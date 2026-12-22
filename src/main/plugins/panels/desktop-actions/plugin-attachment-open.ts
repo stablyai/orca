@@ -42,7 +42,8 @@ export type PluginAttachmentOpenDeps = {
   assertActive: () => void
   /** '' once opened, else why not. */
   open: (path: string) => Promise<string>
-  markDownloaded: (path: string) => Promise<void>
+  /** False when the copy could not be marked; it is then not opened. */
+  markDownloaded: (path: string) => Promise<boolean>
 }
 
 /** The upload id and file name of a path shaped like `<store>/<upload id>/<name>` on any OS. */
@@ -132,12 +133,14 @@ export async function openPluginAttachment(
 async function publish(
   target: string,
   bytes: Buffer,
-  markDownloaded: (path: string) => Promise<void>
+  markDownloaded: (path: string) => Promise<boolean>
 ): Promise<void> {
   const staged = join(dirname(target), `.${randomUUID()}.part`)
   try {
     await writeFile(staged, bytes, { mode: 0o600, flag: 'wx' })
-    await markDownloaded(staged)
+    if (!(await markDownloaded(staged))) {
+      throw new Error('the copy could not be marked as downloaded, so it was not opened')
+    }
     await rename(staged, target)
   } finally {
     await rm(staged, { force: true })

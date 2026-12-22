@@ -291,6 +291,7 @@ export function installPluginDesktopFrameServices(
       scope.assertActive()
       const { data } = input
       await writeFile(result.filePath, data instanceof ArrayBuffer ? new Uint8Array(data) : data)
+      // The file is saved either way; the mark only adds an OS warning.
       await markPluginSavedFileAsDownloaded(result.filePath)
       return true
     }

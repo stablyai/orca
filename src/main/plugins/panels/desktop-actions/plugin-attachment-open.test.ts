@@ -24,6 +24,7 @@ let stores: { local: string; server: string }
 let opened: string[]
 let reads: string[]
 let revoked: boolean
+let marks: boolean
 let asked: { fileName: string; hostName: string | null }[]
 let answer: 'allowed' | 'cancelled' | 'unavailable'
 
@@ -55,7 +56,7 @@ function deps(pluginId = 'acme.files'): PluginAttachmentOpenDeps {
       opened.push(path)
       return ''
     },
-    markDownloaded: async () => {}
+    markDownloaded: async () => marks
   }
 }
 
@@ -80,6 +81,7 @@ beforeEach(async () => {
   opened = []
   reads = []
   revoked = false
+  marks = true
   asked = []
   answer = 'allowed'
 })
@@ -135,6 +137,19 @@ describe('attachment.open', () => {
     )
     expect(opened).toHaveLength(1)
     expect(await readdir(dir).catch(() => [])).toEqual([])
+  })
+
+  it('opens nothing and keeps no copy when the copy cannot be marked as downloaded', async () => {
+    const path = await stored(stores.local, 'report.pdf')
+    await openPluginAttachment({ hostId: 'local', path }, deps())
+    const dir = join(opened[0]!, '..')
+    await rm(opened[0]!)
+    marks = false
+    await expect(openPluginAttachment({ hostId: 'local', path }, deps())).rejects.toThrow(
+      'could not be marked as downloaded'
+    )
+    expect(opened).toHaveLength(1)
+    expect(await readdir(dir)).toEqual([])
   })
 
   it('stops reading once the plugin loses its approval mid-read', async () => {
