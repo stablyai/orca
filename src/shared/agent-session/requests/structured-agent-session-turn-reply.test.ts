@@ -295,6 +295,7 @@ describe('a question the bot asked without waiting', () => {
       `${question}\n\nDraft ready.`
     ],
     ['asked twice', [ask(question), call, ask(question)], question],
+    ['asked again without the choices', [choices, call, ask(question)], withChoices],
     [
       'two questions, in order',
       [ask(question), call, ask('Which size?'), call, say('NO_REPLY')],
@@ -323,7 +324,9 @@ describe('a question the bot asked without waiting', () => {
     expect(botReply([ask(question), person(), call, say('Used blue.')])).toEqual(
       answered('Used blue.')
     )
+    expect(botReply([ask(question), person(), say('Used blue.')])).toEqual(answered('Used blue.'))
     expect(botReply([ask(question), person(), call, say('NO_REPLY')])).toEqual(quiet)
+    expect(botReply([ask(question), person(), say('NO_REPLY')])).toEqual(quiet)
     expect(
       botReply([ask(question), person(), ask('Which size?'), call, say('Used blue.')])
     ).toEqual(answered('Which size?\n\nUsed blue.'))

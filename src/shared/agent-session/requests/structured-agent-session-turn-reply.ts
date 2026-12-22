@@ -46,7 +46,7 @@ function joinReplyParts(parts: readonly ReplyPart[]): string {
         return !asked.has(text)
       }
       const repeated = sent.has(text)
-      sent.add(text)
+      sent.add(text).add(question)
       return !repeated
     })
     .map(({ text }) => text)
@@ -164,8 +164,11 @@ export function structuredAgentSessionTurnReply(
           answered = true
           addOpenQuestion(item)
         } else {
-          hasAnswer = true
-          addPart(said, questionAskedWithoutWaiting(body))
+          const question = questionAskedWithoutWaiting(body)
+          if (question === undefined || !personSpoke) {
+            hasAnswer = true
+            addPart(said, question)
+          }
         }
       }
     }
