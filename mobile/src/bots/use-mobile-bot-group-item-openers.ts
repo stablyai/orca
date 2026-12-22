@@ -9,12 +9,15 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
+import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useRouteHandoff } from '../navigation/route-handoff'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botHomeWorktreeId } from './host-bots-read'
 import type { PhoneBot } from './host-bots-operations'
+import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-file-open'
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOpenBotHome } from './use-open-bot-home'
 
@@ -37,6 +40,8 @@ export function useMobileBotGroupItemOpeners({
 }) {
   const openMobileSession = useOpenMobileSession()
   const openBotHome = useOpenBotHome()
+  const router = useRouteHandoff()
+  const t = useMobileTranslation()
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -124,6 +129,27 @@ export function useMobileBotGroupItemOpeners({
         },
         current,
         showToast
+      })
+    },
+    file: (
+      bot: PhoneBot,
+      path: string,
+      current: () => boolean,
+      options?: OpenBotItemFileOptions
+    ) => {
+      openBotItemFile({
+        path,
+        router,
+        client,
+        hostId,
+        executionHost,
+        worktreeId: botHomeWorktreeId(bot),
+        shareViewer: bot.shareViewer,
+        t,
+        toast: showToast,
+        onRequestClose: onClose,
+        current,
+        ...options
       })
     }
   }

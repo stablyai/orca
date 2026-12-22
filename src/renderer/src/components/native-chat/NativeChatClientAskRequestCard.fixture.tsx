@@ -1,10 +1,21 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { BotRequestCard } from '../../../../shared/bots/bot-request-card'
 import { NativeChatBotRequestCard } from './NativeChatBotRequestCard'
-import { FIXTURE_AT, installFixtureTeammates } from './native-chat-timeline-fixture-data'
+import { NativeChatVisualOwnerContext } from './media/visuals/native-chat-visual-owner'
+import {
+  FIXTURE_AT,
+  fixtureParam,
+  installFixtureTeammates
+} from './native-chat-timeline-fixture-data'
 
 const HERE = 'installation-here'
 const client = { installationId: HERE, computer: 'Studio Mac' }
+
+const VISUAL_OWNER = {
+  target: { kind: 'local' } as const,
+  sessionId: 'session-builder',
+  worktreeId: 'wt-builder'
+}
 
 // Two asks from a paired server's chat to an agent here, both held behind the server's one prompt.
 const first: BotRequestCard = {
@@ -21,6 +32,23 @@ const second: BotRequestCard = {
   purpose: 'handoff',
   subject: 'Draft the release notes',
   messageId: 'mail-second',
+  client
+}
+
+const delivered: BotRequestCard = {
+  toBotId: 'agent-design',
+  toBotName: 'Design',
+  purpose: 'question',
+  subject: 'Empty state',
+  messageId: 'mail-delivered',
+  client
+}
+const declined: BotRequestCard = {
+  toBotId: 'agent-design',
+  toBotName: 'Design',
+  purpose: 'question',
+  subject: 'Empty state',
+  messageId: 'mail-declined',
   client
 }
 
@@ -44,7 +72,16 @@ function setup(): void {
           createdAt: '2026-11-30T00:00:00Z'
         }
       ]
-    })
+    }),
+    'bots.request.outcome': (params) => {
+      if (fixtureParam(params, 'messageId') === 'mail-declined') {
+        return { outcome: 'dropped', answer: 'Declined on Studio Mac.', mailIds: [] }
+      }
+      if (fixtureParam(params, 'messageId') === 'mail-delivered') {
+        return { outcome: null, answer: null, mailIds: [], delivered: true }
+      }
+      return { outcome: null, answer: null, mailIds: [] }
+    }
   })
 }
 
@@ -63,5 +100,29 @@ export const heldBehindOnePrompt = defineFixture({
         />
       ))}
     </div>
+  )
+})
+
+// After Allow once ("· Delivered") and after Not now ("· Declined", with details expandable).
+export const afterAllowOnceAndNotNow = defineFixture({
+  width: 600,
+  setup,
+  render: () => (
+    <NativeChatVisualOwnerContext.Provider value={VISUAL_OWNER}>
+      <div className="native-chat-appearance flex flex-col gap-2 bg-chat-pane p-4">
+        <NativeChatBotRequestCard
+          card={delivered}
+          cardId="delivered-0"
+          timestamp={FIXTURE_AT}
+          fallback={delivered.subject}
+        />
+        <NativeChatBotRequestCard
+          card={declined}
+          cardId="declined-1"
+          timestamp={FIXTURE_AT + 60_000}
+          fallback={declined.subject}
+        />
+      </div>
+    </NativeChatVisualOwnerContext.Provider>
   )
 })

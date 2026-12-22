@@ -10,3 +10,10 @@ it('keeps the full prompt for search while the list preview stays truncated', ()
   expect(job.prompt).toBe(prompt)
   expect(job.promptPreview).toBe(`${prompt.slice(0, 117)}...`)
 })
+
+it('cuts the preview before an emoji rather than keeping half of it', () => {
+  const prompt = `${'x'.repeat(116)}\u{1F600}${'y'.repeat(10)}`
+  const [job] = mapOpenClawJobs('openclaw:local', [{ id: 'emoji', payload: { message: prompt } }])
+  expect(job.promptPreview).toBe(`${'x'.repeat(116)}...`)
+  expect(job.name).toBe(`${'x'.repeat(116)}...`)
+})

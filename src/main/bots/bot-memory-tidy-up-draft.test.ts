@@ -8,7 +8,11 @@ const memoryOf = (facts: number[]): string => `${facts.map(fact).join('\n')}\n`
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from }, (_, at) => from + at)
 
-async function tidy(memory: string, index: string) {
+async function tidy(
+  memory: string,
+  index: string,
+  reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`
+) {
   let file = memory
   const files = new Map<string, string>()
   const deps: Parameters<typeof applyTidyUpDraft>[0] = {
@@ -33,7 +37,6 @@ async function tidy(memory: string, index: string) {
       makeDirectory: async () => {}
     }
   }
-  const reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`
   const outcome = await applyTidyUpDraft(deps, {
     botId: 'b',
     folder: '/home',
@@ -73,5 +76,29 @@ describe('nightly memory tidy-up over the line cap', () => {
     const { outcome, file } = await tidy(twice, memoryOf(range(0, 140)))
     expect(outcome).not.toHaveProperty('error')
     expect(file.trimEnd().split('\n')).toHaveLength(140)
+  })
+})
+
+describe('nightly memory tidy-up that finds nothing to change', () => {
+  // A repeated fact, which a draft's write would merge into one line.
+  const before = memoryOf([...range(0, 40), 3])
+
+  it('counts the prompt\'s "MEMORY.md unchanged" reply as a run that wrote nothing', async () => {
+    for (const reply of ['MEMORY.md unchanged', 'MEMORY.md unchanged. Nothing new was said.']) {
+      const { outcome, file } = await tidy(before, before, reply)
+      expect(outcome).not.toHaveProperty('error')
+      expect(file).toBe(before)
+    }
+  })
+
+  it('still refuses an unchanged reply while MEMORY.md is over the cap', async () => {
+    const over = memoryOf([...range(0, 150), ...range(0, 150)])
+    const { outcome } = await tidy(over, over, 'MEMORY.md unchanged')
+    expect(outcome).toEqual({ error: TIDY_UP_FAILURES.tooLong, alerted: false })
+  })
+
+  it('still refuses any other reply without a MEMORY.md block', async () => {
+    const { outcome } = await tidy(before, before, 'I made no changes tonight.')
+    expect(outcome).toEqual({ error: TIDY_UP_FAILURES.noDraft, alerted: false })
   })
 })

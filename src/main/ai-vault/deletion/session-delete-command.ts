@@ -9,9 +9,11 @@ import {
   buildWslExecArgs,
   buildWslLoginShellCommand
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -32,17 +34,22 @@ export async function deleteCodexSessionWithCli(args: {
   homePath: string
   sessionId: string
   wslDistro?: string
+  signal?: AbortSignal
 }): Promise<SessionDeleteCliResult> {
+  args.signal?.throwIfAborted()
   if (!CODEX_DELETE_SESSION_ID_PATTERN.test(args.sessionId)) {
     return { outcome: 'failed', error: 'Invalid Codex session ID.' }
   }
   const defaultStore =
-    !args.wslDistro && resolve(args.homePath) === resolve(join(homedir(), '.codex'))
+    !args.wslDistro &&
+    normalizeRuntimePathForLocalPlatform(resolve(args.homePath), process.platform) ===
+      normalizeRuntimePathForLocalPlatform(resolve(join(homedir(), '.codex')), process.platform)
   return runDeleteCli({
     agent: 'codex',
     sessionId: args.sessionId,
     nativeEnv: defaultStore ? {} : { CODEX_HOME: args.homePath },
     clearInheritedEnv: defaultStore ? ['CODEX_HOME'] : [],
+    signal: args.signal,
     ...(args.wslDistro ? { wsl: { distro: args.wslDistro, homePath: args.homePath } } : {})
   })
 }
@@ -60,7 +67,11 @@ export async function deleteOpenCodeSessionWithCli(args: {
   const xdgDataHome = dataDir ? dirnameOf(dataDir) : ''
   const defaultStore =
     !args.wslDistro &&
-    resolve(args.dbPath) === resolve(join(homedir(), '.local', 'share', 'opencode', 'opencode.db'))
+    normalizeRuntimePathForLocalPlatform(resolve(args.dbPath), process.platform) ===
+      normalizeRuntimePathForLocalPlatform(
+        resolve(join(homedir(), '.local', 'share', 'opencode', 'opencode.db')),
+        process.platform
+      )
   return runDeleteCli({
     agent: 'opencode',
     sessionId: args.sessionId,
@@ -82,8 +93,10 @@ async function runDeleteCli(args: {
   nativeEnv: Record<string, string>
   clearInheritedEnv?: readonly string[]
   standalone?: boolean
+  signal?: AbortSignal
   wsl?: { distro: string; homePath?: string; dbPath?: string }
 }): Promise<SessionDeleteCliResult> {
+  args.signal?.throwIfAborted()
   const result = args.wsl
     ? await runWslDelete(args)
     : await runNativeDelete(
@@ -91,8 +104,10 @@ async function runDeleteCli(args: {
         args.sessionId,
         args.nativeEnv,
         args.clearInheritedEnv,
-        args.standalone
+        args.standalone,
+        args.signal
       )
+  args.signal?.throwIfAborted()
   return classifySessionDeleteResult(result)
 }
 
@@ -101,16 +116,15 @@ async function runNativeDelete(
   sessionId: string,
   env: Record<string, string>,
   clearInheritedEnv: readonly string[] = [],
-  standalone = false
+  standalone = false,
+  signal?: AbortSignal
 ): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
   const program =
     agent === 'codex'
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
-  const childEnv: NodeJS.ProcessEnv = { ...process.env, ...env }
-  for (const key of clearInheritedEnv) {
-    delete childEnv[key]
-  }
+  signal?.throwIfAborted()
+  const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
   try {
     const result = await runProcess(
       {
@@ -118,7 +132,8 @@ async function runNativeDelete(
         args: deleteArgs(agent, sessionId, standalone),
         env: childEnv,
         timeoutMs: CLI_TIMEOUT_MS,
-        maxOutputBytes: MAX_OUTPUT_BYTES
+        maxOutputBytes: MAX_OUTPUT_BYTES,
+        signal
       },
       'tail'
     )
@@ -128,6 +143,7 @@ async function runNativeDelete(
       timedOut: result.timedOut
     }
   } catch (error) {
+    signal?.throwIfAborted()
     return {
       code: null,
       output: '',
@@ -140,6 +156,7 @@ async function runNativeDelete(
 async function runWslDelete(args: {
   agent: 'codex' | 'opencode'
   sessionId: string
+  signal?: AbortSignal
   wsl?: { distro: string; homePath?: string; dbPath?: string }
 }): Promise<{ code: number | null; output: string; timedOut: boolean; spawnError?: string }> {
   const wsl = args.wsl!
@@ -156,16 +173,19 @@ async function runWslDelete(args: {
         cwd: await resolveWslInteropSpawnCwdAsync(),
         env: { ...process.env, WSL_UTF8: '1' },
         timeoutMs: WSL_CLI_TIMEOUT_MS,
-        maxOutputBytes: MAX_OUTPUT_BYTES
+        maxOutputBytes: MAX_OUTPUT_BYTES,
+        signal: args.signal
       },
       'tail'
     )
+    signalWslDistroLaunched(wsl.distro)
     return {
       code: result.code,
       output: `${result.stdout}\n${result.stderr}`.trim(),
       timedOut: result.timedOut
     }
   } catch (error) {
+    args.signal?.throwIfAborted()
     return {
       code: null,
       output: '',
@@ -198,7 +218,7 @@ export function deleteArgs(
   standalone: boolean
 ): string[] {
   return agent === 'codex'
-    ? ['delete', '--force', sessionId]
+    ? ['--no-daemon', 'delete', '--force', sessionId]
     : ['session', 'delete', sessionId, ...(standalone ? ['--standalone'] : [])]
 }
 
@@ -227,6 +247,33 @@ export function classifySessionDeleteResult(result: {
     outcome: 'failed',
     error: result.output || `Session delete command exited with code ${String(result.code)}.`
   }
+}
+
+/** Build the native delete child env, matching Windows env keys case-insensitively. */
+export function buildNativeDeleteEnv(
+  baseEnv: NodeJS.ProcessEnv,
+  overrides: Record<string, string>,
+  clearInheritedEnv: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): NodeJS.ProcessEnv {
+  const childEnv: NodeJS.ProcessEnv = { ...baseEnv }
+  const caseInsensitive = platform === 'win32'
+  const normalize = (key: string) => (caseInsensitive ? key.toUpperCase() : key)
+  const keysToClear = new Set(clearInheritedEnv.map(normalize))
+  const overrideKeys = caseInsensitive ? new Set(Object.keys(overrides).map(normalize)) : null
+
+  for (const key of Object.keys(childEnv)) {
+    const normalized = normalize(key)
+    if (keysToClear.has(normalized) || overrideKeys?.has(normalized)) {
+      delete childEnv[key]
+    }
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (!keysToClear.has(normalize(key))) {
+      childEnv[key] = value
+    }
+  }
+  return childEnv
 }
 
 function dirnameOf(path: string): string {

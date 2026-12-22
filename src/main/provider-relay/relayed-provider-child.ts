@@ -9,9 +9,10 @@ import type {
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import { sendRelayedProviderDetach, type RelayedDetachPolicy } from './relayed-provider-detach'
+import { RelayedProviderAttachSnapshot } from './relayed-provider-attach-snapshot'
 import { RelayedProviderInput, type RelayState } from './relayed-provider-input'
 import { RelayedProviderExitCleanup } from './relayed-provider-exit'
-import { RelayedProviderOutput, type ProviderRelayAckFloor } from './relayed-provider-output'
+import type { RelayedProviderOutput, ProviderRelayAckFloor } from './relayed-provider-output'
 import type { ProviderRelayRecordTaking } from './relayed-provider-consumption'
 import {
   attachContinuation,
@@ -50,6 +51,7 @@ export const RELAYED_CHILD_DAEMON_DETACHED = 'daemonDetached'
 
 export class RelayedProviderChild extends EventEmitter implements ProviderChild {
   readonly pid: number
+  readonly relayId: string
   readonly stdout: Readable & { relayRecords: ProviderRelayRecordTaking } = Object.assign(
     new Readable({ read() {} }),
     {
@@ -85,12 +87,15 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   private handingOff = false
   private readonly exitCleanup: RelayedProviderExitCleanup
   private transportEpoch = 0
+  /** Whether the work its daemon tracked at the attach still holds (an unopened hand-back). */
+  readonly attachSnapshot = new RelayedProviderAttachSnapshot()
 
   constructor(private readonly options: RelayedProviderChildOptions) {
     super()
     this.pid = options.pid
+    this.relayId = options.relayId
     this.exitCleanup = new RelayedProviderExitCleanup(options.channel, options.relayId)
-    this.output = new RelayedProviderOutput({
+    this.output = this.attachSnapshot.output({
       stdout: this.stdout,
       ack: (seq, keepFrom, flags, signal) =>
         this.exitCleanup.ack(options.channel.ack(options.relayId, seq, keepFrom, flags, signal)),
@@ -118,10 +123,6 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     )
   }
 
-  get relayId(): string {
-    return this.options.relayId
-  }
-
   get exited(): ProviderRelayExit | null {
     return this.exitStatus
   }
@@ -140,6 +141,7 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   get handedOff(): boolean {
     return this.state === 'detached' || this.handingOff
   }
+  readonly closeState = () => this.exitCleanup
 
   /** Attaches from `fromSeq`; the spool after it and unanswered requests then arrive as stdout. */
   async start(fromSeq: number): Promise<ProviderRelayAttachResult> {
@@ -151,12 +153,14 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
       exit: (exit) => this.end(exit, false),
       disconnected: (explicit) => {
         this.transportEpoch++
+        this.attachSnapshot.spend()
         this.output.kept.cancelPreamble()
         this.output.pauseAcks()
         if (!explicit) {
           void this.reattach()
         }
       },
+      hostStopped: this.noteOwnerExited,
       unbound: () => {
         this.transportEpoch++
         this.output.stop()
@@ -204,15 +208,13 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   }
 
   /** Lets held output through, in order, once the consumer can route it. */
-  releaseOutput(): void {
-    void this.output.release().then(() => {
+  releaseOutput = (): void => void this.drainOutput()
+  drainOutput = (): Promise<void> =>
+    this.output.release().then(() => {
       const parked = this.parkedEnd
       this.parkedEnd = null
-      if (parked) {
-        this.end(parked.exit, parked.lost)
-      }
+      void (parked && this.end(parked.exit, parked.lost))
     })
-  }
 
   kill(signal?: NodeJS.Signals | number): boolean {
     // A chat that gives up before it was ready still hears the agent's end, after its output.
@@ -227,7 +229,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
 
   async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
-    if (this.state !== 'exited' && !this.handedOff) {
+    const shouldClose = this.state !== 'exited' || this.exitCleanup.isCloseUnproven
+    if (!this.handedOff && !this.outcomeLost && shouldClose) {
       await this.exitCleanup.close(grace)
     }
   }
@@ -249,17 +252,18 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
   replayAcked = (): boolean =>
     this.output.ackedThrough(this.attachResult?.replayThroughSeq ?? Infinity)
 
-  /** After a hand-back: output held for a chat that never opened goes (the daemon keeps it). */
-  dropHeldOutput(): void {
-    this.output.restartAt()
+  scheduleReplayAck(): void {
+    if (this.state === 'attached' && this.stdin.writableLength === 0 && !this.replayAcked()) {
+      this.output.scheduleAck()
+    }
   }
+
+  /** After a hand-back: output held for a chat that never opened goes (the daemon keeps it). */
+  dropHeldOutput = (): void => void this.output.restartAt()
 
   /** The agent keeps running under the daemon; this app stops seeing it. A policy given as a
    *  function is read once nothing more is read, so its open work covers every line handled. */
-  async detach(
-    policy: ProviderRelayDetachPolicy | (() => ProviderRelayDetachPolicy),
-    waitMs?: number
-  ): Promise<void> {
+  async detach(policy: RelayedDetachPolicy, waitMs?: number): Promise<void> {
     if (this.state === 'exited' || this.handedOff) {
       return
     }
@@ -354,11 +358,8 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     this.stderr.push(null)
     this.stdout.push(null)
     this.stdin.destroy()
-    this.exitCleanup.finish(
-      this.output,
-      this.unbindRelay,
-      (event) => notifyProviderChild(this, event, exit.code, this.signalCode),
-      lost
-    )
+    const onEvent = (event: 'exit' | 'close') =>
+      notifyProviderChild(this, event, exit.code, this.signalCode)
+    this.exitCleanup.finish(this.output, this.unbindRelay, onEvent, lost)
   }
 }

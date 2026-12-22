@@ -2,6 +2,10 @@ import type { ForceDeleteWorktreeBranchResult } from '../../../shared/worktree/c
 import type { GitPushTarget } from '../../../shared/worktree/types'
 import { preservedBranchCleanupScopeKey } from '../../../shared/git/branches/preserved-branch-cleanup'
 import {
+  FOLDER_WORKSPACE_MESSAGE,
+  notPendingMessage
+} from '../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import {
   getRepoRoutingConnectionId,
   parseExecutionHostId,
   type ExecutionHostId
@@ -58,7 +62,7 @@ export async function forceDeletePreservedBranch(
     target.branchName !== branchName ||
     target.head !== expectedHead
   ) {
-    throw new Error(`No preserved branch cleanup is pending for "${branchName}".`)
+    throw new Error(notPendingMessage(branchName))
   }
   const repoOwner = resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, target.hostId)
   if (repoOwner.kind === 'ambiguous') {
@@ -72,7 +76,7 @@ export async function forceDeletePreservedBranch(
   }
   assertWslMoveRepoWritable(store, repo)
   if (isFolderRepo(repo)) {
-    throw new Error('Folder workspaces do not have local Git branches.')
+    throw new Error(FOLDER_WORKSPACE_MESSAGE)
   }
 
   const sshTargetId = getRepoRoutingConnectionId(repo)

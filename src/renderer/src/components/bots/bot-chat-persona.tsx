@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { useBotHome } from '../settings/bots/use-bot-home-file'
 import type { NativeChatPersona } from '../native-chat/host-access/NativeChatEmptyState'
-import { useBotForWorkspace } from './bot-workspace'
+import { useBotForChat, type BotChatHome } from './bot-workspace'
 import { BotAvatar } from './BotAvatar'
 import { useBotSoulDescription } from './bot-soul-description'
 
@@ -12,9 +12,9 @@ export function useBotDescription(bot: Bot | null): string | null {
 }
 
 /** A chat in a bot's home greets as the bot: its picture, its name and its SOUL.md description. */
-export function useBotChatPersona(workspaceId: string | null): NativeChatPersona | null {
+export function useBotChatPersona(home: BotChatHome | null): NativeChatPersona | null {
   const t = useTranslate()
-  const bot = useBotForWorkspace(workspaceId)
+  const bot = useBotForChat(home)
   const description = useBotDescription(bot)
   if (!bot) {
     return null

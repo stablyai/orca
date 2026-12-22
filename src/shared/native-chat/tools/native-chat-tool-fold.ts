@@ -9,10 +9,8 @@ import {
 } from '../native-chat-types'
 import { isKnownHarnessInjectedUserTurnText } from '../../agent-session/journal/harness-injected-user-turns'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
-import {
-  CODEX_PLAN_UPDATED_FRAME_KIND,
-  isWordlessProviderFrameMessage
-} from '../transcript/notices/native-chat-provider-frame-summary'
+import { isTaskListProviderFrame } from '../input/task-lists/native-chat-task-list-frames'
+import { isWordlessProviderFrameMessage } from '../transcript/notices/native-chat-provider-frame-summary'
 import {
   FoldedToolResultSources,
   type NativeChatOrphanOrigin
@@ -59,10 +57,7 @@ export function isUndrawnProviderFrameMessage(message: NativeChatMessage): boole
     isWordlessProviderFrameMessage(message) &&
     !isAgentSessionReplyBoundary(message) &&
     !message.blocks.some(
-      (block) =>
-        block.type === 'text' &&
-        block.providerFrame?.provider === 'codex' &&
-        block.providerFrame.kind === CODEX_PLAN_UPDATED_FRAME_KIND
+      (block) => block.type === 'text' && isTaskListProviderFrame(block.providerFrame)
     )
   )
 }
@@ -181,13 +176,23 @@ export function splitNativeChatBlocks(blocks: readonly NativeChatBlock[]): {
   prose: NativeChatBlock[]
   tools: NativeChatBlock[]
 } {
-  const prose: NativeChatBlock[] = []
-  const tools: NativeChatBlock[] = []
-  for (const block of blocks) {
-    if (isToolCallBlock(block) || isToolResultBlock(block)) {
-      tools.push(block)
-    } else {
-      prose.push(block)
+  let prose: NativeChatBlock[]
+  let tools: NativeChatBlock[]
+  if (blocks.length === 1) {
+    const block = blocks[0]!
+    const tool = isToolCallBlock(block) || isToolResultBlock(block)
+    prose = tool ? [] : [block]
+    tools = tool ? [block] : []
+  } else {
+    prose = []
+    tools = []
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i]!
+      if (isToolCallBlock(block) || isToolResultBlock(block)) {
+        tools.push(block)
+      } else {
+        prose.push(block)
+      }
     }
   }
   return { prose, tools }

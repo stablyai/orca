@@ -1,18 +1,12 @@
-import React, { useState } from 'react'
-import { toast } from 'sonner'
+import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslDriveUncConversionResult } from '../../../../shared/wsl-move/wsl-drive-unc-conversion-types'
 import { parseWslUncPath, wslUncDrivePathToWindows } from '../../../../shared/file-access/wsl-paths'
 import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
-import { wslDriveUncConversionMessages } from './wsl-drive-unc-conversion-copy'
-
-type Step =
-  | { kind: 'idle' }
-  | { kind: 'review' }
-  | { kind: 'converting' }
-  | { kind: 'problem'; messages: string[] }
+import { useWslDriveUncConversion } from './use-wsl-drive-unc-conversion'
+import { wslDriveUncWorktreeLinksMessage } from './wsl-drive-unc-conversion-copy'
+import { useWslBridgeOfflineSubject } from '../wsl-move/use-wsl-bridge-offline-distro'
 
 /**
  * A project Orca opens through WSL's view of a Windows drive (`\\wsl.localhost\<d>\mnt\c\x`): Git
@@ -25,27 +19,17 @@ export function WslDriveUncConversionRow({
   repo: Pick<Repo, 'id' | 'path'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const [step, setStep] = useState<Step>({ kind: 'idle' })
   const distro = parseWslUncPath(repo.path)?.distro
   const drivePath = distro ? wslUncDrivePathToWindows(repo.path, distro) : null
+  // Offline, the refusal copy never suggests keeping the project on WSL.
+  const offline = useWslBridgeOfflineSubject(repo) !== null
+  const { step, setStep, convert, linkedWorktrees } = useWslDriveUncConversion(
+    distro ? { distro, repoIds: [repo.id] } : null,
+    drivePath,
+    offline
+  )
   if (!distro || !drivePath) {
     return null
-  }
-  const convert = async (): Promise<void> => {
-    setStep({ kind: 'converting' })
-    let result: WslDriveUncConversionResult
-    try {
-      result = await window.api.wslDriveUnc.convert({ distro, repoIds: [repo.id] })
-    } catch {
-      setStep({ kind: 'idle' })
-      toast.error(t('wslDriveUnc.failed', 'Orca could not convert this project.'))
-      return
-    }
-    if (result.outcome === 'restarting') {
-      toast(t('wslDriveUnc.restarting', 'Restarting Orca to convert this project…'))
-      return
-    }
-    setStep({ kind: 'problem', messages: wslDriveUncConversionMessages(result, drivePath) })
   }
   return (
     <div className="space-y-2">
@@ -58,7 +42,10 @@ export function WslDriveUncConversionRow({
           { drivePath, distro }
         )}
         control={
-          step.kind === 'review' || step.kind === 'converting' ? null : (
+          step.kind === 'review' ||
+          step.kind === 'converting' ||
+          step.kind === 'worktrees' ||
+          (step.kind === 'problem' && !step.retry) ? null : (
             <Button
               type="button"
               variant="outline"
@@ -71,20 +58,31 @@ export function WslDriveUncConversionRow({
         }
       />
       {step.kind === 'problem' ? (
-        <div role="alert" className="space-y-1 text-xs text-muted-foreground">
+        <div role="alert" className="space-y-1 text-xs text-muted-foreground wrap-anywhere">
           {step.messages.map((message) => (
             <p key={message}>{message}</p>
           ))}
         </div>
       ) : null}
-      {step.kind === 'review' || step.kind === 'converting' ? (
+      {step.kind === 'review' || step.kind === 'converting' || step.kind === 'worktrees' ? (
         <div className="space-y-2">
+          {linkedWorktrees ? (
+            <p className="text-xs text-muted-foreground wrap-anywhere">
+              {wslDriveUncWorktreeLinksMessage(linkedWorktrees, t)}
+            </p>
+          ) : null}
           <p className="text-xs text-muted-foreground">
-            {t(
-              'wslDriveUnc.review',
-              'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
-              { drivePath }
-            )}
+            {linkedWorktrees
+              ? t(
+                  'wslDriveUnc.reviewWorktreeLinks',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.',
+                  { drivePath }
+                )
+              : t(
+                  'wslDriveUnc.review',
+                  'Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along, and paused terminals pick up where they were.',
+                  { drivePath }
+                )}
           </p>
           <div className="flex justify-end gap-2">
             <Button

@@ -43,7 +43,7 @@ function exitedWithCode1(error: unknown): boolean {
 }
 
 /** Exit 1 is the answer for these two; every other failure, timeout or abort leaves the proof inconclusive. */
-function isAnswerExit(argv: string[], error: unknown): boolean {
+export function isProofAnswerExit(argv: string[], error: unknown): boolean {
   if (!exitedWithCode1(error)) {
     return false
   }
@@ -64,7 +64,8 @@ export function createUnlandedProofMemo(args: {
   const { proofs, scope, rereadScope, runGit, capabilities } = args
   return async (branchOid, targetOid, prove) => {
     const key = JSON.stringify([scope, branchOid, targetOid])
-    if (proofs.has(key)) {
+    // Revalidate scope before serving a cached negative proof so a mid-run history rewrite (e.g. refs/replace) cannot mask a landed branch.
+    if (proofs.has(key) && (await rereadScope()) === scope) {
       return false
     }
     let conclusive = true
@@ -72,7 +73,7 @@ export function createUnlandedProofMemo(args: {
       try {
         return await runGit(argv, options)
       } catch (error) {
-        conclusive &&= isAnswerExit(argv, error)
+        conclusive &&= isProofAnswerExit(argv, error)
         throw error
       }
     })

@@ -97,7 +97,7 @@ const BASH: readonly (readonly [string, string])[] = [
   ['git status && gh pr merge 12', '"gh pr merge" isn\'t a read'],
   ['git status || rm x', '"rm x" isn\'t a read'],
   ["gh pr view 'x' ; rm 'y'", '"rm y" isn\'t a read'],
-  ['git log -3 && git log --output=x', '"--output=x" makes "git log" more than a read'],
+  ['git log -3 && git log --output=x', '"--output" makes "git log" more than a read'],
   ['git log;; rm x', 'an empty command'],
   ['; rm x', 'an empty command'],
   ['git status;', 'an empty command'],
@@ -115,8 +115,15 @@ const BASH: readonly (readonly [string, string])[] = [
   ['./gh pr list', '"./gh pr list" isn\'t a read'],
   ['gh api repos/o/r -X POST', '"gh api" isn\'t a read'],
   ['gh pr view 12 --web=true', '"gh pr view" may only read github.com'],
-  ['git log --output=x', '"--output=x" makes "git log" more than a read'],
-  ['git branch -D main', '"git branch" may only list branches']
+  ['git log --output=x', '"--output" makes "git log" more than a read'],
+  ['git branch -D main', '"git branch" may only list branches'],
+  [
+    "git -C '/repo' status 2>&1",
+    '"git" takes its subcommand first ("-C" isn\'t allowed before it)'
+  ],
+  ['git -C "/repo" status', '"git" takes its subcommand first ("-C" isn\'t allowed before it)'],
+  ['grep -n "word" file', '"grep" isn\'t a read'],
+  ['git commit -m "fix bug"', '"git commit" isn\'t a read']
 ]
 
 const POWERSHELL: readonly (readonly [string, string])[] = [
@@ -185,7 +192,8 @@ const POWERSHELL: readonly (readonly [string, string])[] = [
   ['gh pr view (Remove-Item x)', '"(Remove-Item"'],
   ['gh pr view {Remove-Item x}', '"{Remove-Item"'],
   ['gh pr list --% x', '"--%"'],
-  ['gh pr view x;Remove-Item y', '"x;Remove-Item"']
+  ['gh pr view x;Remove-Item y', '"x;Remove-Item"'],
+  ["grep 'a,b' file", '"grep" isn\'t a read']
 ]
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
@@ -228,14 +236,53 @@ describe('lookAroundToolDecision', () => {
     expect(answer.decision === 'deny' && answer.reason).toContain('the WebFetch tool')
   })
 
-  it('refuses global server selector flags on orca commands', () => {
-    for (const command of [
-      'orca bot list --pairing-code orca://pair?token=secret',
-      'orca bot suggest --title x --pairing-code=orca://pair?token=secret',
-      'orca worktree ps --environment other-server',
-      'orca bot list --environment=local'
-    ]) {
-      expect(lookAroundToolDecision('Bash', { command }).decision, command).toBe('deny')
+  it('refuses global server selector flags on orca commands without echoing values', () => {
+    for (const [command, flag, secret] of [
+      ['orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
+      ['orca bot suggest --title x --pairing-code=secret-token', '--pairing-code', 'secret-token'],
+      // A real pairing code is a URL whose `?` fails the plain-word check before any flag is read.
+      ['orca bot list --pairing-code orca://pair?code=c2VjcmV0', '--pairing-code', 'c2VjcmV0'],
+      ['orca bot list --pairing-code=orca://pair?code=c2VjcmV0', '--pairing-code', 'c2VjcmV0'],
+      ['orca worktree ps --environment other-server', '--environment', 'other-server'],
+      ['git status && orca bot list --pairing-code=secret-token', '--pairing-code', 'secret-token'],
+      ['git status && orca bot list --pairing-code secret-token', '--pairing-code', 'secret-token'],
+      [
+        'git status; orca bot list --pairing-code orca://pair?code=c2VjcmV0',
+        '--pairing-code',
+        'c2VjcmV0'
+      ],
+      ['git status && orca bot list --pairing-code "secret token"', '--pairing-code', 'token'],
+      [
+        "git status && orca bot list '--pairing-code' secret-token",
+        '--pairing-code',
+        'secret-token'
+      ]
+    ] as const) {
+      const answer = lookAroundToolDecision('Bash', { command })
+      expect(answer.decision, command).toBe('deny')
+      if (answer.decision === 'deny') {
+        expect(answer.reason, command).toContain(`"${flag}" makes`)
+        expect(answer.reason, command).not.toContain(secret)
+      }
+    }
+  })
+
+  it('does not echo attached values from leading flags', () => {
+    for (const [command, expected, value] of [
+      ['git -C/secret/repo status', '"-C" isn\'t allowed before it', '/secret/repo'],
+      ['git --git-dir=/secret/repo status', '"--git-dir" isn\'t allowed before it', '/secret/repo'],
+      [
+        'git --git-dir="/secret/repo" status',
+        '"--git-dir" isn\'t allowed before it',
+        '/secret/repo'
+      ]
+    ] as const) {
+      const answer = lookAroundToolDecision('Bash', { command })
+      expect(answer.decision, command).toBe('deny')
+      if (answer.decision === 'deny') {
+        expect(answer.reason, command).toContain(expected)
+        expect(answer.reason, command).not.toContain(value)
+      }
     }
   })
 })

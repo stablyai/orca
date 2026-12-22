@@ -1,3 +1,4 @@
+import { ANTIGRAVITY_LIST_TIMEOUT_MS } from '@/runtime/provider-accounts/sign-in/runtime-antigravity-accounts-client'
 import { useEffect, useRef, useState } from 'react'
 import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -38,14 +39,18 @@ export function documentShown(): boolean {
 
 /** Whether the window is shown, calling `shown` each time it is shown again. macOS can leave the
  *  document reporting hidden after display sleep; input then proves it shown. */
-function useWindowShown(shown: () => void): boolean {
+function useWindowShown(active: boolean, shown: () => void): boolean {
   const [visible, setVisible] = useState(documentShown)
   const latestShown = useRef(shown)
   useEffect(() => {
     latestShown.current = shown
   })
   useEffect(() => {
+    if (!active) {
+      return
+    }
     let before = documentShown()
+    setVisible(before)
     const update = () => {
       const now = documentShown()
       if (now !== before) {
@@ -62,8 +67,18 @@ function useWindowShown(shown: () => void): boolean {
       document.removeEventListener('visibilitychange', update)
       unregister()
     }
-  }, [])
+  }, [active])
   return visible
+}
+
+function scheduleMissingFrameRead(fallback: MissingFrameRead) {
+  const started = Date.now()
+  return setTimeout(() => {
+    const timeoutMs = ANTIGRAVITY_LIST_TIMEOUT_MS - (Date.now() - started)
+    if (timeoutMs > 0) {
+      fallback({ fresh: true, timeoutMs })
+    }
+  }, 3500)
 }
 
 /** The host's stream and count of changes to agy's stored login while `follow` and `visible`;
@@ -71,7 +86,8 @@ function useWindowShown(shown: () => void): boolean {
 function useAgyLoginRevision(
   owner: RuntimeClientTarget,
   follow: boolean,
-  visible: boolean
+  visible: boolean,
+  fallback?: MissingFrameRead
 ): string | null {
   const [login, setLogin] = useState<string | null>(null)
   const kind = owner.kind
@@ -84,18 +100,26 @@ function useAgyLoginRevision(
       kind === 'environment' && environmentId
         ? { kind: 'environment', environmentId }
         : { kind: 'local' }
+    const timer = fallback ? scheduleMissingFrameRead(fallback) : undefined
     const read = () => {
       const snapshot = agyLoginRevisions.read(target)
+      if (snapshot.kind === 'known') {
+        clearTimeout(timer)
+      }
       setLogin(snapshot.kind === 'known' ? snapshot.state.login : null)
     }
     const unsubscribe = agyLoginRevisions.subscribe(read)
     const release = agyLoginRevisions.observe(target)
     read()
     return () => {
+      clearTimeout(timer)
+      if (fallback) {
+        setLogin(null)
+      }
       release()
       unsubscribe()
     }
-  }, [follow, visible, kind, environmentId])
+  }, [follow, visible, kind, environmentId, fallback])
   return login
 }
 
@@ -114,6 +138,8 @@ function expiresIn(state: AntigravityAccountState | null): number | null {
   return current?.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut ? left : null
 }
 
+type MissingFrameRead = (options: { fresh: true; timeoutMs: number }) => void
+
 /** Re-reads the rows each time the host sees agy's stored login change (a terminal sign-in, a
  *  token refresh), and calls `loginChanged` once they show another login, so errors about the
  *  previous one clear. `follow`: the rows are the host's, whose login agy's stores hold. Returns
@@ -123,7 +149,9 @@ export function useAgyLoginChange(
   follow: boolean,
   state: AntigravityAccountState | null,
   reread: () => void,
-  loginChanged: () => void
+  loginChanged: () => void,
+  watchExpiry = follow,
+  fallback?: MissingFrameRead
 ): boolean {
   // Showing the window again opens a new stream, whose first answer reads once, since the host
   // stops watching while nothing follows; a host without the stream reads on showing instead.
@@ -132,12 +160,12 @@ export function useAgyLoginChange(
   useEffect(() => {
     latestReread.current = reread
   })
-  const visible = useWindowShown(() => {
-    if (follow && !streamed.current) {
+  const visible = useWindowShown(watchExpiry, () => {
+    if (follow && !streamed.current && !fallback) {
       reread()
     }
   })
-  const login = useAgyLoginRevision(owner, follow, visible)
+  const login = useAgyLoginRevision(owner, follow, visible, fallback)
   // Every stream's first frame reads too: it comes once the host watches, so a change between the
   // rows' first read and the watch starting isn't missed.
   useEffect(() => {
@@ -159,7 +187,7 @@ export function useAgyLoginChange(
     if (answered.current.login !== shownLogin) {
       answered.current = { login: shownLogin, at: Date.now() }
     }
-    if (left === null || !visible || shownLogin === null) {
+    if (!watchExpiry || left === null || !visible || shownLogin === null) {
       return
     }
     const remaining = left - (Date.now() - answered.current.at)
@@ -168,6 +196,6 @@ export function useAgyLoginChange(
       Math.min(Math.max(remaining, 0) + 1000, LONGEST_TIMEOUT_MS)
     )
     return () => clearTimeout(timer)
-  }, [left, visible, shownLogin])
+  }, [watchExpiry, left, visible, shownLogin])
   return visible
 }

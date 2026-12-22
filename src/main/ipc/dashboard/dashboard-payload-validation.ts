@@ -273,6 +273,7 @@ function isDashboardCard(value: unknown): boolean {
     (card.finishedAt === null || isFiniteNumber(card.finishedAt)) &&
     isFiniteNumber(card.stateChangedAt) &&
     (card.statusUpdatedAt === undefined || isFiniteNumber(card.statusUpdatedAt)) &&
+    (card.statusDecaysAt === undefined || isFiniteNumber(card.statusDecaysAt)) &&
     typeof card.unseen === 'boolean' &&
     (card.passiveWaitReason === undefined || isAgentPassiveWaitReason(card.passiveWaitReason)) &&
     isOptionalBoundedString(card.askSummary, AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH) &&

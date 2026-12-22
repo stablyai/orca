@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { setProjectsHiddenHosts } from '../../../../../shared/project/catalog/hidden-projects'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
@@ -35,6 +36,9 @@ const listeners = new Set<() => void>()
 let markListed = (): void => {}
 let listed = new Promise<void>((resolve) => (markListed = resolve))
 let hostsChanged: SharedBotHostsChanged = () => {}
+type PendingOrderSave = { confirmed: number | undefined; pending: number; confirmedSeq: number }
+const pendingOrderSaves = new Map<string, PendingOrderSave>()
+let orderSaveSeq = 0
 
 /** Called when the set of shared hosts changes (never for a link-state change alone), with the
  *  hosts whose share ended, after their projects stop being kept out of Projects. */
@@ -44,6 +48,14 @@ function setState(next: SharedBotHostsState): void {
   const before = new Set(views.map((view) => view.environmentId))
   // Fail closed: only a host explicitly offering team sharing exposes shared hosts or requests.
   views = next.sharing === true ? next.hosts : NO_HOSTS
+  for (const [environmentId, pending] of pendingOrderSaves) {
+    const published = views.find((view) => view.environmentId === environmentId)
+    if (published) {
+      pending.confirmed = published.sidebarOrder
+    } else {
+      pendingOrderSaves.delete(environmentId)
+    }
+  }
   requests = next.sharing === true ? (next.requests ?? NO_REQUESTS) : NO_REQUESTS
   sharing = next.sharing
   hydrated = true
@@ -79,6 +91,7 @@ export function installSharedBotHostCatalog(
     const before = new Set(views.map((view) => view.environmentId))
     views = NO_HOSTS
     requests = NO_REQUESTS
+    pendingOrderSaves.clear()
     sharing = null
     hydrated = false
     listed = new Promise<void>((resolve) => (markListed = resolve))
@@ -179,13 +192,24 @@ export type AgentHomeContext = {
 }
 
 /** The shares whose agent's Home is `folderWorkspaceId`, in the share list's order. */
-function homeShares(folderWorkspaceId: string, botId: string | undefined): SharedBotHostView[] {
+function homeShares(
+  folderWorkspaceId: string,
+  botId: string | undefined,
+  rows: readonly AgentHomeRow[] | undefined
+): SharedBotHostView[] {
+  const scoped = parseSharedFolderWorkspaceId(folderWorkspaceId)
+  if (scoped) {
+    return views.filter((view) => view.shareId === scoped.shareId)
+  }
+  const heldByNonShare =
+    rows?.some(
+      (row) => row.id === folderWorkspaceId && !isSharedBotHost(getRepoExecutionHostId(row))
+    ) ?? false
   return views.filter((view) => {
     const hostId = toRuntimeExecutionHostId(view.environmentId)
-    const bots = readHostBots(hostId)
     return (
-      bots.some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
-      (botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
+      readHostBots(hostId).some((bot) => bot.folderWorkspaceId === folderWorkspaceId) ||
+      (!heldByNonShare && botId !== undefined && view.botId === botId && !readBotHostListed(hostId))
     )
   })
 }
@@ -204,7 +228,7 @@ export function agentHomeHostId(
   if (scope?.type !== 'folder') {
     return null
   }
-  const shares = homeShares(scope.folderWorkspaceId, context.botId)
+  const shares = homeShares(scope.folderWorkspaceId, context.botId, context.rows)
   if (shares.length === 0) {
     return null
   }
@@ -252,9 +276,16 @@ export function useTeamSharingOffered(): boolean {
   return useSyncExternalStore(subscribeSharedBotHosts, readTeamSharingOffered)
 }
 
+const NO_SHARED_REQUESTS: readonly SharedBotRequestView[] = []
+const subscribeToNothing = (): (() => void) => () => {}
+const readNoSharedRequests = (): readonly SharedBotRequestView[] => NO_SHARED_REQUESTS
+
 /** The shares offered to this account that wait for its Accept or Decline. */
-export function useSharedBotRequests(): readonly SharedBotRequestView[] {
-  return useSyncExternalStore(subscribeSharedBotHosts, () => requests)
+export function useSharedBotRequests(enabled = true): readonly SharedBotRequestView[] {
+  return useSyncExternalStore(
+    enabled ? subscribeSharedBotHosts : subscribeToNothing,
+    enabled ? () => requests : readNoSharedRequests
+  )
 }
 
 export function useSharedBotHosts(): readonly SharedBotHostView[] {
@@ -265,4 +296,69 @@ export function useSharedBotHosts(): readonly SharedBotHostView[] {
 export function useSharedBotHostOf(hostId: ExecutionHostId): SharedBotHostView | null {
   useSharedBotHosts()
   return sharedBotHostOf(hostId)
+}
+
+function applySidebarOrder(environmentId: string, sidebarOrder: number | undefined): void {
+  let changed = false
+  const next = views.map((view) => {
+    if (view.environmentId !== environmentId || view.sidebarOrder === sidebarOrder) {
+      return view
+    }
+    changed = true
+    return { ...view, sidebarOrder }
+  })
+  if (changed) {
+    views = next
+    listeners.forEach((listener) => listener())
+  }
+}
+
+/** Saves this viewer's sidebar order for a shared agent locally, updating the list immediately. */
+export async function setSharedBotSidebarOrder(
+  hostId: ExecutionHostId,
+  sidebarOrder: number
+): Promise<void> {
+  const parsed = parseExecutionHostId(hostId)
+  const existing =
+    parsed?.kind === 'runtime'
+      ? views.find((view) => view.environmentId === parsed.environmentId)
+      : undefined
+  if (!existing) {
+    return
+  }
+  const { environmentId } = existing
+  applySidebarOrder(environmentId, sidebarOrder)
+  const save = window.api.sharedBotHosts?.setSidebarOrder
+  if (!save) {
+    return
+  }
+  const pending = pendingOrderSaves.get(environmentId) ?? {
+    confirmed: existing.sidebarOrder,
+    pending: 0,
+    confirmedSeq: 0
+  }
+  const seq = ++orderSaveSeq
+  pending.pending += 1
+  pendingOrderSaves.set(environmentId, pending)
+  let failed = false
+  try {
+    if (!(await save({ environmentId, sidebarOrder }))) {
+      throw new Error('Could not save shared agent order')
+    }
+    if (seq > pending.confirmedSeq) {
+      pending.confirmed = sidebarOrder
+      pending.confirmedSeq = seq
+    }
+  } catch (error) {
+    failed = true
+    throw error
+  } finally {
+    pending.pending -= 1
+    if (pending.pending === 0 && pendingOrderSaves.get(environmentId) === pending) {
+      pendingOrderSaves.delete(environmentId)
+      if (failed) {
+        applySidebarOrder(environmentId, pending.confirmed)
+      }
+    }
+  }
 }

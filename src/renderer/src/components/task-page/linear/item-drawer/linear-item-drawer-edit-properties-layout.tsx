@@ -7,6 +7,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/class-names'
 import { getLinearStateMarkerStyle } from '@/components/task-page/linear/issues/linear-state-pill-style'
 import { LinearPriorityIcon } from '@/components/task-page/linear/issues/linear-priority-icon'
+import { LinearIssueDueDate } from '../issues/linear-issue-due-date'
 import { getLinearPriorityLabel } from '@/components/task-page/task-page-localized-options'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -43,6 +44,7 @@ export function renderLinearIssuePropertiesLayout(
     localEstimate,
     handleEstimateChange,
     estimateInput,
+    estimateField,
     setEstimateInput,
     handleEstimateSubmit,
     labelPopoverOpen,
@@ -254,6 +256,7 @@ export function renderLinearIssuePropertiesLayout(
                   ))}
                 </div>
                 <Input
+                  {...estimateField.props}
                   value={estimateInput}
                   onChange={(event) => setEstimateInput(event.target.value)}
                   onKeyDown={(event) => {
@@ -266,6 +269,7 @@ export function renderLinearIssuePropertiesLayout(
                   placeholder={t('auto.components.LinearItemDrawer.fbb90300e2', 'Custom estimate')}
                   className="h-8 text-sm"
                 />
+                {estimateField.hint}
                 <div className="flex items-center justify-between gap-2">
                   <Button
                     type="button"
@@ -288,6 +292,7 @@ export function renderLinearIssuePropertiesLayout(
               </div>
             </PopoverContent>
           </Popover>
+          <LinearIssueDueDate dueDate={controller.dueDate} stateType={localState.type} expanded />
         </div>
       </section>
 

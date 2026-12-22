@@ -14,7 +14,23 @@ import {
   encodeBrowserScreencastFrame
 } from '../../../shared/browser/screencast/browser-screencast-protocol'
 import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
-import { BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY,
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
+  BROWSER_DROP_FILES_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
+} from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
@@ -27,6 +43,20 @@ import {
 import { GitGenerateCommitMessage } from '../../../shared/rpc-contract/source-control/git-params'
 import { getDefaultSourceControlAiSettings } from '../../../shared/source-control/ai/settings/source-control-ai-settings'
 
+// Everything a call on a rendered page needs that names the page, so the machine serves it.
+const RENDERED_PAGE_CONTROLS = [
+  BROWSER_SCREENCAST_RUNTIME_CAPABILITY,
+  BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_ZOOM_RUNTIME_CAPABILITY,
+  BROWSER_SITE_DISPLAY_RUNTIME_CAPABILITY,
+  BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
+  BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY,
+  BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY,
+  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_RUNTIME_CAPABILITY,
+  BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY,
+  BROWSER_AUDIO_MUTE_RUNTIME_CAPABILITY
+]
 const DESKTOP_TOKEN = 'a'.repeat(48)
 const HOST_TOKEN = 'b'.repeat(48)
 
@@ -97,6 +127,26 @@ describe('relayed phone capabilities', () => {
       JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
     ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
   })
+
+  it('strips agent-cli-update.finish-event.v1 because runtime.clientEvents.subscribe is desktop-local', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r3',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY)
+  })
 })
 
 describe('RelayedPhoneReplies', () => {
@@ -125,8 +175,8 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('s1')
     relay.noteForwarded('s2')
     // Independent hosts allocate overlapping ids; the phone must see distinct ones.
-    expect(JSON.parse(relay.text(subscribed('s1', 1))!).result.streamId).toBe(100)
-    expect(JSON.parse(relay.text(subscribed('s2', 2))!).result.streamId).toBe(101)
+    expect(JSON.parse(relay.text(subscribed('s1', 1))!.frame).result.streamId).toBe(100)
+    expect(JSON.parse(relay.text(subscribed('s2', 2))!.frame).result.streamId).toBe(101)
     const frame = decodeTerminalStreamFrame(relay.binary(output(2))!)
     expect(frame).toMatchObject({ streamId: 101, seq: 7, opcode: TerminalStreamOpcode.Output })
     expect(new TextDecoder().decode(frame!.payload)).toBe('hi')
@@ -145,17 +195,40 @@ describe('RelayedPhoneReplies', () => {
     expect(relay.binary(screencast)).toBe(screencast)
   })
 
+  // An orcad WSL host has no window or offscreen pages, so its status never offers page controls;
+  // the desktop that renders its pages serves them (mute, zoom, find, site display), so it says so.
+  it("offers the page controls this desktop serves on a WSL host's status, only while it renders its pages", () => {
+    const hostStatus = (id: string) =>
+      JSON.stringify({ id, ok: true, result: { capabilities: ['host.own'] }, _meta: {} })
+    const capabilitiesOf = (reply: { frame: string } | null): string[] => {
+      const capabilities: unknown = reply ? JSON.parse(reply.frame).result.capabilities : null
+      return Array.isArray(capabilities) ? capabilities.map(String).sort() : []
+    }
+    const relay = replies()
+    relay.noteForwarded('rendered', { method: 'status.get', browserScreencast: () => true })
+    relay.noteForwarded('elsewhere', { method: 'status.get', browserScreencast: () => false })
+    const rendered = capabilitiesOf(relay.text(hostStatus('rendered')))
+    expect(rendered).toEqual(['host.own', ...RENDERED_PAGE_CONTROLS].sort())
+    // A prompt answer names no page (so it reaches the host), and dropped files land as Linux paths.
+    expect(rendered).not.toContain(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+    expect(rendered).not.toContain(BROWSER_DROP_FILES_RUNTIME_CAPABILITY)
+    expect(capabilitiesOf(relay.text(hostStatus('elsewhere')))).toEqual(['host.own'])
+  })
+
   it('passes non-stream replies through byte for byte and forgets a stream once it ends', () => {
     const relay = replies()
-    relay.noteForwarded('s1')
-    relay.noteForwarded('q')
+    relay.noteForwarded('s1', { method: 'terminal.subscribe' })
+    relay.noteForwarded('q', { method: 'status.get' })
     const plain = '{"id":"q","ok":true,"result":{"x":1},"_meta":{"runtimeId":"h"}}'
-    expect(relay.text(plain)).toBe(plain)
-    expect(relay.text('{"_keepalive":true}')).toBe('{"_keepalive":true}')
-    relay.text(subscribed('s1', 1))
-    relay.text(
+    expect(relay.text(plain)).toEqual({ frame: plain, method: 'status.get' })
+    expect(relay.text('{"_keepalive":true}')).toEqual({ frame: '{"_keepalive":true}' })
+    const subscribedReply = relay.text(subscribed('s1', 1))
+    // Streaming events omit method so they stay on the normal outbound lane.
+    expect(subscribedReply?.method).toBeUndefined()
+    const endReply = relay.text(
       JSON.stringify({ id: 's1', ok: true, streaming: true, result: { type: 'end' }, _meta: {} })
     )
+    expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
     expect(relay.takeOpenRequestIds()).toEqual([])
   })
@@ -181,7 +254,7 @@ describe('RelayedPhoneReplies', () => {
     const oldestReply = '{"id":"probe-0","ok":true,"result":{}}'
     const newestReply = `{"id":"probe-${total - 1}","ok":true,"result":{}}`
     // Oldest tombstones beyond the 256 FIFO cap must be evicted; newest tombstones stay swallowed.
-    expect(relay.text(oldestReply)).toBe(oldestReply)
+    expect(relay.text(oldestReply)).toEqual({ frame: oldestReply })
     expect(relay.text(newestReply)).toBeNull()
   })
 
@@ -211,7 +284,7 @@ describe('RelayedPhoneReplies', () => {
       // Past the 60s TTL, tombstones expire cleanly without timers.
       await vi.advanceTimersByTimeAsync(2_000)
       const lateExpired = '{"id":"probe-ttl-2","ok":true,"result":{}}'
-      expect(relay.text(lateExpired)).toBe(lateExpired)
+      expect(relay.text(lateExpired)).toEqual({ frame: lateExpired })
     } finally {
       vi.useRealTimers()
     }

@@ -1,7 +1,7 @@
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Save, Square } from 'lucide-react'
+import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -38,6 +38,8 @@ export type NativeChatComposerActionsProps = {
   saveReasonId?: string
   /** Shown on the disabled send button: what the user can do to send. */
   sendBlockedReason?: string | null
+  /** Send was taken and is still going out: the button shows it working. */
+  sendPending?: boolean
   /** Storage refused this draft; it is held in memory only. */
   draftNotSaved?: boolean
   isWorking: boolean
@@ -71,7 +73,7 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: Attach and dictation are its only controls; launching is the panel's. */
+  /** A launch prompt: dictation is its only control; launching is the panel's. */
   launchPrompt?: boolean
 }
 
@@ -83,6 +85,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   sendDisabled,
   saveReasonId,
   sendBlockedReason,
+  sendPending = false,
   draftNotSaved,
   isWorking,
   hasDraft = false,
@@ -113,7 +116,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   useUiLanguageRevision()
   const saveReason =
     editSession && sendDisabled && saveReasonId ? editSession.saveBlockedReason : undefined
-  const roomReplies = useContext(NativeChatRoomContext)?.replies
+  const room = useContext(NativeChatRoomContext)
+  const roomReplies = room?.replies
   const mode = useNativeChatPlanMode({
     surface: sessionOptionsSurface,
     snapshot: sessionOptionsSnapshot,
@@ -165,6 +169,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   const sendButton = editSession ? (
     <Button
       type="button"
+      variant="composer-primary"
       size="sm"
       aria-label={t('components.native-chat.queuedMessages.save', 'Save')}
       aria-describedby={saveReason ? saveReasonId : undefined}
@@ -193,9 +198,15 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       }
       disabled={sendDisabled || (stops && isStopping)}
       onClick={handleCriticalAction}
-      variant={stops ? 'secondary' : 'default'}
+      variant={stops ? 'composer-secondary' : 'composer-primary'}
     >
-      {stops ? <Square className="size-3.5 fill-current" /> : <ArrowUp className="size-4" />}
+      {stops ? (
+        <Square className="size-3.5 fill-current" />
+      ) : sendPending ? (
+        <Loader2 className="size-4 animate-spin" />
+      ) : (
+        <ArrowUp className="size-4" />
+      )}
     </NativeChatComposerPrimaryButton>
   )
 
@@ -211,12 +222,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     />
   )
   if (launchPrompt) {
-    return (
-      <div className="flex w-full items-center justify-between text-muted-foreground">
-        {attach}
-        {dictation}
-      </div>
-    )
+    return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
   const left: NativeChatComposerControl[] = [
@@ -230,6 +236,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           {...(agent ? { agent } : {})}
+          switchAgent={harnessSwitch?.pendingSwitch?.agent}
         />
       )
     },
@@ -250,11 +257,20 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           {
             id: 'goal',
             priority: 4,
-            content: <NativeChatComposerGoalChip onExit={onExitGoalMode} />,
+            // Same as Plan: leaving via the focused chip must put the caret back in the box.
+            content: (
+              <NativeChatComposerGoalChip
+                onExit={() => {
+                  onExitGoalMode()
+                  focusComposer?.()
+                }}
+              />
+            ),
             overflow: (close: () => void) => (
               <NativeChatComposerGoalChip
                 onExit={() => {
                   onExitGoalMode()
+                  focusComposer?.()
                   close()
                 }}
               />
@@ -273,16 +289,22 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
           isWorking={isWorking}
           pickerRequest={sessionOptionsPickerRequest}
           harnessSwitch={harnessSwitch}
+          {...(agent ? { agent } : {})}
           focusComposer={focusComposer}
         />
       )
     },
-    ...(contextUsage
+    ...(contextUsage || room?.holdsContextUsage
       ? [
           {
             id: 'context',
-            priority: 0,
-            content: <NativeChatContextUsageRing usage={contextUsage} />
+            // A room's ring holds its place: folding it away would move it, or leave an empty menu.
+            priority: room?.holdsContextUsage ? undefined : 0,
+            content: contextUsage ? (
+              <NativeChatContextUsageRing usage={contextUsage} />
+            ) : (
+              <span aria-hidden className="size-7 pointer-coarse:size-11" />
+            )
           }
         ]
       : []),

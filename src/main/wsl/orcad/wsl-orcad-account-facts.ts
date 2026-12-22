@@ -2,27 +2,64 @@
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { gateTransportOnBackgroundStops } from './wsl-orcad-background-stop-fences'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
+import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { ORCAD_BUN_RUNTIME_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const USER_MARKER = '__ORCA_WSL_USER__ '
 const KEY_MARKER = '__ORCA_WSL_KEY__ '
 const PEER_MARKER = '__ORCA_WSL_PEER__ '
 // Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
 const ORCAD_ARGV = '/orcad.js --json --bind '
+// The runtime names the slot guard accepts for a server. A wrapper such as `su nobody -c "node …"`
+// carries the same entry in its argv under its own (often root) uid, so only the runtime names the owner.
+const ORCAD_RUNTIMES = `node | node[0-9.]* | nodejs | bun | bun[0-9.]* | ${ORCAD_BUN_RUNTIME_FILENAME} | electron`
 
-/** Test seam: where the probe reads the process list. */
-type FactsSources = { processes: string }
+/** Test seams: where the probe reads the process list, and the /proc it falls back to. */
+type FactsSources = { processes: string; procRoot: string }
+
+/**
+ * `uid args` per process. Minimal distros ship no ps (#65477): there, read each process's
+ * effective uid from /proc/<pid>/status and its argv from /proc/<pid>/cmdline.
+ */
+function procProcessesFunction(procRoot: string): string {
+  return (
+    `_orca_proc_processes() { for _orca_p in ${quotePosixShell(procRoot)}/[0-9]*; do _orca_u=; ` +
+    'while read -r _orca_k _orca_r _orca_e _orca_rest; do ' +
+    'if [ "$_orca_k" = Uid: ]; then _orca_u=$_orca_e; break; fi; ' +
+    'done 2>/dev/null < "$_orca_p/status"; [ -n "$_orca_u" ] || continue; ' +
+    'printf \'%s %s\\n\' "$_orca_u" "$(tr \'\\000\' \' \' 2>/dev/null < "$_orca_p/cmdline")"; done; };'
+  )
+}
+
+const PROCESSES = '{ ps -eo uid=,args= 2>/dev/null || _orca_proc_processes; }'
 
 /** Account and key lines, then the first other account running a managed orcad here, if any. */
-export function wslAccountFactsCommand(
-  sources: FactsSources = { processes: 'ps -eo uid=,args= 2>/dev/null' }
-): string {
+export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): string {
   return [
+    procProcessesFunction(sources.procRoot ?? '/proc'),
     `_orca_me=$(id -u); printf '${USER_MARKER}%s %s\\n' "$_orca_me" "$(id -un 2>/dev/null)";`,
     `printf '${KEY_MARKER}%s\\n' "$(${orcadPublicKeyCommand('$HOME')})";`,
-    `_orca_peer=$(${sources.processes} | awk -v me="$_orca_me" '$1 != me && index($0, "${ORCAD_ARGV}") { print $1; exit }');`,
+    // Builtins only: minimal distros ship no awk (#65477).
+    `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
+    `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
+    `case "$_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) ;; (*) continue;; esac;`,
+    // As the slot guard reads a server's argv: the runtime is everything before the entry's
+    // absolute path, less trailing runtime --flags. A wrapper (`su … -c`, `sh -c`) is no runtime.
+    `_orca_rt=\${_orca_args%%${quotePosixShell(ORCAD_ARGV)}*}; _orca_rt=\${_orca_rt% /*};`,
+    'while :; do case "$_orca_rt" in (*" --"*) _orca_t=${_orca_rt##* };',
+    'case "$_orca_t" in (--*/*) break;; (--*) _orca_rt=${_orca_rt%" $_orca_t"};; (*) break;; esac;; (*) break;; esac; done;',
+    // As the guard does: an absolute path that is an executable file is a runtime even with ' -' or
+    // ' /' in it (say /home/dev -- work/…/node). Otherwise those mark a wrapper's arguments, and a
+    // runtime must carry one of the guard's names. The guard's other acceptance, its own exact
+    // runtime path, is unknown for a peer; the executable file stands in for it (node-22, say).
+    '_orca_ex=; case "$_orca_rt" in ("") continue;; (/*) if [ -f "$_orca_rt" ] && [ -x "$_orca_rt" ]; then _orca_ex=1;',
+    'else case "$_orca_rt" in (*" -"* | *" /"*) continue;; esac; fi;; (*" "*) continue;; esac;',
+    `[ -n "$_orca_ex" ] || case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) continue;; esac;`,
+    'printf %s "$_orca_uid"; break; done);',
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }
@@ -88,10 +125,12 @@ export async function readWslDefaultUserBesidePin(
   if (!pinned) {
     return null
   }
-  // Its own wsl.exe, unpinned: only the default user's shell can say who that is.
+  // Its own wsl.exe, unpinned: only the default user's shell can say who that is. Inside a no-boot
+  // connect it proves the distro runs first, as every background wsl.exe does (E9).
   const transport = createWslOrcadHostTransport({ target, user: null, commandLoops: false, signal })
   try {
-    const name = (await execCommand(transport, 'id -un', { signal })).trim()
+    const gated = gateTransportOnBackgroundStops(transport, target.distro)
+    const name = (await execCommand(gated, 'id -un', { signal })).trim()
     return name && name !== pinned ? name : null
   } catch {
     return null

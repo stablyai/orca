@@ -1,3 +1,4 @@
+import { agentRequiredValueOptions } from '../../shared/agent-session/options/launch/agent-session-option-agent-args'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { getClaudeProfileRouter } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -40,22 +41,49 @@ export function parseClaudeResumeArgs(
   args: readonly string[]
 ): StructuredAgentResumeInvocation | null {
   // Flags and session IDs compare without case, including -C.
-  const folded = args.map((token) => token.toLowerCase())
-  // --continue/-c take no ID; a following token is a prompt.
-  return isClaudeForkInvocation(folded)
-    ? null
-    : resumeInvocationFromOptions(folded, {
-        targetless: ['--continue', '-c'],
-        markers: ['--resume', '-r']
-      })
-}
-
-/** Forks avoid a second writer unless --session-id explicitly chooses the output conversation. */
-function isClaudeForkInvocation(args: readonly string[]): boolean {
-  const terminatorIndex = args.indexOf('--')
-  const options = terminatorIndex === -1 ? args : args.slice(0, terminatorIndex)
-  return (
-    options.includes('--fork-session') &&
-    !options.some((token) => token === '--session-id' || token.startsWith('--session-id='))
-  )
+  const required = agentRequiredValueOptions('claude')
+  const folded: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    const token = args[i]!
+    // A dash-leading operand is data, even when it spells --continue or --fork-session.
+    folded.push(token.toLowerCase())
+    if (token !== '--session-id' && required.includes(token)) {
+      i++
+    }
+  }
+  if (folded.includes('--fork-session')) {
+    // Forks avoid a second writer unless --session-id explicitly chooses the output conversation.
+    return resumeInvocationFromOptions(folded, {
+      targetless: [],
+      markers: ['--session-id']
+    })
+  }
+  const hasContinue = folded.includes('--continue') || folded.includes('-c')
+  const marker = resumeInvocationFromOptions(folded, {
+    targetless: [],
+    markers: ['--resume', '-r', '--session-id']
+  })
+  // Combining --continue with another resume flag or --worktree cannot stay provably scoped to cwd.
+  if (marker) {
+    return hasContinue ? { target: null } : marker
+  }
+  if (hasContinue) {
+    const leavesCwdScope = folded.some(
+      (token) =>
+        token === '-w' ||
+        token === '--worktree' ||
+        token.startsWith('--worktree=') ||
+        token === '--from-pr' ||
+        token.startsWith('--from-pr=') ||
+        token === '--teleport' ||
+        token.startsWith('--teleport=') ||
+        token === '--tmux' ||
+        (token.startsWith('-') &&
+          !token.startsWith('--') &&
+          token.length > 2 &&
+          /[wr]/.test(token.slice(1)))
+    )
+    return leavesCwdScope ? { target: null } : { target: null, scope: 'cwd' }
+  }
+  return null
 }

@@ -14,12 +14,12 @@ import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   appendCodexSessionHealAuditRecord,
   createCodexSessionBackfillAuditWriter
-} from '../backfill/codex-session-backfill-audit'
+} from '../rollouts/codex-session-ledger-stream'
 import {
   AtomicNoReplaceUnsupportedError,
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
-import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill'
+import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {

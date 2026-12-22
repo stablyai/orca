@@ -22,6 +22,7 @@ import {
 import { isValidPiProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
+  resolveRemoteEvidenceObservedAt,
   resolveStatedPayload,
   type RemoteAgentStatusEnvelope
 } from './server-remote-envelope-normalization'
@@ -46,14 +47,15 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     ) {
       return
     }
-    if (connectionId !== null && typeof connectionId !== 'string') {
+    if (
+      (connectionId !== null && typeof connectionId !== 'string') ||
+      !envelope ||
+      typeof envelope.paneKey !== 'string'
+    ) {
       return
     }
     const trimmedConnectionId = connectionId?.trim() ?? null
-    if (trimmedConnectionId !== null && trimmedConnectionId.length === 0) {
-      return
-    }
-    if (!envelope || typeof envelope.paneKey !== 'string') {
+    if (trimmedConnectionId === '') {
       return
     }
     // Match HTTP key normalization so local and remote events share one pane.
@@ -81,16 +83,13 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         return
       }
     }
-    if (envelope.tabId !== undefined && typeof envelope.tabId !== 'string') {
+    if (
+      (envelope.tabId !== undefined && typeof envelope.tabId !== 'string') ||
+      (envelope.worktreeId !== undefined && typeof envelope.worktreeId !== 'string')
+    ) {
       return
     }
-    if (envelope.worktreeId !== undefined && typeof envelope.worktreeId !== 'string') {
-      return
-    }
-    const reportedTabId =
-      envelope.tabId !== undefined && envelope.tabId.trim().length > 0
-        ? envelope.tabId.trim()
-        : undefined
+    const reportedTabId = envelope.tabId?.trim() || undefined
     if (
       paneKey === physicalPaneKey &&
       reportedTabId !== undefined &&
@@ -130,8 +129,8 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       }
       return
     }
-    const age = envelope.evidenceAgeMs
-    if (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) {
+    const evidenceObservedAt = resolveRemoteEvidenceObservedAt(envelope)
+    if (evidenceObservedAt === null) {
       return
     }
     const shownRow = this.state.lastStatusByPaneKey.get(paneKey)
@@ -176,18 +175,22 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
           worktreeId,
           connectionId: trimmedConnectionId
         })
-    const statusDisposition = this.getAgentStatusDisposition(paneKey, {
-      source: effectiveSource,
-      rawSource: envelope.source,
-      hookEventName,
-      isReplay: envelope.isReplay === true,
-      hasExplicitPrompt: envelope.hasExplicitPrompt === true,
-      opensTurn,
-      launchToken: envelope.launchToken,
-      // Relays strip unproven processes, so a missing process is not proof the host is rootless.
-      processRooted: remoteRootProof.rooted === true,
-      retainedLaunchTokenHash
-    })
+    const { disposition: statusDisposition, liftRestartTokenFence } =
+      this.resolveHookStatusDisposition(paneKey, {
+        source: effectiveSource,
+        rawSource: envelope.source,
+        hookEventName,
+        isReplay: envelope.isReplay === true,
+        hasExplicitPrompt: envelope.hasExplicitPrompt === true,
+        opensTurn,
+        launchToken: envelope.launchToken,
+        payloadAgentType: normalizedPayload.agentType,
+        agentPresence,
+        shownRow,
+        // Relays strip unproven processes, so a missing process is not proof the host is rootless.
+        remoteRooted: remoteRootProof.rooted === true,
+        retainedLaunchTokenHash
+      })
     if (statusDisposition === 'suppress') {
       return
     }
@@ -264,6 +267,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
       ...envelopeFields,
       ...hostTurnEnd,
       ...remoteRootProof,
+      ...(liftRestartTokenFence ? { liftRestartTokenFence } : {}),
       ...(claudeSettledRequests ? { claudeSettledRequests } : {}),
       paneKey,
       source: effectiveSource,
@@ -305,7 +309,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
         this.observeRemoteModelWaitHook(event)
       },
       'hook',
-      typeof age === 'number' ? Math.max(0, Date.now() - age) : undefined
+      evidenceObservedAt
     )
   }
 }

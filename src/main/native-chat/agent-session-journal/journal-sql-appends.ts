@@ -4,6 +4,10 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
+  JournalQueueReopenCause,
+  JournalReopenFloor
+} from './queued-messages/queued-message-pause-marks'
+import type {
   JournalStopAcceptance,
   JournalAppendResult,
   JournalLateDispatchInput,
@@ -17,6 +21,7 @@ import type {
   JournalStaleSettlementInput,
   JournalDeadGenerationSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalSubmissionConsume,
@@ -52,7 +57,7 @@ import type { JournalCurrentWorkAuthority } from './journal-observer-read'
  */
 export abstract class SqlJournalAppends {
   abstract readonly reads: JournalSqlReads
-  abstract reopenFloor(): AgentJournalCursor | null
+  abstract reopenFloor(): JournalReopenFloor | null
 
   abstract write(
     operation: JournalSqlStoreOperation,
@@ -152,6 +157,10 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'prompt-mutate', input }, receipted(receipt)))
   }
 
+  markPromptsDelivered(input: JournalPromptDeliveredInput): Promise<unknown> {
+    return this.answerOf(this.write({ kind: 'prompt-mutate', input }))
+  }
+
   /** Capture the external handover decision on this chat's lane before writer admission. */
   appendSubmission(
     input: JournalSubmissionInput,
@@ -227,8 +236,10 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'stop-accept', ...input }, receipted(receipt)))
   }
 
-  /** Return the physical handover position only when this receipt newly accepts the send. */
-  settleLateDispatch(input: JournalLateDispatchInput): Promise<AgentJournalCursor | undefined> {
+  /** Return the physical handover position and fence only when this receipt newly accepts the send. */
+  settleLateDispatch(
+    input: JournalLateDispatchInput
+  ): Promise<(AgentJournalCursor & { fence?: number }) | undefined> {
     return this.answerOf(this.write({ kind: 'late-dispatch', input }))
   }
 
@@ -236,10 +247,12 @@ export abstract class SqlJournalAppends {
     await this.write({ kind: 'shutdown-cut', input })
   }
 
-  async prepareHandover(input: JournalHandoverInput): Promise<StoppedHistoryDelivery | null> {
+  async prepareHandover(
+    input: JournalHandoverInput
+  ): Promise<{ carried: StoppedHistoryDelivery | null; personal: boolean }> {
     const { value } = await this.write({ kind: 'handover', input })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns only its stopped-history delivery result.
-    return value as StoppedHistoryDelivery | null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handover returns the delivery and admission from the same dispatch read.
+    return value as { carried: StoppedHistoryDelivery | null; personal: boolean }
   }
 
   async openCommand(input: JournalCommandOpenInput): Promise<JournalCommandOpenResult> {
@@ -269,8 +282,12 @@ export abstract class SqlJournalAppends {
     return this.answerOf(this.write({ kind: 'queue-resume', fence }, receipted(receipt)))
   }
 
-  appendQueueReopen(fence: number, since?: number): Promise<AgentJournalCursor> {
-    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since }))
+  appendQueueReopen(
+    fence: number,
+    cause: JournalQueueReopenCause,
+    since?: number
+  ): Promise<AgentJournalCursor> {
+    return this.answerOf(this.write({ kind: 'queue-reopen', fence, since, cause }))
   }
 
   /** The writer answers each command with the value its in-memory procedure returns. */

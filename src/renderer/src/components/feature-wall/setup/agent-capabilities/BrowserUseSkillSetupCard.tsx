@@ -22,7 +22,9 @@ export function BrowserUseSkillSetupCard(props: {
   }
 
   const handleBeforeInstall = (): void => {
-    useAppStore.getState().recordFeatureInteraction('agent-browser-setup')
+    const store = useAppStore.getState()
+    store.recordFeatureInteraction('agent-browser-setup')
+    void store.updateSettings({ agentBrowserUseEnabled: true })
     localStorage.setItem(BROWSER_USE_ENABLED_STORAGE_KEY, '1')
   }
 

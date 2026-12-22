@@ -12,6 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { CodexKeptServers } from '../codex/app-server/shared-servers/codex-shared-server-kept-servers'
 import { codexPooledRunGate } from '../codex/app-server/shared-servers/codex-shared-server-kept-runs'
 import { CODEX_SHARED_RELAY_AGENT } from '../codex/app-server/shared-servers/codex-shared-server-relay'
+import { CODEX_RELAY_AGENT } from '../codex/app-server/codex-app-server-relay'
 import {
   KeptProviderRelayUnreachableError,
   detachProviderRelayToDaemon,
@@ -25,12 +26,19 @@ import {
 import {
   beginProviderRelayRunAsk,
   forgetListedProviderRelayChat,
+  invalidateProviderRelayLookup,
   keptProviderRelay,
   listProviderRelayInstance,
+  lookupProviderRelayInstance,
   noteProviderRelayRunVerdict,
   placeKeptProviderRelay
 } from './provider-relay-launch-inventory'
 import { providerRelayChannel } from './provider-relay-channel'
+import {
+  bumpProviderRelayListingEpoch,
+  currentProviderRelayListingEpoch,
+  providerRelayListingInvalidatedSince
+} from './provider-relay-listing-epochs'
 
 const INSTANCE = 'daemon-start-57371'
 const tempDirs: string[] = []
@@ -117,8 +125,15 @@ function fakeManagedProcess(
 
 async function createSharedRelayHarness(
   prefix: string,
-  closeResults: ProviderProcessCloseResult[] = [{ root: 'exited', tree: 'exited' }]
+  closeResults: ProviderProcessCloseResult[] = [{ root: 'exited', tree: 'exited' }],
+  options: {
+    instance?: string
+    legacyUnfilteredList?: boolean
+    onRelayList?: (count: number) => void
+  } = {}
 ) {
+  const instance = options.instance ?? INSTANCE
+  let relayListCalls = 0
   const dir = await mkdtemp(join(tmpdir(), prefix))
   tempDirs.push(dir)
   const queue = [...closeResults]
@@ -126,7 +141,7 @@ async function createSharedRelayHarness(
     runtimeDir: dir,
     appVersion: '1.4.291',
     entryPath: null,
-    daemonInstance: INSTANCE,
+    daemonInstance: instance,
     platform: 'linux',
     acceptsWork: () => true,
     onLiveCountChanged: () => {},
@@ -177,7 +192,7 @@ async function createSharedRelayHarness(
       providerRelayKeep: true,
       pid: process.pid,
       startedAtMs: 1,
-      launchNonce: INSTANCE
+      launchNonce: instance
     }),
     onEvent: (listener: (raw: unknown) => void) => {
       eventListeners.add(listener)
@@ -227,7 +242,15 @@ async function createSharedRelayHarness(
             throw new Error('detach reply timed out after daemon detached')
           }
           return {}
-        case 'relayList':
+        case 'relayList': {
+          relayListCalls += 1
+          options.onRelayList?.(relayListCalls)
+          if (options.legacyUnfilteredList) {
+            return {
+              ...host.list(undefined, undefined, false, clientId),
+              daemonInstance: instance
+            }
+          }
           return {
             ...host.list(
               Array.isArray(payload?.relayIds) ? payload.relayIds : undefined,
@@ -235,10 +258,11 @@ async function createSharedRelayHarness(
               false,
               clientId
             ),
-            daemonInstance: INSTANCE,
+            daemonInstance: instance,
             listsChats: true as const,
             closesFinishedRelays: true as const
           }
+        }
         default:
           return {}
       }
@@ -256,6 +280,7 @@ async function createSharedRelayHarness(
     dir,
     host,
     client,
+    relayListCalls: () => relayListCalls,
     failNextDetachOnce: (mode: 'before' | 'after' = 'before', count = 1) => {
       failNextDetach = { mode, remaining: count }
     },
@@ -523,5 +548,181 @@ describe('shared Codex relay reconnect and ownership invariants', () => {
         spec
       )
     ).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  })
+
+  it('reclaims a dedicated Codex relay after a failed keep() hand-back detach while keeping active local and other-client guards intact', async () => {
+    const sessionId = `chat-codex-dedicated-detach-${Date.now()}`
+    chatKeys.push(sessionId)
+    const { dir, host, client, failNextDetachOnce } = await createSharedRelayHarness(
+      'orca-relay-dedicated-detach-'
+    )
+    const spawned = await host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      sessionId,
+      undefined,
+      CODEX_RELAY_AGENT
+    )
+    expect('relayId' in spawned).toBe(true)
+    if (!('relayId' in spawned)) {
+      throw new Error('expected relayId')
+    }
+    const { relayId } = spawned
+    const record = relayedRecord(sessionId, relayId, 'tok-dedicated-detach')
+    installProviderRelayRunGate((key) =>
+      key === sessionId
+        ? providerRelayRunLiveness(record, { fresh: true })
+        : Promise.resolve('gone')
+    )
+
+    const reattach = () =>
+      launchRelayedProviderProcess(
+        { command: '/usr/bin/codex', args: ['app-server'], cwd: dir },
+        { chatKey: sessionId, markers: { agent: CODEX_RELAY_AGENT, markers: [] } }
+      )
+
+    const first = await reattach()
+    expect(first?.reattached).toBe(true)
+
+    // While actively attached locally, liveness does not place it in `listed` to be stolen mid-flight.
+    expect(await providerRelayRunLiveness(record, { fresh: true })).toBe('kept')
+    expect(keptProviderRelay(sessionId)).toBeUndefined()
+
+    // Cache a full listing while attached (carries attachedByCaller: true).
+    const cached = await listProviderRelayInstance(client, INSTANCE, true)
+    expect(cached?.get(relayId)).toMatchObject({ attached: true, attachedByCaller: true })
+
+    // Both detach RPC attempts fail during keep() -> daemon still reports attached=true & attachedByCaller=true,
+    // while this client unbound locally. Next retry must reclaim instead of throwing unreachable.
+    failNextDetachOnce('before', 2)
+    await first?.keep?.()
+    expect(host.list([relayId], undefined, false, 'client-1').relays[0]).toMatchObject({
+      attached: true,
+      attachedByCaller: true
+    })
+    const reclaimed = await reattach()
+    expect(reclaimed?.reattached).toBe(true)
+
+    // After a clean hand-back, lookup cache invalidation prevents stale attachedByCaller reuse if another app takes over.
+    await reclaimed?.keep?.()
+    await host.attach('other-app', { socket: new PassThrough() }, relayId, 0)
+    expect(await providerRelayRunLiveness(record)).toBe('kept')
+    expect(keptProviderRelay(sessionId)).toBeUndefined()
+    await expect(reattach()).rejects.toBeInstanceOf(KeptProviderRelayUnreachableError)
+  })
+
+  it('scopes relay lookup invalidation so unrelated exits neither drop healthy lookups nor churn older-daemon caches', async () => {
+    const legacyInstance = `legacy-scoped-${Date.now()}`
+    const { dir, host, client, relayListCalls } = await createSharedRelayHarness(
+      'orca-relay-scoped-invalidation-',
+      undefined,
+      {
+        instance: legacyInstance,
+        legacyUnfilteredList: true,
+        onRelayList: (count) => {
+          // Simulate two unrelated dedicated exits on another daemon start mid-flight.
+          if (count === 1) {
+            invalidateProviderRelayLookup('other-daemon-instance', 'r-other-1')
+            invalidateProviderRelayLookup('other-daemon-instance', 'r-other-2')
+          }
+        }
+      }
+    )
+    const spawnDedicated = async (chatKey: string) => {
+      chatKeys.push(chatKey)
+      const spawned = await host.spawn(
+        {
+          command: '/usr/bin/codex',
+          args: ['app-server'],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        chatKey,
+        undefined,
+        CODEX_RELAY_AGENT
+      )
+      if (!('relayId' in spawned)) {
+        throw new Error('expected relayId')
+      }
+      return spawned.relayId
+    }
+    const relayA = await spawnDedicated(`chat-legacy-a-${Date.now()}`)
+    const relayB = await spawnDedicated(`chat-legacy-b-${Date.now()}`)
+
+    const firstA = await lookupProviderRelayInstance(client, legacyInstance, relayA)
+    expect(firstA?.info?.relayId).toBe(relayA)
+    expect(relayListCalls()).toBe(1)
+
+    // Invalidating relayA keeps relayB's cached row reusable on an older daemon (0 extra RPCs).
+    invalidateProviderRelayLookup(legacyInstance, relayA)
+    const cachedB = await lookupProviderRelayInstance(client, legacyInstance, relayB)
+    expect(cachedB?.info?.relayId).toBe(relayB)
+    expect(relayListCalls()).toBe(1)
+
+    // Invalidated relayA itself bypasses the stale entry and refreshes once.
+    const refreshedA = await lookupProviderRelayInstance(client, legacyInstance, relayA)
+    expect(refreshedA?.info?.relayId).toBe(relayA)
+    expect(relayListCalls()).toBe(2)
+
+    // A relay handed back while a full listing is in flight must stay in the returned full map
+    // (for launch grant discovery), while targeted ownership lookups still bypass the stale entry.
+    const fullInstance = 'full-listing-invalidation-57881'
+    let fullRelayA = ''
+    const fullHarness = await createSharedRelayHarness(
+      'orca-relay-full-listing-handback-',
+      undefined,
+      {
+        instance: fullInstance,
+        onRelayList: (count) => {
+          if (count === 1 && fullRelayA) {
+            invalidateProviderRelayLookup(fullInstance, fullRelayA)
+          }
+        }
+      }
+    )
+    const spawnedFull = await fullHarness.host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: fullHarness.dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'chat-full-grant-57881',
+      undefined,
+      CODEX_RELAY_AGENT
+    )
+    if (!('relayId' in spawnedFull)) {
+      throw new Error('expected relayId')
+    }
+    fullRelayA = spawnedFull.relayId
+    const fullMap = await listProviderRelayInstance(fullHarness.client, fullInstance, true, true)
+    expect(fullMap?.has(fullRelayA)).toBe(true)
+    expect(fullHarness.relayListCalls()).toBe(1)
+
+    // Targeted ownership lookup for the invalidated relay still bypasses the stale full listing.
+    const freshLookup = await lookupProviderRelayInstance(
+      fullHarness.client,
+      fullInstance,
+      fullRelayA
+    )
+    expect(freshLookup?.info?.relayId).toBe(fullRelayA)
+    expect(fullHarness.relayListCalls()).toBe(2)
+
+    // Evicting >2,048 distinct relay epochs preserves a monotonic watermark so in-flight lookups stay protected.
+    const startedAt = currentProviderRelayListingEpoch()
+    bumpProviderRelayListingEpoch(legacyInstance, 'r-evicted-target')
+    for (let i = 0; i < 2_050; i++) {
+      bumpProviderRelayListingEpoch(legacyInstance, `r-overflow-${i}`)
+    }
+    expect(
+      providerRelayListingInvalidatedSince(startedAt, legacyInstance, 'r-evicted-target')
+    ).toBe(true)
   })
 })

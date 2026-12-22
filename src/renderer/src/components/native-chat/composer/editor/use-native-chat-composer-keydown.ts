@@ -14,6 +14,8 @@ import type { ComposerAutocomplete } from '../../../../../../shared/native-chat/
 import type { NativeChatPickerItem } from '../../../../../../shared/native-chat/input/composer/native-chat-picker-items'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
 import type { NativeChatMentionFiles } from '../pickers/use-native-chat-mention-files'
+import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSteerChordHold } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import {
   isNativeChatRecallActive,
@@ -43,8 +45,12 @@ export type UseNativeChatComposerKeyDownArgs = {
   send: (intent?: NativeChatComposerSendIntent) => void
   /** Cmd/Ctrl+Shift+Enter steers the head queued card, whatever the composer holds. */
   steerHead?: (() => boolean) | undefined
-  /** Cmd/Ctrl+Enter on an empty composer sends the head card now: where its other way is a steer, or no turn runs (a stopped, paused queue). */
+  /** Cmd/Ctrl+Enter on an empty composer sends the head card now: in either follow-up mode, or when no turn runs (a stopped, paused queue). */
   chordSteersHead?: boolean
+  /** What Cmd/Ctrl+Enter does for a typed draft, when it differs from plain Enter. */
+  alternateSend?: NativeChatFollowUpBehavior | undefined
+  /** Shared hold tracker from the chord preview hook. */
+  chordHold?: NativeChatSteerChordHold
   setActiveSuggestion: Dispatch<SetStateAction<number>>
   setDraft: Dispatch<SetStateAction<string>>
   setCaret: Dispatch<SetStateAction<number>>
@@ -68,6 +74,8 @@ export function useNativeChatComposerKeyDown({
   send,
   steerHead,
   chordSteersHead = false,
+  alternateSend,
+  chordHold,
   setActiveSuggestion,
   setDraft,
   setCaret
@@ -143,8 +151,15 @@ export function useNativeChatComposerKeyDown({
         }
         return
       }
-      // An open picker keeps Shift+Tab for focus and Enter for its own choice.
-      if (autocomplete.mode === 'none' && applyMarkdownKey(event, inputRef?.current ?? null)) {
+      // An open picker keeps Shift+Tab for focus and Enter for its own choice; active recall keeps ArrowDown.
+      const recallingDown =
+        event.key === 'ArrowDown' &&
+        Boolean(recallRef.current && isNativeChatRecallActive(recallRef.current.position, draft))
+      if (
+        autocomplete.mode === 'none' &&
+        !recallingDown &&
+        applyMarkdownKey(event, inputRef?.current ?? null)
+      ) {
         event.preventDefault()
         return
       }
@@ -164,10 +179,12 @@ export function useNativeChatComposerKeyDown({
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
+          if (alternateSend === 'queue') {
+            chordHold?.spend()
+          }
           send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat) {
-          // Nothing of its own to steer, so the head card goes; never where the chord means queue,
-          // or a second press would steer the card the first one just queued.
+        } else if (chordSteersHead && !event.repeat && !chordHold?.spent()) {
+          // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
           steerHead?.()
         }
         return
@@ -218,6 +235,8 @@ export function useNativeChatComposerKeyDown({
       send,
       steerHead,
       chordSteersHead,
+      alternateSend,
+      chordHold,
       setActiveSuggestion,
       setCaret,
       setDraft
@@ -230,7 +249,11 @@ function applyMarkdownKey(
   input: NativeChatComposerInput | null
 ) {
   const { key, shiftKey } = event
-  if ((key !== 'Enter' && key !== 'Tab') || !input?.applyTextEdit || input.disabled) {
+  if (
+    (key !== 'Enter' && key !== 'Tab' && key !== 'ArrowDown' && key !== 'ArrowRight') ||
+    !input?.applyTextEdit ||
+    input.disabled
+  ) {
     return false
   }
   if (event.altKey || event.metaKey || event.ctrlKey) {

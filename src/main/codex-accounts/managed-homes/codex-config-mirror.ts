@@ -13,7 +13,10 @@ import {
   ensureCodexDaemonSocketGuard,
   syncSystemConfigIntoManagedCodexHome
 } from '../../codex/configuration/settings/codex-config-mirror'
-import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
+import {
+  codexModelProviderSkipsOpenAiAuth,
+  readCodexTopLevelModelProvider
+} from '../../codex/structured/launch/codex-model-provider-config'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { wasWslDistroLastSeenRunningSettled } from '../../wsl/discovery/wsl-background-distro-gate'
@@ -28,28 +31,28 @@ export type CanonicalCodexConfig = {
 }
 
 export class CodexConfigMirror {
-  private readonly hostModelProvider = createIntegrationStateFileCache({
+  private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
     filePath: () => join(homedir(), '.codex', 'config.toml'),
     readFromDisk: () => {
       try {
-        return readCodexTopLevelModelProvider(
+        return codexModelProviderSkipsOpenAiAuth(
           this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
         )
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
           throw error
         }
-        return null
+        return false
       }
     }
   })
 
-  async readHostModelProvider(): Promise<string | null> {
+  async readHostSkipsOpenAiAuth(): Promise<boolean> {
     try {
-      return await this.hostModelProvider.get()
+      return await this.hostSkipsOpenAiAuth.get()
     } catch {
       console.warn('[codex-accounts] Failed to read canonical provider config')
-      return null
+      return false
     }
   }
 

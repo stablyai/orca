@@ -46,12 +46,7 @@ export function useBotToolKeyFix(tool: BotOwnTool, disabled: boolean): BotToolKe
   }
 }
 
-const emptyRow = (): SecretDraft => ({
-  id: createBrowserUuid(),
-  key: '',
-  value: '',
-  configured: false
-})
+const emptyRow = (): SecretDraft => ({ id: createBrowserUuid(), key: '', value: '' })
 
 export function BotToolKeyEntry({
   bot,

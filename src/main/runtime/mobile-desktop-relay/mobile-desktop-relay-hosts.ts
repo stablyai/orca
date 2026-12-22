@@ -1,4 +1,6 @@
+import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
 import type { ManagedOrcadDeploymentSummary } from '../../../shared/execution-host/managed-orcad-execution-host'
+import type { EphemeralVmHostLifecycle } from '../../../shared/execution-host/execution-host-health'
 import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import type { RuntimeEnvironmentSource } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
@@ -31,10 +33,14 @@ export type MobileDesktopRelayHostListing = {
   runtimeId: string | null
   /** The desktop's own device id on that server, as pairing recorded it. */
   pairedDeviceId?: string
+  /** Last verified store identity of that server, retained offline across desktop restarts. */
+  installationId?: string
   /** This desktop's own WSL host, confirmed stopped: only the desktop may start it. */
   stoppedOnDesktop?: true
   /** This desktop's own WSL host, not connected here (yet unconfirmed stopped). */
   unavailableOnDesktop?: true
+  /** This desktop's own WSL host, stopped idle by Orca: only a person's call wakes it. */
+  idleOnDesktop?: true
 }
 
 /** Bound calls and reject stale pairing/runtime identity via expected. */
@@ -42,6 +48,11 @@ export type MobileDesktopRelayCallOptions = {
   signal?: AbortSignal
   timeoutMs?: number
   expected?: Pick<MobileDesktopRelayHostListing, 'pairingRevision' | 'runtimeId'>
+  /** This desktop's own read (a cache refresh), not a client's: it never wakes a WSL host Orca
+   *  stopped idle, nor counts as use of it (E9). */
+  background?: boolean
+  /** Who a refusal is worded for, when a link's own client is not a phone. Wording only. */
+  audience?: RelayedClientAudience
 }
 
 export type MobileDesktopRelayHosts = {
@@ -57,7 +68,11 @@ export type MobileDesktopRelayHosts = {
   resolve: (
     environmentId: string,
     openingMethod?: string,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Its client tagged the opening request a poll: it never wakes a WSL host Orca stopped idle. */
+    openingBackground?: boolean,
+    /** Who a refusal is worded for: `computer` is a paired desktop/web client, not a phone. */
+    audience?: RelayedClientAudience
   ) => Promise<MobileDesktopRelayHost | null>
   /** Where a recipe VM behind this server stands, for a request that opens a workspace. */
   serverStateForOpening?: (
@@ -102,6 +117,8 @@ export type MobileDesktopRelayHosts = {
   ) => () => void
   /** The saved server list was edited (added, renamed, removed), here or by the CLI. */
   onCatalogChanged?: (listener: () => void) => () => void
+  /** A recipe VM lifecycle record changed (suspend, wake, cleanup); does not probe hosts. */
+  onVmStateChanged?: (listener: () => void) => () => void
   /** Windowless server events: onChange fires on ready, catalog changes and reconnect replay.
    * catalog is false only for worktreesChanged; repo/project-group writes never emit that event alone. */
   watchChanges: (
@@ -127,6 +144,7 @@ export type MobileDesktopRelayListing = {
   statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
   sshTargetLabels: ReadonlyMap<string, string>
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
+  ephemeralVmHosts?: readonly EphemeralVmHostLifecycle[]
 }
 
 export function relayedStatusRewriter(
@@ -185,7 +203,7 @@ export async function enforceRelayedUpdaterFrame(
   if (decision.kind === 'respond') {
     const formatted = link.replies.text(JSON.stringify({ ...decision.response, id: request.id }))
     if (formatted) {
-      phone.reply(formatted)
+      phone.reply(formatted.frame, formatted.method)
     }
     return null
   }

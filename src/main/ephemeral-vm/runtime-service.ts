@@ -21,6 +21,7 @@ import { getProvisionedRootResumeIntegrityError } from './resume-integrity'
 import { runControlledEphemeralVmRuntimeCleanup } from './runtime-cleanup-control'
 import {
   ephemeralVmFailure,
+  ephemeralVmFailureFromError,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
 } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -110,9 +111,7 @@ export async function provisionEphemeralVmRuntime(
         orcaVersion: args.orcaVersion,
         instanceId: writeAhead.instanceId
       },
-      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0
-        ? { env: { ...process.env, ...args.extraEnv } }
-        : {}),
+      ...(args.extraEnv && Object.keys(args.extraEnv).length > 0 ? { env: args.extraEnv } : {}),
       signal: args.signal,
       onSpawn: () => {
         writeAhead.launched = true
@@ -173,13 +172,15 @@ async function cleanupEphemeralVmRuntimeOnce(
     cleanupLastError: null,
     updatedAt: now
   })
-  const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath).runDestroy({
-    context: contextFromRuntime(args.repoPath, running),
-    recipeResult: running.recipeResult,
-    signal: args.signal,
-    onStdout: args.onStdout,
-    onStderr: args.onStderr
-  })
+  const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath)
+    .runDestroy({
+      context: contextFromRuntime(args.repoPath, running),
+      recipeResult: running.recipeResult,
+      signal: args.signal,
+      onStdout: args.onStdout,
+      onStderr: args.onStderr
+    })
+    .catch((error: unknown) => ({ ok: false as const, ...ephemeralVmFailureFromError(error) }))
 
   if (!cleanup.ok) {
     const failure = cleanup.error

@@ -24,8 +24,10 @@ describe('linear_not_connected recovery', () => {
   it('names the paired server and the command to run on it', () => {
     const text = format([['environment', 'build-vm']])
     expect(text).toContain('selected by --environment build-vm')
-    // Settings changes the app's default host, which may not be this server.
-    expect(text).not.toContain('Settings')
+    // The Settings card changes the host its Host menu names, so the text must say to pick it.
+    expect(text).toContain(
+      'Settings > Integrations > Linear, with that server picked in the Host menu'
+    )
     // Run on the server: `local` overrides a pairing its shell inherits, and no binary name is assumed.
     expect(text).toContain('`linear connect --environment local`')
     expect(text).not.toMatch(/orca(-ide)? linear connect/)

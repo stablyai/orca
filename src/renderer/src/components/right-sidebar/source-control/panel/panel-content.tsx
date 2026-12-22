@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type ReactNode } from 'react'
 import { useStickyFilterScroll } from './filter-results-scroll'
 import { useGitCommitActionsSupport } from '@/runtime/source-control/git/git-commit-actions-capability'
 import { shouldShowSourceControlCompareUnavailableCard } from './header-toolbar'
@@ -6,23 +6,24 @@ import { shouldRenderCommitArea } from '../commit/component-gates'
 import { SourceControlBranchSection, branchSectionCountTitle } from '../listing/branch-section'
 import { SourceControlContentStatus, SourceControlFilterFeedback } from '../listing/content-status'
 import { SourceControlUncommittedSections } from '../listing/uncommitted-sections'
+import { getWorkingTreeAbsentPaths } from '../listing/working-tree-absent-paths'
 import { CompareUnavailable } from '../sync/compare-summary'
 import { SourceControlCommitSurface } from './commit-surface'
 import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
 import { cn } from '@/lib/class-names'
 
-const NO_COMMENT_COUNTS = new Map<string, number>()
+const noCommentCount = () => 0
 
 export function SourceControlPanelContent({
   fileListHeader = null,
   ...props
 }: SourceControlPanelReadyProps & { fileListHeader?: ReactNode }) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const t = useTranslate()
   const commitFilesHeaderRef = useRef<HTMLButtonElement>(null)
   const fileListHeaderRef = useRef<HTMLDivElement>(null)
@@ -36,8 +37,9 @@ export function SourceControlPanelContent({
     commitScopeFiles,
     collapsedTreeDirs,
     conflictOperation,
-    diffCommentCountByPath,
+    getDiffCommentCount,
     displaySections,
+    entries,
     expandedSubmoduleKeys,
     fileFilterState,
     fileListScrollElement,
@@ -93,6 +95,7 @@ export function SourceControlPanelContent({
   const recovery = useGitCommitActionsSupport(
     conflictOperation === 'revert' ? model.activeRepoTarget : null
   )
+  const workingTreeAbsentPaths = useMemo(() => getWorkingTreeAbsentPaths(entries), [entries])
   const hasFilteredUncommittedEntries = displaySections.length > 0
   const hasFilteredBranchEntries = filteredBranchEntries.length > 0
   const scopeKind = changeScope.kind
@@ -236,7 +239,8 @@ export function SourceControlPanelContent({
           handleResolveConflict={handleResolveConflict}
           handleUnstage={handleUnstage}
           requestDiscardEntry={requestDiscardEntry}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
 
@@ -269,7 +273,7 @@ export function SourceControlPanelContent({
 
       {scopeKind === 'all' && branchSummary?.status === 'ready' && hasFilteredBranchEntries && (
         <SourceControlBranchSection
-          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed on Branch')}
+          label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed')}
           countTitle={branchSectionCountTitle(
             t,
             branchSummary,
@@ -292,7 +296,8 @@ export function SourceControlPanelContent({
           revealInExplorer={revealInExplorer}
           activeConnectionId={activeConnectionId}
           openEntry={openCommittedDiff}
-          diffCommentCountByPath={diffCommentCountByPath}
+          getDiffCommentCount={getDiffCommentCount}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         />
       )}
 
@@ -322,7 +327,8 @@ export function SourceControlPanelContent({
           activeConnectionId={activeConnectionId}
           openEntry={(entry, event) => openCommitFile(changeScope.commit, entry, event)}
           // Review notes belong to working-tree diffs, not to a past commit's rows.
-          diffCommentCountByPath={NO_COMMENT_COUNTS}
+          getDiffCommentCount={noCommentCount}
+          workingTreeAbsentPaths={workingTreeAbsentPaths}
         >
           {commitFilesPending || (!hasFilteredBranchEntries && !normalizedFilter) ? (
             <CommitScopeFilesStatus

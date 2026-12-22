@@ -13,13 +13,18 @@ import {
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  assertWorktreeCleanForRemoval,
+  WorktreeStatusRefusal
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
+import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
   isAcceptedMarkerStillPresent,
   type AcceptedCheckoutGuard
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
 import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
@@ -34,10 +39,17 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
   registeredWorktree: GitWorktreeInfo
   force: boolean
+  discardSubmoduleWork?: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
+  /**
+   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
+   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
+   */
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
@@ -46,9 +58,11 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
   const canonicalWorktreePath = registeredWorktree.path
-  const refreshedWorktrees = hasLocalOptions
-    ? await listWorktreesStrict(repo.path, localOptions)
-    : await listWorktreesStrict(repo.path)
+  const refreshedWorktrees =
+    args.prelistedWorktrees ??
+    (hasLocalOptions
+      ? await listWorktreesStrict(repo.path, localOptions)
+      : await listWorktreesStrict(repo.path))
   const refreshed = findRegisteredDeletableWorktree(
     repo.path,
     canonicalWorktreePath,
@@ -77,7 +91,13 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   } catch (error) {
     throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
   }
-  const guard = await captureAcceptedCheckoutGuard(canonicalWorktreePath, localOptions)
+  const guard = await captureAcceptedCheckoutGuard(
+    canonicalWorktreePath,
+    localOptions,
+    args.checkoutGuard
+  )
+  // After the archive hook had its chance to restore the gitdir file, before any teardown.
+  assertGitCanRemoveMarker(canonicalWorktreePath, guard.gitdir)
   const ignoredLinkedPaths = force
     ? []
     : await findExistingWorktreeSymlinkPaths(canonicalWorktreePath, linkedPaths, localOptions)
@@ -91,7 +111,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions,
     ignoredLinkedPaths,
     markerMissing,
-    guard.markerOptions
+    guard.markerOptions,
+    args.discardSubmoduleWork ?? false
   )
   return {
     refreshed,
@@ -117,13 +138,14 @@ export async function assertRegisteredLocalWorktreePreflight(
   hasLocalOptions: boolean,
   ignoredLinkedPaths: readonly string[],
   markerMissing: boolean,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
+  discardSubmoduleWork = false
 ): Promise<void> {
   try {
     if (markerOptions.forbidAnyMarker) {
       // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
       if (
-        !force &&
+        !discardSubmoduleWork &&
         (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
       ) {
         throw new Error(SUBMODULE_REMOVAL_REFUSAL)
@@ -139,26 +161,30 @@ export async function assertRegisteredLocalWorktreePreflight(
           ...localOptions,
           ...markerOptions,
           knownRemovedWorktree: worktree,
-          ignoredUntrackedPaths: ignoredLinkedPaths
+          ignoredUntrackedPaths: ignoredLinkedPaths,
+          discardSubmoduleWork
         },
         true
       )
     } else if (!markerMissing) {
-      await (hasLocalOptions
-        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, {
-            ...localOptions,
-            ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {})
-          })
-        : ignoredLinkedPaths.length > 0
-          ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, {
-              ignoredUntrackedPaths: ignoredLinkedPaths
-            })
-          : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
+      const preflightOptions: WorktreeRemovalPreflightOptions = {
+        ...(hasLocalOptions ? localOptions : {}),
+        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
+        ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
+      }
+      await (Object.keys(preflightOptions).length > 0
+        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, preflightOptions)
+        : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
     }
   } catch (error) {
     // A refusal names the path, which may itself contain text the orphan classifier matches.
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
+    }
+    if (error instanceof WorktreeStatusRefusal) {
+      throw new Error(
+        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+      )
     }
     if (!isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))

@@ -3,6 +3,7 @@ import {
   parseOnboardingAgentSurfaceCohort,
   type OnboardingAgentSurfaceCohort
 } from '../../../../shared/telemetry/telemetry-settings-types'
+import { isDesktopCoreOwnerBackend } from '../../../../shared/backend/desktop-core-owner-switch'
 import { getMainE2EConfig } from '../../../startup/testing/e2e-config'
 import type { AutomationStorageAuthority } from '../../scheduling-automations/automation-owner-projection'
 import '../database/profile-state-database'
@@ -13,6 +14,10 @@ import type {
 } from './profile-state-store-factory'
 import { createLiveProfileStateStore } from './profile-state-live-store-factory'
 
+// Extend the grace period across repeated short reopens.
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MS = 20_000
+export const DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS = 120_000
+
 export type ProfileStateStartupRuntime = 'desktop' | 'orcad'
 
 export type ProfileStateStartupAuthorityOptions = Omit<
@@ -20,12 +25,15 @@ export type ProfileStateStartupAuthorityOptions = Omit<
   'storageAuthority'
 > & {
   runtime: ProfileStateStartupRuntime
+  initializeHomeWorkspace?: boolean
   onboardingAgentSurfaceLaunch?: 'interactive' | 'background'
   storageAuthority: AutomationStorageAuthority
   onPersistenceFailure?: (error: Error) => void
   onPersistenceSaveDelayChanged?: (delayed: boolean) => void
   /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMs. */
   writerIdleStopMs?: number
+  /** See ProfileStateWorkerAuthorityOptions.writerIdleStopMaxMs. */
+  writerIdleStopMaxMs?: number
 }
 
 export class ProfileStateStartupAuthorityError extends Error {
@@ -43,6 +51,15 @@ export class ProfileStateStartupAuthorityError extends Error {
 export async function createProfileStateStoreForStartup(
   options: ProfileStateStartupAuthorityOptions
 ): Promise<ProfileStateStoreFactoryResult> {
+  if (
+    options.runtime === 'desktop' &&
+    options.storageAuthority === 'desktop' &&
+    isDesktopCoreOwnerBackend()
+  ) {
+    throw new Error(
+      'Desktop main must not open the profile Store when ORCA_DESKTOP_CORE_OWNER=backend'
+    )
+  }
   if (options.runtime === 'orcad' && !isProfileStateSqliteAvailable()) {
     throw new ProfileStateStartupAuthorityError()
   }
@@ -58,7 +75,14 @@ export async function createProfileStateStoreForStartup(
     },
     {
       onSaveDelayChanged: options.onPersistenceSaveDelayChanged,
-      writerIdleStopMs: options.writerIdleStopMs,
+      writerIdleStopMs:
+        options.writerIdleStopMs ??
+        (options.runtime === 'desktop' ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MS : undefined),
+      writerIdleStopMaxMs:
+        options.writerIdleStopMaxMs ??
+        (options.runtime === 'desktop' && options.writerIdleStopMs === undefined
+          ? DESKTOP_PROFILE_WRITER_IDLE_STOP_MAX_MS
+          : undefined),
       onFailure:
         options.onPersistenceFailure ??
         ((error) =>

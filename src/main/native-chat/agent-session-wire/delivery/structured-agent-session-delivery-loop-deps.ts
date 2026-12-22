@@ -3,6 +3,7 @@ import type { AgentJournalSubmission } from '../../../../shared/agent-session/jo
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionStartFlights } from '../startup/structured-agent-session-start-flight'
+import type { StructuredAgentSessionEvictedBy } from '../termination/structured-agent-session-stop-cause'
 import type { StructuredAgentSessionDeliveryOrder } from './structured-agent-session-delivery-order'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
@@ -18,13 +19,15 @@ import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
+  AdmittedMessage,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionDeliveryLoopDeps = {
-  startFlights?: Pick<StructuredAgentSessionStartFlights, 'get'>
+  startFlights?: Pick<StructuredAgentSessionStartFlights, 'get' | 'has'>
   activityChanged?: (sessionId: string) => void
+  onParked?: (sessionId: string) => void
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   adapter: StructuredAgentSessionAdapter
@@ -34,22 +37,29 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
     sessionId: string,
     continuingId?: string,
     next?: AgentJournalSubmission
-  ) => Promise<void>
+  ) => Promise<unknown>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
   childOnOtherAccount?: (sessionId: string) => Promise<boolean>
-  /** Commits a staged harness switch once the previous harness owes no work. */
-  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
+  /** Switches the chat to a submission's picked agent before handing it over. */
+  switchForSubmission?: (
+    sessionId: string,
+    submission: AgentJournalSubmission
+  ) => Promise<'ready' | 'stop' | 'continue'>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
-  stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
+  stopPermissionTransitionChild?: (
+    sessionId: string,
+    evictedBy: StructuredAgentSessionEvictedBy
+  ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
@@ -133,6 +143,31 @@ export function launchToolsRefreshDue(
       (outgrown || (await launchTools?.changed(sessionId)) === true)
     return due ? 'due' : 'not-due'
   }
+}
+
+/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+export async function launchRefreshDue(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+  >,
+  sessionId: string,
+  continuingId: string
+): Promise<LaunchToolsRefresh> {
+  const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
+  if (tools !== 'not-due') {
+    return tools
+  }
+  const child = deps.sessions.get(sessionId)?.child
+  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+    return 'not-due'
+  }
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(
+    sessionId,
+    child.fence,
+    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  )
+  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
 }
 
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */

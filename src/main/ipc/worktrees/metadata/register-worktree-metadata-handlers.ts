@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
@@ -11,7 +10,7 @@ import {
   isWorkspaceKey,
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { parseWorktreeId } from '../paths/worktree-logic'
 import {
   writeWorktreeSortOrder,
@@ -33,7 +32,7 @@ import { OWNER_RPC_CALLER_SCOPE } from '../../../runtime/rpc/callers/rpc-caller-
 
 export function registerWorktreeMetadataHandlers(
   context: WorktreeIpcContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime } = context
   ipc.handle(
@@ -112,7 +111,8 @@ export function registerWorktreeMetadataHandlers(
       workspaceLineage: store.getAllWorkspaceLineage(),
       crossStoreLineage: store.getAllCrossStoreWorkspaceLineage(),
       installationId,
-      ...(revision !== null ? { revision } : {})
+      // Why: an unread installation id is transient; a revision here would pin it until lineage next changes.
+      ...(revision !== null && installationId !== undefined ? { revision } : {})
     }
   })
 

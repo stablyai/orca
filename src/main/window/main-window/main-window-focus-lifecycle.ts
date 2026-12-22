@@ -1,19 +1,16 @@
-import { ipcMain, type BrowserWindow } from 'electron'
+import type { BrowserWindow } from 'electron'
 import { isCrashReportReason } from '../../../shared/crash-reporting/crash-reporting'
 import * as RecoveryCircuitBreaker from '../../crash-reporting/recovery/renderer-recovery-circuit-breaker'
 import { createLowCommitOomRecoveryGate } from '../../crash-reporting/recovery/low-commit-oom-recovery-gate'
 import { installLazyEditableContextMenu } from '../editing/lazy-editable-context-menu'
+import { installRendererFocusMirror } from '../renderer-focus-mirror'
 import type { CreateMainWindowOptions, MainWindowLoadObserver } from './main-window-contracts'
-import { browserRouteWebContentsRegistry } from '../../browser/routing/sessions/browser-route-session-runtime'
-import {
-  attachBrowserClientPageRenderer,
-  retireBrowserClientPageRenderer
-} from '../../browser/client-pages/renderer/browser-client-page-renderer-runtime'
+import { installBrowserClientPagesWhenHubLoads } from '../../browser/hub/browser-hub-loader'
 import { registerRendererDocumentNavigation } from '../security/renderer-document-navigation'
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
-import { setUnreadDockBadgeCount } from '../../dock/unread-badge'
+import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -37,81 +34,27 @@ export function installMainWindowFocusLifecycle(args: {
   const { isWindowClosing, mainWindow, opts, reloadMainWindow, rendererWebContentsId } = args
   // Capture once: the BrowserWindow getter throws after close, but late IPC and webContents events can still arrive.
   const rendererWebContents = mainWindow.webContents
-  // Mirror TipTap focus before main shortcut resolution so bare Cmd/Ctrl+B remains bold (docs/markdown-cmd-b-bold-design.md).
-  let markdownEditorFocused = false
-  let terminalInputFocused = false
-  // Terminal-input focus selects keybinding context; panel focus is the broader routing owner.
-  let floatingTerminalInputFocused = false
-  let floatingPanelFocused = false
-  let shortcutRecorderFocused = false
-
-  const markdownFocusChannel = 'ui:setMarkdownEditorFocused'
-  // Check sender and strict boolean so guests/malformed payloads cannot disable sidebar shortcuts.
-  const onMarkdownEditorFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
+  // Mirror focus carve-outs before main shortcut resolution (TipTap Cmd/Ctrl+B, terminal-first, floating, shortcut recorder).
+  const focusMirror = installRendererFocusMirror(rendererWebContents)
+  // A titlebar drag never reaches the page, so tell it to release terminal focus (Cmd+= back to UI zoom).
+  const onWillMove = (): void => {
+    if (focusMirror.isTerminalInputFocused() && !rendererWebContents.isDestroyed()) {
+      rendererWebContents.send('window:will-move')
     }
-    markdownEditorFocused = focused === true
   }
-  ipcMain.on(markdownFocusChannel, onMarkdownEditorFocused)
-  const terminalInputFocusChannel = 'ui:setTerminalInputFocused'
-  // Main resolves before renderer keydown; mirror xterm focus so Terminal-first leaves shell chords alone.
-  const onTerminalInputFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    terminalInputFocused = focused === true
-  }
-  ipcMain.on(terminalInputFocusChannel, onTerminalInputFocused)
-  const floatingFocusChannel = 'ui:setFloatingFocus'
-  // Publish both focus bits atomically; terminal selects keybinding context and implies panel routing ownership.
-  const onFloatingFocus = (event: Electron.IpcMainEvent, state: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    const payload = (state ?? {}) as { panelFocused?: unknown; terminalFocused?: unknown }
-    const terminal = payload.terminalFocused === true
-    floatingTerminalInputFocused = terminal
-    // Re-assert the invariant defensively in case a sender ever emits panel=false with terminal=true.
-    floatingPanelFocused = payload.panelFocused === true || terminal
-  }
-  ipcMain.on(floatingFocusChannel, onFloatingFocus)
-  const shortcutRecorderFocusChannel = 'ui:setShortcutRecorderFocused'
-  // Shortcut recording must receive the keys before main consumes their existing bindings.
-  const onShortcutRecorderFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    shortcutRecorderFocused = focused === true
-  }
-  ipcMain.on(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+  mainWindow.on('will-move', onWillMove)
 
   const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
   // Dead renderers cannot clear focus mirrors; reset carve-outs so later lifecycles retain app shortcuts.
   const resetAllFocus = (): void => {
     editableContextMenu.reset()
-    markdownEditorFocused = false
-    terminalInputFocused = false
-    floatingTerminalInputFocused = false
-    floatingPanelFocused = false
-    shortcutRecorderFocused = false
+    focusMirror.reset()
   }
   let rendererProcessGone = false
+  installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
-    const frame = rendererWebContents.mainFrame
-    retireBrowserClientPageRenderer(rendererWebContents)
     resetAllFocus()
-    return () => {
-      if (
-        rendererProcessGone ||
-        rendererWebContents.isDestroyed() ||
-        rendererWebContents.mainFrame !== frame
-      ) {
-        return
-      }
-      attachBrowserClientPageRenderer(rendererWebContents)
-    }
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
   // Bound deterministic renderer crash loops with a rolling recovery breaker.
@@ -212,15 +155,21 @@ export function installMainWindowFocusLifecycle(args: {
         )
     }, launchRetryDelayMs ?? 250)
   }
+  let lastGoneDetails: Electron.RenderProcessGoneDetails | null = null
+  // Re-runs recovery a held-back death skipped, through the same timer, breaker and watchdog.
+  const unsubscribeRecoveryResume = opts?.subscribeRendererRecoveryResume?.(() => {
+    if (!disposed && rendererProcessGone && lastGoneDetails && !mainWindow.isDestroyed()) {
+      scheduleRendererRecovery(lastGoneDetails)
+    }
+  })
   const rendererLiveness = trackRendererLivenessAtDeath(mainWindow)
   rendererWebContents.on('render-process-gone', (_event, details) => {
     const liveness = rendererLiveness.takeAtRendererGone()
     rendererProcessGone = true
-    retireBrowserClientPageRenderer(rendererWebContents)
-    browserRouteWebContentsRegistry.retireRenderer(rendererWebContentsId)
+    lastGoneDetails = details
     resetAllFocus()
-    // Why: the dead renderer can no longer correct the count; the reload sends it again.
-    setUnreadDockBadgeCount(0)
+    // Why: the dead renderer can no longer correct the count; hand off to another full window or clear to 0.
+    dropUnreadDockBadgeWindow(rendererWebContentsId)
     // macOS reports close teardown as renderer killed/SIGKILL; do not treat window-close noise as a crash.
     if (!isWindowClosing()) {
       // Let the recorder classify crashes so expected-teardown evidence remains reachable.
@@ -232,13 +181,11 @@ export function installMainWindowFocusLifecycle(args: {
     scheduleRendererRecovery(details)
   })
   rendererWebContents.on('destroyed', () => {
-    retireBrowserClientPageRenderer(rendererWebContents)
     resetAllFocus()
   })
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
     recoveryEpoch += 1
-    attachBrowserClientPageRenderer(rendererWebContents)
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
     recoveryReloadWatchdog.notifyDocumentLoaded()
@@ -246,24 +193,23 @@ export function installMainWindowFocusLifecycle(args: {
 
   const dispose = (): void => {
     disposed = true
+    unsubscribeRecoveryResume?.()
     recoveryEpoch += 1
     resetAllFocus()
     clearRendererRecoveryTimer()
     recoveryReloadWatchdog.clear()
     editableContextMenu.dispose()
-    ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
-    ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
-    ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
-    ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+    mainWindow.removeListener('will-move', onWillMove)
+    focusMirror.dispose()
   }
   return {
     dispose,
-    isFloatingPanelFocused: () => floatingPanelFocused,
-    isFloatingTerminalInputFocused: () => floatingTerminalInputFocused,
-    isMarkdownEditorFocused: () => markdownEditorFocused,
+    isFloatingPanelFocused: focusMirror.isFloatingPanelFocused,
+    isFloatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused,
+    isMarkdownEditorFocused: focusMirror.isMarkdownEditorFocused,
     isRendererProcessGone: () => rendererProcessGone,
-    isShortcutRecorderFocused: () => shortcutRecorderFocused,
-    isTerminalInputFocused: () => terminalInputFocused,
+    isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
+    isTerminalInputFocused: focusMirror.isTerminalInputFocused,
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }

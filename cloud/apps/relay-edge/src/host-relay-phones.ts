@@ -9,8 +9,9 @@ import type { RelayHello } from '../../../packages/relay-contract/src/credential
 import { RELAY_CLOSE_CODE } from '../../../packages/relay-contract/src/close-codes'
 import { RELAY_PROTOCOL_LIMITS } from '../../../packages/relay-contract/src/protocol-limits'
 import { SPLICE_SLOTS, makeConnId, parseConnId } from './splice-slot'
-import type { CredentialReservation } from './edge-backend'
+import { INVITE_BUSY, type CredentialReservation } from './edge-backend'
 import { b64url } from './bytes'
+import { metric } from './metrics'
 import { HostRelayControl } from './host-relay-control'
 import { GENERIC_REJECT_REASON, type Conn, type AuthorizeResult, type ConfirmResult } from './host-relay-base'
 
@@ -55,12 +56,13 @@ export abstract class HostRelayPhones extends HostRelayControl {
 
   // Phone presented relay-auth to its splice object. Same order and answers as a cell
   // (host-session-registry acceptClient): one device read for a resume token, else the invite/
-  // reservation path; a refused token is 4401; a missing seat is 4409 when the assignment names
-  // another cell, else 4404; a full host is 4429. Database failures answer 4503, never 4401.
+  // reservation path; a refused token is 4401; a valid invite between tries is 4429; a missing seat is
+  // 4409 when the assignment names another cell, else 4404; a full host is 4429. Database failures
+  // answer 4503, never 4401.
   async authorizePhone(connId: string, credentialToken: string, e2eeHello?: string): Promise<AuthorizeResult> {
     const hostId = parseConnId(connId)?.relayHostId
     if (!hostId) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
-    let reservation: CredentialReservation | null
+    let reservation: CredentialReservation | typeof INVITE_BUSY | null
     try {
       const found = await this.backend.lookupResume(hostId, credentialToken)
       if (found.outcome === 'refused') { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
@@ -70,6 +72,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       return { ok: false, code: RELAY_CLOSE_CODE.DRAINING }
     }
     if (!reservation) { return { ok: false, code: RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL } }
+    if (reservation === INVITE_BUSY) { return { ok: false, code: RELAY_CLOSE_CODE.LIMIT_EXCEEDED } }
     // A keepalive host may have died unnoticed (no alarm watches an idle one): probe it first.
     await this.probeSilentControls()
     const control = this.activeControl()
@@ -80,6 +83,8 @@ export abstract class HostRelayPhones extends HostRelayControl {
       // The spike backend has no user binding; the database path must match the seated user.
       (reservation.userId === '' || reservation.userId === control.a.claims.userId)
     if (!seated || !control) {
+      const why = !control || control.a.generation === undefined ? 'no_control' : !this.authActive(control.a) ? 'auth_expired' : 'user_mismatch'
+      metric(this.env, 'phone_unseated', 1, why, [], '', control?.a.place)
       await this.backend.failReservation(reservation).catch(() => {})
       return this.missedSeat(reservation)
     }
@@ -103,7 +108,7 @@ export abstract class HostRelayPhones extends HostRelayControl {
       e2eeHello.length > 0 &&
       e2eeHello.length <= MAX_EARLY_E2EE_HEADER_BYTES &&
       control.a.caps.includes(RELAY_HOST_CAPABILITY_EARLY_E2EE_HELLO)
-    this.send(control.ws, {
+    this.sendConnOpen(control.ws, {
       type: 'conn-open',
       connId,
       connTicket,
@@ -115,6 +120,15 @@ export abstract class HostRelayPhones extends HostRelayControl {
     // The first phone of a keepalive host arms its silence check (reschedule).
     if (this.keepalive(control.a)) { await this.reschedule() }
     return { ok: true, connTicket, generation, ...(e2eeHelloSent ? { e2eeHelloSent: true } : {}) }
+  }
+
+  // A conn-open the seat cannot take (its socket is closing) is otherwise silent until the phone's attach deadline.
+  private sendConnOpen(ws: WebSocket, payload: Record<string, unknown>): void {
+    try {
+      ws.send(JSON.stringify(payload))
+    } catch (error) {
+      metric(this.env, 'conn_open_send_failed', 1, error instanceof Error ? error.name : 'unknown', [], '', this.attachment(ws)?.place)
+    }
   }
 
   protected async missedSeat(reservation: CredentialReservation): Promise<AuthorizeResult> {

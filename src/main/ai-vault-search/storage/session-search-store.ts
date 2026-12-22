@@ -1,5 +1,6 @@
 import { ensureSessionSearchQuerySchema } from './session-search-query-schema'
 import type {
+  AntigravityColumnUpdate,
   SessionSearchFileRow,
   SessionSearchFileState,
   SessionSearchResumableCursor,
@@ -8,7 +9,7 @@ import type {
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type { TranscriptSessionIdentity } from '../../ai-vault/transcripts/session-transcript-consumers'
 import {
   fileIdentity,
@@ -33,6 +34,7 @@ export class SessionSearchStore {
   private readonly writer: SessionSearchIndexWriter
   private readonly idleShrink = new SqliteIdleShrinkTimer()
   private closed = false
+  private dbClosed = false
   private retentionCutoffMs: number | null = null
   private readonly orphanCleanup: SessionSearchOrphanCleanup
   private coversTranscriptStmt: ReturnType<SyncDatabase['prepare']> | null = null
@@ -48,7 +50,15 @@ export class SessionSearchStore {
         '[ai-vault-search] index write failed:',
         error instanceof Error ? error.name : 'IndexError'
       ),
-    private readonly onMessagesChanged: (delta: number) => void = () => undefined
+    private readonly onMessagesChanged: (delta: number) => void = () => undefined,
+    writerOptions?: {
+      trackImport?: boolean
+      commitChars?: number
+      scheduleDeferredCommit?: (
+        candidate: SessionFileCandidate,
+        run: () => Promise<boolean>
+      ) => void
+    }
   ) {
     this.db = openSessionSearchDatabase(path)
     ensureSessionSearchQuerySchema(this.db)
@@ -62,9 +72,11 @@ export class SessionSearchStore {
     this.records = new SessionSearchFileRecords(this.db)
     this.writer = new SessionSearchIndexWriter(
       this.db,
-      SESSION_SEARCH_COMMIT_CHARS,
+      writerOptions?.commitChars ?? SESSION_SEARCH_COMMIT_CHARS,
       (sessionRowId) => this.orphanCleanup.request(sessionRowId),
-      onMessagesChanged
+      onMessagesChanged,
+      writerOptions?.scheduleDeferredCommit,
+      writerOptions?.trackImport
     )
     this.orphanCleanup.request()
     this.scheduleIdleShrink()
@@ -73,6 +85,11 @@ export class SessionSearchStore {
   /** Keep reads synchronous: transactions or iterators held across awaits pin the WAL. */
   get connection(): SyncDatabase {
     this.scheduleIdleShrink()
+    return this.db
+  }
+
+  /** Read-only handle access for status polls and idle shrink without re-arming the shrink timer. */
+  get rawConnection(): SyncDatabase {
     return this.db
   }
 
@@ -102,7 +119,8 @@ export class SessionSearchStore {
   /** A cold list read must not rewrite a complete, unchanged search entry. */
   coversTranscript(candidate: SessionFileCandidate): boolean {
     const file = candidate.file
-    if (this.closed || typeof file.sizeBytes !== 'number') {
+    const stamp = fileVersionStamp(file)
+    if (this.closed || typeof stamp !== 'number') {
       return false
     }
     const identity = fileIdentity(file)
@@ -117,7 +135,7 @@ export class SessionSearchStore {
         this.coversTranscriptStmt.get(
           file.path,
           file.mtimeMs,
-          file.sizeBytes,
+          stamp,
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null
@@ -132,7 +150,8 @@ export class SessionSearchStore {
   /** A current cursor within the file and the hash a replacement read must reproduce to append there; at EOF an unchanged reread appends nothing. */
   resumableCursor(candidate: SessionFileCandidate): SessionSearchResumableCursor | null {
     const file = candidate.file
-    if (this.closed || typeof file.sizeBytes !== 'number') {
+    const stamp = fileVersionStamp(file)
+    if (this.closed || typeof stamp !== 'number') {
       return null
     }
     const identity = fileIdentity(file)
@@ -146,7 +165,7 @@ export class SessionSearchStore {
       const row = asRecord(
         this.resumableCursorStmt.get(
           file.path,
-          file.sizeBytes,
+          stamp,
           identity?.dev ?? null,
           identity?.dev ?? null,
           identity?.ino ?? null
@@ -221,39 +240,8 @@ export class SessionSearchStore {
     }
   }
 
-  stateCounts(): SessionSearchStateCounts {
-    const rows = this.db.prepare('SELECT state, count(*) AS n FROM files GROUP BY state').all() as {
-      state: SessionSearchFileState
-      n: number
-    }[]
-    const counts: SessionSearchStateCounts = {
-      current: 0,
-      due: 0,
-      failed: 0,
-      sessionsByAgent: this.sessionsByAgent(),
-      messages: 0
-    }
-    for (const row of rows) {
-      counts[row.state] = Number(row.n)
-    }
-    counts.messages = Number(
-      asRecord(this.db.prepare('SELECT count(*) AS n FROM messages').get())?.n ?? 0
-    )
-    return counts
-  }
-
-  // Count indexed sessions without scanning their messages on every status poll.
-  private sessionsByAgent(): Record<string, number> {
-    const rows = this.db.prepare('SELECT agent, count(*) AS n FROM sessions GROUP BY agent').all()
-    const counts: Record<string, number> = {}
-    for (const row of rows) {
-      const agent = asRecord(row)?.agent
-      const total = asRecord(row)?.n
-      if (typeof agent === 'string' && typeof total === 'number') {
-        counts[agent] = total
-      }
-    }
-    return counts
+  stateCounts(cachedMessages?: number): SessionSearchStateCounts {
+    return this.records.stateCounts(cachedMessages)
   }
 
   /** Only proven deletion permits removal; unreadable sources retain their indexed rows. */
@@ -267,23 +255,23 @@ export class SessionSearchStore {
     }
   }
 
-  applySessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): string[] {
-    if (this.closed || updates.length === 0) {
+  applyAntigravityUpdate(update: AntigravityColumnUpdate): string[] {
+    if (this.closed || update.values.length === 0) {
       return []
     }
-    const updated = this.records.updateSessionCwds(updates)
+    const updated = this.records.updateAntigravitySessions(update)
     if (updated.length > 0) {
       this.scheduleIdleShrink()
     }
     return updated
   }
 
-  updateSessionCwds(updates: readonly (readonly [path: string, cwd: string])[]): Promise<boolean> {
+  updateAntigravitySessions(update: AntigravityColumnUpdate): Promise<boolean> {
     if (this.closed) {
       return Promise.resolve(false)
     }
     try {
-      this.applySessionCwds(updates)
+      this.applyAntigravityUpdate(update)
       return Promise.resolve(true)
     } catch (error) {
       this.onError(error)
@@ -310,20 +298,28 @@ export class SessionSearchStore {
     }
   }
 
-  close(): void {
-    // Repeated close calls throw ERR_INVALID_STATE in node:sqlite.
+  /** Fence writes and background cleanup immediately while an external maintenance step finishes. */
+  stopBackgroundWork(): void {
     if (this.closed) {
       return
     }
     this.closed = true
     this.idleShrink.clear()
-    this.coversTranscriptStmt = null
-    this.resumableCursorStmt = null
-    this.markFailedFileStmt = null
-    this.updateFileStateStmt = null
+    this.coversTranscriptStmt =
+      this.resumableCursorStmt =
+      this.markFailedFileStmt =
+      this.updateFileStateStmt =
+        null
     this.orphanCleanup.close()
     this.records.close()
     this.writer.close()
-    this.db.close()
+  }
+
+  close(): void {
+    this.stopBackgroundWork()
+    if (!this.dbClosed) {
+      this.dbClosed = true
+      this.db.close()
+    }
   }
 }

@@ -1,3 +1,7 @@
+import {
+  endOrcadLaunchBlockStreaksOn,
+  orcadRecoveryRefusalError
+} from '../../managed-server/activation/orcad-launch-blocked'
 import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 /** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
@@ -92,7 +96,7 @@ async function launchOverTransport(
   const holder = options.holder ?? createWslDistroHolder({ userDataPath: userDataPath() })
   // Read GUID alongside deploy; failure leaves the record without one.
   const distroId = (options.readRegistryId ?? readWslDistroRegistryIdShared)(name).catch(() => null)
-  options.onStage?.('starting-distro')
+  // No starting-distro stage: the Add boots a cold distro and says so before this; holding one never boots it.
   const first = await holdWslDistroWithContext(name, target, conn, holder, options)
   const { connectState, launchIdentity } = first
   let context = first.context
@@ -100,7 +104,8 @@ async function launchOverTransport(
   const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, signal)
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
-    throw new Error(recovery.reason)
+    // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
+    throw orcadRecoveryRefusalError(recovery)
   }
   if (recovery.outcome === 'recovered') {
     context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
@@ -223,7 +228,13 @@ async function launchOverTransport(
       await pruneSupersededOrcadCandidates(slot, context.serverTarget, deployed.fullVersion)
       return { ...(await readyLaunch(serving)), deferredUpdate }
     }
-    return { outcome: 'deferred', distro: name, ...deferredUpdate }
+    const launchBlocked = incumbent?.launchBlocked
+    return {
+      outcome: 'deferred',
+      distro: name,
+      ...deferredUpdate,
+      ...(launchBlocked ? { launchBlocked } : {})
+    }
   }
   clearOrcadUpdateFailedThisLaunch(failureHost)
   options.onStage?.('connecting')
@@ -287,6 +298,8 @@ async function launchOverTransport(
     fullVersion: string
     readiness: ServeReadiness
   }): Promise<Extract<WslOrcadLaunch, { outcome: 'ready' }>> {
+    // Every ready connect ends here, adopted or already serving included: the host serves.
+    endOrcadLaunchBlockStreaksOn(transport)
     // The serving probe already read it; an admission that serves an incumbent did not.
     const pid =
       probed?.fullVersion === serving.fullVersion

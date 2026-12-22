@@ -11,7 +11,6 @@ export type HostSecretBindingValue =
       kind: 'host-vault'
       /** Opaque host-local key inside Electron safeStorage or orcad's host vault. Never crosses hosts. */
       sealedRef: string
-      hint?: string
     }
   | {
       kind: 'aws-secrets-manager'
@@ -47,7 +46,6 @@ export type HostProjectSecretBinding = {
 export type ProjectSecretBindingSummary = {
   name: string
   kind: ProjectSecretProviderKind
-  hint?: string
   /** Non-secret external reference display (e.g. `op://...` or AWS secretId/jsonKey). */
   referenceDisplay?: string
   updatedAt: number
@@ -83,7 +81,6 @@ export function summarizeSecretBinding(
       return {
         name: binding.name,
         kind: value.kind,
-        ...(value.hint ? { hint: value.hint } : {}),
         updatedAt: binding.updatedAt
       }
     case 'aws-secrets-manager':

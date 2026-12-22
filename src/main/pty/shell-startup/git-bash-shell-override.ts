@@ -1,4 +1,4 @@
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { resolveGitBashPathAsync, type AsyncGitBashPathOptions } from './git-bash'
 
 /** Mirrors the Node daemon's launch plan; the Rust terminal host spawns names as given, and
@@ -11,7 +11,7 @@ export async function resolveWindowsGitBashShellOverrideAsync(
   if ((options.platform ?? process.platform) !== 'win32' || !trimmed) {
     return shell
   }
-  if (trimmed === WINDOWS_GIT_BASH_SHELL) {
+  if (isWindowsGitBashShell(trimmed)) {
     return (await resolveGitBashPathAsync(options)) ?? 'powershell.exe'
   }
   const lower = trimmed.toLowerCase()
