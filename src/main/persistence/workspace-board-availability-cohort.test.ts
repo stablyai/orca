@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   closeTestStores,
   createStore,
@@ -47,6 +48,7 @@ async function loadedAvailability(): Promise<boolean | undefined> {
 describe('workspace board availability cohort', () => {
   beforeEach(() => {
     testState.dir = mkdtempSync(join(tmpdir(), 'orca-workspace-board-cohort-'))
+    installFakeAppEnvironment({ getPath: () => testState.dir })
   })
 
   afterEach(async () => {
@@ -89,14 +91,14 @@ describe('workspace board availability cohort', () => {
     expect(await loadedAvailability()).toBe(true)
   })
 
-  it('carries an existing person’s board into a profile they create, and only theirs', () => {
-    initializeNewOrcaProfileState('from-existing', undefined, testState.dir, {
+  it('carries an existing person’s board into a profile they create, and only theirs', async () => {
+    await initializeNewOrcaProfileState('from-existing', undefined, testState.dir, {
       workspaceBoardAvailable: true
     })
-    initializeNewOrcaProfileState('from-new', undefined, testState.dir, {
+    await initializeNewOrcaProfileState('from-new', undefined, testState.dir, {
       workspaceBoardAvailable: false
     })
-    initializeNewOrcaProfileState('no-creator', undefined, testState.dir)
+    await initializeNewOrcaProfileState('no-creator', undefined, testState.dir)
     const read = (id: string): boolean | undefined =>
       readPersistedState(getOrcaProfileDataFile(id, testState.dir), id).settings
         .workspaceBoardAvailable

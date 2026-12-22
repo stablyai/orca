@@ -12,7 +12,9 @@ import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
+import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 
@@ -79,7 +81,7 @@ export function beforeUsage(
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async (target: LocalAccountRuntimeTarget) => {
+  return async (target: LocalAccountRuntimeTarget): Promise<BeforeAntigravityUsageResult> => {
     if (!isStillValid()) {
       return false
     }
@@ -94,7 +96,9 @@ export function beforeUsage(
     }
     read.login = direct.login
     read.recorder = direct.recorder
-    return true
+    return direct.login?.kind === 'credential'
+      ? { proceed: true, activeSlot: antigravityCredentialSlotOf(direct.login.credential) }
+      : true
   }
 }
 
@@ -204,7 +208,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string

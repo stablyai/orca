@@ -38,8 +38,11 @@ export function resolveDesktopBunAotRuntimePath(
   if (installed) {
     return installed
   }
-  if (hasAppEnvironment() && getAppEnvironment().isPackaged()) {
-    return null
+  if (hasAppEnvironment()) {
+    const appEnv = getAppEnvironment()
+    if (typeof appEnv.isPackaged === 'function' && appEnv.isPackaged()) {
+      return null
+    }
   }
   const configured = env[ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV]?.trim()
   if (!configured || !isAbsolute(configured)) {

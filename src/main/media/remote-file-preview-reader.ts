@@ -170,24 +170,38 @@ export async function readRemotePreviewRange(
   intent?: RemotePreviewCallIntent
 ): Promise<Uint8Array> {
   const end = Math.min(offset + length, size)
-  const range = new Uint8Array(Math.max(0, end - offset))
+  let range =
+    Number.isSafeInteger(offset) &&
+    offset >= 0 &&
+    Number.isSafeInteger(length) &&
+    Number.isSafeInteger(size) &&
+    end > offset &&
+    end - offset <= MAX_FILE_RANGE_READ_BYTES
+      ? null
+      : new Uint8Array(Math.max(0, end - offset))
   let read = 0
   while (offset + read < end) {
     beforeChunk?.()
-    const chunk = await readRemotePreviewChunk(
+    let chunk: Uint8Array | undefined = await readRemotePreviewChunk(
       address,
       offset + read,
       Math.min(MAX_FILE_RANGE_READ_BYTES, end - offset - read),
       signal,
       intent
     )
+    if (!range && chunk.byteLength === end - offset) {
+      return chunk
+    }
+    range ??= new Uint8Array(end - offset)
     if (chunk.byteLength === 0) {
       break
     }
     range.set(chunk, read)
     read += chunk.byteLength
+    // Drop the previous reply before awaiting a potentially stalled read.
+    chunk = undefined
   }
-  return range.subarray(0, read)
+  return range?.subarray(0, read) ?? new Uint8Array()
 }
 
 /** A fresh grant for a previewed host file, as the editor renews one; refused when the host binds the path elsewhere. */

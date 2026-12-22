@@ -2,7 +2,7 @@
 // owner reads and answers lower down. Each chip opens its link as its row in the full list would; the
 // chips with no room go behind "+N", whose popover lists every link as full rows.
 import { FileText, GitPullRequest, Link2, Square } from 'lucide-react'
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -34,6 +34,7 @@ import { BotItemGitHubChip as GitHubChip } from './BotItemGitHubChip'
 import { BotItemLinkRowList, useLinearTitle, useOpenBotItemFile, useOpenWeb } from './BotItemLinks'
 import { useBotItemPrWorkspacesVisible } from './use-bot-item-live-pr'
 import { ItemAutomationChip } from './ItemAutomationChip'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { useChipsThatFit } from './use-bot-item-chips-that-fit'
 
 export function BotItemLinkChips({
@@ -60,6 +61,11 @@ function LinkChips({
   chat: string
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const offline = useBotItemOffline()
+  const [overflowOpen, setOverflowOpen] = useState(false)
+  if (offline && overflowOpen) {
+    setOverflowOpen(false)
+  }
   // Chips for the newest page only: an item holds up to 1,000 links, and two lines show far fewer.
   const rows = useMemo(
     () => botItemLinkChipOrder(botItemLinkPage(links, BOT_ITEM_LINK_ROWS).rows),
@@ -98,16 +104,21 @@ function LinkChips({
               row={row}
               fileContext={fileContext}
               visible={measured !== null && index < shown}
+              offline={offline}
             />
           </li>
         ))}
       </ul>
       {rest > 0 ? (
-        <Popover>
+        <Popover
+          open={!offline && overflowOpen}
+          onOpenChange={(next) => setOverflowOpen(!offline && next)}
+        >
           <PopoverTrigger asChild>
             <Button
               variant="outline"
               size="xs"
+              disabled={offline}
               aria-label={t('bots.items.view.moreLinks', '{{count}} more links', {
                 count: rest
               })}
@@ -126,13 +137,15 @@ function LinkChips({
               overflow.current?.focus()
             }}
           >
-            <div
-              ref={overflow}
-              tabIndex={-1}
-              className="scrollbar-sleek max-h-60 overflow-y-auto p-1 outline-none"
-            >
-              <BotItemLinkRowList bot={bot} links={links} chat={chat} />
-            </div>
+            <fieldset disabled={offline} className="contents">
+              <div
+                ref={overflow}
+                tabIndex={-1}
+                className="scrollbar-sleek max-h-60 overflow-y-auto p-1 outline-none"
+              >
+                <BotItemLinkRowList bot={bot} links={links} chat={chat} />
+              </div>
+            </fieldset>
           </PopoverContent>
         </Popover>
       ) : null}
@@ -145,11 +158,13 @@ function LinkChips({
 function WorkerChip({
   bot,
   chat,
-  link
+  link,
+  offline
 }: {
   bot: Bot
   chat: string
   link: Extract<BotItemLinkRow, { kind: 'worker' }>['link']
+  offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const onLinkOpened = useBotItemLinkOpened()
@@ -188,8 +203,8 @@ function WorkerChip({
                 aria-label={t('bots.activity.stopWorker', 'Stop {{value0}}', {
                   value0: worker.title
                 })}
-                disabled={stopping}
-                onClick={stop}
+                disabled={stopping || offline}
+                onClick={offline ? undefined : stop}
                 className="mr-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 <Square className="size-2.5 fill-current" />
@@ -217,18 +232,20 @@ function Chip({
   chat,
   row,
   fileContext,
-  visible
+  visible,
+  offline
 }: {
   bot: Bot
   chat: string
   row: BotItemLinkRow
   fileContext: BotItemFileContext | undefined
   visible: boolean
+  offline: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   switch (row.kind) {
     case 'worker':
-      return <WorkerChip bot={bot} chat={chat} link={row.link} />
+      return <WorkerChip bot={bot} chat={chat} link={row.link} offline={offline} />
     case 'github':
       return <GitHubChip row={row} visible={visible} />
     case 'server-pr':

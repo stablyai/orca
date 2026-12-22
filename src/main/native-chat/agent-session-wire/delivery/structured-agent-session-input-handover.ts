@@ -191,7 +191,7 @@ export async function beginStructuredAgentSessionInputHandover(
                 return null
               }
               await (deps.stopPermissionTransitionChild
-                ? deps.stopPermissionTransitionChild(sessionId)
+                ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
               const ended = session.lastEndedChild
@@ -205,7 +205,7 @@ export async function beginStructuredAgentSessionInputHandover(
               ) {
                 throw new Error('input continuation lost its provider binding')
               }
-              return deps.startProviderChild(sessionId, next.clientMessageId)
+              return deps.startProviderChild(sessionId, next)
             }),
             signal
           )

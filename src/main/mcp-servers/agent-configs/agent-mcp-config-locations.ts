@@ -47,8 +47,9 @@ const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
 
 /** Codex's own home: a CODEX_HOME the user set, never one Orca launched this process with. */
 export function codexSourceHome(context: AgentMcpConfigContext): string {
-  return hasCustomCodexHomeOverride(context.env) && context.env.CODEX_HOME
-    ? context.env.CODEX_HOME.trim()
+  const codexHome = readEnvironmentVariable(context.env, 'CODEX_HOME', context.platform)?.trim()
+  return codexHome && hasCustomCodexHomeOverride(context.env, context.platform)
+    ? codexHome
     : join(context.homeDir, '.codex')
 }
 

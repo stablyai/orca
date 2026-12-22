@@ -46,6 +46,8 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
+  botHomeWorktreeIds?: readonly string[]
+  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -60,28 +62,45 @@ export type HostWorktreeInfo = {
   countsProvenAt?: number
 }
 
-export function homeAgentEntries(
-  // A WSL host's rows carry these too, so its agents list as the desktop's own do.
-  worktrees: readonly Pick<
-    HomeWorktreeSummary,
-    'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
-  >[],
-  botByHomeId: ReadonlyMap<string, HomeAgentBot> = new Map()
-): HomeAgentEntry[] {
-  return worktrees.flatMap((worktree) => {
-    if (!Array.isArray(worktree.agents)) {
-      return []
+type AgentWorkspace = Pick<
+  HomeWorktreeSummary,
+  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
+>
+
+export function appendHomeAgentEntries(
+  entries: HomeAgentEntry[],
+  worktree: AgentWorkspace,
+  bot?: HomeAgentBot
+): void {
+  const { agents } = worktree
+  if (!Array.isArray(agents)) {
+    return
+  }
+  for (let i = 0; i < agents.length; i++) {
+    if (!(i in agents)) {
+      continue
     }
-    const bot = botByHomeId.get(worktree.worktreeId)
-    return worktree.agents.map((agent) => ({
+    const agent = agents[i]
+    entries.push({
       worktreeId: worktree.worktreeId,
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
       branch: worktree.branch,
       agent,
       ...(bot ? { bot } : {})
-    }))
+    })
+  }
+}
+
+export function homeAgentEntries(
+  worktrees: readonly AgentWorkspace[],
+  botByHomeId?: ReadonlyMap<string, HomeAgentBot>
+): HomeAgentEntry[] {
+  const entries: HomeAgentEntry[] = []
+  worktrees.forEach((worktree) => {
+    appendHomeAgentEntries(entries, worktree, botByHomeId?.get(worktree.worktreeId))
   })
+  return entries
 }
 
 /** One desktop's counts read, as its card and the Agents list see it. */
@@ -92,6 +111,7 @@ export type HomeWorktreeRead = {
         activeCount: number
         agents: readonly HomeAgentEntry[]
         unreadWorktreeIds?: readonly string[]
+        botHomeWorktreeIds?: readonly string[]
         catalog?: WorktreeCatalogSnapshot
         folderRecords?: {
           ids: string | null
@@ -128,13 +148,59 @@ export function homeWorktreeInfo(
     activeCount: data.activeCount,
     ...(live ? { agents: data.agents } : agents ? { lastSeenAgents: agents } : {}),
     ...(live && data.unreadWorktreeIds ? { unreadWorktreeIds: data.unreadWorktreeIds } : {}),
-    ...(live && data.catalog ? { rows: data.catalog.worktrees } : {}),
+    ...(live && data.catalog
+      ? {
+          rows: data.catalog.worktrees,
+          botHomeWorktreeIds: data.botHomeWorktreeIds
+        }
+      : {}),
     ...(live && data.folderRecords?.records
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
+}
+
+// Project only while browsing Workspaces. Counts and Sessions already consume the raw catalog.
+export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
+  const botHomes = new Set(info.botHomeWorktreeIds)
+  const listed: Worktree[] = []
+  for (const row of info.rows ?? []) {
+    if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
+      continue
+    }
+    // Home accepts sparse catalog rows. The list searches and renders these fields as strings.
+    if (
+      [row.repo, row.repoId, row.displayName, row.branch, row.path].every(
+        (field) => typeof field === 'string'
+      )
+    ) {
+      listed.push(row)
+      continue
+    }
+    const repo = typeof row.repo === 'string' ? row.repo : ''
+    listed.push({
+      ...row,
+      repo,
+      repoId: typeof row.repoId === 'string' ? row.repoId : repo || row.worktreeId,
+      displayName: typeof row.displayName === 'string' ? row.displayName : '',
+      branch: typeof row.branch === 'string' ? row.branch : '',
+      path: typeof row.path === 'string' ? row.path : ''
+    })
+  }
+  for (const host of info.wslWorkspaces ?? []) {
+    const seen = new Set(
+      listed.filter((row) => row.hostId === host.hostId).map((row) => row.worktreeId)
+    )
+    for (const row of host.rows) {
+      if (!seen.has(row.worktreeId)) {
+        listed.push({ ...row, hostId: host.hostId })
+        seen.add(row.worktreeId)
+      }
+    }
+  }
+  return listed
 }
 
 /** The host card's worktree line, or null when nothing is known yet. */

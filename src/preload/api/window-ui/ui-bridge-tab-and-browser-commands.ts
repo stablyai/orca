@@ -191,6 +191,7 @@ export const uiTabAndBrowserCommandsApi = {
       executionHostId?: ExecutionHostId
       tabId?: string
       portUrl?: string
+      revealFolderPath?: string
       setup?: WorktreeSetupLaunch
       startup?: { command: string; env?: Record<string, string> }
       defaultTabs?: WorktreeDefaultTabsLaunch
@@ -205,6 +206,7 @@ export const uiTabAndBrowserCommandsApi = {
         executionHostId?: ExecutionHostId
         tabId?: string
         portUrl?: string
+        revealFolderPath?: string
         setup?: WorktreeSetupLaunch
         startup?: { command: string; env?: Record<string, string> }
         defaultTabs?: WorktreeDefaultTabsLaunch
