@@ -3,6 +3,7 @@ import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
   MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
 } from '../../transport/web-bundle/mobile-web-bundle-compat'
+import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import { BRIDGE_MAX_ROUTE_PARAM_CHARS } from '../bridge/protocol/bridge-caps'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import {
@@ -85,7 +86,7 @@ export function usePageOpenTarget(args: {
   const pushNatively = useEffectEvent((target: string) => {
     args.onRouteParamClear?.(BRIDGE_OPEN_ROUTE_PARAM, target)
     // A screen opened on top while this page downloaded is newer than the tap.
-    if (args.isFocused()) {
+    if (args.isFocused() && acceptsWorkspacePeerHref(target, true)) {
       args.openNatively(target)
     }
   })

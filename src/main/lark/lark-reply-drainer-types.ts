@@ -1,3 +1,4 @@
+import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ReadSingleCardProgress } from './lark-single-card-progress'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { LarkRestClient } from './lark-rest-client'
@@ -10,6 +11,7 @@ export type LarkReplyDrainerDeps = {
   readSingleCardProgress?: ReadSingleCardProgress
   stateStore: LarkStateStore
   getClient: (appId: string) => LarkRestClient | null
+  getInstallationId?: (appId: string) => string | undefined
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
   replyJournal?: () => ConnectorReplyJournal | null
@@ -38,4 +40,8 @@ export type LarkReplyDrainerDeps = {
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   onQuotaResume?: () => void
   retryBaseMs?: number
+}
+
+export type FilledRow = JournalConnectorReplyRow & {
+  fill: NonNullable<JournalConnectorReplyRow['fill']>
 }

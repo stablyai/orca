@@ -1,6 +1,7 @@
 // Card JSON 2.0 progress/steps builders and chat-list summary previews.
 import { formatNativeChatDuration } from '../../shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { formatPlanSteps } from '../local-connectors/plan-steps'
 
 /** Safe margin below Feishu/Lark's 30 KB interactive card limit. */
 export const LARK_CARD_MAX_BYTES = 24 * 1024
@@ -28,7 +29,6 @@ export const LARK_CARD_SUMMARY_MAX_BYTES = 120
 const LARK_CARD_SUMMARY_SCAN_MAX_CHARS = 2_048
 export const LARK_STEP_TITLE_MAX_CHARS = 120
 export const LARK_WORKING_STATUS_TEXT = 'Working…'
-const MAX_SHOWN_PLAN_STEPS = 8
 
 export const collapseCardLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
@@ -172,30 +172,12 @@ const statusIconToken = (statusText: string): string =>
 
 const mutedPlanLine = (text: string): string => `<font color="grey">${text}</font>`
 
-/** Explicit plan steps as inline notation markdown, windowed around the active step (matching Slack). */
-export function formatPlanStepsMarkdown(steps: readonly LarkCardStep[]): string {
-  const clean = steps.filter((step) => step.title.trim().length > 0)
-  if (clean.length === 0) {
-    return ''
-  }
-  const current = clean.findIndex((step) => step.status !== 'completed')
-  const from = Math.max(
-    0,
-    Math.min((current === -1 ? clean.length : current) - 1, clean.length - MAX_SHOWN_PLAN_STEPS)
+export const formatPlanStepsMarkdown = (steps: readonly LarkCardStep[]): string =>
+  formatPlanSteps(steps, (mark, text) =>
+    mark === '▸'
+      ? `▸ **${escapeCardMarkdown(text)}**`
+      : mutedPlanLine(`${mark} ${escapeCardMarkdown(text)}`)
   )
-  const shown = clean.slice(from, from + MAX_SHOWN_PLAN_STEPS)
-  const after = clean.length - from - shown.length
-  return [
-    ...(from > 0 ? [mutedPlanLine(`✓ ${from} earlier ${from === 1 ? 'step' : 'steps'}`)] : []),
-    ...shown.map((step) => {
-      const text = escapeCardMarkdown(clipCardChars(step.title, LARK_STEP_TITLE_MAX_CHARS))
-      return step.status === 'in_progress'
-        ? `▸ **${text}**`
-        : mutedPlanLine(`${step.status === 'completed' ? '✓' : '○'} ${text}`)
-    }),
-    ...(after > 0 ? [mutedPlanLine(`○ ${after} more`)] : [])
-  ].join('\n')
-}
 
 export function formatSettledStatusTitle(input: {
   kind: LarkSettledStatusKind

@@ -15,7 +15,7 @@ export type JournalRestartCut = {
   cursor: AgentJournalCursor
   /** The newest root turn since the last clear, commands aside. */
   turn: AgentJournalRenderItem | null
-  /** A person's message came after that turn: the chat moved on. */
+  /** A new request followed this turn, excluding steers accepted into it. */
   movedOn: boolean
   /** That turn's own row and its rows, when a restart's settlement rewrote them. */
   recovered: AgentJournalRenderItem[]
@@ -59,13 +59,17 @@ export function readJournalDomainRestartCut(
     return { cursor, turn: null, movedOn: false, recovered: [] }
   }
   // By admission order: settlement moves a cut turn's sequence to the chat's head, past a message the
-  // person sent during it. A child agent's user-role rows are not the person's.
+  // person sent during it. Follow-ups accepted into this same turn are part of the cut.
   const movedOn = Boolean(
     db
-      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_user_message
+      .prepare(`SELECT 1 FROM journal_items AS item INDEXED BY journal_items_user_message
       WHERE session_id=? AND epoch=? AND hidden=0 AND kind='message' AND message_role='user'
-        AND root=1 AND subagent_row=0 AND ordinal > ? LIMIT 1`)
-      .get(...prefix, found.ordinal)
+        AND root=1 AND subagent_row=0 AND ordinal > ?
+        AND NOT EXISTS (SELECT 1 FROM journal_submission_attempts AS send
+          WHERE send.session_id=item.session_id AND send.epoch=item.epoch AND send.current=1
+            AND send.item_id=item.item_id AND send.steer_turn_item_id=? AND send.dispatch_state='accepted')
+      LIMIT 1`)
+      .get(...prefix, found.ordinal, found.item.itemId)
   )
   const recovered = db
     .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_stop_turn

@@ -60,6 +60,7 @@ export type LarkBridgeDeps = {
   host: () => ExternalConversationHost
   stateStore: LarkStateStore
   getClient: (appId: string) => LarkRestClient | null
+  getInstallationId?: (appId: string) => string | undefined
   listConnectedAppIds: () => string[]
   getBotNameForApp: (appId: string) => string
   resolveLocalBotName?: (appId: string) => string | undefined

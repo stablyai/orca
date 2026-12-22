@@ -1,5 +1,5 @@
-import type { LarkReplyDrainerDeps } from './lark-reply-drainer-types'
-export type { LarkReplyDrainerDeps }
+import type { LarkReplyDrainerDeps, FilledRow } from './lark-reply-drainer-types'
+export type { LarkReplyDrainerDeps, FilledRow }
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import { SingleCardHandoffs } from './lark-single-card-handoffs'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
@@ -9,6 +9,7 @@ import {
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
@@ -21,10 +22,6 @@ import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-ca
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
-
-export type FilledRow = JournalConnectorReplyRow & {
-  fill: NonNullable<JournalConnectorReplyRow['fill']>
-}
 
 export class LarkReplyDrainer {
   private readonly deps: LarkReplyDrainerDeps
@@ -89,16 +86,13 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
+    const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)
-    let hadFailure = await retrySingleCardReplies(
-      this.deps,
-      client,
-      appId,
-      () => this.drainTokens.get(appId) !== token,
-      () => this.pauseIfQuota(appId, client)
-    )
-    if (hadFailure === null || this.drainTokens.get(appId) !== token) {
+    const stale = () => this.drainTokens.get(appId) !== token
+    const paused = () => this.pauseIfQuota(appId, client)
+    let hadFailure = await retrySingleCardReplies(this.deps, client, appId, stale, paused)
+    if (hadFailure === null || stale()) {
       return
     }
     if (journal) {
@@ -106,9 +100,18 @@ export class LarkReplyDrainer {
       // Page with a cursor so rows that keep failing don't hide the rows behind them.
       let after: string | null = null
       for (;;) {
+        let pageLength: number
         let page: JournalConnectorReplyRow[]
         try {
           page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
+          pageLength = page.length
+          after = page.at(-1)?.deliveryId ?? after
+          const bound = () => !stale() && this.deps.getInstallationId?.(appId) === installationId
+          const filtered = await dropStaleBindingReplies(journal, page, installationId, bound)
+          if (!filtered) {
+            return
+          }
+          page = filtered
         } catch (error) {
           console.warn('[lark-bridge] could not read reply outbox', error)
           if (this.drainTokens.get(appId) === token) {
@@ -116,7 +119,6 @@ export class LarkReplyDrainer {
           }
           return
         }
-        after = page.at(-1)?.deliveryId ?? after
         await drainLocalReplies(
           journal,
           account,
@@ -146,10 +148,10 @@ export class LarkReplyDrainer {
             void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
           }
         )
-        if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
+        if (stale() || paused()) {
           return
         }
-        if (page.length < OUTBOX_PAGE_SIZE) {
+        if (pageLength < OUTBOX_PAGE_SIZE) {
           break
         }
       }
@@ -158,13 +160,10 @@ export class LarkReplyDrainer {
           await this.deps.sweepOrphanStatusCards(journal, client, appId)
         } catch (error) {
           hadFailure = true
-          console.warn('[lark-bridge] orphan status card sweep failed; will retry', {
-            appId,
-            error
-          })
+          console.warn('[lark-bridge] orphan sweep failed; retrying', { appId, error })
         }
       }
-      if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
+      if (stale() || paused()) {
         return
       }
     }
@@ -243,21 +242,19 @@ export class LarkReplyDrainer {
       return
     }
     if (event.stateOnly) {
-      if (ended) {
-        if (ended.statusMessageId) {
-          if (journal) {
-            void this.drain(ended.appId)
-          } else {
-            const cardId = ended.statusMessageId
-            ended.statusMessageId = undefined
-            await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
-          }
+      if (journal) {
+        if (!ended) {
+          await this.drain(appId)
+        } else if (ended.statusMessageId) {
+          void this.drain(ended.appId)
         }
-        if (!journal) {
-          void this.deps.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
+      } else if (ended) {
+        const id = ended.statusMessageId
+        if (id) {
+          ended.statusMessageId = undefined
+          await deletePendingStatusCard(client, stateStore, ended.appId, id)
         }
-      } else if (journal) {
-        await this.drain(appId)
+        void this.deps.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
       }
       return
     }
