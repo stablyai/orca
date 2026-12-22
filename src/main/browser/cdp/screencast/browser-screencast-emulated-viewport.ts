@@ -227,7 +227,7 @@ export function createBrowserScreencastEmulatedViewport(deps: {
             return false
           }
           if (nextHostSize === null && lastHostViewportSize !== null) {
-            syncReleasedOrRolledBackHostViewport(null)
+            syncReleasedOrRolledBackHostViewport(null, true, true)
           }
           rollbackViewport = target
           appliedHostViewportScale = deviceMetrics.hostViewportScale()

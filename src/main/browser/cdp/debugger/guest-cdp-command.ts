@@ -1,10 +1,13 @@
 import {
+  guestOwner,
+  ownsGuestCdpMetrics,
   prepareGuestCdpInput,
   scaleGuestCdpInput,
   submitGuestCdpInputScale,
   type Owner,
   type Confirmation
 } from './guest-cdp-input-scale'
+import { isEmbedderSizedScreencastGuest } from '../screencast/browser-screencast-guest-view-limit'
 import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -45,6 +48,19 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   const next = readGuestDeviceMetricsEpoch(guest) + 1
   guestDeviceMetricsEpoch.set(guest, next)
   return next
+}
+
+// A streamed webview restores its latest preset when the last sized viewer leaves.
+function viewerOwnsViewport(guest: WebContents): boolean {
+  const owner = guestOwner(guest)
+  return (
+    !!owner &&
+    !owner.disposed &&
+    ownsGuestCdpMetrics(guest, owner) &&
+    !guest.isDestroyed() &&
+    !guest.isCrashed() &&
+    isEmbedderSizedScreencastGuest(guest)
+  )
 }
 
 /** Gate viewport and passthrough CDP commands against crashed guests. */
@@ -115,13 +131,16 @@ export function sendGuestCdpCommand(
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
-    bumpGuestDeviceMetricsEpoch(guest)
-    return readRemoteCliAdmittedPage(guest.id, () =>
-      changeOffscreenPageViewport(guest, () => {
+    return readRemoteCliAdmittedPage(guest.id, () => {
+      if (sessionId === undefined && viewerOwnsViewport(guest)) {
+        return Promise.resolve({})
+      }
+      bumpGuestDeviceMetricsEpoch(guest)
+      return changeOffscreenPageViewport(guest, () => {
         assertRemoteCliPageAccess(guest.id)
         return submitViewportCommand(guest, method, params, send, sessionId)
       })
-    )
+    })
   }
   if (method === 'Page.captureScreenshot') {
     return readRemoteCliAdmittedPage(guest.id, () => captureOffscreenPage(guest, send))
@@ -138,6 +157,12 @@ export function clearGuestViewportMetrics(
   sharedReset?: Confirmation,
   onFirstClear?: () => void
 ): Promise<void> {
+  if (!owner) {
+    if (viewerOwnsViewport(guest)) {
+      return Promise.resolve()
+    }
+    bumpGuestDeviceMetricsEpoch(guest)
+  }
   return changeOffscreenPageViewport(guest, async () => {
     if (!isCurrent()) {
       return

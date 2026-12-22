@@ -25,6 +25,7 @@ export async function applyAgentViewport(
   const registered =
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {
+    browserManager.ensureViewportDebugger(guest)
     await sendGuestCdpCommand(
       guest,
       override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',

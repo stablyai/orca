@@ -12,7 +12,6 @@ import {
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
-  bumpGuestDeviceMetricsEpoch,
   clearGuestViewportMetrics,
   sendGuestCdpCommand
 } from '../../../cdp/debugger/guest-cdp-command'
@@ -189,6 +188,14 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
   }
 
+  ensureViewportDebugger(guest: Electron.WebContents): void {
+    if (!guest.debugger.isAttached()) {
+      guest.debugger.attach('1.3')
+      noteViewportOnlyDebuggerAttach(guest)
+      this.invalidateGuestMemoryProtection(guest)
+    }
+  }
+
   protected override async doSetViewportOverrideImpl(
     browserTabId: string,
     override: BrowserViewportOverride | null,
@@ -208,17 +215,13 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
 
     try {
-      if (!guest.debugger.isAttached()) {
-        if (override === null) {
-          this.recordAppliedViewportOverride(browserTabId, webContentsId, null)
-          if (!this.hasTabIdentityOverrideWork(guest, this.resolveTabNavigationUrl(guest))) {
-            return true
-          }
+      if (override === null && !guest.debugger.isAttached()) {
+        this.recordAppliedViewportOverride(browserTabId, webContentsId, null)
+        if (!this.hasTabIdentityOverrideWork(guest, this.resolveTabNavigationUrl(guest))) {
+          return true
         }
-        guest.debugger.attach('1.3')
-        noteViewportOnlyDebuggerAttach(guest)
-        this.invalidateGuestMemoryProtection(guest)
       }
+      this.ensureViewportDebugger(guest)
     } catch (err) {
       console.warn('[browser-manager] setViewportOverride: failed to attach debugger', {
         browserTabId,
@@ -240,10 +243,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
             deviceScaleFactor: override.deviceScaleFactor,
             mobile: override.mobile
           })
-        : (() => {
-            bumpGuestDeviceMetricsEpoch(guest)
-            return clearGuestViewportMetrics(guest)
-          })()
+        : clearGuestViewportMetrics(guest)
     )
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
