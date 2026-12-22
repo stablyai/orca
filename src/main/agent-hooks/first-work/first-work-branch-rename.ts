@@ -32,6 +32,7 @@ import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orch
 import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
 import {
   isFirstWorkRenameSettled,
+  rememberFolderRetryPrompt,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
   type FirstWorkAttempt,
@@ -90,12 +91,20 @@ export async function maybeAutoRenameBranchOnFirstWork(
     kind: 'context',
     context: { firstPrompt: prompt, assistantMessage: event.assistantMessage }
   })
-  await startFirstWorkAttempt(
+  const { outcome } = await startFirstWorkAttempt(
     worktreeId,
     incarnation,
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
     deps
   ).promise
+  if (
+    (outcome.kind === 'failed' || outcome.kind === 'deferred') &&
+    deps.getFolderProject?.(worktreeId) &&
+    deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
+    deps.readIncarnation(worktreeId) === incarnation
+  ) {
+    rememberFolderRetryPrompt(incarnation, prompt)
+  }
 }
 
 /** One attempt with every effect fenced to the admitted workspace incarnation. */
@@ -118,16 +127,9 @@ async function runAutoRename(
   const { stop, defer, failed } = verdicts
 
   const workspaceScope = parseWorkspaceKey(worktreeId)
-  const folderProject = deps.getFolderProject?.(worktreeId)
-  if (workspaceScope?.type === 'folder' || folderProject) {
-    return runFolderWorkspaceTitleAutoRename(
-      worktreeId,
-      source,
-      deps,
-      attempt,
-      verdicts,
-      folderProject
-    )
+  const project = deps.getFolderProject?.(worktreeId)
+  if (workspaceScope?.type === 'folder' || project) {
+    return runFolderWorkspaceTitleAutoRename(worktreeId, source, deps, attempt, verdicts, project)
   }
 
   const repo = deps.getRepo(getRepoIdFromWorktreeId(worktreeId))

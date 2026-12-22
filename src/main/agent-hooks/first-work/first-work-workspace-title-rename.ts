@@ -62,7 +62,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     resolvedParams.params.agentId,
     deps
   )
-  if (folderProject && moving()) {
+  if (moving()) {
     return defer('project-moving', 'a WSL move started during preparation')
   }
   if (prepared.kind !== 'ready') {
@@ -81,7 +81,7 @@ export async function runFolderWorkspaceTitleAutoRename(
   const changed = () =>
     deps.isPendingFirstAgentMessageRename?.(worktreeId) !== true ||
     deps.getCurrentDisplayName(worktreeId) !== originalDisplayName
-  if (folderProject && changed()) {
+  if (changed()) {
     return stop('already-named', 'folder workspace changed during preparation', true)
   }
   const generated = await generateBranchNameFromContext(

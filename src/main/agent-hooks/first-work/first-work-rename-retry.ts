@@ -33,6 +33,7 @@ import {
   type NativeFirstMessageReads
 } from './first-work-native-first-message'
 import {
+  folderRetryPrompt,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
   type FirstWorkAttempt
@@ -162,7 +163,11 @@ async function lookupContext(
     if (native.kind === 'found') {
       return { kind: 'context', context: { firstPrompt: native.prompt } }
     }
-    // 'none' and 'incomplete' (scan bound reached) both name from the workspace's changes.
+  }
+  // An empty or bounded scan can fall back to the failed prompt for folders, or Git changes elsewhere.
+  const prompt = folderRetryPrompt(incarnation)
+  if (prompt) {
+    return { kind: 'context', context: { firstPrompt: prompt } }
   }
   const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
   if (

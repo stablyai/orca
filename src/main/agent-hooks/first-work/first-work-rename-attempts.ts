@@ -1,3 +1,5 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { clampConversationNameFirstPrompt } from '../../../shared/source-control/ai/generation/conversation-name-generation'
 import type {
   BranchAutoRenameAttemptEvent,
   BranchAutoRenameOutcome
@@ -68,7 +70,21 @@ const settled = new Map<string, string>()
 let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
+// A folder project's terminal has no chat journal or Git fallback. Keep failed prompts in memory only.
+const folderRetryPrompts = new BoundedMap<string, string>({ maxEntries: 32 })
+
+export function rememberFolderRetryPrompt(incarnation: string, prompt: string): void {
+  if (!folderRetryPrompts.has(incarnation)) {
+    folderRetryPrompts.set(incarnation, structuredClone(clampConversationNameFirstPrompt(prompt)))
+  }
+}
+
+export function folderRetryPrompt(incarnation: string): string | undefined {
+  return folderRetryPrompts.get(incarnation)
+}
+
 export function resetFirstWorkBranchRenameState(): void {
+  folderRetryPrompts.clear()
   inFlight.clear()
   settled.clear()
   resetFirstWorkGenerationBackoff()
@@ -107,7 +123,14 @@ export function waitForFirstWorkAttempt(
   return entry?.attemptId === attemptId ? entry.promise : null
 }
 
-function rememberSettled(worktreeId: string, incarnation: string): void {
+function rememberSettled(
+  worktreeId: string,
+  incarnation: string,
+  outcome?: BranchAutoRenameOutcome
+): void {
+  if (outcome?.kind !== 'failed') {
+    folderRetryPrompts.delete(incarnation)
+  }
   // Bound long-lived deduplication at the cost of occasional re-probes.
   settled.delete(worktreeId)
   settled.set(worktreeId, incarnation)
@@ -181,7 +204,7 @@ async function settleAttempt(
   if (isEntry && incarnationCurrent()) {
     if (verdict.settles) {
       clearFirstWorkGenerationFailures(worktreeId)
-      rememberSettled(worktreeId, entry.incarnation)
+      rememberSettled(worktreeId, entry.incarnation, verdict.outcome)
     } else if (verdict.generationFailed) {
       recordFirstWorkGenerationFailure(worktreeId, entry.incarnation)
     } else if (verdict.noBranch && !isFirstWorkRenameSettled(worktreeId, entry.incarnation)) {
