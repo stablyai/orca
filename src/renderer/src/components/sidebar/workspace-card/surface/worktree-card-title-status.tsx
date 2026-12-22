@@ -199,7 +199,8 @@ export function WorktreeCardTitleStatusProvider({
     canFoldBehindSummary
   )
   const foldedBehindSummary = canFoldBehindSummary && !compactRootListExpanded && !pickingSendTarget
-  const linesShown = showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
+  const linesShown =
+    !card.compactLine && showInlineAgentList && signals.rootCount > 0 && !foldedBehindSummary
   const descendants = lineageDescendantIdentities ?? NO_DESCENDANTS
   const hiddenDescendants = lineageCollapsed ? descendants : NO_DESCENDANTS
   const lineage = useLineageSlotSummary(descendants, lineageCollapsed)
