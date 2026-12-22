@@ -1,6 +1,7 @@
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
+import { notifyLocalLeaveLineTaken } from '../external-conversations/external-conversation-leave-lines'
 import {
   drainLocalReplies,
   localReplyText
@@ -172,8 +173,9 @@ export class LarkReplyDrainer {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
         },
-        (_first, ids) => {
+        (first, ids) => {
           void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
+          notifyLocalLeaveLineTaken('lark', first.conversation.externalId, first.fill.turnStartedAt)
         }
       )
       if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {

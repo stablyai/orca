@@ -19,8 +19,10 @@ import type { Store } from '../persistence/loading-store/store'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
 import { PhoneAccountAccess } from '../phone-account-access/phone-account-access'
 import { PhonePassVerifier } from '../phone-account-access/phone-pass-verifier'
@@ -248,6 +250,13 @@ export function installConnectorHost({
       runtime.imessageHost = null
     })
   }
+  for (const source of ['telegram', 'lark'] as const) {
+    installLocalThreadMute(source, localLinkThreadMute(store, source))
+  }
+  stops.push(() => {
+    installLocalThreadMute('telegram', null)
+    installLocalThreadMute('lark', null)
+  })
   const telegramInstall = installTelegramHost({
     deps: {
       userDataPath,
