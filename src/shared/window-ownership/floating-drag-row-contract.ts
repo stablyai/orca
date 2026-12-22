@@ -16,13 +16,15 @@ export const OWNERSHIP_FLOATING_ROW_EVENT_CHANNEL = 'ownership:floatingRowEvent'
 
 /** Sizes and offsets are page pixels; main applies the page's zoom. */
 export type FloatingRowPlacement = {
-  /** The pointer on screen as the page saw it; main prefers its own cursor reading. */
+  /** The pointer on screen as the page saw it; main prefers its own cursor reading during the drag. */
   readonly pointer: { readonly x: number; readonly y: number }
   /** Where the pointer sits inside the floating window. */
   readonly grabX: number
   readonly grabY: number
   readonly width: number
   readonly height: number
+  /** The row was let go at `pointer` and stays there, wherever the cursor has gone since. */
+  readonly released: boolean
 }
 
 export type FloatingRowMessage = { readonly drag: number } & (

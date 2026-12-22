@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { renderHook } from '@testing-library/react'
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useRef, useState } from 'react'
 import type { WindowDropHighlightRequest } from '../../../../../../shared/window-ownership/window-ownership-contracts'
@@ -186,6 +186,63 @@ describe('useWorktreePointerDragWindowEvents drop highlight lifetime', () => {
       new PointerEvent('pointerup', { pointerId: 1, clientX: 100, clientY: 100 })
     )
     expect(measured).toEqual([{ identities: ['local|wt-1'], slot: 'local|wt-1' }])
+    unmount()
+  })
+
+  it('keeps the cards out of the list until the drop on another window is answered, or a new drag starts', async () => {
+    const answers: ((target: string) => void)[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only dropTarget and windowKey are read
+    window.api = {
+      ownership: {
+        windowKey: 'main',
+        dropTarget: () => new Promise<string>((resolve) => answers.push(resolve))
+      }
+    } as unknown as typeof window.api
+    const { result, unmount } = renderHook(() => {
+      const [lift, setWorktreeLift] = useState<WorktreeLift | null>(null)
+      const runtime = useWorktreeDragRuntime({
+        worktreeDragSessionRef: useRef(null),
+        statusDropAnchorsRef: useRef(new Map()),
+        onWorkspaceBoardDragPreviewCancel: () => {},
+        setWorktreeLift
+      })
+      useWorktreePointerDragWindowEvents({
+        ctx: makeCtx(runtime.clearWorktreeDrag),
+        runtime,
+        beginWorktreePointerDrag: () => {},
+        scheduleWorktreePointerDragFrame: () => {},
+        onWorkspaceBoardDragPreviewCommit: () => {},
+        onDropWorktreesOnWorkspaceBoard: () => {}
+      })
+      return { runtime, lift }
+    })
+    const drag: WorktreePointerDrag = {
+      ...makeDrag(),
+      pickedCopies: ['wt-1', 'wt-2'].map((id) => ({ id, hostId: 'local' as const })),
+      reorderDraggedKeys: ['local|wt-1', 'local|wt-2']
+    }
+    const dropOutside = (): void =>
+      act(() => {
+        result.current.runtime.worktreePointerDragRef.current = { ...drag }
+        moveOutside(1)
+        window.dispatchEvent(
+          new PointerEvent('pointerup', { pointerId: 1, clientX: -100, clientY: 100 })
+        )
+      })
+
+    dropOutside()
+    expect(result.current.lift?.identities).toEqual(['local|wt-1', 'local|wt-2'])
+    // This window itself is the target, so nothing moves and the cards come back.
+    await act(async () => answers.shift()?.('main'))
+    expect(result.current.lift).toBeNull()
+
+    dropOutside()
+    expect(result.current.lift).not.toBeNull()
+    act(() => {
+      result.current.runtime.worktreePointerDragRef.current = { ...makeDrag(), active: false }
+      moveOutside(1, 100)
+    })
+    expect(result.current.lift).toBeNull()
     unmount()
   })
 })

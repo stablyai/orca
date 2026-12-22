@@ -84,6 +84,10 @@ function startDrag(options: { answerLate?: boolean } = {}) {
     tell: (event: FloatingRowEvent) => listener?.(event),
     move: (x: number) => row.move(at(x)),
     painted: () => vi.waitFor(() => expect(main.sent.length).toBeGreaterThan(0)),
+    copyShown: () =>
+      child.document.body.firstElementChild
+        ?.getAttribute('style')
+        ?.includes('visibility: hidden') !== true,
     pageRow: () => preview.style.visibility !== 'hidden'
   }
 }
@@ -161,6 +165,43 @@ describe('floating drag row', () => {
     drag.move(50)
     drag.frame()
     expect([drag.pageRow(), drag.main.sent.length]).toEqual([true, sent])
+  })
+
+  it('stays where it was let go until the drop is answered', async () => {
+    const drag = startDrag()
+    drag.move(60)
+    await drag.painted()
+    drag.frame()
+    const settled = Promise.withResolvers<void>()
+    drag.row.close({ sent: new Promise(() => {}), settled: settled.promise })
+    await Promise.resolve()
+    expect(drag.main.visible).toBe(true)
+    settled.resolve()
+    await vi.waitFor(() => expect(drag.main.visible).toBe(false))
+  })
+
+  it('is placed where it was let go even when it paints only after that', async () => {
+    const drag = startDrag()
+    drag.move(60)
+    drag.row.close({ sent: new Promise(() => {}), settled: new Promise(() => {}) })
+    expect(drag.main.sent).toEqual([])
+    await drag.painted()
+    expect(drag.main.sent).toMatchObject([
+      { type: 'place', pointer: { x: 60, y: 300 }, released: true }
+    ])
+  })
+
+  it('drops a refusal once the move is sent, and not before', async () => {
+    const drag = startDrag()
+    drag.move(60)
+    await drag.painted()
+    drag.tell({ type: 'refused', drag: drag.drag(), refused: true })
+    const sent = Promise.withResolvers<void>()
+    drag.row.close({ sent: sent.promise, settled: new Promise(() => {}) })
+    drag.tell({ type: 'refused', drag: drag.drag(), refused: false })
+    expect(drag.copyShown()).toBe(false)
+    sent.resolve()
+    await vi.waitFor(() => expect(drag.copyShown()).toBe(true))
   })
 
   it('uncovers the title when nesting starts under a still pointer', async () => {

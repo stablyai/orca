@@ -116,7 +116,8 @@ const PLACE = {
   grabX: 100,
   grabY: 60,
   width: 336,
-  height: 166
+  height: 166,
+  released: false
 }
 const say = (sender: WebContents, message: unknown): void =>
   ipc.handlers.get(OWNERSHIP_FLOATING_ROW_CHANNEL)?.({ sender }, message)
@@ -171,6 +172,10 @@ describe('floating drag row window', () => {
     expect(state.bounds).toEqual({ x: 1400, y: -760, width: 336, height: 166 })
     expect(source.sent).toEqual([{ type: 'shown', drag: 7 }])
     expect(row?.view.isShownFor(source.id)).toBe(true)
+
+    // Let go: it belongs where it was dropped, not where the cursor went next.
+    say(source.contents, { ...PLACE, pointer: { x: 500, y: 300 }, released: true })
+    expect(state.bounds).toEqual({ x: 400, y: 240, width: 336, height: 166 })
 
     say(source.contents, { type: 'hide', drag: 7 })
     expect(state.visible).toBe(false)

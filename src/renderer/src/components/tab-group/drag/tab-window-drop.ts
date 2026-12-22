@@ -8,7 +8,7 @@ export function dropTabOutsideWindow(event: PointerEvent, data: unknown): boolea
   if (!isTabDragData(data)) {
     return false
   }
-  return dropOutsideWindow(event, (target, point) => {
+  const drop = dropOutsideWindow(event, (target, point) => {
     const model = buildTabWindowMenuModel(getWindowOwnershipSnapshot(), {
       scope: 'tab',
       worktreeId: data.worktreeId,
@@ -26,4 +26,5 @@ export function dropTabOutsideWindow(event: PointerEvent, data: unknown): boolea
       ? moveTabToNewWindow(model.workspace, model.tabId, point)
       : undefined
   })
+  return drop !== false
 }

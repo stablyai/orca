@@ -8,6 +8,7 @@ import {
   type SidebarDragPreview
 } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { floatingDragRowFrameName } from '../../../../../shared/window-ownership/floating-drag-row-contract'
+import type { WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 
 type RowPointerEvent = Pick<
@@ -175,7 +176,8 @@ export function isLeavingList(event: RowPointerEvent, lifted: SidebarDragPreview
 export type FloatingDragRow = {
   move: (event: RowPointerEvent) => void
   nestingChanged: () => void
-  close: () => void
+  /** With a drop, the row waits where it was let go until that is answered. */
+  close: (drop?: WindowDrop) => void
 }
 
 /**
@@ -205,6 +207,7 @@ export function openFloatingDragRow(
   let size = { width: 0, height: 0 }
   let grab = sidebarDragPreviewGrab(lifted)
   let frame = 0
+  let released = false
 
   const enter = (next: Stage): void => {
     window.cancelAnimationFrame(frame)
@@ -249,7 +252,9 @@ export function openFloatingDragRow(
     if (message.type === 'ping') {
       api.send({ type: 'alive', drag })
     } else if (message.type === 'refused') {
-      copy?.setRefused(message.refused)
+      if (!released) {
+        copy?.setRefused(message.refused)
+      }
     } else if (message.type === 'closed') {
       lose()
     } else if (stage === 'asked') {
@@ -295,7 +300,8 @@ export function openFloatingDragRow(
       pointer: { x: event.screenX, y: event.screenY },
       grabX: EDGE_ROOM_PX + grab.offsetX,
       grabY: EDGE_ROOM_PX + grab.offsetY,
-      ...size
+      ...size,
+      released
     })
   }
 
@@ -317,6 +323,12 @@ export function openFloatingDragRow(
     lose()
   }
 
+  const close = (): void => {
+    stopEvents()
+    lose()
+    copy?.close()
+  }
+
   return {
     move: (next) => {
       event = next
@@ -327,10 +339,16 @@ export function openFloatingDragRow(
         follow()
       }
     },
-    close: () => {
-      stopEvents()
-      lose()
-      copy?.close()
+    close: (drop) => {
+      if (drop) {
+        released = true
+        follow()
+        // Main clears a refusal on every release, so only a move that goes ahead may show the row.
+        void drop.sent.then(() => copy?.setRefused(false))
+        void drop.settled.then(close)
+      } else {
+        close()
+      }
     }
   }
 }
