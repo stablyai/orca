@@ -199,7 +199,7 @@ export function useMobileSessionBot(
         return
       }
       if (!target.opensFirst) {
-        openBotPanel({ item: target.uid })
+        openBotPanel({ item: target.uid, fromChat: true })
         return
       }
       openMobileSession({

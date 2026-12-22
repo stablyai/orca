@@ -9,6 +9,7 @@ import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 
@@ -46,7 +47,7 @@ export function useHomeBotRowLimit(row: HomeBotRow): {
 }
 
 /** A bot or room on Home: the computer's Bots row. */
-export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
+function HomeBotRowComponent(props: {
   row: HomeBotRow
   divider: boolean
   /** It sits on Feed's grouped panel, which its status ring matches. */
@@ -94,7 +95,10 @@ export const MobileHomeBotRow = memo(function MobileHomeBotRow(props: {
       }
     />
   )
-})
+}
+
+// Each host refresh rebuilds the row objects, including bots whose data stayed the same.
+export const MobileHomeBotRow = memo(HomeBotRowComponent, areStructurallyEqual)
 
 /** Home's bot rows, kept from redrawing while their list is unchanged. */
 export const MobileHomeBotRows = memo(function MobileHomeBotRows(props: {

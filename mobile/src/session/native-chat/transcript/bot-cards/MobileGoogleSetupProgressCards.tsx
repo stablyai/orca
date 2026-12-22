@@ -12,7 +12,7 @@ import {
 import type { GoogleSetupStep } from '../../../../../../src/shared/google/google-setup-run'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
@@ -316,7 +316,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   markActive: { borderColor: colors.textPrimary },
   markYou: { borderColor: colors.agentQuestion },
   markDone: { backgroundColor: colors.textSecondary, borderColor: colors.textSecondary },
-  markText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
+  markText: { ...type.badge, color: colors.textSecondary },
   markTextActive: { color: colors.textPrimary },
   markTextYou: { color: colors.agentQuestion },
   foldMark: { width: MARK }

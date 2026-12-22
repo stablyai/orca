@@ -6,6 +6,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/BotFace'
@@ -30,7 +31,7 @@ export type HomeBotAskLine = {
  * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
  * the name, and one muted line (what it asks, else what it last did) with the time on the right.
  */
-export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
+function HomeBotListRowComponent(props: {
   row: HomeBotRow
   state: BotFaceState
   ask?: HomeBotAskLine
@@ -112,7 +113,10 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
       </Pressable>
     </View>
   )
-})
+}
+
+// Each host refresh rebuilds the row objects, including bots whose data stayed the same.
+export const MobileHomeBotListRow = memo(HomeBotListRowComponent, areStructurallyEqual)
 
 const stylesSheet = themedStyleSheet((colors) => ({
   // Opaque, so the folder's line shows only where it's drawn.

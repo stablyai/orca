@@ -69,6 +69,40 @@ export function MobileBotRowView({
   const t = useMobileTranslation()
   // A match's bold ranges count into the text as sent, so a search result keeps it.
   const line = previewBold ? preview : markdownPreviewLine(preview)
+  // Outside the press's own redraw, which only washes the row.
+  const details = (
+    <View style={styles.main}>
+      <View style={styles.titleRow}>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.title,
+            titleMark ? styles.titleMarked : null,
+            strong && styles.strong,
+            dimmed && styles.titleDimmed
+          ]}
+        >
+          {title}
+        </Text>
+        {titleMark ? (
+          <>
+            {titleMark}
+            <View style={styles.fill} />
+          </>
+        ) : null}
+        {titleTrailing}
+      </View>
+      <View style={styles.activity}>
+        {previewLeading}
+        <Text numberOfLines={1} style={styles.preview}>
+          {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
+        </Text>
+        {more ? <Text style={styles.more}>{more}</Text> : null}
+        <View style={styles.fill} />
+        {age ? <Text style={styles.age}>{age}</Text> : null}
+      </View>
+    </View>
+  )
   return (
     <Pressable
       onPress={onPress}
@@ -111,37 +145,7 @@ export function MobileBotRowView({
         >
           {divider ? <View style={styles.divider} /> : null}
           <View style={styles.avatar}>{avatar}</View>
-          <View style={styles.main}>
-            <View style={styles.titleRow}>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.title,
-                  titleMark ? styles.titleMarked : null,
-                  strong && styles.strong,
-                  dimmed && styles.titleDimmed
-                ]}
-              >
-                {title}
-              </Text>
-              {titleMark ? (
-                <>
-                  {titleMark}
-                  <View style={styles.fill} />
-                </>
-              ) : null}
-              {titleTrailing}
-            </View>
-            <View style={styles.activity}>
-              {previewLeading}
-              <Text numberOfLines={1} style={styles.preview}>
-                {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
-              </Text>
-              {more ? <Text style={styles.more}>{more}</Text> : null}
-              <View style={styles.fill} />
-              {age ? <Text style={styles.age}>{age}</Text> : null}
-            </View>
-          </View>
+          {details}
         </MotionView>
       )}
     </Pressable>

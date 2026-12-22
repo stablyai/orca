@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useAgentSpinnerActive } from '../../agents/presentation/agent-spinner-visibility'
 import { FOLD_ANIMATED_ROWS, foldHoldMs, type FoldPhase } from '../../components/list/section-fold'
-import { useSharedNow } from '../../hooks/use-now'
+import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   getWorktreeDotStatus,
@@ -14,7 +15,14 @@ import type {
 import { getMobileWorkspaceLineageChildren } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { SimpleMoreRow } from './SimpleSectionHeading'
-import { splitInactiveWorkspaces } from './simple-workspace-fold'
+import {
+  inactiveFoldCutoff,
+  inactiveFoldThresholds,
+  splitInactiveWorkspaces
+} from './simple-workspace-fold'
+
+const EMPTY_THRESHOLDS: readonly number[] = []
+const hasPendingThreshold = (cutoff: number): boolean => cutoff !== Infinity
 
 /** Folds each section's untouched workspaces under a "N more" row; a search lists everything. */
 export function useInactiveFolds(
@@ -24,8 +32,22 @@ export function useInactiveFolds(
   held?: (item: WorkspaceListItem) => boolean
 ) {
   const t = useMobileTranslation()
-  // Folding only needs the minute; each row ticks its own age.
-  const now = useSharedNow(60_000)
+  const active = useAgentSpinnerActive()
+  const thresholds = useMemo(
+    () => (enabled ? inactiveFoldThresholds(sections, held) : EMPTY_THRESHOLDS),
+    [enabled, sections, held]
+  )
+  const selectCutoff = useCallback(
+    (now: number) => inactiveFoldCutoff(thresholds, now),
+    [thresholds]
+  )
+  // Only redraw when a workspace crosses the inactivity cutoff; stop ticking once none can.
+  const cutoff = useSharedNowSnapshot(
+    60_000,
+    selectCutoff,
+    enabled && active && thresholds.length > 0,
+    hasPendingThreshold
+  )
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set())
   // The section just tapped: its older rows ease open, or shut, at the end of the project.
   const [moving, setMoving] = useState<{ key: string; opens: boolean } | null>(null)
@@ -60,7 +82,7 @@ export function useInactiveFolds(
       return { folded: [...sections], counts, shownCounts }
     }
     const folded = sections.map((section) => {
-      const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, now, held)
+      const { shown, folded: hidden } = splitInactiveWorkspaces(section.data, cutoff, held)
       if (hidden.length === 0) {
         return section
       }
@@ -75,7 +97,7 @@ export function useInactiveFolds(
       return { ...section, data: [...shown, ...older] }
     })
     return { folded, counts, shownCounts }
-  }, [enabled, sections, now, unfolded, held, closingKey])
+  }, [enabled, sections, cutoff, unfolded, held, closingKey])
   const renderFooter = useCallback(
     (section: Section) => {
       const count = counts.get(section.key)
@@ -99,7 +121,10 @@ export function useInactiveFolds(
         : 'shown',
     [moving, shownCounts]
   )
-  return { sections: folded, renderFooter, phaseOf }
+  return useMemo(
+    () => ({ sections: folded, renderFooter, phaseOf }),
+    [folded, renderFooter, phaseOf]
+  )
 }
 
 /** Children that need the user, keyed by `keyOf(parent)`: what a collapsed children line calls out.
