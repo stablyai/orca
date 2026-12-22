@@ -36,9 +36,9 @@ describe('sanitizeRightSidebarPlacement', () => {
         sanitizeRightSidebarPlacement({ rightSidebarTopShare: share }).rightSidebarTopShare
       ).toBe(0.95)
     }
-    expect(
-      sanitizeRightSidebarPlacement({ rightSidebarTopShare: 0.95 }).rightSidebarTopShare
-    ).toBe(0.95)
+    expect(sanitizeRightSidebarPlacement({ rightSidebarTopShare: 0.95 }).rightSidebarTopShare).toBe(
+      0.95
+    )
   })
 
   it('rejects a top share that would leave no panel or no workspace', () => {
