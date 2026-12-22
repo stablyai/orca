@@ -9291,6 +9291,7 @@
       "groupMentionUnavailable": "Correct the unavailable or ambiguous bot mention before sending.",
       "groupReplierNotMember": "Choose a current room member in Room replies.",
       "groupMailNeverStarted": "This mail never started a turn.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",

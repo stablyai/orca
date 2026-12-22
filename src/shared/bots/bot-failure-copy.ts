@@ -94,6 +94,7 @@ export const BOT_FAILURE_COPY = {
   groupMailNeverStarted: 'This mail never started a turn.',
   groupRemoteUnreachable: "Couldn't reach {{host}}. {{detail}}",
   groupRemoteUnreachableRetry: "Couldn't reach {{host}}. {{detail}} Post again to retry.",
+  groupRemoteCompact: "{{name}} runs on {{host}}, so it can't be compacted from here.",
   attachmentUnreadable: "{{name}} can't be read.",
   attachmentTooLarge: '{{name}} is over {{maxMb}} MB.',
   attachmentUploading: '{{name}} is still uploading.',

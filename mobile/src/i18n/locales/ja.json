@@ -9056,6 +9056,7 @@
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
       "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
+      "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",

@@ -9263,6 +9263,7 @@
       "groupMentionUnavailable": "Corrija a menção de bot indisponível ou ambígua antes de enviar.",
       "groupReplierNotMember": "Escolha um membro atual da sala em Respostas da sala.",
       "groupMailNeverStarted": "Esta mensagem nunca iniciou um turno.",
+      "groupRemoteCompact": "{{name}} é executado em {{host}}, então não dá para compactá-lo daqui.",
       "groupRemoteUnreachable": "Não foi possível alcançar {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Não foi possível alcançar {{host}}. {{detail}} Publique de novo para tentar outra vez.",
       "composioKeyCantCreateSessions": "Esta chave do Composio não consegue criar sessões. Ela precisa de {{permission}}.",

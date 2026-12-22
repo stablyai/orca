@@ -34338,6 +34338,7 @@
       "groupMentionUnavailable": "请先修正不可用或有歧义的机器人提及，再发送",
       "groupReplierNotMember": "请在“房间回复”中选择一位当前的房间成员",
       "groupMailNeverStarted": "这封邮件从未开始一轮对话",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上运行，无法从此处压缩",
       "groupRemoteUnreachable": "无法连接 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",

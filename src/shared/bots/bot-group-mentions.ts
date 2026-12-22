@@ -153,7 +153,7 @@ function roomMemberIds(group: RoomRoster): string[] {
   ]
 }
 
-function roomMentions(
+export function roomMentions(
   text: string,
   group: RoomRoster,
   bots: readonly Named[],
