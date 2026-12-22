@@ -6,7 +6,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { removeTreeSync } from '../../file-write/windows-transient-lock-removal'
 import {
   parseWindowsCmdShim,
-  resolveWindowsCmdShim
+  resolveWindowsCmdShim,
+  resolveWindowsCmdShimAsync
 } from '@orca/process-host/windows-cmd-shim-resolution'
 import '@orca/process-host'
 import {
@@ -234,6 +235,63 @@ describeOnWindows('resolveWindowsCmdShim', () => {
       rmSync(nodeExe)
       expect(resolveWindowsCmdShim(shim, pathEnv)).toBeNull()
     } finally {
+      removeTreeSync(nodeDir)
+      removeTreeSync(shimDir)
+    }
+  })
+
+  it('matches sync resolution asynchronously for node, direct, kill-switch, PATHEXT, and missing-interpreter cases', async () => {
+    const first = mkdtempSync(join(tmpdir(), 'orca-shim-async-first-'))
+    const nodeDir = mkdtempSync(join(tmpdir(), 'orca-shim-async-node-'))
+    const shimDir = mkdtempSync(join(tmpdir(), 'orca-shim-async-'))
+    try {
+      const nodeExe = join(nodeDir, 'node.exe')
+      const cliJs = join(shimDir, 'cli.js')
+      const directExe = join(shimDir, 'real.exe')
+      writeFileSync(join(first, 'node.com'), '')
+      writeFileSync(nodeExe, '')
+      writeFileSync(cliJs, '')
+      writeFileSync(directExe, '')
+      const nodeShim = join(shimDir, 'node-async.cmd')
+      const pnpmShim = join(shimDir, 'pnpm-async.cmd')
+      const directShim = join(shimDir, 'direct-async.cmd')
+      writeFileSync(nodeShim, npmProgNodeShim('cli.js'))
+      writeFileSync(pnpmShim, pnpmBranchedNodeShim('cli.js', 'C:\\store\\a'))
+      writeFileSync(directShim, npmDirectShim('real.exe'))
+      const pathEnv = { ...env, Path: undefined, PATH: nodeDir }
+      const shadowEnv = { ...env, Path: undefined, PATH: `${first};${nodeDir}` }
+
+      expect(await resolveWindowsCmdShimAsync(nodeShim, pathEnv)).toEqual({
+        program: nodeExe,
+        prefixArgs: [cliJs]
+      })
+      expect(
+        (await resolveWindowsCmdShimAsync(pnpmShim, { ...pathEnv, NODE_PATH: 'C:\\existing' }))?.env
+          ?.NODE_PATH
+      ).toBe('C:\\store\\a;C:\\existing')
+      expect(await resolveWindowsCmdShimAsync(directShim, pathEnv)).toEqual({
+        program: directExe,
+        prefixArgs: []
+      })
+      expect(
+        await resolveWindowsCmdShimAsync(nodeShim, {
+          ...pathEnv,
+          ORCA_DISABLE_CMD_SHIM_RESOLUTION: '1'
+        })
+      ).toBeNull()
+      // Match sync PATHEXT precedence: node.com ahead of node.exe refuses unwrapping unless .COM is excluded.
+      expect(
+        await resolveWindowsCmdShimAsync(nodeShim, { ...shadowEnv, PATHEXT: undefined })
+      ).toBeNull()
+      expect(
+        (await resolveWindowsCmdShimAsync(nodeShim, { ...shadowEnv, PATHEXT: '.EXE;.BAT' }))
+          ?.program
+      ).toBe(nodeExe)
+
+      rmSync(nodeExe)
+      expect(await resolveWindowsCmdShimAsync(nodeShim, pathEnv)).toBeNull()
+    } finally {
+      removeTreeSync(first)
       removeTreeSync(nodeDir)
       removeTreeSync(shimDir)
     }

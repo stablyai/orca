@@ -1,0 +1,153 @@
+import { hostBotsKey } from '../../bots/host-bots-read'
+import type { Translate } from '../../i18n/mobile-i18n'
+import type { HomeBots, HomeBotsUnavailable } from './home-bot-rows'
+
+type HomeBotsNotice =
+  | { kind: 'waiting' }
+  | { kind: 'unavailable' }
+  | { kind: 'first' }
+  | { kind: 'failed'; failures: HomeBotsUnavailable[] }
+  | { kind: 'offline'; entry: HomeBotsUnavailable }
+  | { kind: 'empty'; title: string; message: string }
+  /** Every computer is too old to list bots: the update notice for each. */
+  | { kind: 'update'; entries: readonly HomeBotsUnavailable[] }
+  | {
+      kind: 'lines'
+      failures: HomeBotsUnavailable[]
+      lines: { key: string; text: string }[]
+      /** Computers too old to list bots, each shown as the update notice under the rows. */
+      updates: readonly HomeBotsUnavailable[]
+    }
+
+/** What the tab says beside its rows: a wait for a first answer, one empty state when every computer
+ *  is too old or switched off, else a quiet line per computer it can't list. */
+export function homeBotsNotice(
+  bots: HomeBots,
+  t: Translate,
+  /** Shares offered to this account list above the rows, so the list isn't empty. */
+  requests: boolean,
+  canCreate: boolean
+): HomeBotsNotice {
+  const empty = bots.rows.length === 0 && !requests
+  if (empty && bots.awaiting) {
+    return { kind: 'waiting' }
+  }
+  const reasons = bots.unavailable
+  if (empty && reasons.length === 0) {
+    if (bots.computers.some((entry) => entry.mode === 'pending')) {
+      return { kind: 'waiting' }
+    }
+    if (canCreate) {
+      return { kind: 'first' }
+    }
+    // A kept empty list can outlive the connection. It can't take a new bot.
+    const computers = bots.computers.flatMap((entry): HomeBotsUnavailable[] => {
+      if (entry.answer.kind !== 'bots' || !entry.answer.enabled) {
+        return []
+      }
+      // A server can accept new bots even when its paired desktop is too old to relay creation.
+      if (entry.mode === 'live' && entry.answer.takesCreate) {
+        return []
+      }
+      return [
+        {
+          key: entry.key,
+          label: bots.labels.get(entry.key) ?? '',
+          reason: entry.mode === 'offline' ? 'unreachable' : 'update',
+          ...(entry.serverLabel
+            ? { desktopLabel: bots.labels.get(hostBotsKey(entry.pairedHostId)) }
+            : {})
+        }
+      ]
+    })
+    const updates = computers.filter((entry) => entry.reason === 'update')
+    if (updates.length > 0) {
+      return { kind: 'update', entries: updates }
+    }
+    if (computers.length === 1) {
+      return { kind: 'offline', entry: computers[0] }
+    }
+    return { kind: 'unavailable' }
+  }
+  const only = reasons[0]?.reason
+  if (empty && only === 'unreachable' && reasons.length === 1) {
+    return { kind: 'offline', entry: reasons[0] }
+  }
+  if (
+    empty &&
+    !bots.listable &&
+    (only === 'update' || only === 'off') &&
+    reasons.every((entry) => entry.reason === only)
+  ) {
+    return emptyNotice(only, reasons, t)
+  }
+  const failures = reasons.filter(({ reason }) => reason === 'failed' || reason === 'discovery')
+  if (empty && failures.length === reasons.length) {
+    return { kind: 'failed', failures }
+  }
+  const lines = reasons
+    .filter(
+      (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
+    )
+    .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
+  const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
+  return { kind: 'lines', lines, failures, updates }
+}
+
+// Two computers that share a name are still two; one computer listed twice is one.
+function distinct(entries: readonly HomeBotsUnavailable[]): HomeBotsUnavailable[] {
+  const seen = new Set<string>()
+  return entries.filter((entry) => !seen.has(entry.key) && Boolean(seen.add(entry.key)))
+}
+
+type QuietReason = HomeBotsUnavailable & { reason: 'off' | 'unreachable' }
+
+function endLine(entry: QuietReason, t: Translate): string {
+  const host = entry.label
+  switch (entry.reason) {
+    case 'off':
+      return t('bots.list.offEnd', 'Bots are off on {{host}}.', { host })
+    case 'unreachable':
+      return t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+        host
+      })
+  }
+}
+
+function emptyNotice(
+  reason: 'update' | 'off',
+  entries: readonly HomeBotsUnavailable[],
+  t: Translate
+): HomeBotsNotice {
+  // Two computers that share a name are still two.
+  const one = new Set(entries.map((entry) => entry.key)).size === 1 ? entries[0] : undefined
+  if (reason === 'update') {
+    return { kind: 'update', entries: distinct(entries) }
+  }
+  if (!one) {
+    return {
+      kind: 'empty',
+      title: t('home.bots.offManyTitle', 'Bots are off on your computers'),
+      message: t(
+        'home.bots.offManyBody',
+        'To turn them on, open Orca on each computer and go to Settings › Bots › Enable bots.'
+      )
+    }
+  }
+  return {
+    kind: 'empty',
+    title: t('bots.new.botsOffOn', 'Bots are off on {{host}}', { host: one.label }),
+    // A server's switch is in its paired computer's Settings › Bots.
+    message: one.desktopLabel
+      ? t(
+          'home.bots.offServerBody',
+          'To turn them on, open Orca on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.',
+          { desktop: one.desktopLabel, host: one.label }
+        )
+      : t(
+          'home.bots.offOneBody',
+          'To turn them on, open Orca on {{host}} and go to Settings › Bots › Enable bots.',
+          { host: one.label }
+        )
+  }
+}

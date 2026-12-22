@@ -8,7 +8,10 @@ import {
   wslHostsPolicyState,
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import { WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT } from '../../../shared/wsl-move/wsl-move-rollout-stage'
+import {
+  WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT,
+  WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT
+} from '../../../shared/wsl-move/wsl-move-rollout-stage'
 import { listWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import { configureWslHostsGate } from './wsl-host-gate'
 import {
@@ -19,6 +22,7 @@ import { noteWslMoveAutoMoveAtLaunch, noteWslMoveAutoMoveLive } from './wsl-move
 import { wslMoveAutoMoveQaOverride } from './wsl-move-auto-move-qa-override'
 import { noteWslBridgeOfflineAtLaunch } from './wsl-bridge-offline-rollout'
 import { wslBridgeOfflineQaOverride } from './wsl-bridge-offline-qa-override'
+import { noteWslMovedRowPurgeAtLaunch } from './wsl-moved-row-purge-rollout'
 
 /** A version a release carries: one with a channel, never a dev placeholder such as 0.0.0-dev. */
 function isReleasedAppVersion(appVersion: string): boolean {
@@ -79,6 +83,10 @@ export async function configureWslHostsGateFromDisk(
   const qaOffline =
     gateOpen && !blocked ? wslBridgeOfflineQaOverride(process.env, appVersion) : null
   noteWslBridgeOfflineAtLaunch(qaOffline === null ? { percent: bridgeOffline } : { qa: qaOffline })
+  // Released builds only, as Stage 2's code rollout; a block or a closed gate keeps every row.
+  noteWslMovedRowPurgeAtLaunch(
+    gateOpen && !blocked && codeRollout ? WSL_MOVED_ROW_PURGE_DEFAULT_ROLLOUT_PERCENT : 0
+  )
   // QA on a prerelease: the override stands in for the cache and this run's download, but never
   // past a closed gate or a block.
   const qa = gateOpen && !blocked ? wslMoveAutoMoveQaOverride(process.env, appVersion) : null

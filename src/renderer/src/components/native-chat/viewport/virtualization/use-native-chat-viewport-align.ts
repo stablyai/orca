@@ -3,7 +3,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import type { ProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
-import { nativeChatReadableViewportHeight } from '../scroll/use-native-chat-viewport-inset'
 
 /** How close to its target a jump counts as arrived: sub-pixel and zoom rounding. */
 export const ALIGN_ARRIVED_PX = 2
@@ -183,9 +182,7 @@ export function useNativeChatViewportAlign({
         : (nativeChatScrollOffsetWithin(element, container) ?? rectOffsetWithin(element, container))
       const start = offset - drawnAbove
       const top =
-        edge === 'end'
-          ? Math.max(0, start + element.offsetHeight - nativeChatReadableViewportHeight(container))
-          : start
+        edge === 'end' ? Math.max(0, start + element.offsetHeight - container.clientHeight) : start
       alignRef.current = { offset: top, arrived: false }
       if (virtualizer.scrollElement) {
         virtualizer.scrollToOffset(top, { align: 'start', behavior: 'auto' })

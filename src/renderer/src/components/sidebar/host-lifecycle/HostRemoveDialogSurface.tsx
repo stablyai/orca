@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button'
 import { SwitchIndicator } from '@/components/ui/switch'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -104,7 +105,7 @@ function HostRemoveDialogBody({
   const [deleteWorkspaces, setDeleteWorkspaces] = useState(false)
   const mountedRef = useMountedRef()
 
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const worktreesByRepo = useAppStore(selectWorktreesByRepo)
   const detectedWorktreesByRepo = useAppStore(selectDetectedWorktreesByRepo)
 
@@ -279,12 +280,14 @@ function HostRemoveDialogBody({
               advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
             )}
             aria-hidden={!advancedOpen}
+            inert={!advancedOpen}
           >
             <div className="min-h-0">
               <div className="flex items-start gap-3 px-1 pt-1">
                 <button
                   type="button"
                   role="switch"
+                  aria-label={deleteOptionLabel}
                   aria-checked={deleteWorkspaces}
                   onClick={() => setDeleteWorkspaces((v) => !v)}
                   className="group mt-0.5 flex shrink-0 cursor-pointer items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"

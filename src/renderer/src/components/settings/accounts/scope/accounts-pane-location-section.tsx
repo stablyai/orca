@@ -43,7 +43,7 @@ export function renderAccountsLocationSection(
       title={t('auto.components.settings.AccountsPane.91a1b78e67', 'Account location')}
       description={t(
         'auto.components.settings.AccountsPane.2cd197025c',
-        'Choose whether provider accounts are inspected and added in {{value0}} or WSL.',
+        'View and add accounts in {{value0}} or WSL.',
         { value0: getHostRuntimeLabel(t) }
       )}
       keywords={getAccountsLocationSearchEntries()[0]?.keywords}
@@ -59,7 +59,7 @@ export function renderAccountsLocationSection(
               )
             : t(
                 'auto.components.settings.AccountsPane.0b4591ff93',
-                'Choose which local environment to inspect and where new managed Claude and Codex accounts are added.'
+                'Choose where to view and add Claude and Codex accounts.'
               )
         }
         control={

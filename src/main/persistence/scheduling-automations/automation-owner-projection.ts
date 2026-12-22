@@ -159,7 +159,7 @@ function projectionInputs(state: PersistedState): readonly unknown[] {
 export function listAutomationsForScope(input: {
   state: PersistedState
   storageAuthority: AutomationStorageAuthority
-  automations: readonly Automation[]
+  listAutomations: (state: PersistedState) => readonly Automation[]
   params?: AutomationListParams | null
   cache: AutomationListProjectionCache | null
 }): { result: AutomationListResult; cache: AutomationListProjectionCache } {
@@ -180,7 +180,7 @@ export function listAutomationsForScope(input: {
       : {
           inputs,
           result: projectAutomationList(
-            input.automations,
+            input.listAutomations(input.state),
             automationProjectionContext(input.state, input.storageAuthority, true)
           )
         }
