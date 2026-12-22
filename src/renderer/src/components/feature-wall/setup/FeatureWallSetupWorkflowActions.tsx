@@ -155,7 +155,7 @@ export function SetupScriptAction(): React.JSX.Element {
     const updated = await updateRepo(
       repo.id,
       { hookSettings: nextHookSettings },
-      { hostId: getRepoExecutionHostId(repo) }
+      { hostId: getRepoExecutionHostId(repo), expectedRepo: repo }
     ).finally(() => setSaving(false))
     if (updated) {
       announce(

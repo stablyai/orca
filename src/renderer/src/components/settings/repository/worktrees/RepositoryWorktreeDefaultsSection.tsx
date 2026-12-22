@@ -52,10 +52,7 @@ export function RepositoryWorktreeDefaultsSection({
   )
   const updateVisibility = async (value: string): Promise<void> => {
     const visibility = value === 'global' ? null : value === 'show' ? 'show' : 'hide'
-    let updated = await updateRepo(repo.id, { externalWorktreeVisibility: visibility })
-    if (updated === false && visibility === null) {
-      updated = await updateRepo(repo.id, { externalWorktreeVisibility: effectiveVisibility })
-    }
+    const updated = await updateRepo(repo.id, { externalWorktreeVisibility: visibility })
     if (updated !== false) {
       await refreshRepo(repo.id)
     }
