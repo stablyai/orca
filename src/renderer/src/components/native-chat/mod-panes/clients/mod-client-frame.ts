@@ -110,6 +110,9 @@ self.onmessage = async ({ data }) => {
 
 const FRAME_SOURCE = String.raw`
 const START_MS = 12000, ANSWER_MS = 2000, BEAT_MS = 3000
+// Far past what many mini-apps redrawing every frame send.
+const MAX_SENT = 5000, SENT_MS = 1000, MAX_CHARS = 200000
+let sent = 0, sentSince = 0
 let worker = null, url = null, nextAck = 0, watch = null, allowed = 0
 const waiting = new Map()
 const up = message => parent.postMessage(message, '*')
@@ -146,13 +149,23 @@ const linked = files => {
   }
   return key => link(key, [])
 }
+// The worker is the mod's: what it sends is bounded here, before it reaches the chat.
+const relay = data => {
+  const now = performance.now()
+  if (now - sentSince > SENT_MS) { sentSince = now; sent = 0 }
+  if (++sent > MAX_SENT) return end('it sent too much')
+  if (typeof data !== 'object' || data === null) return
+  const fits = value => typeof value === 'string' ? value.length <= MAX_CHARS : typeof value !== 'object' || value === null
+  if (Object.values(data).every(fits)) up(data)
+  else if (typeof data.id === 'string' && fits(data.id)) up({ type: 'fault', id: data.id, reason: 'it drew or sent too much' })
+}
 const load = data => {
   url = linked(data.files)
   const runtime = url(data.runtime)
   worker = new Worker(blobOf(${JSON.stringify(WORKER_SOURCE)}))
   worker.onerror = event => end(event.message || 'it could not start')
   worker.onmessage = ({ data }) => {
-    if (data?.type !== 'ack') return up(data)
+    if (data?.type !== 'ack') return relay(data)
     waiting.delete(data.ack)
     watchFor(Math.max(0, ...waiting.values()))
   }
