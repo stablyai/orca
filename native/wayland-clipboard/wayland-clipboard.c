@@ -275,12 +275,12 @@ int main(int argc, char **argv) {
     union wl_argument new_id[] = { { .n = 0 } };
     struct wl_proxy *registry = api.construct((struct wl_proxy *)display, 1, new_id,
                                                api.registry_interface, 1);
-    if (!registry) return 70;
+    if (!registry) return 79;
     static void (*registry_listener[])(void) = {
         (void (*)(void))registry_global, (void (*)(void))registry_removed
     };
     api.listen(registry, registry_listener, NULL);
-    if (api.roundtrip(display) < 0) return 70;
+    if (api.roundtrip(display) < 0) return 79;
     if (!seat_name || (!ext_manager_name && !wlr_manager_name)) {
         api.disconnect(display);
         if (probe) return 78;
@@ -292,13 +292,13 @@ int main(int argc, char **argv) {
     struct wl_proxy *seat = bind(registry, seat_name, api.seat_interface);
     struct wl_proxy *manager = bind(registry, ext_manager_name ? ext_manager_name : wlr_manager_name,
                                      &manager_interface);
-    if (!seat || !manager) return 70;
+    if (!seat || !manager) return 79;
     static void (*seat_listener[])(void) = { (void (*)(void))seat_capabilities };
     api.listen(seat, seat_listener, NULL);
     union wl_argument device_args[] = { { .n = 0 }, { .o = (struct wl_object *)seat } };
     struct wl_proxy *device = api.construct(manager, 1, device_args, &device_interface, 1);
     struct wl_proxy *source = api.construct(manager, 0, new_id, &source_interface, 1);
-    if (!device || !source) return 70;
+    if (!device || !source) return 79;
     static void (*device_listener[])(void) = {
         (void (*)(void))device_offer, (void (*)(void))device_selection,
         (void (*)(void))finished, (void (*)(void))device_selection

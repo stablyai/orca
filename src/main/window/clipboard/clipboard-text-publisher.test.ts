@@ -1,24 +1,28 @@
+import { createClipboardCopyOrder } from './clipboard-copy-order'
 import { resolve } from 'node:path'
 import { writeFileToClipboard } from './clipboard-file-copy'
 import { expect, it } from 'vitest'
 import { createClipboardPublisher } from './clipboard-text-publisher'
 
-function fixture(validate = async (text: string) => text) {
+function fixture(validate = async (text: string) => text, order = createClipboardCopyOrder()) {
   const writes: string[] = []
-  const publisher = createClipboardPublisher({
-    isWayland: () => false,
-    helperPath: () => {
-      throw new Error('Unexpected helper')
+  const publisher = createClipboardPublisher(
+    {
+      isWayland: () => false,
+      helperPath: () => {
+        throw new Error('Unexpected helper')
+      },
+      run: async () => {
+        throw new Error('Unexpected subprocess')
+      },
+      clearCache: () => {},
+      write: (text) => {
+        writes.push(text)
+      },
+      validate
     },
-    run: async () => {
-      throw new Error('Unexpected subprocess')
-    },
-    clearCache: () => {},
-    write: (text) => {
-      writes.push(text)
-    },
-    validate
-  })
+    order
+  )
   return { publisher, writes }
 }
 
@@ -152,18 +156,22 @@ it('keeps confirmation slots available to another window when one sender saturat
   }
 })
 
-it.each([70, 71])('fences older replies after ambiguous clipboard helper exit %i', async (code) => {
+it.each([70, 71, 79])('orders older replies after clipboard helper exit %i', async (code) => {
   const submitted: string[] = []
   const publisher = createClipboardPublisher({
     isWayland: () => true,
     helperPath: () => 'fixture',
     run: async ({ input }) => {
       submitted.push(String(input))
-      return { code, signal: null, timedOut: false, stdout: '', stderr: '' }
+      return {
+        code: input === 'old' ? 0 : code,
+        signal: null,
+        timedOut: false,
+        stdout: '',
+        stderr: ''
+      }
     },
-    clearCache: () => {
-      throw new Error('Unexpected cache clear')
-    },
+    clearCache: () => {},
     write: () => {
       throw new Error('Unexpected native write')
     },
@@ -181,7 +189,7 @@ it.each([70, 71])('fences older replies after ambiguous clipboard helper exit %i
   )
   answer.resolve(true)
   await first
-  expect(submitted).toEqual(['new'])
+  expect(submitted).toEqual(code === 79 ? ['new', 'old'] : ['new'])
 })
 
 it('releases a closed sender behind a blocked publication without exceeding the global cap', async () => {
@@ -237,15 +245,14 @@ it('partitions retained text as well as request counts between senders', async (
 })
 
 it.each(['link', 'secret'])(
-  'does not clear a queued replacement copy of %s',
+  'checks the actual text after a queued copy of %s',
   async (replacement) => {
     const { publisher, writes } = fixture()
     await publisher.publishText('secret')
-    const clear = publisher.captureCleanup()
     const copy = publisher.publishText(replacement)
-    await clear(async () => true)
+    await publisher.clearIfMatches(async () => writes.at(-1) === 'secret')
     await copy
-    expect(writes).toEqual(['secret', replacement])
+    expect(writes).toEqual(replacement === 'secret' ? ['secret', 'secret', ''] : ['secret', 'link'])
   }
 )
 
@@ -254,7 +261,6 @@ it.each(['success', 'cancel', 'failure'])(
   async (outcome) => {
     const { publisher, writes } = fixture()
     await publisher.publishText('secret')
-    const clear = publisher.captureCleanup()
     const started = Promise.withResolvers<void>()
     const answer = Promise.withResolvers<boolean>()
     const link = publisher.publishText('link', 'ordinary', () => {
@@ -262,7 +268,7 @@ it.each(['success', 'cancel', 'failure'])(
       return answer.promise
     })
     await started.promise
-    const cleanup = clear(async () => {
+    const cleanup = publisher.clearIfMatches(async () => {
       if (outcome === 'failure') {
         throw new Error('read failed')
       }
@@ -280,7 +286,6 @@ it.each(['timeout', 'invalid', 'path'])(
   async (outcome) => {
     const { publisher, writes } = fixture()
     await publisher.publishText('secret')
-    const clear = publisher.captureCleanup()
     const ticket = publisher.reserve()
     if (outcome === 'path') {
       await publisher.publishText('path')
@@ -304,7 +309,7 @@ it.each(['timeout', 'invalid', 'path'])(
       )
       expect(result.ok).toBe(false)
     }
-    await clear(async () => true)
+    await publisher.clearIfMatches(async () => writes.at(-1) === 'secret')
     await publisher.publishText('link', 'ordinary', async () => true, {
       ticket,
       senderId: 1,
@@ -319,3 +324,29 @@ it.each(['timeout', 'invalid', 'path'])(
     )
   }
 )
+
+it('preserves a native copy made while an expiry read and an older approval are pending', async () => {
+  const order = createClipboardCopyOrder()
+  const { publisher, writes } = fixture(undefined, order)
+  await publisher.publishText('secret')
+  const confirming = Promise.withResolvers<void>()
+  const answer = Promise.withResolvers<boolean>()
+  const link = publisher.publishText('link', 'ordinary', () => {
+    confirming.resolve()
+    return answer.promise
+  })
+  await confirming.promise
+  const reading = Promise.withResolvers<void>()
+  const matches = Promise.withResolvers<boolean>()
+  const clear = publisher.clearIfMatches(() => {
+    reading.resolve()
+    return matches.promise
+  })
+  await reading.promise
+  writes.push('native')
+  order.published()
+  matches.resolve(true)
+  answer.resolve(true)
+  await Promise.all([clear, link])
+  expect(writes).toEqual(['secret', 'native'])
+})

@@ -1,3 +1,4 @@
+import { clipboardCopyOrder, createClipboardCopyOrder } from './clipboard-copy-order'
 import {
   isAbortSignalReason,
   waitForPromiseWithSignal
@@ -41,16 +42,12 @@ type ClipboardTextPublisherDeps = {
 }
 
 // Workaround for https://github.com/electron/electron/issues/54645; removal checks are in the native README.
-export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
+export function createClipboardPublisher(
+  deps: ClipboardTextPublisherDeps,
+  order = createClipboardCopyOrder()
+) {
   let pending = Promise.resolve()
-  let sequence = 0
-  let publicationFence = 0
-  let lastSuccessfulCopy = 0
-  function published(request: number) {
-    publicationFence = request
-    lastSuccessfulCopy = request
-  }
-  const reserve = () => ++sequence
+  const { reserve, published, superseded } = order
   const senders = new Map<number, { count: number; bytes: number }>()
   let confirmingBytes = 0
   let confirmingCount = 0
@@ -76,13 +73,13 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     ) {
       return Promise.reject(new ClipboardPublisherBusyError())
     }
-    const request = ++sequence
+    const request = reserve()
     operationCount += 1
     operationBytes += retainedBytes
     return enqueue(async () => {
       try {
         const result = await operation(() => {
-          publicationFence = request
+          published(request)
         })
         // File copies can report failure without rejecting.
         if (result === undefined || result.ok) {
@@ -113,10 +110,13 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       timeoutMs: 2000,
       stdio: ['pipe', 'ignore', 'ignore']
     })
-    // Input, library and missing-display errors happen before either backend
+    // Input, library, display and setup errors happen before either backend
     // can claim the selection. Other failures may follow a compositor handoff.
-    if (request !== undefined && (result.timedOut || ![65, 69, 78].includes(result.code ?? -1))) {
-      publicationFence = request
+    if (
+      request !== undefined &&
+      (result.timedOut || ![65, 69, 78, 79].includes(result.code ?? -1))
+    ) {
+      published(request)
     }
     if (result.code !== 0 || result.timedOut) {
       throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
@@ -154,7 +154,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     try {
       let preceding = pending
       await waitForPromiseWithSignal(pending, signal)
-      if (publicationFence > request) {
+      if (superseded(request)) {
         return
       }
       const safeText = await waitForPromiseWithSignal(deps.validate(text), signal)
@@ -163,7 +163,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         : undefined
       // A write admitted during confirmation may itself fail. Recheck ownership
       // after it settles instead of leaving an approved link waiting in the FIFO.
-      while (publicationFence < request) {
+      while (!superseded(request)) {
         if (preceding !== pending) {
           preceding = pending
           await waitForPromiseWithSignal(preceding, signal)
@@ -178,7 +178,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         // Renderer confirmation and native publication cannot be atomic across IPC.
         // Once dispatched, even a Wayland helper write can no longer be revoked.
         await enqueue(async () => {
-          if (signal?.aborted) {
+          if (signal?.aborted || superseded(request)) {
             return
           }
           await write(request, safeText, kind, program)
@@ -235,8 +235,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       try {
         const safeText = await deps.validate(text)
         const program = wayland ? await deps.helperPath() : undefined
-        if (cleanup && !(await cleanup())) {
-          return
+        if (cleanup) {
+          // Native menu Copy can replace the selection during the async read, outside this FIFO.
+          const beforeRead = order.snapshot()
+          if (!(await cleanup()) || superseded(beforeRead)) {
+            return
+          }
         }
         await write(request, safeText, kind, program)
         if (request !== undefined) {
@@ -248,13 +252,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       }
     })
   }
-  // Capture the successful user copy, not the timer firing. Cleanup never supersedes a user request.
-  function captureCleanup() {
-    const owner = lastSuccessfulCopy
-    return (matches: () => Promise<boolean>) =>
-      queueText('', 'ordinary', async () => owner === lastSuccessfulCopy && (await matches()))
+  function clearIfMatches(matches: () => Promise<boolean>) {
+    return queueText('', 'ordinary', matches)
   }
-  return { publish, publishText, reserve, captureCleanup }
+  return { publish, publishText, reserve, clearIfMatches }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -295,13 +296,16 @@ export const {
   publish: publishClipboardOperation,
   publishText: publishClipboardText,
   reserve: reserveClipboardCopy,
-  captureCleanup: captureClipboardCleanup
-} = createClipboardPublisher({
-  isWayland: isCurrentLinuxWaylandSession,
-  helperPath: publisherPath,
-  run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
-  clearCache: () => clipboard.clear(),
-  write: (text, kind) =>
-    kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
-  validate: assertClipboardTextWriteWithinLimitWithYield
-})
+  clearIfMatches: clearClipboardIfMatches
+} = createClipboardPublisher(
+  {
+    isWayland: isCurrentLinuxWaylandSession,
+    helperPath: publisherPath,
+    run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
+    clearCache: () => clipboard.clear(),
+    write: (text, kind) =>
+      kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
+    validate: assertClipboardTextWriteWithinLimitWithYield
+  },
+  clipboardCopyOrder
+)

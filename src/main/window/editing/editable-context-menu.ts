@@ -1,3 +1,5 @@
+import { Menu, webContents as electronWebContents } from 'electron'
+import { clipboardCopyOrder } from '../clipboard/clipboard-copy-order'
 import {
   richMarkdownContextMenuCommandChannel,
   type RichMarkdownContextMenuCommand,
@@ -29,6 +31,27 @@ function markdownCommandItem(
         ...(tableTargetId ? { tableTargetId } : {})
       }
       webContents.send(richMarkdownContextMenuCommandChannel, payload)
+    }
+  }
+}
+
+function editableCopyItem(): Electron.MenuItemConstructorOptions {
+  return {
+    label: translateMain('menu.copy', 'Copy'),
+    accelerator: 'CommandOrControl+C',
+    registerAccelerator: false,
+    click: () => {
+      // Match Electron's native role dispatch. Copy has no completion acknowledgement.
+      if (process.platform === 'darwin') {
+        Menu.sendActionToFirstResponder('copy:')
+      } else {
+        const focused = electronWebContents.getFocusedWebContents()
+        if (!focused) {
+          return
+        }
+        focused.copy()
+      }
+      clipboardCopyOrder.published()
     }
   }
 }
@@ -173,7 +196,7 @@ function buildMarkdownMenuTemplate(
       : []),
     { type: 'separator' },
     { role: 'cut', label: translateMain('menu.cut', 'Cut') },
-    { role: 'copy', label: translateMain('menu.copy', 'Copy') },
+    editableCopyItem(),
     editableContextPasteItem(labels.paste, webContents),
     editableContextPasteItem(labels.pasteAsPlainText, webContents, { plainTextOnly: true }),
     { role: 'selectAll', label: translateMain('menu.selectAll', 'Select All') }
@@ -187,7 +210,7 @@ function buildNativeEditMenuTemplate(
   const labels = editableContextMenuLabels()
   return [
     { role: 'cut', label: translateMain('menu.cut', 'Cut') },
-    { role: 'copy', label: translateMain('menu.copy', 'Copy') },
+    editableCopyItem(),
     editableContextPasteItem(labels.paste, webContents),
     // Plain-text contenteditable composers already paste literally; omit redundant text-only mode.
     ...(params.formControlType !== 'none'

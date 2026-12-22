@@ -1,12 +1,13 @@
+import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { clipboard } from 'electron'
-import { captureClipboardCleanup } from './clipboard-text-publisher'
+import { clearClipboardIfMatches } from './clipboard-text-publisher'
 
 // A copied secret (a webhook key) leaves the clipboard after a minute, unless something else replaced it.
 export const SECRET_CLIPBOARD_CLEAR_MS = 60_000
 
 type SecretClipboardDeps<Timer> = {
   readText: () => Promise<string>
-  captureCleanup: typeof captureClipboardCleanup
+  clearIfMatches: typeof clearClipboardIfMatches
   setTimer: (run: () => void, ms: number) => Timer
   clearTimer: (timer: Timer) => void
 }
@@ -21,14 +22,17 @@ export function createSecretClipboardClearer<Timer>(
       deps.clearTimer(pending)
     }
     const scheduled = ++generation
-    const clear = deps.captureCleanup()
     pending = deps.setTimer(() => {
       pending = null
-      void clear(async () => (await deps.readText()) === text && scheduled === generation).catch(
-        (error: unknown) => {
-          console.error('[clipboard] secret clear failed', error)
-        }
-      )
+      void deps
+        .clearIfMatches(async () => {
+          // A stalled external owner must not keep later copies behind this read.
+          const current = await withTimeout(deps.readText(), 2000, null)
+          return current === text && scheduled === generation
+        })
+        .catch(() => {
+          console.error('[clipboard] secret clear failed')
+        })
     }, SECRET_CLIPBOARD_CLEAR_MS)
   }
 }
@@ -37,7 +41,7 @@ export function createSecretClipboardClearer<Timer>(
 export const clearSecretFromClipboard = createSecretClipboardClearer({
   readText: () => clipboard.readText(),
   // The same publisher wrote the secret: on Wayland only its helper owns the clipboard.
-  captureCleanup: captureClipboardCleanup,
+  clearIfMatches: clearClipboardIfMatches,
   setTimer: (run, ms) => setTimeout(run, ms),
   clearTimer: (timer) => clearTimeout(timer)
 })
