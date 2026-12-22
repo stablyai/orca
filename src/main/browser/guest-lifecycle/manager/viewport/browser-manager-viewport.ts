@@ -71,7 +71,8 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
               this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
                 keepUserAgent:
                   transient || this.agentViewportByTabId.get(browserPageId)?.keepUserAgent,
-                metrics: transient ? undefined : 'only'
+                metrics: transient ? undefined : 'only',
+                restoreEpoch: epoch
               })
             return (await restore()) || (current() && restore())
           }).catch(() => false)
@@ -250,7 +251,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       metrics === 'preserve' ||
       viewerOwnsViewport(guest) ||
       (await step('device metrics', () =>
-        sendGuestViewportOverride(guest, override, onMetricsApplied)
+        sendGuestViewportOverride(guest, override, onMetricsApplied, options.restoreEpoch)
       ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.

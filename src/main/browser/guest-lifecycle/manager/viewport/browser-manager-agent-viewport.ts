@@ -100,6 +100,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
                 {
                   metrics: metrics === 'only' && mobileChanged ? undefined : metrics,
                   keepUserAgent: held?.keepUserAgent,
+                  restoreEpoch: appliedEpoch,
                   identityPreset
                 }
               )

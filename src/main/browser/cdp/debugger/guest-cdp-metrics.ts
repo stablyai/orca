@@ -36,6 +36,11 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
   return writes.attempt
 }
 
+// A visible-area write owns the surface dimensions without replacing device emulation.
+export function hasNewerVisibleSize(guest: WebContents, epoch: number | undefined): boolean {
+  return epoch !== undefined && (writesByGuest.get(guest)?.visible ?? 0) > epoch
+}
+
 export function canRestoreGuestMetrics(
   guest: WebContents,
   epoch: number,
@@ -46,8 +51,7 @@ export function canRestoreGuestMetrics(
   if (!writes) {
     return true
   }
-  // setVisibleSize can supersede a pane resize, but it leaves an emulated device in place.
-  if (writes.metrics > epoch || (source === 'viewer' && writes.visible > epoch)) {
+  if (writes.metrics > epoch) {
     return false
   }
   if (writes.pending === 0) {

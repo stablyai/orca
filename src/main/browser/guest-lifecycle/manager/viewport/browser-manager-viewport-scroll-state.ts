@@ -19,6 +19,7 @@ export type ApplyViewportOptions = {
   errors?: string[]
   keepUserAgent?: boolean
   metrics?: 'only' | 'preserve'
+  restoreEpoch?: number
   onMetricsApplied?: (epoch: number) => void
   /** Transient sizes leave the held preset's mobile identity unchanged. */
   identityPreset?: BrowserViewportOverride | null

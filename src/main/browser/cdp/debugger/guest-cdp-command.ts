@@ -1,6 +1,7 @@
 import {
   beginGuestMetricsWrite,
   bumpGuestDeviceMetricsEpoch,
+  hasNewerVisibleSize,
   readGuestDeviceMetricsEpoch
 } from './guest-cdp-metrics'
 import {
@@ -59,7 +60,8 @@ export function viewerOwnsViewport(guest: WebContents): boolean {
 export function sendGuestViewportOverride(
   guest: WebContents,
   override: BrowserViewportOverride | null,
-  onMetricsApplied?: (epoch: number) => void
+  onMetricsApplied?: (epoch: number) => void,
+  restoreEpoch?: number
 ): Promise<unknown> {
   return sendGuestCdpCommand(
     guest,
@@ -69,7 +71,8 @@ export function sendGuestViewportOverride(
           width: override.width,
           height: override.height,
           deviceScaleFactor: override.deviceScaleFactor,
-          mobile: override.mobile
+          mobile: override.mobile,
+          ...(hasNewerVisibleSize(guest, restoreEpoch) ? { dontSetVisibleSize: true } : {})
         }
       : {},
     undefined,
