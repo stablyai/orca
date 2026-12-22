@@ -62,6 +62,8 @@ type RepoScanFailureBackoff = {
 
 export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCatalog {
   private readonly repoScanFailureBackoff = new Map<string, RepoScanFailureBackoff>()
+  /** When each repo last needed rows confirmed after that moment. */
+  private readonly repoRecheckedAt = new Map<string, number>()
 
   /** Runtime readers accept the owner's observation for the scan TTL, then its admin-fingerprint verifier. */
   protected async readRepoWorktreeCatalog(
@@ -121,7 +123,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
       runtimeKey,
       {
         kind: 'runtime',
-        maxAgeMs: ttlMs,
+        maxAgeMs: Math.min(ttlMs, now - (this.repoRecheckedAt.get(repo.id) ?? 0) - 1),
         reusesFailure: true,
         failureMaxAgeMs: Math.min(ttlMs, MAX_RUNTIME_SCAN_FAILURE_REUSE_MS),
         // Readers that joined an overtaken scan follow current truth, within the detected listing's bound.
@@ -262,30 +264,22 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     } catch (error) {
       const missed = error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND
       // Batches keep their shared reads.
-      if (!missed || reads || !(await this.refreshCatalogForUnlistedCheckout(selector))) {
+      if (!missed || reads || !(await this.recheckOwnerOfCheckout(selector))) {
         throw error
       }
       return super.resolveGitWorktreeSelector(selector, requiredHostId)
     }
   }
 
-  /** Drop the cached scan that misses a real local checkout. True when a second lookup may find it. */
-  private async refreshCatalogForUnlistedCheckout(selector: string): Promise<boolean> {
-    const store = this.store
-    const owned = store && (await findLocalCheckoutOwner(selector, store.getRepos()))
-    if (!owned) {
+  /** Have the next read recheck the repo that owns a real local checkout. True when a second lookup may find it. */
+  private async recheckOwnerOfCheckout(selector: string): Promise<boolean> {
+    const repo = this.store && (await findLocalCheckoutOwner(selector, this.store.getRepos()))
+    if (!repo) {
       return false
     }
-    const { repo, checkoutPath } = owned
-    const known = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
-    const outcome = known?.current && !known.latestScanFailed ? known.observation.outcome : null
-    // Leave a failed scan to its back-off, and a listed checkout alone: another lookup found it, or Orca is still creating it.
-    if (
-      outcome?.kind === 'rows' &&
-      !outcome.worktrees.some((row) => areWorktreePathsEqual(row.path, checkoutPath))
-    ) {
-      this.invalidateWorktreeCatalog(repo.id)
-    }
+    // Not an invalidation: unchanged admin state costs no scan, and a failed scan keeps the last good rows.
+    this.repoRecheckedAt.set(repo.id, Date.now())
+    this.invalidateResolvedWorktreeCache()
     return true
   }
 

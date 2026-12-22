@@ -19,13 +19,11 @@ import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS } from './worktree-scan-admin-budget'
 
-type CheckoutOwner = { repo: Repo; checkoutPath: string }
-
 /** The local repo whose Git directory the checkout named by an `id:` or `path:` selector shares, read from disk. */
 export function findLocalCheckoutOwner(
   selector: string,
   repos: readonly Repo[]
-): Promise<CheckoutOwner | null> {
+): Promise<Repo | null> {
   // One budget for every read, so slow repos cannot add up.
   const signal = AbortSignal.timeout(WORKTREE_SCAN_ADMIN_FINGERPRINT_TIMEOUT_MS)
   return withTimeout(
@@ -39,7 +37,7 @@ async function readCheckoutOwner(
   selector: string,
   repos: readonly Repo[],
   signal: AbortSignal
-): Promise<CheckoutOwner | null> {
+): Promise<Repo | null> {
   const id = selector.startsWith('id:') ? splitWorktreeIdForFilesystem(selector.slice(3)) : null
   const checkoutPath = selector.startsWith('path:') ? selector.slice(5) : id?.worktreePath
   if (!checkoutPath) {
@@ -82,7 +80,7 @@ async function readCheckoutOwner(
       getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
       (await commonDirectoryOf(repo.path)) === commonDirectory
     ) {
-      return { repo, checkoutPath }
+      return repo
     }
   }
   return null
