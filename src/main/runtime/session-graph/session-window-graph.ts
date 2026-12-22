@@ -30,6 +30,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
 
   /** A serve or orcad host: no owner window here ever answers a card. */
   servesWithoutWindow = (): boolean => this.servesHeadlessGraph
+  private headlessGraphIsDesktopPlaceholder = false
 
   async syncWindowGraph(
     windowId: number,
@@ -59,7 +60,9 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
     const rendererGraph = graph
     if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
       this.headlessGraphFallbackAvailable = true
-      if (options?.permanentHeadless !== false) {
+      if (options?.permanentHeadless === false) {
+        this.headlessGraphIsDesktopPlaceholder = true
+      } else if (!this.headlessGraphIsDesktopPlaceholder) {
         this.servesHeadlessGraph = true
       }
       this.rendererGeneration = null

@@ -33,24 +33,23 @@ export function registerBackendWindowGraphIpcHandlers(
   const { registrar, runtime } = options
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
-  const attachedWindowIds = new Set<number>()
   const closedWindowIds = new Set<number>()
+  let liveMainWindowId: number | null = null
   const activeReloadFences = new Map<
     number,
     { reloadToken: number; fence: RuntimeRendererReloadFence | null }
   >()
   let disposed = false
 
-  const attachDesktopWindow = (windowId: number): void => {
-    if (
-      disposed ||
-      windowId <= 0 ||
-      closedWindowIds.has(windowId) ||
-      attachedWindowIds.has(windowId)
-    ) {
+  const attachDesktopWindow = (windowId: number, isMain: boolean): void => {
+    if (disposed || windowId <= 0 || closedWindowIds.has(windowId)) {
       return
     }
-    attachedWindowIds.add(windowId)
+    if (isMain) {
+      liveMainWindowId = windowId
+    } else if (liveMainWindowId !== null && !closedWindowIds.has(liveMainWindowId)) {
+      runtime.attachWindow(liveMainWindowId)
+    }
     runtime.attachWindow(windowId)
   }
 
@@ -61,11 +60,11 @@ export function registerBackendWindowGraphIpcHandlers(
     }
     const mainRow = parsed.data.windows.find((row) => row.windowKey === MAIN_WINDOW_KEY)
     if (mainRow && !mainRow.crashed && mainRow.windowId > 0) {
-      attachDesktopWindow(mainRow.windowId)
+      attachDesktopWindow(mainRow.windowId, true)
     }
     for (const row of parsed.data.windows) {
       if (row.windowKey !== MAIN_WINDOW_KEY && !row.crashed && row.windowId > 0) {
-        attachDesktopWindow(row.windowId)
+        attachDesktopWindow(row.windowId, false)
       }
     }
   }
@@ -77,11 +76,11 @@ export function registerBackendWindowGraphIpcHandlers(
     }
     const ev = parsed.data
     if (ev.op === 'windowAttached') {
-      attachDesktopWindow(ev.windowId)
+      attachDesktopWindow(ev.windowId, ev.isMain)
       return
     }
     if (ev.op === 'reloadStarted') {
-      attachDesktopWindow(ev.windowId)
+      attachDesktopWindow(ev.windowId, ev.isMain)
       if (ev.isMain) {
         runtime.withholdAgentList()
       }
@@ -112,7 +111,9 @@ export function registerBackendWindowGraphIpcHandlers(
       return
     }
     activeReloadFences.delete(ev.windowId)
-    attachedWindowIds.delete(ev.windowId)
+    if (ev.isMain || ev.windowId === liveMainWindowId) {
+      liveMainWindowId = null
+    }
     closedWindowIds.add(ev.windowId)
     senderDeltaEncoder.deleteWindow(ev.windowId)
     if (ev.isMain) {
@@ -138,7 +139,7 @@ export function registerBackendWindowGraphIpcHandlers(
       if (closedWindowIds.has(windowId) || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
-      attachDesktopWindow(windowId)
+      attachDesktopWindow(windowId, senderWindow.windowKey === MAIN_WINDOW_KEY)
       const result = await runtime.syncWindowGraph(windowId, graph)
       if (closedWindowIds.has(windowId) || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
@@ -210,10 +211,7 @@ export function registerBackendWindowGraphIpcHandlers(
       return
     }
     disposed = true
-    for (const windowId of attachedWindowIds) {
-      senderDeltaEncoder.deleteWindow(windowId)
-    }
-    attachedWindowIds.clear()
+    liveMainWindowId = null
     closedWindowIds.clear()
     activeReloadFences.clear()
     registrar.removeListener?.('window:visibility', onVisibility)
