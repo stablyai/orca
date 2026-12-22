@@ -148,7 +148,7 @@ export async function runPsInProcess(
     return null
   }
   if (!isNativeReaderHealthy()) {
-    return fallback()
+    return addon.isTableStalled?.() ? { ...TIMED_OUT, stalled: true } : fallback()
   }
   const includeCommand = query.columns.includes('command')
   const ctype = localeCategory(env, 'LC_CTYPE')
@@ -162,7 +162,10 @@ export async function runPsInProcess(
   let ttyNames: ReadonlyMap<string, string> = new Map()
   try {
     const read = await readFreshNativeTable(addon, nativeQuery, registeredSequence, deadline)
-    if (read === 'helper-stalled' || (read === DEADLINE_PASSED && addon.isStalled?.())) {
+    if (
+      read === 'helper-stalled' ||
+      (read === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+    ) {
       return { ...TIMED_OUT, stalled: true }
     }
     if (read === DEADLINE_PASSED) {
@@ -202,7 +205,7 @@ export async function runPsInProcess(
       )
     }
   } catch {
-    return fallback()
+    return addon.isTableStalled?.() ? { ...TIMED_OUT, stalled: true } : fallback()
   }
   if (monotonicNow() > deadline) {
     return TIMED_OUT

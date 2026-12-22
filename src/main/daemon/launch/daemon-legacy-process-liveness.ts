@@ -120,7 +120,10 @@ async function isPidProvenForeignUser(pid: number): Promise<boolean> {
           registerNativeRequest(),
           monotonicNow() + FOREIGN_UID_LOOKUP_TIMEOUT_MS
         )
-        if (rows === 'helper-stalled' || (rows === DEADLINE_PASSED && addon.isStalled?.())) {
+        if (
+          rows === 'helper-stalled' ||
+          (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+        ) {
           return false
         }
         const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === pid) : undefined

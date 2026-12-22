@@ -286,6 +286,7 @@ export function createProcessQueryWorkerLane(options: WorkerLaneOptions): Proces
         void pump()
       }),
     abandonedCount: () => abandonedWorkers.size,
+    isWarmingUp: () => starting,
     dispose: () => {
       disposed = true
       process.off('exit', onParentExit)

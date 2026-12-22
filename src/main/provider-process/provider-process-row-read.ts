@@ -92,7 +92,10 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
         registerNativeRequest(),
         preciseOnly ? monotonicNow() + inProcessSliceMs(PROCESS_ROW_TIMEOUT_MS) : deadline
       )
-      if (rows === 'helper-stalled' || (rows === DEADLINE_PASSED && addon.isStalled?.())) {
+      if (
+        rows === 'helper-stalled' ||
+        (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+      ) {
         return 'unverifiable'
       }
       if (Array.isArray(rows)) {

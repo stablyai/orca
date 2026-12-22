@@ -175,10 +175,10 @@ export function createProcessQueryClient(
 
   return {
     isOutOfProcessHelper: true,
-    isStalled: () =>
-      monotonicNow() < scanQuarantinedUntil ||
-      tableLane.abandonedCount() > 0 ||
-      pathLane.abandonedCount() > 0,
+    isTableStalled: () => monotonicNow() < scanQuarantinedUntil || tableLane.abandonedCount() > 0,
+    isPathStalled: () => pathLane.abandonedCount() > 0,
+    isTableWarmingUp: () => tableLane.isWarmingUp(),
+    isPathWarmingUp: () => pathLane.isWarmingUp(),
     readProcessTable,
     readProcessCwd: (pid) => readPath(OP_READ_CWD, pid),
     readProcessPath: (pid) => readPath(OP_READ_PATH, pid),

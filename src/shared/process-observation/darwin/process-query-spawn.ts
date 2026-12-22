@@ -46,6 +46,7 @@ export type ProcessQueryWorkerLane = {
     options?: ProcessQueryRequestOptions
   ) => Promise<DecodedResponseFrame>
   abandonedCount: () => number
+  isWarmingUp: () => boolean
   dispose: () => void
 }
 

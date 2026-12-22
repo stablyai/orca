@@ -50,8 +50,14 @@ export type LibprocQuery = {
 export type LibprocAddon = {
   /** True when backed by the out-of-process `orca-process-query` helper (never fall back to ps/lsof on stall). */
   isOutOfProcessHelper?: boolean
-  /** True when the helper currently has an active stall quarantine or unreaped abandoned worker. */
-  isStalled?: () => boolean
+  /** True when the table lane has an active scan quarantine or unreaped abandoned worker. */
+  isTableStalled?: () => boolean
+  /** True when the path lane has an unreaped abandoned worker. */
+  isPathStalled?: () => boolean
+  /** True while the table lane is performing its initial startup handshake. */
+  isTableWarmingUp?: () => boolean
+  /** True while the path lane is performing its initial startup handshake. */
+  isPathWarmingUp?: () => boolean
   /** Reads process rows via `orca-process-query` (or legacy libuv worker); argv for a whole table costs ~20ms. */
   readProcessTable: (query: LibprocQuery) => Promise<LibprocProcessRow[] | null>
   /** PROC_PIDVNODEPATHINFO and proc_pidpath can block on a dead network mount. */
@@ -129,6 +135,9 @@ function createHelperBackedAddon(): LibprocAddon {
     if (!isProcessQueryUnavailableError(error)) {
       return null
     }
+    if (client.isTableStalled?.() || client.isPathStalled?.()) {
+      return null
+    }
     if (!helperUnavailable) {
       helperUnavailable = true
       console.warn(
@@ -143,7 +152,10 @@ function createHelperBackedAddon(): LibprocAddon {
     get isOutOfProcessHelper() {
       return !helperUnavailable
     },
-    isStalled: () => !helperUnavailable && (client.isStalled?.() ?? false),
+    isTableStalled: () => !helperUnavailable && (client.isTableStalled?.() ?? false),
+    isPathStalled: () => !helperUnavailable && (client.isPathStalled?.() ?? false),
+    isTableWarmingUp: () => !helperUnavailable && (client.isTableWarmingUp?.() ?? false),
+    isPathWarmingUp: () => !helperUnavailable && (client.isPathWarmingUp?.() ?? false),
     readProcessTable: async (query) => {
       if (helperUnavailable) {
         const legacy = loadLegacyPtyAddon()
@@ -244,13 +256,13 @@ export async function readLibprocProcessFilePath(
     return undefined
   }
   if (outstandingPathReads >= MAX_OUTSTANDING_PATH_READS) {
-    return addon?.isOutOfProcessHelper ? null : undefined
+    return addon?.isOutOfProcessHelper && !addon.isPathWarmingUp?.() ? null : undefined
   }
   let pending: Promise<string | null>
   try {
     pending = read(pid)
   } catch (error) {
-    return isProcessQueryStalledError(error) ? null : undefined
+    return isProcessQueryStalledError(error) || addon?.isPathStalled?.() ? null : undefined
   }
   outstandingPathReads += 1
   const release = (): void => {
@@ -260,10 +272,10 @@ export async function readLibprocProcessFilePath(
   try {
     const path = await beforeDeadline(pending, monotonicNow() + PATH_READ_TIMEOUT_MS)
     if (path === DEADLINE_PASSED) {
-      return addon?.isStalled?.() ? null : undefined
+      return addon?.isOutOfProcessHelper && !addon.isPathWarmingUp?.() ? null : undefined
     }
     return path
   } catch (error) {
-    return isProcessQueryStalledError(error) ? null : undefined
+    return isProcessQueryStalledError(error) || addon?.isPathStalled?.() ? null : undefined
   }
 }
