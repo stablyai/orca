@@ -27,6 +27,7 @@ import type {
 } from './automation-captured-owner'
 import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
 import { AutomationHostScopeUnsupportedError } from './automation-capability-probe'
+import { canonicalAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-canonical-form'
 import {
   createAutomationForDestination,
   deleteAutomationForOwner,
@@ -238,22 +239,54 @@ export async function listOwnedAutomationRunsPage(
   )
 }
 
-/** Apply a move's requested timing to its idempotent destination copy; null when it did not take. */
-export async function reconcileMovedAutomationTiming(
+/** Whether a move's destination copy already carries the requested content and timing. */
+export function movedAutomationCopyCarriesRequest(
+  copy: Automation,
+  requested: AutomationCreateInput
+): boolean {
+  return (
+    copy.name === (requested.name.trim() || 'Untitled automation') &&
+    copy.prompt === requested.prompt &&
+    canonicalAutomationSchedule(copy.rrule) === canonicalAutomationSchedule(requested.rrule) &&
+    copy.enabled === (requested.enabled ?? true) &&
+    copy.timezone === requested.timezone &&
+    (copy.timezoneExplicit ?? false) === (requested.timezoneExplicit ?? false) &&
+    (copy.skipScheduleSpread ?? false) === (requested.skipScheduleSpread ?? false)
+  )
+}
+
+/** The verified move fields to reconcile onto a stale destination copy (plus the schedule anchor). */
+export function movedAutomationCopyRequestUpdates(
+  requested: AutomationCreateInput
+): AutomationUpdateInput {
+  return {
+    name: requested.name,
+    prompt: requested.prompt,
+    rrule: requested.rrule,
+    timezone: requested.timezone,
+    timezoneExplicit: requested.timezoneExplicit,
+    dtstart: requested.dtstart,
+    enabled: requested.enabled ?? true,
+    skipScheduleSpread: requested.skipScheduleSpread ?? false
+  }
+}
+
+/** Apply a move's requested payload to its idempotent destination copy; null when it did not take. */
+export async function reconcileMovedAutomationCopy(
   authority: AutomationAuthorityRef,
   destination: AutomationDestination,
   copy: Pick<Automation, 'id' | 'skipScheduleSpread'>,
-  requested: boolean
+  updates: AutomationUpdateInput
 ): Promise<Automation | null> {
   try {
     const updated = await updateAutomationForOwner(
       { authority, selector: destination.selector },
       copy.id,
-      { skipScheduleSpread: requested },
+      updates,
       destination,
       copy.skipScheduleSpread
     )
-    return (updated?.skipScheduleSpread ?? false) === requested ? updated : null
+    return updated ?? null
   } catch {
     return null
   }

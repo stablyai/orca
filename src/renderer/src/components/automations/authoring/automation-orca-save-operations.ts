@@ -18,7 +18,9 @@ import {
 } from '../hosts/automation-host-client'
 import {
   createAutomationAtDestination,
-  reconcileMovedAutomationTiming
+  movedAutomationCopyCarriesRequest,
+  movedAutomationCopyRequestUpdates,
+  reconcileMovedAutomationCopy
 } from '../hosts/automation-owner-action-runner'
 import {
   dispatchAutomationDelete,
@@ -138,10 +140,10 @@ export function resolveAutomationEditDestination(
   }
 }
 
-function moveTimingMismatchNotice(): AutomationDispatchResult<Automation> {
+function moveCopyMismatchNotice(): AutomationDispatchResult<Automation> {
   const message = translate(
     'automations.scheduleSpread.moveMismatch',
-    'The destination automation does not match the schedule timing you saved, so the original was kept. Try again.'
+    'The destination automation does not match the changes you saved, so the original was kept. Try again.'
   )
   return { ok: false, notice: { message, recovery: 'retry', severity: 'owner' } }
 }
@@ -184,39 +186,38 @@ export async function moveAutomationToDestination(
   const operationKey = `${source.id}:${target.entry.stableKey}`
   const creationKey = context.moveCreationKeysRef.current.get(operationKey) ?? createBrowserUuid()
   context.moveCreationKeysRef.current.set(operationKey, creationKey)
+  // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
+  const moveInput: AutomationCreateInput = {
+    ...input,
+    timezoneExplicit: source.timezoneExplicit,
+    rrule: withoutIgnoredRruleParts(input.rrule),
+    creationKey
+  }
   let created = toDispatchResult(
-    await createAutomationAtDestination(
-      target.authority,
-      // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
-      {
-        ...input,
-        timezoneExplicit: source.timezoneExplicit,
-        rrule: withoutIgnoredRruleParts(input.rrule),
-        creationKey
-      },
-      target.destination
-    )
+    await createAutomationAtDestination(target.authority, moveInput, target.destination)
   )
   if (!created.ok) {
     return { saved: created, originalRemoved: false }
   }
   // A retry reuses the creation key and returns the earlier copy without applying this payload:
-  // retire the source only when that copy carries the timing this save asked for. An absent
+  // retire the source only when that copy carries what this save asked for. An absent timing
   // field means default spreading, so it matches a request of false without an update.
   if (!created.value) {
-    return { saved: moveTimingMismatchNotice(), originalRemoved: false }
+    return { saved: moveCopyMismatchNotice(), originalRemoved: false }
   }
-  if ((created.value.skipScheduleSpread ?? false) !== (input.skipScheduleSpread ?? false)) {
-    // Reconcile the idempotent copy to this save's timing; an unchanged retry could never
+  if (!movedAutomationCopyCarriesRequest(created.value, moveInput)) {
+    // Reconcile the idempotent copy to this save's payload; an unchanged retry could never
     // resolve the mismatch while both copies stayed enabled.
-    const reconciled = await reconcileMovedAutomationTiming(
+    // Only the verified fields (plus the schedule anchor): resending create-only target and
+    // context fields would fail bot updates or clear the destination's own contexts.
+    const reconciled = await reconcileMovedAutomationCopy(
       target.authority,
       target.destination,
       created.value,
-      input.skipScheduleSpread ?? false
+      movedAutomationCopyRequestUpdates(moveInput)
     )
-    if (!reconciled) {
-      return { saved: moveTimingMismatchNotice(), originalRemoved: false }
+    if (!reconciled || !movedAutomationCopyCarriesRequest(reconciled, moveInput)) {
+      return { saved: moveCopyMismatchNotice(), originalRemoved: false }
     }
     created = { ok: true, value: reconciled }
   }

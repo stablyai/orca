@@ -30564,7 +30564,7 @@
       "onTime": "On time",
       "detailSkipped": "On time (no spread)",
       "detailDefault": "Spread a few minutes (default)",
-      "moveMismatch": "The destination automation does not match the schedule timing you saved, so the original was kept. Try again."
+      "moveMismatch": "The destination automation does not match the changes you saved, so the original was kept. Try again."
     },
     "scheduleSpreadOptOut": {
       "hostUpdateRequired": "Update Orca on this host to start an automation at its scheduled time instead of spreading it."

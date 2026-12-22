@@ -13,7 +13,8 @@ afterEach(() => {
 async function moveWithDestination(
   destinationAutomation: ReturnType<typeof makeAutomation>,
   inputSkipScheduleSpread: boolean,
-  updateAppliesTiming = true
+  updateAppliesTiming = true,
+  updateIgnoresPayload = false
 ) {
   const source = makeAutomation({ skipScheduleSpread: inputSkipScheduleSpread })
   const methods: string[] = []
@@ -23,7 +24,21 @@ async function moveWithDestination(
       return { id: '1', ok: true, result: { automation: destinationAutomation } }
     }
     if (request.method === 'automation.update') {
-      const updates = (request.params as { updates?: { skipScheduleSpread?: boolean } }).updates
+      if (updateIgnoresPayload) {
+        return { id: '1', ok: true, result: { automation: destinationAutomation } }
+      }
+      // Mirror the real merge: omitted fields keep the stored value.
+      const params: unknown = request.params
+      const rawUpdates: unknown =
+        typeof params === 'object' && params !== null && 'updates' in params
+          ? params.updates
+          : undefined
+      const definedUpdates: Record<string, unknown> =
+        typeof rawUpdates === 'object' && rawUpdates !== null
+          ? Object.fromEntries(
+              Object.entries(rawUpdates).filter(([, value]) => value !== undefined)
+            )
+          : {}
       return {
         id: '1',
         ok: true,
@@ -31,7 +46,11 @@ async function moveWithDestination(
           ? {
               automation: {
                 ...destinationAutomation,
-                skipScheduleSpread: updates?.skipScheduleSpread ?? false
+                ...definedUpdates,
+                skipScheduleSpread:
+                  definedUpdates.skipScheduleSpread ??
+                  destinationAutomation.skipScheduleSpread ??
+                  false
               }
             }
           : {}
@@ -145,6 +164,42 @@ it('retires the source when the destination acknowledges default spreading', asy
   )
   expect(result.originalRemoved).toBe(true)
   expect(methods).toContain('automation.delete')
+})
+
+it('reconciles an idempotent destination copy that carries earlier content and completes the move', async () => {
+  const { result, methods } = await moveWithDestination(
+    makeAutomation({
+      id: 'copy-1',
+      dtstart: NOW,
+      prompt: 'Earlier prompt',
+      skipScheduleSpread: true
+    }),
+    true
+  )
+  expect(result.originalRemoved).toBe(true)
+  expect(result.saved.ok).toBe(true)
+  if (result.saved.ok) {
+    expect(result.saved.value.prompt).toBe('Run the nightly sweep')
+  }
+  expect(methods).toContain('automation.update')
+  expect(methods).toContain('automation.delete')
+})
+
+it('keeps the source when the destination copy cannot take the requested content', async () => {
+  const { result, methods } = await moveWithDestination(
+    makeAutomation({
+      id: 'copy-1',
+      dtstart: NOW,
+      prompt: 'Earlier prompt',
+      skipScheduleSpread: true
+    }),
+    true,
+    true,
+    true
+  )
+  expect(result.originalRemoved).toBe(false)
+  expect(result.saved.ok).toBe(false)
+  expect(methods).not.toContain('automation.delete')
 })
 
 it('retires the source when an older destination omits the timing field for default spreading', async () => {

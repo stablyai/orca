@@ -228,7 +228,8 @@ export function AutomationManager(props: {
             original,
             targets,
             capabilities: catalog.capabilities,
-            snapshotGuard: catalog.snapshotGuard
+            snapshotGuard: catalog.snapshotGuard,
+            isCurrentAuthority: current
           })
         }
         await createAttempt.submit(

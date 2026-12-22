@@ -30,8 +30,10 @@ import {
 } from './automation-error'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import {
+  assertScheduleSpreadAuthorityCurrent,
   assertScheduleSpreadWriteHostCurrent,
-  AutomationScheduleSpreadUpdateRequiredError
+  AutomationScheduleSpreadUpdateRequiredError,
+  captureScheduleSpreadAuthority
 } from './automation-schedule-spread-gate'
 
 type AutomationCatalog = {
@@ -278,8 +280,11 @@ export function useAutomationCatalog(
         if (!needsOptOut) {
           return
         }
+        const authority = captureScheduleSpreadAuthority(client, latestClient, epoch)
         const snapshot = queryClient.getQueryData<AutomationCatalog>(queryKey)
         const reply = await readHostStatusReply(client)
+        // A migration during the read must not let an old-session answer admit a write on the new one.
+        assertScheduleSpreadAuthorityCurrent(client, latestClient, epoch, authority)
         const status = readProbedHostStatus(reply)?.status ?? null
         assertScheduleSpreadWriteHostCurrent(
           snapshot?.runtimeId,

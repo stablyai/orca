@@ -118,17 +118,28 @@ export function useAutomationCreateAttempt(
         draft: { ...draft }
       }
       attempt.current = submitted
-      // A retry sends these cached params, not the current draft: gate what will actually go out.
-      assertAutomationCreateRetryScheduleSpreadSupported(
-        submitted.params,
-        prepared,
-        capabilities,
-        snapshotGuard?.isCurrentSnapshot() ?? true
-      )
-      await snapshotGuard?.assertSnapshotHostCurrent(
-        client,
-        submitted.params.skipScheduleSpread === true || prepared.skipScheduleSpread === true
-      )
+      try {
+        // A retry sends these cached params, not the current draft: gate what will actually go out.
+        assertAutomationCreateRetryScheduleSpreadSupported(
+          submitted.params,
+          prepared,
+          capabilities,
+          snapshotGuard?.isCurrentSnapshot() ?? true
+        )
+        await snapshotGuard?.assertSnapshotHostCurrent(
+          client,
+          submitted.params.skipScheduleSpread === true || prepared.skipScheduleSpread === true
+        )
+        if (!sameAuthority()) {
+          throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
+        }
+      } catch (failure) {
+        // A rejected first submission sent nothing; keeping its cached params would stale the retry.
+        if (firstSubmission) {
+          attempt.current = null
+        }
+        throw failure
+      }
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse
       try {

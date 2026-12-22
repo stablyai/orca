@@ -30391,7 +30391,7 @@
       "onTime": "按时开始",
       "detailSkipped": "按时开始（不错峰）",
       "detailDefault": "错峰几分钟（默认）",
-      "moveMismatch": "目标自动化与您保存的时间设置不一致，因此已保留原自动化。请重试。"
+      "moveMismatch": "目标自动化与您保存的更改不一致，因此已保留原自动化。请重试。"
     },
     "scheduleSpreadOptOut": {
       "hostUpdateRequired": "请更新此主机上的 Orca，以便自动化按计划时间开始，而不是错峰启动。"
