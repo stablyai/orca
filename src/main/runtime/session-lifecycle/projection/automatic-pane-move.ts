@@ -49,6 +49,10 @@ export class AutomaticPaneMover {
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
+  get phaseOf() {
+    return this.deps.phaseOf
+  }
+
   get paneRestartDispatchId() {
     return this.deps.paneRestartDispatchId
   }
@@ -180,20 +184,7 @@ export class AutomaticPaneMover {
       if (!result.ok || result.keptOldAccount) {
         return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
       }
-      const launchAccount = sameAccount() ? target : undefined
-      if (launchAccount !== undefined || provider === 'claude') {
-        terminal.noteRestarted?.(result.ptyId, launchAccount, {
-          previousPtyId: pane.pty.ptyId,
-          session: pane.session
-        })
-      }
-      this.holders.noteRestarted(
-        provider,
-        pane.pty.ptyId,
-        result.ptyId,
-        pane.paneKey,
-        pane.session?.id ?? null
-      )
+      this.noteRestarted(provider, terminal, pane, result.ptyId, sameAccount() ? target : undefined)
       return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
     } catch (error) {
       console.warn('[runtime] could not move a terminal after automatic account switch', {
@@ -203,5 +194,27 @@ export class AutomaticPaneMover {
       })
       return { moved: false, reason: 'error' }
     }
+  }
+
+  noteRestarted(
+    provider: Provider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    ptyId: string,
+    launchAccount: string | null | undefined
+  ) {
+    if (launchAccount !== undefined || provider === 'claude') {
+      terminal.noteRestarted?.(ptyId, launchAccount, {
+        previousPtyId: pane.pty.ptyId,
+        session: pane.session
+      })
+    }
+    this.holders.noteRestarted(
+      provider,
+      pane.pty.ptyId,
+      ptyId,
+      pane.paneKey,
+      pane.session?.id ?? null
+    )
   }
 }

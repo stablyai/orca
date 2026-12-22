@@ -5,6 +5,7 @@ import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fix
 import type { OwnedMobileTerminalCreateOptions } from '../../terminal/launch/mobile-terminal-create'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
+import { readWorkingTurnAfterSequence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import {
   createRuntime,
   PANE_KEY,
@@ -497,6 +498,7 @@ const dispatchScenarios = [
   'auto-refused',
   'waiting-refused',
   'waiting-accepted',
+  'stopped-accepted',
   'closed-refused',
   'spawn-failed',
   'fallback',
@@ -673,11 +675,54 @@ it.each(dispatchScenarios)(
       expect(resume['held'].size).toBe(unrelated)
       const subjects = () => db.db.prepare('SELECT subject FROM messages ORDER BY sequence').all()
       const limit = 'Worker hit its usage limit'
+      const priorSubjects =
+        scenario === 'stopped-accepted' ? [{ subject: 'Progress before stop' }] : []
+      if (scenario === 'stopped-accepted') {
+        const runId = db.getDispatchContextById(dispatchId)!.run_id
+        const readRow = vi.mocked(runtime.agentTransitions.latestRow)
+        const readLimitedRow = readRow.getMockImplementation()!
+        const stops = runtime.terminalWorkerTurnStops
+        const change = {
+          paneKey: PANE_KEY,
+          workspace: { worktreeId: WORKTREE_ID, sshHostId: null }
+        }
+        const row = { agentType: 'codex' as const, paneKey: PANE_KEY, mainAgent: undefined }
+        readRow.mockReturnValue(makeRow({ ...row, state: 'working' }))
+        stops.observe({ ...change, kind: 'seeded', phase: 'working', at: 70 })
+        db.insertMessage({
+          from: TERMINAL_HANDLE,
+          to: `run:${runId}`,
+          subject: 'Progress before stop',
+          type: 'status',
+          runId
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(0)
+        readRow.mockReturnValue(makeRow({ ...row, state: 'done', interrupted: true }))
+        stops.observe({
+          ...change,
+          kind: 'moved',
+          from: 'working',
+          to: 'rest',
+          at: 80,
+          transition: null
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(1)
+        readRow.mockImplementation(readLimitedRow)
+        stops.observe({
+          ...change,
+          kind: 'moved',
+          from: 'rest',
+          to: 'working',
+          at: 90,
+          transition: 'prompt-submitted'
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(1)
+      }
       if (waiting) {
         void runtime['messageWaiters'].wait(`dispatch:${dispatchId}`, { signal: wait.signal })
       }
       await runtime.terminalWorkerTurnStops.reportRestingPane(PANE_KEY, true)
-      expect(subjects()).toEqual(waiting ? [] : [{ subject: limit }])
+      expect(subjects()).toEqual(waiting ? [] : [...priorSubjects, { subject: limit }])
       const offer = await usageLimitedAgents(runtime, query)
       if (scenario === 'reassigned') {
         db.completeDispatch(dispatchId)
@@ -700,10 +745,13 @@ it.each(dispatchScenarios)(
           : refused && !waiting
             ? [limit]
             : []
-      expect(subjects()).toEqual([limit, ...extra].map((subject) => ({ subject })))
+      expect(subjects()).toEqual([
+        ...priorSubjects,
+        ...[limit, ...extra].map((subject) => ({ subject }))
+      ])
       expect(offer.agents).toHaveLength(auto || ['direct', 'missing'].includes(scenario) ? 0 : 1)
       expect(visits).toBe(0)
-      const accepted = scenario === 'held' || scenario === 'waiting-accepted'
+      const accepted = ['held', 'waiting-accepted', 'stopped-accepted'].includes(scenario)
       expect(prompts.map((p) => p.split(' ')[0])).toEqual(accepted ? ['Continue'] : [])
       if (accepted || refused) {
         expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')

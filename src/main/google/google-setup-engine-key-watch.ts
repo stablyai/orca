@@ -24,11 +24,12 @@ const fileIdentity = async (filePath: string): Promise<string | null> => {
 }
 
 export function watchGoogleSetupEngineDownloads(
-  deps: GoogleSetupKeyDownloadDeps,
+  deps: Omit<GoogleSetupKeyDownloadDeps, 'saved'>,
   host: { downloadsDir: () => string; workspaceOfPage: (browserPageId: string) => string | null },
   runsEvents: {
     onChange: (listener: (run: GoogleSetupRun) => void) => () => void
     onForget: (listener: (botId: string) => void) => () => void
+    syncOnInstall?: boolean
   }
 ): () => void {
   const armed = new Map<string, GoogleSetupRun>()
@@ -40,12 +41,11 @@ export function watchGoogleSetupEngineDownloads(
   let disposed = false
 
   const ownsEngineTab = (run: GoogleSetupRun): boolean => {
-    const workspace = run.browserPageId ? deps.botWorkspace(run.botId) : null
-    return Boolean(
-      workspace &&
-      googleSetupAwaitsKey(run) &&
-      host.workspaceOfPage(run.browserPageId!) === workspace
-    )
+    if (!run.browserPageId || !googleSetupAwaitsKey(run)) {
+      return false
+    }
+    const pageWorkspace = host.workspaceOfPage(run.browserPageId)
+    return Boolean(pageWorkspace && deps.botWorkspace(run.botId) === pageWorkspace)
   }
   const currentLiveRuns = (): GoogleSetupRun[] => {
     const byBot = new Map(deps.runs().map((r) => [r.botId, r]))
@@ -182,7 +182,7 @@ export function watchGoogleSetupEngineDownloads(
     }
     const live = (): boolean => !disposed && !stop.signal.aborted && isTargetLive(target)
     try {
-      if (await deps.importKey(result.text, live)) {
+      if (await deps.importKey(result.text, live, target)) {
         rememberHandled(beforeId)
         if ((await fileIdentity(result.filePath)) === beforeId) {
           await rm(result.filePath, { force: true }).catch((e: unknown) =>
@@ -291,9 +291,11 @@ export function watchGoogleSetupEngineDownloads(
       !prev || prev.id !== run.id || prev.projectId !== run.projectId ? run : undefined
     )
   }
-  deps.runs().forEach(syncRun)
   const unsubChange = runsEvents.onChange(syncRun)
   const unsubForget = runsEvents.onForget(dropBot)
+  if (runsEvents.syncOnInstall !== false) {
+    deps.runs().forEach(syncRun)
+  }
   return () => {
     disposed = true
     unsubChange()

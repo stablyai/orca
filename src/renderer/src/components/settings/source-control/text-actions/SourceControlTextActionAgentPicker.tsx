@@ -215,7 +215,8 @@ const TextActionPicker = memo(
               source: ownSource,
               legacy,
               repoOverrides: ownRepo,
-              operation
+              operation,
+              agentId: agent.id
             })
           ])
         )
@@ -258,7 +259,8 @@ const TextActionPicker = memo(
                   source: inheritedSource,
                   legacy: inheritedLegacy,
                   repoOverrides: inheritedRepo,
-                  operation
+                  operation,
+                  agentId: agent.id
                 })
               }))
             }
