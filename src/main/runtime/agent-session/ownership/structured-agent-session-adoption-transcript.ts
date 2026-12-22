@@ -1,7 +1,12 @@
 import { stat } from 'node:fs/promises'
 import type { NativeCodexResumePreparation } from '../../../codex/history/resume/codex-ai-vault-session-resume'
 import type { StructuredAgentCliSourceLocator } from '../../../native-chat/conversation-adoption/structured-agent-cli-source'
-import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  agentSessionAccountHomesEqual,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { resolveStructuredAgentSessionAdoption } from '../../../native-chat/conversation-adoption/structured-agent-session-history-adoption'
 import type {
@@ -121,4 +126,21 @@ export async function findStructuredAgentSessionAdoptionTranscript(
     workspaceCwd: input.workspaceCwd
   })
   return { adoption, candidates }
+}
+
+/** A Claude chat launches under the selected account, which must see the transcript it takes over. */
+export function assertAdoptionInLaunchAccount(
+  agent: StructuredAgentId,
+  foundIn: AgentSessionAccountHome,
+  selected: AgentSessionAccountHome
+): void {
+  if (
+    agent === 'claude' &&
+    getClaudeProfileRouter() &&
+    !agentSessionAccountHomesEqual(foundIn, selected)
+  ) {
+    throw agentSessionRefusalError('agent_session_operation_invalid', {
+      reason: 'historyInOtherAccount'
+    })
+  }
 }

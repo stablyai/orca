@@ -1,9 +1,14 @@
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { structuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredAgentSessionAdoption } from '../../../native-chat/conversation-adoption/structured-agent-session-history-adoption'
 import { structuredAgentRuntimeMetadata } from '../../agent-session/installation/structured-agent-runtime-metadata'
 import { resolveHostStructuredAgentLaunchEnvironment } from '../../agent-session/launch/structured-agent-launch-support'
-import { findStructuredAgentSessionAdoptionTranscript } from '../../agent-session/ownership/structured-agent-session-adoption-transcript'
+import {
+  assertAdoptionInLaunchAccount,
+  findStructuredAgentSessionAdoptionTranscript
+} from '../../agent-session/ownership/structured-agent-session-adoption-transcript'
 import {
   resolveAdoptedTranscriptFolder,
   adoptionChecksFolder
@@ -50,8 +55,8 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       })
     }
   }
-  /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
-   *  the conversation. Finds the transcript as create does; anything else is left to create. */
+  /** Create's other-account and other-folder refusals for a resume, asked before a client closes the
+   *  terminal running it. Finds the transcript as create does; anything else is left to create. */
   async assertStructuredAdoptionFolder(
     worktreeSelector: string,
     agent: StructuredAgentId,
@@ -66,6 +71,7 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       providerSessionId
     ).catch(() => null)
     if (found) {
+      assertAdoptionInLaunchAccount(agent, found.accountHome, found.selectedAccountHome)
       await resolveAdoptedTranscriptFolder({
         agent,
         filePath: found.transcriptPath,
@@ -78,7 +84,13 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     worktreeSelector: string,
     agent: StructuredAgentId,
     providerSessionId: string
-  ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
+  ): Promise<
+    | (StructuredAgentSessionAdoption & {
+        workspaceCwd: string
+        selectedAccountHome: AgentSessionAccountHome
+      })
+    | null
+  > {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
     const resolveAccountHome = this.structuredAgentAccountHomeResolver(
       agent,
@@ -97,15 +109,16 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       { ...settings, agentLaunchChoices: undefined },
       agent
     )?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
+    const selectedAccountHome = await resolveAccountHome({ launchEnv, location }, permissionMode)
     const { adoption } = await findStructuredAgentSessionAdoptionTranscript({
       settings,
       agent,
       transcriptImport,
       providerSessionId,
-      selectedAccountHome: await resolveAccountHome({ launchEnv, location }, permissionMode),
+      selectedAccountHome,
       launchEnv: await resolveHostStructuredAgentLaunchEnvironment(agent, settings),
       workspaceCwd
     })
-    return { transcriptPath: adoption.transcriptPath, workspaceCwd }
+    return { ...adoption, workspaceCwd, selectedAccountHome }
   }
 }

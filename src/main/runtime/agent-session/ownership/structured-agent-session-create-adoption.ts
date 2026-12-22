@@ -26,6 +26,7 @@ import {
 import { structuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-metadata'
 import { resolveAdoptedTranscriptFolder } from '../../../native-chat/agent-session-journal/history-import/adopted-transcript-source'
 import {
+  assertAdoptionInLaunchAccount,
   findStructuredAgentSessionAdoptionTranscript,
   type StructuredAgentSessionAdoptionInput
 } from './structured-agent-session-adoption-transcript'
@@ -119,6 +120,7 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
 ) {
   try {
     const { adoption, candidates } = await findStructuredAgentSessionAdoptionTranscript(input)
+    assertAdoptionInLaunchAccount(input.agent, adoption.accountHome, input.selectedAccountHome)
     // Title from where History found the transcript: Codex preparation may copy it to another home.
     const [prepared, conversationName, folder] = await Promise.all([
       input.agent === 'codex'

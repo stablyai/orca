@@ -287,8 +287,11 @@ function notifyAiVaultSessionResumeInChatFailure(
     )
     return
   }
-  // The host refuses this before any chat opens, so the toast says where it was saved.
-  if (failure?.code === 'agent_session_identity_required' && failure.details?.otherFolder) {
+  // The host refuses these before any chat opens, so the toast says where it was saved.
+  if (
+    failure?.details?.reason === 'historyInOtherAccount' ||
+    (failure?.code === 'agent_session_identity_required' && failure.details?.otherFolder)
+  ) {
     toast.error(agentSessionWriteFailureText(failure, 'read-history'))
     return
   }
