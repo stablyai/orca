@@ -14,7 +14,8 @@ import type {
   ProviderTimelineJoin,
   ProviderTimelineEvent
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
-import type { AcpChildSessionReport, AcpSubagentUpdate } from '../acp-dialects/acp-dialect'
+import type { AcpChildSessionReport } from '../acp-dialects/acp-child-session-report'
+import type { AcpSubagentUpdate } from '../acp-dialects/acp-dialect'
 
 type KnownSubagent = {
   /** Pin replies to the spawning turn. */

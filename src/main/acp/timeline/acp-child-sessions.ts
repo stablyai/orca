@@ -14,11 +14,8 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import type {
-  AcpChildSessionReport,
-  AcpDialect,
-  AcpDialectNotification
-} from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
+import type { AcpChildSessionReport } from '../acp-dialects/acp-child-session-report'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
 import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
 import { AcpChildActiveCalls } from './acp-child-active-calls'
