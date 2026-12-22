@@ -150,8 +150,9 @@ export async function fillProfile(data: string, id: string, load: Load, tx: Comm
       await rm(dir, { force: true, recursive: true })
       await promote()
       await paths.assertCommitted(dir)
+      const promoted = s.vaultVersion === version ? current : imported(saved, current)
       const accounts = s.accounts.map((a) =>
-        a.id === id ? { ...imported(saved, a), pending: undefined, importedName: undefined } : a
+        a.id === id ? { ...promoted, pending: undefined, importedName: undefined } : a
       )
       return metadata.parse({ ...s, accounts })
     })

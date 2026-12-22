@@ -36,12 +36,10 @@ export function profileRejections(data: string, root: string) {
     const rows = new Map(
       old.filter(([id, time]) => state.byId.get(id)?.updatedAt === time).map((r) => [r[0], r])
     )
-    let changed = false
     if (event) {
       const { id, at, accepted } = event
       const previous = rows.get(id)
       if (at > (previous?.[2] ?? -1)) {
-        changed = Boolean(previous) === accepted
         if (accepted) {
           rows.delete(id)
         } else {
@@ -67,7 +65,8 @@ export function profileRejections(data: string, root: string) {
       await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify(next), 0o600)
     }
     known = { data, rows: next }
-    return changed
+    const id = event?.id ?? state.selectedAccountId
+    return !!id && old.some(([key]) => key === id) !== rows.has(id)
   }
   const mayBeRejected = (id: string) =>
     known?.data !== data || known.rows.some(([key]) => key === id)

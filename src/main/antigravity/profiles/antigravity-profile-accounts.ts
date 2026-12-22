@@ -109,14 +109,19 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       const state = change ? await change(before, ledger) : before
       const [changed, selected] = [state !== existing, selectedRow(state)]
       const invalidate = (existing?.selectedAccountId ?? null) !== state.selectedAccountId
+      let authChanged = false
       if (changed) {
+        const importing = state.accounts.some((a) => 'signedOutAt' in a)
         try {
-          await rejections.update(ledger, state)
+          authChanged = importing && (await rejections.update(ledger, state))
           const json = JSON.stringify({ ...state, byId: undefined })
           ensure(Buffer.byteLength(json) <= limit, 'Account metadata is too large.')
           await (existing && invalidate ? writePtr(null, true) : 0)
           await paths.profileDirectoryIdentity(root)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
+          if (!importing) {
+            await rejections.update(ledger, state).catch(() => undefined)
+          }
         } catch (error) {
           const restore = invalidate && existing
           await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)
@@ -132,7 +137,10 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       await (changed ? publication.catch(retry) : publication).catch((cause: unknown) => {
         throw new auth.ProfilePublicationError('Antigravity pointer publication failed.', { cause })
       })
-      const repaired = selected && prev?.id === selected.id && selected.updatedAt !== prev.updatedAt
+      const repaired =
+        selected &&
+        prev?.id === selected.id &&
+        (authChanged || selected.updatedAt !== prev.updatedAt)
       return (repaired && sel.noteVerifiedLogin(selected.id, { repaired: true }), state)
     })
   }
