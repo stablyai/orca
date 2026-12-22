@@ -14400,7 +14400,18 @@
             "e58d4040d0": "Width of the line between panes.",
             "9ae234eae2": "Divider thickness",
             "88f3d1cec0": "Dark divider color",
-            "18a9f63aff": "Light divider color"
+            "18a9f63aff": "Light divider color",
+            "shellCommandWrapperTitle": "Command Wrapper",
+            "shellCommandWrapperDescription": "Optional template that wraps agent and terminal launch commands (for example devenv shell -- $CMD).",
+            "shellKw": "shell",
+            "wrapperKw": "wrapper",
+            "commandKw": "command",
+            "devenvKw": "devenv",
+            "nixKw": "nix",
+            "environmentKw": "environment",
+            "agentKw": "agent",
+            "cmdKw": "$CMD",
+            "launchKw2": "launch"
           },
           "windows": {
             "search": {
@@ -16970,6 +16981,11 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "TerminalShellCommandWrapperSection": {
+          "title": "Shell Command Wrapper",
+          "description": "Optional template that wraps agent and terminal launch commands so they run inside a project environment (for example devenv or nix-shell).",
+          "placeholder": "devenv shell -- $CMD"
         }
       },
       "right": {
