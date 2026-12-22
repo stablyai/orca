@@ -40,6 +40,32 @@ describe('unreadable bot records', () => {
     await closeTestStores()
   }
 
+  it('keeps Blue bots out of legacy launch lists until the owner opts out', async () => {
+    const ordinary = makeTestBot({ id: 'plain' })
+    const blue = makeTestBot({
+      id: 'blue',
+      agent: 'codex',
+      launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
+    })
+    seed({ bots: [ordinary] })
+    const store = createStore()
+    store.saveBot(blue)
+    await store.flushPendingOrThrowAsync({ trackedOnly: true })
+    const saved = readPersistedState()
+    expect([...(saved.bots ?? []), ...(saved.botsNewerAgents ?? [])].map((bot) => bot.id)).toEqual([
+      'plain'
+    ])
+    await quit(store)
+
+    const reopened = createStore()
+    expect(reopened.getBots().map((bot) => bot.id)).toEqual(['plain', 'blue'])
+    expect(reopened.getBots()[1]?.launch).toEqual(blue.launch)
+    reopened.saveBot({ ...blue, launch: { model: 'alpha' } })
+    await quit(reopened)
+    expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual(['plain', 'blue'])
+    expect(createStore().getBots()[1]?.launch).toEqual({ model: 'alpha' })
+  })
+
   it('keeps every unreadable home across repeated quits without exposing it as a bot', async () => {
     const records = Array.from({ length: 17 }, (_, i) =>
       makeTestBot({ id: `bot-${i}`, folder: `沈聽晚 shen-tingwan ${i}` })

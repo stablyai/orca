@@ -4,6 +4,7 @@ import {
 } from './profile-state-authority-writes'
 import type { ProfileStateDomainReplacement } from './profile-state-authority'
 import { randomUUID } from 'node:crypto'
+import { botRequiresDaybreak } from '../../../../shared/bots/bot-older-build-support'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import { collectFolderWorkspaceDiffComments } from '../../../workspaces/catalog/folder-workspace-diff-comments'
 import {
@@ -17,7 +18,7 @@ import { LEGACY_OPENCODE_GO_API_KEY_SLOT } from '../profile-loading/legacy-openc
 import { omitDefaultWorktreeMetaFieldsInMap } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
 import { projectWorktreeMetaByIdentityOntoLocators } from '../worktree-metadata/worktree-meta-alias-projection'
 import { withoutRedundantPartitionGlobals } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import { PATCHED_SAVE_DOMAINS, WORKTREE_METADATA_DOMAINS } from '../../profile-save-domains'
+import { PATCHED_SAVE_DOMAINS, withDependentSaveDomains } from '../../profile-save-domains'
 
 import {
   applySecretSentinelSubstitutions,
@@ -33,6 +34,8 @@ import { captureSelectiveDomainSave } from './worktree-meta-entry-serialization-
 
 /** Domains whose saved form differs from state; whole saves keep this order after the durable spread. */
 const PROJECTED_SAVE_DOMAINS = [
+  'botsNewerAgents',
+  'botsRequiringDaybreak',
   'worktreeMeta',
   'worktreeMetaByIdentity',
   'workspaceSessionsByHostId',
@@ -42,30 +45,6 @@ const PROJECTED_SAVE_DOMAINS = [
   'settings',
   'ui'
 ] as const
-
-/** Saved domains derived from another domain's state must be written with it. */
-const DEPENDENT_SAVE_DOMAINS = new Map<string, readonly string[]>([
-  ['folderWorkspaces', ['folderWorkspaceDiffComments']],
-  ...WORKTREE_METADATA_DOMAINS.map((domain): [string, readonly string[]] => [
-    domain,
-    WORKTREE_METADATA_DOMAINS
-  ])
-])
-
-function withDependentSaveDomains(domains: ReadonlySet<string>): ReadonlySet<string> {
-  const saved = new Set<string>()
-  for (const domain of domains) {
-    // Memory-only state never reaches disk.
-    if (domain === 'githubCache') {
-      continue
-    }
-    saved.add(domain)
-    for (const dependent of DEPENDENT_SAVE_DOMAINS.get(domain) ?? []) {
-      saved.add(dependent)
-    }
-  }
-  return saved
-}
 
 type StateSerializationSecretHandlingOperationsRuntime = Pick<
   StoreRuntimeState,
@@ -271,6 +250,14 @@ export class StateSerializationSecretHandlingOperations {
     switch (domain) {
       case 'githubCache':
         return undefined
+      // An older host can read both agent lists but would silently start these bots as standard.
+      case 'botsNewerAgents':
+      case 'botsRequiringDaybreak': {
+        const rows = state.botsNewerAgents?.filter(
+          (bot) => botRequiresDaybreak(bot) === (domain === 'botsRequiringDaybreak')
+        )
+        return rows?.length ? rows : undefined
+      }
       case 'settings':
         return this.buildSettingsToSave(encrypt)
       case 'ui':

@@ -126,6 +126,8 @@ export type PersistedState = {
   bots?: Bot[]
   /** Bots on agents an older build cannot read, kept apart so a rollback's save leaves them be. */
   botsNewerAgents?: Bot[]
+  /** Disk only. Merge into botsNewerAgents on load, out of reach of hosts that strip Blue. */
+  botsRequiringDaybreak?: Bot[]
   /** Original records that failed validation. Only a later successful parse can make them live. */
   botsUnreadable?: unknown[]
   /** Ids of `bots` and `botsNewerAgents` in the order saved, which the two lists alone lose. */

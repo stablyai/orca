@@ -11,6 +11,21 @@ import {
 
 type Target = { sessionId: string; epoch: string }
 
+// Older hosts strip unknown options but honor unknown holds. Only a reader that understands
+// the stored program can lift this compatibility hold, never a user's or delivery hold.
+const BLUE_HOLD = 'requires_daybreak_blue'
+
+function requiresBlue(card: QueuedMessageRow): boolean {
+  return (
+    card.options?.cyberAccessProgram === 'daybreakBlue' ||
+    card.targetSelection?.options?.cyberAccessProgram === 'daybreakBlue'
+  )
+}
+
+function storedHold(card: QueuedMessageRow, reason: string | null): string | null {
+  return reason ?? (card.state === 'waiting' && requiresBlue(card) ? BLUE_HOLD : null)
+}
+
 /** The current card and the content/state revision an edit hold or replacement addresses. */
 export type JournalDomainQueueRow = { card: QueuedMessageRow; revision: number }
 
@@ -27,6 +42,7 @@ export function readJournalDomainQueueRow(
   return {
     card: {
       ...card,
+      holdReason: card.holdReason === BLUE_HOLD && requiresBlue(card) ? null : card.holdReason,
       messageId: String(row.message_id),
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the state column is only ever written from a QueuedMessageRow state.
       state: String(row.state) as QueuedMessageState,
@@ -65,6 +81,7 @@ function payloadAndOwner(card: QueuedMessageRow): { payload: string; ownerJson: 
     fingerprint: _derived,
     ...rest
   } = extracted.card
+  rest.holdReason = storedHold(card, card.holdReason)
   return { payload: JSON.stringify(rest), ownerJson: extracted.ownerJson }
 }
 
@@ -125,7 +142,7 @@ export function holdJournalDomainQueueRow(
 ): void {
   db.prepare(`UPDATE journal_queue_cards SET payload_json=json_set(payload_json,'$.holdReason',?)
     WHERE session_id=? AND epoch=? AND message_id=? AND revision=?`).run(
-    holdReason,
+    storedHold(prior.card, holdReason),
     target.sessionId,
     target.epoch,
     prior.card.messageId,

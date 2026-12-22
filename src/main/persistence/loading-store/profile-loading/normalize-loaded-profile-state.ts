@@ -67,7 +67,8 @@ export function normalizeLoadedProfileState(
   const previousUnreadable = Array.isArray(parsed.botsUnreadable) ? parsed.botsUnreadable : []
   const savedBots = [
     ...(Array.isArray(parsed.bots) ? parsed.bots : []),
-    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : [])
+    ...(Array.isArray(parsed.botsNewerAgents) ? parsed.botsNewerAgents : []),
+    ...(Array.isArray(parsed.botsRequiringDaybreak) ? parsed.botsRequiringDaybreak : [])
   ]
   const partitioned = partitionPersistedBots(savedBots, previousUnreadable)
   const { bots: validBots, shareRecords } = partitioned
@@ -79,7 +80,10 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const normalizedBots =
-    parsed.bots === undefined && parsed.botsNewerAgents === undefined && !previousUnreadable.length
+    parsed.bots === undefined &&
+    parsed.botsNewerAgents === undefined &&
+    parsed.botsRequiringDaybreak === undefined &&
+    !previousUnreadable.length
       ? undefined
       : validBots
   // Shares an earlier preview kept on records move to the share store; the move is saved with the
@@ -102,7 +106,9 @@ export function normalizeLoadedProfileState(
   }
   const hasStaleNewerBotState =
     botsNewerAgents.length === 0 &&
-    (parsed.botsNewerAgents !== undefined || parsed.botOrder !== undefined)
+    (parsed.botsNewerAgents !== undefined ||
+      parsed.botsRequiringDaybreak !== undefined ||
+      parsed.botOrder !== undefined)
   if (
     hasStaleNewerBotState ||
     (botsNewerAgents.length > 0 && parsed.bots?.length !== bots?.length)
@@ -153,6 +159,7 @@ export function normalizeLoadedProfileState(
 
   const {
     botsNewerAgents: _parsedBotsNewerAgents,
+    botsRequiringDaybreak: _parsedDaybreakBots,
     botsUnreadable: _parsedBotsUnreadable,
     botOrder: _parsedBotOrder,
     botShares: _parsedBotShares,
