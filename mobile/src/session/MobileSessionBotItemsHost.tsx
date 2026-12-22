@@ -225,11 +225,14 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     []
   )
   // Its home workspace went with it, so the host's list is next, as after any removed workspace.
-  const leaveDeletedBot = useCallback(() => {
+  const leaveDeletedBot = useCallback((googleSetupCleanupUnconfirmed?: boolean) => {
     const cur = actionsRef.current
     leaveBotItemsPage(cur.pageKey)
     if (cur.hostId) {
-      cur.hostRouter.replace(hostStackHostRoute(cur.hostId))
+      const href = hostStackHostRoute(cur.hostId)
+      cur.hostRouter.replace(
+        googleSetupCleanupUnconfirmed ? `${href}?googleSetupCleanup=unconfirmed` : href
+      )
     }
   }, [])
   const home = useMemo(

@@ -40,7 +40,10 @@ export const botDelete = bindDeferredRpcOperation(
     method: 'bots.delete',
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
-    read: rpcResultVariant('bot-deleted', z.looseObject({ deleted: z.boolean() }))
+    read: rpcResultVariant(
+      'bot-deleted',
+      z.looseObject({ deleted: z.boolean(), googleSetupCleanupUnconfirmed: z.boolean().optional() })
+    )
   })
 )
 

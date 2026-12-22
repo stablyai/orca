@@ -196,6 +196,28 @@ describe('writing the waiting card again', () => {
     expect(saved?.cardWrites).toEqual({})
   })
 
+  it('persists a bot removal through one failed write and leaves its neighbor intact', async () => {
+    const file = join(dir, 'runs.json')
+    const other = run({ id: 'run-2', botId: 'bot-2' })
+    writeFileSync(file, JSON.stringify({ runs: { 'bot-1': run(), 'bot-2': other } }))
+    let target = file
+    const profile = new GoogleSetupRuns(() => {
+      const next = target
+      target = file
+      return next
+    })
+    await profile.load()
+    target = join(file, 'blocked')
+    try {
+      await profile.forget('bot-1')
+      const restarted = new GoogleSetupRuns(() => file)
+      await restarted.load()
+      expect(restarted.list()).toEqual([other])
+    } finally {
+      await profile.settled()
+    }
+  })
+
   it('preserves a large profile when a read fails before deleting one bot', async () => {
     const file = join(dir, 'runs.json')
     const note = `${'x'.repeat(280)}“☁”`

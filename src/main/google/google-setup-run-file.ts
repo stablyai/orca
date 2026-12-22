@@ -2,6 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setImmediate as yieldToHost } from 'node:timers/promises'
 import { z } from 'zod'
+import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { GoogleSetupRunSchema, type GoogleSetupRun } from '../../shared/google/google-setup-run'
@@ -65,7 +66,7 @@ function* encodeRuns(runs: Runs): Generator<string> {
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
-  // Only a transient read failure needs a retry and a replay of the saved runs.
+  // Replay the saved runs once an unreadable profile is repaired.
   retryListeners?: Set<(run: GoogleSetupRun) => void>
   private readonly removals = new Set<string>()
   private readonly changed = new Set<string>()
@@ -84,9 +85,12 @@ export class GoogleSetupRunFile {
   ) {}
 
   private handleReadError(error: unknown): void {
-    if (error instanceof SyntaxError || error instanceof z.ZodError) {
-      console.warn('[bots] invalid Google setup runs file')
-    } else if (!isDefinitiveAbsence(error)) {
+    if (!isDefinitiveAbsence(error)) {
+      const reason =
+        error instanceof SyntaxError || error instanceof z.ZodError
+          ? 'invalid data'
+          : errnoCodeOrUnknown(error)
+      console.warn('[bots] could not read Google setup runs', reason)
       this.retryListeners ??= new Set()
       return
     }
@@ -146,7 +150,7 @@ export class GoogleSetupRunFile {
           this.handleReadError(error)
           if (!this.runs) {
             this.loading = null
-            throw error
+            throw new Error('Could not read Google setup. Try again.')
           }
           this.removals.clear()
         }
@@ -164,9 +168,11 @@ export class GoogleSetupRunFile {
       this.decisions.delete(botId)
     }
     this.pruneRemoved()
-    await this.load()
-    // The first write can still add this bot even when both maps show it absent.
-    await this.requireSaved()
+    await this.load().catch(() => this.load())
+    // A first write could still add this bot. Don't wait on another bot's failed save.
+    if (this.writing?.[botId] || this.durable?.[botId]) {
+      await this.requireSaved().catch(() => this.requireSaved())
+    }
   }
 
   private pruneRemoved(): void {

@@ -2,6 +2,7 @@
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { deleteBot } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
@@ -16,11 +17,22 @@ export async function deleteConfirmedBot(bot: Bot): Promise<boolean> {
     bot.folderWorkspaceId,
     bot.hostId
   )
+  const remove = async () => {
+    const result = await deleteBot(bot)
+    if (result.googleSetupCleanupUnconfirmed) {
+      toast.warning(
+        translate(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
+    return true
+  }
   try {
     if (!home) {
       // No home record here (its folder workspace isn't loaded): the bot alone is removed.
-      await deleteBot(bot)
-      return true
+      return await remove()
     }
     // The folder-workspace path guards unsaved files and clears the home's tabs; the bot owns the removal.
     // It reports a failed removal only as false, so the host's refusal is kept for the toast.
@@ -31,13 +43,10 @@ export async function deleteConfirmedBot(bot: Bot): Promise<boolean> {
       bot.hostId,
       {
         remove: () =>
-          deleteBot(bot).then(
-            () => true,
-            (error: unknown) => {
-              removeError = error
-              throw error
-            }
-          )
+          remove().catch((error: unknown) => {
+            removeError = error
+            throw error
+          })
       }
     )
     if (deleted === false) {

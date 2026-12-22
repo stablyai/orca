@@ -61,7 +61,7 @@ export function MobileBotSettingsTab(props: {
   online: boolean
   hostName: string
   /** The bot's home folder on its computer (null until read), and where to go once Settings deletes it. */
-  home: { folderPath: string | null; onDeleted: () => void }
+  home: { folderPath: string | null; onDeleted: (googleSetupCleanupUnconfirmed?: boolean) => void }
   /** Puts a draft in the bot's Home Chat, where hooks are made; null while no chat shows. */
   onAskInChat?: ((draft: string) => void) | null
   onOpenFile?: (path: string) => void
@@ -191,10 +191,10 @@ export function MobileBotSettingsTab(props: {
     // The destructive confirm press is also the send's start: one buzz, the confirm kind.
     triggerMediumImpact()
     try {
-      botDelete.interpret(
+      const result = botDelete.interpret(
         await botDelete.request(client, { botId: bot.id }, { failWhenDisconnected: true })
       )
-      props.home.onDeleted()
+      props.home.onDeleted(result.googleSetupCleanupUnconfirmed)
     } catch (error) {
       triggerError()
       props.showToast(

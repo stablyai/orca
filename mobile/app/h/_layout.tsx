@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
-import { useGlobalSearchParams, usePathname } from 'expo-router'
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
+import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
 import { useFoldSplit } from '../../src/layout/use-fold-split'
@@ -34,6 +37,27 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
     Math.min(HOST_SIDEBAR_MAX_WIDTH, windowWidth - MIN_DETAIL_WIDTH)
   )
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
+}
+
+// The session unmounts on deletion and the workspace list can be embedded or web-hosted.
+function BotCleanupWarning() {
+  const { googleSetupCleanup } = useGlobalSearchParams<{ googleSetupCleanup?: string }>()
+  const { bottom } = useSafeAreaInsets()
+  const router = useRouter()
+  const t = useMobileTranslation()
+  const { message, showToast } = useTransientToast()
+  useEffect(() => {
+    if (googleSetupCleanup === 'unconfirmed') {
+      router.setParams({ googleSetupCleanup: '' })
+      showToast(
+        t(
+          'bots.google.cleanupUnconfirmed',
+          'Bot deleted. Some Google setup details may still be saved on the host.'
+        )
+      )
+    }
+  }, [googleSetupCleanup, router, showToast, t])
+  return <TransientToast message={message} bottomInset={bottom} />
 }
 
 export default function HostGroupLayout() {
@@ -185,6 +209,7 @@ export default function HostGroupLayout() {
             </HostAreaServingContext.Provider>
           </View>
         </View>
+        {routeShown && !detailHasContent ? <BotCleanupWarning /> : null}
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
     </HostProtocolGate>
