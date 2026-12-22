@@ -154,7 +154,11 @@ export function AccountUsageSummary({
   if (!headline && lastReset) {
     return (
       <LastResetUsage
-        label={lastReset.label}
+        label={
+          lastReset.window === observed?.weekly
+            ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
+            : lastReset.label
+        }
         window={lastReset.window}
         now={now}
         className={cn(

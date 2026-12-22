@@ -102,10 +102,7 @@ export function ZcodePlanAccountsSection({
   }
 
   const currentUsage = useCurrentUsage(usage)
-  const usageWindows = collectZcodeUsageWindows(currentUsage.limits)
-  const { lastReset } = currentUsage
-  // The plan stays listed after every limit it was read with resets.
-  const showsPlan = Boolean(usage?.planType) && collectZcodeUsageWindows(usage).length > 0
+  const usageWindows = collectZcodeUsageWindows(usage)
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
 
   return (
@@ -386,7 +383,7 @@ export function ZcodePlanAccountsSection({
 
       {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 
-      {usageWindows.length > 0 || lastReset || showsPlan ? (
+      {usageWindows.length > 0 ? (
         <SearchableSetting
           title={t('auto.components.settings.ZcodePlanAccountsSection.usageTitle', 'Plan usage')}
           description={t(

@@ -55,27 +55,36 @@ export function collectZcodeUsageWindows(usage: ProviderRateLimits | null): Zcod
   return rows
 }
 
-/** Every plan window that has not reset, or the last one that has. */
+/** The plan's windows that have not reset, else the last one that has. */
 export function ZcodeUsageWindows({
   rows,
   usage,
   now
 }: {
+  /** Every window the plan was read with. */
   rows: ZcodeUsageWindowRow[]
   usage: CurrentUsage
   now: number
-}): React.JSX.Element {
-  const { lastReset } = usage
-  if (rows.length === 0 && lastReset) {
-    return <LastResetUsage label={lastReset.label} window={lastReset.window} now={usage.now} />
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const current = collectZcodeUsageWindows(usage.limits)
+  if (current.length > 0) {
+    return (
+      <>
+        {current.map((row) => (
+          <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
+        ))}
+      </>
+    )
   }
-  return (
-    <>
-      {rows.map((row) => (
-        <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
-      ))}
-    </>
-  )
+  const lastReset = rows.find((row) => row.window === usage.lastReset?.window)
+  return lastReset ? (
+    <LastResetUsage
+      label={windowLabel(lastReset.kind, t)}
+      window={lastReset.window}
+      now={usage.now}
+    />
+  ) : null
 }
 
 export function ZcodeUsageWindowView({

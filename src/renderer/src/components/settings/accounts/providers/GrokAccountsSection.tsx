@@ -67,6 +67,9 @@ export function GrokAccountsSection(): React.JSX.Element {
   const liveWindow = currentUsage.limits?.weekly ?? currentUsage.limits?.monthly ?? null
   const usageWindow = liveWindow ?? currentUsage.lastReset?.window ?? null
   const usageIsWeekly = usageWindow !== null && usageWindow === grokUsage?.weekly
+  const usageTitle = usageIsWeekly
+    ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
+    : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
@@ -175,11 +178,7 @@ export function GrokAccountsSection(): React.JSX.Element {
 
       {usageWindow ? (
         <SearchableSetting
-          title={
-            usageIsWeekly
-              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-          }
+          title={usageTitle}
           description={
             usageIsWeekly
               ? t(
@@ -200,7 +199,7 @@ export function GrokAccountsSection(): React.JSX.Element {
                 {Math.round(liveWindow.usedPercent)}%
               </Badge>
             ) : (
-              <LastResetUsage window={usageWindow} now={currentUsage.now} />
+              <LastResetUsage label={usageTitle} window={usageWindow} now={currentUsage.now} />
             )}
             {liveWindow?.resetDescription ? (
               <span className="text-muted-foreground">

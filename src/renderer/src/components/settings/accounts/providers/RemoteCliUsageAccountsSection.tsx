@@ -130,6 +130,9 @@ export function RemoteCliUsageAccountsSection({
   const header = remoteCliHeaderCopy(provider, hostLabel, t)
   const grokWindow = provider === 'grok' ? (current?.weekly ?? current?.monthly ?? null) : null
   const grokIsWeekly = (grokWindow ?? currentUsage.lastReset?.window) === usage?.weekly
+  const grokTitle = grokIsWeekly
+    ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
+    : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
   const cursorPools = provider === 'cursor' ? (current?.buckets ?? []) : []
   const cursorMonthly = provider === 'cursor' ? (current?.monthly ?? null) : null
   const copilotBuckets = provider === 'copilot' ? (current?.buckets ?? []) : []
@@ -144,6 +147,17 @@ export function RemoteCliUsageAccountsSection({
     cursorMonthly !== null ||
     copilotBuckets.length > 0
   const lastReset = hasReadings ? null : currentUsage.lastReset
+  const lastResetLabel =
+    provider === 'grok'
+      ? grokTitle
+      : lastReset?.window === usage?.monthly
+        ? t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')
+        : lastReset?.label === COPILOT_AIC_BUCKET_NAME
+          ? t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')
+          : lastReset?.label
+  const lastResetRow = lastReset ? (
+    <LastResetUsage label={lastResetLabel} window={lastReset.window} now={currentUsage.now} />
+  ) : null
   // A reading proves the sign-in even after its limits reset.
   const hasBeenRead = hasReadings || (usage !== null && hasUsageData(usage))
   const signedIn =
@@ -259,11 +273,7 @@ export function RemoteCliUsageAccountsSection({
 
       {provider === 'grok' && (grokWindow || lastReset) ? (
         <SearchableSetting
-          title={
-            grokIsWeekly
-              ? t('auto.components.settings.GrokAccountsSection.a8f3e2c1b4', 'Weekly credits')
-              : t('auto.components.settings.GrokAccountsSection.e6dadc1e2b', 'Monthly usage')
-          }
+          title={grokTitle}
           description={
             grokIsWeekly
               ? t(
@@ -284,9 +294,9 @@ export function RemoteCliUsageAccountsSection({
                 <Badge variant="secondary">
                   <span className="tabular-nums">{Math.round(grokWindow.usedPercent)}%</span>
                 </Badge>
-              ) : lastReset ? (
-                <LastResetUsage window={lastReset.window} now={currentUsage.now} />
-              ) : null}
+              ) : (
+                lastResetRow
+              )}
               {grokWindow?.resetDescription ? (
                 <span className="text-muted-foreground">
                   {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
@@ -313,17 +323,7 @@ export function RemoteCliUsageAccountsSection({
           className="py-3"
         >
           <div className="space-y-1">
-            {lastReset ? (
-              <LastResetUsage
-                label={
-                  lastReset.window === usage?.monthly
-                    ? t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')
-                    : lastReset.label
-                }
-                window={lastReset.window}
-                now={currentUsage.now}
-              />
-            ) : null}
+            {lastResetRow}
             {cursorPools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">
@@ -367,13 +367,7 @@ export function RemoteCliUsageAccountsSection({
           className="py-3"
         >
           <div className="space-y-1.5">
-            {lastReset ? (
-              <LastResetUsage
-                label={lastReset.label === COPILOT_AIC_BUCKET_NAME ? undefined : lastReset.label}
-                window={lastReset.window}
-                now={currentUsage.now}
-              />
-            ) : null}
+            {lastResetRow}
             {copilotAic ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">

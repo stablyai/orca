@@ -278,7 +278,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
               <LastResetUsage
                 label={
                   lastReset.label === COPILOT_AIC_BUCKET_NAME
-                    ? undefined
+                    ? t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')
                     : secondaryBucketLabel(lastReset.label, t)
                 }
                 window={lastReset.window}
