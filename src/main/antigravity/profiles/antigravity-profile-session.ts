@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { antigravityHostAccountHome } from '../antigravity-host-acp'
 import { selectedAgyProfile, rejectAgyDirectoryOverrides } from './agy-profile-launch'
@@ -117,7 +118,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
     },
     env: {
       ...base.env,
-      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      ...AGY_FILE_STORAGE,
       GEMINI_HOME: profile,
       ORCA_AGY_PIN: `id:${id}`,
       ORCA_AGY_USER_DATA: dirname(dirname(profile))
