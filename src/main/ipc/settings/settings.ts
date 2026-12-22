@@ -45,7 +45,7 @@ export function registerSettingsHandlers(
 
   managedAgentHookEvents.on('changed', () => {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed()) {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
         window.webContents.send('agentHooks:changed')
       }
     }

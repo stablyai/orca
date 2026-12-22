@@ -184,15 +184,12 @@ function combineLocalStatus(
     files === null
       ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
       : buildStatus(agentsDir, files)
-  if (files && primary.state === 'error' && primary.detail) {
-    const failures = files.filter((file) => 'error' in file)
-    if (failures.length && failures.every((file) => file.unparsable)) {
-      const path = join(agentsDir, failures[0].fileName)
-      return withKiroStandaloneHooksStatus(
-        hooksJsonErrorStatus('kiro', path, primary.detail, true),
-        standalone
-      )
-    }
+  if (primary.state === 'error' && primary.detail) {
+    const failures = files?.filter((file) => 'error' in file) ?? []
+    const unparsable = failures.length > 0 && failures.every((file) => file.unparsable)
+    const path = unparsable ? join(agentsDir, failures[0].fileName) : agentsDir
+    const error = hooksJsonErrorStatus('kiro', path, primary.detail, unparsable)
+    return withKiroStandaloneHooksStatus(error, standalone)
   }
   return withKiroStandaloneHooksStatus(primary, standalone)
 }

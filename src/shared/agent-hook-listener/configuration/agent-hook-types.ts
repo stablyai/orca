@@ -33,7 +33,7 @@ export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
 
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
 
-export type AgentHookInstallFailureKind = 'parse' | 'write' | 'race'
+export type AgentHookInstallFailureKind = 'parse' | 'read' | 'write' | 'race' | 'version'
 
 export type AgentHookInstallSkipReason =
   | 'agent_disabled'
@@ -53,6 +53,7 @@ export type AgentHookInstallStatus = {
   hasManagedEntries?: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  errorCode?: string
   failureKind?: AgentHookInstallFailureKind
 }
 

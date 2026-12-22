@@ -47,6 +47,7 @@ type InstallOptions = {
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
   shouldContinue?: (agent: AgentHookTarget) => boolean
   agents?: readonly AgentHookTarget[]
+  skipCliCheck?: boolean
 }
 
 type ApplyOptions = InstallOptions & {
@@ -89,8 +90,7 @@ export function serializeManagedAgentHookWork<T>(
     return run()
   }
   const result = managedWork.then(run)
-  const settled = () => undefined
-  managedWork = result.then(settled, settled)
+  managedWork = Promise.allSettled([result]).then(() => undefined)
   void managedWork.then(() => managedAgentHookEvents.emit('changed'))
   return result
 }
@@ -199,7 +199,7 @@ async function installHooks(
       continue
     }
     const presence = presenceByAgent[agent]
-    if (presence?.state !== 'found') {
+    if (presence?.state !== 'found' && !options.skipCliCheck) {
       results.push(
         skippedStatus(
           agent,
@@ -210,7 +210,7 @@ async function installHooks(
       continue
     }
     const cliVersion =
-      agent === 'claude' && presence.executablePath
+      agent === 'claude' && presence?.executablePath
         ? await probeClaudeCliVersion(presence.executablePath)
         : null
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {

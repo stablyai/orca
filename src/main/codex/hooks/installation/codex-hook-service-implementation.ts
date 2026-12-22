@@ -1,3 +1,4 @@
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -219,14 +220,20 @@ export class CodexHookService {
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
+    let scriptFailure: AgentHookInstallStatus | undefined
     try {
       writeManagedScript(getManagedScriptPath(), getManagedScript())
     } catch (error) {
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
+      scriptFailure = errorStatus('codex', error)
     }
-    await reconcileCodexHooks({ convertOlderForms: true })
+    const result = await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
-    return this.getStatus()
+    const status = this.getStatus()
+    if (result === 'script-written' || result?.state === 'installed') {
+      return status
+    }
+    return result?.state === 'error' ? result : (scriptFailure ?? status)
   }
 
   // Managed accounts pass their own CODEX_HOME; plain terminal launches skip waiting for Codex's answer.

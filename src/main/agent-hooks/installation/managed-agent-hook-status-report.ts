@@ -83,10 +83,14 @@ export function mergeManagedAgentHookReport(
 }
 
 export function errorStatus(agent: AgentHookTarget, error: unknown): AgentHookInstallStatus {
+  const source = typeof error === 'object' && error !== null ? error : {}
+  const code = 'code' in source ? source.code : undefined
+  const path = 'path' in source ? source.path : undefined
   return {
     agent,
     state: 'error',
-    configPath: '',
+    configPath: typeof path === 'string' && !path.endsWith('.tmp') ? path : '',
+    ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent: false,
     detail: error instanceof Error ? error.message : String(error)
   }

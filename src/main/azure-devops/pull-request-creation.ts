@@ -4,7 +4,6 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
-import { Buffer } from 'node:buffer'
 import type {
   CreateHostedReviewInput,
   CreateHostedReviewResult
@@ -21,6 +20,8 @@ import { readHostedPullRequestTemplate } from '../source-control/pull-request-te
 import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
   azureDevOpsApiVersionForOrigin,
+  azureDevOpsAuthHeadersForUrl,
+  getAzureDevOpsAuthConfig,
   recordAzureDevOpsApiVersionRejection,
   resolveAzureDevOpsGitApiBaseUrl
 } from './azure-devops-api-request'
@@ -52,17 +53,6 @@ function getAuthConfig(): AzureDevOpsCreateAuthConfig {
 export function isAzureDevOpsReviewCreationAuthenticated(): boolean {
   const config = getAuthConfig()
   return Boolean(config.pat || config.accessToken)
-}
-
-function authHeaders(config: AzureDevOpsCreateAuthConfig): Record<string, string> {
-  if (config.accessToken) {
-    return { Authorization: `Bearer ${config.accessToken}` }
-  }
-  if (config.pat) {
-    const encoded = Buffer.from(`${config.username ?? ''}:${config.pat}`).toString('base64')
-    return { Authorization: `Basic ${encoded}` }
-  }
-  return {}
 }
 
 function apiUrl(repo: AzureDevOpsRepoRef, path: string): URL {
@@ -255,7 +245,10 @@ export async function createAzureDevOpsPullRequest(
         headers: {
           Accept: 'application/json',
           'Content-Type': 'application/json',
-          ...authHeaders(getAuthConfig())
+          ...azureDevOpsAuthHeadersForUrl(
+            resolveAzureDevOpsGitApiBaseUrl(repo),
+            getAzureDevOpsAuthConfig()
+          )
         },
         body: JSON.stringify(requestBody)
       }

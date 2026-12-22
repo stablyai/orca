@@ -1,3 +1,4 @@
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import { mkdirSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -188,11 +189,11 @@ export function trustWriteError(
   managedHooksPresent: boolean,
   error: unknown
 ): AgentHookInstallStatus {
+  const failure = errorStatus('codex', error)
   return {
-    agent: 'codex',
-    state: 'error',
-    configPath,
+    ...failure,
+    configPath: failure.configPath || configPath,
     managedHooksPresent,
-    detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
+    detail: `Codex hooks could not be written: ${failure.detail}`
   }
 }

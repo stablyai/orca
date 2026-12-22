@@ -4,6 +4,7 @@ import {
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
+  AGENT_HOOK_TARGETS,
   isAgentHookTarget,
   type AgentHookInstallStatus,
   type AgentHookTarget
@@ -27,6 +28,7 @@ import {
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
+import { errorStatus } from './managed-agent-hook-status-report'
 import { recordManagedHookInstallFailure } from './install-telemetry'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
@@ -114,6 +116,21 @@ export function agentHookTransition(
   }
 }
 
+function fullHookTargets(settings: GlobalSettings): readonly AgentHookTarget[] {
+  const admission = settings.agentHookAdmission
+  if (
+    admission?.version !== 3 ||
+    (!settings.agentStatusHooksEnabled && !admission.autoOff && admission.phase !== 'waiting')
+  ) {
+    return AGENT_HOOK_TARGETS
+  }
+  return AGENT_HOOK_TARGETS.filter(
+    (agent) =>
+      settings.disabledTuiAgents?.includes(agent) ||
+      isAgentStatusHooksEnabledForAgent(settings, agent)
+  )
+}
+
 type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
   getSettings: () => NonNullable<AgentStatusHooksSettings>
   isWritesFrozen?: () => boolean
@@ -141,9 +158,10 @@ export function prepareAgentHookEdit(
   async function dispatch(
     previous: GlobalSettings,
     result: GlobalSettings,
-    source: 'runtime' | 'desktop'
+    source: 'runtime' | 'desktop',
+    agents: AgentHookTarget[],
+    full: boolean
   ) {
-    const agents = change.targets.filter(isAgentHookTarget)
     if (change.remove) {
       return agents.length
         ? removeManagedAgentHooks({
@@ -160,7 +178,7 @@ export function prepareAgentHookEdit(
         !isHookStartupQuitting(store) &&
         isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }
-    if (needsFullHookReconcile(previous, result, edit)) {
+    if (full) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
         ...options,
         ...(source === 'runtime'
@@ -172,7 +190,13 @@ export function prepareAgentHookEdit(
       agents.push('hermes')
     }
     return agents.length
-      ? installManagedAgentHooks(result, { ...options, agents, userInitiated: explicitEnable })
+      ? installManagedAgentHooks(result, {
+          ...options,
+          agents,
+          userInitiated: explicitEnable,
+          // Rows list detected agents, which can live in folders the installer does not search.
+          skipCliCheck: row !== undefined
+        })
       : []
   }
   return {
@@ -180,10 +204,15 @@ export function prepareAgentHookEdit(
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const hookResult = dispatch(previous, result, source).catch((error: unknown) => {
-        console.warn('[settings] failed to reconcile managed agent hooks:', error)
-        return []
-      })
+      const agents = change.targets.filter(isAgentHookTarget)
+      const full = !change.remove && needsFullHookReconcile(previous, result, edit)
+      const hookResult = dispatch(previous, result, source, agents, full).catch(
+        (error: unknown) => {
+          console.warn('[settings] failed to reconcile managed agent hooks:', error)
+          const targets = full ? fullHookTargets(result) : agents
+          return targets.map((agent) => errorStatus(agent, error))
+        }
+      )
       return { before: previous, result, hookResult }
     }
   }

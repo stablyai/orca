@@ -36,6 +36,7 @@ import { mergeManagedAgentHookReport } from './managed-agent-hook-status-report'
 import { disableHooksForUninstall } from './agent-hook-uninstall'
 import { setAgentHookRow } from './agent-hook-enable-result'
 import { agentHookTransition, saveAgentHookEdit } from './agent-hook-settings-transition'
+import * as controls from './managed-agent-hook-controls'
 import { serializeManagedAgentHookWork } from './managed-agent-hook-controls'
 
 const home = vi.hoisted(() => ({ path: '' }))
@@ -70,6 +71,28 @@ function chatStore() {
   })
   return store
 }
+
+it('reports each affected agent when the edit fails outside an installer', async () => {
+  const store = chatStore()
+  const failure = new Error('edit interrupted')
+  const install = vi.spyOn(controls, 'installManagedAgentHooks').mockRejectedValueOnce(failure)
+  const remove = vi.spyOn(controls, 'removeManagedAgentHooks').mockRejectedValueOnce(failure)
+  try {
+    const enabled = await saveAgentHookEdit(store, {
+      nativeChatProviders: { claude: false, codex: false }
+    })
+    const disabled = await saveAgentHookEdit(store, {}, { agent: 'claude', enabled: false })
+    const failed = { state: 'error', detail: 'edit interrupted' }
+    expect(await enabled.hookResult).toMatchObject([
+      { ...failed, agent: 'claude' },
+      { ...failed, agent: 'codex' }
+    ])
+    expect(await disabled.hookResult).toMatchObject([{ ...failed, agent: 'claude' }])
+  } finally {
+    install.mockRestore()
+    remove.mockRestore()
+  }
+})
 
 it('merges overlapping row commands and keeps the master on with an empty selection after last-row off', async () => {
   const store = chatStore()
@@ -295,6 +318,16 @@ function installedKimiStore() {
   expect(kimiHookService.install().state).toBe('installed')
   return store
 }
+
+it('turns on a listed agent whose command is not on PATH, without widening automatic installs', async () => {
+  vi.stubEnv('PATH', '')
+  const store = chatStore()
+  const automatic = await saveAgentHookEdit(store, { nativeChatProviders: { kimi: false } })
+  expect(await automatic.hookResult).toMatchObject([{ skipReason: 'cli_not_found' }])
+  expect(await setAgentHookRow(store, { agent: 'kimi', enabled: true })).toMatchObject([
+    { agent: 'kimi', state: 'installed' }
+  ])
+})
 
 it('removes hooks on a row off even when the saved choice is already off', async () => {
   const store = installedKimiStore()
