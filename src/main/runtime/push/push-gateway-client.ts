@@ -69,15 +69,17 @@ export class PushGatewayClient {
   private readonly origin: string
   private readonly fetchImpl: typeof globalThis.fetch
   private readonly session: PushGatewaySession
+  private readonly now: () => number
 
   constructor(options: PushGatewayClientOptions) {
     this.origin = new URL(options.gatewayUrl).origin
     this.fetchImpl = options.fetch ?? mainSessionFetch
+    this.now = options.now ?? Date.now
     this.session = new PushGatewaySession({
       origin: this.origin,
       keypair: options.keypair,
       fetchImpl: this.fetchImpl,
-      now: options.now ?? Date.now
+      now: this.now
     })
   }
 
@@ -126,7 +128,10 @@ export class PushGatewayClient {
   async send(input: {
     registrationIds: readonly string[]
     notification: PushSendNotification
-  }): Promise<PushGatewayResult<{ results: readonly PushSendResult[] }>> {
+  }): Promise<
+    PushGatewayResult<{ results: readonly PushSendResult[]; coverageExpiresAt?: number }>
+  > {
+    const startedAt = this.now()
     const response = await this.authorized('/v1/send', {
       method: 'POST',
       body: {
@@ -135,8 +140,21 @@ export class PushGatewayClient {
         notification: input.notification
       }
     })
+    if (!response.ok) {
+      return response
+    }
     const parsed = await readPushGatewayJson(response, SendResponseSchema)
-    return parsed.ok ? { ok: true, results: parsed.value.results } : parsed
+    if (!parsed.ok) {
+      return parsed
+    }
+    // HTTP Date rounds down to seconds. Count the remaining gateway lifetime from before the request.
+    const gatewayTime = Date.parse(response.response.headers.get('date') ?? '')
+    const expiresAt = input.notification.expiresAt
+    const coverageExpiresAt =
+      expiresAt && Number.isFinite(gatewayTime)
+        ? expiresAt - Math.max(0, gatewayTime + 1000 - startedAt)
+        : 0
+    return { ok: true, results: parsed.value.results, coverageExpiresAt }
   }
 
   private async authorized(

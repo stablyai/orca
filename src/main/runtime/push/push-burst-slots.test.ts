@@ -19,7 +19,11 @@ describe('PushBurstSlots', () => {
           null
         )
       })
-    slots.recordDelivery(slot, Promise.resolve('phone'), alertId(1_000), 61_001)
+    slots.recordDelivery(
+      slot,
+      Promise.resolve({ digest: 'phone', expiresAt: 61_001 }),
+      alertId(1_000)
+    )
 
     const request = { subject: 'workspace', tokenDigests: ['phone'] }
     const covered = (turnEndedAt: number, now = 61_000) =>
@@ -36,7 +40,7 @@ describe('PushBurstSlots', () => {
     if (!slot) {
       throw new Error('the first push must hold its slot')
     }
-    slots.recordDelivery(slot, Promise.resolve('digest'))
+    slots.recordDelivery(slot, Promise.resolve({ digest: 'digest', expiresAt: 0 }))
     const devices = [{ deviceId: 'phone', pushRegistration: { tokenDigest: 'digest' } }]
     const request = { subject: 'subject', tokenDigests: ['digest'] }
     expect(await slots.coveredDigests(devices, request, 61_000)).toEqual(['digest'])

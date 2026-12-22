@@ -54,7 +54,7 @@ type PushDispatcherOptions = {
 export type PushCoverageRequest = NotificationPushCoverageRequest
 
 const NO_COVERAGE: ReadonlySet<string> = new Set()
-const NOTHING_QUEUED: ReadonlySet<string> = new Set()
+const NOTHING_QUEUED: ReadonlyMap<string, number> = new Map()
 
 export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
@@ -155,11 +155,13 @@ export class PushDispatcher {
             if (slot) {
               this.slots.recordDelivery(
                 slot,
-                queued.then((ids) =>
-                  ids.has(registration.registrationId) ? registration.tokenDigest : undefined
-                ),
-                alertId,
-                plan.notification.expiresAt
+                queued.then((receipts) => {
+                  const expiresAt = receipts.get(registration.registrationId)
+                  return expiresAt === undefined
+                    ? undefined
+                    : { digest: registration.tokenDigest, expiresAt }
+                }),
+                alertId
               )
             }
           }
@@ -236,7 +238,7 @@ export class PushDispatcher {
     targets: readonly PushTarget[],
     notification: PushSendNotification,
     attempt: number
-  ): Promise<ReadonlySet<string>> {
+  ): Promise<ReadonlyMap<string, number>> {
     if (this.stopped) {
       return NOTHING_QUEUED
     }
@@ -262,7 +264,11 @@ export class PushDispatcher {
         return NOTHING_QUEUED
       }
       if (result.ok) {
+        const queued = new Map<string, number>()
         for (const entry of result.results) {
+          if (entry.status === 'queued') {
+            queued.set(entry.registrationId, result.coverageExpiresAt ?? 0)
+          }
           if (entry.status === 'error' || entry.status === 'rate_limited') {
             this.outcomes.record(entry.status)
           }
@@ -270,11 +276,7 @@ export class PushDispatcher {
         if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
           this.onRegistrationsDropped?.()
         }
-        return new Set(
-          result.results.flatMap((entry) =>
-            entry.status === 'queued' ? [entry.registrationId] : []
-          )
-        )
+        return queued
       }
       this.outcomes.record(result.reason)
       // Retry transport misses once; an identical refused payload will be refused again.
