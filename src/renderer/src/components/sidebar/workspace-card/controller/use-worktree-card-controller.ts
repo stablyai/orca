@@ -30,6 +30,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   })
   const linked = useWorktreeCardLinkedDetails({
     worktree,
+    lineTask: props.lineTask,
     newCardStyle: foundation.newCardStyle,
     deleteState: foundation.deleteState,
     branch: review.branch,
@@ -145,6 +146,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     })
   const workspaceActions = useWorktreeCardWorkspaceActions({
     worktree,
+    compactLine,
     lineageChildCount: props.lineageChildCount,
     lineageCollapsed: props.lineageCollapsed,
     onLineageToggle: props.onLineageToggle,

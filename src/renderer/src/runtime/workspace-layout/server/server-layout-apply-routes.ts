@@ -14,6 +14,7 @@ export type ServerLayoutApplyRoute = {
   /** The server's main takes empty-group commands (LAYOUT_EMPTY_GROUPS_CAPABILITY). */
   holdsEmptyGroups?: boolean
   guardsDrawnGroupRatios?: boolean
+  movesPanesToTabs?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
 }

@@ -93,6 +93,8 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
   discordNeedsOwner?: (server: BotDiscordServer) => boolean
   telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
   larkNeedsOwner?: (app: BotLarkApp) => boolean
+  /** iMessage's card when it answers for this bot; the bot's own record doesn't say. */
+  imessage?: IMessageCard | null
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -175,7 +177,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
   bot: ConnectorBot,
   facts: BotConnectorFacts<Connection, Tool>
 ): BotConnectorEntry<Connection, Tool>[] {
-  const { words } = facts
+  const { words, imessage } = facts
   const entries: UntitledEntry<Connection, Tool>[] = []
   const parts: BotConnectorTitleParts[] = []
   const add = (
@@ -331,6 +333,10 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         hints: [botToolSubtitle(app.tool)]
       }
     )
+  }
+  if (imessage) {
+    const needsOwner = imessage.status !== 'connected' && imessage.status !== 'paused'
+    add({ kind: 'imessage', key: 'imessage', imessage, needsOwner }, { service: 'iMessage' })
   }
   const titles = botConnectorTitles(parts, words.titleSeparator)
   return entries.map((entry) => ({ ...entry, title: titles.get(entry.key)! }))
