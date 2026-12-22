@@ -97,6 +97,9 @@ export function resolveTerminalOptionShortcutAction(
   if (!context.isMac || event.metaKey || event.ctrlKey || !event.altKey) {
     return null
   }
+  if (event.isComposing === true) {
+    return null
+  }
   const isLeftOption = (context.optionKeyLocations & 1) !== 0
   const isRightOption = (context.optionKeyLocations & 2) !== 0
   const shouldActAsMeta =
@@ -107,22 +110,25 @@ export function resolveTerminalOptionShortcutAction(
     context.macOptionAsAlt === 'false' ||
     (context.macOptionAsAlt === 'left' && !isLeftOption && isRightOption) ||
     (context.macOptionAsAlt === 'right' && isLeftOption && !isRightOption)
-  const configuredSideOwnsDeadKey =
-    event.key === 'Dead' && context.macOptionAsAlt !== 'true' && shouldActAsMeta && !event.shiftKey
+  const metaOwnsDeadKey = event.key === 'Dead' && shouldActAsMeta && !event.shiftKey
   const flags = context.getKittyKeyboardFlags()
-  if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !configuredSideOwnsDeadKey) {
+  if (event.key === 'Dead' && context.macOptionAsAlt !== 'true' && !metaOwnsDeadKey) {
     return (flags & KITTY_REPORT_EVENT_TYPES) === 0 ? null : { type: 'trackNativeOptionDeadKey' }
   }
-  if (isImeOwnedKey(event) && !configuredSideOwnsDeadKey) {
+  if (isImeOwnedKey(event) && !metaOwnsDeadKey) {
     return null
   }
 
-  if (context.macOptionAsAlt === 'true' && flags === 0) {
+  if (context.macOptionAsAlt === 'true' && flags === 0 && !metaOwnsDeadKey) {
     return null
   }
-  if (event.key !== 'Dead' && kittyEncodesModifiedTextKeys(flags)) {
+  if (
+    (event.key !== 'Dead' || (context.macOptionAsAlt === 'true' && metaOwnsDeadKey)) &&
+    kittyEncodesModifiedTextKeys(flags)
+  ) {
     const isNumpad = event.code?.startsWith('Numpad') === true
-    const primaryCharacterFallback = optionKittyPrimaryCharacterFallback(event)
+    const primaryCharacterFallback =
+      event.key === 'Dead' ? undefined : optionKittyPrimaryCharacterFallback(event)
     const baseCharacter =
       (event.code ? context.layoutCharacterForCode?.(event.code, false) : undefined) ??
       pc101CharacterForCode(event.code)
@@ -167,7 +173,7 @@ export function resolveTerminalOptionShortcutAction(
         return {
           type: 'sendInput',
           data: `\x1b${character}`,
-          ...(configuredSideOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
+          ...(metaOwnsDeadKey && (flags & KITTY_REPORT_EVENT_TYPES) !== 0
             ? { consumeOptionKeyUp: true }
             : {})
         }
