@@ -6,6 +6,10 @@ import {
   mintStructuredWorkerPaneKey,
   structuredWorkerProcessIncarnation
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+import {
+  committedHandBackTypes,
+  handBackReplayTargets
+} from '../../../../orchestration/db/messages/helper-mailbox-hand-back'
 import { RpcDispatcher } from '../../../dispatcher'
 import {
   ADDRESS_X,
@@ -203,6 +207,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         'Need clarification'
       )
     )
+    const notify = vi.spyOn(h.runtime, 'notifyMessageArrived')
 
     resultOf(
       await reportDone({
@@ -212,14 +217,28 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         dispatchId: parent.dispatchId
       })
     )
+    await Promise.resolve()
 
+    const handed = h.db
+      .getUnreadMessages(`run:${runId}`)
+      .find((message) => message.subject === 'Need clarification')
     expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
     expect(
       h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((m) => m.subject)
     ).not.toContain('Need clarification')
-    expect(h.db.getUnreadMessages(`run:${runId}`).map((m) => m.subject)).toContain(
-      'Need clarification'
-    )
+    expect(handed).toBeTruthy()
+    expect(
+      committedHandBackTypes(h.db, {
+        mailbox: `run:${runId}`,
+        messageIds: [handed!.id],
+        types: ['question']
+      })
+    ).toEqual(['question'])
+    expect(handBackReplayTargets(h.db, parent.dispatchId)).toContainEqual({
+      to: `run:${runId}`,
+      type: 'question'
+    })
+    expect(notify).toHaveBeenCalledWith(`run:${runId}`, 'question')
   })
 
   it('does not hand a closed nested ask back to the Run after the child settles', async () => {
@@ -246,6 +265,7 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(h.db.getQuestion(asked.id)?.status).toBe('closed')
     expect(h.db.getMessageById(asked.id)?.to_handle).toBe(`dispatch:${parent.dispatchId}`)
     expect(h.db.getMessageById(asked.id)?.read).toBe(0)
+    const notify = vi.spyOn(h.runtime, 'notifyMessageArrived')
 
     resultOf(
       await reportDone({
@@ -255,11 +275,24 @@ describe('orchestration.send omitting --to from a nested worker', () => {
         dispatchId: parent.dispatchId
       })
     )
+    await Promise.resolve()
 
     expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('completed')
     expect(h.db.getMessageById(asked.id)?.to_handle).toBe(`dispatch:${parent.dispatchId}`)
     expect(h.db.getUnreadMessages(`run:${runId}`).map((message) => message.id)).not.toContain(
       asked.id
     )
+    expect(
+      committedHandBackTypes(h.db, {
+        mailbox: `run:${runId}`,
+        messageIds: [asked.id],
+        types: ['question']
+      })
+    ).toEqual([])
+    expect(handBackReplayTargets(h.db, parent.dispatchId)).not.toContainEqual({
+      to: `run:${runId}`,
+      type: 'question'
+    })
+    expect(notify).not.toHaveBeenCalledWith(`run:${runId}`, 'question')
   })
 })
