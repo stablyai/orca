@@ -1,7 +1,5 @@
-import type {
-  RateLimitWindow,
-  ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
 import {
@@ -63,21 +61,7 @@ export function hasKnownProvenanceChange(
   )
 }
 
-// Why: a window past its reset no longer describes the account, and 0% would hide use on another device.
-export function withoutResetWindows(limits: ProviderRateLimits, now: number): ProviderRateLimits {
-  const isCurrent = (window: RateLimitWindow): boolean =>
-    typeof window.resetsAt !== 'number' || window.resetsAt > now
-  const current = (window: RateLimitWindow | null | undefined): RateLimitWindow | null =>
-    window && isCurrent(window) ? window : null
-  return {
-    ...limits,
-    session: current(limits.session),
-    weekly: current(limits.weekly),
-    ...(limits.fableWeekly ? { fableWeekly: current(limits.fableWeekly) } : {}),
-    ...(limits.monthly ? { monthly: current(limits.monthly) } : {}),
-    ...(limits.buckets ? { buckets: limits.buckets.filter(isCurrent) } : {})
-  }
-}
+export { withoutResetWindows }
 
 /** Only an ok reading or a new sign-out replaces a login's sign-out; a later network error keeps it. */
 export function withSignOutVerdict(
@@ -100,6 +84,74 @@ export function withSignOutVerdict(
   }
   const { signedOutAt: _dropped, ...metadata } = result.usageMetadata
   return { ...result, usageMetadata: metadata }
+}
+
+export function mergeWithPreviousRateLimits(
+  fresh: ProviderRateLimits,
+  previous: ProviderRateLimits | null,
+  now = Date.now()
+): ProviderRateLimits {
+  if (fresh.status === 'ok') {
+    return {
+      ...fresh,
+      usageMetadata: {
+        ...fresh.usageMetadata,
+        lastSuccessfulSource:
+          fresh.usageMetadata?.source ?? fresh.usageMetadata?.lastSuccessfulSource
+      }
+    }
+  }
+
+  // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
+  if (
+    fresh.status === 'unavailable' ||
+    (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
+    isCodexUsageSignInRequired(fresh) ||
+    isCodexUsageUnavailable(fresh) ||
+    isClaudeNonSubscriptionUsage(fresh)
+  ) {
+    return fresh
+  }
+
+  if (!previous || hasKnownProvenanceChange(previous, fresh)) {
+    return fresh
+  }
+
+  const failureKind = fresh.usageMetadata?.failureKind
+  // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
+  const staleThresholdMs =
+    failureKind === 'rate-limited' ||
+    (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
+    isClaudeUsageWaitingForClaude(fresh) ||
+    isCodexUsageWaitingForCodex(fresh)
+      ? LONG_STALE_THRESHOLD_MS
+      : STALE_THRESHOLD_MS
+  if (now - previous.updatedAt > staleThresholdMs) {
+    return fresh
+  }
+
+  const current = withoutResetWindows(previous, now)
+  if (!hasUsageWindows(current)) {
+    return fresh
+  }
+
+  // Preserve recent display through transient errors until stale expiry, avoiding empty-bar flashes.
+  return {
+    ...current,
+    error: fresh.error,
+    status: 'error',
+    usageMetadata: {
+      ...previous.usageMetadata,
+      ...fresh.usageMetadata,
+      // Error kind and attempt belong to this failure, not an older snapshot.
+      failureKind: fresh.usageMetadata?.failureKind,
+      refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
+      attemptedAccount: fresh.usageMetadata?.attemptedAccount,
+      authFailureAccount: fresh.usageMetadata?.authFailureAccount,
+      lastSuccessfulSource:
+        previous.usageMetadata?.lastSuccessfulSource ?? previous.usageMetadata?.source
+    }
+  }
 }
 
 export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetchControl {
@@ -199,68 +251,7 @@ export abstract class RateLimitServiceResultPolicy extends RateLimitServiceFetch
     fresh: ProviderRateLimits,
     previous: ProviderRateLimits | null
   ): ProviderRateLimits {
-    if (fresh.status === 'ok') {
-      return {
-        ...fresh,
-        usageMetadata: {
-          ...fresh.usageMetadata,
-          lastSuccessfulSource:
-            fresh.usageMetadata?.source ?? fresh.usageMetadata?.lastSuccessfulSource
-        }
-      }
-    }
-
-    // Unavailability, a signed-out or API-key Claude setup, and a rejected or usage-less Codex login clear prior windows.
-    if (
-      fresh.status === 'unavailable' ||
-      (fresh.provider === 'claude' && fresh.usageMetadata?.failureKind === 'missing-credentials') ||
-      isCodexUsageSignInRequired(fresh) ||
-      isCodexUsageUnavailable(fresh) ||
-      isClaudeNonSubscriptionUsage(fresh)
-    ) {
-      return fresh
-    }
-
-    if (!previous || hasKnownProvenanceChange(previous, fresh)) {
-      return fresh
-    }
-
-    const failureKind = fresh.usageMetadata?.failureKind
-    // Only these lapsed tokens renew themselves when their CLI next runs; others may be a real expiry.
-    const staleThresholdMs =
-      failureKind === 'rate-limited' ||
-      (fresh.provider === 'kimi' && failureKind === 'delegated-refresh-required') ||
-      isClaudeUsageWaitingForClaude(fresh) ||
-      isCodexUsageWaitingForCodex(fresh)
-        ? LONG_STALE_THRESHOLD_MS
-        : STALE_THRESHOLD_MS
-    const now = Date.now()
-    if (now - previous.updatedAt > staleThresholdMs) {
-      return fresh
-    }
-
-    const current = withoutResetWindows(previous, now)
-    if (!hasUsageWindows(current)) {
-      return fresh
-    }
-
-    // Preserve recent display through transient errors until stale expiry, avoiding empty-bar flashes.
-    return {
-      ...current,
-      error: fresh.error,
-      status: 'error',
-      usageMetadata: {
-        ...previous.usageMetadata,
-        ...fresh.usageMetadata,
-        // Error kind and attempt belong to this failure, not an older snapshot.
-        failureKind: fresh.usageMetadata?.failureKind,
-        refreshNeedsGhSetup: fresh.usageMetadata?.refreshNeedsGhSetup,
-        attemptedAccount: fresh.usageMetadata?.attemptedAccount,
-        authFailureAccount: fresh.usageMetadata?.authFailureAccount,
-        lastSuccessfulSource:
-          previous.usageMetadata?.lastSuccessfulSource ?? previous.usageMetadata?.source
-      }
-    }
+    return mergeWithPreviousRateLimits(fresh, previous)
   }
 
   protected trackActiveFailureStreak(

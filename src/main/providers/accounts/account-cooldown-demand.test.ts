@@ -69,12 +69,14 @@ describe('account cooldown codec and demand evaluator', () => {
       return ((stT = fbS), recD.noteTurnSucceeded(r, NOW), stT.accountCooldowns.claude)
     }
     const cR = (x: ReturnType<typeof mkO>, on?: (k: string, at: number) => void) =>
-      fbCd.clearFallbackCooldownsAfterReadings(fbS, CL, x, on)?.accountCooldowns?.claude
-    const rC = fbCd.createProviderRecoveryCheck(CL, U, (k, s) => hRec.hasRecoveredAfter(CL, k, s))
+      fbCd.clearFallbackCooldownsAfterReadings(fbS, CL, x, NOW, on)?.accountCooldowns?.claude
+    const rC = fbCd.createProviderRecoveryCheck(CL, U, NOW, (k, s, n) =>
+      hRec.hasRecoveredAfter(CL, k, s, n)
+    )
     const hold = switchTargetHold(CL, () => ({ accountCooldowns: { claude: { [kf]: t1 } } }), nil)
     const cOut = [runT('claude-sonnet-4-6'), runT('claude-fable-4'), cR(mkO())]
     const cExp = [{ [kf]: t1 }, { [ko]: t1 }, { [kf]: t1 }, {}, false]
-    eq([...cOut, cR(mkO({ fableWeekly: w(20, t1) })), dE.demandReadingShowsRoom(nS, f)], cExp)
+    eq([...cOut, cR(mkO({ fableWeekly: w(20, t1) })), dE.demandReadingShowsRoom(nS, f, NOW)], cExp)
     const s5O = mkO({ session: w(20, t1), weekly: w(100, t3), updatedAt: NOW })
     const s5C = cR(s5O, (k, at) => hRec.options.noteRecovered(CL, k, at))
     const hOut = [s5C, rC(k5, NOW - H), rC(kf, NOW - H), rC(k7, NOW - H)]
@@ -141,7 +143,7 @@ describe('account cooldown codec and demand evaluator', () => {
     const x5 = { codex: { 'v1:m:a1:x.w.300': t1 } }
     const cxF = { accountCooldowns: x5, accountFallbackCooldowns: x5 }
     const onX = (k: string, at: number) => hRec.options.noteRecovered(CX, k, at)
-    fbCd.clearFallbackCooldownsAfterReadings(cxF, CX, mkO({ updatedAt: NOW }, CX), onX)
+    fbCd.clearFallbackCooldownsAfterReadings(cxF, CX, mkO({ updatedAt: NOW }, CX), NOW, onX)
     let cxSt: Partial<GS> = {}
     const setC = (p: object) => (cxSt = { ...cxSt, ...p })
     const hasC = (k: string, s: number) => hRec.hasRecoveredAfter(CX, k, s)
