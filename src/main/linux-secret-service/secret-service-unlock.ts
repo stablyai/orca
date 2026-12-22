@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { DBUS_DAEMON, openSessionBus, type DbusSessionConnection } from './dbus-session-connection'
 import { dbusString, dbusStringArray } from './dbus-wire-types'
 
@@ -13,9 +14,14 @@ const PROBE_TIMEOUT_MS = 1500
 type CollectionState = 'unlocked' | 'locked' | 'unavailable'
 
 // GLib can use a TCP session bus that our Unix socket client cannot open.
-async function probeTcpBus(
+function probeTcpBus(deadline: number): Promise<CollectionState> {
+  // A child ignoring SIGTERM can take two more seconds to reap. Do not hold up navigation.
+  return withTimeout(callUnlock(deadline, 'gdbus'), deadline - Date.now(), 'unavailable')
+}
+
+async function callUnlock(
   deadline: number,
-  program: 'gdbus' | 'dbus-send' = 'gdbus'
+  program: 'gdbus' | 'dbus-send'
 ): Promise<CollectionState> {
   const timeoutMs = deadline - Date.now()
   if (timeoutMs <= 0) {
@@ -55,7 +61,7 @@ async function probeTcpBus(
       'code' in error &&
       (error.code === 'ENOENT' || error.code === 'EACCES')
     ) {
-      return probeTcpBus(deadline, 'dbus-send')
+      return callUnlock(deadline, 'dbus-send')
     }
     return 'unavailable'
   }
