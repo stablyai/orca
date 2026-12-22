@@ -16,6 +16,9 @@ const oneLine = (text: string | null | undefined) => text?.replace(/\s+/g, ' ').
 
 // Shell builtins that set the stage for the command that matters ("cd app && pnpm test").
 const SETUP_WORDS: ReadonlySet<string> = new Set(['cd', 'export', 'set', 'source', '.', 'unset'])
+// Stop before splitting a for((...)) header at its semicolons, or a compact if(true) at "then".
+const SHELL_CONTROL_WORD =
+  /^(?:for|while|until|select|do|done|if|then|elif|else|fi|case|esac|function)$/
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
 /** The program a command runs ("pnpm" for `cd app && FOO=1 pnpm test`), or null when none stands out. */
@@ -33,6 +36,9 @@ export function commandProgram(command: string): string | null {
     }
     if (!head || SETUP_WORDS.has(head)) {
       continue
+    }
+    if (!wrapped && (head.startsWith('for((') || SHELL_CONTROL_WORD.test(head))) {
+      return null
     }
     const program = head.split('/').pop() ?? ''
     if (/^[\w.+-]+$/.test(program)) {
