@@ -86,13 +86,14 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const commandPending = useNativeChatViewGuardRef('command-pending', false)
   const legacyLaunchStop = useStructuredLegacyLaunchStop(sessionId)
   const transportState = useStructuredAgentSessionTransportState(state, transportEnabled)
+  const readOptions = args.readComposerOptions !== false
   const options = useStructuredAgentSessionOptions({
     agent,
     sessionId,
     target,
     transportEnabled,
-    isVisible: args.isVisible,
-    providerVisible,
+    isVisible: args.isVisible && readOptions,
+    providerVisible: providerVisible && readOptions,
     providerStarting,
     ...(args.providerRunning ? { providerRunning: true } : {}),
     ...(args.hostOptionStamp ? { hostOptionStamp: args.hostOptionStamp } : {}),
@@ -314,8 +315,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     sendFollowUp: nativeChatSendFollowUp((alt) => structuredAgentSessionSendQueues(queue, alt)),
     cancel: (turnId: string | undefined, prompt?: { itemId: string; expectedRevision: number }) =>
       cancelStructuredAgentSessionPrompt(admit(), turnId, prompt),
-    stopBackgroundTask: (taskId?: string) =>
-      stopStructuredAgentSessionBackgroundTask(mutate, taskId),
+    stopBackgroundTask: (id?: string) => stopStructuredAgentSessionBackgroundTask(mutate, id),
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,

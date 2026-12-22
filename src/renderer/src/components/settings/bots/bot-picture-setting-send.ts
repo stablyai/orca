@@ -6,6 +6,7 @@ import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { uploadBotAvatar } from '@/lib/bot-catalog'
 import { botRefKey } from '@/lib/bot-hosts'
 import { noteBotPictureFailure, noteBotPictureSaved } from '@/components/bots/bot-picture-ops'
+import { dropSavedPicture } from '@/components/bots/avatar-generation-requests'
 import {
   keepSavedPictureDescription,
   savedPictureDescription
@@ -68,6 +69,7 @@ export async function sendBotPicture(
     acked(saved)
     keepSavedPictureDescription(saved, png, known)
     if (live.kept?.id === target.id) {
+      dropSavedPicture(key, png)
       setKept({ ...target, avatar: saved.avatar, replaced: undefined })
     }
     return true

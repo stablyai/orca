@@ -22,7 +22,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
-import { hasTelegramAttachments } from './telegram-media'
+import { listTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -120,11 +120,9 @@ export class TelegramRouter {
     ) {
       return IGNORE
     }
-    await this.deps.stateStore.recordPerson(
-      botId,
-      { userId: author.id, name: author.name, username: from.username },
-      now
-    )
+    const { id: userId, name } = author
+    const person = { userId, name, username: from.username, seenInDm: msg.chat.type === 'private' }
+    await this.deps.stateStore.recordPerson(botId, person, now)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const ageSec = Math.floor(now / 1000) - msg.date
 
@@ -197,6 +195,7 @@ export class TelegramRouter {
         ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
+    const attachments = listTelegramAttachments(msg)
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
       this.deps.recentContext.push(botId, msg.chat.id, topicId, {
@@ -204,6 +203,7 @@ export class TelegramRouter {
         senderId: author.id,
         senderName: author.name,
         text: rawText,
+        attachments,
         timestampSec: msg.date
       })
     }
@@ -215,7 +215,7 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    const hasMedia = hasTelegramAttachments(msg)
+    const hasMedia = attachments.length > 0
     if (
       !rawText &&
       !hasMedia &&
@@ -272,7 +272,8 @@ export class TelegramRouter {
           msg.chat.id,
           topicId,
           msg.message_id,
-          (id) => localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, id)
+          bot,
+          botRef.ownerUserId
         )
     return {
       kind: 'message',
