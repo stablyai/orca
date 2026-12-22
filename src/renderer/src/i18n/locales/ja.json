@@ -22079,7 +22079,7 @@
         "providerExitedRow": "この応答の途中で {{agent}} が停止しました。この会話で続けることができます。",
         "providerExitedRejection": "このメッセージが送信される前に {{agent}} が停止しました。",
         "providerExitedAnswer": "{{agent}} が停止したため、回答は送信されませんでした。続けるにはメッセージを送信してください。",
-        "claudeEffortInvalid": "Claude の推論量が無効です。low、medium、high、xhigh、max のいずれかを選択して、もう一度送信してください。",
+        "claudeEffortInvalid": "Claude の推論レベルが無効です。low、medium、high、xhigh、max のいずれかを選択して、もう一度送信してください。",
         "providerUnavailable": "サービスが混雑しているため、{{agent}} は応答できませんでした。別のモデルを選ぶか、しばらく待ってから再送してください。",
         "providerSafetyStopped": "{{agent}} は安全確認の後、この応答を停止しました。リクエストを見直して再送してください。",
         "providerResponseFailed": "{{agent}} はこの応答を完了できませんでした。詳細を開いて確認してください。",
@@ -22361,7 +22361,7 @@
         "copyImageFailed": "画像をコピーできませんでした",
         "copyImageTooLarge": "画像が大きすぎるためコピーできません。",
         "imageCopied": "画像をコピーしました",
-        "workspaceAttachmentMismatch": "ファイルはソースワークスペースにのみ添付できます。",
+        "workspaceAttachmentMismatch": "ファイルは元のワークスペースにのみ添付できます。",
         "attachmentOwnerChanged": "このワークスペースは接続中にホストを変更しました。ファイルを再度ドロップしてください。",
         "attachmentUnreadable": "ドロップされたファイルを読み取れませんでした。",
         "tooManyAttachments": "一度に添付できるファイルは {{value0}} 個以下です。",
@@ -22401,7 +22401,7 @@
         "modelAndEffort": "モデルと推論レベル",
         "modelsLoading": "モデルを読み込み中…",
         "signInForModels": "使用できるモデルを表示するにはサインインしてください。",
-        "bots": "ボット",
+        "bots": "Bots",
         "files": "ファイル",
         "skillPillLabel": "スキル: {{name}}",
         "filePillLabel": "ファイル: {{name}}",
@@ -22442,7 +22442,7 @@
         "pasteSaving": "貼り付けたテキストを保存中…",
         "mentionUnavailable": "このチャットには送信できません",
         "mentionChecking": "ボットのチャットを確認中…",
-        "clearingHold": "このチャットを消去中…",
+        "clearingHold": "このチャットをクリア中…",
         "sendingPreviousMessage": "前のメッセージを送信中…",
         "sendTemporarilyBlocked": "現在は送信できません。現在の処理が終わるまでお待ちください",
         "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
@@ -22644,7 +22644,7 @@
       },
       "scrollMessageToTop": "このメッセージを一番上までスクロールします",
       "loadingEarlier": "読み込み中…",
-      "loadEarlier": "以前のメッセージをロードする",
+      "loadEarlier": "以前のメッセージを読み込む",
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした。",
       "loadEarlierRetry": "再試行",
       "loadingEarlierMessages": "以前のメッセージを読み込み中…",
@@ -22763,7 +22763,7 @@
         "finished": "{{task}} を完了しました",
         "reset": "保留中としてマーク: {{task}}",
         "updated": "{{task}} を更新しました",
-        "unchanged": "タスクは変更されていない",
+        "unchanged": "タスクに変更なし",
         "showAll": "完全なタスクリスト",
         "progress_other": "タスク {{count}} 件中 {{completed}} 件完了",
         "progress": "{{total}} 件中 {{completed}} 件のタスクが完了しました",
@@ -23280,8 +23280,8 @@
       "explicitChatWorkspaceAccess": "Orca にはこのワークスペースフォルダーを開く権限がありません。フォルダーの権限を確認してから、もう一度お試しください。",
       "explicitChatUnavailable": "このワークスペースではチャットを実行できません。Agent のインストール状況を確認するか、ターミナルで開いてください。",
       "goalControl": {
-        "settingsRejected": "Codex は選択したモデルと推論量を適用できませんでした。目標の変更は送信されていません。選択内容を確認して、もう一度お試しください。",
-        "settingsUnconfirmed": "Codex は選択したモデルと推論量の適用を確認しませんでした。目標の変更は送信されていません。チャットを確認して、もう一度お試しください。",
+        "settingsRejected": "Codex は選択したモデルと推論レベルを適用できませんでした。目標の変更は送信されていません。選択内容を確認して、もう一度お試しください。",
+        "settingsUnconfirmed": "Codex は選択したモデルと推論レベルの適用を確認しませんでした。目標の変更は送信されていません。チャットを確認して、もう一度お試しください。",
         "pauseUnconfirmed": "Codex の実行は停止しましたが、目標の一時停止は確認されていません。続行する前に目標を確認してください。",
         "workloadUnconfirmed": "Codex が停止要求を受け付けました。Orca はすべてのバックグラウンド処理の終了を確認できませんでした。続行する前に、実行中のコマンドがないか確認してください。",
         "stopUnconfirmed": "Codex の停止を確認できませんでした。続行する前にチャットを確認してください。",
@@ -23361,7 +23361,7 @@
         "branch": "ターミナルで以前のメッセージまで巻き戻す",
         "tree": "ターミナルでセッションツリーを参照",
         "session": "セッション情報と操作を表示",
-        "fast": "優先サービス階層を切り替え",
+        "fast": "優先サービスティアを切り替え",
         "tools": "Agent から見えるツールを表示",
         "jobs": "バックグラウンドジョブを表示",
         "git": "ターミナルで Git ビューアーを開く",
@@ -23723,11 +23723,11 @@
         "hidden": "Orca は今後 CI 結果の行を表示しません"
       },
       "openedPullRequests": {
-        "one": "{{name}} を開きました",
-        "hide": "開いたプルリクエストを表示しない",
-        "hidden": "Orca は今後開いたプルリクエストを表示しません",
+        "one": "{{name}} を作成しました",
+        "hide": "作成した PR を表示しない",
+        "hidden": "Orca は今後作成した PR を表示しません",
         "many_one": "{{count}} 件のプルリクエストを開きました",
-        "many_other": "{{count}} 件のプルリクエストを開きました"
+        "many_other": "{{count}} 件の PR を作成しました"
       },
       "splitRight": "右に分割",
       "splitDown": "下に分割",
@@ -24198,9 +24198,9 @@
         "signIn": {
           "external": "開いたページで完了してください",
           "waiting": "サインイン待ち…",
-          "waitingBrowser": "ブラウザー待ち…",
+          "waitingBrowser": "ブラウザの応答を待機中…",
           "action": "サインイン",
-          "remote": "サインイン後、ブラウザーは読み込めないページに移動します。そのページのアドレスをコピーし、ここに貼り付けてください。",
+          "remote": "サインイン後、ブラウザは読み込めないページに移動します。そのページのアドレスをコピーし、ここに貼り付けてください。",
           "done": "完了",
           "finish": "完了",
           "openAgain": "もう一度開く",
@@ -24289,7 +24289,7 @@
         "play": "再生",
         "remove": "削除",
         "removeNote": "メモ {{number}} を削除",
-        "removed_other": "{{count}} 件を削除",
+        "removed_other": "{{count}} 件削除済み",
         "save": "保存",
         "seek": "再生位置",
         "showNotes_other": "メモを表示（{{count}}）",
@@ -24397,7 +24397,7 @@
         "remoteImageCopied": "URL をコピーしました",
         "copyRemoteImageUrl": "画像の URL をコピー",
         "loadRemoteImage": "画像を読み込む",
-        "openRemoteImageInBrowser": "ブラウザーで開く"
+        "openRemoteImageInBrowser": "ブラウザで開く"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -24431,7 +24431,7 @@
         "SortableTabContextMenu": {
           "switchToTerminalView": "ターミナルで続行",
           "switchToChatView": "チャットで続行",
-          "allowAutoClose": "自動終了を許可",
+          "allowAutoClose": "自動で閉じるのを許可",
           "scrollColorsLeft": "色を左にスクロール",
           "scrollColorsRight": "色を右にスクロール"
         },
@@ -24489,7 +24489,7 @@
         },
         "scan": {
           "progress": "ワークスペースのスキャン ({{value0}}/{{value1}})",
-          "singleError": "{{value0}}: {{value1}} をチェックできませんでした。一部のワークスペースが見つからない可能性があります。更新して再試行してください。",
+          "singleError": "{{value0}} を確認できませんでした: {{value1}}。一部のワークスペースが表示されていない可能性があります。更新して再試行してください。",
           "noWorkspaces": "ワークスペースが見つかりません。",
           "fallbackRepository": "リポジトリ",
           "gitListFailed": "Git はワークツリーをリストできませんでした",
@@ -24939,7 +24939,7 @@
           "delete": "削除",
           "inUse": "使用中",
           "use": "使用",
-          "setUpCloud": "設定",
+          "setUpCloud": "セットアップ",
           "download": "ダウンロード",
           "cloud": "クラウド",
           "where": "モデルの実行場所",
@@ -25108,7 +25108,7 @@
           "dialog": {
             "createToken": "作成する",
             "environmentManagedLine": "ORCA_BITBUCKET_* 環境変数で設定されています。ここで保存するには解除してください。",
-            "accessTokenNeeds": "プルリクエストの読み取り権限が必要です。",
+            "accessTokenNeeds": "PR の読み取り権限が必要です。",
             "atlassianEmail": "Atlassian のメールアドレス",
             "requiredScopes": "必要なスコープ",
             "apiBaseUrl": "API ベース URL",
@@ -25275,7 +25275,7 @@
           "botWorkActive": "ボットの作業がまだ進行中",
           "botWorkspaceShared": "ボットがまだ使用中",
           "botStorageUnverified": "ボットの状態を確認できませんでした",
-          "openPr": "プルリクエストがまだオープン"
+          "openPr": "PR がまだオープン"
         },
         "trigger": {
           "startup": "起動時",
@@ -25471,7 +25471,7 @@
           "signedOutDetail": "スマートフォンからの直接アクセスに必要です。",
           "updateFirst": "スマートフォンからの直接アクセス用にサインインするには Orca を更新してください。",
           "cantSave": "サインイン情報を保存できません：{{reason}}",
-          "confirmCode": "ブラウザーで <userCode>{{code}}</userCode> を確認してください。",
+          "confirmCode": "ブラウザで <userCode>{{code}}</userCode> を確認してください。",
           "signIn": "サインイン",
           "signInAgain": "再サインイン",
           "mobileGroupHeader": "スマートフォンから直接アクセスするには WSL ホストにサインインしてください。",
@@ -25846,7 +25846,7 @@
           "dialog": {
             "keepInOrcaTitle": "ターミナルのリンクを引き続き Orca で開きますか?",
             "openInOrcaTitle": "ターミナルのリンクを Orca で開きますか?",
-            "shortcutSummary": "{{shortcut}}-クリックで一度だけシステムブラウザーで開きます。設定で変更できます。"
+            "shortcutSummary": "{{shortcut}}-クリックで一度だけシステムブラウザで開きます。設定で変更できます。"
           }
         }
       }
