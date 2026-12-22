@@ -48,4 +48,16 @@ describe('SendParams on compatibility', () => {
     expect(parsed.success).toBe(true)
     expect(parsed.data?.on).toBeUndefined()
   })
+
+  it('keeps empty on absent for a non-automation interrupt', () => {
+    const parsed = getCompiledSchema(SendParams).safeParse({
+      to: 'dispatch:ctx_1',
+      subject: 'Interrupt',
+      type: 'status',
+      interrupt: true,
+      on: ''
+    })
+    expect(parsed.success).toBe(true)
+    expect(parsed.data?.on).toBeUndefined()
+  })
 })

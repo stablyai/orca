@@ -18,7 +18,7 @@ export async function resolveSendSender(
   { flags, client, cwd }: Pick<HandlerContext, 'flags' | 'client' | 'cwd'>,
   mail: { to: string | undefined; type: string | undefined }
 ): Promise<{ from: string | undefined; automationSender: boolean }> {
-  const declared = getOptionalStringFlag(flags, 'from')
+  const declared = getOptionalStringFlag(flags, 'from')?.trim()
   if (isAutomationSender(declared)) {
     // A structured chat is still a chat, including old children without an injected session ID.
     if (hasStructuredSessionMarker()) {

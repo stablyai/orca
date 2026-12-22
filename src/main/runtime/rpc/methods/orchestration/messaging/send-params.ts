@@ -87,7 +87,7 @@ export const SendParams = lazyZodSchema(() =>
         })
       }
       if (params.interrupt) {
-        const message = sendInterruptArgumentError(params)
+        const message = sendInterruptArgumentError({ ...params, on })
         if (message) {
           ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['interrupt'] })
         }

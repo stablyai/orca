@@ -119,6 +119,9 @@ describe('orchestration send --from automation:<id>', () => {
     await expect(send({ from: 'automation:nightly-etl', type: 'status' })).rejects.toThrow(
       /chat session has no orchestration identity/
     )
+    await expect(send({ from: ' automation:nightly-etl ', type: 'status' })).rejects.toThrow(
+      /chat session has no orchestration identity/
+    )
     const inferred = await send({ type: 'status' }).catch((err: unknown) => err)
     expect(inferred).toBeInstanceOf(RuntimeClientError)
     const message = inferred instanceof Error ? inferred.message : String(inferred)
