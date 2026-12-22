@@ -12,6 +12,8 @@ import type { UsageWidgetSummary } from './usage-widget-summary'
 export type UsageWidgetSchemed = Record<MobileColorScheme, string>
 
 export type UsageWidgetMeter = {
+  /** The window it measures, such as "5h" or "7d". */
+  label: string
   value: string
   /** The bar's fill, 0 to 1, of the shown percentage (used or remaining). */
   fill: number
@@ -21,11 +23,14 @@ export type UsageWidgetMeter = {
 }
 
 export type UsageWidgetAgent = {
+  /** The provider, plus the account when the provider has several. */
   id: string
+  /** Set on the login in use, so picking just the provider follows it. */
+  currentOf?: string
   title: string
   /** The app's mark as a PNG in the shared widget folder, per color scheme. */
   icon?: UsageWidgetSchemed
-  /** The higher of the two current windows' used percent, for the automatic "most used" pick. */
+  /** The highest of the current windows' used percent, for the automatic "most used" pick. */
   peak: number
   /** When the desktop last sent this agent's numbers; the widget dates and dims by the agents it shows. */
   updatedAt: number
@@ -34,6 +39,10 @@ export type UsageWidgetAgent = {
   stale: boolean
   session?: UsageWidgetMeter
   weekly?: UsageWidgetMeter
+  /** Another limit, only while it is more used than the weekly one or the agent has no weekly one. */
+  other?: UsageWidgetMeter
+  /** The other limit is the most used of all, so a widget with room for one number shows it. */
+  otherFirst?: true
 }
 
 export type UsageWidgetHost = {
@@ -57,7 +66,7 @@ export type UsageWidgetPalette = {
 /** Everything the widget draws, precomputed for one timeline entry: the widget runtime can't import app code.
  * Absent values are left out, never null: expo-widgets stores props in UserDefaults, which rejects NSNull. */
 // Bump when the props shape changes; the widget shows its placeholder for any other version.
-export const USAGE_WIDGET_PROPS_VERSION = 4
+export const USAGE_WIDGET_PROPS_VERSION = 5
 
 export type UsageWidgetProps = {
   v: typeof USAGE_WIDGET_PROPS_VERSION
@@ -116,7 +125,37 @@ function widgetPalette(scheme: MobileColorScheme): UsageWidgetPalette {
   }
 }
 
-type SummaryWindow = UsageWidgetSummary['hosts'][number]['providers'][number]['session']
+type SummaryProvider = UsageWidgetSummary['hosts'][number]['providers'][number]
+type SummaryWindow = SummaryProvider['session']
+
+export function usageWidgetAgentId({ provider, account }: SummaryProvider): string {
+  return account ? `${provider}:${account.id}` : provider
+}
+
+export function usageWidgetAccountName(
+  account: NonNullable<SummaryProvider['account']>,
+  t: Translate
+): string {
+  return account.label ?? t('accounts.screen.default', 'System default')
+}
+
+function agentTitle({ provider, account }: SummaryProvider, hasIcon: boolean, t: Translate) {
+  const name = getProviderDisplayName(provider)
+  if (!account) {
+    return name
+  }
+  // Beside the provider's mark the account name is enough, and there is little room.
+  const accountName = usageWidgetAccountName(account, t)
+  return hasIcon ? accountName : `${name} · ${accountName}`
+}
+
+function leadingOther({ session, weekly, other }: SummaryProvider, now: number): SummaryWindow {
+  if (!other || (!session && !weekly)) {
+    return other ?? null
+  }
+  const used = currentWindow(other, now)?.usedPercent ?? -1
+  return used > (currentWindow(weekly, now)?.usedPercent ?? -1) ? other : null
+}
 
 // A window past its reset no longer holds the saved number.
 function currentWindow(window: SummaryWindow, now: number): SummaryWindow {
@@ -124,6 +163,7 @@ function currentWindow(window: SummaryWindow, now: number): SummaryWindow {
 }
 
 function widgetMeter(
+  label: string,
   window: SummaryWindow,
   now: number,
   counting: boolean,
@@ -139,6 +179,7 @@ function widgetMeter(
     usageBarFill(used, current === null, display, paletteForScheme(scheme))
   const { shown } = fillFor('light')
   return {
+    label,
     value: formatUsageBarValue(shown, display, t),
     fill: (shown ?? 0) / 100,
     color: schemed((scheme) => fillFor(scheme).color),
@@ -178,6 +219,7 @@ type TimelineInput = {
  * writes again: times would stand still there, so they are left out. */
 function widgetProps(input: TimelineInput & { counting: boolean }): UsageWidgetProps {
   const { now, counting, display, t } = input
+  const labels = widgetLabels(t)
   const hosts = input.summary.hosts
     .map((host): UsageWidgetHost => ({
       id: host.id,
@@ -186,22 +228,33 @@ function widgetProps(input: TimelineInput & { counting: boolean }): UsageWidgetP
       url: input.linkFor(host.id),
       agents: host.providers.map((provider): UsageWidgetAgent => {
         const icon = input.icons[provider.provider]
-        const session = widgetMeter(provider.session, now, counting, display, t)
-        const weekly = widgetMeter(provider.weekly, now, counting, display, t)
+        const session = widgetMeter(labels.session, provider.session, now, counting, display, t)
+        const weekly = widgetMeter(labels.weekly, provider.weekly, now, counting, display, t)
+        const other = widgetMeter(
+          provider.other?.label ?? '',
+          leadingOther(provider, now),
+          now,
+          counting,
+          display,
+          t
+        )
         const updatedAt = Math.min(now, provider.updatedAt)
+        const shortUsed = currentWindow(provider.session, now)?.usedPercent ?? -1
+        const longUsed = currentWindow(provider.weekly, now)?.usedPercent ?? -1
+        const otherUsed = currentWindow(provider.other ?? null, now)?.usedPercent ?? -1
         return {
-          id: provider.provider,
-          title: getProviderDisplayName(provider.provider),
-          peak: Math.max(
-            currentWindow(provider.session, now)?.usedPercent ?? -1,
-            currentWindow(provider.weekly, now)?.usedPercent ?? -1
-          ),
+          id: usageWidgetAgentId(provider),
+          ...(provider.account?.current ? { currentOf: provider.provider } : {}),
+          title: agentTitle(provider, icon !== undefined, t),
+          peak: Math.max(shortUsed, longUsed, otherUsed),
           updatedAt,
           updated: counting ? formatUsageUpdated(updatedAt, now, t) : '',
           stale: now - updatedAt > USAGE_WIDGET_STALE_AFTER_MS,
           ...(icon ? { icon } : {}),
           ...(session ? { session } : {}),
-          ...(weekly ? { weekly } : {})
+          ...(weekly ? { weekly } : {}),
+          ...(other ? { other } : {}),
+          ...(other && otherUsed > Math.max(shortUsed, longUsed) ? { otherFirst: true } : {})
         }
       })
     }))
@@ -210,7 +263,7 @@ function widgetProps(input: TimelineInput & { counting: boolean }): UsageWidgetP
     v: USAGE_WIDGET_PROPS_VERSION,
     hosts,
     url: input.linkFor(),
-    labels: widgetLabels(t),
+    labels,
     palettes: { light: widgetPalette('light'), dark: widgetPalette('dark') }
   }
 }
@@ -232,7 +285,9 @@ export function buildUsageWidgetTimeline(
     host.providers.flatMap((provider) => [
       // stale is strictly past the hour, so the entry that dims sits just after it.
       provider.updatedAt + USAGE_WIDGET_STALE_AFTER_MS + 1,
-      ...[provider.session?.resetsAt, provider.weekly?.resetsAt].filter((time) => time != null)
+      ...[provider.session?.resetsAt, provider.weekly?.resetsAt, provider.other?.resetsAt].filter(
+        (time) => time != null
+      )
     ])
   )
   const times = [...new Set([...ticks, ...changes.filter((time) => time > input.now)])].sort(

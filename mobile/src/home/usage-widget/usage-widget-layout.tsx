@@ -50,7 +50,7 @@ function UsageWidgetLayout(
     </VStack>
   )
   const blank = [containerBackground({ type: 'material', material: 'regular' }, 'widget')]
-  if (props?.v !== 4) {
+  if (props?.v !== 5) {
     return note(props?.labels?.empty, blank)
   }
   // A damaged save of the right version still must not show an error in place of the widget.
@@ -95,7 +95,9 @@ function UsageWidgetLayout(
     const rows = configuration.agents ?? []
     const picked = custom
       ? rows.flatMap((id, index) =>
-          rows.indexOf(id) === index ? host.agents.filter((agent) => agent.id === id) : []
+          rows.indexOf(id) === index
+            ? host.agents.filter((agent) => agent.id === id || agent.currentOf === id)
+            : []
         )
       : []
     // Rows all set to "none" leave the widget empty rather than falling back.
@@ -105,19 +107,29 @@ function UsageWidgetLayout(
     const agents = cleared
       ? []
       : picked.length > 0
-        ? picked.slice(0, limit)
+        ? picked.filter((agent, index) => picked.indexOf(agent) === index).slice(0, limit)
         : host.agents.filter((a) => top.includes(a))
-    // Dated and dimmed by the newest of the agents shown, not the desktop's newest.
-    const newest = agents.reduce<UsageWidgetAgent | null>(
-      (best, agent) => (best && best.updatedAt >= agent.updatedAt ? best : agent),
+    // Accounts not in use are read less often, so the one time shown is the oldest of the agents shown.
+    const oldest = agents.reduce<UsageWidgetAgent | null>(
+      (best, agent) => (best && best.updatedAt <= agent.updatedAt ? best : agent),
       null
     )
+    const dimmed = (agent: UsageWidgetAgent) => opacity(agent.stale ? 0.45 : 1)
 
+    // Unless a window was chosen, a tighter limit takes the weekly one's place under its own name.
+    const longMeter = (agent: UsageWidgetAgent) =>
+      choice === 'automatic' ? (agent.other ?? agent.weekly) : (agent.weekly ?? agent.other)
     const meterOf = (agent: UsageWidgetAgent, kind: 'session' | 'weekly' | 'either') =>
-      kind === 'either' ? (agent.session ?? agent.weekly) : agent[kind]
+      kind === 'session'
+        ? agent.session
+        : kind === 'weekly'
+          ? longMeter(agent)
+          : agent.otherFirst
+            ? agent.other
+            : (agent.session ?? longMeter(agent))
     // The window a row shows, so a lone percentage can still say whether it is 5h or 7d.
-    const kindOf = (agent: UsageWidgetAgent, kind: 'session' | 'weekly' | 'either') =>
-      kind !== 'either' ? kind : agent.session ? 'session' : agent.weekly ? 'weekly' : null
+    const labelOf = (agent: UsageWidgetAgent, kind: 'session' | 'weekly' | 'either') =>
+      meterOf(agent, kind)?.label ?? (kind === 'either' ? '' : labels[kind])
 
     const caption = (text: string) => (
       <Text
@@ -130,7 +142,7 @@ function UsageWidgetLayout(
         {text}
       </Text>
     )
-    const updated = newest?.updated ? (
+    const updated = oldest?.updated ? (
       <Text
         modifiers={[
           font({ textStyle: 'caption2' }),
@@ -139,7 +151,7 @@ function UsageWidgetLayout(
           fixedSize({ horizontal: true, vertical: false })
         ]}
       >
-        {newest.updated}
+        {oldest.updated}
       </Text>
     ) : null
     const value = (meter: UsageWidgetMeter | undefined, textStyle: 'caption' | 'subheadline') => (
@@ -147,7 +159,9 @@ function UsageWidgetLayout(
         modifiers={[
           font({ textStyle, weight: 'semibold' }),
           monospacedDigit(),
-          foregroundStyle(palette.primary)
+          foregroundStyle(palette.primary),
+          lineLimit(1),
+          fixedSize({ horizontal: true, vertical: false })
         ]}
       >
         {meter?.value ?? '—'}
@@ -212,7 +226,7 @@ function UsageWidgetLayout(
           modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' })]}
         >
           <HStack alignment="firstTextBaseline">
-            {caption(kind === 'session' ? labels.session : kind === 'weekly' ? labels.weekly : '')}
+            {caption(labelOf(agent, kind))}
             <Spacer minLength={2} />
             {value(meter, 'caption')}
           </HStack>
@@ -234,27 +248,28 @@ function UsageWidgetLayout(
     }
 
     let body
-    const rowKinds = agents.map((agent) => kindOf(agent, windows[0] ?? 'either'))
+    const rowLabels = agents.map((agent) => labelOf(agent, windows[0] ?? 'either'))
     // One window for every row is named once in the header; mixed windows are named on each row.
-    const sharedKind = rowKinds.every((kind) => kind === rowKinds[0]) ? rowKinds[0] : null
-    const windowLabel = (kind: 'session' | 'weekly' | null | undefined) =>
-      kind === 'session' ? labels.session : kind === 'weekly' ? labels.weekly : null
-    const headerLabel = small && windows.length === 1 ? windowLabel(sharedKind) : null
+    const sharedLabel = rowLabels.every((label) => label === rowLabels[0]) ? rowLabels[0] : null
+    const headerLabel = small && windows.length === 1 ? sharedLabel : null
     if (small && windows.length === 1) {
       body = agents.map((agent, index) => (
-        <VStack key={agent.id} alignment="leading" spacing={3}>
+        <VStack key={agent.id} alignment="leading" spacing={3} modifiers={[dimmed(agent)]}>
           <HStack alignment="firstTextBaseline">
             {agentLabel(agent, 12, false)}
             <Spacer minLength={4} />
-            {sharedKind ? null : caption(windowLabel(rowKinds[index]) ?? '')}
             {value(meterOf(agent, windows[0]), 'subheadline')}
           </HStack>
-          {bar(meterOf(agent, windows[0]))}
+          <HStack spacing={6}>
+            {/* Beside the bar, so the name keeps its room. */}
+            {sharedLabel ? null : caption(rowLabels[index] ?? '')}
+            {bar(meterOf(agent, windows[0]))}
+          </HStack>
         </VStack>
       ))
     } else if (small) {
       body = agents.map((agent) => (
-        <VStack key={agent.id} alignment="leading" spacing={3}>
+        <VStack key={agent.id} alignment="leading" spacing={3} modifiers={[dimmed(agent)]}>
           {agentLabel(agent, 12, false)}
           <HStack alignment="top" spacing={8}>
             {windows.map((kind) => windowMeter(agent, kind))}
@@ -269,7 +284,7 @@ function UsageWidgetLayout(
         Math.ceil(18 + 8.5 * Math.max(0, ...agents.map((a) => a.title.length)))
       )
       body = agents.map((agent) => (
-        <HStack key={agent.id} alignment="top" spacing={8}>
+        <HStack key={agent.id} alignment="top" spacing={8} modifiers={[dimmed(agent)]}>
           <HStack modifiers={[frame({ width: nameWidth, alignment: 'leading' })]}>
             {agentLabel(agent, 14, true)}
           </HStack>
@@ -284,7 +299,7 @@ function UsageWidgetLayout(
               key={agent.id}
               alignment="leading"
               spacing={6}
-              modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' })]}
+              modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' }), dimmed(agent)]}
             >
               {agentLabel(agent, 14, true)}
               {windows.map((kind) => windowMeter(agent, kind))}
@@ -295,11 +310,7 @@ function UsageWidgetLayout(
     }
 
     return (
-      <VStack
-        alignment="leading"
-        spacing={small ? 6 : 8}
-        modifiers={[...root, fill, opacity(newest?.stale ? 0.45 : 1)]}
-      >
+      <VStack alignment="leading" spacing={small ? 6 : 8} modifiers={[...root, fill]}>
         <HStack spacing={6}>
           <Text
             modifiers={[

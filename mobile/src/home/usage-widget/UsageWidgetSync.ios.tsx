@@ -15,7 +15,12 @@ import {
   parseUsageWidgetSummary,
   type UsageWidgetSummary
 } from './usage-widget-summary'
-import { buildUsageWidgetTimeline, USAGE_WIDGET_AUTOMATIC_DESKTOP } from './usage-widget-timeline'
+import {
+  buildUsageWidgetTimeline,
+  USAGE_WIDGET_AUTOMATIC_DESKTOP,
+  usageWidgetAccountName,
+  usageWidgetAgentId
+} from './usage-widget-timeline'
 import type { UsageWidgetSyncProps } from './UsageWidgetSync'
 
 const SUMMARY_KEY = 'orca:usageWidgetSummary'
@@ -130,7 +135,8 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
     const summary = buildUsageWidgetSummary({
       hosts,
       liveSnapshots: accountsByHost,
-      previous: latest.current
+      previous: latest.current,
+      t
     })
     latest.current = summary
     const providers = [
@@ -170,10 +176,31 @@ export function UsageWidgetSync({ hosts, hostsLoaded, accountsByHost }: UsageWid
       const agentOptions = [
         // Fixed-size rows can't be emptied once set; this clears one, and the widget skips it.
         { name: t('home.usage.widgetNoAgent', 'None'), value: USAGE_WIDGET_NO_AGENT },
-        ...providers.map((provider) => ({
-          name: getProviderDisplayName(provider),
-          value: provider
-        }))
+        ...providers.flatMap((provider) => {
+          const name = getProviderDisplayName(provider)
+          const logins = new Map(
+            summary.hosts.flatMap((host) =>
+              host.providers.flatMap((entry) =>
+                entry.provider === provider && entry.account
+                  ? [
+                      [
+                        usageWidgetAgentId(entry),
+                        `${name} · ${usageWidgetAccountName(entry.account, t)}`
+                      ] as const
+                    ]
+                  : []
+              )
+            )
+          )
+          return [
+            // The provider alone follows whichever login is in use.
+            {
+              name: logins.size > 0 ? `${name} · ${t('home.usage.active', 'Active')}` : name,
+              value: provider
+            },
+            ...[...logins].map(([value, label]) => ({ name: label, value }))
+          ]
+        })
       ]
       const key = JSON.stringify([
         // The entries spell out times and run for half a day, so unchanged content is still rewritten hourly.
