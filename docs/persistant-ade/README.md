@@ -122,12 +122,17 @@ orca ade account add --agent codex
 `orca ade doctor` 或 `orca ade service status` 仍会指向刚才的 ADE 配置，不会因为 `HOME`
 切到 provider 目录而生成第二套嵌套配置。
 
+同样的保存路径规则也适用于 `orca ade runtime stage`。即使当前 shell 已经执行过上面的
+`eval`，runtime 仍会放进原来的 `.persistant-ade/runtime`，不会放进
+`.persistant-ade/provider-home/.persistant-ade`。
+
 ## 当前边界
 
 - 独立服务已经安装在服务器，systemd 状态和 6810 端口已验证
 - 官方 Windows 和手机 Orca 不会自动发现 ADE。ADE 需要单独的配对入口或后续的网页/PWA 客户端
 - ADE 的 Claude、Codex 账号目录已经隔离，当前账号列表为空，真实登录和长流程仍需单独验收
 - 手机接入需要 relay 或可从手机访问的 pairing address，当前只验证了本机配对链接
+- ADE runtime 的构建版本来自当前源码包，可能和官方 Orca 发布版本不同。协议配对和状态调用已验证，Windows 真机兼容性仍需单独验收
 - 资源限制是保护官方 Orca 的第一层边界，仍需结合服务器总内存和同事工作负载调整
 
 ## 验收顺序
