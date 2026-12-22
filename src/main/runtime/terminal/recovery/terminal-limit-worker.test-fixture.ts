@@ -74,6 +74,11 @@ export function limitWorker(runtime: OrcaRuntimeService, paneKey: string, activi
       expect(mail()[0].body).toContain(
         activity === 'reported' ? 'has not scheduled' : 'may continue by itself later'
       )
+      if (activity === 'worker') {
+        expect(mail()[0].body).toContain(
+          'could not switch it now (the limit resets at 2026-12-08T19:00:00.000Z).'
+        )
+      }
       expect(mail()[0].body).toContain('worker-stop')
       if (activity === 'reassigned' || activity === 'finished') {
         db.completeDispatch(dispatch.id)
