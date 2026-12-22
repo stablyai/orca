@@ -65,7 +65,10 @@ export function listKnownLocalWorktrees(
     const rows = isFolderRepo(repo)
       ? listFolderRepoWorktrees(store, repo, false)
       : listGitRows(repo)
-    const worktrees = rows?.filter((worktree) => worktree.visible)
+    // A row with no saved identity gets one from the check; a made-up one would change under its tabs.
+    const worktrees = rows?.filter(
+      (worktree) => worktree.visible && allMeta[worktree.id]?.instanceId
+    )
     if (worktrees?.length) {
       known.push({
         repoId: repo.id,

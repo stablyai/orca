@@ -98,7 +98,7 @@ it('answers from the last good scan only, and never as proof of what exists', as
   }
 }, 30_000)
 
-it('writes nothing while reading, and sends only visible rows of the requested projects', async () => {
+it('writes nothing while reading, and sends only visible, already saved rows of the requested projects', async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), 'orca-known-read-only-')))
   const repoPath = gitListingDrivePathSpelling(join(scratch, 'project'))
   const hiddenPath = gitListingDrivePathSpelling(join(scratch, 'hidden'))
@@ -113,12 +113,15 @@ it('writes nothing while reading, and sends only visible rows of the requested p
     externalWorktreeVisibility: 'hide'
   }
   const folder: Repo = { ...repo, id: 'read-only-folder', path: scratch, kind: 'folder' }
-  const unrequested: Repo = { ...folder, id: 'unrequested' }
+  const unrequested: Repo = { ...repo, id: 'unrequested' }
   const repos = [repo, folder, unrequested]
   // Saved under the path spelling an older build wrote; a normal listing moves it.
   const staleId = composeWorktreeId(repo.id, accentedPath.normalize('NFD'))
   const metadata: Record<string, WorktreeMeta> = {
-    [staleId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Old spelling' })
+    [staleId]: mergeWorktreeMetaForWrite(undefined, { displayName: 'Old spelling' }),
+    [composeWorktreeId(repo.id, repoPath)]: mergeWorktreeMetaForWrite(undefined, {
+      instanceId: 'saved'
+    })
   }
   const setWorktreeMeta = vi.fn(() => mergeWorktreeMetaForWrite(undefined, {}))
   const adoptWorktreeIdentity = vi.fn(() => true)
@@ -150,10 +153,7 @@ it('writes nothing while reading, and sends only visible rows of the requested p
     const known = listKnownLocalWorktrees(store, [repo.id, folder.id])
     expect(
       known.map((result) => [result.repoId, result.worktrees.map((worktree) => worktree.path)])
-    ).toEqual([
-      [repo.id, [repoPath]],
-      [folder.id, [scratch]]
-    ])
+    ).toEqual([[repo.id, [repoPath]]])
     expect(setWorktreeMeta).not.toHaveBeenCalled()
     expect(adoptWorktreeIdentity).not.toHaveBeenCalled()
   } finally {
