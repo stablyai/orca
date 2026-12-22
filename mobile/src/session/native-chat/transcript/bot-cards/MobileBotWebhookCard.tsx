@@ -136,7 +136,13 @@ export function MobileBotWebhookCard({
                 })
               : t('chat.botCards.webhook.live', 'This webhook is live')
           }
-          meta={t('chat.botCards.webhook.urlOnComputer', 'Copy its URL from Orca on a computer')}
+          meta={
+            hook && hookBot
+              ? t('chat.botCards.webhook.urlInSettings', 'In {{bot}}’s settings, under Webhooks', {
+                  bot: hookBot.name
+                })
+              : t('chat.botCards.webhook.urlOnComputer', 'Copy its URL from Orca on a computer')
+          }
           fontScale={fontScale}
         />
       </View>

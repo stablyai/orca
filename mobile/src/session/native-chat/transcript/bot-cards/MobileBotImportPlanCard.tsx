@@ -91,7 +91,8 @@ export function MobileBotImportPlanCard({
       />
     )
   }
-  if (answer.dismissed && !reopened) {
+  // A dismissal the bot may not have heard keeps the card, which says so.
+  if (answer.dismissed && !answer.error && !reopened) {
     return (
       <MobileBotCardCapsule
         label={t('chat.botCards.importPlan.dismissedCapsule', 'Import from {{app}} not now', {

@@ -267,7 +267,8 @@ function MobileSameHostBotOfferCard({
       />
     )
   }
-  if (!view.open || (teammate && answer.dismissed)) {
+  // A dismissal the bot may not have heard keeps the card, which says so.
+  if (!view.open || (teammate && answer.dismissed && !answer.error)) {
     return (
       <MobileBotCardCapsule
         label={
@@ -327,7 +328,13 @@ function MobileSameHostBotOfferCard({
           quiet={teammate}
           actions={
             teammate
-              ? [{ label: t('chat.botCards.offer.notNow', 'Not now'), onPress: answer.dismiss }]
+              ? [
+                  {
+                    label: t('chat.botCards.offer.notNow', 'Not now'),
+                    disabled: answer.dismissed,
+                    onPress: answer.dismiss
+                  }
+                ]
               : view.open.actions === 'rename'
                 ? [{ label: say('rename'), onPress: edit }]
                 : [

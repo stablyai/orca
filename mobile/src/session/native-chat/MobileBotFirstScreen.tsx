@@ -224,7 +224,9 @@ export function MobileBotFirstScreen({
             fontScale={1}
           />
         ) : null}
-        {retryError ? <MobileBotCardBlocker tone="red" text={retryError} fontScale={1} /> : null}
+        {stepFailed && retryError ? (
+          <MobileBotCardBlocker tone="red" text={retryError} fontScale={1} />
+        ) : null}
         {stepFailed && failureBlock?.type === 'text' ? (
           <MobileNativeChatUsageLimitCard notice={failureBlock} fontScale={1} />
         ) : null}

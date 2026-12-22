@@ -154,7 +154,8 @@ export function MobileNativeChatConnectorOfferRow({
       />
     )
   }
-  if (!connected && answer.dismissed) {
+  // A dismissal the bot may not have heard keeps the card, which says so.
+  if (!connected && answer.dismissed && !answer.error) {
     return (
       <MobileBotCardCapsule
         label={t('bots.connectorOffer.dismissedCapsule', '{{service}} not now', { service: title })}
@@ -194,7 +195,7 @@ export function MobileNativeChatConnectorOfferRow({
               openSetup ? { label: connectLabel, onPress: openSetup } : null,
               {
                 label: t('chat.botCards.offer.notNow', 'Not now'),
-                disabled: !answer.ready,
+                disabled: !answer.ready || answer.dismissed,
                 onPress: answer.dismiss
               }
             ]}
