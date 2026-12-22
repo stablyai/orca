@@ -144,8 +144,7 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
       const outcome = activateAndRevealWorkspaceWithOutcome(destinationId, {
         executionHostId: host.id,
         providesInitialSurface: true,
-        revealInSidebar: false,
-        clearSidebarFilters: false
+        revealInSidebar: false
       })
       opening = reportAgentWorkspaceActivation(outcome, agent)
       return opening
