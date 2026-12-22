@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { CommitMessageAgentRuntimeTarget } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -16,7 +15,7 @@ import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemGitModelDiscoveryHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store, commitMessageAgentEnv } = context
   ipc.handle(

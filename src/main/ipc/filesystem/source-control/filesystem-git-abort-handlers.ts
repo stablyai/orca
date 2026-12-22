@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { GitAbortOperationRequest } from '../../../../shared/git/status/git-status-types'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -14,7 +13,7 @@ import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 /** Merge and rebase Abort; an expected run identity makes main refuse if the paused run changed. */
 export function registerFilesystemGitAbortHandlers(
   context: FilesystemHandlerContext,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const { store } = context
   ipc.handle(
