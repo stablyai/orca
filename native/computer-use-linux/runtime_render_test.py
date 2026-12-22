@@ -185,8 +185,9 @@ class SnapshotTest(unittest.TestCase):
         item.get_action_iface = unavailable
         item.get_n_actions.return_value = 2
         item.get_action_name = ("click", "").__getitem__
-        item.get_action_description = ("unused", "show details").__getitem__
+        item.get_action_description = Mock(side_effect=("unused", "show details").__getitem__)
         self.assertEqual(runtime.action_labels(item), ["click", "show details"])
+        item.get_action_description.assert_called_once_with(1)
 
 
 @unittest.skipIf(sys.platform == "win32", "the Linux bridge reads portal files with POSIX flags")
