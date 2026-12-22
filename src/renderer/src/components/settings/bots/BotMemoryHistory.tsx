@@ -18,19 +18,16 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function formatHistoryDate(at: number, formatter: Intl.DateTimeFormat): string {
-  const date = new Date(at)
-  return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date)
-}
-
-function dayLabel(at: number, today: number, dayFormat: Intl.DateTimeFormat): string {
+function dayLabel(at: number, now: Date, dayFormat: Intl.DateTimeFormat): string {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   if (at >= today) {
     return translate('settings.bots.memoryHistory.today', 'Today')
   }
   if (at >= today - DAY_MS) {
     return translate('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
-  return formatHistoryDate(at, dayFormat)
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? date.toString() : dayFormat.format(date)
 }
 
 const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
@@ -43,18 +40,21 @@ const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
 
 function Row({
   row,
-  time,
   open,
   onToggle,
   onUndo
 }: {
   row: BotMemoryHistoryView
-  time: string
   open: boolean
   onToggle: () => void
   onUndo: () => void
 }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
   const t = useTranslate()
+  const time = new Date(row.at).toLocaleTimeString(intlLocale, {
+    hour: 'numeric',
+    minute: '2-digit'
+  })
   const subtitle = botMemoryHistoryAuthor(translate, row)
   return (
     <div
@@ -180,12 +180,10 @@ export function BotMemoryHistory({
     )
   }
 
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   const dayFormat = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' })
-  const timeFormat = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' })
   const groups: { day: string; rows: BotMemoryHistoryView[] }[] = []
   for (const row of rows) {
-    const day = dayLabel(row.at, today, dayFormat)
+    const day = dayLabel(row.at, now, dayFormat)
     const last = groups.at(-1)
     if (last && last.day === day) {
       last.rows.push(row)
@@ -202,7 +200,6 @@ export function BotMemoryHistory({
             <Row
               key={row.id}
               row={row}
-              time={formatHistoryDate(row.at, timeFormat)}
               open={open === row.id}
               onToggle={() => setOpen(open === row.id ? null : row.id)}
               onUndo={() => void undoRow(row.id)}
