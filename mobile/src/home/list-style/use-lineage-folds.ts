@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { foldHoldMs, type FoldPhase } from '../../host-screen/workspace-list/host-list-fold'
+import { foldHoldMs, type FoldPhase } from '../../components/list/section-fold'
 import type { Section, WorkspaceListItem } from '../../worktree/workspace-list/workspace-list-types'
 
 // An unfold waits for the children to arrive (the open state may round-trip) before its clock starts.
@@ -44,7 +44,7 @@ function descendantsOf(
  * holds the rows while they ease shut, opening eases each new row open.
  */
 export function useLineageFolds(props: {
-  sections: Section[]
+  sections: readonly Section[]
   onToggle: (item: WorkspaceListItem) => void
   keyOf: (item: WorkspaceListItem) => string
   reduced: boolean

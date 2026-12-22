@@ -1,9 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  FOLD_ANIMATED_ROWS,
-  foldHoldMs,
-  type FoldPhase
-} from '../../host-screen/workspace-list/host-list-fold'
+import { FOLD_ANIMATED_ROWS, foldHoldMs, type FoldPhase } from '../../components/list/section-fold'
 import { useSharedNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {

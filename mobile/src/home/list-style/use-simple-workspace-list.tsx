@@ -1,9 +1,6 @@
 import { useCallback, type ReactElement } from 'react'
-import {
-  FoldFooter,
-  FoldRow,
-  useHostListFolds
-} from '../../host-screen/workspace-list/host-list-fold'
+import { FoldFooter, FoldRow } from '../../components/list/section-fold'
+import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
