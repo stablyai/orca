@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
@@ -195,7 +196,7 @@ export async function resolveAgyProfileLaunch(
         for (const dir of [dirname(slot), slot, dirname(db)]) {
           assert((await privateEntry(dir))?.isDirectory())
         }
-        env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+        Object.assign(env, AGY_FILE_STORAGE)
         args = ['--gemini_dir', dirname(slot), '--app_data_dir', basename(slot), ...args]
       }
     }
@@ -210,7 +211,7 @@ export async function resolveAgyProfileLaunch(
       delete env[key]
     }
   }
-  env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE = '1'
+  Object.assign(env, AGY_FILE_STORAGE)
   env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
   env.AGY_UNIFIED_LOGIN = String(capability.unified)
   env.ORCA_AGY_PIN = `id:${basename(profile)}`
@@ -259,7 +260,7 @@ export async function resolveAgyAvatarSource(
   }
   return async function stage(folder: string, args: string[], runId: string) {
     const home = join(folder, '.gemini')
-    const auth: NodeJS.ProcessEnv = { GEMINI_HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+    const auth: NodeJS.ProcessEnv = { GEMINI_HOME: home, ...AGY_FILE_STORAGE }
     const target = join(home, app)
     const put = (name: string, bytes: Buffer | string) =>
       writeFile(join(target, name), bytes, { mode: 0o600, flag: 'wx' })
