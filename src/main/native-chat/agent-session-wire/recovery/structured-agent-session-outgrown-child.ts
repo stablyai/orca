@@ -83,13 +83,17 @@ export async function launchedUnderOtherAccount(
   child: OutgrownChildReading['child'],
   current: (() => Promise<AgentSessionAccountHome | null>) | undefined,
   currentKey: (() => string | null) | undefined,
-  authRetired?: () => boolean
+  authRetired?: () => boolean,
+  keepChild?: boolean
 ): Promise<boolean> {
   if (!child || child.phase === 'starting' || child.close) {
     return false
   }
   if (authRetired?.() === true) {
     return true
+  }
+  if (keepChild) {
+    return false
   }
   if (child.accountHome && current) {
     const home = await current().catch(() => null)
@@ -137,6 +141,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
+    keepChild?: boolean
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
     launchToolsChanged?: () => Promise<boolean>
@@ -180,7 +185,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
         child,
         deps.launchAccountHome,
         deps.launchAccountKey,
-        deps.launchAuthRetired
+        deps.launchAuthRetired,
+        deps.keepChild
       ))
     ) {
       return 'current'
@@ -227,7 +233,8 @@ export async function retireOutgrownStructuredAgentSessionChild(
                     session.child,
                     deps.launchAccountHome,
                     deps.launchAccountKey,
-                    deps.launchAuthRetired
+                    deps.launchAuthRetired,
+                    deps.keepChild
                   ))
                 ? 'account'
                 : (await launchedWithOtherTools(session.child, deps.launchToolsChanged))

@@ -22,6 +22,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   type BotPanelOpen,
+  isDirectBotPanelOpen,
   useBotItemsPageLanding,
   useBotPanelPager
 } from './use-bot-items-page-landing'
@@ -41,6 +42,7 @@ import { useBotUpNext } from './use-bot-up-next'
 import type { RouteBot } from './use-route-bot'
 import { usePhoneBotChatTree } from './use-phone-bot-chat-tree'
 import { useBotItemsSeenAtOpen } from './items/use-bot-items-seen-at-open'
+import type { BotItemFileOpener, BotPanelOpenFile } from './items/bot-item-file-open'
 import { MobileBotItemPage } from './items/MobileBotItemPage'
 import { MobileBotItemSheets, type BotItemSheet } from './items/MobileBotItemSheets'
 import { MobileBotItemSelectionBar } from './items/MobileBotItemRow'
@@ -87,8 +89,8 @@ export function MobileBotPanel(props: {
   treeActions: BotChatTreeActions
   /** Opens an item's chat, or another chat of its agent by id; the panel closes first. */
   onOpenItemChat: (item: BotItem, chatId?: string) => void
-  /** Opens a file an item links; a path outside the bot's folder is refused with a toast. */
-  onOpenFile: (path: string, showToast: (message: string) => void, current: () => boolean) => void
+  /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
+  onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -98,9 +100,9 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
-  const direct = 'only' in props.open && props.open.only
+  const direct = isDirectBotPanelOpen(props.open, props.docked)
   const listShown = props.shown && !direct
-  const pager = useBotPanelPager(props.open, props.onClose)
+  const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -149,7 +151,8 @@ export function MobileBotPanel(props: {
   const tree = usePhoneBotChatTree({
     client: props.client,
     botId: bot.id,
-    showing: listShown,
+    // An item the chat opened shows no list, but its linked worker opens at once from the tree.
+    showing: props.shown && (!direct || 'fromChat' in props.open),
     reads: props.routeBot.reads
   })
   const accessRequests = useBotAccessRequests({
@@ -334,8 +337,8 @@ export function MobileBotPanel(props: {
   useEffect(() => {
     frontRef.current = front
   })
-  const fileOpener = (path: string) =>
-    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front)
+  const fileOpener: BotItemFileOpener = (path, options) =>
+    props.onOpenFile(path, showToast, () => shownRef.current && frontRef.current === front, options)
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
@@ -375,6 +378,7 @@ export function MobileBotPanel(props: {
         reads={props.routeBot.itemReads}
         online={props.online}
         hostName={props.hostName}
+        direct={direct}
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}

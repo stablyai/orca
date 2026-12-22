@@ -135,15 +135,17 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     beforeWrite?: () => void,
     pendingOfferBotId?: string
   ): Promise<Automation> {
-    return this.withAutomationProbePriority(() =>
-      this.automation
-        .create(input, destination, beforeWrite, pendingOfferBotId)
-        .then((automation) => {
-          const selector = this.automationChangeSelector(automation.id)
-          this.publishAutomationDefinitionChange(selector, selector)
-          return automation
-        })
-    )
+    return this.withAutomationProbePriority(async () => {
+      const automation = await this.automation.create(
+        input,
+        destination,
+        beforeWrite,
+        pendingOfferBotId
+      )
+      const selector = this.automationChangeSelector(automation.id)
+      this.publishAutomationDefinitionChange(selector, selector)
+      return automation
+    })
   }
 
   updateAutomation(
@@ -194,24 +196,21 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
     id: string,
     expectedOwner?: AutomationOwnerPrecondition
   ): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.delete(id, expectedOwner))
+  }
+
+  /** Removes a wait that ended on its own: a Run now of it still queued in its chat goes as before. */
+  removeEndedWait(id: string): Promise<{ removed: boolean; id: string }> {
+    return this.removeAutomationWith(id, () => this.automation.removeEndedWait(id))
+  }
+
+  private removeAutomationWith(
+    id: string,
+    remove: () => Promise<{ removed: boolean; id: string }>
+  ): Promise<{ removed: boolean; id: string }> {
     return this.withAutomationProbePriority(() => {
       const selector = this.automationChangeSelector(id)
-      const automation = this.store?.listAutomations?.().find((entry) => entry.id === id)
-      const runs = automation?.bot ? (this.store?.listAutomationRuns?.(id) ?? []) : []
-      const bots = automation?.bot
-        ? (this.store?.getBotsIncludingPending?.() ?? this.store?.getBots?.() ?? [])
-        : []
-      return this.automation.delete(id, expectedOwner).then(async (result) => {
-        if (result.removed && automation?.bot) {
-          const { captureDeletedAutomationQueueTargets, withdrawDeletedAutomationQueuedCards } =
-            await import('../../../automations/deleted-automation-queued-cards')
-          const targets = captureDeletedAutomationQueueTargets({ automation, runs, bots })
-          if (targets) {
-            await withdrawDeletedAutomationQueuedCards(id, targets, {
-              ensureHost: () => this.ensureStructuredAgentSessionHost()
-            })
-          }
-        }
+      return remove().then((result) => {
         this.publishAutomationDefinitionChange(selector, selector)
         return result
       })

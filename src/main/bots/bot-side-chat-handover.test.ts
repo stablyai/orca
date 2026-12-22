@@ -494,7 +494,9 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
       notifyMessageArrived: vi.fn()
     })
     // Direct side-chat close transfers active Run to Home Chat.
-    expect(await closeStructuredAgentSessionChild(SIDE, { runtime })).toMatchObject({
+    expect(
+      await closeStructuredAgentSessionChild(SIDE, { evictedBy: 'chat-delete', runtime })
+    ).toMatchObject({
       stopped: true
     })
     expect(currentRunCoordinatorOrcaSessionId(db.getRun(sideRun.id)!)).toBe(HOME)

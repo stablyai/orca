@@ -174,7 +174,7 @@ async function openAntigravityChat() {
   return { rig, agent, adapter, first, request, say, endReply, mail, submissions, methods }
 }
 
-it('drains queued chat automation runs ahead of mail, attributes a solo run turn, and skips deleted waiting runs', async () => {
+it('drains queued chat automation runs ahead of mail and attributes a solo run turn', async () => {
   const chat = await openAntigravityChat()
   chat.agent.notify('session/update', {
     sessionId: SESSION,
@@ -263,20 +263,4 @@ it('drains queued chat automation runs ahead of mail, attributes a solo run turn
       })
     ).toMatchObject({ kind: 'turn', turn: { state: 'completed' } })
   })
-
-  // A waiting automation card withdrawn before the next boundary never reaches agy acp.
-  chat.say('Next active step.')
-  await journal.queuedMessages.insert({
-    messageId: 'auto-card-cancelled',
-    body: automationBody('auto-cancelled', 'run-3', 'Stale cancelled reminder.'),
-    deliveryMode: 'queue',
-    unattended: true
-  })
-  expect(
-    await chat.rig.host.withdrawQueuedAutomationRuns(HOST_TEST_SESSION, 'auto-cancelled')
-  ).toEqual(['auto-card-cancelled'])
-  chat.endReply()
-  await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
-  expect(chat.methods()).toHaveLength(4)
-  expect((await journal.queuedMessages.get('auto-card-cancelled'))?.state).toBe('withdrawn')
 })
