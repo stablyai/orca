@@ -44,8 +44,10 @@ export function registerSettingsHandlers(
 
   managedAgentHookEvents.on('changed', () => {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+      try {
         window.webContents.send('agentHooks:changed')
+      } catch {
+        // A closing window must not fail the hook change or hide it from the others.
       }
     }
   })

@@ -91,7 +91,7 @@ function DetectedAgentHookRows({
 
 type HooksOnDisk = {
   present: ReadonlyMap<string, boolean | null> | null
-  /** Runs a change, then reads once and waits for the result. */
+  /** Runs a change, then waits for a read that started after it. */
   settle: (change: () => Promise<void>) => Promise<void>
 }
 
@@ -100,7 +100,6 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
   const refresh = useRef<(() => void) | null>(null)
   const reading = useRef<Promise<boolean> | null>(null)
-  const changing = useRef(0)
   useEffect(() => {
     let live = true
     let started = 0
@@ -125,15 +124,9 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
       })
       reading.current = next
     }
-    const readChange = (): void => {
-      // A click in progress reads by itself once its change is done.
-      if (changing.current === 0) {
-        read()
-      }
-    }
     refresh.current = read
     window.addEventListener('focus', read)
-    const unsubscribe = window.api.settings.onAgentHooksChanged?.(readChange)
+    const unsubscribe = window.api.settings.onAgentHooksChanged?.(read)
     read()
     return () => {
       live = false
@@ -143,9 +136,8 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
     }
   }, [ids])
   const settle: HooksOnDisk['settle'] = async (change) => {
-    changing.current += 1
     await change()
-    changing.current -= 1
+    // The change event may arrive on either side of this reply, so never count on its read.
     refresh.current?.()
     // A read for a list that changed meanwhile covers nothing, so follow the next one.
     while (reading.current && !(await reading.current)) {
