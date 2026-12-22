@@ -169,18 +169,19 @@ export const AgentLaunchPicker = memo(
     const [placement, setPlacement] = useState<AgentLaunchPickerPlacement>()
     const setOpen = useCallback(
       (next: boolean) => {
+        const field = trigger.current
         if (!next) {
           popupFocusReady.current = false
           setInitialQuery('')
-        } else if (trigger.current) {
+        } else if (field) {
           setPlacement(
-            readAgentLaunchPickerPlacement(trigger.current, PLACEMENT_GAP, inline, leading)
+            readAgentLaunchPickerPlacement(field, PLACEMENT_GAP, inline, leading, isSwitcher)
           )
         }
         setMenu(!next ? 'closed' : getPendingEntries ? 'pending' : 'open')
         onOpenChange?.(next)
       },
-      [inline, onOpenChange, leading, getPendingEntries]
+      [inline, onOpenChange, leading, getPendingEntries, isSwitcher]
     )
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
