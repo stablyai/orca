@@ -31,23 +31,24 @@ export function ThreadDoneButton({
 }) {
   const Icon = done ? RotateCcw : Check
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost-muted"
-          size="icon-xs"
-          aria-label={title ? `${label}: ${title}` : label}
-          // Not display:none, which would drop focus as Tab leaves the row.
-          className="absolute -my-0.5 opacity-0 transition-colors group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100"
-          onClick={onClick}
-        >
-          <Icon className="size-3.5" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={6}>
-        {label}
-      </TooltipContent>
-    </Tooltip>
+    // Not display:none, which would drop focus as Tab leaves the row.
+    <span className="absolute -my-0.5 flex opacity-0 group-hover/thread:pointer-events-auto group-hover/thread:static group-hover/thread:opacity-100 group-has-focus-visible/thread:pointer-events-auto group-has-focus-visible/thread:static group-has-focus-visible/thread:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:static pointer-coarse:opacity-100">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost-muted"
+            size="icon-xs"
+            aria-label={title ? `${label}: ${title}` : label}
+            onClick={onClick}
+          >
+            <Icon className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="right" sideOffset={6}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+    </span>
   )
 }
 
