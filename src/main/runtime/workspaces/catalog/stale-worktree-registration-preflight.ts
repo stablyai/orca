@@ -6,7 +6,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
+import {
+  createLockedWorktreeRemovalError,
+  PreflightWorktreeLockError
+} from '../../../../shared/worktree/removal/removal'
 import { formatWorktreeRemovalError } from '../../../ipc/worktrees/paths/worktree-logic'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
@@ -46,6 +49,12 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   purgeRemovedWorktree: () => Promise<void>
   notifyWorktreesChanged: () => void
 }): Promise<RemoveWorktreeResult | null> {
+  if (!args.isArchive && args.registeredWorktree.locked) {
+    const error = createLockedWorktreeRemovalError(args.registeredWorktree.lockReason)
+    throw new PreflightWorktreeLockError(
+      formatWorktreeRemovalError(error, args.registeredWorktree.path, args.force)
+    )
+  }
   if (args.requireMissingCheckout === true) {
     if (
       !(await isMissingPrunableWorktreeRegistration(
@@ -133,11 +142,6 @@ export async function isStaleLocalWorktreeRegistration(
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
 ): Promise<boolean | undefined> {
   const canonicalWorktreePath = registeredWorktree.path
-  try {
-    assertWorktreeUnlockedForRemoval(registeredWorktree)
-  } catch (error) {
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
-  }
   return (
     !usesNativeWindowsRemoval(canonicalWorktreePath, localWorktreeGitOptions) &&
     ((await isPrunableGitFileWorktree(registeredWorktree, localWorktreeGitOptions)) ||

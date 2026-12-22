@@ -1,3 +1,5 @@
+import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { preserveFolderUpgradeWorktreePathAsync } from '../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import {
   listRepoWorktreeGraph,
@@ -73,9 +75,18 @@ export async function listCleanupGitWorktrees(
     route,
     localGitOptions,
     gitWorktrees: await withWorkspaceCleanupTimeout(
-      async (signal) =>
-        (await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)) ??
-        (await listRepoWorktreeGraph(repo, { ...localGitOptions, signal })),
+      async (signal) => {
+        const options = { ...localGitOptions, signal }
+        if (catalogCheck === 'fresh') {
+          // A removal must not join a listing that began before this recheck.
+          const rows = await listWorktreesStrict(repo.path, options)
+          return preserveFolderUpgradeWorktreePathAsync(repo, rows)
+        }
+        return (
+          (await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)) ??
+          listRepoWorktreeGraph(repo, options)
+        )
+      },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
       signal
@@ -97,7 +108,6 @@ async function readSharedLocalCatalog(
   ) {
     return null
   }
-  const requiredSince = catalogCheck === 'fresh' ? Date.now() : 0
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
@@ -107,13 +117,7 @@ async function readSharedLocalCatalog(
     false,
     catalogCheck !== 'reuse'
   )
-  // A stale or timed-out probe cannot protect other members of a folder from removal.
-  if (
-    !observation ||
-    superseded ||
-    observation.outcome.kind === 'failed' ||
-    observation.confirmedAt < requiredSince
-  ) {
+  if (!observation || superseded || observation.outcome.kind === 'failed') {
     return null
   }
   return observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []

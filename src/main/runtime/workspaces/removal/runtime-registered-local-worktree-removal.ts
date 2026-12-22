@@ -1,5 +1,4 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
-import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
@@ -14,7 +13,10 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { runHook, getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
-import { prepareRegisteredLocalWorktreeRemoval } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import {
+  assertArchiveHookWorktreeUnlocked,
+  prepareRegisteredLocalWorktreeRemoval
+} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 export { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
@@ -107,7 +109,6 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   publish: () => void
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
-  assertWorktreeUnlockedForRemoval(registeredWorktree)
   const canonicalPath = registeredWorktree.path
   const hooks = await getEffectiveHooksAsync(repo)
   let warning: string | undefined
@@ -127,6 +128,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     ) {
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
+      await assertArchiveHookWorktreeUnlocked(
+        repo.path,
+        canonicalPath,
+        localOptions,
+        args.prelistedWorktrees
+      )
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       await args.target.checkoutGuard?.verify()
       const result = await runHook(
@@ -174,6 +181,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
+    archiveHookRan: archiveHookRan || Boolean(archiveHookOverride),
     prelistedWorktrees: canReusePrelisted ? args.prelistedWorktrees : undefined
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)

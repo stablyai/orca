@@ -44,10 +44,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandidate {
-  if (!isRecord(value)) {
-    return false
-  }
   return (
+    isRecord(value) &&
     typeof value.worktreeId === 'string' &&
     typeof value.repoId === 'string' &&
     typeof value.fingerprint === 'string' &&
@@ -60,21 +58,18 @@ function isPersistableCandidate(value: unknown): value is WorkspaceCleanupCandid
   )
 }
 
-function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
-  if (!isRecord(parsed)) {
-    return null
-  }
-  if (parsed.version !== SNAPSHOT_VERSION) {
-    return null
-  }
-  if (parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()) {
+function parseSnapshot(parsed: unknown, allowLegacy: boolean): WorkspaceCleanupScanResult | null {
+  // Pre-v4 rows lack Git lock evidence. Only a stopped distro's non-removable rows can carry over.
+  if (
+    !isRecord(parsed) ||
+    (parsed.version !== SNAPSHOT_VERSION && !(allowLegacy && parsed.version === 3)) ||
+    parsed.argsFingerprint !== workspaceCleanupScanSnapshotFingerprint()
+  ) {
     return null
   }
   const result = parsed.result
-  if (!isRecord(result)) {
-    return null
-  }
   if (
+    !isRecord(result) ||
     typeof result.scannedAt !== 'number' ||
     !Array.isArray(result.candidates) ||
     !Array.isArray(result.errors) ||
@@ -86,11 +81,13 @@ function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
 }
 
 export async function readWorkspaceCleanupScanSnapshot(
-  snapshotDirectory: string
+  snapshotDirectory: string,
+  forStoppedRows = false
 ): Promise<WorkspaceCleanupScanResult | null> {
   try {
     return parseSnapshot(
-      await readSidecarSnapshot(sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME))
+      await readSidecarSnapshot(sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)),
+      forStoppedRows
     )
   } catch {
     return null
@@ -229,7 +226,7 @@ export async function persistWorkspaceCleanupScanResult(
         }
         // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
         const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () =>
-          readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+          readWorkspaceCleanupScanSnapshot(snapshotDirectory, true)
         )
         const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
         if (withKeptRows !== filteredResult) {
@@ -280,8 +277,9 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (coalescedTargetKeys.size === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
-      if (!existing) {
+      const raw = await readSidecarSnapshot(file)
+      const existing = parseSnapshot(raw, true)
+      if (!isRecord(raw) || !existing) {
         return
       }
       const candidates = existing.candidates.filter(
@@ -293,7 +291,8 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (candidates.length === existing.candidates.length) {
         return
       }
-      await writeSnapshot(file, { ...existing, candidates })
+      // Preserve the version so pruning a pre-v4 snapshot never upgrades its evidence.
+      await writeSidecarSnapshot(file, { ...raw, result: { ...existing, candidates } })
     })
   } catch (error) {
     console.warn('[workspace-cleanup] failed to prune scan snapshot:', error)

@@ -1,6 +1,8 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   assertWorktreeUnlockedForRemoval,
+  createLockedWorktreeRemovalError,
+  PreflightWorktreeLockError,
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
 } from '../../../../shared/worktree/removal/removal'
@@ -23,12 +25,31 @@ import {
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
+import {
+  findRegisteredDeletableWorktree,
+  getRegisteredDeletableWorktree
+} from '../../../workspaces/removal/worktree-removal-safety'
 import {
   formatWorktreeRemovalError,
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+
+export async function assertArchiveHookWorktreeUnlocked(
+  repoPath: string,
+  path: string,
+  options: LocalProjectWorktreeGitOptions,
+  prelistedWorktrees: readonly GitWorktreeInfo[] | undefined
+): Promise<void> {
+  // Queue waits invalidate the removal's own strict listing.
+  const rows = prelistedWorktrees ?? (await listWorktreesStrict(repoPath, options))
+  const current = getRegisteredDeletableWorktree(repoPath, path, rows, CLIENT_REMOVAL_HOME)
+  if (current.locked) {
+    throw new PreflightWorktreeLockError(
+      createLockedWorktreeRemovalError(current.lockReason).message
+    )
+  }
+}
 
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
@@ -39,6 +60,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   linkedPaths: readonly string[]
+  archiveHookRan?: boolean
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
   /**
    * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
@@ -84,7 +106,9 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     // Archive hooks can race external Git locks; recheck before destructive teardown.
     assertWorktreeUnlockedForRemoval(refreshed)
   } catch (error) {
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+    // A hook may already have changed the checkout. Only a pre-hook refusal is a clean skip.
+    const message = formatWorktreeRemovalError(error, canonicalWorktreePath, force)
+    throw args.archiveHookRan ? new Error(message) : new PreflightWorktreeLockError(message)
   }
   const guard = await captureAcceptedCheckoutGuard(
     canonicalWorktreePath,
