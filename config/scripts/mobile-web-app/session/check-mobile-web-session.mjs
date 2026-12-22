@@ -52,7 +52,7 @@ function parseCliArgs(argv) {
   return options
 }
 
-async function loadMockHost() {
+async function buildMockHostUrl() {
   const { outputFiles } = await esbuild.build({
     stdin: {
       contents: `
@@ -71,13 +71,13 @@ async function loadMockHost() {
     logLevel: 'warning'
   })
   const source = Buffer.from(outputFiles[0].contents).toString('base64')
-  return import(`data:text/javascript;base64,${source}`)
+  return `data:text/javascript;base64,${source}`
 }
 
 async function servePage(bundleDir) {
   const manifest = JSON.parse(await readFile(join(bundleDir, 'manifest.json'), 'utf8'))
   const assets = new Map(manifest.assets.map((asset) => [`/${asset.path}`, asset]))
-  // Cache decompressed assets in memory so sequential fresh contexts do not re-decompress .br files.
+  // Cache decompressed assets across fresh browser contexts.
   const served = new Map()
   const server = createServer(async (request, response) => {
     const pathname = (request.url ?? '/').split('?')[0]
@@ -437,20 +437,29 @@ if (options.scenarios) {
 }
 
 const scenariosToRun = MOBILE_WEB_SESSION_SCENARIOS.filter((s) => selectedIds.includes(s.id))
-const mockHost = await loadMockHost()
+const mockHostUrl = await buildMockHostUrl()
 const { origin } = await servePage(options.bundleDir)
 const browser = await launchBrowser(options.browser, options.executablePath)
 
 const suiteStartedAt = Date.now()
+const pending = scenariosToRun.values()
+const concurrency = process.env.CI === 'true' ? Math.min(2, scenariosToRun.length) : 1
+
+async function runScenarios(worker) {
+  // Separate module instances keep one worker's reset from clearing the other's RPC state.
+  const mockHost = await import(`${mockHostUrl}#${worker}`)
+  for (const scenario of pending) {
+    await runScenario({ scenario, browser, origin, mockHost, artifactsDir: options.artifactsDir })
+  }
+}
+
 try {
-  for (const scenario of scenariosToRun) {
-    await runScenario({
-      scenario,
-      browser,
-      origin,
-      mockHost,
-      artifactsDir: options.artifactsDir
-    })
+  const results = await Promise.allSettled(
+    Array.from({ length: concurrency }, (_, index) => runScenarios(index))
+  )
+  const failed = results.find((result) => result.status === 'rejected')
+  if (failed) {
+    throw failed.reason
   }
   const totalSec = ((Date.now() - suiteStartedAt) / 1000).toFixed(1)
   console.log(

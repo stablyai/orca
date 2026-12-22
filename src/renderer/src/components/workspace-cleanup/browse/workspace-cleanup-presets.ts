@@ -25,18 +25,39 @@ export type WorkspaceCleanupPickRow = {
   presets: ReadonlySet<WorkspaceCleanupPreset>
   /** The one tag the row shows: unsaved files, then merged, idle, no changes. */
   reason: Exclude<WorkspaceCleanupPreset, 'all'> | null
+  /** Listed but never selectable: a stopped WSL distro's last-known row (E9). */
+  locked: boolean
 }
 
 const REASON_PRIORITY = ['changed', 'merged', 'idle', 'clean'] as const
 
-/** Deletable rows only, oldest activity first; unknown activity sorts last. */
+function isOnlyHeldByStoppedWslDistro(candidate: WorkspaceCleanupCandidate): boolean {
+  return (
+    candidate.blockers.includes('wsl-stopped') &&
+    canQueueWorkspaceCleanupCandidate({
+      blockers: candidate.blockers.filter((blocker) => blocker !== 'wsl-stopped')
+    })
+  )
+}
+
+/** Deletable rows, plus a stopped distro's kept rows locked; oldest activity first, unknown last. */
 export function buildWorkspaceCleanupPickRows(
   candidates: readonly WorkspaceCleanupCandidate[],
   now: number
 ): WorkspaceCleanupPickRow[] {
   const rows: WorkspaceCleanupPickRow[] = []
   for (const candidate of candidates) {
+    const listed = {
+      candidate,
+      identity: getWorkspaceCleanupCandidateIdentity(candidate),
+      searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
+    }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
+      // Its Git state is the last snapshot's, so it shows under All only, with no reason tag.
+      // Only when the stopped distro is all that holds it: a main checkout stays unlisted.
+      if (isOnlyHeldByStoppedWslDistro(candidate)) {
+        rows.push({ ...listed, presets: new Set(['all']), reason: null, locked: true })
+      }
       continue
     }
     const git = getWorkspaceCleanupGitState(candidate)
@@ -60,12 +81,10 @@ export function buildWorkspaceCleanupPickRows(
       presets.add('idle')
     }
     rows.push({
-      candidate,
-      identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      searchText:
-        `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase(),
+      ...listed,
       presets,
-      reason: REASON_PRIORITY.find((preset) => presets.has(preset)) ?? null
+      reason: REASON_PRIORITY.find((preset) => presets.has(preset)) ?? null,
+      locked: false
     })
   }
   const age = (row: WorkspaceCleanupPickRow): number => row.candidate.lastActivityAt || Infinity

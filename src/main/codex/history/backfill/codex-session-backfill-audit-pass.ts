@@ -3,6 +3,10 @@ import { lstat, open } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import type { LedgerLease } from '../rollouts/codex-session-ledger-cache'
+import {
+  COMPRESSED_ROLLOUT_SUFFIX,
+  isRolloutTwinKeptFromStore
+} from '../rollouts/codex-rollout-compressed-twin'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import {
   createCodexSessionAuditAppender,
@@ -174,14 +178,21 @@ export async function createCodexSessionBackfillAuditPass(
     },
     async probeTargetOrSkip(summary, systemSessionsRoot, source, target): Promise<boolean> {
       const plainTarget = target.replace(/\.zst$/, '')
+      const compressedTarget = `${plainTarget}.zst`
       const plain = await readCodexSessionTargetStat(plainTarget)
-      const existing = plain ?? (await readCodexSessionTargetStat(`${plainTarget}.zst`))
-      if (existing) {
+      const compressed = plain ? null : await readCodexSessionTargetStat(compressedTarget)
+      // A rollout resumed after its `.zst` was published holds turns the `.zst` lacks, so it joins.
+      if (
+        plain ||
+        (compressed &&
+          (source.endsWith(COMPRESSED_ROLLOUT_SUFFIX) ||
+            (await isRolloutTwinKeptFromStore(source, plainTarget).catch(() => true))))
+      ) {
         await pass.recordExisting(
           summary,
           source,
-          plain ? plainTarget : `${plainTarget}.zst`,
-          existing
+          plain ? plainTarget : compressedTarget,
+          plain ?? compressed
         )
         return true
       }
