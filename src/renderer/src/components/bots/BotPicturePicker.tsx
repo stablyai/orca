@@ -140,6 +140,8 @@ export function BotPicturePicker({
     // A new picture replaces the custom one in place, or lands beside the mascot shown.
     onPicture: (png) => {
       setFieldOpen(false)
+      // The newer choice: a generated picture still waiting is discarded.
+      generate.settle()
       onUpload(png, showingCustom ? custom.after : mascotIndex)
     },
     undoable: onUndo !== undefined,

@@ -45,9 +45,16 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
     return worktreeSenderWindow(sender)
   }
   const entry = windowOfSender(sender)
-  return entry?.trust === 'full' && isFullAppWindowKind(entry.kind)
-    ? { kind: entry.kind, windowKey: entry.windowKey }
-    : undefined
+  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
+    return undefined
+  }
+  const windowId =
+    typeof entry.window.id === 'number' && entry.window.id > 0 ? entry.window.id : undefined
+  return {
+    kind: entry.kind,
+    windowKey: entry.windowKey,
+    ...(windowId !== undefined ? { windowId } : {})
+  }
 }
 
 /** Forwards core desktop IPC channels from Electron main to the backend utility process. */

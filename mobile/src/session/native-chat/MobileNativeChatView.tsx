@@ -170,6 +170,7 @@ export function MobileNativeChatView({
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
     collapsed,
+    chatHasPrompt,
     promptShown,
     promptCardState,
     promptDeferred,
@@ -191,9 +192,7 @@ export function MobileNativeChatView({
     inputLockReason: inputLockReason ?? null,
     held:
       member ||
-      (structuredActivityUi
-        ? status !== 'ready'
-        : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null),
+      (structuredActivityUi ? status !== 'ready' : chatHasPrompt || awaitingInput != null),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
@@ -249,7 +248,7 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
     showsTurnDiffs: turnBot === null
@@ -317,7 +316,8 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      <MobileNativeChatPromptStrip prompt={collapsed ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={collapsed} />
+      <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}

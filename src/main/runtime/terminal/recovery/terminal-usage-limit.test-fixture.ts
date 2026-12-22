@@ -1,12 +1,12 @@
-import { vi } from 'vitest'
-import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { expect, vi } from 'vitest'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import { TerminalUsageLimit } from './terminal-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type { AutomaticTerminalRuntime } from '../../session-lifecycle/projection/automatic-terminal-adapters'
@@ -95,15 +95,22 @@ export const makeMockRuntime = (
 const coldCases = [
   ['no file', 'ordinary'],
   ['cold empty', 'ordinary'],
-  ['cold assigned', 'continued'],
+  ['locked file', 'ordinary'],
+  ['cold assigned', 'continued', 'reattach'],
   ['opens empty', 'ordinary'],
-  ['opens assigned', 'untouched'],
-  ['open fails', 'ordinary']
+  ['opens assigned', 'continued'],
+  ['opens during stop', 'continued'],
+  ['opens after stop', 'continued'],
+  ['opens at spawn', 'continued']
 ] as const
 
 export const restartCases = [
   ...coldCases,
   ['moved tab', 'continued'],
+  ['opening worker', 'continued'],
+  ['drag during stop', 'continued'],
+  ['opening terminal', 'ordinary'],
+  ['opening past deadline', 'untouched'],
   ['query fails', 'ordinary'],
   ['query fails after capture', 'untouched'],
   ['stop', 'untouched'],
@@ -122,6 +129,11 @@ export const restartCases = [
   ['reassigned while warming', 'untouched'],
   ['settled', 'untouched', 'hidden'],
   ['reassigned', 'untouched', 'hidden'],
+  ['success', 'continued', 'live'],
+  ['codex', 'continued', 'live'],
+  ['unassigned', 'ordinary', 'live'],
+  ['settled', 'untouched', 'live changed'],
+  ['reassigned', 'untouched', 'live changed'],
   ['settled', 'untouched', 'reattach'],
   ['reassigned', 'untouched', 'reattach'],
   ['settled', 'untouched', 'late'],
@@ -129,6 +141,51 @@ export const restartCases = [
   ['reused id', 'failed'],
   ['account changed during spawn', 'failed']
 ] as const
+
+export function holdOpening(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  pane: { paneKey: string; pty: RuntimePtyWorktreeRecord },
+  exits: string[]
+) {
+  if (scenario === 'drag during stop') {
+    const controller = runtime['ptyController']!
+    const stop = controller.stopAndWait!
+    const { tabId, leafId } = parsePaneKey(pane.paneKey)!
+    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
+    runtime['observeWorkerTerminalExit'] = failed
+    let drag: Promise<string | null> | undefined
+    controller.stopAndWait = (...args) => {
+      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      return stop(...args)
+    }
+    return async () => {
+      await vi.advanceTimersByTimeAsync(121_000)
+      expect(await drag).toBeNull()
+      expect(failed).not.toHaveBeenCalled()
+    }
+  }
+  if (!scenario.startsWith('opening ')) {
+    return
+  }
+  const opening = Promise.withResolvers<string>()
+  const { worktreeId, ptyId } = pane.pty
+  const started = runtime['startPaneWith'](
+    { worktreeId, ...parsePaneKey(pane.paneKey)! },
+    () => opening.promise,
+    (id) => id
+  )
+  return async () => {
+    await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
+    opening.resolve(ptyId)
+    expect(exits).toEqual([])
+    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    if (dispatch) {
+      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+    }
+    await started
+  }
+}
 
 export function restartMover(
   runtime: OrcaRuntimeService,
@@ -150,8 +207,13 @@ export function restartMover(
     const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
     directories.push(dir)
     const file = join(dir, 'orchestration.db')
-    if (scenario === 'cold empty' || scenario === 'cold assigned') {
+    if (scenario !== 'no file') {
       db.db.prepare('VACUUM INTO ?').run(file)
+    }
+    if (scenario === 'locked file') {
+      const lock = new SyncDatabase(file)
+      lock.exec('BEGIN EXCLUSIVE')
+      db.onClose(() => lock.close())
     }
     runtime['_orchestrationDb'] = null
     runtime['orchestrationDbServicesStarted'] = false
@@ -162,14 +224,9 @@ export function restartMover(
         opened.close()
       }
     })
-    runtime['orchestrationDbPath'] = () => file
-    if (scenario === 'open fails') {
-      runtime.getExistingOrchestrationDbForReceipts = () => {
-        throw new Error('database is locked')
-      }
-    }
+    runtime['orchestrationDbPath'] = vi.fn(() => file)
   }
-  return new AutomaticPaneMover({
+  const mover = new AutomaticPaneMover({
     paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
     capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
     isSwitchingEnabled: () => true,
@@ -178,54 +235,33 @@ export function restartMover(
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
   })
+  const openAt = (step: (typeof coldCases)[number][0]) => {
+    if (scenario === step) {
+      runtime.getExistingOrchestrationDbForReceipts()
+    }
+  }
+  return { mover, openAt }
 }
 
-export function observeTerminalLimit(
-  adapter: AutomaticSwitchAdapter,
-  mover: AutomaticPaneMover,
-  paneKey: string,
-  timing: 'hidden' | 'late' | 'reattach' | undefined,
-  changeAssignment: () => void
+export function expectRestartDatabase(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  dispatchId: string,
+  expected: (typeof restartCases)[number][1],
+  heldBeforeExit: boolean
 ) {
-  const row = makeRow({ paneKey, agentType: adapter.provider })
-  const trigger = new TerminalUsageLimit({
-    isSwitchingEnabled: () => true,
-    adapters: () => new Map([[adapter.provider, adapter]]),
-    paneMover: () => mover,
-    hostLaunchHome: async () => ({
-      variable: adapter.provider === 'codex' ? 'CODEX_HOME' : 'CLAUDE_CONFIG_DIR',
-      path: '/tmp/a'
-    }),
-    readHookRow: () => row,
-    phaseOf: () => 'done',
-    readCooldowns: () => undefined,
-    now: Date.now
-  })
-  const terminal = adapter.terminal!
-  const paneForKey = terminal.paneForKey!
-  let hidden = timing === 'hidden' || timing === 'reattach'
-  terminal.paneForKey = (key) => (hidden ? null : paneForKey(key))
-  if (timing === 'reattach') {
-    trigger.reconcileHydratedPane(paneKey)
-    void trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)!.then(() => {
-      changeAssignment()
-      hidden = false
-      trigger.reconcileHydratedPane(paneKey)
-    })
-  } else {
-    if (timing) {
-      const warm = Promise.withResolvers<boolean>()
-      terminal.warm = () => warm.promise
-      setTimeout(
-        () => {
-          changeAssignment()
-          hidden = false
-          warm.resolve(true)
-        },
-        timing === 'late' ? 91_000 : 1
-      )
-    }
-    trigger.observe(movedToDone({ paneKey }))
+  if (expected === 'continued' || expected === 'ordinary') {
+    expect(heldBeforeExit).toBe(expected === 'continued' && !scenario.startsWith('opens '))
   }
-  return () => trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)
+  if (scenario === 'cold empty' || scenario === 'no file' || scenario === 'locked file') {
+    expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
+    expect(runtime['_orchestrationDb']).toBeNull()
+  } else if (expected === 'continued') {
+    const assignment = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
+    const afterExit = scenario === 'opens after stop' || scenario === 'opens at spawn'
+    expect(assignment?.status).toBe('dispatched')
+    expect(assignment?.process_incarnation).toBe(
+      afterExit ? 'pty-mailbox:mailbox-incarnation' : 'pty-new:inc-new'
+    )
+  }
 }
