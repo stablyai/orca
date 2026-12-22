@@ -1,3 +1,4 @@
+import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import SyncDatabase from '../../../sqlite/sync-database'
@@ -108,6 +109,10 @@ const coldCases = [
 export const restartCases = [
   ...coldCases,
   ['moved tab', 'continued'],
+  ['opening worker', 'continued'],
+  ['drag during stop', 'continued'],
+  ['opening terminal', 'ordinary'],
+  ['opening past deadline', 'untouched'],
   ['query fails', 'ordinary'],
   ['query fails after capture', 'untouched'],
   ['stop', 'untouched'],
@@ -133,6 +138,51 @@ export const restartCases = [
   ['reused id', 'failed'],
   ['account changed during spawn', 'failed']
 ] as const
+
+export function holdOpening(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  pane: { paneKey: string; pty: RuntimePtyWorktreeRecord },
+  exits: string[]
+) {
+  if (scenario === 'drag during stop') {
+    const controller = runtime['ptyController']!
+    const stop = controller.stopAndWait!
+    const { tabId, leafId } = parsePaneKey(pane.paneKey)!
+    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
+    runtime['observeWorkerTerminalExit'] = failed
+    let drag: Promise<string | null> | undefined
+    controller.stopAndWait = (...args) => {
+      drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
+      return stop(...args)
+    }
+    return async () => {
+      await vi.advanceTimersByTimeAsync(121_000)
+      expect(await drag).toBeNull()
+      expect(failed).not.toHaveBeenCalled()
+    }
+  }
+  if (!scenario.startsWith('opening ')) {
+    return
+  }
+  const opening = Promise.withResolvers<string>()
+  const { worktreeId, ptyId } = pane.pty
+  const started = runtime['startPaneWith'](
+    { worktreeId, ...parsePaneKey(pane.paneKey)! },
+    () => opening.promise,
+    (id) => id
+  )
+  return async () => {
+    await vi.advanceTimersByTimeAsync(scenario === 'opening past deadline' ? 91_000 : 0)
+    opening.resolve(ptyId)
+    expect(exits).toEqual([])
+    const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
+    if (dispatch) {
+      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+    }
+    await started
+  }
+}
 
 export function restartMover(
   runtime: OrcaRuntimeService,
