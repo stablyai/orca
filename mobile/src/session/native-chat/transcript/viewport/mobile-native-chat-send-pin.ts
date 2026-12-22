@@ -35,6 +35,8 @@ export type MobileNativeChatSendPin<
 > = {
   /** Before a send: the next newer user row the list draws is the one sent. */
   expect: () => void
+  /** The send failed: no row is coming. */
+  forget: () => void
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
   /** The reader asked for the latest. */
@@ -67,6 +69,9 @@ function newestUserRow(cur: Committed): string | null {
   return null
 }
 
+const userRowCount = (cur: Committed): number =>
+  cur.rows.reduce((count, row) => (row.role === 'user' ? count + 1 : count), 0)
+
 // Rows draw in order and the sent one is near the end, so search from there; never build a selector from a key.
 function rowElement(box: Box, key: string): Box | null {
   const id = mobileNativeChatRowId(key)
@@ -96,7 +101,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   /** Hold the window's first row so a long turn never cuts rows above the pinned one. */
   anchorWindow: () => void
 }): MobileNativeChatSendPin<S> {
-  let expected: { after: string | null; at: number; scope: string } | null = null
+  let expected: { after: string | null; count: number; at: number; scope: string } | null = null
   let ease: Ease | null = null
   let room: { key: string; content: Box } | null = null
   let scope = ''
@@ -226,6 +231,25 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     clearRoom()
   }
 
+  /** The row this send drew, or null until it does. */
+  const sentRow = (cur: Committed): string | null => {
+    const newest = expected ? newestUserRow(cur) : null
+    if (!expected || !newest || newest === expected.after) {
+      return null
+    }
+    const { after } = expected
+    // An earlier send's echo became its transcript row: a new key, but no new message.
+    const renamed = after !== null && !cur.keys.includes(after)
+    if (
+      newest === cur.rowKeys.current(after ?? '') ||
+      (renamed && userRowCount(cur) <= expected.count)
+    ) {
+      expected.after = newest
+      return null
+    }
+    return newest
+  }
+
   const dropRoom = (s: S): boolean => {
     const content = room?.content
     const end = content?.lastElementChild
@@ -242,7 +266,15 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
   return {
     expect: () => {
       const cur = deps.latest()
-      expected = { after: newestUserRow(cur), at: performance.now(), scope: cur.rowKeys.scope }
+      expected = {
+        after: newestUserRow(cur),
+        count: userRowCount(cur),
+        at: performance.now(),
+        scope: cur.rowKeys.scope
+      }
+    },
+    forget: () => {
+      expected = null
     },
     layout: (s) => {
       const cur = deps.latest()
@@ -256,9 +288,8 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
         expected = null
       }
       const box = deps.rowBox()
-      const sent = expected && box ? newestUserRow(cur) : null
-      const prior = expected?.after ?? null
-      if (box && sent && sent !== prior && sent !== cur.rowKeys.current(prior ?? '')) {
+      const sent = box ? sentRow(cur) : null
+      if (box && sent) {
         const el = rowElement(box, sent)
         if (el) {
           start(s, box, sent, el)

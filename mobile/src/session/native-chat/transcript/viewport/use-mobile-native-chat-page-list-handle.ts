@@ -49,6 +49,7 @@ export function useMobileNativeChatPageListHandle<
       scrollToEnd: () => toEnd(false),
       easeToEnd: () => toEnd(true),
       expectSentRow: () => sendPin.expect(),
+      forgetSentRow: () => sendPin.forget(),
       scrollToOffset: ({ offset }) => {
         const s = scroller()
         if (s) {

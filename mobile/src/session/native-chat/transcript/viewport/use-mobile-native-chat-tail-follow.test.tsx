@@ -12,6 +12,7 @@ let renderer: ReactTestRenderer | null = null
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = null
+  vi.useRealTimers()
 })
 
 function mount() {
@@ -29,7 +30,8 @@ function mount() {
       scrollToEnd: () => eased.push('jump'),
       scrollToOffset: () => {},
       easeToEnd: () => eased.push('ease'),
-      expectSentRow: () => eased.push('expect')
+      expectSentRow: () => eased.push('expect'),
+      forgetSentRow: () => eased.push('forget')
     })
   )
   const setLive = (turnLive: boolean) =>
@@ -63,4 +65,26 @@ it('keeps a pinned send unfollowed until its turn settles, then follows a reader
   })
   expect(eased.at(-1)).toBe('ease')
   expect(tail().pageListProps.isFollowing()).toBe(true)
+})
+
+it('releases a pin whose send failed or whose turn never starts', async () => {
+  vi.useFakeTimers()
+  const { tail, eased } = mount()
+  const sendPinned = (sent: boolean) =>
+    act(async () => {
+      await tail().sendWithPin(async () => {
+        tail().pageListProps.onSendPinned()
+        return sent
+      })
+    })
+  await sendPinned(false)
+  expect(eased).toEqual(['expect', 'forget'])
+  expect(tail().pageListProps.pinnedTurn()).toBe(false)
+
+  await sendPinned(true)
+  expect(tail().pageListProps.pinnedTurn()).toBe(true)
+  act(() => {
+    vi.advanceTimersByTime(30_000)
+  })
+  expect(tail().pageListProps.pinnedTurn()).toBe(false)
 })

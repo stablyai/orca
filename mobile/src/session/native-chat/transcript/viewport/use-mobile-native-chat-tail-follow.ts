@@ -48,6 +48,8 @@ export type MobileNativeChatListHandle = {
   easeToEnd?: () => void
   /** Lists that pin a sent message to the top note which row is newest before the send. */
   expectSentRow?: () => void
+  /** That send failed, so no row is coming. */
+  forgetSentRow?: () => void
 }
 
 export type MobileNativeChatTailFollow = {
@@ -209,8 +211,14 @@ export function useMobileNativeChatTailFollow(args: {
 
   const sendWithPin = useCallback(
     async (send: () => Promise<boolean>) => {
+      const before = pinned.current()
       listRef.current?.expectSentRow?.()
       if (!(await send())) {
+        listRef.current?.forgetSentRow?.()
+        // Its echo may have been pinned already; no turn will come to release it.
+        if (pinned.current() !== before) {
+          pinned.release()
+        }
         return false
       }
       if (!pinned.active()) {
