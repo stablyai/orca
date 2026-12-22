@@ -23,10 +23,11 @@ export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   })
 )
 
+/** For `quibo.getUsage` and `quibo.getEvals`. */
 export const QuiboGetUsageParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),
-    /** Compared with when a session ended; everything when omitted. */
+    /** Compared with when a session ended or a ticket was done; everything when omitted. */
     from: z.iso.datetime().optional()
   })
 )

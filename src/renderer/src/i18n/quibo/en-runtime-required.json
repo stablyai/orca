@@ -452,6 +452,10 @@
         "unknownSessions_one": "{{count}} of {{total}} sessions has unknown usage or price. The numbers leave out what is not known, so the real totals may be higher.",
         "unknownSessions_other": "{{count}} of {{total}} sessions have unknown usage or price. The numbers leave out what is not known, so the real totals may be higher."
       },
+      "evals": {
+        "fewTickets_one": "Only {{count}} done ticket in this period, too few to say anything about the agents.",
+        "fewTickets_other": "Only {{count}} done tickets in this period. One ticket can change these numbers a lot."
+      },
       "factory": {
         "unknownStatus_one": "{{count}} ticket has a status this version does not know, so it is not shown.",
         "unknownStatus_other": "{{count}} tickets have a status this version does not know, so they are not shown."

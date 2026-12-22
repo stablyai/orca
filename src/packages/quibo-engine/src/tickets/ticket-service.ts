@@ -25,6 +25,7 @@ import {
 import { toEvent, type EventRow } from './event-store'
 import { repeatedFailures } from './repeated-failures'
 import { FACTS_COLUMN, FACTS_JOIN, NO_FACTS, requireSourceUrl, saveFacts } from './ticket-facts'
+import { ticketOutcomes } from './ticket-outcomes'
 
 const failuresQuerySchema = z.object({ from: z.iso.datetime() })
 
@@ -285,6 +286,12 @@ export function createTicketService(context: EngineContext): TicketService {
         [ticketId]
       )
       return rows.map(toEvent)
+    },
+    async outcomes(actor, query = {}) {
+      if (actor.role === 'cloud-runner') {
+        forbid('A cloud runner only sees its own tickets')
+      }
+      return ticketOutcomes(context.db, query)
     },
     async repeatedFailures(actor, query) {
       if (actor.role === 'cloud-runner') {

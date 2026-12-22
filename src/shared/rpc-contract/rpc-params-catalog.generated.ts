@@ -2443,6 +2443,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
   'quibo.decideApproval': QuiboDecideApprovalParams,
+  'quibo.getEvals': QuiboGetUsageParams,
   'quibo.getMachineHealth': null,
   'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
   'quibo.getRepeatedFailures': QuiboGetRepeatedFailuresParams,

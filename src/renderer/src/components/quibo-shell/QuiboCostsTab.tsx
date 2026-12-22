@@ -20,18 +20,20 @@ import { useQuiboUsage } from './use-quibo-usage'
 const PERIODS: readonly QuiboUsagePeriod[] = ['this-week', 'four-weeks', 'all']
 const GROUPINGS: readonly QuiboUsageGrouping[] = ['ticket', 'agent', 'model', 'week']
 
-function periodLabel(period: QuiboUsagePeriod, t: Translate): string {
+export function usagePeriodLabel(period: QuiboUsagePeriod, t: Translate): string {
   switch (period) {
     case 'this-week':
       return t('quibo.shell.costs.thisWeek', 'This week')
     case 'four-weeks':
       return t('quibo.shell.costs.fourWeeks', 'Last 4 weeks')
+    case 'twelve-weeks':
+      return t('quibo.shell.costs.twelveWeeks', 'Last 12 weeks')
     case 'all':
       return t('quibo.shell.costs.allTime', 'All')
   }
 }
 
-function Choice<T extends string>({
+export function QuiboFactoryChoice<T extends string>({
   label,
   options,
   value,
@@ -161,7 +163,13 @@ function Totals({ report }: { report: QuiboUsageReady }): React.JSX.Element {
   )
 }
 
-function Message({ title, detail }: { title: string; detail: string }): React.JSX.Element {
+export function QuiboFactoryMessage({
+  title,
+  detail
+}: {
+  title: string
+  detail: string
+}): React.JSX.Element {
   return (
     <div role="status" className="rounded-md border border-border bg-card px-3 py-2 text-xs">
       <div className="font-medium">{title}</div>
@@ -210,7 +218,7 @@ function ComputerCosts({
   }
   if (report.status === 'needs-update') {
     return report.part === 'engine' ? (
-      <Message
+      <QuiboFactoryMessage
         title={t('quibo.shell.costs.engineNeedsUpdate', 'The engine needs a newer version')}
         detail={t(
           'quibo.shell.costs.engineNeedsUpdateHint',
@@ -219,7 +227,7 @@ function ComputerCosts({
         )}
       />
     ) : (
-      <Message
+      <QuiboFactoryMessage
         title={t('quibo.shell.costs.computerNeedsUpdate', '{{computer}} needs a newer version', {
           computer
         })}
@@ -232,7 +240,7 @@ function ComputerCosts({
   }
   if (report.status === 'unavailable') {
     return (
-      <Message
+      <QuiboFactoryMessage
         title={t('quibo.shell.costs.unavailable', 'Could not read costs from {{computer}}', {
           computer
         })}
@@ -244,7 +252,7 @@ function ComputerCosts({
   }
   if (report.week.length === 0) {
     return (
-      <Message
+      <QuiboFactoryMessage
         title={
           period === 'all'
             ? t('quibo.shell.costs.empty', 'No agent sessions recorded yet')
@@ -315,14 +323,14 @@ export function QuiboCostsTab({
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pt-3 pb-5 scrollbar-sleek"
     >
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Choice
+        <QuiboFactoryChoice
           label={t('quibo.shell.costs.period', 'Period')}
           options={PERIODS}
           value={period}
-          optionLabel={periodLabel}
+          optionLabel={usagePeriodLabel}
           onChange={setPeriod}
         />
-        <Choice
+        <QuiboFactoryChoice
           label={t('quibo.shell.costs.breakdown', 'Group by')}
           options={GROUPINGS}
           value={grouping}

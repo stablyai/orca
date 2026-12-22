@@ -90,6 +90,24 @@ ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
 - **Needs a newer version** means the engine, or Quibo on that computer, cannot report costs yet.
 - Claude limits show the account in use on each computer, when Quibo knows them.
 
+**Self-evals** shows how done tickets turned out, by week, agent, model or ticket. There is no overall
+score. Cancelled tickets are left out.
+
+| Measure            | How it is worked out                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| **CI first pass**  | Tickets whose first finished CI run passed / tickets where that is known                       |
+| **Review rounds**  | Average number of pull request versions that someone other than its author reviewed            |
+| **Reverted**       | Tickets reverted / merged tickets                                                              |
+| **Cost**           | Average of the tickets' recorded sessions. A ticket with a session of unknown cost is left out |
+| **Start to merge** | Average time from the first agent taking the ticket to the merge                               |
+
+- **Covers 8 of 10** means 2 tickets are left out because the fact is not known. It is never counted as 0.
+- A first CI run that a newer push cancelled is skipped, even if a job had already failed. The real share
+  may be lower.
+- Only reverts made with GitHub's **Revert** button are seen.
+- A ticket counts in the week it was last set to done. One that several agents or models worked on counts
+  in full under each.
+
 **Health** shows whether the factory can work. Problems come first, each with what to do. Below them:
 
 - **Computers**: connection, when the engine last saw it, agent slots, memory, disk and load. The list also
@@ -130,9 +148,9 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 Home, **Needs you**, its badges, **Factory** and the Fleet Tree combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
-from. **Health** also lists computers that do not answer. **Costs** shows each computer on its own, because
-computers that share a database list the same sessions. **Tasks** uses a single computer: the first remote
-one, or this one if there is none.
+from. **Health** also lists computers that do not answer. **Costs** and **Self-evals** show each computer on
+its own, because computers that share a database list the same sessions and tickets. **Tasks** uses a single
+computer: the first remote one, or this one if there is none.
 
 ## Status bar and health
 
