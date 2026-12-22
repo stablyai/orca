@@ -23,6 +23,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
+import { createBotCommandHandlers } from './bot-command-handlers'
 import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
 import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
 import type {
@@ -130,26 +131,21 @@ export function createAppCommandHandlers(
         })
       : false
 
+  const navigateHistory = (actionId: KeybindingActionId, run: () => void) => (): boolean => {
+    const { activeModal } = useAppStore.getState()
+    return creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })
+      ? false
+      : claim(actionId, run)
+  }
+
   return new Map<KeybindingActionId, () => boolean>([
     [
       'worktree.history.back',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.back', () => useAppStore.getState().goBackWorktree())
-      }
+      navigateHistory('worktree.history.back', () => useAppStore.getState().goBackWorktree())
     ],
     [
       'worktree.history.forward',
-      () => {
-        const { activeModal } = useAppStore.getState()
-        if (creationLayoutActive || !canNavigateWorktreeHistory({ activeView, activeModal })) {
-          return false
-        }
-        return claim('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
-      }
+      navigateHistory('worktree.history.forward', () => useAppStore.getState().goForwardWorktree())
     ],
     [
       'sidebar.left.toggle',
@@ -202,6 +198,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
+    ...createBotCommandHandlers(claim, floatingWorkspaceFocused),
     [
       'floatingWorkspace.maximize',
       () => {

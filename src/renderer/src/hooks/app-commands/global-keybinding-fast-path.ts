@@ -10,14 +10,24 @@ import type { KeybindingActionId, KeybindingOverrides } from '../../../../shared
 import { PLUGIN_COMMAND_ALIAS_ACTION_IDS } from '../../../../shared/plugins/contributions/plugin-command-actions'
 import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-handlers'
 
+const BOT_ACTION_IDS: readonly KeybindingActionId[] = [
+  'bot.newSideChat',
+  'bot.openHome',
+  'bot.search',
+  'botChat.navigateUp',
+  'botChat.navigateDown'
+]
+
 export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',
   'view.plugins',
+  ...BOT_ACTION_IDS,
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 
 export const DEFERRED_APP_ACTIONS_NO_PLUGINS: readonly KeybindingActionId[] = [
   'sidebar.childWorkspaces.toggle',
+  ...BOT_ACTION_IDS,
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
 ]
 
