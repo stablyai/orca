@@ -11,7 +11,8 @@ const BARS = [
 /** Linear's priority marks, in grey only: bars for High to Low, a filled square with "!" for Urgent. */
 export function TaskPriorityIcon({ priority }: { priority: TaskPriority }) {
   const colors = useMobileColors()
-  const fill = colors.textSecondary
+  // The line's own grey: solid shapes already read heavier than its text.
+  const fill = colors.textMuted
   return (
     <Svg width={14} height={14} viewBox="0 0 14 14">
       {priority === 1 ? (
