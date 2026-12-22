@@ -143,6 +143,8 @@ export class ElectronServeBrowserProcess {
     return createSidecarSessionTabsReader(this.tabs, () => this.canStream())
   }
 
+  getWorktreeIdForTab = (id: string): string | undefined => this.tabs.find(id)?.worktreeId
+
   /** Read child exit state so recycled PIDs cannot identify an unrelated process. */
   pid(): number | null {
     const child = this.child
@@ -322,8 +324,7 @@ export class ElectronServeBrowserProcess {
       }
       return this.tabs.rewriteResult(result)
     }
-    const rewritten = this.tabs.rewriteResult(result)
-    syncSidecarTabMetadata(host, this.tabs, targetPage, rewritten, this.canStream())
-    return rewritten
+    const out = this.tabs.rewriteResult(result)
+    return syncSidecarTabMetadata(host, this.tabs, targetPage, out, this.canStream(), worktreeId)
   }
 }

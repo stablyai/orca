@@ -6,7 +6,11 @@ import type {
   PageBackConsumer,
   PageBackHold
 } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
-import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route-shown'
+import {
+  BackClaimScopeContext,
+  RouteBackActiveContext,
+  RouteShownContext
+} from '../../navigation/route-shown'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import {
@@ -68,7 +72,15 @@ export function RpcClientProvider({
       getRelayHostReachability: () => client.getRelayHostReachability(),
       subscribeHostState: (_hostId: string, listener: (next: ConnectionState) => void) =>
         subscribeHostState(listener),
-      getAllClients: () => [...acquiredRef.current].map((hostId) => ({ hostId, client })),
+      getAllClients: () =>
+        [...acquiredRef.current].map((hostId) => ({
+          hostId,
+          client,
+          pairedPeerFingerprint:
+            hostId === client.getShellSession()?.host?.id
+              ? client.getShellSession()?.host?.pairedPeerFingerprint
+              : undefined
+        })),
       subscribeAllHosts: (listener: () => void) => subscribeHostState(() => listener()),
       primeHosts: (_hosts: HostProfile[]) => {}
     }
@@ -92,7 +104,8 @@ export function usePageBackClaim(
   placement: PageBackHold['placement'] = 'top'
 ): void {
   const scope = useContext(BackClaimScopeContext)
-  const shown = useContext(RouteShownContext)
+  const active = useContext(RouteBackActiveContext)
+  const shown = useContext(RouteShownContext) && active
   const client = useContext(PageClientCtx) ?? null
   const latest = useRef({ claim, client, shown })
   // Refresh refs after commit before registration so discarded renders cannot change active behavior.
