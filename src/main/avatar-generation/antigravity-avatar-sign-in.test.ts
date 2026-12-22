@@ -2,6 +2,7 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import * as fileCredentials from '../antigravity/native-file-credentials'
 import * as linuxCredentials from '../antigravity/native-linux-credentials'
 import * as macCredentials from '../antigravity/native-macos-credentials'
@@ -136,6 +137,7 @@ describe.skipIf(process.platform === 'win32')('Antigravity sign-in before a pict
 
 describe.skipIf(process.platform === 'win32')('a failed Antigravity picture run', () => {
   const run = async (stderr: string, stdout = '', code = 3) => {
+    vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(false)
     await fakeAgy({ code, stdout, stderr })
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const outcome = await runAvatarImageAgent({
