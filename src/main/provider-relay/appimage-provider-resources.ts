@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
-import { access, lstat, opendir, realpath } from 'node:fs/promises'
+import { access, lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
+import { openDirectory } from '../../shared/open-directory'
 import { runningAppImageCopy } from '../cli/appimage/appimage-running-copy'
 import type { ProviderRelaySpawnSpec } from '../daemon/protocol/daemon-provider-relay-protocol'
 import {
@@ -49,7 +50,7 @@ async function sameVersion(root: string, version: string): Promise<boolean> {
 }
 
 async function onlyEntries(path: string, ...expected: string[]): Promise<void> {
-  for await (const entry of await opendir(path)) {
+  for await (const entry of await openDirectory(path)) {
     if (!expected.includes(entry.name)) {
       throw new Error('Unexpected file in AppImage plugin')
     }

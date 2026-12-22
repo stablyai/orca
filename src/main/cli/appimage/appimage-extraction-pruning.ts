@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, type Dirent } from 'node:fs'
+import type { Dirent } from 'node:fs'
 
 import { lstat, readlink, readdir, rename, rm, rmdir, symlink, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
@@ -10,11 +10,7 @@ import {
 
 import { resolveCachedAppImagePayloadRoot } from './appimage-cache-layout'
 import { inspectAppImageGenerationLeases } from './appimage-generation-lease'
-import {
-  residencyOfGeneration,
-  scanResidentExecutables,
-  type ResidentExecutableScan
-} from './appimage-generation-residency'
+import { residencyOfGeneration, scanResidentExecutables } from './appimage-generation-residency'
 
 import { removeExtractedAppImagePayload } from './appimage-payload-removal'
 import {
@@ -138,7 +134,7 @@ async function pruneNamespace(
   } catch {
     return
   }
-  let residentScan: ResidentExecutableScan | null = null
+  const candidates: string[] = []
 
   for (const entry of entries) {
     const entryPath = join(namespacePath, entry.name)
@@ -153,13 +149,21 @@ async function pruneNamespace(
       continue
     } else if (
       protectedRoots.has(resolve(entryPath)) ||
-      (existsSync(getAppImageActiveExtractionPath(entryPath)) &&
-        !(await isOlderThanGrace(getAppImageActiveExtractionPath(entryPath))))
+      !(await isOlderThanGrace(getAppImageActiveExtractionPath(entryPath)))
     ) {
       continue
     }
-    residentScan ??= scanResidentExecutables()
-    if (await isGenerationInUse(cacheRootPath, entryPath, residentScan)) {
+    if ((await inspectAppImageGenerationLeases(cacheRootPath, entryPath)).status === 'exited') {
+      candidates.push(entryPath)
+    }
+  }
+  if (!candidates.length) {
+    return
+  }
+  // A window may hand off to a resident wrapper just before releasing its lease.
+  const residentScan = await scanResidentExecutables()
+  for (const entryPath of candidates) {
+    if ((await residencyOfGeneration(residentScan, entryPath)).status !== 'exited') {
       continue
     }
     // Best effort, but never silent: a swallowed failure here leaks a whole payload generation.
@@ -170,19 +174,6 @@ async function pruneNamespace(
       )
     })
   }
-}
-
-// Deletes only on positive proof of idleness: an unverifiable lease or process keeps the root.
-async function isGenerationInUse(
-  cacheRootPath: string,
-  rootPath: string,
-  residentScan: ResidentExecutableScan
-): Promise<boolean> {
-  const resident = residencyOfGeneration(residentScan, rootPath)
-  if (resident.status !== 'exited') {
-    return true
-  }
-  return (await inspectAppImageGenerationLeases(cacheRootPath, rootPath)).status !== 'exited'
 }
 
 async function isOlderThanGrace(candidatePath: string): Promise<boolean> {
