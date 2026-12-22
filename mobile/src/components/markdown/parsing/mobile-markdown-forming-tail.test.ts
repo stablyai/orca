@@ -87,6 +87,8 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('> Note\n>\n> | File | Change |', true).text).not.toContain('|')
     expect(drawn('> Note\n>\n> | File | Change |\n> | --- |', true).text).toBe('Note\n')
     expect(drawn('> Note\n>\n>  > | File | Change |\n>  >', true).text).toBe('Note\n')
+    expect(drawn('10. > | A | B |\n    >', true).text).toBe('')
+    expect(drawn(`${'> '.repeat(30)}x`, true).text).toBe('x\n')
     expect(drawn('- | A | B |\n  | --- |', true).text).toBe('')
     expect(drawn('- item\n  \t| A | B |\n  \t| --- |', true).text).toBe('item\n')
     expect(

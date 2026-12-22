@@ -8,8 +8,8 @@ const NO_WORDS = /^(?:\[[ xX]?\]?)?[ \t*_`~]*$/
 
 const LONE_CR = /\r(?!$)/
 
-/** A blank line or one holding only blockquote markers (up to 3 spaces before each `>`). */
-const QUOTE_OR_BLANK = /^(?: {0,3}>(?: ?|\t))*[ \t]*\r?$/
+/** A line containing only spaces, tabs, or blockquote markers (linear-time, no backtracking). */
+const QUOTE_OR_BLANK = /^[ \t>]*\r?$/
 
 /** The last block's text without what would draw raw before it forms: a paragraph's trailing
  *  pipe rows, until their delimiter row turns them into a table, and a list item or `#` heading
@@ -25,9 +25,17 @@ function withoutFormingTail(
   hasBlockTableAt: (source: string, line: number) => boolean
 ): { text: string; inTable: boolean } {
   const length = all.length - offset
+  const isCodeLine = (line: number): boolean =>
+    tokens.some(
+      (token) =>
+        (token.type === 'fence' || token.type === 'code_block') &&
+        token.map !== null &&
+        token.map[0] <= line &&
+        line < token.map[1]
+    )
   // A line holding only quote markers is the quote's blank line, not where its content ends.
   let end = length
-  while (end > 0 && QUOTE_OR_BLANK.test(all[offset + end - 1]!)) {
+  while (end > 0 && QUOTE_OR_BLANK.test(all[offset + end - 1]!) && !isCodeLine(offset + end - 1)) {
     end -= 1
   }
   if (end <= 0) {
