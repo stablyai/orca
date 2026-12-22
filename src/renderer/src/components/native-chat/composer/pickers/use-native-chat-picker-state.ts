@@ -39,6 +39,10 @@ import {
 import { useNativeChatSkills } from './use-native-chat-skills'
 import { useNativeChatSendClassification } from './use-native-chat-send-classification'
 import { useNativeChatPreferredSuggestion } from './use-native-chat-preferred-suggestion'
+import {
+  useNativeChatPickerAutocomplete,
+  type NativeChatPickerMenus
+} from './use-native-chat-picker-autocomplete'
 import { useNativeChatPickerDismissal } from './use-native-chat-picker-dismissal'
 
 export type NativeChatPickerState = {
@@ -57,13 +61,9 @@ export type NativeChatPickerState = {
   completeMention: (path: string, token?: Parameters<typeof applyMention>[4], from?: number) => void
   dismiss: (triggerKey: string) => void
   handleDraftOrCaretChange: (value: string, caret: number) => void
-  /** This agent has a `/` menu to list: commands, or skills it reads or reports. */
-  slashMenu: boolean
-  /** The menu a draft would open with the caret at `caret`, read as typing it would. */
-  menuAt: (value: string, caret: number) => ComposerAutocomplete['mode']
   /** Arrow-key highlight moves; a catalog refresh keeps the row they land on until the next edit. */
   navigateSuggestion: Dispatch<SetStateAction<number>>
-}
+} & NativeChatPickerMenus
 
 export function useNativeChatPickerState(args: {
   agent: AgentType
@@ -146,44 +146,20 @@ export function useNativeChatPickerState(args: {
     skillOriginRef.current = null
   })
   const lastOpenKeyRef = useRef<string | null>(null)
-  const derivedAutocomplete = useMemo<ComposerAutocomplete>(
-    () =>
-      recalledFromHistory || disabled
-        ? { mode: 'none' }
-        : deriveComposerAutocomplete(
-            draft,
-            caret,
-            pickerCommands,
-            discovery.skills,
-            profile,
-            discovery,
-            dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
-            sessionSkills,
-            commandAvailable,
-            mentionNameMatches
-          ),
-    [
-      caret,
-      commandAvailable,
-      disabled,
-      discovery,
-      dismissalContext,
-      dismissed,
-      draft,
-      mentionNameMatches,
-      pickerCommands,
-      profile,
-      recalledFromHistory,
-      sessionSkills
-    ]
-  )
-  const autocomplete = useMemo(
-    () =>
-      skillsChecking && derivedAutocomplete.mode === 'slash'
-        ? { ...derivedAutocomplete, skillsChecking }
-        : derivedAutocomplete,
-    [derivedAutocomplete, skillsChecking]
-  )
+  const { autocomplete, slashMenu, menuAt } = useNativeChatPickerAutocomplete({
+    draft,
+    caret,
+    recalledFromHistory,
+    disabled,
+    pickerCommands,
+    profile,
+    discovery,
+    dismissedKey: dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
+    sessionSkills,
+    commandAvailable,
+    mentionNameMatches,
+    skillsChecking
+  })
   const navigateSuggestion = useNativeChatPreferredSuggestion(
     autocomplete,
     draft,
@@ -304,26 +280,6 @@ export function useNativeChatPickerState(args: {
   const isPickedSkill = useCallback(
     (value: string) => readSkillOrigin(value) !== null,
     [readSkillOrigin]
-  )
-  const slashMenu =
-    pickerCommands.length > 0 || profile !== null || (sessionSkills?.length ?? 0) > 0
-  const menuAt = useCallback(
-    (value: string, nextCaret: number): ComposerAutocomplete['mode'] =>
-      disabledRef.current
-        ? 'none'
-        : deriveComposerAutocomplete(
-            value,
-            nextCaret,
-            pickerCommands,
-            discovery.skills,
-            profile,
-            discovery,
-            null,
-            sessionSkills,
-            commandAvailable,
-            mentionNameMatches
-          ).mode,
-    [commandAvailable, discovery, mentionNameMatches, pickerCommands, profile, sessionSkills]
   )
   return {
     autocomplete,
