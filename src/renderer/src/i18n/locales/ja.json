@@ -31308,7 +31308,7 @@
         "unlinked": "GitHub でサインインして、GitHub アカウントをリンクしてください。",
         "notInstalled": "@{{login}} としてサインインしました。ボットが作業するリポジトリに Orca アプリをインストールしてください。",
         "removeNote": "この GitHub 連携を通じてボットに質問できなくなり、該当する GitHub ユーザーは「質問できる人」の一覧から削除されます。Orca アプリはインストールされたままです。",
-        "removeConfirm": "連携を解除",
+        "removeConfirm": "削除",
         "finishSetup": "セットアップを完了",
         "orgDescription": "{{repos}} · @{{login}} としてサインイン中",
         "addAccount": "別の GitHub アカウントを追加",
@@ -32053,7 +32053,7 @@
         "findingAgents": "Agent を検索中…",
         "identityTooLong": "長すぎます",
         "noAgents": "Agent なし",
-        "noAgentsAvailable": "Agent がいません",
+        "noAgentsAvailable": "利用可能な Agent がありません",
         "pictureLoading": "画像を読み込み中…",
         "updateOrca": "Orca を更新"
       },
@@ -32480,13 +32480,13 @@
         "waitCancelled": "待機 {{name}} はキャンセルされました",
         "openChat": "チャットを開く",
         "onPr": "PR #{{number}}",
-        "startedAfterActor": "開始：",
+        "startedAfterActor": "がワーカーを起動しました：",
         "reassignedFrom": "が担当者を変更 — {{from}} →",
         "reassignedTo": "が担当者を変更 — 新しい担当者:"
       },
       "cancel": {
         "confirmMany": "{{count}} 件をキャンセル",
-        "keep": "残す"
+        "keep": "保持"
       },
       "chat": {
         "added": "{{items}} を追加しました",
@@ -32681,7 +32681,7 @@
         "sending": "送信中…",
         "changeAnswer": "{{question}}: {{answer}}。回答を変更",
         "heldImagesLimit": "回答は1件のコメントとして送信され、画像は{{max}}枚までです。保留中の回答を先に送信するか、いくつか削除してください。",
-        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}個までです。保留中の回答を先に送信するか、いくつか削除してください。",
+        "heldSkillsLimit": "回答は1件のコメントとして送信され、スキルは{{max}}件までです。保留中の回答を先に送信するか、いくつか削除してください。",
         "heldTextLimit": "回答は1件のコメントとして送信され、{{max}}文字までです。回答を短くして、もう一度お試しください。",
         "suggested": "おすすめ",
         "other": "その他…",
@@ -32698,7 +32698,7 @@
       },
       "readMoreClosedFailed": "クローズ済みの項目をさらに読み込めませんでした",
       "wait": {
-        "titleMany": "{{count}} 個の項目は何を待っていますか？",
+        "titleMany": "{{count}} 件の項目は何を待っていますか？",
         "placeholder": "待機対象",
         "keep": "キャンセル",
         "confirm": "「待機中」に設定",
@@ -32810,7 +32810,7 @@
       "kindConnector": "{{source}} チャット",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
-      "emptyHint": "新しいチャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
+      "emptyHint": "新規チャットやオートメーションの実行と、それぞれのワーカーがここに表示されます。"
     },
     "needs": {
       "access": "{{person}} がアクセスをリクエストしました",
@@ -33003,7 +33003,7 @@
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
         "handOffExpired": "その引き継ぎは期限切れか、すでに使用されています。もう一度お試しください。",
-        "tripExpired": "Slack の連携が完了しませんでした。新しいサインインで上書きされた可能性があります。最初からやり直してください。",
+        "tripExpired": "このサインインの有効期限が切れました。後から開始したサインインに置き換わった可能性があります。もう一度お試しください。",
         "wrongAccount": "このサインインは別の Orca アカウントから開始されました。現在のアカウントから Slack で再度サインインしてください。"
       },
       "howToAsk": "チャンネルで <code>@{{name}}</code> にメンションするか、ダイレクトメッセージを送ってください。",
@@ -33584,7 +33584,7 @@
       "removingDefault": "{{name}} を削除すると、返信は「メンションされたときのみ」に変わります。",
       "unavailableBot": "利用できないボット",
       "allBotsCount": "すべてのボット · {{count}}",
-      "mentionedCount": "メンション先 {{count}} 体",
+      "mentionedCount": "メンション先 {{count}} 件",
       "correctMention": "メンションを修正",
       "memberRemoved": "メンバーを削除しました",
       "composerPlaceholder": "グループにメッセージを送信、@ でボットをメンション",
@@ -33786,7 +33786,7 @@
         "setUp": "設定する",
         "byHand": "手動で設定",
         "done": "✓ 設定しました",
-        "chosenByHand": "Composio で設定",
+        "chosenByHand": "Composio で手動設定中",
         "oneAddressNote": "Orca は接続済みのアカウントで {{trigger}} を有効にします。Composio プロジェクトのイベントは 1 つのアドレスで Orca に届き、それぞれ対象のボットに送られます。"
       },
       "removeKey": {
@@ -34079,7 +34079,7 @@
     "settingsView": {
       "project": "プロジェクト",
       "standaloneBot": "なし（スタンドアロン）",
-      "secretGrantDetail": "bot のオーナーが承認した実行で、この bot がこのプロジェクトシークレットを使用できるようにします。",
+      "secretGrantDetail": "ボットのオーナーが承認した実行で、このボットがこのプロジェクトシークレットを使用できるようにします。",
       "computerOnHostFoot": "コネクター、ツール、ファイルは {{host}} にあります。{{host}} のすべてのボットの設定は「設定 › Bots」にあります。",
       "computerFoot": "コネクター、ツール、ファイルはこのコンピュータにあります。",
       "pairedServer": "ペアリング済みサーバー · このボットのチャット、ツール、オートメーションを実行します",
@@ -34758,7 +34758,7 @@
         "diagnosticsFailed": "診断情報をエクスポートできませんでした。",
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",
         "removeTitle": "{{handle}} を削除しますか？",
-        "removeNote": "削除すると Telegram からの新しい処理が停止し、{{host}} からトークンが消去されます。Telegram 上の {{handle}} 自体は削除されません。",
+        "removeNote": "削除すると Telegram からの新規処理が停止し、{{host}} からトークンが消去されます。Telegram 上の {{handle}} 自体は削除されません。",
         "removeConfirm": "削除",
         "removeFailed": "Telegram ボットを削除できませんでした。",
         "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループやフォーラムトピックでメンションしてください。メッセージに返信して続けられます。",
@@ -34781,7 +34781,7 @@
         "waitingForPairCode": "ペアリングコードを待機中",
         "diagnosticsCopyFailed": "診断情報をクリップボードにコピーできませんでした",
         "setUpAgain": "再設定する",
-        "credentialsUnreadableDetail": "{{host}} に保存された Telegram の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み Telegram bots が置き換わります。",
+        "credentialsUnreadableDetail": "{{host}} に保存された Telegram の認証情報を読み取れませんでした。別の Orca によって保存された可能性があります。再設定すると、ここの全 Agent の保存済み Telegram ボットが置き換わります。",
         "hostStartFailedDetail": "{{host}} で Telegram を起動できませんでした。ファイルの権限を確認するか、Orca を再起動してください。"
       },
       "whoCanAsk": {
@@ -34914,7 +34914,7 @@
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",
         "removeTitle": "{{place}} から {{name}} を削除しますか？",
-        "removeNote": "削除すると {{service}} からの新しい処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
+        "removeNote": "削除すると {{service}} からの新規処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
         "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
         "appSettings": "{{service}} アプリ設定",
@@ -35061,7 +35061,7 @@
     "homeAgentSwitch": {
       "title": "{{name}} を {{agent}} に切り替えますか？",
       "action": "{{agent}} に切り替える",
-      "body": "ホームチャット、新しいチャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
+      "body": "ホームチャット、新規チャット、オートメーションは {{agent}} を使用します。他のチャットと Slack スレッドは変わりません。"
     },
     "followUpsChangeNotice": {
       "title": "新機能：ボットがメッセージを早めに読みます",
@@ -35071,14 +35071,14 @@
       "title": "作業中のボットへのメッセージ",
       "description": "ボットの作業中に送ったメッセージの処理方法です。",
       "steerTitle": "次のステップで処理",
-      "steerTag": "新しい既定の動作",
+      "steerTag": "変更後の既定の動作",
       "steerDescription": "修正が早く反映されます。ボットが作業の途中で方針を変えることがあります。",
       "queueTitle": "作業の完了を待つ",
       "queueTag": "従来の動作",
       "queueDescription": "現在の作業は中断されず、メッセージは順番待ちになります。",
       "footnote": "Slack のメッセージには影響しません。「設定 › ボット」でいつでも変更できます。",
       "usePrevious": "従来の動作に戻す",
-      "keepNew": "新しい既定の動作を使う"
+      "keepNew": "変更後の既定の動作を使う"
     },
     "folders": {
       "none": "フォルダーなし",
@@ -35091,7 +35091,7 @@
       "keep": "「{{name}}」を削除しますか？ボットとグループチャットは最上位に戻ります。会話はすべて保持されます。",
       "destination": "移動先",
       "moveInto": "選択した項目を「{{name}}」に移動します。",
-      "moveCount": "選択した項目を新しいフォルダーに移動します ({{count}})。",
+      "moveCount": "選択した項目を新規フォルダーに移動します ({{count}})。",
       "explain": "関連するボットとグループチャットをサイドバーでまとめます。",
       "name": "フォルダー名",
       "conflict": "この名前はすでに使用されています。",
