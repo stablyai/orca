@@ -144,13 +144,15 @@ function installGuestHandlers(): void {
       context.state.tracker.submitted(context.origin, submitted)
     }
   })
-  ipcMain.on(channels.formGone, (event, payload: unknown) => {
-    const context = guestMessageContext(event)
-    const formSignature = readBrowserPasswordToken(payload, 'formSignature')
-    if (context && formSignature) {
-      context.state.tracker.formGone(formSignature)
-    }
-  })
+  for (const signal of ['formGone', 'formReturned'] as const) {
+    ipcMain.on(channels[signal], (event, payload: unknown) => {
+      const context = guestMessageContext(event)
+      const signature = readBrowserPasswordToken(payload, 'formSignature')
+      if (context && signature) {
+        context.state.tracker.formChanged(signature, signal)
+      }
+    })
+  }
   ipcMain.on(channels.pageForms, (event, payload: unknown) => {
     const context = guestMessageContext(event)
     const forms = readBrowserPasswordFormSummaries(payload)

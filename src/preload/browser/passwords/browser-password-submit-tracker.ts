@@ -2,9 +2,14 @@
  * Turns the user's submit gestures into one `submitted` report each, then watches whether the
  * submitted form goes away (the in-page half of main's login-success decision).
  */
+import {
+  isSameBrowserPasswordForm,
+  SAME_DOCUMENT_SETTLE_MS
+} from '../../../shared/browser/passwords/browser-password-form-match'
 import type {
+  BrowserPasswordFormSummary,
   BrowserPasswordGuestCapture,
-  BrowserPasswordGuestFormGone,
+  BrowserPasswordGuestFormChange,
   BrowserPasswordGuestSubmitted,
   BrowserPasswordSubmitSource
 } from '../../../shared/browser/passwords/browser-passwords-types'
@@ -12,10 +17,8 @@ import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-gue
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
   fieldRoleOf,
-  formRootOf,
   inputFromEvent,
   isRenderedElement,
-  type BrowserPasswordFormRoot,
   type BrowserPasswordFormScanner,
   type ScannedPasswordForm
 } from './browser-password-form-scan'
@@ -24,7 +27,6 @@ export type BrowserPasswordSubmitTracker = {
   onSubmit: (event: Event) => void
   onKeyDown: (event: KeyboardEvent) => void
   onClick: (event: Event) => void
-  /** Called after DOM mutations settle while a submitted form is being watched. */
   checkFormGone: () => void
 }
 
@@ -42,6 +44,26 @@ const SUBMIT_WORDS_PATTERN =
   /sign.?in|log.?in|login|continue|next|submit|sign.?up|register|create|save|update|change/i
 // Why: a click on a submit button also fires `submit`, and Enter fires the default button's click.
 const SAME_GESTURE_MS = 1000
+
+function sameLogin(
+  form: BrowserPasswordFormSummary,
+  submitted: BrowserPasswordFormSummary
+): boolean {
+  if ((form.kind === 'login') !== (submitted.kind === 'login')) {
+    return false
+  }
+  if (isSameBrowserPasswordForm(form, submitted)) {
+    return true
+  }
+  // A script can rebuild an anonymous form without preserving any DOM identity.
+  return (
+    !form.action &&
+    !submitted.action &&
+    !form.passwordFieldName &&
+    !submitted.passwordFieldName &&
+    form.usernameFieldName === submitted.usernameFieldName
+  )
+}
 
 function submitControlText(control: Element): string {
   const value = control instanceof HTMLInputElement ? control.value : ''
@@ -72,10 +94,62 @@ export function createBrowserPasswordSubmitTracker(
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
   let watched: {
-    root: BrowserPasswordFormRoot
-    signature: string
+    submitted: BrowserPasswordFormSummary
     fields: HTMLInputElement[]
+    siblings: Set<string>
+    gone: boolean
   } | null = null
+  let stopTimer: ReturnType<typeof setTimeout> | undefined
+
+  const checkFormGone = (settled = false): void => {
+    if (!watched) {
+      return
+    }
+    const { submitted, fields, siblings, gone } = watched
+    const visible = fields.some((field) => field.isConnected && isRenderedElement(field))
+    if (visible && !gone) {
+      return
+    }
+    const returned =
+      visible ||
+      (context.scanner.hasAnyInput() &&
+        context.scanner
+          .visiblePasswordForms()
+          .some(
+            (candidate) => !siblings.has(candidate.formSignature) && sameLogin(candidate, submitted)
+          ))
+    if (!returned && !settled) {
+      watched.gone = true
+      return
+    }
+    const payload: BrowserPasswordGuestFormChange = { formSignature: submitted.formSignature }
+    const signal = returned ? 'formReturned' : 'formGone'
+    context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS[signal], payload)
+    clearTimeout(stopTimer)
+    watched = null
+  }
+
+  const watchSubmission = (form: ScannedPasswordForm): void => {
+    const forms = context.scanner.visiblePasswordForms()
+    const submitted =
+      forms.find((candidate) => candidate.formSignature === form.signature) ??
+      context.scanner.summaryOf(form)
+    const { parsed } = form
+    const fields = [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
+      .filter((field) => field !== null)
+      .map((field) => field.element)
+    const siblings = new Set(
+      forms
+        .filter((other) => other.formSignature !== form.signature && sameLogin(other, submitted))
+        .map((other) => other.formSignature)
+    )
+    watched = { submitted, fields, siblings, gone: false }
+    clearTimeout(stopTimer)
+    stopTimer = setTimeout(() => {
+      checkFormGone(true)
+      watched = null
+    }, SAME_DOCUMENT_SETTLE_MS)
+  }
 
   const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
     context.flushTyped()
@@ -95,20 +169,8 @@ export function createBrowserPasswordSubmitTracker(
     lastGesture = { signature: form.signature, values, at: now }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }
     context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.submitted, payload)
-    const { parsed } = form
-    watched = {
-      root: form.root,
-      signature: form.signature,
-      fields: [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
-        .filter((field) => field !== null)
-        .map((field) => field.element)
-    }
-  }
-
-  const reportRoot = (root: BrowserPasswordFormRoot, source: BrowserPasswordSubmitSource): void => {
-    const form = context.scanner.scan().find((candidate) => candidate.root === root)
-    if (form) {
-      report(form, source)
+    if (capture.password || capture.newPassword) {
+      watchSubmission(form)
     }
   }
 
@@ -116,7 +178,10 @@ export function createBrowserPasswordSubmitTracker(
     onSubmit(event) {
       const target = event.composedPath()[0]
       if (event.isTrusted && target instanceof HTMLFormElement) {
-        reportRoot(formRootOf(target), 'submit')
+        const form = context.scanner.scanFormOf(target)
+        if (form) {
+          report(form, 'submit')
+        }
       }
     },
     onKeyDown(event) {
@@ -131,25 +196,11 @@ export function createBrowserPasswordSubmitTracker(
     },
     onClick(event) {
       const control = event.isTrusted ? findSubmitControl(event) : null
-      if (control) {
-        reportRoot(formRootOf(control), 'button')
+      const form = control ? context.scanner.scanFormOf(control) : null
+      if (form) {
+        report(form, 'button')
       }
     },
-    checkFormGone() {
-      if (!watched) {
-        return
-      }
-      const rootGone = watched.root instanceof HTMLFormElement && !watched.root.isConnected
-      const fieldsGone = watched.fields.every(
-        // Why not `disabled`: many forms disable their fields while the login request runs.
-        (field) => !field.isConnected || !isRenderedElement(field)
-      )
-      if (!rootGone && !fieldsGone) {
-        return
-      }
-      const payload: BrowserPasswordGuestFormGone = { formSignature: watched.signature }
-      watched = null
-      context.port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.formGone, payload)
-    }
+    checkFormGone: () => checkFormGone()
   }
 }

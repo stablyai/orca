@@ -1,3 +1,7 @@
+import {
+  isSameBrowserPasswordForm,
+  SAME_DOCUMENT_SETTLE_MS
+} from '../../shared/browser/passwords/browser-password-form-match'
 import type {
   BrowserPasswordFormSummary,
   BrowserPasswordGuestCapture
@@ -30,8 +34,6 @@ export type BrowserPasswordLoginTrackerOptions = {
   now: () => number
 }
 
-// Proton's rule: a form still on screen this long after submit means the login failed.
-const SAME_DOCUMENT_FAILURE_MS = 6000
 // Time the next document gets to show the same form again (Chrome's "form reappeared" failure).
 const NEXT_DOCUMENT_SETTLE_MS = 2500
 // Chrome keeps a username typed on step one of a sign-in for five minutes.
@@ -40,23 +42,6 @@ const MAX_USERNAME_CANDIDATES = 10
 
 function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
   return Boolean(capture.password || capture.newPassword)
-}
-
-function isSameForm(
-  form: BrowserPasswordFormSummary,
-  capture: BrowserPasswordGuestCapture
-): boolean {
-  if (form.formSignature === capture.formSignature) {
-    return true
-  }
-  if (form.action && form.action === capture.action) {
-    return true
-  }
-  return (
-    form.passwordFieldName !== null &&
-    form.passwordFieldName === capture.passwordFieldName &&
-    form.usernameFieldName === capture.usernameFieldName
-  )
 }
 
 /**
@@ -90,7 +75,8 @@ export class BrowserPasswordLoginTracker {
       return
     }
     this.startAttempt(origin, capture, 'submitted')
-    this.schedule(SAME_DOCUMENT_FAILURE_MS, () => {
+    // Allow time for the guest's final visibility check to arrive. A missing reply is not success.
+    this.schedule(SAME_DOCUMENT_SETTLE_MS + 1000, () => {
       if (this.attempt?.stage === 'submitted') {
         this.dropAttempt()
       }
@@ -135,18 +121,22 @@ export class BrowserPasswordLoginTracker {
 
   pageForms(forms: BrowserPasswordFormSummary[]): void {
     const attempt = this.attempt
-    if (attempt?.stage === 'loaded' && forms.some((form) => isSameForm(form, attempt.capture))) {
+    if (
+      attempt?.stage === 'loaded' &&
+      forms.some((form) => isSameBrowserPasswordForm(form, attempt.capture))
+    ) {
       this.dropAttempt()
     }
   }
 
-  formGone(formSignature: string): void {
+  formChanged(formSignature: string, signal: 'formGone' | 'formReturned'): void {
     const attempt = this.attempt
-    if (
-      attempt &&
-      attempt.stage !== 'navigating' &&
-      attempt.capture.formSignature === formSignature
-    ) {
+    if (attempt?.stage !== 'submitted' || attempt.capture.formSignature !== formSignature) {
+      return
+    }
+    if (signal === 'formReturned') {
+      this.dropAttempt()
+    } else {
       this.succeed()
     }
   }

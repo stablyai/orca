@@ -33,7 +33,8 @@ export type BrowserPasswordFormScanner = {
   discoverShadowRoots: (node: Node) => ShadowRoot[]
   hasAnyInput: () => boolean
   scan: () => ScannedPasswordForm[]
-  scanFormOf: (input: HTMLInputElement) => ScannedPasswordForm | null
+  scanFormOf: (element: Element) => ScannedPasswordForm | null
+  visiblePasswordForms: () => BrowserPasswordFormSummary[]
   summaryOf: (form: ScannedPasswordForm) => BrowserPasswordFormSummary
 }
 
@@ -202,13 +203,13 @@ export function createBrowserPasswordFormScanner(
     return inputs
   }
 
-  const describe = (input: HTMLInputElement): DomPasswordField | null => {
+  const describe = (input: HTMLInputElement, observeDisabled: boolean): DomPasswordField | null => {
     const type = input.type.toLowerCase()
     if (type === 'password') {
       everPassword.add(input)
     }
     const wasPassword = everPassword.has(input)
-    if (!isCredentialInputType(type, wasPassword) || input.disabled) {
+    if (!isCredentialInputType(type, wasPassword) || (input.disabled && !observeDisabled)) {
       return null
     }
     return {
@@ -223,15 +224,19 @@ export function createBrowserPasswordFormScanner(
       labelText: labelTextOf(input),
       value: valueOf(input),
       visible: isRenderedElement(input),
-      disabled: input.disabled
+      // Only the read-only reappearance check considers visible disabled fields.
+      disabled: false
     }
   }
 
   const parseGroup = (
     root: BrowserPasswordFormRoot,
-    inputs: readonly HTMLInputElement[]
+    inputs: readonly HTMLInputElement[],
+    observeDisabled = false
   ): ScannedPasswordForm | null => {
-    const fields = inputs.map(describe).filter((field): field is DomPasswordField => field !== null)
+    const fields = inputs
+      .map((input) => describe(input, observeDisabled))
+      .filter((field): field is DomPasswordField => field !== null)
     if (fields.length === 0) {
       return null
     }
@@ -272,9 +277,33 @@ export function createBrowserPasswordFormScanner(
       }
       return forms
     },
-    scanFormOf(input) {
-      const root = formRootOf(input)
+    scanFormOf(element) {
+      const root = formRootOf(element)
       return parseGroup(root, groupInputs().get(root) ?? [])
+    },
+    visiblePasswordForms() {
+      const summaries: BrowserPasswordFormSummary[] = []
+      for (const [root, inputs] of groupInputs()) {
+        if (!inputs.some((input) => input.type === 'password' || everPassword.has(input))) {
+          continue
+        }
+        const form = parseGroup(root, inputs, true)
+        const parsed = form?.parsed
+        if (
+          form &&
+          (parsed?.password?.visible ||
+            parsed?.newPassword?.visible ||
+            parsed?.confirmPassword?.visible)
+        ) {
+          // A framework can regenerate input IDs when it renders the same login again.
+          summaries.push({
+            ...this.summaryOf(form),
+            usernameFieldName: form.parsed.username?.name || null,
+            passwordFieldName: (form.parsed.password ?? form.parsed.newPassword)?.name || null
+          })
+        }
+      }
+      return summaries
     },
     summaryOf(form) {
       const { parsed } = form
