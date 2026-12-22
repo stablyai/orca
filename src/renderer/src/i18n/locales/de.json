@@ -31326,9 +31326,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} nicht erreichbar",
-      "serverReconnectingTitle": "Verbindung zu {{host}} wird wiederhergestellt",
       "serverDownBody": "Prüfe, ob Orca auf {{host}} läuft, und verbinde dich dann erneut.",
-      "serverReconnectingBody": "Die Verbindung zum Server wurde unterbrochen. Orca versucht es automatisch erneut.",
       "serverReconnect": "Erneut verbinden"
     },
     "templates": {
