@@ -26,9 +26,11 @@ import {
 import { generatedTitleReplacesExisting } from '../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { isPaneNamedByTab } from './split-pane-header-mode'
 
 /** Title inputs every pane of one tab shares; read once per tab, not once per pane. */
 export type PaneHeaderTabSources = {
+  isNamedByTab: boolean
   autoGenerateTitle: boolean
   sessionTitle: AiVaultSessionTitle | null
   shell: string | undefined
@@ -53,7 +55,16 @@ function samePaneHeaderTitle(a: PaneHeaderTitleResult, b: PaneHeaderTitleResult)
   return a.title === b.title && a.subLabel === b.subLabel && a.source === b.source
 }
 
-export function usePaneHeaderTabSources(tabId: string, worktreeId: string): PaneHeaderTabSources {
+export function usePaneHeaderTabSources({
+  tabId,
+  worktreeId,
+  paneCount
+}: {
+  tabId: string
+  worktreeId: string
+  paneCount: number
+}): PaneHeaderTabSources {
+  const isNamedByTab = isPaneNamedByTab(paneCount)
   const leafAgentTypes = useAgentPresentation(
     `terminal-types\0${tabId}`,
     useCallback((projection) => projection.terminalLeafAgentTypes(tabId), [tabId])
@@ -69,8 +80,15 @@ export function usePaneHeaderTabSources(tabId: string, worktreeId: string): Pane
     (s) => s.tabsByWorktree[worktreeId]?.find((tab) => tab.id === tabId)?.defaultTitle
   )
   return useMemo(
-    () => ({ autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes }),
-    [autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes]
+    () => ({
+      isNamedByTab,
+      autoGenerateTitle,
+      sessionTitle,
+      shell,
+      defaultTitle,
+      leafAgentTypes
+    }),
+    [isNamedByTab, autoGenerateTitle, sessionTitle, shell, defaultTitle, leafAgentTypes]
   )
 }
 

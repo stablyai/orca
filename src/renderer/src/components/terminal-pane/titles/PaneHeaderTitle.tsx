@@ -47,7 +47,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
-  const { title, subLabel, agentType, isProgramStatus, dotState, progress, unread } =
+  const { title, source, subLabel, agentType, isProgramStatus, dotState, progress, unread } =
     usePaneHeaderTitle({
       tabId,
       leafId,
@@ -64,6 +64,8 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
       : t('sidebar.cardSlot.unread', 'Unread result')
   const iconLabel = iconAgentType && subLabel ? subLabel : undefined
   const detail = notice ?? (agentType ? null : subLabel)
+  const { isNamedByTab } = tabSources
+  const showsTitle = !isNamedByTab || source === 'rename'
   const statusPill = unread ? null : statusPillForDotState(dotState)
   const leadDotState = statusPill ? null : dotState
   // Attention/failure pills live on inactive split panes and dismiss naturally when the user focuses the pane.
@@ -76,53 +78,61 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
         : null
   return (
     <>
-      {/* The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown. */}
-      <span
-        className={cn(
-          'pane-title-lead',
-          onBeginPaneDrag && 'self-stretch cursor-grab active:cursor-grabbing'
-        )}
-        onPointerDown={(event) => onBeginPaneDrag?.(paneId, event.currentTarget, event.nativeEvent)}
-        title={title}
-        data-agent-icon={iconAgentType ?? undefined}
-        data-shell-icon={iconAgentType ? undefined : (tabSources.shell ?? 'generic')}
-      >
-        {unread ? (
-          <span role="img" aria-label={unreadLabel} className="inline-flex">
-            <FilledBellIcon className="size-3 text-unread-bell" />
-          </span>
-        ) : leadDotState ? (
-          <AgentStateDot state={leadDotState} size="md" title={null} progress={progress} />
-        ) : null}
+      {isNamedByTab ? null : (
+        // The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown.
         <span
-          className="inline-flex"
-          role={iconLabel ? 'img' : undefined}
-          aria-label={iconLabel}
-          aria-hidden={!iconLabel}
-        >
-          {iconAgentType ? (
-            <AgentTypeIcon agentType={iconAgentType} size={12} />
-          ) : (
-            <ShellIcon shell={tabSources.shell} size={12} />
+          className={cn(
+            'pane-title-lead',
+            onBeginPaneDrag && 'self-stretch cursor-grab active:cursor-grabbing'
           )}
-        </span>
-      </span>
-      <span className="pane-title-labels">
-        <button
-          type="button"
-          className="pane-title-text"
+          onPointerDown={(event) =>
+            onBeginPaneDrag?.(paneId, event.currentTarget, event.nativeEvent)
+          }
           title={title}
-          onClick={() => onStartRename(paneId, title)}
-          aria-label={t(
-            'auto.components.terminal.pane.TerminalPane.cc5a2dc706',
-            'Edit pane title: {{value0}}',
-            { value0: title }
-          )}
+          data-agent-icon={iconAgentType ?? undefined}
+          data-shell-icon={iconAgentType ? undefined : (tabSources.shell ?? 'generic')}
         >
-          {title}
-        </button>
-        {detail ? <span className="pane-title-sub">{detail}</span> : null}
-      </span>
+          {unread ? (
+            <span role="img" aria-label={unreadLabel} className="inline-flex">
+              <FilledBellIcon className="size-3 text-unread-bell" />
+            </span>
+          ) : leadDotState ? (
+            <AgentStateDot state={leadDotState} size="md" title={null} progress={progress} />
+          ) : null}
+          <span
+            className="inline-flex"
+            role={iconLabel ? 'img' : undefined}
+            aria-label={iconLabel}
+            aria-hidden={!iconLabel}
+          >
+            {iconAgentType ? (
+              <AgentTypeIcon agentType={iconAgentType} size={12} />
+            ) : (
+              <ShellIcon shell={tabSources.shell} size={12} />
+            )}
+          </span>
+        </span>
+      )}
+      {showsTitle || detail ? (
+        <span className="pane-title-labels">
+          {showsTitle ? (
+            <button
+              type="button"
+              className="pane-title-text"
+              title={title}
+              onClick={() => onStartRename(paneId, title)}
+              aria-label={t(
+                'auto.components.terminal.pane.TerminalPane.cc5a2dc706',
+                'Edit pane title: {{value0}}',
+                { value0: title }
+              )}
+            >
+              {title}
+            </button>
+          ) : null}
+          {detail ? <span className="pane-title-sub">{detail}</span> : null}
+        </span>
+      ) : null}
       {visibleStatusPill && statusPillLabel ? (
         <span
           className="pane-title-status-pill"

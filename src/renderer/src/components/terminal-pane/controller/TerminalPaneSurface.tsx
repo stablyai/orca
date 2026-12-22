@@ -7,7 +7,7 @@ import { DaemonActionDialog } from '@/components/shared/useDaemonActions'
 import { hasWorkspaceFileDragType } from '@/lib/files/drop/workspace-file-drag'
 import CloseTerminalDialog from '../layout/close/CloseTerminalDialog'
 import TerminalPaneHeaderOverlay from '../titles/TerminalPaneHeaderOverlay'
-import { showsPaneHeaders } from '../titles/split-pane-header-mode'
+import { paneHeaderUserTitles, showsPaneHeaders } from '../titles/split-pane-header-mode'
 import { AgentLaunchPaneNoticePortal } from '../launch-outcome/AgentLaunchPaneNotice'
 import { SessionRestoredBannerPortals } from '../session-restore/SessionRestoredBannerPortals'
 import { handleInternalTerminalFileDrop } from '../input/file-drop/terminal-drop-handler'
@@ -100,11 +100,13 @@ export function TerminalPaneSurface({
     sessionRestoredBannerPaneIds,
     setContainerRef,
     setRenameValue,
+    settings,
     showSplitButton,
     splitTerminalPaneFromHeader,
     tabId,
     terminalMountPhase,
     terminalManager,
+    terminalTab,
     terminalContainerStyle,
     terminalContentVisible,
     titleUsesLightSurface,
@@ -308,7 +310,12 @@ export function TerminalPaneSurface({
           activePaneId={activePane?.id}
           chatPaneHeader={chatPaneHeader}
           panes={managedPanes}
-          paneTitles={paneTitles}
+          paneTitles={paneHeaderUserTitles({
+            paneTitles,
+            paneCount,
+            terminalTab,
+            generatedTitlesEnabled: settings?.tabAutoGenerateTitle === true
+          })}
           sessionRestoredBannerPaneIds={sessionRestoredBannerPaneIds}
           paneTitleOverlayRects={paneTitleOverlayRects}
           renamingPaneId={renamingPaneId}
