@@ -47,6 +47,11 @@ function AutomationRunRow(props: {
         : t('automations.mobile.scheduled', 'Scheduled')
   const summary = props.ownPage ? trigger : `${status} · ${trigger}`
   const precheck = automationRunPrecheckSkipText(run, t)
+  const label = t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
+    title: run.title,
+    status,
+    date: time
+  })
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
@@ -54,11 +59,7 @@ function AutomationRunRow(props: {
       subtitleLines={precheck ? 2 : 1}
       value={time}
       navigates
-      accessibilityLabel={t('automations.mobile.runSummary', '{{title}}, {{status}}, {{date}}', {
-        title: run.title,
-        status,
-        date: time
-      })}
+      accessibilityLabel={precheck ? `${label}, ${precheck}` : label}
       onPress={props.onPress}
     />
   )
