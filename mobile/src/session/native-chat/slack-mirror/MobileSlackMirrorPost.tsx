@@ -98,8 +98,7 @@ function MobileSlackMirrorFailedSheet({
             id: 'retry',
             label: t('components.native-chat.slackMirror.tryAgain', 'Try again'),
             icon: RotateCcw,
-            // After the sheet slides away: the post's new state unmounts it.
-            closeBeforePress: true,
+            // Sent on the tap, not after the sheet slides away: a dropped connection can unmount the sheet.
             onPress: () => void mirror.post(message.id, 'retry')
           }
         ]),
@@ -118,7 +117,6 @@ function MobileSlackMirrorFailedSheet({
       id: 'dismiss',
       label: t('components.native-chat.dismissDeliveryNotice', 'Dismiss'),
       icon: X,
-      closeBeforePress: true,
       onPress: () => void mirror.post(message.id, 'dismiss')
     }
   ]
