@@ -183,7 +183,6 @@ export async function prepareAntigravitySlotResumeForTerminal(
   input: AntigravitySlotRootOptions & {
     dataDirectory: string
     filePath: string
-    profileDir?: string
     sessionId?: string
     isConversationOwned?: (convId: string) => boolean | Promise<boolean>
   }
@@ -210,45 +209,26 @@ export async function prepareAntigravitySlotResumeForTerminal(
     return false
   }
   const external = join(userHome, '.gemini', 'antigravity-cli')
-  const profile =
-    input.profileDir ??
-    (agyProfileRoutingEnabled()
-      ? (await selectedAgyProfile(dataDirectory, userHome))?.profileDir
-      : undefined)
-  const terminal = agyProfileRoutingEnabled() && !profile
-  if (
-    profile &&
-    (await profiles.requireAntigravityProfile(dataDirectory, basename(profile), userHome)) !==
-      profile
-  ) {
+  if (!isNativeChatScratchFolderName(basename(slot))) {
     return false
   }
-  const fromCli = profile && slot === external
-  if (!fromCli && !isNativeChatScratchFolderName(basename(slot))) {
-    return false
-  }
+  const managed = agyProfileRoutingEnabled() && (await selectedAgyProfile(dataDirectory, userHome))
+  const terminal = agyProfileRoutingEnabled() && !managed
   const stat = await statSafe(fs.lstat(slot))
   const parent =
     stat && !stat.isSymbolicLink() && stat.isDirectory()
       ? await statSafe(fs.realpath(dirname(slot)))
       : null
-  const canonical = terminal
-    ? terminalStore(dataDirectory, convId)
-    : profile
-      ? profiles.antigravityProfileAppDataDir(profile)
-      : external
+  const canonical = terminal ? terminalStore(dataDirectory, convId) : external
   const norm = parent ? normPath(parent) : null
   const roots = norm
     ? await validAntigravitySessionSlotRoots(dataDirectory, { userHome, platform: plat })
     : []
-  if (norm && profile) {
-    roots.push(...(await validAntigravitySessionSlotRoots(profile, { userHome, platform: plat })))
-  }
   const realRoots = await Promise.all(roots.map((r) => statSafe(fs.realpath(r))))
   if (
     !norm ||
     (!terminal && lockKey(canonical) === lockKey(slot)) ||
-    (!fromCli && !realRoots.some((r) => r && normPath(r) === norm))
+    !realRoots.some((r) => r && normPath(r) === norm)
   ) {
     return false
   }
@@ -272,8 +252,8 @@ export async function prepareAntigravitySlotResumeForTerminal(
       await prepareLogin(login, canonical)
       return changed
     }
-    const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !profile, plat)
-    if (profile) {
+    const staged = await stageAntigravitySessionMigration(slot, canonical, convId, !managed, plat)
+    if (managed) {
       return hasCommittedAntigravityConversationDb(canonical, convId)
     }
     if (!staged) {

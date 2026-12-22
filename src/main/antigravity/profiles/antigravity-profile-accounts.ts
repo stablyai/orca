@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
 import type { AntigravityAccountState } from '../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { accountLedger, retiredIndexes } from './agy-profile-retirement'
+import { accountLedger } from './agy-profile-retirement'
 import { withCredentialLock } from './antigravity-profile-lock'
 import { generationCache, privateEntry } from '../antigravity-private-file'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -135,7 +135,6 @@ export function profileAccounts(data = getProfileUserDataPath()) {
           await (existing && invalidate ? writePtr(null, true) : 0)
           await paths.profileDirectoryIdentity(root)
           await writeFileDurable(durableWriteTempPath(file), file, json, 0o600)
-          retiredIndexes.get(root)?.inFlight.clear()
         } catch (error) {
           const restore = invalidate && existing
           await (restore ? publish(restore).catch(() => sel.note(restore)) : undefined)

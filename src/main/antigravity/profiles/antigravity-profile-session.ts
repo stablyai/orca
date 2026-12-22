@@ -1,14 +1,15 @@
+import { antigravityBillingAccountId } from '../agy-usage-limit-accounts'
+import { writeAntigravityChatSettings } from '../antigravity-chat-account'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AGY_FILE_STORAGE } from './agy-file-storage'
-import { profileAccounts } from './antigravity-profile-accounts'
 import { privateEntry } from '../antigravity-private-file'
-import { retiredSlots, skipAbsent } from './agy-profile-retirement'
-import { isNativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { antigravityHostAccountHome } from '../antigravity-host-acp'
+import { antigravityHostAccountHome, isAntigravityHostAccountHome } from '../antigravity-host-acp'
+import { savedChatAuthUsesAgyLogin } from '../antigravity-chat-auth-method'
 import * as launch from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
-import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
+import type { AcpHostBackendSettings, AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
@@ -16,29 +17,46 @@ import { readAntigravityAppSettings } from '../antigravity-cli-settings'
 import { copyProfileLogin } from './antigravity-slot-credentials'
 import { agySessionModelDiscovery } from '../agy-session-model-discovery'
 import { homedir } from 'node:os'
-import { copyFile, mkdir, rm } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { chmod, copyFile, mkdir, rm } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
-import { lstatIfPresent as has } from '../../filesystem/merged-directory-link'
 import * as homes from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { openDirectory } from '../../../shared/open-directory'
 import { fail, isProfilePath, privateFile } from './antigravity-history-destination'
-import { ANTIGRAVITY_AGY_CHAT_HOME_FOLDER } from '../antigravity-agy-orca-home'
+import {
+  antigravityOrcaHomeFolder,
+  ANTIGRAVITY_AGY_CHAT_HOME_FOLDER
+} from '../antigravity-agy-orca-home'
 import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
 import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
 
 const { selectedAgyProfile, rejectAgyDirectoryOverrides, pinnedProfile } = launch
-export async function agySessionHome(data: string, userHome: string): Promise<Home> {
-  const profile = agyProfileRoutingEnabled() ? await selectedAgyProfile(data, userHome) : null
+/** A Google chat's home names its history; the login it launches on is the host's current pick. */
+export async function agyLaunchHome(home: Home, data: string, settings: Settings): Promise<Home> {
+  const saved = profileHome(home)
+  if (
+    !agyProfileRoutingEnabled() ||
+    !(saved || isAntigravityHostAccountHome(home) || antigravityOrcaHomeFolder(home)) ||
+    !savedChatAuthUsesAgyLogin(settings.antigravityChatAuth)
+  ) {
+    return home
+  }
+  const orca = antigravityOrcaHomeFolder(home)
+  const userHome = saved || orca ? homedir() : dirname(homes.agentSessionAccountHomePath(home)!)
+  const profile = await selectedAgyProfile(data, userHome)
   return profile
     ? { variable: 'GEMINI_HOME', path: profile.profileDir }
-    : antigravityHostAccountHome(userHome)
+    : orca
+      ? home
+      : antigravityHostAccountHome(userHome)
 }
 
 type Home = homes.AgentSessionAccountHome
+type Settings = AcpHostBackendSettings
 export { isProfilePath }
 export const profileHome = (h?: Home) => {
   const leg = h && homes.isLegacyAgentSessionAccountHome(h) && h.variable === 'GEMINI_HOME'
@@ -51,6 +69,11 @@ export async function ensurePrivateSlot(slot: string) {
   for (const name of ['..', '', 'conversations', 'brain', 'cache']) {
     const p = join(slot, name)
     await mkdir(p, { recursive: true, mode: 0o700 })
+    // agy itself creates some of these in slots made before private accounts.
+    assert((await privateEntry(p))?.isDirectory())
+    if (process.platform !== 'win32') {
+      await chmod(p, 0o700)
+    }
     await profiles.profileDirectoryIdentity(p)
   }
   const identity = await profiles.profileDirectoryIdentity(slot)
@@ -61,72 +84,22 @@ export async function ensurePrivateSlot(slot: string) {
   await rm(join(slot, 'cache', 'acp-auth-state.json'), { force: true })
   return identity
 }
-type Src = { profile: string; data: string; user: string; id: string; prev: string }
-export async function profileHistorySource(i: Src, assertCurrent?: () => void) {
-  const { profile, data, user, id, prev } = i
-  const canonical = profiles.antigravityProfileAppDataDir(profile)
-  const roots = await slots.validAntigravitySessionSlotRoots(data, { userHome: user })
-  const okPrev = roots.includes(dirname(prev)) && Boolean((await has(prev))?.isDirectory())
-  const [managed, seen] = [agyProfileRoutingEnabled(), new Set<string>()]
-  let [best, newest] = [canonical, -1n]
-  const consider = async (source: string) => {
-    const fresh = !seen.has(source)
-    seen.add(source)
-    if (fresh && (await slots.hasCommittedAntigravityConversationDb(source, id))) {
-      if (!managed) {
-        return source
-      }
-      const [db, brain] = [join(source, 'conversations', `${id}.db`), join(source, 'brain')]
-      let time = (await privateEntry(db))!.mtimeNs
-      const walk = async (path: string, wal = false): Promise<void> => {
-        const e = await privateEntry(path)
-        time = e?.isFile() && (!wal || e.size) && e.mtimeNs > time ? e.mtimeNs : time
-        if (!wal && e?.isDirectory()) {
-          for await (const item of await openDirectory(path)) {
-            assertCurrent?.()
-            await walk(join(path, item.name))
-          }
-        }
-      }
-      await walk(`${db}-wal`, true)
-      await ((await privateEntry(brain))?.isDirectory() && walk(join(brain, id)))
-      if (time > newest || (time === newest && source < best)) {
-        ;[newest, best] = [time, source]
-      }
-    }
-    return null
-  }
+type Src = { data: string; user: string; id: string }
+/** Where a conversation with no database in its chat's own folder yet is copied from. */
+export async function chatHistorySource(i: Src, assertCurrent?: () => void) {
   const sources = [
-    canonical,
-    ...new Set([user, homedir()].map((h) => join(h, '.gemini', 'antigravity-cli'))),
-    ...(okPrev ? [prev] : []),
-    join(data, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME),
-    join(data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
+    ...[i.user, homedir()].map((h) => join(h, '.gemini', 'antigravity-cli')),
+    join(i.data, ANTIGRAVITY_AGY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME),
+    join(i.data, ANTIGRAVITY_CHAT_HOME_FOLDER, ANTIGRAVITY_ACP_HOME)
   ]
-  for (const source of sources) {
+  for (const source of new Set(sources)) {
     assertCurrent?.()
-    if (await consider(source)) {
+    if (await slots.hasCommittedAntigravityConversationDb(source, i.id)) {
       return source
     }
   }
-  const options = { userHome: user, assertCurrent, excludeSlotDir: prev }
-  const find = (root: string) => slots.findInAntigravitySlots(root, consider, options)
-  const [hit, chat] = [(await find(profile)) ?? (await find(data)), basename(prev)]
-  const scan = managed && isNativeChatScratchFolderName(chat)
-  for (const parent of scan ? await retiredSlots(profileAccounts(data), chat, assertCurrent) : []) {
-    assertCurrent?.()
-    const slot = join(parent, chat)
-    try {
-      for (const dir of [dirname(parent), parent, slot, join(slot, 'conversations')]) {
-        await profiles.privateDirectory(dir, false)
-      }
-      await consider(slot)
-    } catch (error) {
-      skipAbsent(error, parent)
-    }
-  }
-  assertCurrent?.()
-  return hit ?? best
+  const options = { userHome: i.user, assertCurrent }
+  return slots.findAntigravitySlotForConversation(i.data, i.id, options)
 }
 export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: string): AcpLaunchSpec {
   const [app, id] = [profiles.antigravityProfileAppDataDir(profile), basename(profile)]
@@ -137,18 +110,18 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       ? fail('Antigravity needs a folder on the profile drive')
       : ['--gemini-dir', profile, '--app-data-dir', dir]
   }
-  const probe = async (target: string) => {
+  const probe = async (target: string, auth?: AntigravityChatAuthConfig) => {
     const a = args(target)
     await copyProfileLogin(profile, target)
     const no = (e: unknown) => (isENOENT(e) ? undefined : Promise.reject(e))
-    await copyFile(settings, join(target, 'settings.json')).catch(no)
+    await (agyProfileRoutingEnabled() && auth?.method === 'oauth-business'
+      ? writeAntigravityChatSettings(profile, auth, {}, undefined, target)
+      : copyFile(settings, join(target, 'settings.json')).catch(no))
     return a
   }
   const fn = () => id
-  const bound = (b: Home = home) =>
-    profileHome(b) === profile ? home : fail('Antigravity profile mismatch')
   const wrap = <T extends { accountHome?: Home }, R>(run: (i: T) => R) =>
-    name ? undefined : (i: T) => run({ ...i, accountHome: bound(i.accountHome) })
+    name ? undefined : (i: T) => run({ ...i, accountHome: home })
   const cfg = () => readAntigravityAppSettings(app)
   return {
     ...base,
@@ -171,6 +144,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       ...AGY_FILE_STORAGE,
       GEMINI_HOME: profile,
       ORCA_AGY_PIN: `id:${id}`,
+      ORCA_AGY_HOST_HOME: homedir(),
       ORCA_AGY_USER_DATA: dirname(dirname(profile))
     },
     readsAntigravityChatAuth: false,
@@ -183,18 +157,20 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       current: fn,
       target: fn,
       spawned: agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.spawned : undefined,
-      launchedId: fn
+      launchedId: (launch) =>
+        agyProfileRoutingEnabled()
+          ? antigravityBillingAccountId(launch.antigravityChatAuth, id, false)
+          : id
     },
     account: {
       pin: { accountHomeVariable: home.variable },
-      recordsLaunchHome: true,
       resolve: async () => home,
-      environment: (b, e) => ({ ...e, GEMINI_HOME: bound(b).path }),
-      prepare: async (env, _cfg, assertCurrent, purpose) => {
+      environment: (_home, e) => ({ ...e, GEMINI_HOME: profile }),
+      prepare: async (env, auth, assertCurrent, purpose) => {
         try {
           await checkProfile(profile, getProfileUserDataPath(), antigravityUserHome(env))
           assertCurrent?.()
-          await (name ? probe(name) : profileCredential(profile))
+          await (name ? probe(name, auth) : profileCredential(profile))
         } catch (cause) {
           const refused = new AcpListingRefused('Antigravity profile is unavailable', { cause })
           throw purpose === 'listing' ? refused : cause

@@ -107,12 +107,18 @@ export async function switchAntigravityAfterLimit(
       ids: Readonly<{ has(id: string): boolean }>,
       home: Parameters<typeof recordAgySourceCooldowns>[4]
     ) => recordAgySourceCooldowns(eligibleCuts, after, now, ids, home, input.isCurrent, deps)
+    const env = await bound(deps.launchEnvironment(settings))
+    if (!env || !stillValid()) {
+      return run.settle()
+    }
+    const homePath = resolveAntigravityHostHome(env, process.platform)
+    const hostHome = antigravityHostAccountHome(homePath)
     if (managed) {
       const ids = await bound(profiles.profileIds())
       if (!ids || !stillValid()) {
         return run.settle()
       }
-      settings = record(ids, profiles.sourceHome)
+      settings = record(ids, hostHome)
     }
     const ok = () => deps.now() < deadlineAt && stillValid()
     const profile = managed ? await bound(profiles.profileBackups(paused, now, ok)) : undefined
@@ -121,12 +127,9 @@ export async function switchAntigravityAfterLimit(
         readAgySwitchBackups(await store.read(), parseCredential, paused, now)
       )
     const snapshot = managed ? profile : await bound(legacy())
-    const env = snapshot && stillValid() ? await bound(deps.launchEnvironment(settings)) : undefined
-    if (!snapshot || !env || !stillValid()) {
+    if (!snapshot || !stillValid()) {
       return run.settle()
     }
-    const homePath = resolveAntigravityHostHome(env, process.platform)
-    const hostHome = profile?.home ?? antigravityHostAccountHome(homePath)
     if (!managed) {
       settings = record(snapshot.accountIds, hostHome)
     }

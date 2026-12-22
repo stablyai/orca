@@ -89,7 +89,6 @@ export function profileService(backend: (home: string) => host.AntigravityCreden
 }
 export const profileIds = async () => (await readState()).byId
 const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
-export const sourceHome = (id: string) => ({ variable: 'GEMINI_HOME', path: profilePath(id) })
 type Row = profiles.ProfileAccounts['accounts'][number]
 async function rejected(ledger?: string) {
   const rows = ledger ? await store().ledgerAt(ledger) : await store().signedOut()
@@ -138,7 +137,7 @@ export async function profileBackups(paused: ReadonlySet<string>, now: number, o
   const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
   const snapshot = ok() ? quota.readAgySwitchBackups(vault, parse, paused, now) : undefined
-  return snapshot && { ...snapshot, profileRevision: state.revision, home: sourceHome(source.id) }
+  return snapshot && { ...snapshot, profileRevision: state.revision }
 }
 export const unpublished = (error: unknown) =>
   error instanceof profiles.ProfileWriteError || selection.isDefinitePrePublishFailure(error)

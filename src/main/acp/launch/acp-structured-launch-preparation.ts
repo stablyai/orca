@@ -24,6 +24,7 @@ import {
 } from './acp-session-store-migration'
 
 type StoreLaunchBase = AcpSessionMigrationLaunch & {
+  resume?: { mayBeUnsaved?: () => Promise<boolean> } | null
   adoptedTranscript?: string
   args?: string[]
   env: Record<string, string>
@@ -31,10 +32,7 @@ type StoreLaunchBase = AcpSessionMigrationLaunch & {
   prefixArgs?: readonly string[]
   configuredProgram?: string
   envToDelete?: readonly string[]
-  spec: {
-    prepareSessionStore?: AcpLaunchSpec['prepareSessionStore']
-    conversationBackend?: AcpLaunchSpec['conversationBackend']
-  }
+  spec: Pick<AcpLaunchSpec, 'prepareSessionStore' | 'conversationBackend'>
   accountHome?: AcpStructuredLaunch['accountHome']
   kept?: AcpKeptLaunch
 }
@@ -150,6 +148,7 @@ async function applyAcpSessionStore<Launch extends StoreLaunchBase>(
     env: launch.env,
     antigravityChatAuth: launch.antigravityChatAuth,
     adoptedTranscript: launch.adoptedTranscript,
+    mayBeUnsaved: launch.resume?.mayBeUnsaved,
     resumeNativeId: shouldSkipAcpSessionMigration(launch) ? undefined : launch.resume?.sessionId,
     assertCurrent: closedBeforeSpawn
   }).catch((error: unknown) => (launch.kept ? ('keptOnly' as const) : onFailure(error)))

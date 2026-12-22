@@ -3,6 +3,24 @@ import type { AcpLaunchSpec, AcpSessionStoreLaunchFields } from './acp-launch-co
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
 
+type AcpPreparedSessionStore = {
+  args?: readonly string[]
+  commitMigration?: () => Promise<void>
+  discardMigration?: () => Promise<void>
+}
+
+export type PrepareAcpSessionStore = (input: {
+  sessionId: string
+  dataDirectory: string
+  accountHome?: AcpStructuredLaunch['accountHome']
+  env: Readonly<Record<string, string>>
+  antigravityChatAuth?: AcpStructuredLaunch['antigravityChatAuth']
+  adoptedTranscript?: string
+  resumeNativeId?: string
+  mayBeUnsaved?: () => Promise<boolean>
+  assertCurrent: () => void
+}) => Promise<AcpPreparedSessionStore | undefined>
+
 export type AcpSessionMigrationLaunch = AcpSessionStoreLaunchFields & {
   spec: { conversationBackend?: AcpLaunchSpec['conversationBackend'] }
   antigravityChatAuth?: AcpStructuredLaunch['antigravityChatAuth']

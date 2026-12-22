@@ -20,6 +20,7 @@ import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
+import type { PrepareAcpSessionStore } from './acp-session-store-migration'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
 type AcpAuthObservedLaunch = Pick<AcpStructuredLaunch, 'antigravityChatAuth'> &
@@ -315,23 +316,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   observeChildSessions?: AcpChildSessionObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
-  prepareSessionStore?(input: {
-    sessionId: string
-    dataDirectory: string
-    accountHome?: AgentSessionAccountHome
-    env: Readonly<Record<string, string>>
-    antigravityChatAuth?: AntigravityChatAuthConfig
-    adoptedTranscript?: string
-    resumeNativeId?: string
-    assertCurrent: () => void
-  }): Promise<
-    | {
-        args?: readonly string[]
-        commitMigration?: () => Promise<void>
-        discardMigration?: () => Promise<void>
-      }
-    | undefined
-  >
+  prepareSessionStore?: PrepareAcpSessionStore
   /** Prepares an isolated store for `session/fork` or CLI copy without touching a live chat slot. */
   prepareCopyStore?(input: {
     dataDirectory: string
@@ -433,6 +418,12 @@ export type AcpHostBackend = {
   /** The account home pinning a new chat to `spec`, or null when the host should not run it. It
    *  may pin a program `input.command` didn't find, which the user installs later. */
   select(input: AcpHostBackendInput): Promise<AgentSessionAccountHome | null>
+  /** The home a launch of a chat pinned to `home` signs in with now; its history stays with the chat. */
+  launchHome?(
+    home: AgentSessionAccountHome,
+    data: string,
+    settings: AcpHostBackendSettings
+  ): Promise<AgentSessionAccountHome>
   /** Changes whenever a sign-in that `select` weighs changes, so remembered answers are retired. */
   selectionRevision?(): number
   /** Tells when a fact `select` weighs changes apart from settings and Orca's installs. */

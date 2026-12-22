@@ -1,3 +1,8 @@
+import { profileAccounts } from './antigravity-profile-accounts'
+import * as capabilities from './agy-isolation-capability'
+import { resolveAgyProfileLaunch } from './agy-profile-launch'
+import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
+import { credential } from '../native-account-test-fixtures'
 import * as adoptionApi from '../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import { reserveRequestFor } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { applyAgentSessionReservation } from '../../runtime/agent-session/ownership/agent-session-reservation-admission'
@@ -7,12 +12,12 @@ import { createChatFileCleanup } from '../../native-chat/chat-files/chat-file-cl
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import * as copyMod from '../../../shared/copy-path'
-import * as dirs from '../../../shared/open-directory'
-import * as stranded from '../agy-stranded-login'
+import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
+import * as app from '../../../shared/app-lifecycle/app-environment'
 import * as credentials from '../../credentials/integration-credential-file'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { basename, dirname, join, sep } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { acpChatHomeNow } from '../../acp/launch/acp-launch-home-before-first-turn'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
@@ -20,10 +25,10 @@ import { acpLaunchSpecForAccount } from '../../acp/launch/acp-launch-command'
 import * as paths from '../../orca-profiles/profile-storage-paths'
 import { ANTIGRAVITY_LAUNCH_SPEC as spec } from '../antigravity-acp-launch-spec'
 import { resolveAntigravityBrainDir } from '../antigravity-brain-paths'
-import { prepareAntigravitySlotResumeForTerminal } from '../antigravity-session-slot-lookup'
+import { stageAntigravitySessionMigration } from '../antigravity-session-migration'
 import { antigravitySessionSlotDir } from '../antigravity-session-store'
 import * as imports from '../antigravity-transcript-import'
-import { antigravityProfilesRoot, ensureAntigravityProfileDir } from './antigravity-profile-paths'
+import { ensureAntigravityProfileDir } from './antigravity-profile-paths'
 
 vi.mock('node:fs/promises', async (orig) => {
   const m = await orig<typeof fs>()
@@ -82,9 +87,12 @@ async function profile(id: string) {
 }
 it('keeps concurrent chat and bot credentials private across account changes and refreshes', async () => {
   const [a, b] = await Promise.all([profile('A'), profile('B')])
-  const [first, second, bot] = await Promise.all([a.start('chat'), b.start('chat'), a.start('bot')])
+  const [first, second, bot] = await Promise.all([
+    a.start('chat'),
+    b.start('second'),
+    a.start('bot')
+  ])
   expect(first).not.toBe(second)
-  expect(() => a.bound.account.environment(b.input.accountHome, {})).toThrow('profile mismatch')
   await expect(a.start('bad', '../old')).rejects.toThrow('Invalid Antigravity conversation ID')
   expect(await read(first, token)).toBe(tok('A'))
   expect(await readAll(second, token, 'installation_id')).toEqual([tok('B'), install('B')])
@@ -105,9 +113,9 @@ it('keeps concurrent chat and bot credentials private across account changes and
   expect((await fs.readdir(first)).filter((n) => n.startsWith(token))).toEqual([token])
   expect(await read(bot, unified)).toBe(refresh)
 })
-it('copies an old conversation for chat, fork and terminal without changing the original', async () => {
+it('copies an old conversation for chat and fork without changing the original', async () => {
   const a = await profile('A')
-  const { external, db, log, resume } = await history()
+  const { external, db, log } = await history()
   await w(external, mcp, '{}')
   const before = await fs.readdir(external, { recursive: true })
   const parent = await a.start('chat', 'old')
@@ -123,9 +131,6 @@ it('copies an old conversation for chat, fork and terminal without changing the 
   await fork.cleanup()
   expect(await read(child, 'conversations/new.db')).toBe('fork')
   expect(await read(parent, db)).toBe('parent')
-  expect(await resume(a.profileDir, 'different')).toBe(false)
-  expect(await resume(a.profileDir, 'old')).toBe(true)
-  expect(await read(a.appDataDir, db)).toBe('external')
   expect((await fs.readdir(external, { recursive: true })).sort()).toEqual(before.sort())
   expect(await readAll(external, db, log)).toEqual(['external', 'original'])
   expect(await fs.readdir(external)).not.toContain('installation_id')
@@ -133,8 +138,8 @@ it('copies an old conversation for chat, fork and terminal without changing the 
 it('uses the bound profile for tool configuration, discovery and disposable naming', async () => {
   const { bound, input, profileDir } = await profile('A')
   const opts = { dataDirectory, resolveEnvironment: async () => input.env }
-  const bot = chat('bot', input.accountHome)
-  expect(await acpChatHomeNow(spec, bot, opts)).toEqual(input.accountHome)
+  const bot = chat('bot')
+  expect(await acpChatHomeNow(spec, bot, opts)).toEqual(bot.accountHome)
   expect(input.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe('1')
   expect(await bound.launchAccount?.atLaunch()).toBe('A')
   const homeArgs = ['acp', '--gemini-dir', profileDir, '--app-data-dir', 'antigravity-cli']
@@ -166,11 +171,7 @@ async function history(external = join(userHome, '.gemini', 'antigravity-cli'), 
   const db = join('conversations', `${id}.db`)
   const log = join('brain', id, '.system_generated', 'logs', 'transcript_full.jsonl')
   await putAll(external, { [db]: 'external', [log]: 'original' })
-  const opts = { dataDirectory, userHome, filePath: join(external, log) }
-  const isConversationOwned = () => false
-  const resume = (profileDir: string, sessionId?: string) =>
-    prepareAntigravitySlotResumeForTerminal({ ...opts, profileDir, sessionId, isConversationOwned })
-  return { external, db, log, resume }
+  return { external, db, log }
 }
 type Profile = Awaited<ReturnType<typeof profile>>
 async function adoptInto(a: Profile, sessionId: string, tp?: string, providerSessionId = 'old') {
@@ -248,19 +249,47 @@ it('adopts global slot transcripts and rejects outside, invalid, or aliased root
   }
   const err = 'agent_session_identity_required'
   await expect(adoptInto(a, 'rejected', join(out, log))).rejects.toThrow(err)
-  const bSlot = await (await profile('B')).start('b-chat')
-  const { log: bRel } = await history(bSlot, 'only-b')
-  const [bLog, gRoot] = [join(bSlot, bRel), join(dataDirectory, 'agy-sessions')]
-  await fs.rm(gRoot, { recursive: true, force: true })
-  await fs.symlink(dirname(bSlot), gRoot, 'junction')
-  for (const p of [bLog, join(gRoot, basename(bSlot), bRel)]) {
-    expect(await admit({ store: a.appDataDir, transcriptPath: p })).toBeNull()
+  const gRoot = join(dataDirectory, 'agy-sessions')
+  await fs.rename(gRoot, join(dataDirectory, 'moved'))
+  await fs.symlink(join(dataDirectory, 'moved'), gRoot, 'junction')
+  await expect(admit({ store: a.appDataDir, transcriptPath: globalLog })).resolves.toBeNull()
+  await expect(
+    find({
+      store: a.appDataDir,
+      providerSessionId: 'old',
+      launchEnv: a.input.env,
+      workspaceCwd: dataDirectory
+    })
+  ).resolves.toBeNull()
+  await expect(adoptInto(a, 'linked', globalLog)).rejects.toThrow(err)
+})
+it('imports a terminal conversation from another saved account once', async () => {
+  const a = await profile('A')
+  const b = await profile('B')
+  const { db, log, external } = await history()
+  const enabled = vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(app, 'hasAppEnvironment').mockReturnValue(true)
+  const query = {
+    store: join(userHome, '.gemini', 'antigravity-cli'),
+    providerSessionId: 'old',
+    launchEnv: b.input.env,
+    workspaceCwd: dataDirectory
   }
-  const q0 = { providerSessionId: 'only-b', store: a.appDataDir }
-  expect(await find({ ...q0, launchEnv: a.input.env, workspaceCwd: dataDirectory })).toBeNull()
-  await expect(adoptInto(a, 'linked-b', bLog, 'only-b')).rejects.toThrow(err)
-  const rv = { ...a.input, sessionId: 'reval-b', resumeNativeId: 'only-b', adoptedTranscript: bLog }
-  await expect(a.bound.prepareSessionStore!(rv)).rejects.toThrow('Missing adopted Antigravity')
+  const found = await imports.ANTIGRAVITY_TRANSCRIPT_IMPORT.findTranscript(query)
+  expect(found).toBe(join(external, log))
+  expect(
+    await imports.ANTIGRAVITY_TRANSCRIPT_IMPORT.admitTranscriptPath({
+      store: query.store,
+      transcriptPath: found!
+    })
+  ).toBe(found)
+  enabled.mockRestore()
+  const slot = await b.start('chat', 'old')
+  expect(await readAll(slot, db, token)).toEqual(['external', tok('B')])
+  await w(slot, db, 'updated')
+  expect(await a.start('chat', 'old')).toBe(slot)
+  expect(await readAll(slot, db, token)).toEqual(['updated', tok('A')])
+  expect(await read(external, db)).toBe('external')
 })
 async function interruptCopy(src: string, dest: string, fork: boolean) {
   const script = `
@@ -279,8 +308,8 @@ async function interruptCopy(src: string, dest: string, fork: boolean) {
   await expect(promisify(execFile)(process.execPath, args)).rejects.toMatchObject({ code: 42 })
 }
 it('recovers interrupted staging and preserves existing profile children', async () => {
-  const { profileDir, appDataDir: dest } = await profile('A')
-  const { external, db, log, resume } = await history(undefined, 'P')
+  const { appDataDir: dest } = await profile('A')
+  const { external, db, log } = await history(undefined, 'P')
   for (const id of ['C', 'D', 'E']) {
     await put(join(external, `brain/P/.system_generated/subagents/${id}.json`), '{}')
     await put(join(external, `brain/${id}/note`), id)
@@ -297,7 +326,7 @@ it('recovers interrupted staging and preserves existing profile children', async
       await put(join(external, 'brain/E/note'), 'new')
     }
   })
-  expect(await resume(profileDir, 'P')).toBe(true)
+  await stageAntigravitySessionMigration(external, dest, 'P', false, process.platform)
   expect(await readAll(dest, db, log, 'brain/C/note')).toEqual(['external', 'original', 'C'])
   expect(await readAll(dest, ...Object.keys(local))).toEqual(['local', 'keep', 'D'])
   expect(await read(dest, 'brain/E/local')).toBe('keep')
@@ -306,13 +335,15 @@ it('recovers interrupted staging and preserves existing profile children', async
 })
 it('refuses linked destinations without touching external history', async () => {
   const a = await profile('A')
-  const { external, db, log, resume } = await history()
+  const { external, db, log } = await history()
   const empty = await fs.mkdtemp(join(dataDirectory, 'empty-'))
   for (const name of ['conversations', 'brain']) {
     const target = join(a.appDataDir, name)
     await fs.symlink(name === 'brain' ? join(external, name) : empty, target, 'junction')
     const before = await fs.readdir(a.appDataDir)
-    await expect(resume(a.profileDir)).rejects.toThrow()
+    await expect(
+      stageAntigravitySessionMigration(external, a.appDataDir, 'old', false, process.platform)
+    ).rejects.toThrow()
     expect(await fs.readdir(a.appDataDir)).toEqual(before)
     await fs.rm(target)
   }
@@ -375,27 +406,6 @@ function cleanupFor(records: ReturnType<typeof chat>[], hasLiveChild = () => fal
     deleteSessionCheckpoints: async () => {}
   })
 }
-it.each([100, 1000])('only probes inventoried profile slots for %i chats', async (length) => {
-  const cleanup = cleanupFor(Array.from({ length }, (_, i) => chat(String(i))))
-  const [root, stat] = [antigravityProfilesRoot(dataDirectory), vi.mocked(fs.lstat)]
-  const inSlots = (p: string) => dirname(p).endsWith(`${sep}agy-sessions`)
-  const sweep = async (...matches: string[]) => {
-    stat.mockClear()
-    expect((await cleanup.sweep()).failed).toBe(0)
-    const probes = stat.mock.calls.filter(([, o]) => !o).map(([p]) => String(p))
-    expect(probes.filter((p) => p === root)).toHaveLength(1)
-    expect(probes.filter((p) => p.startsWith(`${root}${sep}`) && inSlots(p))).toEqual(matches)
-  }
-  await sweep()
-  await fs.mkdir(root, { mode: 0o700 })
-  await sweep()
-  const a = await profile('A')
-  await (await profile('B')).start('unrelated')
-  await sweep()
-  const retired = await a.start('0')
-  await sweep(retired)
-  expect(await fs.readdir(retired)).not.toContain(token)
-})
 function afterWrite(run: (path: string) => Promise<void>) {
   const write = credentials.writeCredentialFileAtomic
   return vi.spyOn(credentials, 'writeCredentialFileAtomic').mockImplementation(async (...args) => {
@@ -404,7 +414,7 @@ function afterWrite(run: (path: string) => Promise<void>) {
     return res
   })
 }
-it('restores unified login on mid-refresh change and strips retired slots after exit', async () => {
+it('restores unified login on mid-refresh change and strips the chat login after exit', async () => {
   const [a, b] = await Promise.all([profile('A'), profile('B')])
   const saved = JSON.stringify({ unified: true, token: { access_token: 'one' } })
   await putAll(a.appDataDir, { [unified]: saved, [marker]: '' })
@@ -424,35 +434,25 @@ it('restores unified login on mid-refresh change and strips retired slots after 
   await a.start('chat')
   await missing(cache)
   expect(await fs.readFile(sentinel, 'utf8')).toBe('original')
-  const [other, open] = [await b.start('chat'), dirs.openDirectory]
-  vi.spyOn(dirs, 'openDirectory').mockImplementation((p) =>
-    p === dirname(slot) ? Promise.reject(new Error('listing failed')) : open(p)
-  )
-  await cleanupFor([chat('chat')]).sweep()
-  expect(await fs.readdir(slot)).not.toContain(unified)
-  expect(await fs.readdir(other)).not.toContain(token)
-  await Promise.all([a.start('chat'), b.start('chat')])
-  await Promise.all([slot, other].map((dir) => fs.rm(join(dir, mcp), { force: true })))
-  await Promise.all([w(slot, mcp, 'slot-mcp'), w(b.appDataDir, mcp, 'canonical-mcp')])
-  await linkFile(join(b.appDataDir, mcp), join(other, mcp))
-  await fs.mkdir(join(slot, `${token}.x.tmp`))
-  const publish = vi.spyOn(stranded, 'publishStrandedAgyLogin')
-  const record = chat('chat', b.input.accountHome)
+  expect(await b.start('chat')).toBe(slot)
+  expect(await read(slot, token)).toBe(tok('B'))
+  await a.start('chat')
+  await fs.rm(join(slot, mcp), { force: true })
+  await w(slot, mcp, 'slot-mcp')
+  const host = join(userHome, '.gemini', 'antigravity-cli')
+  await put(join(host, token), tok('outside'))
+  const record = chat('chat')
   let live = true
   const cleanup = cleanupFor([record], () => live)
   await cleanup.chatAgentEnded(record)
   expect(await read(slot, unified)).toBe(saved)
   live = false
   await cleanup.chatAgentEnded(record)
-  expect((await fs.readdir(slot)).filter((n) => n.startsWith(token))).toEqual([`${token}.x.tmp`])
+  expect((await fs.readdir(slot)).filter((n) => n.startsWith(token))).toEqual([])
   expect(await readAll(slot, mcp, 'conversations/old.db')).toEqual(['slot-mcp', 'history'])
-  const otherFiles = await fs.readdir(other)
-  expect(otherFiles).not.toContain(token)
-  expect(otherFiles).not.toContain(mcp)
-  expect(await read(b.appDataDir, mcp)).toBe('canonical-mcp')
   await cleanup.chatForgotten(record)
-  await Promise.all([missing(other), missing(slot)])
-  expect(publish).not.toHaveBeenCalled()
+  await missing(slot)
+  expect(await read(host, token)).toBe(tok('outside'))
 })
 it('reserves a fork until cleanup, rolls back failed DB copy, and protects targets', async () => {
   const a = await profile('A')
@@ -475,18 +475,21 @@ it('reserves a fork until cleanup, rolls back failed DB copy, and protects targe
   await putAll(dir, { [sub]: '{}', 'brain/C/note': 'child' })
   const forkDb = 'conversations/P.db'
   await w(dir, forkDb, 'new')
-  const brain = join(a.appDataDir, 'brain')
+  const dest = gate.agyProfileRoutingEnabled()
+    ? join(userHome, '.gemini', 'antigravity-cli')
+    : a.appDataDir
+  const brain = join(dest, 'brain')
   await put(join(brain, 'C/local'), 'keep')
   await expect(temp.finalize('P')).rejects.toThrow()
   expect(await read(brain, 'C/local')).toBe('keep')
   await fs.rm(join(brain, 'C'), { recursive: true })
   vi.mocked(fs.copyFile).mockRejectedValueOnce(new Error('db-copy-failed'))
   await expect(temp.finalize('P')).rejects.toThrow('db-copy-failed')
-  expect(await fs.readdir(brain)).toEqual([])
-  await interruptCopy(dir, a.appDataDir, true)
-  await missing(join(a.appDataDir, forkDb))
+  expect(await fs.readdir(brain)).toEqual(gate.agyProfileRoutingEnabled() ? ['old'] : [])
+  await interruptCopy(dir, dest, true)
+  await missing(join(dest, forkDb))
   await temp.finalize('P')
-  expect(await readAll(a.appDataDir, forkDb, sub, 'brain/C/note')).toEqual(['new', '{}', 'child'])
+  expect(await readAll(dest, forkDb, sub, 'brain/C/note')).toEqual(['new', '{}', 'child'])
   await temp.cleanup()
 })
 it('removes newly copied login files when initial preparation fails verification', async () => {
@@ -502,3 +505,103 @@ it('removes newly copied login files when initial preparation fails verification
   await expect(a.start('failed')).rejects.toThrow('login changed')
   expect((await fs.readdir(slot)).filter((n) => n.startsWith(token) || n === mcp)).toEqual([])
 })
+
+async function terminalFixture() {
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.6.2',
+    supportsUnified: true
+  })
+  const add = async (id: string, generation: number) => {
+    const { profileDir, appDataDir } = await ensureAntigravityProfileDir(dataDirectory, id)
+    await fs.writeFile(join(appDataDir, token), credential(id, generation), { mode: 0o600 })
+    await profileAccounts().edit(({ accounts }) => ({
+      accounts: [
+        ...accounts,
+        {
+          id,
+          subject: id,
+          email: null,
+          authMethod: 'consumer',
+          needsReauth: false,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      selectedAccountId: id
+    }))
+    return profileDir
+  }
+  return { data: dataDirectory, home: userHome, external: join(userHome, '.gemini'), add }
+}
+it.skipIf(process.platform === 'win32')(
+  'shares only terminal history across saved launches and plain agy',
+  async () => {
+    const { data, home, external, add } = await terminalFixture()
+    const app = join(external, 'antigravity-cli')
+    const launch = (id: string, user = home) =>
+      resolveAgyProfileLaunch(data, `id:${id}`, [], {
+        HOME: user,
+        PATH: process.env.PATH,
+        ORCA_AGY_LAUNCHER: process.execPath
+      })
+    const a = join(await add('a', 1), 'antigravity-cli')
+    const b = join(await add('b', 2), 'antigravity-cli')
+    await fs.mkdir(app, { recursive: true })
+    await fs.mkdir(join(data, 'disk'))
+    await fs.symlink(join(data, 'disk'), join(app, 'brain'))
+    await launch('a')
+    const before = await fs.lstat(join(a, 'conversations'))
+    await launch('a', join(data, 'alternate'))
+    expect((await fs.lstat(join(a, 'conversations'))).ino).toBe(before.ino)
+    expect(await fs.realpath(join(a, 'conversations'))).toBe(join(app, 'conversations'))
+    const db = 'conversations/old.db'
+    await fs.writeFile(join(a, db), 'first')
+    await fs.mkdir(join(a, 'brain', 'old'))
+    await fs.mkdir(join(b, 'brain'))
+    await fs.writeFile(join(b, 'brain', 'keep'), 'user data')
+    await expect(launch('b')).rejects.toThrow(/brain.*not empty/)
+    await expect(fs.lstat(join(b, 'conversations'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await fs.readFile(join(b, 'brain', 'keep'), 'utf8')).toBe('user data')
+    await fs.unlink(join(b, 'brain', 'keep'))
+    await launch('b')
+    await fs.appendFile(join(b, db), 'second')
+    expect(await fs.readFile(join(app, db), 'utf8')).toBe('firstsecond')
+    expect(await fs.realpath(join(b, 'brain', 'old'))).toBe(join(data, 'disk', 'old'))
+    await missing(join(app, token))
+    expect(await fs.readFile(join(a, token), 'utf8')).toBe(credential('a', 1))
+    expect(await fs.readFile(join(b, token), 'utf8')).toBe(credential('b', 2))
+  }
+)
+it.skipIf(process.platform === 'win32')(
+  'publishes a chat copy before or after the first terminal launch',
+  async () => {
+    const { data, home, external, add } = await terminalFixture()
+    const path = await add('a', 1)
+    const accountHome = { variable: 'GEMINI_HOME', path }
+    const env = { HOME: home, PATH: process.env.PATH!, ORCA_AGY_LAUNCHER: process.execPath }
+    const parent = antigravitySessionSlotDir(data, 'chat')
+    await fs.mkdir(join(parent, 'conversations'), { recursive: true, mode: 0o700 })
+    await fs.writeFile(join(parent, 'conversations/old.db'), 'original')
+    for (const id of ['first', 'second']) {
+      const copy = await hooks.prepareCopyStore!({
+        env,
+        accountHome,
+        dataDirectory: data,
+        sourceSessionId: 'chat',
+        providerSessionId: 'old',
+        assertCurrent: () => {}
+      })
+      const db = `conversations/${id}.db`
+      const slot = join(copy.args[1], copy.args[3])
+      await fs.writeFile(join(slot, db), id)
+      await copy.finalize(id)
+      await copy.cleanup()
+      expect(await fs.readFile(join(external, 'antigravity-cli', db), 'utf8')).toBe(id)
+      await resolveAgyProfileLaunch(data, 'id:a', [], env)
+      expect(await fs.readFile(join(path, 'antigravity-cli', db), 'utf8')).toBe(id)
+    }
+  }
+)

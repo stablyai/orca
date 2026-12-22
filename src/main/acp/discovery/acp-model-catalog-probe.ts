@@ -34,6 +34,7 @@ import * as discoveryPolicy from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { checkAcpLaunchVersion } from '../launch/acp-launch-version'
 import { prepareAcpListingLaunchAccount, resolveAcpListingInvocation } from './acp-listing-account'
+import { acpLaunchHome } from '../launch/acp-launch-home-before-first-turn'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import {
   acpProcessCwd,
@@ -72,12 +73,13 @@ export function createAcpModelCatalogProbe(
   deps: AcpModelCatalogProbeDeps
 ): AgentModelCatalogProbe {
   const resolve = async (
-    accountHome: Parameters<AgentModelCatalogProbe>[0],
+    chatHome: Parameters<AgentModelCatalogProbe>[0],
     workspace: string,
     lookup: AgentModelCatalogLookup = 'recover',
     operation?: StructuredAgentResolutionOperation
   ) => {
     assertStructuredAgentResolutionCurrent(operation)
+    const accountHome = await acpLaunchHome(agentSpec, chatHome, deps)
     // A host install can list differently from Orca's managed one, so the account picks the spec.
     const accountSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
     const discovery = accountSpec.modelDiscovery

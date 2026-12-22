@@ -1,3 +1,4 @@
+import { selectedAgyAccountId } from './profiles/agy-profile-launch'
 import { isProfilePath } from './profiles/antigravity-profile-session'
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
@@ -27,6 +28,7 @@ import {
   findInAntigravitySlots,
   validAntigravitySessionSlotRoots
 } from './antigravity-session-slot-lookup'
+import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   antigravitySessionSlotDir,
   resolveAntigravitySessionSlot
@@ -93,8 +95,7 @@ const directories = directoryTranscriptImport({
   findTranscript: async ({ providerSessionId, store }) =>
     (await findTranscriptInStore(store, providerSessionId)) ??
     (isProfilePath(dirname(store))
-      ? ((await findAntigravitySlotTranscript(dirname(store), providerSessionId)) ??
-        (await findTranscriptInStore(externalStore(), providerSessionId)))
+      ? await findTranscriptInStore(externalStore(), providerSessionId)
       : null) ??
     (hasAppEnvironment()
       ? findAntigravitySlotTranscript(getProfileUserDataPath(), providerSessionId)
@@ -112,10 +113,9 @@ async function admitInStoreOrSlot(store: string, transcriptPath: string): Promis
   if (direct || (name !== FULL_TRANSCRIPT && name !== COMPACT_TRANSCRIPT)) {
     return direct
   }
-  const roots = new Set([
-    ...(profile ? await validAntigravitySessionSlotRoots(dirname(store)) : []),
-    ...(hasAppEnvironment() ? await validAntigravitySessionSlotRoots(getProfileUserDataPath()) : [])
-  ])
+  const roots = hasAppEnvironment()
+    ? await validAntigravitySessionSlotRoots(getProfileUserDataPath())
+    : []
   for (const root of roots) {
     const [admitted, realRoot] = await Promise.all([
       directories.admitTranscriptPath({ store: root, transcriptPath }),
@@ -160,6 +160,14 @@ export const ANTIGRAVITY_TRANSCRIPT_IMPORT: StructuredAgentTranscriptImport = {
       }
     }
     const homes = await directories.accountHomeCandidates(input)
+    if (
+      agyProfileRoutingEnabled() &&
+      hasAppEnvironment() &&
+      isAgyHome(selectedPath) &&
+      (await selectedAgyAccountId(getProfileUserDataPath(), dirname(selectedPath)))
+    ) {
+      return homes
+    }
     const usable = await Promise.all(
       homes.map(
         async (home) => !(await agyUsesApiKey(dirname(agentSessionAccountHomePath(home) ?? '')))

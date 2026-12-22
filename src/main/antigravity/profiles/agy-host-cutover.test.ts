@@ -1,6 +1,9 @@
 import { projectAntigravityUsageLimits } from '../../rate-limits/providers/antigravity/antigravity-usage-response'
 import * as fs from 'node:fs/promises'
-import * as dirs from '../../../shared/open-directory'
+import { acpLaunchHome } from '../../acp/launch/acp-launch-home-before-first-turn'
+import { acpLaunchSpecForAccount } from '../../acp/launch/acp-launch-command'
+import { ANTIGRAVITY_LAUNCH_SPEC as spec } from '../antigravity-acp-launch-spec'
+import { AGY_NO_LOGIN_MARKER } from '../agy-stranded-login'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
@@ -48,9 +51,13 @@ async function add(id: string, generation: number) {
   await flow.save({ id, profileDir, subject: id, email, needsReauth: false }, undefined)
   return profileDir
 }
-async function cutFor(h: Awaited<ReturnType<typeof createAgyHarness>>, id: string, path: string) {
-  const entry = await h.makeCut(`chat-${id}`, id, 'gemini-pro')
-  const accountHome = { variable: 'GEMINI_HOME', path }
+async function cutFor(
+  h: Awaited<ReturnType<typeof createAgyHarness>>,
+  id: string,
+  sessionId = `chat-${id}`
+) {
+  const entry = await h.makeCut(sessionId, id, 'gemini-pro')
+  const accountHome = { variable: 'GEMINI_HOME', path: external }
   const launchedAccount = { accountHome, accountId: id, fence: 1 }
   return { ...entry, home: accountHome, record: { ...entry.record, accountHome, launchedAccount } }
 }
@@ -99,7 +106,8 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   const harness = await createAgyHarness(home)
   const original = await harness.tokenContents()
   const service = await host.getAntigravityAccountService(target)
-  const [a, b] = [await add('a', 1), await add('b', 2)]
+  await add('a', 1)
+  const b = await add('b', 2)
   const store = profileAccounts()
   await store.edit((state) => ({
     accounts: [...state.accounts, { ...state.accounts[0], id: 'old', needsReauth: true }]
@@ -114,7 +122,7 @@ it('keeps native login and hooks unchanged through account mutations, quota rota
   await service.selectAccount('b')
   expect(await read(pointer())).toBe(b)
   await service.selectAccount('a')
-  await harness.runSwitch([await cutFor(harness, 'a', a)])
+  await harness.runSwitch([await cutFor(harness, 'a')])
   expect(await read(pointer())).toBe(b)
   expect((await service.readSelection()).selectedAccountId).toBe('b')
   await createAntigravityAccountUsageRecorder().recordInactiveReadings!(target, [])
@@ -156,73 +164,81 @@ function interceptWrite(
     return write(...args)
   })
 }
-it('rechecks a restored slot and resumes its newest history after retirement', async () => {
-  const dir = await add('a', 1)
+it('keeps an existing chat through account changes, removal and System default', async () => {
+  await add('a', 1)
+  await add('b', 2)
   const service = await host.getAntigravityAccountService(target)
-  const slot = antigravitySessionSlotDir(dir, 'chat')
-  await fs.mkdir(join(slot, 'conversations'), { recursive: true, mode: 0o700 })
-  await fs.mkdir(join(slot, 'brain/old'), { recursive: true, mode: 0o700 })
-  const db = (dir: string) => join(dir, 'conversations', 'old.db')
-  await fs.writeFile(db(slot), 'chat')
-  await fs.utimes(db(slot), 2, 2)
-  await fs.writeFile(join(slot, 'brain', 'old', 'plan'), 'chat')
-  await fs.writeFile(join(slot, token), 'copy')
-  const app = await fs.realpath(join(dir, 'antigravity-cli'))
-  const prune = fs.rmdir
-  const race = vi.spyOn(fs, 'rmdir').mockImplementation(async (...args) => {
-    if ((await fs.realpath(args[0])) === (await fs.realpath(slot))) {
-      await fs.writeFile(join(slot, temp), 'restored')
-    }
-    return prune(...args)
-  })
-  const list = fs.readdir
-  const fail = vi.spyOn(fs, 'readdir').mockImplementation(async (...args) => {
-    if ((await fs.realpath(args[0])) === app) {
-      throw new Error('busy')
-    }
-    return list(...args)
-  })
-  await expect(service.removeAccount('a')).rejects.toThrow('busy')
-  fail.mockRestore()
-  race.mockRestore()
-  expect(await read(join(slot, temp))).toBe('restored')
-  await expect(pinnedProfile(data, 'a', home)).rejects.toThrow('unavailable')
-  await repairAgyHostPointer()
-  expect((await service.listAccounts()).accounts).toEqual([])
-  await expect(pinnedProfile(data, 'a', home)).rejects.toThrow()
-  await scrubbed(join(slot, token))
-  await scrubbed(join(slot, temp))
-  for (const id of ['b', 'c']) {
-    const path = await add(id, 2)
-    const accountHome = { variable: 'GEMINI_HOME', path }
-    const env = { HOME: home, USERPROFILE: home }
-    const input = { env, dataDirectory: data, sessionId: 'chat', resumeNativeId: 'old' }
-    const prepare = () =>
-      hooks.prepareSessionStore!({ ...input, accountHome, assertCurrent: vi.fn() })
-    const reopened = antigravitySessionSlotDir(path, 'chat')
-    if (id === 'c') {
-      const open = dirs.openDirectory
-      const denied = Object.assign(new Error('denied'), { code: 'EACCES' })
-      const blocked = vi.spyOn(dirs, 'openDirectory')
-      blocked.mockImplementation((p) => (p.endsWith('nested') ? Promise.reject(denied) : open(p)))
-      await expect(prepare()).rejects.toThrow('denied')
-      expect(await read(db(reopened)).catch(missing)).toBe('ENOENT')
-      blocked.mockRestore()
-    }
-    await prepare()
-    const plan = join(reopened, 'brain', 'old', 'plan')
-    const wal = `${db(reopened)}-wal`
-    expect(await read(plan)).toBe(id === 'b' ? 'chat' : 'new')
-    expect(await read(db(reopened))).toBe('chat')
-    if (id === 'b') {
-      await fs.mkdir(join(reopened, 'brain', 'old', 'nested'))
-      await fs.writeFile(wal, 'turn')
-      await fs.writeFile(plan, 'new')
-      await fs.utimes(wal, 4000000000, 4000000000)
-    } else {
-      expect(await read(wal)).toBe('turn')
-    }
-    await service.removeAccount(id)
+  const slot = antigravitySessionSlotDir(data, 'chat')
+  const db = join(slot, 'conversations', 'old.db')
+  await fs.mkdir(join(slot, 'conversations'), { recursive: true })
+  await fs.writeFile(db, 'before')
+  const app = join(external, 'antigravity-cli')
+  await fs.mkdir(app, { recursive: true })
+  await fs.writeFile(join(app, token), credential('outside'), { mode: 0o600 })
+  const accountHome = { variable: 'GEMINI_HOME', path: external }
+  const input = {
+    env: { HOME: home, USERPROFILE: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
+    dataDirectory: data,
+    accountHome,
+    sessionId: 'chat',
+    resumeNativeId: 'old',
+    assertCurrent: () => {}
+  }
+  const start = async (id: string | null) => {
+    await profileAccounts().select(id)
+    const launch = await acpLaunchHome(spec, accountHome, input)
+    const bound = acpLaunchSpecForAccount(spec, launch)
+    await bound.prepareSessionStore!(input)
+    expect(await read(join(slot, token))).toBe(
+      credential(id ?? 'outside', id === 'a' ? 1 : id === 'b' ? 2 : undefined)
+    )
+  }
+  for (const id of ['a', 'b', 'a']) {
+    await start(id)
+    await fs.appendFile(db, id)
+  }
+  await service.removeAccount('a')
+  expect(await read(join(slot, token))).toBe(credential('a', 1))
+  await start(null)
+  expect(await read(db)).toBe('beforeaba')
+  expect(await read(join(app, token))).toBe(credential('outside'))
+  await fs.unlink(join(app, token))
+  await start('b')
+  await scrubbed(join(app, token))
+})
+it('refuses missing saved history and allows a first unsaved turn', async () => {
+  const path = await add('a', 1)
+  const input = {
+    env: { HOME: home, USERPROFILE: home },
+    dataDirectory: data,
+    accountHome: { variable: 'GEMINI_HOME', path },
+    sessionId: 'chat',
+    resumeNativeId: 'old',
+    assertCurrent: () => {}
+  }
+  const start = (unsaved: boolean) =>
+    hooks.prepareSessionStore!({ ...input, mayBeUnsaved: async () => unsaved })
+  await expect(start(false)).rejects.toThrow('Missing Antigravity conversation database')
+  await start(true)
+})
+it('clears the marker before publishing a saved login on macOS', async () => {
+  const path = await add('a', 1)
+  const slot = antigravitySessionSlotDir(data, 'chat')
+  await fs.mkdir(slot, { recursive: true })
+  await fs.writeFile(join(slot, AGY_NO_LOGIN_MARKER), '')
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  try {
+    Object.defineProperty(process, 'platform', { value: 'darwin' })
+    await hooks.prepareSessionStore!({
+      env: { HOME: home, USERPROFILE: home },
+      dataDirectory: data,
+      accountHome: { variable: 'GEMINI_HOME', path },
+      sessionId: 'chat',
+      assertCurrent: () => {}
+    })
+    await scrubbed(join(slot, AGY_NO_LOGIN_MARKER))
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
   }
 })
 it('keeps the original account on failed retirement publication and fences late registrations', async () => {
@@ -293,16 +309,57 @@ it.each([100, 1000])(
     expect([await read(pointer()), AGY_HOST_SELECTION.current()]).toEqual([b, 'b'])
   }
 )
+it.each([true, false])(
+  'moves the same chat from A to B to C on successive limits (existing %s)',
+  async (existing) => {
+    const h = await createAgyHarness(home)
+    const sessionId = 'same-chat'
+    const slot = antigravitySessionSlotDir(data, sessionId)
+    const db = join(slot, 'conversations', `${sessionId}.db`)
+    if (existing) {
+      await fs.mkdir(join(slot, 'conversations'), { recursive: true })
+      await fs.writeFile(db, 'before')
+    }
+    await add('a', 1)
+    await add('b', 2)
+    await add('c', 3)
+    await profileAccounts().select('a')
+    const accountHome = { variable: 'GEMINI_HOME', path: external }
+    const input = {
+      accountHome,
+      dataDirectory: data,
+      sessionId,
+      env: { HOME: home, USERPROFILE: home },
+      assertCurrent: () => {}
+    }
+    for (const [index, id] of ['a', 'b', 'c'].entries()) {
+      const resolved = await acpLaunchHome(spec, accountHome, input)
+      const bound = acpLaunchSpecForAccount(spec, resolved)
+      await bound.prepareSessionStore!({
+        ...input,
+        resumeNativeId: existing || index ? sessionId : undefined
+      })
+      expect(await read(join(slot, token))).toBe(credential(id, index + 1))
+      await fs.appendFile(db, id)
+      if (id !== 'c') {
+        const entry = await cutFor(h, id, sessionId)
+        await h.runSwitch([{ ...entry, cut: { ...entry.cut, turnItemId: `turn-${id}` } }])
+      }
+    }
+    expect(await read(db)).toBe(existing ? 'beforeabc' : 'abc')
+  }
+)
 it('records late evidence against the original profile and restores failed automatic switches', async () => {
   const h = await createAgyHarness(home)
-  const [a, b] = [await add('a', 1), await add('b', 2)]
-  await h.runSwitch([await cutFor(h, 'a', a)])
+  await add('a', 1)
+  const b = await add('b', 2)
+  await h.runSwitch([await cutFor(h, 'a')])
   expect(h.settings().accountCooldowns?.antigravity).toHaveProperty(['v1:m:a:a.gemini'])
-  await h.runSwitch([await cutFor(h, 'b', b)])
+  await h.runSwitch([await cutFor(h, 'b')])
   expect(await read(pointer())).toBe(b)
   await add('c', 3)
   await profileAccounts().select('b')
-  const retry = await cutFor(h, 'b', b)
+  const retry = await cutFor(h, 'b')
   const fail = interceptWrite((path) => {
     if (path === metadata()) {
       throw new Error('full')
@@ -466,7 +523,7 @@ it.each([null, 'b', 'timeout'])(
     const selectedAccountId = mode === 'timeout' ? 'b' : mode
     let now = RESET - 60000
     const h = await createAgyHarness(home, { now: () => now })
-    const a = await add('a', 1)
+    await add('a', 1)
     await add('b', 2)
     await profileAccounts().edit(({ accounts }) => ({
       accounts: accounts.map((r) => ({ ...r, needsReauth: r.id === 'b' })),
@@ -478,7 +535,7 @@ it.each([null, 'b', 'timeout'])(
         return new Promise(() => {})
       })
     }
-    await h.runSwitch([await cutFor(h, 'a', a)])
+    await h.runSwitch([await cutFor(h, 'a')])
     expect(h.settings().accountCooldowns?.antigravity).toHaveProperty(['v1:m:a:a.gemini'])
     expect((await profileAccounts().read()).selectedAccountId).toBe(selectedAccountId)
   }
@@ -498,7 +555,7 @@ it('vetoes fresh exhaustion during switch preparation', async () => {
   const h = await createAgyHarness(home, { onFlushState: () => reading.mockReturnValue(spent) })
   await add('b', 2)
   const a = await add('a', 1)
-  await h.runSwitch([await cutFor(h, 'a', a)])
+  await h.runSwitch([await cutFor(h, 'a')])
   expect(await read(pointer())).toBe(a)
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
 })
@@ -591,7 +648,7 @@ it('verifies the configured host agy command during automatic switching in both 
   h1.settings().agentCmdOverrides = { antigravity: goodCustom }
   await profileAccounts().select('a')
   probe.mockClear()
-  await h1.runSwitch([await cutFor(h1, 'a', a)])
+  await h1.runSwitch([await cutFor(h1, 'a')])
   expect(probe).toHaveBeenCalledWith(expect.objectContaining({ command: goodCustom }))
   expect(await read(pointer())).toBe(b)
 
@@ -601,7 +658,7 @@ it('verifies the configured host agy command during automatic switching in both 
   h2.settings().agentCmdOverrides = { antigravity: oldCustom }
   await profileAccounts().select('a')
   probe.mockClear()
-  await expect(h2.runSwitch([await cutFor(h2, 'a', a)])).rejects.toThrow(
+  await expect(h2.runSwitch([await cutFor(h2, 'a')])).rejects.toThrow(
     'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
   )
   expect(probe).toHaveBeenCalledWith(expect.objectContaining({ command: oldCustom }))
@@ -623,10 +680,104 @@ it('rolls back automatic switching if agentCmdOverrides.antigravity changes duri
     }
   })
 
-  await h.runSwitch([await cutFor(h, 'a', a)])
+  await h.runSwitch([await cutFor(h, 'a')])
   expect(mutated).toBe(true)
   expect(h.settings().agentCmdOverrides?.antigravity).toBe(missingBin)
   expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
   expect((await profileAccounts().read()).selectedAccountId).toBe('a')
   expect(await read(pointer())).toBe(a)
+})
+
+it.each(['antigravity-agy-chat', 'antigravity-chat'])(
+  'uses the selected Google login in %s',
+  async (folder) => {
+    const path = await add('a', 1)
+    await profileAccounts().select('a')
+    const accountHome = { variable: 'GEMINI_HOME', path: join(data, folder) }
+    const auth = (
+      method: 'oauth-business' | 'oauth-personal' | 'gemini-api-key' | 'agent-platform'
+    ) => ({ method, gcpProject: 'p', gcpLocation: 'global' })
+    const launch = (method: Parameters<typeof auth>[0]) =>
+      acpLaunchHome(spec, accountHome, {
+        dataDirectory: data,
+        resolveCommandSettings: () => ({ antigravityChatAuth: auth(method) })
+      })
+    for (const method of ['oauth-business', 'oauth-personal'] as const) {
+      const selected = await launch(method)
+      expect(selected).toEqual({ variable: 'GEMINI_HOME', path })
+      const bound = acpLaunchSpecForAccount(spec, selected)
+      await bound.prepareSessionStore!({
+        env: { HOME: home, USERPROFILE: home },
+        dataDirectory: data,
+        accountHome,
+        antigravityChatAuth: auth(method),
+        sessionId: 'chat',
+        assertCurrent: () => {}
+      })
+      if (method === 'oauth-business') {
+        const antigravityChatAuth = auth(method)
+        expect(bound.launchAccount?.current()).toBe('a')
+        expect(bound.launchAccount?.launchedId?.({ spec: bound, antigravityChatAuth }, 'a')).toBe(
+          'auth:oauth-business:a'
+        )
+        const folder = await fs.mkdtemp(join(data, 'naming-'))
+        const task = spec.textTaskHome(selected!, folder)!
+        await task.spec.account.prepare?.({ HOME: home, USERPROFILE: home }, antigravityChatAuth)
+        expect(JSON.parse(await read(join(folder, 'settings.json')))).toEqual({
+          auth: { type: method },
+          gcp: { project: 'p', location: 'global' }
+        })
+        expect(
+          JSON.parse(await read(join(antigravitySessionSlotDir(data, 'chat'), 'settings.json')))
+        ).toEqual({ auth: { type: method }, gcp: { project: 'p', location: 'global' } })
+      }
+      expect(await read(join(antigravitySessionSlotDir(data, 'chat'), token))).toBe(
+        credential('a', 1)
+      )
+    }
+    expect(await launch('gemini-api-key')).toEqual(accountHome)
+    expect(await launch('agent-platform')).toEqual(accountHome)
+    await profileAccounts().select(null)
+    expect(await launch('oauth-personal')).toEqual(accountHome)
+    expect(await launch('oauth-business')).toEqual(accountHome)
+  }
+)
+
+it('finishes a pending release move once and keeps the original', async () => {
+  const path = await add('a', 1)
+  const app = join(external, 'antigravity-cli')
+  const slot = antigravitySessionSlotDir(data, 'chat')
+  const db = join('conversations', 'old.db')
+  await fs.mkdir(join(app, 'conversations'), { recursive: true })
+  await fs.writeFile(join(app, db), 'before')
+  const { stageAntigravitySessionMigration } = await import('../antigravity-session-migration')
+  await stageAntigravitySessionMigration(app, slot, 'old', true, process.platform)
+  const start = () =>
+    hooks.prepareSessionStore!({
+      env: { HOME: home, USERPROFILE: home },
+      dataDirectory: data,
+      accountHome: { variable: 'GEMINI_HOME', path },
+      sessionId: 'chat',
+      resumeNativeId: 'old',
+      assertCurrent: () => {}
+    })
+  await fs.rename(join(app, db), join(app, 'saved'))
+  await expect(start()).rejects.toThrow()
+  await fs.rename(join(app, 'saved'), join(app, db))
+  await start()
+  await fs.appendFile(join(slot, db), 'after')
+  await start()
+  await start()
+  expect(await read(join(slot, db))).toBe('beforeafter')
+  expect(await read(join(app, db))).toBe('before')
+  await scrubbed(join(slot, `${db}.migrating`))
+})
+
+it('switches on the home configured for the agent', async () => {
+  await add('a', 1)
+  const b = await add('b', 2)
+  await profileAccounts().select('a')
+  const h = await createAgyHarness(join(data, 'other'))
+  await h.runSwitch([await h.makeCut('chat-a', 'a', 'gemini-pro')])
+  expect(await read(pointer())).toBe(b)
 })
