@@ -67,13 +67,19 @@ export async function uploadMobileAgentSessionAttachment(
   args: { sessionId: string; name: string; base64: string; pasteId?: string },
   onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
+  // Phone pastes share a reconnect budget outside the individual requests.
+  const options = args.pasteId ? { failWhenDisconnected: true } : undefined
   const { uploadId, committed } = attachmentUploadStart.interpret(
-    await attachmentUploadStart.request(client, {
-      ...agentSessionAttachmentUploadDestination(args.sessionId),
-      ...(args.pasteId ? { pasteId: args.pasteId } : {}),
-      name: args.name,
-      byteLength: base64DecodedByteLength(args.base64)
-    })
+    await attachmentUploadStart.request(
+      client,
+      {
+        ...agentSessionAttachmentUploadDestination(args.sessionId),
+        ...(args.pasteId ? { pasteId: args.pasteId } : {}),
+        name: args.name,
+        byteLength: base64DecodedByteLength(args.base64)
+      },
+      options
+    )
   )
   if (args.pasteId && committed) {
     return committed
@@ -81,14 +87,14 @@ export async function uploadMobileAgentSessionAttachment(
   try {
     for (const chunk of agentSessionAttachmentAppends(args.base64)) {
       attachmentUploadAppend.interpret(
-        await attachmentUploadAppend.request(client, { uploadId, ...chunk })
+        await attachmentUploadAppend.request(client, { uploadId, ...chunk }, options)
       )
     }
     return attachmentUploadCommit.interpret(
-      await attachmentUploadCommit.request(client, { uploadId })
+      await attachmentUploadCommit.request(client, { uploadId }, options)
     )
   } catch (error) {
-    const abort = () => attachmentUploadAbort.request(client, { uploadId })
+    const abort = () => attachmentUploadAbort.request(client, { uploadId }, options)
     await abort().catch(() => onAbortFailure?.(abort))
     throw error
   }

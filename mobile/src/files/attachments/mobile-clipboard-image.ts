@@ -3,7 +3,7 @@ import { formatImageDropPasteText } from '../../../../src/shared/terminal/input/
 import { formatAgentImagePath } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
 import { MOBILE_CLIPBOARD_IMAGE_UPLOAD_CHUNK_BASE64_CHARS } from './mobile-clipboard-image-upload-chunk'
 import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
-import { isLogicalClientSuspendedError } from '../../transport/connection/logical-client-suspended-error'
+import { isHostNotConnectedError } from '../../transport/connection/logical-client-suspended-error'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import {
   clipboardImageSaveAsTempFile,
@@ -81,7 +81,7 @@ async function canRetryUploadAfter(
   }
   return (
     (isLogicalClientCutoverError(error) ||
-      isLogicalClientSuspendedError(error) ||
+      isHostNotConnectedError(error) ||
       isRpcDeliveryUnknown(error)) &&
     (await waitForReconnect())
   )
