@@ -185,9 +185,9 @@ export class CodexAccountHistoryPasses {
           await this.runPass(key, accountHome, shared, { ...options, beforePass })
         } finally {
           this.activePasses -= 1
+          // A refused pass can also have paused an in-flight heal.
+          this.requestIndexHeal()
         }
-        // Index once no pass is moving files.
-        this.requestIndexHeal()
       },
       options.beforePass
     )
