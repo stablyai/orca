@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -92,7 +93,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
   return {
     ...base,
     args: (o) => [...base.args(o), ...args(name ?? app)],
-    env: { ...base.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', AGY_UNIFIED_LOGIN: 'true' },
+    env: { ...base.env, ...AGY_FILE_STORAGE, AGY_UNIFIED_LOGIN: 'true' },
     readsAntigravityChatAuth: false,
     scrubEnvironment: scrubAgyOrcaHomeEnvironment,
     captureAuthSnapshot: undefined,
