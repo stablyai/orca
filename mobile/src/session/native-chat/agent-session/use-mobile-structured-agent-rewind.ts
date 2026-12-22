@@ -15,6 +15,7 @@ import {
   type AgentSessionRewindInput,
   type AgentSessionRewindSendOutcome
 } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import { isBotGroupMemberSession } from '../../../../../src/shared/bots/bot-group'
 import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { StructuredAgentSessionState } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { actionableStructuredPrompts } from '../input/prompts/mobile-structured-actionable-prompt'
@@ -214,18 +215,20 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
     () =>
       surface
         ? null
-        : !args.enabled || !connected
-          ? { kind: 'notice', notice: 'unavailable' }
-          : args.hostSupport != null && !offered
-            ? { kind: 'host-update' }
-            : {
-                kind: 'notice',
-                notice:
-                  rewindSupport?.support.supported === false
-                    ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
-                    : 'unavailable'
-              },
-    [args.enabled, args.hostSupport, connected, offered, rewindSupport, surface]
+        : isBotGroupMemberSession(sessionId)
+          ? { kind: 'notice', notice: 'unsupported' }
+          : !args.enabled || !connected
+            ? { kind: 'notice', notice: 'unavailable' }
+            : args.hostSupport != null && !offered
+              ? { kind: 'host-update' }
+              : {
+                  kind: 'notice',
+                  notice:
+                    rewindSupport?.support.supported === false
+                      ? agentSessionRewindReasonNotice(rewindSupport.support.reason)
+                      : 'unavailable'
+                },
+    [args.enabled, args.hostSupport, connected, offered, rewindSupport, sessionId, surface]
   )
   const { send } = args
   const sendWithOutcome = useCallback(

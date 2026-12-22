@@ -145,3 +145,19 @@ it('lets go of a rewind whose reply never comes, and a late reply changes nothin
   await settle()
   expect(view.result.current.admitsSend()).toBe(true)
 })
+
+it('never rewinds a group member chat, whose read-only composer could not resend the message', async () => {
+  const send = vi.fn(() => reply().promise)
+  const view = renderHook((input: AgentSessionRewindInput) => useRewind(input), {
+    initialProps: chat('bot-group-member-scout', send)
+  })
+  expect(view.result.current.surface).toBeUndefined()
+  void view.result.current.request('user-1', confirm)
+  await settle()
+  expect(send).not.toHaveBeenCalled()
+
+  view.rerender(chat('session', send))
+  void view.result.current.request('user-1', confirm)
+  await settle()
+  expect(send).toHaveBeenCalledOnce()
+})
