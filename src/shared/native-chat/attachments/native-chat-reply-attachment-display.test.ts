@@ -20,6 +20,12 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     ['an inline HTML code span', `Saved <code>@${STORED}</code> here`],
     ['an HTML code span with attributes', `Saved <CODE class="x">see @${STORED} now</CODE> here`],
     ['an HTML code span with a quoted <', `<code title="a < b">see @${STORED} now</code> here`],
+    ['HTML code after a literal backslash', `See \\\\<code>see @${STORED} now</code>`],
+    [
+      'HTML code with a long attribute',
+      `<code title="${'x'.repeat(600)}">see @${STORED} now</code>`
+    ],
+    ['HTML code over several blocks', `<code>\n\n@${STORED}\n\n</code>\n\nBye`],
     ['a hidden HTML comment', `Done.\n\n<!-- source: @${STORED} -->\n\nBye`],
     ['code after a byte order mark', `\uFEFF> ~~~\n> @${STORED}\n> ~~~`]
   ])('leaves a stored path in %s as text', (_name, text) => {
@@ -48,6 +54,25 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     expect(nativeChatReplyAttachmentDisplay(text)).toEqual({ text: shown, paths: [STORED] })
   })
 
+  it.each([
+    ['an escaped HTML code opener', 'See \\<code> here.\n\n'],
+    ['an unterminated inline comment opener', 'Use <!-- as the opener.\n\n'],
+    ['a comment opener in an attribute', '<span title="<!--">Hi</span> '],
+    ['closed HTML code', '<code>x</code> and <pre>y</pre> ']
+  ])('cards a path after %s', (_name, before) => {
+    expect(nativeChatReplyAttachmentDisplay(`${before}@${STORED}`)).toEqual({
+      text: before.trimEnd(),
+      paths: [STORED]
+    })
+  })
+
+  it('ends an emphasized name where its emphasis ends, whatever follows', () => {
+    expect(nativeChatReplyAttachmentDisplay(`See **@${STORED}**.Next`)).toEqual({
+      text: 'See .Next',
+      paths: [STORED]
+    })
+  })
+
   it('separates text that follows an emphasized path directly', () => {
     expect(nativeChatReplyAttachmentDisplay(`See **@${STORED}**—next`)).toEqual({
       text: 'See —next',
@@ -59,13 +84,6 @@ describe('nativeChatReplyAttachmentDisplay', () => {
     const bold = '**See @/components/button.tsx in agent-session-attachments**'
     expect(nativeChatReplyAttachmentDisplay(`${bold} and @${STORED}`)).toEqual({
       text: `${bold} and`,
-      paths: [STORED]
-    })
-  })
-
-  it('cards a path after an escaped HTML code opener', () => {
-    expect(nativeChatReplyAttachmentDisplay(`See \\<code> here.\n\n@${STORED}`)).toEqual({
-      text: 'See \\<code> here.',
       paths: [STORED]
     })
   })

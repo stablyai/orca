@@ -24,7 +24,7 @@ async function load(path: string, target: RuntimeClientTarget | null): Promise<s
   if (!kind || !preview) {
     throw new Error('No thumbnail for this file')
   }
-  const read = createChatAttachmentReader(target)
+  const read = createChatAttachmentReader(target, undefined, undefined, true)
   const ranges: string[] = []
   const parts: Uint8Array<ArrayBuffer>[] = []
   for await (const range of attachmentBase64Ranges(
