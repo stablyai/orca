@@ -18,10 +18,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
 
   /** Asking to see a tabless terminal is what gives it a tab, under the pane key it already has. */
-  private async openTablessTerminal(pty: RuntimePtyWorktreeRecord): Promise<void> {
+  private async openTablessTerminal(pty: RuntimePtyWorktreeRecord): Promise<boolean> {
     const pane = this.paneOfPty(pty).tabId === null ? tablessPaneOf(pty.ptyId) : null
     if (!pane) {
-      return
+      return false
     }
     const title = this.getPtyManualTitle(pty)
     const opened = await this.applyLayoutCommand({
@@ -38,6 +38,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     if (!opened.ok) {
       throw new Error(opened.code)
     }
+    return true
   }
 
   async focusTerminal(
@@ -140,8 +141,9 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         }
       })
       // A refused tab is an error even when a newer request took the navigation over.
-      const [focus] = await Promise.all([navigation, opening])
-      return focus
+      const [focus, opened] = await Promise.all([navigation, opening])
+      // A request replaced before its tab opened was described without one.
+      return opened && !focus.navigated ? livePtyIdentity() : focus
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
