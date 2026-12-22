@@ -52,6 +52,27 @@ describe('previewHookPresence owner session updates', () => {
     expect(next.agentPresence?.session).toBe('session-1')
   })
 
+  it('ignores a stale incoming agentPresence.session when providerSession is omitted', () => {
+    const previous = previewHookPresence(
+      claudeHook({ sessionId: 'session-2' }),
+      undefined
+    ).transitioned!
+
+    const next = previewHookPresence(
+      claudeHook({
+        agentPresence: {
+          agent: 'claude',
+          process: OWNER_PROCESS,
+          session: 'session-1',
+          sessionOwner: true
+        }
+      }),
+      previous
+    ).transitioned!
+
+    expect(next.agentPresence?.session).toBe('session-2')
+  })
+
   it('keeps fallback while clearing suspended when the same Claude owner advances sessions', () => {
     const previous: AgentHookEventPayload = {
       ...claudeHook({ sessionId: 'session-1' }),

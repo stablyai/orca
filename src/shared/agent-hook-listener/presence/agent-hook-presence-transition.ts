@@ -226,7 +226,7 @@ function transitionHookPresence(
       const { suspended: _suspended, session: ownerSession, ...kept } = owner
       const session = hasSeparateHookSessionAdmission(owner.agent)
         ? ownerSession
-        : (incoming.providerSession?.id ?? incoming.agentPresence?.session ?? ownerSession)
+        : (incoming.providerSession?.id ?? ownerSession)
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
