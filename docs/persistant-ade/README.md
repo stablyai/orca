@@ -5,7 +5,7 @@
 ```text
 ~/.persistant-ade/
 ├── data/                 ADE 的数据库、配对密钥、hooks 和运行状态
-│   └── .orca-remote/     ADE 自己下载和激活的 orcad 运行时
+├── runtime/              ADE 自己 staging 的 orcad 和 Node 运行时
 ├── provider-home/        ADE 的 HOME、Codex HOME、Claude 配置目录
 └── (systemd user unit)   ~/.config/systemd/user/persistant-ade.service
 
@@ -38,7 +38,7 @@ orca ade profile --json
 orca ade service render --command /absolute/path/to/orca --json
 ```
 
-看到 `data`、`provider-home` 和 `data/.orca-remote` 都位于 `.persistant-ade` 下，并且端口是 6810 后，才进入安装阶段。
+看到 `data`、`runtime`、`provider-home` 都位于 `.persistant-ade` 下，并且端口是 6810 后，才进入安装阶段。
 
 ## 安装阶段
 
