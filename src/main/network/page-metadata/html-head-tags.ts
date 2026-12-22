@@ -7,14 +7,37 @@ function closingTag(
   name: string,
   xhtml: boolean
 ): { start: number; end: number } | null {
-  const close = new RegExp(
-    `</${name}(?=[\\t\\n\\f\\r />])${xhtml ? '|<!--|<!\\[CDATA\\[' : ''}`,
-    'gi'
-  )
+  const script = name === 'script' && !xhtml
+  const close = script
+    ? /<!(?=--)|-->|<\/?script(?=[\t\n\f\r />])/gi
+    : new RegExp(`</${name}(?=[\\t\\n\\f\\r />])${xhtml ? '|<!--|<!\\[CDATA\\[' : ''}`, 'gi')
+  let scriptState: 'none' | 'escaped' | 'double' = 'none'
   close.lastIndex = from
   let match: RegExpExecArray | null
   while ((match = close.exec(html))) {
-    if (match[0].startsWith('<!')) {
+    if (script) {
+      // In a double-escaped script, the first closing tag only ends the inner escape.
+      if (match[0] === '<!') {
+        if (scriptState === 'none') {
+          scriptState = 'escaped'
+        }
+        continue
+      }
+      if (match[0] === '-->') {
+        scriptState = 'none'
+        continue
+      }
+      if (match[0][1] !== '/') {
+        if (scriptState === 'escaped') {
+          scriptState = 'double'
+        }
+        continue
+      }
+      if (scriptState === 'double') {
+        scriptState = 'escaped'
+        continue
+      }
+    } else if (match[0].startsWith('<!')) {
       const marker = match[0] === '<!--' ? '-->' : ']]>'
       const end = html.indexOf(marker, close.lastIndex)
       if (end === -1) {

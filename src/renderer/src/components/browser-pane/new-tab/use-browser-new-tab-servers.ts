@@ -63,6 +63,15 @@ function probePortPage(
     protocol: advertisedHttps || port.protocol === 'https' ? 'https' : 'http'
   }).catch((): WorkspacePortPageProbeResult => ({ kind: 'not-page' }))
   probeCache.set(key, { probedAt: now, result })
+  void result.then((page) => {
+    if (
+      page?.kind === 'page' &&
+      page.metadataUnavailable &&
+      probeCache.get(key)?.result === result
+    ) {
+      probeCache.delete(key)
+    }
+  })
   return result
 }
 

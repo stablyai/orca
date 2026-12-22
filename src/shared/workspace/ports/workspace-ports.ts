@@ -63,7 +63,12 @@ export type WorkspacePortPageProbeRequest = {
 }
 
 export type WorkspacePortPageProbeResult =
-  | { kind: 'page'; title: string | null; faviconDataUrl: string | null }
+  | {
+      kind: 'page'
+      title: string | null
+      faviconDataUrl: string | null
+      metadataUnavailable?: true
+    }
   | { kind: 'not-page' }
 
 export type WorkspacePortKillRequest = {

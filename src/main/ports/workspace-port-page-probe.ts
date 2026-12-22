@@ -1,5 +1,6 @@
 import http from 'node:http'
 import https from 'node:https'
+import type { Socket } from 'node:net'
 import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
 import {
   LOOPBACK_LOCALHOST_HOSTS,
@@ -22,6 +23,7 @@ type ProbeResponse = {
   location: string | undefined
   contentType: string
   body: Buffer
+  socket: Socket | null
 }
 
 export async function probeWorkspacePortPage(
@@ -31,9 +33,22 @@ export async function probeWorkspacePortPage(
   if (!origin) {
     return NOT_PAGE
   }
-  let url = new URL('/', origin)
+  const client = request.protocol === 'https' ? https : http
+  const agent = new client.Agent({ keepAlive: true, maxSockets: 1 })
+  try {
+    return await probePage(new URL('/', origin), agent)
+  } finally {
+    agent.destroy()
+  }
+}
+
+async function probePage(
+  initialUrl: URL,
+  agent: http.Agent
+): Promise<WorkspacePortPageProbeResult> {
+  let url = initialUrl
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
-    const response = await fetchLoopback(url, MAX_PAGE_BYTES)
+    const response = await fetchLoopback(url, MAX_PAGE_BYTES, agent)
     if (!response) {
       return NOT_PAGE
     }
@@ -56,7 +71,13 @@ export async function probeWorkspacePortPage(
     return {
       kind: 'page',
       title: metadata?.title ?? null,
-      faviconDataUrl: await fetchFaviconDataUrl(metadata?.iconHref ?? '/favicon.ico', url)
+      ...(!metadata ? { metadataUnavailable: true as const } : {}),
+      faviconDataUrl: await fetchFaviconDataUrl(
+        metadata?.iconHref ?? '/favicon.ico',
+        url,
+        agent,
+        response.socket
+      )
     }
   }
   return NOT_PAGE
@@ -72,19 +93,28 @@ function loopbackOrigin({ host, port, protocol }: WorkspacePortPageProbeRequest)
   return `${protocol === 'https' ? 'https' : 'http'}://${urlHost}:${port}`
 }
 
-function fetchLoopback(url: URL, maxBytes: number): Promise<ProbeResponse | null> {
+function fetchLoopback(
+  url: URL,
+  maxBytes: number,
+  agent: http.Agent,
+  pageSocket?: Socket | null
+): Promise<ProbeResponse | null> {
+  if (pageSocket?.destroyed) {
+    return Promise.resolve(null)
+  }
   return new Promise((resolve) => {
     const client = url.protocol === 'https:' ? https : http
     const request = client.get(
       url,
       {
-        agent: false,
+        agent,
         headers: { accept: 'text/html,image/*;q=0.9,*/*;q=0.8' },
         // Loopback development TLS may be self-signed; return only title/icon metadata.
         rejectUnauthorized: false,
         timeout: PROBE_TIMEOUT_MS
       },
       (response) => {
+        const socket = response.socket
         const chunks: Buffer[] = []
         let size = 0
         const finish = (): void =>
@@ -92,7 +122,8 @@ function fetchLoopback(url: URL, maxBytes: number): Promise<ProbeResponse | null
             status: response.statusCode ?? 0,
             location: response.headers.location,
             contentType: response.headers['content-type'] ?? '',
-            body: Buffer.concat(chunks, Math.min(size, maxBytes))
+            body: Buffer.concat(chunks, Math.min(size, maxBytes)),
+            socket: size < maxBytes && request.shouldKeepAlive ? socket : null
           })
         response.on('data', (chunk: Buffer) => {
           size += chunk.length
@@ -106,12 +137,24 @@ function fetchLoopback(url: URL, maxBytes: number): Promise<ProbeResponse | null
         response.on('error', () => resolve(null))
       }
     )
+    // A dev server can restart on the same port while the worker parses its page.
+    request.on('socket', (socket) => {
+      if (pageSocket && socket !== pageSocket) {
+        resolve(null)
+        request.destroy()
+      }
+    })
     request.on('timeout', () => request.destroy())
     request.on('error', () => resolve(null))
   })
 }
 
-async function fetchFaviconDataUrl(href: string, pageUrl: URL): Promise<string | null> {
+async function fetchFaviconDataUrl(
+  href: string,
+  pageUrl: URL,
+  agent: http.Agent,
+  socket: Socket | null
+): Promise<string | null> {
   if (href.startsWith('data:image/')) {
     return href.length <= MAX_FAVICON_BYTES * 2 ? href : null
   }
@@ -124,7 +167,7 @@ async function fetchFaviconDataUrl(href: string, pageUrl: URL): Promise<string |
   if (iconUrl.origin !== pageUrl.origin) {
     return null
   }
-  const response = await fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1)
+  const response = await fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
   if (
     !response ||
     response.status !== 200 ||

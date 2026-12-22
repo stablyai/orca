@@ -147,7 +147,7 @@ function evictOldest<T>(cache: Cache<T>, keep: string): void {
 function cachedLoad<T>(
   cache: Cache<T>,
   key: string,
-  load: () => Promise<T>,
+  load: (skipCache: () => void) => Promise<T>,
   size: (value: T) => number | null,
   unavailableTtlMs = UNAVAILABLE_TTL_MS
 ): Promise<T> {
@@ -156,8 +156,18 @@ function cachedLoad<T>(
     return cached.promise
   }
   removeCacheEntry(cache, key)
+  let cacheable = true
+  const skipCache = (): void => {
+    cacheable = false
+  }
   const entry: CacheEntry<T> = {
-    promise: load().then((value) => {
+    promise: load(skipCache).then((value) => {
+      if (!cacheable) {
+        if (cache.entries.get(key) === entry) {
+          removeCacheEntry(cache, key)
+        }
+        return value
+      }
       const bytes = size(value)
       entry.expiresAt = Date.now() + (bytes === null ? unavailableTtlMs : PAGE_TTL_MS)
       if (cache.entries.get(key) === entry) {
@@ -191,7 +201,7 @@ export function getLinkPreview(request: LinkPreviewRequest): Promise<LinkPreview
   return cachedLoad(
     pageCache,
     key,
-    () => loadLinkPreview(key).catch(() => UNAVAILABLE),
+    (skipCache) => loadLinkPreview(key, skipCache).catch(() => UNAVAILABLE),
     (result) => (result.kind === 'page' ? linkPreviewSize(result.preview) : null)
   )
 }
@@ -231,7 +241,7 @@ function cacheKey(raw: string): string | null {
   }
 }
 
-async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
+async function loadLinkPreview(url: string, skipCache: () => void): Promise<LinkPreviewResult> {
   const signal = AbortSignal.timeout(DEADLINE_MS)
   const page = await fetchLinkPreviewResource(url, {
     kind: 'page',
@@ -247,6 +257,10 @@ async function loadLinkPreview(url: string): Promise<LinkPreviewResult> {
     { url: page.url.href, contentType: page.contentType },
     signal
   )
+  // A failed parse or one that outlives the image deadline can recover on the next request.
+  if (!metadata || signal.aborted) {
+    skipCache()
+  }
   if (!metadata || (!metadata.title && !metadata.description)) {
     return UNAVAILABLE
   }
