@@ -157,7 +157,24 @@ export function attachPersistantWorkBoard(ctor: { prototype: object }): void {
           'id, status, question, resolution',
           taskIdsOf(dispatches),
           false
-        )
+        ),
+        authorityEvents: persistantRows<{
+          id: string
+          action: string
+          reason: string
+          requested_by: string | null
+          created_at: number
+        }>(
+          this,
+          'SELECT id, action, reason, requested_by, created_at FROM persistant_work_authority_events WHERE work_id=? ORDER BY created_at DESC',
+          workId
+        ).map((event) => ({
+          id: event.id,
+          action: event.action,
+          reason: event.reason,
+          requestedBy: event.requested_by,
+          createdAt: event.created_at
+        }))
       }
     },
     getPersistantWorkBoard(this: OrchestrationDb): PersistantWorkBoardItem[] {

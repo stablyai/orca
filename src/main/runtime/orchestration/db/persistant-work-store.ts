@@ -26,6 +26,13 @@ export type PersistantWorkEvidence = {
     sessionId: string | null
   }[]
   decisions: { id: string; status: string; question: string; resolution: string | null }[]
+  authorityEvents: {
+    id: string
+    action: string
+    reason: string
+    requestedBy: string | null
+    createdAt: number
+  }[]
 }
 
 export type PersistantWorkStoreMethods = {
@@ -48,6 +55,12 @@ export type PersistantWorkStoreMethods = {
       >
     >
   ): PersistantWork
+  recordPersistantAuthorityEvent(input: {
+    workId: string
+    action: string
+    reason: string
+    requestedBy?: string | null
+  }): void
 }
 
 const STATE_CHECK = PERSISTANT_WORK_STATES.map((s) => `'${s}'`).join(',')
@@ -82,6 +95,16 @@ CREATE TABLE IF NOT EXISTS persistant_work_dispatches (
 CREATE INDEX IF NOT EXISTS idx_persistant_works_project ON persistant_works(project, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_persistant_work_sessions_session ON persistant_work_sessions(session_id);
 CREATE INDEX IF NOT EXISTS idx_persistant_work_dispatches_work ON persistant_work_dispatches(work_id);
+CREATE TABLE IF NOT EXISTS persistant_work_authority_events (
+  id TEXT PRIMARY KEY,
+  work_id TEXT NOT NULL REFERENCES persistant_works(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  requested_by TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_persistant_work_authority_events_work
+  ON persistant_work_authority_events(work_id, created_at DESC);
 `
 
 export type WorkRow = {
@@ -211,6 +234,26 @@ export function attachPersistantWorkStore(ctor: { prototype: object }): void {
       )
       return row ? rowToWork(row) : undefined
     },
+    recordPersistantAuthorityEvent(
+      this: OrchestrationDb,
+      input: Parameters<PersistantWorkStoreMethods['recordPersistantAuthorityEvent']>[0]
+    ) {
+      if (!this.getPersistantWork(input.workId)) {
+        throw new Error('Unknown Persistant work')
+      }
+      this.db
+        .prepare(
+          'INSERT INTO persistant_work_authority_events (id,work_id,action,reason,requested_by,created_at) VALUES (?,?,?,?,?,?)'
+        )
+        .run(
+          `authority:${randomUUID()}`,
+          input.workId,
+          input.action,
+          input.reason,
+          input.requestedBy ?? null,
+          Date.now()
+        )
+    },
     updatePersistantWork(
       this: OrchestrationDb,
       id: string,
@@ -242,6 +285,26 @@ export function attachPersistantWorkStore(ctor: { prototype: object }): void {
         }
         if (dispatches.some((dispatch) => ['failed', 'circuit_broken'].includes(dispatch.status))) {
           throw new Error('Persistant work cannot complete while a worker has failed')
+        }
+        if (
+          /(?:review|independent|verify|\u590d\u6838|\u72ec\u7acb|\u5ba1\u67e5)/i.test(
+            `${current.objective}\n${current.acceptance}`
+          ) &&
+          !persistantRows<{ start_options: string }>(
+            this,
+            `SELECT d.start_options FROM dispatch_contexts d
+             JOIN persistant_work_dispatches p ON p.dispatch_id=d.id
+             WHERE p.work_id=?`,
+            id
+          ).some((dispatch) => {
+            try {
+              return JSON.parse(dispatch.start_options).reviewBeforeDone === true
+            } catch {
+              return false
+            }
+          })
+        ) {
+          throw new Error('Persistant work cannot complete without an independent review')
         }
         const pendingDecision = persistantRow<{ id: string }>(
           this,

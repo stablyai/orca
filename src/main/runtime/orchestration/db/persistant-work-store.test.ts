@@ -150,4 +150,41 @@ describe('Persistant work store', () => {
     ).toBe('completed')
     db.close()
   })
+
+  it('requires an independent review when acceptance asks for one', () => {
+    const db = new OrchestrationDb(':memory:')
+    const work = db.createPersistantWork({
+      ...base,
+      acceptance: 'Tests pass and an independent review is recorded'
+    })
+    addDispatch(db, 'lead', 'completed')
+    db.linkPersistantWorkDispatch(work.id, 'lead')
+    const settled = db.getPersistantWork(work.id)!
+    expect(() => db.updatePersistantWork(settled.id, settled.revision, { state: 'completed' })).toThrow(
+      /independent review/
+    )
+    db.db
+      .prepare("UPDATE dispatch_contexts SET start_options='{\"reviewBeforeDone\":true}'")
+      .run()
+    const reviewed = db.getPersistantWork(work.id)!
+    expect(db.updatePersistantWork(reviewed.id, reviewed.revision, { state: 'completed' }).state).toBe(
+      'completed'
+    )
+    db.close()
+  })
+
+  it('persists authority refusal evidence with the work', () => {
+    const db = new OrchestrationDb(':memory:')
+    const work = db.createPersistantWork(base)
+    db.recordPersistantAuthorityEvent({
+      workId: work.id,
+      action: 'git push',
+      reason: 'Work authority forbids publication',
+      requestedBy: 'session-a'
+    })
+    expect(db.getPersistantWorkEvidence(work.id).authorityEvents).toMatchObject([
+      { action: 'git push', requestedBy: 'session-a' }
+    ])
+    db.close()
+  })
 })

@@ -37,6 +37,7 @@ import { snapshotCoordinatorChatPermission } from './start/worker-chat-permissio
 import { prepareWorkerQuestionLink } from './start/worker-question-link'
 import {
   assertPersistantWorkExists,
+  assertPersistantWorkAuthority,
   bindPersistantWorkDispatch
 } from './start/persistant-work-binding'
 
@@ -75,6 +76,14 @@ export async function startWorker(
 ): Promise<unknown> {
   const { runtime, orchestrationMutation, orchestrationCaller } = ctx
   assertPersistantWorkExists(runtime.getOrchestrationDb(), startParams.workId)
+  assertPersistantWorkAuthority(
+    runtime.getOrchestrationDb(),
+    startParams.workId,
+    [startParams.task, startParams.spec, startParams.taskTitle].filter(Boolean).join('\n'),
+    orchestrationCaller && 'sessionId' in orchestrationCaller
+      ? orchestrationCaller.sessionId
+      : null
+  )
   if (startParams.origin !== undefined && startParams.on) {
     throw new OrchestrationError(
       'invalid_argument',

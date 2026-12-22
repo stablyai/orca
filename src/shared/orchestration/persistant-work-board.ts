@@ -49,6 +49,13 @@ export type PersistantWorkBoardItem = {
     tasks: { id: string; status: string; title: string | null; result: string | null }[]
     dispatches: { id: string; status: string; taskId: string | null; assignee: string | null }[]
     decisions: { id: string; status: string; question: string; resolution: string | null }[]
+    authorityEvents: {
+      id: string
+      action: string
+      reason: string
+      requestedBy: string | null
+      createdAt: number
+    }[]
   }
   lastActivityAt: number
 }
