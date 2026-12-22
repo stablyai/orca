@@ -13,16 +13,33 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { AppState } from '../../types'
 import type { SettingsStateSetter } from './settings-owner-hydration-publication'
 import {
+  captureHttpsOnlyObservation,
   claimHttpsOnlyGeneration,
   httpsOnlyGenerationIsProcessed,
+  httpsOnlyObservationSuperseded,
   nextHttpsOnlyWriteGeneration,
+  preserveNewerHttpsOnlyObservation,
   reconcileInvalidatedHttpsOnly
 } from './https-only-write-generation'
+import { mergeAppRailSettings } from '../ui/app-rail-preview-preferences'
 
 export {
+  captureHttpsOnlyObservation,
+  httpsOnlyPolicyDiffers,
   invalidateHttpsOnlyWrites,
   invalidateHttpsOnlyWritesForObservation
 } from './https-only-write-generation'
+
+// A switch publishes a snapshot taken before hydration; keep a policy observed since that snapshot.
+export function switchedSettingsWithNewerHttpsOnly(
+  hydrated: GlobalSettings,
+  current: GlobalSettings | null,
+  railChanged: boolean,
+  observation: number
+): GlobalSettings {
+  const published = current && railChanged ? mergeAppRailSettings(hydrated, current) : hydrated
+  return preserveNewerHttpsOnlyObservation(published, current, observation)
+}
 
 function writeRuntimeWorktreeVisibilityDefaults(
   target: Extract<RuntimeClientTarget, { kind: 'environment' }>,
@@ -114,9 +131,14 @@ export async function persistVisibilityAwareSettings(args: {
   const target = defaultScopeHost(currentSettings)
   const httpsOnlyGeneration =
     'runtimePairingHttpsOnly' in normalizedUpdates ? nextHttpsOnlyWriteGeneration() : null
+  const httpsOnlyObservation = captureHttpsOnlyObservation()
   const claimHttpsOnlyProcessing = (): boolean => claimHttpsOnlyGeneration(httpsOnlyGeneration)
   const reconcileInvalidated = (): Promise<void> =>
-    reconcileInvalidatedHttpsOnly({ generation: httpsOnlyGeneration, set })
+    reconcileInvalidatedHttpsOnly({
+      generation: httpsOnlyGeneration,
+      observation: httpsOnlyObservation,
+      set
+    })
   // Why: main already committed this policy, so a fenced-out reply must still reconcile it here.
   const reconcileHttpsOnly = async (
     committed: GlobalSettings | null | undefined
@@ -133,12 +155,18 @@ export async function persistVisibilityAwareSettings(args: {
       state.settings ? { settings: { ...state.settings, runtimePairingHttpsOnly: value } } : state
     )
   }
-  const retainNewerHttpsOnly = (state: AppState, settings: GlobalSettings): GlobalSettings =>
-    httpsOnlyGeneration !== null &&
-    httpsOnlyGenerationIsProcessed(httpsOnlyGeneration) &&
-    state.settings
+  const retainNewerHttpsOnly = (state: AppState, settings: GlobalSettings): GlobalSettings => {
+    if (!state.settings) {
+      return settings
+    }
+    const superseded =
+      httpsOnlyGeneration !== null
+        ? httpsOnlyGenerationIsProcessed(httpsOnlyGeneration)
+        : httpsOnlyObservationSuperseded(httpsOnlyObservation)
+    return superseded
       ? { ...settings, runtimePairingHttpsOnly: state.settings.runtimePairingHttpsOnly }
       : settings
+  }
   if ('worktreeVisibilityDefaults' in normalizedUpdates && target.kind === 'environment') {
     const { worktreeVisibilityDefaults, ...localUpdates } = normalizedUpdates
     if (target.environmentId !== supportedRuntimeEnvironmentId) {

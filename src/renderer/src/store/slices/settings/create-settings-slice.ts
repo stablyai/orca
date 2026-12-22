@@ -1,6 +1,5 @@
 import {
   appRailRefreshVersion,
-  mergeAppRailSettings,
   refreshAppRailSettings,
   trackAppRailSettingsWrite
 } from '../ui/app-rail-preview-preferences'
@@ -10,13 +9,11 @@ import type { AppState } from '../../types'
 import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { toast } from 'sonner'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
-  clearRuntimeCompatibilityCache,
-  markRuntimeEnvironmentCompatible
-} from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { assertRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+  normalizeRuntimeEnvironmentId,
+  verifyRuntimeEnvironmentReachable
+} from './runtime-environment-switch'
 import { normalizeTerminalQuickCommands } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
 import { assertTerminalQuickCommandsStorable } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { normalizeTerminalCustomThemes } from '../../../../../shared/terminal-themes/terminal-custom-themes'
@@ -44,9 +41,12 @@ import {
 } from './worktree-visibility-owner-settings'
 import * as ownerHydration from './settings-owner-hydration-publication'
 import {
-  invalidateHttpsOnlyWritesForObservation,
+  captureHttpsOnlyObservation,
+  httpsOnlyPolicyDiffers,
+  invalidateHttpsOnlyWrites,
   persistVisibilityAwareSettings,
-  saveWorktreeVisibilityDefaults
+  saveWorktreeVisibilityDefaults,
+  switchedSettingsWithNewerHttpsOnly
 } from './worktree-visibility-settings-write'
 import { getSettingsFocusedExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -70,11 +70,6 @@ export type SettingsSlice = SettingsSearchState & {
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
   terminalScrollbackBytes?: unknown
-}
-
-function normalizeRuntimeEnvironmentId(value: string | null | undefined): string | null {
-  const trimmed = value?.trim()
-  return trimmed ? trimmed : null
 }
 
 function normalizeSettingsUpdates(
@@ -180,21 +175,6 @@ async function persistSettingsUpdates(
   return appRailPreview ? trackAppRailSettingsWrite(set, appRailPreview, updates, write) : write
 }
 
-async function verifyRuntimeEnvironmentReachable(environmentId: string | null): Promise<void> {
-  if (!environmentId) {
-    return
-  }
-  const response = await window.api.runtimeEnvironments.getStatus({
-    selector: environmentId,
-    timeoutMs: 15_000,
-    force: true
-  })
-  const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
-  assertRuntimeStatusCompatible(status)
-  // Switch already proved compatibility; avoid the heavier generic RPC re-probe during hydration.
-  markRuntimeEnvironmentCompatible(environmentId, status)
-}
-
 export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (
   set,
   get,
@@ -227,15 +207,8 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
     ownerHydration.awaitOwnerWorktreeVisibilityDefaultsHydration(get),
 
   updateSettings: async (updates) => {
-    const shouldPublish = ownerHydration.createSettingsPublicationFence(
-      'activeRuntimeEnvironmentId' in updates || 'worktreeVisibilityDefaults' in updates
-    )
-    const visibilityOwnerHostId = getSettingsFocusedExecutionHostId(get().settings)
     try {
-      await persistSettingsUpdates(set, updates, get, shouldPublish)
-      if ('worktreeVisibilityDefaults' in updates) {
-        await get().fetchAllWorktrees({ visibilityOwnerHostId })
-      }
+      await get().updateSettingsOrThrow(updates)
     } catch (err) {
       console.error('Failed to update settings:', err)
     }
@@ -279,16 +252,22 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
         (get().settings ? { ...get().settings!, activeRuntimeEnvironmentId: nextId } : null)
       if (focusedSettings) {
         const atStart = get().worktreeVisibilityDefaultsByHost
+        const httpsOnlyObservation = captureHttpsOnlyObservation()
         const hydrated = await hydrateOwnerWorktreeVisibilityDefaults(focusedSettings, atStart)
         if (!shouldPublish()) {
           return true
         }
-        invalidateHttpsOnlyWritesForObservation(get().settings, hydrated.settings)
+        const invalidateStaleHttpsOnlyWrites = httpsOnlyPolicyDiffers(
+          get().settings,
+          hydrated.settings
+        )
         set((state) => ({
-          settings:
-            state.settings && railVersion !== appRailRefreshVersion(get)
-              ? mergeAppRailSettings(hydrated.settings, state.settings)
-              : hydrated.settings,
+          settings: switchedSettingsWithNewerHttpsOnly(
+            hydrated.settings,
+            state.settings,
+            railVersion !== appRailRefreshVersion(get),
+            httpsOnlyObservation
+          ),
           worktreeVisibilityDefaultsByHost: ownerHydration.mergeHydratedOwnerDefaults(
             state.worktreeVisibilityDefaultsByHost,
             atStart,
@@ -299,6 +278,9 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
           worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId:
             hydrated.sourceDefaultsSupportedRuntimeEnvironmentId
         }))
+        if (invalidateStaleHttpsOnlyWrites) {
+          invalidateHttpsOnlyWrites()
+        }
       } else {
         set({ settings: null })
       }

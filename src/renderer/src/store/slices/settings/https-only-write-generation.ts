@@ -22,15 +22,41 @@ export function httpsOnlyGenerationIsProcessed(generation: number): boolean {
   return generation <= processedHttpsOnlyGeneration
 }
 
+// Capture the processed count so a claim landing after this observation is detected as newer.
+export function captureHttpsOnlyObservation(): number {
+  return processedHttpsOnlyGeneration
+}
+
+export function httpsOnlyObservationSuperseded(observation: number): boolean {
+  return processedHttpsOnlyGeneration !== observation
+}
+
+export function preserveNewerHttpsOnlyObservation(
+  published: GlobalSettings,
+  current: GlobalSettings | null | undefined,
+  observation: number
+): GlobalSettings {
+  return current && httpsOnlyObservationSuperseded(observation)
+    ? { ...published, runtimePairingHttpsOnly: current.runtimePairingHttpsOnly }
+    : published
+}
+
 export function invalidateHttpsOnlyWrites(): void {
   processedHttpsOnlyGeneration = ++httpsOnlyWriteGeneration
+}
+
+export function httpsOnlyPolicyDiffers(
+  previous: GlobalSettings | null | undefined,
+  next: GlobalSettings | null | undefined
+): boolean {
+  return previous?.runtimePairingHttpsOnly !== next?.runtimePairingHttpsOnly
 }
 
 export function invalidateHttpsOnlyWritesForObservation(
   previous: GlobalSettings | null | undefined,
   next: GlobalSettings | null | undefined
 ): void {
-  if (previous?.runtimePairingHttpsOnly !== next?.runtimePairingHttpsOnly) {
+  if (httpsOnlyPolicyDiffers(previous, next)) {
     invalidateHttpsOnlyWrites()
   }
 }
@@ -38,9 +64,13 @@ export function invalidateHttpsOnlyWritesForObservation(
 // Invalidated writes reconcile from a settled read unless superseded while it is in flight.
 export async function reconcileInvalidatedHttpsOnly(args: {
   generation: number | null
+  observation?: number
   set: (updater: (state: AppState) => Partial<AppState>) => void
 }): Promise<void> {
-  if (args.generation === null) {
+  if (
+    args.generation === null &&
+    (args.observation === undefined || !httpsOnlyObservationSuperseded(args.observation))
+  ) {
     return
   }
   const generationAtStart = httpsOnlyWriteGeneration

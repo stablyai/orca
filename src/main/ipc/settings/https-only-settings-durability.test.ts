@@ -199,6 +199,74 @@ it('reconciles HTTPS-only to the committed enable after an indeterminate failure
   expect(createStore().getSettings().runtimePairingHttpsOnly).toBe(true)
 })
 
+it('does not overwrite a newer enable with a stale indeterminate-disable readback', async () => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'https-only-settings-'))
+  const store = createStore()
+  await handleSettingsSet(
+    store,
+    undefined,
+    { sender: { id: 7 } },
+    { runtimePairingHttpsOnly: true }
+  )
+  await store.flushPendingOrThrowAsync()
+  const failure = new ProfileStateWriterError('worker-exited', 'writer exited', 'indeterminate')
+  const originalWrite = ProfileStateSqliteAuthority.prototype.writeSerializedDomains
+  const write = vi
+    .spyOn(ProfileStateSqliteAuthority.prototype, 'writeSerializedDomains')
+    .mockImplementationOnce(function (this: ProfileStateSqliteAuthority, ...args: unknown[]) {
+      Reflect.apply(originalWrite, this, args)
+      throw failure
+    })
+  const pathGate = deferred()
+  const pathEntered = deferred()
+  vi.spyOn(workerPaths, 'resolveRecoveryWorkerPath').mockImplementationOnce(async () => {
+    pathEntered.resolve()
+    await pathGate.promise
+    return join(bundleRoot, 'writer.js')
+  })
+  const originalRunDurableMutation = store.runDurableMutation
+  const writeGate = deferred()
+  try {
+    const first = handleSettingsSet(
+      store,
+      undefined,
+      { sender: { id: 7 } },
+      { runtimePairingHttpsOnly: false }
+    )
+    const firstResult = expect(first).rejects.toThrow(failure.message)
+    await pathEntered.promise
+    const writeEntered = deferred()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the gate mock drives the real mutate callback and implements the store's runDurableMutation signature.
+    store.runDurableMutation = (async (mutate: () => { rollback?: () => void }) => {
+      const mutation = mutate()
+      writeEntered.resolve()
+      await writeGate.promise
+      mutation.rollback?.()
+      throw new Error('settings write failed')
+    }) as typeof store.runDurableMutation
+    const newer = handleSettingsSet(
+      store,
+      undefined,
+      { sender: { id: 7 } },
+      { runtimePairingHttpsOnly: true }
+    )
+    const newerResult = expect(newer).rejects.toThrow('settings write failed')
+    await writeEntered.promise
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+    pathGate.resolve()
+    await firstResult
+    // The readback observed disk before the newer enable; it must not overwrite the tentative live value.
+    expect(store.getSettings().runtimePairingHttpsOnly).toBe(true)
+    writeGate.resolve()
+    await newerResult
+  } finally {
+    write.mockRestore()
+    store.runDurableMutation = originalRunDurableMutation
+    pathGate.resolve()
+    writeGate.resolve()
+  }
+})
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void
   const promise = new Promise<void>((done) => (resolve = done))

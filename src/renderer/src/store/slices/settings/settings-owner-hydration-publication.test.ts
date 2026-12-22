@@ -3,6 +3,7 @@ import { getDefaultSettings } from '../../../../../shared/orca-profiles/constant
 import type { WorktreeVisibilityDefaults } from '../../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useAppStore } from '@/store/index'
+import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { invalidateHttpsOnlyWrites } from './worktree-visibility-settings-write'
 
 const { callRuntimeRpcMock } = vi.hoisted(() => ({ callRuntimeRpcMock: vi.fn() }))
@@ -150,6 +151,103 @@ describe('owner worktree visibility hydration', () => {
       expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(false)
     })
   }
+  for (const remoteFails of [false, true]) {
+    it(`preserves another window's newer policy for a non-policy remote save when remote defaults ${remoteFails ? 'fail' : 'succeed'}`, async () => {
+      const initial: GlobalSettings = {
+        ...getDefaultSettings('/Users/test'),
+        activeRuntimeEnvironmentId: 'env-a',
+        runtimePairingHttpsOnly: false
+      }
+      let release!: () => void
+      const gate = new Promise<void>((resolve) => (release = resolve))
+      let entered = false
+      vi.stubGlobal('window', {
+        api: {
+          settings: {
+            get: async () => ({ ...initial, runtimePairingHttpsOnly: true }),
+            set: async (updates: Partial<GlobalSettings>) => ({ ...initial, ...updates })
+          }
+        }
+      })
+      callRuntimeRpcMock.mockImplementation(async () => {
+        entered = true
+        await gate
+        if (remoteFails) {
+          throw new Error('remote defaults failed')
+        }
+        return { settings: { worktreeVisibilityDefaults: { external: 'hide' } } }
+      })
+      useAppStore.setState({
+        settings: initial,
+        worktreeVisibilityDefaultsByHost: { 'runtime:env-a': { external: 'hide' } },
+        worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: 'env-a',
+        worktreeVisibilitySourceDefaultsSupportedRuntimeEnvironmentId: 'env-a'
+      })
+      const pending = useAppStore.getState().updateSettingsOrThrow({
+        worktreeVisibilityDefaults: { external: 'hide' }
+      })
+      const result = remoteFails
+        ? expect(pending).rejects.toThrow('remote defaults failed')
+        : expect(pending).resolves.toBeUndefined()
+      await vi.waitFor(() => expect(entered).toBe(true))
+      invalidateHttpsOnlyWrites()
+      useAppStore.setState((state) => ({
+        settings: { ...state.settings!, runtimePairingHttpsOnly: true }
+      }))
+      release()
+      await result
+      expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+    })
+  }
+  it("preserves another window's newer policy during a runtime environment switch", async () => {
+    const initial: GlobalSettings = {
+      ...getDefaultSettings('/Users/test'),
+      activeRuntimeEnvironmentId: 'env-a',
+      runtimePairingHttpsOnly: false
+    }
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    let entered = false
+    vi.stubGlobal('window', {
+      api: {
+        runtimeEnvironments: {
+          getStatus: async () => ({
+            ok: true,
+            result: { runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION }
+          })
+        },
+        settings: {
+          setActiveRuntimeEnvironmentPreference: async () => ({
+            ...initial,
+            activeRuntimeEnvironmentId: 'env-b',
+            runtimePairingHttpsOnly: false
+          })
+        }
+      }
+    })
+    callRuntimeRpcMock.mockImplementation(async () => {
+      entered = true
+      await gate
+      return { settings: { worktreeVisibilityDefaults: { external: 'hide' } } }
+    })
+    useAppStore.setState({
+      settings: initial,
+      fetchRepos: vi.fn(async () => {}),
+      fetchAllWorktrees: vi.fn(async () => []),
+      fetchWorktreeLineage: vi.fn(async () => {}),
+      fetchBrowserSessionProfiles: vi.fn(async () => {})
+    })
+    const switched = useAppStore.getState().setActiveRuntimeEnvironmentPreference('env-b')
+    await vi.waitFor(() => expect(entered).toBe(true))
+    invalidateHttpsOnlyWrites()
+    useAppStore.setState((state) => ({
+      settings: { ...state.settings!, runtimePairingHttpsOnly: true }
+    }))
+    release()
+    await expect(switched).resolves.toBe(true)
+    expect(useAppStore.getState().settings?.runtimePairingHttpsOnly).toBe(true)
+    expect(useAppStore.getState().settings?.activeRuntimeEnvironmentId).toBe('env-b')
+  })
   it('reconciles an invalidated write that commits after a rollback broadcast', async () => {
     const initial = { ...getDefaultSettings('/Users/test') }
     let main = { ...initial }
