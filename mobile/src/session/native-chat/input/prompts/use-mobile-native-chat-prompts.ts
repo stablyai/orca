@@ -24,6 +24,9 @@ import {
   type MobileStructuredAskSession
 } from './use-mobile-structured-async-question'
 
+// The shell refuses to speak longer text; the card still shows the whole question.
+const MAX_SPOKEN_CHARS = 500
+
 export type MobileNativeChatPrompts = {
   /** A terminal chat's approval; a structured chat's journal prompts are its own cards. */
   permission: ChatApproval | null
@@ -62,8 +65,9 @@ export function useMobileNativeChatPrompts(args: {
   useEffect(() => {
     const words = askedHere ? takeNewAsyncQuestions(seen, args.asyncSourceScope, askedHere) : ''
     if (words) {
-      void announce(words).then((spoken) => {
-        if (!spoken) {
+      void announce(words.slice(0, MAX_SPOKEN_CHARS)).then((spoken) => {
+        // The reader may have moved to another chat meanwhile.
+        if (!spoken && seen.current?.sourceKey === args.asyncSourceScope) {
           setQuestionLiveText((current) => ({ id: current.id + 1, text: words }))
         }
       })
