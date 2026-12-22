@@ -18,6 +18,7 @@ import { describeClaudeProfile, prepareClaudeProfileDirectory } from '../claude-
 import { ClaudeProfileRouter } from '../routing/claude-profile-router'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
 
+const setupFailed = { reason: 'claudeAccountSetupFailed' }
 const address = 'http://127.0.0.1:8099'
 function fixture() {
   const dataRoot = mkdtempSync(join(tmpdir(), 'address-'))
@@ -28,8 +29,7 @@ function fixture() {
   })
   const file = join(profile.home, 'settings.json')
   const marker = join(dirname(profile.home), 'address-checked.json')
-  const source = join(userHome, '.claude', 'settings.json')
-  mkdirSync(dirname(source), { recursive: true })
+  mkdirSync(join(userHome, '.claude'), { recursive: true })
   prepareClaudeProfileDirectory(dataRoot, profile, userHome)()
   writeFileSync(join(dirname(marker), 'settings-sync.json'), '{}')
   const write = (env = {}) =>
@@ -126,10 +126,8 @@ it('uses an empty override for an address from account state', async () => {
 })
 
 it.each([false, true])('finishes an interrupted update after restart (%s)', async (emptied) => {
-  writeFileSync(
-    join(dirname(f.marker), 'address-pending.json'),
-    JSON.stringify({ address, source: 'settings.json' })
-  )
+  const pending = join(dirname(f.marker), 'address-pending.json')
+  writeFileSync(pending, JSON.stringify({ address, source: 'settings.json' }))
   if (emptied) {
     f.write({ ANTHROPIC_BASE_URL: '' })
   }
@@ -144,12 +142,8 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     chmodSync(f.profile.home, 0o500)
     const router = launchRouter()
     try {
-      await expect(router.prepareLaunch()).rejects.toMatchObject({
-        reason: 'claudeAccountSetupFailed'
-      })
-      await expect(router.prepareAccount('saved', 'launch')).rejects.toMatchObject({
-        reason: 'claudeAccountSetupFailed'
-      })
+      await expect(router.prepareLaunch()).rejects.toMatchObject(setupFailed)
+      await expect(router.prepareAccount('saved', 'launch')).rejects.toMatchObject(setupFailed)
       expect(f.read()).toBe(address)
       expect(existsSync(f.marker)).toBe(false)
     } finally {
@@ -265,24 +259,35 @@ it.each(['EIO', 'EBUSY'])('stops if a write leaves the unpaired address (%s)', a
     }
     throw error
   })
-  await expect(launchRouter().prepareLaunch()).rejects.toMatchObject({
-    reason: 'claudeAccountSetupFailed'
-  })
+  await expect(launchRouter().prepareLaunch()).rejects.toMatchObject(setupFailed)
   expect(f.read()).toBe(address)
+})
+
+function onRead(path: string, count: number, action: () => void) {
+  const stat = files.lstatIfPresent
+  vi.spyOn(files, 'lstatIfPresent').mockImplementation(async (file) => {
+    if (file === path && --count === 0) {
+      action()
+    }
+    return stat(file)
+  })
+}
+
+it('retries a transient settings read error on the next launch', async () => {
+  onRead(f.file, 1, () => {
+    throw Object.assign(new Error('unavailable'), { code: 'EIO' })
+  })
+  const router = launchRouter()
+  await router.prepareLaunch()
+  expect(f.read()).toBe(address)
+  await router.prepareLaunch()
+  expect(f.read()).toBe('')
 })
 
 it('honors an address restored by another process during the save', async () => {
   const state = join(f.profile.home, '.claude.json')
   writeFileSync(state, '{}')
-  const stat = files.lstatIfPresent
-  let reads = 0
-  vi.spyOn(files, 'lstatIfPresent').mockImplementation(async (file) => {
-    const data = await stat(file)
-    if (file === state && ++reads === 2) {
-      writeFileSync(f.marker, '{}')
-    }
-    return data
-  })
+  onRead(state, 2, () => writeFileSync(f.marker, '{}'))
   await launchRouter().checkAddress('saved')
   expect(f.read()).toBe(address)
   expect(readFileSync(f.marker, 'utf8')).toBe('{}')
