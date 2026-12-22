@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   LARK_CARD_MAX_BYTES,
   buildAnswerCard,
@@ -349,6 +349,15 @@ describe('Lark Card JSON 2.0 builder', () => {
     if (long.mode === 'file_upload') {
       expect(serializedCardByteLength(long.summaryCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     }
+  })
+
+  it('keeps an answer nested too deeply to rewrite as written instead of failing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const markdown = `${'>'.repeat(20_000)} ![x](u)`
+    const delivery = await prepareAnswerDelivery({ markdown })
+    expect(delivery.mode === 'card' && delivery.card.body.elements[0]?.content).toBe(markdown)
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
   })
 
   it('drops an oversized footer so the summary card stays within the limit', async () => {

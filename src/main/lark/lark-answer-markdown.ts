@@ -1,6 +1,7 @@
 // Rewrites the Markdown Lark refuses a whole card over: images it does not host and a sixth table.
 import type { Nodes } from 'mdast'
 import { loadMarkdownParser } from '../../shared/markdown/blank-markdown'
+import { LARK_CARD_MAX_BYTES } from './lark-progress-cards'
 
 const LARK_CARD_MAX_TABLES = 5
 
@@ -13,7 +14,8 @@ function mayNeedRewrite(markdown: string): boolean {
 
 /** Images as links and tables after the fifth as code; `message` names whom a tag in a table means. */
 export async function larkCardMarkdown(markdown: string, message = ''): Promise<string> {
-  if (!mayNeedRewrite(markdown)) {
+  // Twice the limit never fits a card, and parsing it could block the app; its shorter preview is rewritten.
+  if (markdown.length > 2 * LARK_CARD_MAX_BYTES || !mayNeedRewrite(markdown)) {
     return markdown
   }
   const parts: string[] = []
@@ -45,6 +47,15 @@ export async function larkCardMarkdown(markdown: string, message = ''): Promise<
       node.children.forEach((child) => visit(child, inLink || node.type === 'link'))
     }
   }
-  visit((await loadMarkdownParser()).parse(markdown), false)
+  try {
+    visit((await loadMarkdownParser()).parse(markdown), false)
+  } catch (error) {
+    // Such as thousands of nested quotes: the reply must still go out.
+    console.warn(
+      '[lark-bridge] could not rewrite the reply for a card; sending it as written',
+      error
+    )
+    return markdown
+  }
   return parts.join('') + markdown.slice(cursor)
 }
