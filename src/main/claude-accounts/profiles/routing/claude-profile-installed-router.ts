@@ -5,6 +5,8 @@ import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeWslProfileRouter } from '../wsl/claude-profile-wsl-router'
 import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
+import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 
 let installed: ClaudeProfileRouter | undefined
 
@@ -15,6 +17,24 @@ export function installClaudeProfileRouter(router: ClaudeProfileRouter | undefin
 
 export function getClaudeProfileRouter(): ClaudeProfileRouter | undefined {
   return installed
+}
+
+type ChatAccountSettings = Pick<GlobalSettings, 'claudeAccountByProject' | 'claudeManagedAccounts'>
+let chatAccountSettings: (() => ChatAccountSettings) | undefined
+
+export function installClaudeChatAccountSettings(read: typeof chatAccountSettings): void {
+  chatAccountSettings = read
+}
+
+/** The account a project's new chats start under: a saved account's id or `system`. */
+export function claudeProjectAccount(projectId: string): string | undefined {
+  return chatAccountSettings?.().claudeAccountByProject?.[projectId]
+}
+
+/** This desktop's saved Claude accounts; a WSL account is chosen on its own host. */
+export function claudeSavedHostAccounts(): ClaudeManagedAccount[] {
+  const accounts = chatAccountSettings?.().claudeManagedAccounts ?? []
+  return accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
 }
 
 let installedObserved: ClaudeObservedConfigDirs | undefined

@@ -788,3 +788,36 @@ it.each(['personal', null])(
     }
   }
 )
+
+it('records the limit of a chat bound to its own account without moving the selection', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-switch-bound-chat-'))
+  let { settings, transcriptPath } = makeCodexFixture(root, ['first', 'second'])
+  const path = settings.codexManagedAccounts[0].managedHomePath
+  const proof = { sourceProof: { kind: 'managed' as const, accountId: 'first' } }
+  const cuts = [{ ...makeCut(path, 'turn-bound', NOW), ...proof }]
+  const select = vi.fn()
+  await switchAccountAfterLimit(
+    {
+      provider: 'codex',
+      cuts,
+      stays: () => true,
+      isCurrent: () => true,
+      commitAtCut: (_c, run) => run()
+    },
+    {
+      lane: MANAGED_ACCOUNT_LANES.codex,
+      settings: () => settings,
+      saveState: (patch) => void (settings = { ...settings, ...patch }),
+      rateLimits: null,
+      launchEnv: () => ({}),
+      launchHome: async () => ({ variable: 'CODEX_HOME' as const, path }),
+      transcript: async () => transcriptPath,
+      canPrepare: () => true,
+      select,
+      now: () => NOW
+    }
+  )
+  rmSync(root, { recursive: true, force: true })
+  expect(select).not.toHaveBeenCalled()
+  expect(settings.accountCooldowns?.codex?.['v1:m:first:all']).toBe(NOW + HOUR)
+})

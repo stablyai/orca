@@ -3,6 +3,7 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
+import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
   resolveOrcaManagedCodexHomePath,
@@ -19,6 +20,8 @@ export type StructuredClaudeAccountHomeDeps = {
   wslDistro: string | null
   /** `identity` names the selected account before its folder exists; the default checks availability. */
   purpose?: 'identity'
+  /** The account the chat is bound to; absent follows the host selection. */
+  pin?: ClaudeAccountPin
   getClaudeConfigDirectory: (
     target: { runtime: 'host' } | { runtime: 'wsl'; wslDistro: string }
   ) => string | null | undefined
@@ -29,9 +32,14 @@ export async function resolveStructuredClaudeAccountHomePath(
 ): Promise<string> {
   // Why only an account: System default keeps the launch-env and configured homes below.
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
+  const pin = router ? deps.pin : undefined
   const accountHome = router
-    ? await claudeRoutedHomeAsync(router, deps.purpose === 'identity' ? 'identity' : 'checked')
+    ? await claudeRoutedHomeAsync(router, deps.purpose === 'identity' ? 'identity' : 'checked', pin)
     : null
+  if (pin && router && !accountHome) {
+    // A System default pin keeps the System default home, not an env or selection override.
+    return router.systemDefaultHome()
+  }
   if (accountHome) {
     return accountHome
   }

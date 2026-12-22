@@ -71,6 +71,8 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  // One project at a time, through settings:set-claude-project-account.
+  delete sanitizedArgs.claudeAccountByProject
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
   const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined

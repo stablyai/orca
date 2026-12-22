@@ -14,6 +14,7 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import type { ClaudeProfileDescriptor } from '../claude-profile-paths'
+import type { ClaudeAccountPin } from '../../../../shared/agent-accounts/claude/claude-chat-account'
 
 /** Non-blocking mismatch check for active rate-limit fetches. */
 export async function isClaudeAccountFolderMismatchedAsync(
@@ -78,11 +79,11 @@ export function claudeAccountUsagePreparation(
 }
 
 export function claudeHostLaunchEnv(
-  pointerPath: string,
+  pointerPath: string | null,
   routedHome: string | null
 ): ClaudeEnvPatch {
   return {
-    [CLAUDE_PROFILE_POINTER_ENV]: pointerPath,
+    ...(pointerPath ? { [CLAUDE_PROFILE_POINTER_ENV]: pointerPath } : {}),
     // Preserve the user's inherited CLAUDE_CONFIG_DIR for System default.
     ...(routedHome
       ? { CLAUDE_CONFIG_DIR: routedHome, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: routedHome }
@@ -92,15 +93,16 @@ export function claudeHostLaunchEnv(
 
 export function claudeHostLaunchPreparation(
   router: Pick<ClaudeProfileRouter, 'routedHome' | 'systemDefaultHome' | 'launchEnv'>,
-  profile: ClaudeProfileDescriptor | null
+  profile: ClaudeProfileDescriptor | null,
+  pin?: ClaudeAccountPin
 ): ClaudeRuntimeAuthPreparation {
-  const home = router.routedHome()
+  const home = router.routedHome('checked', pin)
   return {
     configDir: home ?? router.systemDefaultHome(),
     runtime: 'host',
     wslDistro: null,
     wslLinuxConfigDir: null,
-    envPatch: router.launchEnv(),
+    envPatch: router.launchEnv(pin),
     provenance: home ? `profile:${profile?.accountId}` : 'system',
     readingAccount: {
       accountId: home && profile ? profile.accountId : null,

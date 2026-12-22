@@ -12,6 +12,7 @@ import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-im
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
+import { withClaudeProjectAccount } from '../../../shared/agent-accounts/claude/claude-chat-account'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
 import { keepMainRecordedPREntries } from '../../github/pull-requests/refresh/main-recorded-pr-entries'
@@ -112,6 +113,22 @@ export function registerSettingsHandlers(
           { notifyListeners: true }
         )
       }
+    }
+  )
+
+  ipcMain.handle(
+    'settings:set-claude-project-account',
+    (_event, args: { projectId: string; account: string | null }) => {
+      const ok = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= 512
+      if (!args || !ok(args.projectId) || !(args.account === null || ok(args.account))) {
+        throw new Error('Invalid Claude project account')
+      }
+      // Read and written in one step here, so two windows cannot replace each other's projects.
+      const current = store.getSettings().claudeAccountByProject
+      store.updateSettings(
+        { claudeAccountByProject: withClaudeProjectAccount(current, args.projectId, args.account) },
+        { notifyListeners: true }
+      )
     }
   )
 

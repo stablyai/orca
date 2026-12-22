@@ -125,3 +125,13 @@ it('keeps a newer theme when an older combined save finishes', async () => {
   )
   expect(nativeTheme.themeSource).toBe('light')
 })
+
+it('leaves project Claude accounts to their own per-project handler', async () => {
+  const store = createStore()
+  store.updateSettings({ claudeAccountByProject: { 'repo-a': 'business' } })
+
+  const write = await handleSettingsSet(store, undefined, event, { claudeAccountByProject: {} })
+
+  expect(write.sanitizedArgs).toEqual({})
+  expect(store.getSettings().claudeAccountByProject).toEqual({ 'repo-a': 'business' })
+})

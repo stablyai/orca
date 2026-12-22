@@ -342,3 +342,28 @@ describe('structured chat selected CODEX_HOME (#63518)', () => {
     )
   })
 })
+
+it("runs a part's beforeSpawn only once the whole launch has resolved, never for a read", async () => {
+  const beforeSpawn = vi.fn(async () => {})
+  const part = async () => ({ launch: {}, env: {}, inheritedEnvToDelete: [], beforeSpawn })
+  const failing = makeSources('claude', {
+    resolveSessionEnv: () => Promise.reject(new Error('no session env'))
+  })
+  await expect(
+    composeStructuredLaunch(
+      failing.definition,
+      failing.sources,
+      part
+    )({ identity: failing.identity, spawnToken: 'spawn-fails' })
+  ).rejects.toThrow('no session env')
+  const ok = makeSources('claude')
+  await composeStructuredLaunchRead(ok.definition, ok.sources, part)(ok.identity)
+  expect(beforeSpawn).not.toHaveBeenCalled()
+
+  await composeStructuredLaunch(
+    ok.definition,
+    ok.sources,
+    part
+  )({ identity: ok.identity, spawnToken: 'spawn-ok' })
+  expect(beforeSpawn).toHaveBeenCalledOnce()
+})

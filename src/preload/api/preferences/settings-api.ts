@@ -20,6 +20,8 @@ export type SettingsApi = {
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
+  /** Changes one project's Claude account against the host's current map. */
+  setClaudeProjectAccount: (args: { projectId: string; account: string | null }) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
   setAgentHookEnabled?: (args: {
     agent: string

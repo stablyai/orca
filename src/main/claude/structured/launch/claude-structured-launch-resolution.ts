@@ -1,4 +1,5 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
+import { bindClaudeChatAccount, claudeChatAccountPin } from './claude-chat-account-pin'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
@@ -124,6 +125,7 @@ export function claudeStructuredLaunchPart(
     const keptAccountHome = keptClaudeAgentAccountHome(record)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
+    const pin = claudeChatAccountPin(record)
     const active = activeProviderContext(record)
     const head = active.head?.handle ?? null
     if (
@@ -159,14 +161,8 @@ export function claudeStructuredLaunchPart(
     const bound = basis.targetAccount
       ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
       : undefined
-    const probeLaunch = await claudeAccountProbe(
-      sources,
-      cwd,
-      router,
-      accountHome.path,
-      followDesktopSelection,
-      bound
-    )
+    const route = [router, accountHome.path, followDesktopSelection, bound, pin] as const
+    const probeLaunch = await claudeAccountProbe(sources, cwd, ...route)
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
@@ -239,7 +235,13 @@ export function claudeStructuredLaunchPart(
     const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
     const accountRecipe =
       bound ??
-      (await prepareClaudeLaunchAccount(router, baseEnv, accountHome.path, followDesktopSelection))
+      (await prepareClaudeLaunchAccount(
+        router,
+        baseEnv,
+        accountHome.path,
+        followDesktopSelection,
+        pin
+      ))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
@@ -266,6 +268,7 @@ export function claudeStructuredLaunchPart(
         delivered.servers.map((server) => server.name)
       )
     }
+    const botOptions = await claudeBotSessionOptions(basis, linked.projects, delivered, flags)
     return {
       launch: {
         pathToClaudeCodeExecutable: command,
@@ -276,7 +279,7 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...(await claudeBotSessionOptions(basis, linked.projects, delivered, flags)),
+          ...botOptions,
           ...(promptSuggestions ? { promptSuggestions } : {}),
           extraArgs: {
             ...discovery.extraArgs,
@@ -309,6 +312,9 @@ export function claudeStructuredLaunchPart(
           : {})
       },
       env: withSessionMcpToolsEnv(baseEnv, delivered),
+      // Saved only by a launch that resolved in full: a failed start or a read binds nothing.
+      // A start named for an account runs there; the chat's own account is not what it used.
+      beforeSpawn: () => bindClaudeChatAccount(record, bound ? undefined : pin),
       inheritedEnvToDelete: refused.envToDelete,
       // The agent runtime follows Orca's CLI directory on PATH so another orca cannot shadow it.
       cliRuntimeCommand: command

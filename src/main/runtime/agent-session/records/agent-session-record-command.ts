@@ -43,7 +43,10 @@ import {
   type AgentSessionInstructionsReceipt,
   type AgentSessionLaunchedInstructions
 } from './agent-session-instructions-receipt'
-import { pinAgentSessionRecordLaunchDirectory } from './agent-session-record-launch-directory'
+import {
+  pinAgentSessionRecordClaudeAccount,
+  pinAgentSessionRecordLaunchDirectory
+} from './agent-session-record-launch-directory'
 import {
   pickAgentSessionOption,
   recordAgentSessionRanOptions,
@@ -88,6 +91,7 @@ export type AgentSessionRecordCommand =
       now: number
     }
   | { kind: 'launch-directory'; launchDirectory: string; now: number }
+  | { kind: 'claude-account'; claudeAccount: string; claudeAccountLogin?: string; now: number }
   | { kind: 'options'; args: AgentSessionOptionsReplacement }
   | { kind: 'pick-option'; args: AgentSessionOptionPick }
   | { kind: 'ran-options'; args: AgentSessionRanOptions }
@@ -182,6 +186,9 @@ export function applyAgentSessionRecordCommand(
       break
     case 'launch-directory':
       next = pinAgentSessionRecordLaunchDirectory(record, command.launchDirectory, command.now)
+      break
+    case 'claude-account':
+      next = pinAgentSessionRecordClaudeAccount(record, command, command.now)
       break
     case 'options':
       next = replaceAgentSessionRecordOptions(record, command.args)

@@ -21,7 +21,6 @@ import {
 
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
-export type { AgentSessionForkedFrom }
 import type { ExecutionHostId } from '../../execution-host/execution-host'
 import {
   isAgentSessionConversationCommandRecord,
@@ -51,8 +50,8 @@ import {
   isAgentSessionOptions,
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
-export { isAgentSessionOptions }
-export type { AgentSessionProviderConversationTitle }
+export { isAgentSessionId, isAgentSessionOptions }
+export type { AgentSessionForkedFrom, AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -141,6 +140,11 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lastRunPlacement?: AgentSessionRunPlacement
   /** Optional host-written construction observation; checked independently of record readability. */
   acquiredAccount?: unknown
+  /** The Claude account this chat runs under whatever the host selection is: a saved account's id
+   *  or `system`, written once at its first start. Absent: it follows the selection. */
+  claudeAccount?: string
+  /** That account's login (claudeAccountLoginKey), to find it again under a new id. */
+  claudeAccountLogin?: string
   /** Initial launch directory in host path syntax. Floating sessions resume here; worktree/folder IDs resolve their durable location. */
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
@@ -186,8 +190,8 @@ const MAX_ID_LENGTH = 512
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
 const MAX_LAUNCH_ENV_ENTRIES = 256
 const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
-export { isAgentSessionId }
 
+const isOptionalId = (v: unknown) => v === undefined || isBoundedString(v, MAX_ID_LENGTH)
 const isBoundedString = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length > 0 && value.length <= max
 
@@ -329,9 +333,8 @@ export function isPersistedAgentSessionObservationRecord(
     isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
     (record.launchDirectory === undefined ||
       isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+    [record.claudeAccount, record.claudeAccountLogin, record.permissionMode].every(isOptionalId) &&
     (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
     isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
     (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
     (record.providerContextBoundary === undefined ||

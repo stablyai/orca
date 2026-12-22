@@ -58,6 +58,8 @@ export type { AutomaticAccountSwitchCut }
 export type AutomaticAccountSwitchRequest = {
   provider: OrderedAccountProvider
   cuts: readonly AutomaticAccountSwitchCut[]
+  /** Cuts of chats bound to their own account: their cooldown is recorded, the selection stays. */
+  stays?: (cut: AutomaticAccountSwitchCut) => boolean
   isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
   commitAtCut: <T>(cut: AutomaticAccountSwitchCut, run: () => Promise<T>) => Promise<T | undefined>
 }
@@ -91,13 +93,12 @@ export const automaticSwitchCutIdentity = (
 ): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export async function switchAccountAfterLimit(
-  { provider, cuts, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
+  { provider, cuts: all, stays, isCurrent, commitAtCut }: AutomaticAccountSwitchRequest,
   deps: Deps
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   let settings = deps.settings()
-  const now = deps.now()
+  const [now, launchEnv] = [deps.now(), deps.launchEnv()]
   let after = automaticAccountSwitchAfter(settings, provider)
-  const launchEnv = deps.launchEnv()
   if (
     after >= now ||
     !deps.canPrepare() ||
@@ -112,7 +113,7 @@ export async function switchAccountAfterLimit(
     provider === 'claude'
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
-  settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
+  settings = await recordManagedSourceCooldowns(provider, all, after, now, accounts, isCurrent, {
     ...deps,
     skipHome
   })
@@ -126,7 +127,7 @@ export async function switchAccountAfterLimit(
   const handled = readAutomaticAccountSwitchHandledCuts(settings, provider)
   const cutIdOf = (e: AutomaticAccountSwitchCut) => automaticSwitchCutIdentity(e.id, e.cut)
   const { onward, pending } = filterManagedSwitchCuts(
-    cuts,
+    stays ? all.filter((cut) => !stays(cut)) : all,
     after,
     now,
     id,

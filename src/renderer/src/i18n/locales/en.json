@@ -25560,6 +25560,15 @@
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       },
+      "claudeAccount": {
+        "followSelection": "Selected account",
+        "removed": "Account removed",
+        "trigger": "Claude account for new chats in this project: {{account}}. Change",
+        "title": "Claude account for new chats in this project: {{account}}",
+        "menuTitle": "Claude account for new chats in this project",
+        "removedHint": "This project's account was removed from Orca. New chats will not start until you choose another.",
+        "hint": "A chat keeps the account it starts on, whatever account is selected later."
+      },
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
       }
