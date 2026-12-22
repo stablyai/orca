@@ -13,7 +13,7 @@ import {
   isPerfNoticeOff,
   type PerfNoticeId
 } from '../../../../shared/perf-notices/perf-notice-settings'
-import { canShowPerfNotice } from './perf-notice-ledger'
+import { canShowPerfNotice, pickLeastRecentlyShownPerfNotice } from './perf-notice-ledger'
 import {
   isDiskAlmostFull,
   isMemoryUnderPressure
@@ -77,14 +77,20 @@ async function nextNotice(
     if (blocked()) {
       return null
     }
-    if (mayShow('disk-almost-full', now) && signals?.disk && isDiskAlmostFull(signals.disk)) {
-      return { id: 'disk-almost-full', freeBytes: signals.disk.freeBytes }
+    const disk =
+      mayShow('disk-almost-full', now) && signals?.disk && isDiskAlmostFull(signals.disk)
+        ? signals.disk
+        : null
+    const memoryPressed =
+      mayShow('memory-pressure', now) && signals?.memory && isMemoryUnderPressure(signals.memory)
+    const picked = pickLeastRecentlyShownPerfNotice([
+      ...(disk ? (['disk-almost-full'] as const) : []),
+      ...(memoryPressed ? (['memory-pressure'] as const) : [])
+    ])
+    if (picked === 'disk-almost-full' && disk) {
+      return { id: 'disk-almost-full', freeBytes: disk.freeBytes }
     }
-    if (
-      mayShow('memory-pressure', now) &&
-      signals?.memory &&
-      isMemoryUnderPressure(signals.memory)
-    ) {
+    if (picked === 'memory-pressure') {
       return { id: 'memory-pressure' }
     }
   }

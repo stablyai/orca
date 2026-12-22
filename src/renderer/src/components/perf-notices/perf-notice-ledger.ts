@@ -61,6 +61,23 @@ function write(ledger: Ledger): void {
   }
 }
 
+/** Least recently shown first (never shown counts oldest), so persistent disk pressure cannot starve memory, or vice versa. */
+export function pickLeastRecentlyShownPerfNotice(
+  ids: readonly PerfNoticeId[]
+): PerfNoticeId | null {
+  const { notices } = read()
+  let picked: PerfNoticeId | null = null
+  let pickedAt = Infinity
+  for (const id of ids) {
+    const shownAt = notices[id]?.lastShownAt ?? -1
+    if (picked === null || shownAt < pickedAt) {
+      picked = id
+      pickedAt = shownAt
+    }
+  }
+  return picked
+}
+
 export function canShowPerfNotice(id: PerfNoticeId, now: number): boolean {
   const ledger = read()
   const record = ledger.notices[id]
