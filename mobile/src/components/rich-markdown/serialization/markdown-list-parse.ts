@@ -49,9 +49,9 @@ export const HEADING_LINE = /^ {0,3}(#{1,6})[^\S\r\n\u2028\u2029]+([\s\S]+)$/
 
 /** Whether this line starts its own block instead of continuing a paragraph or table. */
 export function isBlockStart(line: string, inParagraph = false): boolean {
-  // Only a list starting at one can interrupt a paragraph.
+  // Only a list starting at one, or a numbered checklist, can interrupt a paragraph.
   if (inParagraph && /^\s*(?!0*1[.)])\d+[.)]/.test(line)) {
-    return false
+    return typeof parseListLine(line)?.task === 'boolean'
   }
   const heading = line.match(HEADING_LINE)
   return (

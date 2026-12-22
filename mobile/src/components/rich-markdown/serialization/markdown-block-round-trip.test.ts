@@ -18,6 +18,54 @@ describe('rich-markdown block round-trip boundaries', () => {
     expect(reopened.editor.querySelector('li blockquote')?.textContent).toBe('Check the release')
   })
 
+  it('opens a numbered checklist right under text with checkboxes while keeping plain numbered lines in the paragraph', () => {
+    const checklist = surface('Next steps\n2. [ ] Package\n3. [x] Ship')
+    const inputs = Array.from(
+      checklist.editor.querySelectorAll<HTMLInputElement>(
+        'ul[data-type="taskList"] input[type="checkbox"]'
+      )
+    )
+    expect(checklist.editor.firstElementChild?.outerHTML).toBe('<p>Next steps</p>')
+    expect(inputs.map((input) => input.checked)).toEqual([false, true])
+    expect(
+      Array.from(checklist.editor.querySelectorAll('li'), (li) =>
+        li.getAttribute('data-list-number')
+      )
+    ).toEqual(['2', '3'])
+
+    inputs[0]!.checked = true
+    const saved = currentMarkdown(checklist.scope)
+    expect(saved).toBe('Next steps\n\n2. [x] Package\n3. [x] Ship')
+    const reopened = surface(saved)
+    expect(
+      Array.from(
+        reopened.editor.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+        (input) => input.checked
+      )
+    ).toEqual([true, true])
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+
+    // Delimiter variants and bare numbered checkboxes also open as task items.
+    for (const variant of ['Next steps\n2) [X] Done', 'Next steps\n2. [ ]']) {
+      const opened = surface(variant)
+      expect(opened.editor.querySelectorAll('input[type="checkbox"]'), variant).toHaveLength(1)
+      expect(opened.editor.querySelector('li')?.getAttribute('data-list-number'), variant).toBe('2')
+    }
+
+    // Non-checkbox numbered lines past 1 still stay inside the paragraph per CommonMark.
+    const prose = surface('Next steps\n2. Package\n3. Ship')
+    expect(prose.editor.querySelector('ol, ul')).toBeNull()
+    expect(prose.html).toBe('<p>Next steps<br>2. Package<br>3. Ship</p>')
+    expect(currentMarkdown(prose.scope)).toBe('Next steps\n2. Package\n3. Ship')
+
+    // A literal numbered checklist typed inside a paragraph escapes on save so it stays text on reopen.
+    const literal = surface('')
+    literal.editor.innerHTML = '<p>Next steps<br>2. [ ] Package</p>'
+    const escaped = currentMarkdown(literal.scope)
+    expect(escaped).toBe('Next steps\n&#50;. [ ] Package')
+    expect(surface(escaped).html).toBe('<p>Next steps<br>2. [ ] Package</p>')
+  })
+
   it('keeps paragraph lines starting with fences or block markers as paragraph text on reopen', () => {
     const typed = surface('')
     const cases: readonly (readonly [string, string, string?])[] = [
