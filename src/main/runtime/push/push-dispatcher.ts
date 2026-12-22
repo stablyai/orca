@@ -128,7 +128,7 @@ export class PushDispatcher {
   /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
   async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
     return !this.stopped && this.deliveryMode !== 'disabled'
-      ? this.slots.coveredDigests(this.registry.listDevices(), request)
+      ? this.slots.coveredDigests(this.registry, request)
       : []
   }
 
@@ -159,7 +159,11 @@ export class PushDispatcher {
                   const expiresAt = receipts.get(registration.registrationId)
                   return expiresAt === undefined
                     ? undefined
-                    : { digest: registration.tokenDigest, expiresAt }
+                    : {
+                        digest: registration.tokenDigest,
+                        registrationId: registration.registrationId,
+                        expiresAt
+                      }
                 }),
                 alertId
               )

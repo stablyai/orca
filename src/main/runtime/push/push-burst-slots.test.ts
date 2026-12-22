@@ -3,10 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { agentTurnNotificationFields } from '../../../shared/notifications/agent-turn-notification-fields'
 import { PushBurstSlots, pushAlertId, pushBurstHolder } from './push-burst-slots'
 
+function device(tokenDigest: string, registrationId = `reg-${tokenDigest}`) {
+  return {
+    deviceId: registrationId,
+    pushRegistration: { tokenDigest, registrationId, expiresAt: 90_000, filter: {} }
+  }
+}
+
 describe('PushBurstSlots', () => {
   it('covers the delivered turn but not a new one in the same workspace after the burst', async () => {
     const slots = new PushBurstSlots()
-    const devices = ['phone', 'other'].map((tokenDigest) => ({ pushRegistration: { tokenDigest } }))
+    const devices = [device('phone'), device('other')]
     const slot = slots.reserve(pushBurstHolder('device', 'phone'), 'workspace', 1_000)
     const other = slots.reserve(pushBurstHolder('other', 'other'), 'workspace', 56_001)
     if (!slot || !other) {
@@ -23,23 +30,32 @@ describe('PushBurstSlots', () => {
       })
     slots.recordDelivery(
       slot,
-      Promise.resolve({ digest: 'phone', expiresAt: 61_001 }),
+      Promise.resolve({ digest: 'phone', registrationId: 'reg-phone', expiresAt: 61_001 }),
       alertId(1_000)
     )
 
     const request = { subject: 'workspace', tokenDigests: ['phone', 'other'] }
     let now = 61_000
-    const covered = (turnEndedAt: number) =>
-      slots.coveredDigests(devices, { ...request, alertId: alertId(turnEndedAt) }, () => now)
+    const covered = (turnEndedAt: number, live = devices) =>
+      slots.coveredDigests(
+        { listDevices: () => live },
+        { ...request, alertId: alertId(turnEndedAt) },
+        () => now
+      )
     expect(await covered(1_000)).toEqual(['phone'])
     expect(await covered(9_000)).toEqual([])
+    expect(await covered(1_000, [device('phone', 'other-pairing')])).toEqual([])
 
-    const retry = Promise.withResolvers<{ digest: string; expiresAt: number }>()
+    const retry = Promise.withResolvers<{
+      digest: string
+      registrationId: string
+      expiresAt: number
+    }>()
     slots.recordDelivery(other, retry.promise)
     const pending = covered(1_000)
     await setImmediate()
     now = 61_001
-    retry.resolve({ digest: 'other', expiresAt: 0 })
+    retry.resolve({ digest: 'other', registrationId: 'reg-other', expiresAt: 0 })
     expect(await pending).toEqual(['other'])
   })
 
@@ -50,8 +66,11 @@ describe('PushBurstSlots', () => {
     if (!slot) {
       throw new Error('the first push must hold its slot')
     }
-    slots.recordDelivery(slot, Promise.resolve({ digest: 'digest', expiresAt: 0 }))
-    const devices = [{ deviceId: 'phone', pushRegistration: { tokenDigest: 'digest' } }]
+    slots.recordDelivery(
+      slot,
+      Promise.resolve({ digest: 'digest', registrationId: 'reg-digest', expiresAt: 0 })
+    )
+    const devices = { listDevices: () => [device('digest')] }
     const request = { subject: 'subject', tokenDigests: ['digest'] }
     expect(await slots.coveredDigests(devices, request, () => 61_000)).toEqual(['digest'])
     expect(await slots.coveredDigests(devices, request, () => 1_000)).toEqual([])

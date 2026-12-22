@@ -6,6 +6,7 @@ import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
+import type { PushDispatcherRegistry } from './push-target-registry'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
@@ -61,9 +62,7 @@ export type ExecutionHostPushCoverage = {
   ) => Promise<ReadonlySet<string>>
 }
 
-type PushReceipt = { digest: string | undefined; expiresAt: number }
-
-type SlotDevice = { pushRegistration?: { tokenDigest?: string } }
+type PushReceipt = { digest: string | undefined; registrationId: string; expiresAt: number }
 
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
 export class PushBurstSlots {
@@ -95,13 +94,13 @@ export class PushBurstSlots {
 
   /** Of the asked phones, those a push the gateway took holds the subject's slot for. */
   async coveredDigests(
-    devices: readonly SlotDevice[],
+    registry: Pick<PushDispatcherRegistry, 'listDevices'>,
     request: NotificationPushCoverageRequest,
     now: () => number = Date.now
   ): Promise<string[]> {
     const askedAt = now()
     const registered = new Set(
-      devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
+      registry.listDevices().flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
     const asked = [...new Set(request.tokenDigests)].filter((digest) => registered.has(digest))
     // Answer before the asker gives up, so one stalled retry doesn't cost the other phones their coverage.
@@ -125,18 +124,30 @@ export class PushBurstSlots {
           return
         }
         const receipt = await Promise.race([delivery.receipt, late])
-        return receipt?.digest === digest
-          ? { digest, held, expiresAt: receipt.expiresAt }
-          : undefined
+        return receipt?.digest === digest ? { ...receipt, digest, held } : undefined
       })
       const receipts = await Promise.all(answers)
       // Another phone's retry can outlast an earlier receipt.
       const answeredAt = now()
-      return receipts.flatMap((receipt) =>
-        receipt && (receipt.held || (answeredAt >= askedAt && answeredAt < receipt.expiresAt))
-          ? [receipt.digest]
-          : []
-      )
+      // A second pairing shares the phone token but cannot receive work queued for a removed registration.
+      const registeredById = new Map<string, string>()
+      if (receipts.some((receipt) => receipt && !receipt.held)) {
+        for (const { pushRegistration } of registry.listDevices()) {
+          if (pushRegistration?.tokenDigest) {
+            registeredById.set(pushRegistration.registrationId, pushRegistration.tokenDigest)
+          }
+        }
+      }
+      return receipts.flatMap((receipt) => {
+        if (!receipt) {
+          return []
+        }
+        const exact =
+          answeredAt >= askedAt &&
+          answeredAt < receipt.expiresAt &&
+          registeredById.get(receipt.registrationId) === receipt.digest
+        return receipt.held || exact ? [receipt.digest] : []
+      })
     } finally {
       clearTimeout(timer)
     }
