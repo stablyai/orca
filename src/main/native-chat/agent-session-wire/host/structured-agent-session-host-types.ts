@@ -11,10 +11,8 @@ import type {
 } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type {
-  OpenedStructuredAgentSessionConversation,
-  StructuredAgentSessionConversationOpenOptions
-} from './structured-agent-session-conversation-open'
+import type * as OpenTypes from './structured-agent-session-conversation-open'
+import type * as IdleRefresh from './structured-agent-session-idle-child-history-refresh'
 import type { createStructuredAgentSessionConversationLifetime as createLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
@@ -176,6 +174,7 @@ export type StructuredAgentSessionHostSession = {
   params: AgentSessionAttachParams
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
+  lastProviderTurnCommit?: IdleRefresh.StructuredAgentSessionTurnCommit
   lastEndedChild?: StructuredAgentSessionEndedChild
   replayProgress?: ReplayProgress
   /** A pick made during startup wins even if the user picks the launch value again. */
@@ -219,8 +218,8 @@ export type StructuredAgentSessionHostDeps = {
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
-  /** Batch path resolution sharing one workspace catalog/repo lookup across ids. */
-  resolveWorkspacePaths?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string | null>>
+  /** Scoped incremental path resolver sharing one repo/folder/metadata lookup across calls. */
+  createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   /** Whether Orca no longer has the workspace a chat ran in; absent: never. */
   isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -269,9 +268,7 @@ export type StructuredAgentSessionHostDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
-  hasOpenDispatch?: (
-    record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>
-  ) => boolean
+  hasOpenDispatch?: IdleRefresh.DispatchWorkCheck
   /** Explicit switch admission also includes direct chat assignments, even at rest. */
   hasOwedSwitchWork?: (record: AgentSessionRecord) => boolean
   /** Read-only custody for an agent's queued mail; absent: always owed. */
@@ -413,14 +410,17 @@ export type StructuredAgentSessionConversationDelivery = {
   closed: (sessionId: string) => void
   open: (
     sessionId: string,
-    options?: StructuredAgentSessionConversationOpenOptions
+    options?: OpenTypes.StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
   /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
   afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
+  adoptOpened: (
+    id: string,
+    opened: OpenTypes.OpenedStructuredAgentSessionConversation
+  ) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */

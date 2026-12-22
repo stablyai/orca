@@ -4100,12 +4100,6 @@
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
     },
-    "multiRepo": {
-      "selectedCount_one": "1 file selected",
-      "selectedCount_other": "{{count}} files selected",
-      "stagedCount_one": "{{count}} staged only",
-      "stagedCount_other": "{{count}} staged only"
-    },
     "textGeneration": {
       "errors": {
         "agentAccountPrepareFailed": "Failed to prepare the selected agent account for commit message generation.",

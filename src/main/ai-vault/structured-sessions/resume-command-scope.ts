@@ -1,11 +1,8 @@
 import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isRuntimePathAbsolute } from '../../../shared/file-access/cross-platform-path'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { agentSessionOwnerObservationIsLive } from '../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type { StructuredAgentSessionHostDeps } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   terminalResumeBlocked,
@@ -19,9 +16,11 @@ import {
 } from './history-row-ownership-lookup'
 import {
   cwdScopeKeys,
+  lexicalCwdScopeKeys,
   LOCAL_PATH_FLAVOR,
   resolveTerminalCwdCandidates
 } from './resume-command-cwd-keys'
+import { createOwnedChatDirectoryWaveResolver } from './resume-command-workspace-dirs'
 import { launcherChangesCwd } from './resume-launcher-cwd'
 
 export type ResumeCommandScope = {
@@ -40,11 +39,8 @@ export type ResumeCommandScopeInput =
   | (() => Promise<ResumeCommandScope | undefined> | ResumeCommandScope | undefined)
 
 const CWD_SCOPE_CONCURRENCY = 16
-
-type WorkspacePathResolvers = Pick<
-  StructuredAgentSessionHostDeps,
-  'resolveWorkspacePath' | 'resolveWorkspacePaths'
->
+// Start with 1 so an immediate unpinned conflict never resolves unrelated workspaces, then expand.
+const WAVE_SIZES = [1, 4, CWD_SCOPE_CONCURRENCY] as const
 
 type OwnershipScopeCheck =
   | { kind: 'unconditional'; ownership: StructuredProviderSessionOwnership }
@@ -136,81 +132,117 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
     })
   )
 
-  // Check any leading pinned entries before touching workspace catalog resolution.
-  let nextIndex = 0
-  while (nextIndex < checks.length) {
-    const check = checks[nextIndex]!
-    if (check.kind === 'unconditional') {
-      throw resumeOwnershipError(check.ownership)
-    }
-    const pinned = check.ownership.launchDirectory?.trim()
-    if (!pinned) {
-      break
-    }
-    if (
-      !isRuntimePathAbsolute(pinned, LOCAL_PATH_FLAVOR) ||
-      setsOverlap(await keysFor(check.provider, pinned), termKeysByProvider.get(check.provider)!)
-    ) {
-      throw resumeOwnershipError(check.ownership)
-    }
-    nextIndex += 1
-  }
-  if (nextIndex >= checks.length) {
-    return
-  }
-
-  const remaining = checks.slice(nextIndex)
-  const unpinnedIds = new Set<string>()
-  for (const check of remaining) {
-    if (check.kind === 'cwd' && !check.ownership.launchDirectory?.trim()) {
-      unpinnedIds.add(check.ownership.workspaceId)
-    }
-  }
   const hostDeps = getStructuredAgentSessionHost()?.deps
-  const dirByWorkspaceId = await resolveOwnedChatDirectories([...unpinnedIds], hostDeps)
+  const resolveOwnedDirBatch = createOwnedChatDirectoryWaveResolver(hostDeps, CWD_SCOPE_CONCURRENCY)
+  const dirByWorkspaceId = new Map<string, string | null>()
 
-  // Precompute scope keys concurrently for distinct directories reachable before any unconditional fail.
-  const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
-  for (const check of remaining) {
-    if (check.kind === 'unconditional') {
-      break
+  const directoryMatches = async (
+    provider: StructuredAgentId,
+    chatCwd: string
+  ): Promise<boolean> => {
+    if (!isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
+      return true
     }
-    const chatCwd =
-      check.ownership.launchDirectory?.trim() ||
-      dirByWorkspaceId.get(check.ownership.workspaceId) ||
-      null
-    if (!chatCwd || !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR)) {
-      break
+    const termKeys = termKeysByProvider.get(provider)!
+    if (setsOverlap(lexicalCwdScopeKeys(provider, chatCwd), termKeys)) {
+      return true
     }
-    const cacheKey = `${check.provider}\0${chatCwd}`
-    if (!keyCache.has(cacheKey) && !toPrecompute.has(cacheKey)) {
-      toPrecompute.set(cacheKey, { provider: check.provider, cwd: chatCwd })
-    }
+    return setsOverlap(await keysFor(provider, chatCwd), termKeys)
   }
-  if (toPrecompute.size > 0) {
-    await forEachWithConcurrency(
-      [...toPrecompute.values()],
-      CWD_SCOPE_CONCURRENCY,
-      async (item) => {
-        await keysFor(item.provider, item.cwd)
+
+  let cursor = 0
+  let waveIndex = 0
+  while (cursor < checks.length) {
+    // Check leading unconditional or pinned entries before touching workspace catalog resolution.
+    while (cursor < checks.length) {
+      const check = checks[cursor]!
+      if (check.kind === 'unconditional') {
+        throw resumeOwnershipError(check.ownership)
       }
-    )
-  }
-
-  for (const check of remaining) {
-    if (check.kind === 'unconditional') {
-      throw resumeOwnershipError(check.ownership)
+      const pinned = check.ownership.launchDirectory?.trim()
+      if (!pinned) {
+        break
+      }
+      if (await directoryMatches(check.provider, pinned)) {
+        throw resumeOwnershipError(check.ownership)
+      }
+      cursor += 1
     }
-    const chatCwd =
-      check.ownership.launchDirectory?.trim() ||
-      dirByWorkspaceId.get(check.ownership.workspaceId) ||
-      null
-    if (
-      !chatCwd ||
-      !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR) ||
-      setsOverlap(await keysFor(check.provider, chatCwd), termKeysByProvider.get(check.provider)!)
-    ) {
-      throw resumeOwnershipError(check.ownership)
+    if (cursor >= checks.length) {
+      return
+    }
+
+    const waveSize = WAVE_SIZES[Math.min(waveIndex, WAVE_SIZES.length - 1)]!
+    waveIndex += 1
+    const wave: Extract<OwnershipScopeCheck, { kind: 'cwd' }>[] = []
+    const waveUnpinnedIds = new Set<string>()
+    while (cursor < checks.length && wave.length < waveSize) {
+      const check = checks[cursor]!
+      if (
+        check.kind === 'unconditional' ||
+        (wave.length > 0 && check.ownership.launchDirectory?.trim())
+      ) {
+        break
+      }
+      wave.push(check)
+      if (!check.ownership.launchDirectory?.trim()) {
+        const workspaceId = check.ownership.workspaceId
+        if (!dirByWorkspaceId.has(workspaceId)) {
+          waveUnpinnedIds.add(workspaceId)
+        }
+      }
+      cursor += 1
+    }
+
+    if (waveUnpinnedIds.size > 0) {
+      const resolvedWave = await resolveOwnedDirBatch([...waveUnpinnedIds])
+      for (const [workspaceId, dir] of resolvedWave) {
+        dirByWorkspaceId.set(workspaceId, dir)
+      }
+    }
+
+    // Check lexical/fail-closed hits in order; never run realpath past a guaranteed earlier refusal.
+    const toPrecompute = new Map<string, { provider: StructuredAgentId; cwd: string }>()
+    for (const check of wave) {
+      const chatCwd =
+        check.ownership.launchDirectory?.trim() ||
+        dirByWorkspaceId.get(check.ownership.workspaceId) ||
+        null
+      const termKeys = termKeysByProvider.get(check.provider)!
+      if (
+        !chatCwd ||
+        !isRuntimePathAbsolute(chatCwd, LOCAL_PATH_FLAVOR) ||
+        setsOverlap(lexicalCwdScopeKeys(check.provider, chatCwd), termKeys)
+      ) {
+        if (toPrecompute.size === 0) {
+          throw resumeOwnershipError(check.ownership)
+        }
+        break
+      }
+      const cacheKey = `${check.provider}\0${chatCwd}`
+      if (!keyCache.has(cacheKey) && !toPrecompute.has(cacheKey)) {
+        toPrecompute.set(cacheKey, { provider: check.provider, cwd: chatCwd })
+      }
+    }
+
+    if (toPrecompute.size > 0) {
+      await forEachWithConcurrency(
+        [...toPrecompute.values()],
+        CWD_SCOPE_CONCURRENCY,
+        async (item) => {
+          await keysFor(item.provider, item.cwd)
+        }
+      )
+    }
+
+    for (const check of wave) {
+      const chatCwd =
+        check.ownership.launchDirectory?.trim() ||
+        dirByWorkspaceId.get(check.ownership.workspaceId) ||
+        null
+      if (!chatCwd || (await directoryMatches(check.provider, chatCwd))) {
+        throw resumeOwnershipError(check.ownership)
+      }
     }
   }
 }
@@ -245,75 +277,4 @@ function ownershipOutsideResumeHost(
     return true
   }
   return (ownership.wslDistro?.toLowerCase() ?? null) !== (termDistro?.toLowerCase() ?? null)
-}
-
-async function resolveWorkspacePathBatch(
-  workspaceIds: readonly string[],
-  resolvers: WorkspacePathResolvers | undefined
-): Promise<ReadonlyMap<string, string | null> | null> {
-  if (workspaceIds.length === 0 || !resolvers) {
-    return new Map()
-  }
-  if (resolvers.resolveWorkspacePaths) {
-    // Global batch rejection fails closed rather than silently dropping taskFolderRoot/folder paths.
-    return resolvers.resolveWorkspacePaths(workspaceIds).catch(() => null)
-  }
-  const resolveOne = resolvers.resolveWorkspacePath
-  if (!resolveOne) {
-    return new Map()
-  }
-  const resolved = new Map<string, string | null>()
-  await forEachWithConcurrency(workspaceIds, CWD_SCOPE_CONCURRENCY, async (workspaceId) => {
-    resolved.set(workspaceId, await resolveOne(workspaceId).catch(() => null))
-  })
-  return resolved
-}
-
-async function resolveOwnedChatDirectories(
-  workspaceIds: readonly string[],
-  resolvers: WorkspacePathResolvers | undefined
-): Promise<Map<string, string | null>> {
-  const result = new Map<string, string | null>()
-  if (workspaceIds.length === 0) {
-    return result
-  }
-  const firstPass = await resolveWorkspacePathBatch(workspaceIds, resolvers)
-  if (firstPass === null) {
-    for (const workspaceId of workspaceIds) {
-      result.set(workspaceId, null)
-    }
-    return result
-  }
-  const physicalFallbacks = new Set<string>()
-  for (const workspaceId of workspaceIds) {
-    if (firstPass.get(workspaceId)) {
-      continue
-    }
-    const physical = physicalWorkspaceOf(workspaceId)
-    if (physical !== workspaceId && !firstPass.has(physical)) {
-      physicalFallbacks.add(physical)
-    }
-  }
-  const secondPass =
-    physicalFallbacks.size > 0
-      ? await resolveWorkspacePathBatch([...physicalFallbacks], resolvers)
-      : new Map<string, string | null>()
-  if (secondPass === null) {
-    for (const workspaceId of workspaceIds) {
-      result.set(workspaceId, null)
-    }
-    return result
-  }
-  for (const workspaceId of workspaceIds) {
-    const physical = physicalWorkspaceOf(workspaceId)
-    const raw =
-      firstPass.get(workspaceId) ||
-      (physical !== workspaceId
-        ? firstPass.get(physical) || secondPass.get(physical) || null
-        : null) ||
-      splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ||
-      null
-    result.set(workspaceId, raw?.trim() || null)
-  }
-  return result
 }

@@ -192,6 +192,11 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  registerNativeUIHandlers()
+}
+
+/** Registers Store-free native paste and selection IPC handlers shared by main and backend modes. */
+export function registerNativeUIHandlers(): () => void {
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isFullTrustUIRenderer(sender) ||
@@ -235,6 +240,11 @@ export function registerUIHandlers(
       return false
     }
   })
+
+  return () => {
+    ipcMain.removeAllListeners?.('ui:performNativePaste')
+    ipcMain.removeHandler?.('ui:performNativeSelectionAction')
+  }
 }
 
 /** True for any full-trust app window renderer (main, workspace, project, tab). */
