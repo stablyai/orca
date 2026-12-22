@@ -15,6 +15,7 @@ import {
 import { emulatorProbeError } from '../emulator-probe'
 
 export type AndroidBootOptions = {
+  gpu?: 'host'
   bootTimeoutMs: number
   pollIntervalMs: number
   sleep: (ms: number) => Promise<void>
@@ -55,7 +56,7 @@ export async function bootAndroidDevice(
     )
   }
   const known = new Set(running.map((device) => device.serial))
-  const launch = launchAvd(sdk.emulator, deviceOrName)
+  const launch = launchAvd(sdk.emulator, deviceOrName, options.gpu)
   try {
     return await waitForNewBootedSerial(runner, sdk, deviceOrName, known, launch, options)
   } finally {
@@ -65,8 +66,8 @@ export async function bootAndroidDevice(
 
 // Unrefed hidden spawn: detached Windows emulators open consoles. Output is piped only for the
 // boot wait; the emulator ignores SIGPIPE, so it keeps running after the pipes close.
-function launchAvd(emulatorPath: string, avdName: string): AvdLaunch {
-  const child = spawn(emulatorPath, [...bootAvdArgs(avdName), '-no-window'], {
+function launchAvd(emulatorPath: string, avdName: string, gpu?: 'host'): AvdLaunch {
+  const child = spawn(emulatorPath, bootAvdArgs(avdName, { noWindow: true, gpu }), {
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true
   })

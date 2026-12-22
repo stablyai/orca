@@ -242,9 +242,9 @@ export class EmulatorBridge {
     return run(backend, device)
   }
 
-  async acquireHelperForDevice(device: string): Promise<EmulatorStartLease> {
-    const backend = await this.backendForDevice(device)
-    return this.startLeases.acquire(backend, device, (info) =>
+  async acquireHelperForDevice(device: string, gpu?: 'host'): Promise<EmulatorStartLease> {
+    const backend = gpu ? this.androidBackend : await this.backendForDevice(device)
+    return this.startLeases.acquire(backend, device, { gpu }, (info) =>
       this.sessionRegistry.hasActiveWorktreeForSession(info.deviceUdid)
     )
   }
