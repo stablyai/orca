@@ -429,4 +429,33 @@ describe('main session-save scoping oracle parity', () => {
     expect(actual.terminalPtyIncarnationsByPaneKey).toEqual({})
     expect([...rewrites.worktreeIds]).toEqual([])
   })
+
+  it('membership report leaves out an untouched workspace saved before its window reported a selection', () => {
+    const wtA = 'repo-1::/wt-a'
+    const wtB = 'repo-1::/wt-b'
+    const prior: WorkspaceSessionState = {
+      ...getDefaultWorkspaceSession(),
+      terminalTopologyRevisionByRepoId: { 'repo-1': 1 },
+      tabsByWorktree: { [wtA]: [], [wtB]: [makeTerminalTab(wtB, 'tab-b')] },
+      unifiedTabs: { [wtB]: [makeUnifiedTerminalTab(wtB, 'tab-b')] },
+      tabGroups: {
+        [wtB]: [{ id: 'grp-1', worktreeId: wtB, activeTabId: null, tabOrder: ['tab-b'] }]
+      }
+    }
+    const incoming: WorkspaceSessionState = {
+      ...prior,
+      tabsByWorktree: { ...prior.tabsByWorktree, [wtA]: [makeTerminalTab(wtA, 'tab-stale')] }
+    }
+    const rewrites: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+    const actual = rebaseWorkspaceSessionTerminalMembership(incoming, prior, rewrites)
+
+    expect([...rewrites.worktreeIds]).toEqual([wtA])
+    expect(() => verifyMembershipRebaseOracle(incoming, prior, actual, rewrites)).not.toThrow()
+
+    // A workspace the save did change must still be reported.
+    rewrites.worktreeIds.delete(wtA)
+    expect(() => verifyMembershipRebaseOracle(incoming, prior, actual, rewrites)).toThrow(
+      /missing from incremental=\["repo-1::\/wt-a"\]/
+    )
+  })
 })

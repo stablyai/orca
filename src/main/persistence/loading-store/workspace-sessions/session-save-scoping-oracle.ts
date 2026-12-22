@@ -13,14 +13,17 @@ import {
   isMainLayoutCacheOracleEnabled
 } from '../../../runtime/terminal/surface/layout-cache-oracle-gate'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
-import type { MembershipRewrites } from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
+import {
+  collectMembershipRewrites,
+  type MembershipRewrites
+} from '../../../runtime/terminal/surface/workspace-session-membership-rewrites'
 import { normalizeWorkspaceSessionPaneIdentities } from '../../restoring-sessions/workspace-pane-normalization'
 import {
   preserveMissingWorkspaceSessionTerminalBindings,
   type WorkspaceSessionTerminalBindingReplayOptions
 } from './workspace-session-terminal-binding-replay'
 
-/** Verify incremental membership rebase matches a full unshared-reference rebase. */
+/** Verify incremental membership rebase matches a full unshared-reference rebase, and reports every workspace it changed. */
 export function verifyMembershipRebaseOracle(
   incoming: WorkspaceSessionState,
   prior: WorkspaceSessionState | undefined,
@@ -35,15 +38,7 @@ export function verifyMembershipRebaseOracle(
   ) {
     return
   }
-  const clonedIncoming = structuredClone(incoming)
-  const expectedRewrites: MembershipRewrites | undefined = actualRewrites
-    ? { worktreeIds: new Set(), tabIds: new Set(), whole: false }
-    : undefined
-  const expected = sanitizeWorkspaceSessionTerminalRetirements(
-    clonedIncoming,
-    prior,
-    expectedRewrites
-  )
+  const expected = sanitizeWorkspaceSessionTerminalRetirements(structuredClone(incoming), prior)
   const diffs: string[] = [
     ...diffJsonValues('tabsByWorktree', actual.tabsByWorktree, expected.tabsByWorktree),
     ...diffJsonValues(
@@ -70,27 +65,36 @@ export function verifyMembershipRebaseOracle(
       )
     )
   }
-  if (actualRewrites && expectedRewrites && !incarnationOnlySkip) {
+  // The report describes this save, so compare it with what this save changed; a full rebase also tidies untouched workspaces.
+  if (actualRewrites && !actualRewrites.whole) {
+    const changed: MembershipRewrites = { worktreeIds: new Set(), tabIds: new Set(), whole: false }
+    const worktreeIds = new Set([
+      ...Object.keys(prior.tabsByWorktree),
+      ...Object.keys(incoming.tabsByWorktree)
+    ])
+    collectMembershipRewrites(
+      incoming,
+      actual,
+      [...worktreeIds].map((worktreeId) => ({
+        worktreeId,
+        tabIds: [
+          ...(prior.tabsByWorktree[worktreeId] ?? []),
+          ...(incoming.tabsByWorktree[worktreeId] ?? [])
+        ].map((tab) => tab.id)
+      })),
+      changed
+    )
     const wtDiff = diffStringSets(
       'rewrites.worktreeIds',
       actualRewrites.worktreeIds,
-      expectedRewrites.worktreeIds
+      changed.worktreeIds
     )
     if (wtDiff) {
       diffs.push(wtDiff)
     }
-    const tabDiff = diffStringSets(
-      'rewrites.tabIds',
-      actualRewrites.tabIds,
-      expectedRewrites.tabIds
-    )
+    const tabDiff = diffStringSets('rewrites.tabIds', actualRewrites.tabIds, changed.tabIds)
     if (tabDiff) {
       diffs.push(tabDiff)
-    }
-    if (actualRewrites.whole !== expectedRewrites.whole) {
-      diffs.push(
-        `rewrites.whole: incremental ${String(actualRewrites.whole)} != full ${String(expectedRewrites.whole)}`
-      )
     }
   }
   if (diffs.length > 0) {
