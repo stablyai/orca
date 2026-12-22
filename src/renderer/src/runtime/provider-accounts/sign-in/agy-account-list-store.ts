@@ -308,5 +308,6 @@ export function useAgyAccountList(
   const shown = useAgyLoginChange(stableOwner, host, state, rd, onLoginChange ?? noop, watch, fb)
   const fresh = Boolean(!idle && snapshot.ep && snapshot.ep === epoch)
   const ids = resolveAccountIds(state, options.fallback)
-  return { ...snapshot, state, fresh, ...ids, shown, refresh, apply, captureSequence }
+  const error = snapshot.error ?? state?.listError ?? null
+  return { ...snapshot, error, state, fresh, ...ids, shown, refresh, apply, captureSequence }
 }
