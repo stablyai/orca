@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
@@ -34,7 +35,7 @@ export async function loadChatAgentWatchdogRecords(
   try {
     raw = await readFile(join(userDataPath, STORE_FILE), 'utf8')
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? [] : null
+    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
   }
   try {
     const parsed: unknown = JSON.parse(raw)

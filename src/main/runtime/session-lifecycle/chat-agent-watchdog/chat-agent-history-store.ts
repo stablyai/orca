@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -81,7 +82,7 @@ export class ChatAgentHistoryStore {
         return entries
       })
       .catch((error: unknown) => {
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) {
+        if (errnoCodeOrUnknown(error) === 'ENOENT' || error instanceof SyntaxError) {
           return new Map<string, SavedHistory>()
         }
         // An unreadable file is retried next time: saving over it would drop every other chat's excerpt.

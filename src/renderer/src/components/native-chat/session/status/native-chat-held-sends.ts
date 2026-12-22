@@ -59,39 +59,33 @@ export function useDeliverNativeChatHeldSends(
   send: (retry: { text: string }) => boolean
 ): void {
   const held = useNativeChatHeldSends(paneKey)
-  // A send the composer refused is tried again after a pause or the next block-and-return, so it cannot spin.
+  // A send the composer refused (a session option still applying) is tried again after a pause or the next
+  // block-and-return, so it cannot spin.
   const stalled = useRef(false)
   const [retry, setRetry] = useState(0)
-  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(
-    () => () => {
-      if (retryTimer.current) {
-        clearTimeout(retryTimer.current)
-      }
-    },
-    []
-  )
   useEffect(() => {
     if (blocked) {
       stalled.current = false
-      return
+      return undefined
     }
-    if (held.length === 0 || stalled.current) {
-      return
+    if (held.length === 0) {
+      return undefined
     }
-    const texts = takeNativeChatHeldSends(paneKey)
-    // In order: once one is refused, the rest wait behind it.
-    const refused = texts.findIndex((text) => !send({ text }))
-    if (refused === -1) {
-      return
+    if (!stalled.current) {
+      const texts = takeNativeChatHeldSends(paneKey)
+      // In order: once one is refused, the rest wait behind it.
+      const refused = texts.findIndex((text) => !send({ text }))
+      if (refused === -1) {
+        return undefined
+      }
+      stalled.current = true
+      heldByPane.set(paneKey, [...texts.slice(refused), ...(heldByPane.get(paneKey) ?? EMPTY)])
+      notify()
     }
-    stalled.current = true
-    heldByPane.set(paneKey, [...texts.slice(refused), ...(heldByPane.get(paneKey) ?? EMPTY)])
-    notify()
-    retryTimer.current ??= setTimeout(() => {
-      retryTimer.current = null
+    const timer = setTimeout(() => {
       stalled.current = false
       setRetry((count) => count + 1)
     }, REFUSED_RETRY_MS)
+    return () => clearTimeout(timer)
   }, [blocked, held, paneKey, send, retry])
 }
