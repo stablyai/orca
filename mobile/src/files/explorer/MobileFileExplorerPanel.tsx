@@ -376,7 +376,7 @@ export function MobileFileExplorerPanel(props: {
     ) : rows.length === 0 && filtering ? (
       <MobileNoMatchState
         title={
-          content.result?.incomplete
+          content.incomplete
             ? t('files.fileExplorerPanel.incompleteSearch', 'Content search incomplete')
             : undefined
         }

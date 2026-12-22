@@ -69,16 +69,16 @@ export function useMobileFileContentSearch(args: {
   query: string
   enabled: boolean
   connected: boolean
-}): { result: FileContentSearchResult | null; pending: boolean } {
+}) {
   const { client, worktreeId, enabled, connected } = args
   const query = args.query.trim()
-  const searchable = enabled && connected && client !== null && query.length >= MIN_QUERY_LENGTH
+  const wanted = enabled && query.length >= MIN_QUERY_LENGTH
   // A new workspace or connection asks again; an answer from an old one is never shown.
   const scope = `${worktreeId}\u0000${client?.getGeneration?.() ?? 0}`
   // Entering the same query again starts a fresh search, even while the last answer is held.
   const request = useMemo(
-    () => (searchable && client ? { client, query, scope, worktreeId } : null),
-    [client, query, scope, searchable, worktreeId]
+    () => (wanted && connected && client ? { client, query, scope, worktreeId } : null),
+    [client, connected, query, scope, wanted, worktreeId]
   )
   const [result, setResult] = useState<
     (FileContentSearchResult & { request: NonNullable<typeof request> }) | null
@@ -138,7 +138,11 @@ export function useMobileFileContentSearch(args: {
       ? result
       : null
   const shown = useMemo(() => (held ? narrowedResult(held, query) : null), [held, query])
-  return { result: shown, pending: request !== null && result?.request !== request }
+  return {
+    result: shown,
+    pending: request !== null && result?.request !== request,
+    incomplete: wanted && (!request || (result?.request === request && result.incomplete))
+  }
 }
 
 function narrowedResult(result: FileContentSearchResult, query: string): FileContentSearchResult {
