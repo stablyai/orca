@@ -5,6 +5,7 @@ import {
   desktopBrowserBridgeUnroutedMessage,
   type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
   desktopBrowserBridgePeerMatchesDevice,
   desktopBrowserBridgePeersCompatible,
@@ -13,6 +14,10 @@ import {
   matchPinnedAttachments,
   uniqueDesktopBridgeAttachment,
   type DesktopBrowserBridgeAttachmentPeer
+} from './desktop-browser-bridge-host-state'
+export {
+  activeRpcDesktopBridgeRequester,
+  desktopBrowserBridgeRequesterPeerKey
 } from './desktop-browser-bridge-host-state'
 
 const MAX_TRACKED_AFFINITIES = 2_000
@@ -122,7 +127,7 @@ export class DesktopBrowserBridgeRoutingState {
   }
 
   pinnedPeerFor(target?: DesktopBrowserBridgeRoutingTarget): string | undefined {
-    return this.resolveTargetPin(target, false).pinnedPeer
+    return this.resolveTargetPin(target ?? getActiveRpcDesktopBridgeRequester(), false).pinnedPeer
   }
 
   selectAttachment<
@@ -264,6 +269,37 @@ export function getDesktopBrowserBridgeRoutingState(runtime: {
     routingStates.set(runtime, state)
   }
   return state
+}
+
+export function noteDesktopBrowserBridgeRequesterFromActiveCall(
+  runtime: { getRuntimeId(): string },
+  key: DesktopBrowserBridgeRequesterKey,
+  fallbackParentTerminalHandle?: string
+): void {
+  if (!isDesktopBrowserBridgeHostEnabled() || !key.id) {
+    return
+  }
+  const active = getActiveRpcDesktopBridgeRequester()
+  if (active?.peerKey) {
+    getDesktopBrowserBridgeRoutingState(runtime).setRequester(key, active.peerKey)
+    return
+  }
+  const terminalHandle = active?.terminalHandle ?? fallbackParentTerminalHandle
+  if (active?.agentSessionId || terminalHandle) {
+    routingStates
+      .get(runtime)
+      ?.inheritRequester(key, { agentSessionId: active?.agentSessionId, terminalHandle })
+  }
+}
+
+export function noteDesktopBrowserBridgeInputRequester(
+  runtime: { getRuntimeId(): string },
+  key: DesktopBrowserBridgeRequesterKey,
+  peerKey: string | undefined
+): void {
+  if (isDesktopBrowserBridgeHostEnabled() && peerKey) {
+    getDesktopBrowserBridgeRoutingState(runtime).setRequester(key, peerKey)
+  }
 }
 
 export function forgetDesktopBrowserBridgeDevice(

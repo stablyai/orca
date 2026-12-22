@@ -1,4 +1,5 @@
 import { BrowserError } from '../../browser/browser-error'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -7,6 +8,8 @@ import {
   type DesktopBrowserBridgeResultParams,
   type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { ActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
+import type { RpcCallerScope } from '../rpc/callers/rpc-caller-scope'
 import type { StagedResultChunks } from '../browser-host/commands/staged-result-chunks'
 import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import { ORCAD_WSL_HOST_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -91,6 +94,49 @@ export function desktopBrowserBridgePeersCompatible(left: string, right: string)
     (!left.includes('/') && desktopBrowserBridgePeerMatchesDevice(right, left)) ||
     (!right.includes('/') && desktopBrowserBridgePeerMatchesDevice(left, right))
   )
+}
+
+/** Only transport-proven paired Electron desktops (never paired servers/CLIs, web, delegated, mobile, or bot-share) may pin SSH bridge routing. */
+export function desktopBrowserBridgeRequesterPeerKey(
+  context: {
+    clientKind?: 'mobile' | 'runtime'
+    pairedDeviceId?: string
+    pairedDeviceParentId?: string
+    callerScope?: RpcCallerScope
+    clientCapabilities?: readonly string[]
+    deviceSelf?: { clientInstanceId(): string | undefined }
+  },
+  fallbackClientInstanceId?: string
+): string | undefined {
+  return context.clientKind === 'runtime' &&
+    context.pairedDeviceId &&
+    context.pairedDeviceParentId === undefined &&
+    context.callerScope?.kind !== 'bot-share' &&
+    !(context.callerScope?.kind === 'runtime-paired' && context.callerScope.browser === true) &&
+    context.clientCapabilities?.includes(BROWSER_CLIENT_HOST_REQUEST_CAPABILITY) === true
+    ? desktopBrowserBridgePeerKey(
+        context.pairedDeviceId,
+        context.deviceSelf?.clientInstanceId() ?? fallbackClientInstanceId
+      )
+    : undefined
+}
+
+export function activeRpcDesktopBridgeRequester(
+  context: Parameters<typeof desktopBrowserBridgeRequesterPeerKey>[0] & {
+    caller?: { kind: string }
+  },
+  evidence?: { agentSessionId?: string; terminalHandle?: string }
+): ActiveRpcDesktopBridgeRequester | undefined {
+  if (!isDesktopBrowserBridgeHostEnabled()) {
+    return undefined
+  }
+  const peerKey = desktopBrowserBridgeRequesterPeerKey(context)
+  if (peerKey) {
+    return { peerKey }
+  }
+  return context.caller?.kind === 'local-cli' && evidence
+    ? { agentSessionId: evidence.agentSessionId, terminalHandle: evidence.terminalHandle }
+    : undefined
 }
 
 export const DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_MESSAGE =
