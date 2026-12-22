@@ -15,7 +15,6 @@ import {
   quitDiagnosticsDeadlineMs,
   quitTeardownDeadlineMs,
   quitWorkerStoreDeadlineMs,
-  settleWithinMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
 import { quitTeardownStartGate } from './quit-teardown-start-gate'
@@ -42,6 +41,7 @@ import {
 } from '../../window/ownership/window-ownership-quit'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
+import { drainBackendShutdownCheckpoint } from '../../ipc/runtime-client/backend-shutdown-checkpoint'
 import { stopQuitService } from './quit-service-stop'
 import { installedBundleRestart } from './installed-bundle-restart'
 
@@ -236,9 +236,7 @@ function installWillQuitHandler(): void {
             Math.floor(quitTeardownDeadlineMs(updateQuitInProgress) / 2)
           )
           const backendStop = (async () => {
-            if (pendingCheckpoint) {
-              await settleWithinMs(pendingCheckpoint(), checkpointDrainMs)
-            }
+            await drainBackendShutdownCheckpoint(pendingCheckpoint, checkpointDrainMs)
             await state.backend?.stop()
           })()
           coreTeardowns = [

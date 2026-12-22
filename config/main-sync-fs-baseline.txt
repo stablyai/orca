@@ -437,6 +437,7 @@
 4 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 2 src/main/startup/linux-display/single-i915-gpu.ts # one-shot sysfs probe before Wayland GPU startup
 7 src/main/startup/linux-display/x-display-artifacts.ts
+9 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 1 src/main/startup/linux-runtime/linux-rttime-limit.ts

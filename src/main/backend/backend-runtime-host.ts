@@ -29,6 +29,12 @@ import {
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
@@ -71,6 +77,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
@@ -133,6 +140,10 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         await prepareBackendFirstRunEducation(store, config)
       },
+      onPersistenceSaveDelayChanged: (delayed) => {
+        profileSaveDelayed = delayed
+        void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -152,6 +163,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const store = activatedStore
+  // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
+  void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
@@ -188,8 +201,17 @@ export async function startDesktopBackendRuntimeHost(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         return coreIpcHost.invoke(invoke, signal)
       }
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        return coreIpcHost.invoke(invoke, signal)
+      }
       if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
         const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+        coreIpcHost.notify(notify)
+        return null
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
       }

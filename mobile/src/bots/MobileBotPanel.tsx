@@ -22,6 +22,7 @@ import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import {
   type BotPanelOpen,
+  isDirectBotPanelOpen,
   useBotItemsPageLanding,
   useBotPanelPager
 } from './use-bot-items-page-landing'
@@ -99,9 +100,9 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
-  const direct = 'only' in props.open && props.open.only
+  const direct = isDirectBotPanelOpen(props.open, props.docked)
   const listShown = props.shown && !direct
-  const pager = useBotPanelPager(props.open, props.onClose)
+  const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -150,7 +151,8 @@ export function MobileBotPanel(props: {
   const tree = usePhoneBotChatTree({
     client: props.client,
     botId: bot.id,
-    showing: listShown,
+    // An item the chat opened shows no list, but its linked worker opens at once from the tree.
+    showing: props.shown && (!direct || 'fromChat' in props.open),
     reads: props.routeBot.reads
   })
   const accessRequests = useBotAccessRequests({
@@ -376,6 +378,7 @@ export function MobileBotPanel(props: {
         reads={props.routeBot.itemReads}
         online={props.online}
         hostName={props.hostName}
+        direct={direct}
         onBack={pager.close}
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}

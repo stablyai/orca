@@ -77,6 +77,7 @@ const resolveBackendSessionSender: SessionSenderResolver = (event) => {
 
 async function applyBackendSettingsSideEffects(args: {
   store: Store
+  managedHooksDispatched?: boolean
   sanitizedArgs: Partial<GlobalSettings>
   before: GlobalSettings
   result: GlobalSettings
@@ -105,7 +106,7 @@ async function applyBackendSettingsSideEffects(args: {
     const { getClaudeAgentViewService } = await import('../claude/agent-view/agent-view-service')
     await getClaudeAgentViewService().reconcile(result)
   }
-  if (hookChanged || hermesOnly) {
+  if (!args.managedHooksDispatched && (hookChanged || hermesOnly)) {
     const [{ applyAgentStatusHooksEnabled }, { recordManagedHookInstallFailure }] =
       await Promise.all([
         import('../agent-hooks/installation/managed-agent-hook-controls'),

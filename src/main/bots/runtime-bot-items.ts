@@ -19,6 +19,7 @@ import { access } from 'node:fs/promises'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import type { BotWorkRuntime } from './bot-work-runtime'
 import type { BotsDbWorkerClient } from './db-worker/bots-db-worker-client'
+import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 
 /** The runtime's items host, reading its store, records and bots per call. */
 export function runtimeBotItems(runtime: {
@@ -29,6 +30,8 @@ export function runtimeBotItems(runtime: {
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
   sendMail: BotItemsHostDeps['sendMail']
+  /** The orchestration database when it exists; reading never creates it. */
+  orchestrationDb: () => OrchestrationDb | null
 }): BotItemsHost & {
   numbers: BotItemNumbers
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
@@ -65,10 +68,10 @@ export function runtimeBotItems(runtime: {
           }))
         : []
     },
-    automationRunChats: () =>
-      (runtime.store()?.listAutomationRuns?.() ?? []).flatMap((run) =>
-        run.chatSessionId ? [run.chatSessionId] : []
-      ),
+    automationRunChat: (chatId) =>
+      (runtime.store()?.listAutomationRuns?.() ?? []).some((run) =>
+        Boolean(run.chatSessionId && rootOf(run.chatSessionId) === chatId)
+      ) || Boolean(runtime.orchestrationDb()?.getBotConversationActsFor(chatId)?.automationId),
     notify: runtime.notify,
     sendMail: runtime.sendMail
   })
