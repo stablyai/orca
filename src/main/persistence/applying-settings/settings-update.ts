@@ -93,6 +93,9 @@ export function updateSettings(
   if ('showMenuBarIcon' in updates) {
     sanitizedUpdates.showMenuBarIcon = updates.showMenuBarIcon === true
   }
+  if ('swipeHistoryNavigation' in updates) {
+    sanitizedUpdates.swipeHistoryNavigation = updates.swipeHistoryNavigation === true
+  }
   if ('linuxTilingWindowMode' in updates) {
     sanitizedUpdates.linuxTilingWindowMode = updates.linuxTilingWindowMode === true
   }

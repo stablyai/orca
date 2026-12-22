@@ -3648,6 +3648,18 @@
       "newChatsStartIn": "New chats start in",
       "newChatsStartInDescription": "Last workspace opens where you were. New workspace always starts with its own copy.",
       "lastWorkspace": "Last workspace"
+    },
+    "input": {
+      "swipeNavigation": {
+        "title": "Swipe back and forward",
+        "description": "Swipe sideways on the trackpad to move through workspace and browser history. macOS trackpad settings still apply.",
+        "keywords": {
+          "swipe": "swipe",
+          "trackpad": "trackpad",
+          "gesture": "gesture",
+          "history": "history"
+        }
+      }
     }
   },
   "menu": {

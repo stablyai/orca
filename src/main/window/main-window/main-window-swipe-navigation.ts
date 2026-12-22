@@ -1,4 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import {
   canAppHistorySwipe,
@@ -20,15 +21,19 @@ const HOVERED_PAGE_PROBE = `(() => {
  * Two-finger swipes over Orca's own UI step workspace history (pages handle their own swipes).
  * The native `swipe` event covers three-finger page swipes and devices that emit it.
  */
-export function installMainWindowSwipeNavigation(mainWindow: BrowserWindow): void {
+export function installMainWindowSwipeNavigation(
+  mainWindow: BrowserWindow,
+  nativeSettings: NativeSettingsProjection | null
+): void {
   if (process.platform !== 'darwin') {
     return
   }
   const host = mainWindow.webContents
+  const isTurnedOff = (): boolean => nativeSettings?.getSettings().swipeHistoryNavigation === false
   const cleanupAvailability = trackAppHistorySwipeAvailability(host)
   const cleanupSwipe = trackHistorySwipe({
     contents: host,
-    isSuppressed: () => false,
+    isSuppressed: isTurnedOff,
     canNavigate: (direction) => canAppHistorySwipe(host, direction),
     onUpdate: (update) => routeHistorySwipe(host, update)
   })
@@ -40,7 +45,7 @@ export function installMainWindowSwipeNavigation(mainWindow: BrowserWindow): voi
     if (swipe !== 'left' && swipe !== 'right') {
       return
     }
-    if (host.isDestroyed()) {
+    if (host.isDestroyed() || isTurnedOff()) {
       return
     }
     // Electron emits 'left' for NSEvent deltaX == 1.0 (Back in WebKit/Safari) and 'right' for -1.0.
