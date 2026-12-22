@@ -13,7 +13,7 @@ import {
   externalChromiumTabInfo,
   type ExternalChromiumPageRecord
 } from './external-chromium-tab-projection'
-type OfflineSetting = { value: AgentBrowserOfflineState; targetId?: string }
+
 const AgentBrowserCreatedTab = lazyZodSchema(() => z.object({ tabId: z.string().min(1) }))
 
 export class ExternalChromiumTabRegistry {
@@ -21,7 +21,9 @@ export class ExternalChromiumTabRegistry {
   private readonly pagesByAgentId = new Map<string, ExternalChromiumPageRecord>()
   private readonly activePageIdByWorktree = new Map<string, string>()
   private initialAgentPageId: string | null = null
-  private offlinePages = new WeakMap<ExternalChromiumPageRecord, OfflineSetting>()
+  private offlinePages = new WeakMap<ExternalChromiumPageRecord, AgentBrowserOfflineState>()
+  private firstTarget?: { tabId: string; targetId: string }
+  private initialOffline: AgentBrowserOfflineState = false
   private newTabOffline: AgentBrowserOfflineState = false
 
   constructor(
@@ -34,12 +36,11 @@ export class ExternalChromiumTabRegistry {
     this.initialAgentPageId = agentPageId
   }
 
-  resetOffline(relaunched = false): void {
+  resetOffline(keepDefault = false): void {
     this.offlinePages = new WeakMap()
-    // A settings relaunch reapplies the last explicit emulation setting.
-    if (!relaunched) {
-      this.newTabOffline = false
-    }
+    this.firstTarget = undefined
+    this.newTabOffline = keepDefault && this.newTabOffline
+    this.initialOffline = this.newTabOffline
   }
 
   async selectPage(agentPageId: string): Promise<{ switched: boolean; tab?: AgentBrowserTab }> {
@@ -48,16 +49,15 @@ export class ExternalChromiumTabRegistry {
       if (tab.tabId === agentPageId) {
         selected = tab
       }
-      const page = this.pagesByAgentId.get(tab.tabId)
-      const previous = page && this.offlinePages.get(page)
-      if (!page || !tab.targetId || previous?.targetId === tab.targetId) {
-        continue
+      if (tab.targetId) {
+        // The helper reuses its first tab ID on restart, even if the original tab has closed.
+        if (this.firstTarget?.tabId === tab.tabId && this.firstTarget.targetId !== tab.targetId) {
+          // Lost launch metadata leaves a fresh browser and a settings relaunch indistinguishable.
+          this.newTabOffline &&= 'unknown'
+          this.resetOffline(true)
+        }
+        this.firstTarget ??= { tabId: tab.tabId, targetId: tab.targetId }
       }
-      // Failed first steps can lose launch metadata while the helper reuses its tab IDs.
-      if (previous?.targetId) {
-        this.resetOffline()
-      }
-      this.offlinePages.set(page, { targetId: tab.targetId, value: this.offlineMode(page) })
     }
     // Selecting even the active tab discards the last snapshot's refs.
     if (!selected?.active) {
@@ -67,7 +67,7 @@ export class ExternalChromiumTabRegistry {
   }
 
   offlineMode(page: ExternalChromiumPageRecord): AgentBrowserOfflineState {
-    return this.offlinePages.get(page)?.value ?? this.newTabOffline
+    return this.offlinePages.get(page) ?? this.initialOffline
   }
 
   recordOfflineChange(
@@ -75,13 +75,13 @@ export class ExternalChromiumTabRegistry {
     offline: AgentBrowserOfflineState,
     toggled = false
   ): void {
-    if (toggled && offline === false && this.offlineMode(page) !== true) {
-      throw new BrowserError('browser_error', 'The browser restarted. Retry on the current page.')
-    }
-    // A write can land on a replacement target. Bind it to the target on the next tab read.
-    this.offlinePages.set(page, { value: offline })
+    const previous = this.offlineMode(page)
+    this.offlinePages.set(page, offline)
     // agent-browser applies the last explicit setting to newly created tabs too.
     this.newTabOffline = offline
+    if (toggled && offline !== 'unknown' && (previous === 'unknown' || previous === offline)) {
+      throw new BrowserError('browser_error', 'The browser restarted. Retry on the current page.')
+    }
   }
 
   clear(): void {

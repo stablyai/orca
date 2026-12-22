@@ -15,7 +15,7 @@ export function agentBrowserOfflineCommand(
   if (state == null && offline === 'unknown') {
     throw new BrowserError(
       'browser_error',
-      'Offline mode is unknown after a timeout. Run orca set offline --state on or --state off.'
+      'Offline mode is unknown. Run orca set offline --state on or --state off.'
     )
   }
   return ['set', 'offline', String(state ?? (offline ? 'off' : 'on'))]
