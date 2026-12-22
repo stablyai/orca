@@ -268,17 +268,12 @@ export function ProviderSegment({
   const chipClass = compactBar
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
-  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
   const lastReset =
     observed && sections.length === 0 ? getLastResetSection(observed, expiryNow, t) : null
+  const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) || lastReset !== null : false
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
-  if (
-    !p ||
-    !summary ||
-    p.status === 'idle' ||
-    (p.status === 'fetching' && !hasData && !lastReset)
-  ) {
+  if (!p || !summary || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
@@ -326,7 +321,10 @@ export function ProviderSegment({
     )
   }
 
-  if (description) {
+  // Why observed: a reset takes only its own number, so custom text and a balance outlast a failed read.
+  const extraUsageActive = isExtraUsageActive(observed)
+  const keepsContent = extraUsageActive || (template && hasUsageData(observed))
+  if (description && !keepsContent) {
     // Why "--", not the alert: not set up, unavailable and similar states are not failures to fix.
     if (isUsageStatusNotice(p)) {
       return (
@@ -345,7 +343,7 @@ export function ProviderSegment({
   }
 
   // Why text: only a calm CLI wait reaches here, and it is not a problem to flag.
-  if (p.status === 'error' && !hasData) {
+  if (p.status === 'error' && !hasData && !keepsContent) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
@@ -361,7 +359,8 @@ export function ProviderSegment({
     !isUsageStatusNotice(p) &&
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
   const showBalance =
-    isExtraUsageActive(observed) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
+    (sections.length > 0 || lastReset !== null) &&
+    (extraUsageActive || isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =

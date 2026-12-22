@@ -165,7 +165,8 @@ export function ProviderPanel({
     )
   }
 
-  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
+  // Why observed: a reset takes only its own number, so balances kept through a failed read stay.
+  if (p.status === 'error' && (signInRequired || !hasUsageData(observed))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
