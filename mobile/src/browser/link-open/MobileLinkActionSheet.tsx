@@ -21,13 +21,25 @@ export function MobileLinkActionSheet(props: {
   // Back, drags and backdrop taps animate before onClose runs.
   const phase = useRef<'open' | 'dismissing' | 'closed'>('open')
   const [copied, setCopied] = useState(false)
+  const close = () => {
+    phase.current = 'closed'
+    setVisible(false)
+  }
+  const chooseBrowser = (open: (link: string) => unknown) => {
+    if (phase.current !== 'open') {
+      return
+    }
+    close()
+    void open(url)
+  }
   const actions: ActionSheetAction[] = []
   if (openInOrca) {
     actions.push({
       id: 'openInOrca',
       label: t('session.linkActionSheet.openInOrca', 'Open in Orca browser'),
       icon: Globe,
-      onPress: () => phase.current === 'open' && openInOrca(url)
+      skipAutoClose: true,
+      onPress: () => chooseBrowser(openInOrca)
     })
   }
   actions.push(
@@ -36,7 +48,8 @@ export function MobileLinkActionSheet(props: {
       id: 'openInBrowser',
       label: t('session.linkActionSheet.openInBrowser', 'Open in system browser'),
       icon: ExternalLink,
-      onPress: () => phase.current === 'open' && openExternalLink(url)
+      skipAutoClose: true,
+      onPress: () => chooseBrowser(openExternalLink)
     },
     {
       id: 'copyLink',
@@ -57,10 +70,7 @@ export function MobileLinkActionSheet(props: {
       visible={visible}
       title={url}
       actions={actions}
-      onClose={() => {
-        phase.current = 'closed'
-        setVisible(false)
-      }}
+      onClose={close}
       onDismissChange={(dismissing) => {
         if (phase.current !== 'closed') {
           phase.current = dismissing ? 'dismissing' : 'open'
