@@ -43,7 +43,7 @@ export type NativeChatStatusReport = {
 }
 
 type ReportedStatus = {
-  model?: string
+  model?: string | null
   providerSession?: Partial<Pick<AgentProviderSessionMetadata, 'id' | 'effort'>>
 }
 
