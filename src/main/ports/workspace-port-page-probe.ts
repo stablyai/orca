@@ -34,7 +34,7 @@ export async function probeWorkspacePortPage(
     return NOT_PAGE
   }
   const client = request.protocol === 'https' ? https : http
-  const agent = new client.Agent({ keepAlive: true, maxSockets: 1 })
+  const agent = new client.Agent({ keepAlive: true, maxSockets: 1, agentKeepAliveTimeoutBuffer: 0 })
   try {
     return await probePage(new URL('/', origin), agent)
   } finally {
@@ -68,16 +68,17 @@ async function probePage(
       return NOT_PAGE
     }
     const metadata = await readPageMetadata(response.body)
+    const favicon = await fetchFaviconDataUrl(
+      metadata?.iconHref ?? '/favicon.ico',
+      url,
+      agent,
+      response.socket
+    )
     return {
       kind: 'page',
       title: metadata?.title ?? null,
-      ...(!metadata ? { metadataUnavailable: true as const } : {}),
-      faviconDataUrl: await fetchFaviconDataUrl(
-        metadata?.iconHref ?? '/favicon.ico',
-        url,
-        agent,
-        response.socket
-      )
+      ...(!metadata || favicon === undefined ? { metadataUnavailable: true as const } : {}),
+      faviconDataUrl: favicon ?? null
     }
   }
   return NOT_PAGE
@@ -114,7 +115,10 @@ function fetchLoopback(
         timeout: PROBE_TIMEOUT_MS
       },
       (response) => {
-        const socket = response.socket
+        const reusable =
+          request.shouldKeepAlive &&
+          !/^timeout=0+(?!\d)/i.test(String(response.headers['keep-alive'] ?? ''))
+        const socket = reusable ? response.socket : null
         const chunks: Buffer[] = []
         let size = 0
         const finish = (): void =>
@@ -123,7 +127,7 @@ function fetchLoopback(
             location: response.headers.location,
             contentType: response.headers['content-type'] ?? '',
             body: Buffer.concat(chunks, Math.min(size, maxBytes)),
-            socket: size < maxBytes && request.shouldKeepAlive ? socket : null
+            socket: size < maxBytes ? socket : null
           })
         response.on('data', (chunk: Buffer) => {
           size += chunk.length
@@ -154,7 +158,7 @@ async function fetchFaviconDataUrl(
   pageUrl: URL,
   agent: http.Agent,
   socket: Socket | null
-): Promise<string | null> {
+): Promise<string | null | undefined> {
   if (href.startsWith('data:image/')) {
     return href.length <= MAX_FAVICON_BYTES * 2 ? href : null
   }
@@ -168,6 +172,10 @@ async function fetchFaviconDataUrl(
     return null
   }
   const response = await fetchLoopback(iconUrl, MAX_FAVICON_BYTES + 1, agent, socket)
+  // A lost page socket can recover on the next full probe without mixing two listeners.
+  if (!response && socket) {
+    return undefined
+  }
   if (
     !response ||
     response.status !== 200 ||

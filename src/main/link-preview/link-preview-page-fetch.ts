@@ -9,6 +9,7 @@ import {
   isProxySessionApplicationReady,
   proxySessionPolicyGeneration
 } from '../network/proxy-settings'
+import { createHeadCutoff } from './link-preview-head-cutoff'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
 
@@ -112,7 +113,8 @@ function bodyReader(
 ): BodyReader {
   const chunks: Buffer[] = []
   let size = 0
-  let headTail = ''
+  const reachedHeadEnd =
+    request.kind === 'page' ? createHeadCutoff(mimeType === 'application/xhtml+xml') : undefined
   const end = (): Hop => ({
     kind: 'resource',
     resource: { url, mimeType, contentType, body: Buffer.concat(chunks) }
@@ -129,13 +131,8 @@ function bodyReader(
         return end()
       }
       chunks.push(chunk)
-      if (request.kind === 'page') {
-        // Only the new chunk plus a short carry is searched, so the scan stays linear.
-        const window = headTail + chunk.toString('latin1')
-        if (/<\/head\s*>/i.test(window)) {
-          return end()
-        }
-        headTail = window.slice(-8)
+      if (reachedHeadEnd?.(chunk)) {
+        return end()
       }
       return undefined
     }

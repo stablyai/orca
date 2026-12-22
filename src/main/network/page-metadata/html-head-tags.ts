@@ -58,12 +58,15 @@ function* htmlTags(
   tagName: string,
   xhtml = false
 ): Generator<{ start: number; end: number }, void> {
-  const open = /<!--|<!\[CDATA\[|<[a-z][^\t\n\f\r />]*/gi
+  const open = /<!--|<!\[CDATA\[|<\/?[a-z][^\t\n\f\r />]*/gi
   const commentEnd = /--!?>/g
+  const foreignRoots: string[] = []
+  let templates = 0
   let match: RegExpExecArray | null
   while ((match = open.exec(html))) {
+    const foreign = foreignRoots.length > 0 && foreignRoots.at(-1) !== 'foreignobject'
     if (match[0].startsWith('<![')) {
-      if (xhtml) {
+      if (xhtml || foreign) {
         const end = html.indexOf(']]>', open.lastIndex)
         if (end === -1) {
           return
@@ -89,17 +92,39 @@ function* htmlTags(
       return
     }
     open.lastIndex = end + 1
-    const name = match[0].slice(1).toLowerCase()
-    const selfClosing = xhtml && html[end - 1] === '/'
-    if (name === tagName && !(selfClosing && name === 'title')) {
+    const closing = match[0][1] === '/'
+    const name = match[0].slice(closing ? 2 : 1).toLowerCase()
+    if (closing) {
+      if (name === foreignRoots.at(-1)) {
+        foreignRoots.pop()
+      } else if (name === 'template' && templates) {
+        templates--
+      }
+      continue
+    }
+    if (!xhtml && (name === 'svg' || name === 'math' || (foreign && name === 'foreignobject'))) {
+      if (html[end - 1] !== '/') {
+        foreignRoots.push(name)
+      }
+      continue
+    }
+    const selfClosing = (xhtml || foreign) && html[end - 1] === '/'
+    if (!foreign && name === 'template' && !selfClosing) {
+      templates++
+    }
+    if (!xhtml && !foreign && name === 'plaintext') {
+      return
+    }
+    if (!templates && !foreign && name === tagName && !(selfClosing && name === 'title')) {
       yield { start, end }
     }
     // A comment marker in literal text does not start an HTML comment.
     if (
       !selfClosing &&
-      (name === 'script' || name === 'style' || name === 'title' || name === 'textarea')
+      (/^(script|style|title|textarea)$/.test(name) ||
+        (!xhtml && !foreign && /^(iframe|noembed|noframes|noscript|xmp)$/.test(name)))
     ) {
-      const close = closingTag(html, open.lastIndex, name, xhtml)
+      const close = closingTag(html, open.lastIndex, name, xhtml || foreign)
       if (!close) {
         return
       }
