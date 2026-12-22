@@ -65,15 +65,17 @@ describe('WSL Claude plugin discovery', () => {
   })
 
   it('scans while manifest names are pending and applies them before projection', async () => {
-    let pendingScan = false
+    const scanStarted = Promise.withResolvers<void>()
+    const manifestsStarted = Promise.withResolvers<void>()
     runWslProcess.mockImplementation(async ({ script }: { script: string }) => {
       if (script.includes('scan_root')) {
-        pendingScan = true
-        await Promise.resolve()
-        pendingScan = false
+        scanStarted.resolve()
+        await manifestsStarted.promise
         return scanResult(script)
       }
-      const manifest = pendingScan && script.includes(`${CACHE}/renamed/.claude-plugin/plugin.json`)
+      manifestsStarted.resolve()
+      await scanStarted.promise
+      const manifest = script.includes(`${CACHE}/renamed/.claude-plugin/plugin.json`)
       return metadataResult([manifest ? '{"name":"manifest-name"}' : null, '{invalid'])
     })
     const result = await discover()
@@ -84,9 +86,11 @@ describe('WSL Claude plugin discovery', () => {
   })
 
   it('keeps scanned plugins when the manifest batch times out', async () => {
-    runWslProcess
-      .mockImplementationOnce(async ({ script }: { script: string }) => scanResult(script))
-      .mockResolvedValueOnce({ code: 1, stdout: '', stderr: '', timedOut: true })
+    runWslProcess.mockImplementation(async ({ script }: { script: string }) =>
+      script.includes('scan_root')
+        ? scanResult(script)
+        : { code: 1, stdout: '', stderr: '', timedOut: true }
+    )
     const result = await discover()
     expect(result.skills.map((skill) => skill.pluginName).sort()).toEqual(['plain', 'renamed'])
   })
