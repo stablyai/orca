@@ -9,6 +9,8 @@ export const QuiboOrgSummarySchema = lazyZodSchema(() =>
     engineUrl: z.string(),
     online: z.boolean(),
     needsYouCount: z.number(),
+    // Changes with the items behind the count; older hosts do not send it.
+    needsYouMarker: z.string().optional(),
     openTasksCount: z.number(),
     runningAgentsCount: z.number(),
     error: z.string().nullable()

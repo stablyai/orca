@@ -15,6 +15,7 @@ import {
   EngineTicketsSchema
 } from './engine-records'
 import { buildMachineHealth, readNotionConnected } from './machine-health'
+import { needsYouMarker } from './needs-you-marker'
 import { listConfiguredOrgs, readOrgEngineToken, type ConfiguredQuiboOrg } from './org-registry'
 import { mapOnlineSnapshot, offlineSnapshot } from './snapshot-mapper'
 import { readOrgWorkerCap, totalWorkerCap } from './worker-cap'
@@ -63,6 +64,7 @@ async function probeOrgSummary(org: ConfiguredQuiboOrg): Promise<QuiboOrgSummary
       engineUrl: org.engineUrl,
       online: true,
       needsYouCount: Math.max(pendingApprovals.length, needsHumanTickets.length),
+      needsYouMarker: needsYouMarker(tickets, approvals),
       openTasksCount: openTasks.length,
       runningAgentsCount: Math.max(claims.length, runningTickets.length),
       error: null

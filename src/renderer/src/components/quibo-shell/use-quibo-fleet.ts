@@ -14,6 +14,7 @@ import {
   dropSnapshotItems,
   liveReadings
 } from './quibo-computer-readings'
+import { planOtherOrgReads } from './quibo-other-org-snapshots'
 import {
   ALL_MACHINES_ID,
   type QuiboClaudeLimits,
@@ -80,9 +81,10 @@ export function useQuiboFleet(
 
   const requestCountRef = useRef(0)
   const shownRequestRef = useRef(new Map<string, number>())
+  const lastOtherOrgsRef = useRef(new Map<string, readonly QuiboOrgSnapshot[]>())
 
   const readComputer = useCallback(
-    async ({ id, target, connection }: QuiboComputerOption): Promise<void> => {
+    async ({ id, target, connection }: QuiboComputerOption, rereadAll: boolean): Promise<void> => {
       const apply = (patch: Partial<MachineReadings>): void =>
         setReadings((prev) => ({ ...prev, [id]: { ...(prev[id] ?? NO_READINGS), ...patch } }))
       // Why: forget a dropped computer's items, so a reconnect does not show them before fresh ones arrive.
@@ -100,16 +102,19 @@ export function useQuiboFleet(
         const orgName = pickFleetOrg(orgs, preferredOrgName)
         const loadSnapshot = (name: string): Promise<QuiboOrgSnapshot | null> =>
           getQuiboOrgSnapshotRpc(target, name).catch(() => null)
-        // Why: other orgs' snapshots feed their badges; only orgs with something waiting are read.
+        // Why: other orgs' snapshots feed their badges; only ones whose waiting items changed are read.
+        const last = rereadAll ? [] : (lastOtherOrgsRef.current.get(id) ?? [])
         const [snapshot, ...others] = await Promise.all([
           orgName ? loadSnapshot(orgName) : null,
-          ...orgs
-            .filter((org) => org.name !== orgName && org.needsYouCount > 0)
-            .map((org) => loadSnapshot(org.name))
+          ...planOtherOrgReads(orgs, orgName, last).map(
+            (read) => read.kept ?? loadSnapshot(read.orgName)
+          )
         ])
         if (preferredOrgRef.current === preferredOrgName && isNewest()) {
           shownRequestRef.current.set(id, request)
-          apply({ snapshot, otherOrgSnapshots: others.filter((other) => other !== null) })
+          const otherOrgSnapshots = others.filter((other) => other !== null)
+          lastOtherOrgsRef.current.set(id, otherOrgSnapshots)
+          apply({ snapshot, otherOrgSnapshots })
         }
       }
       await Promise.all([
@@ -126,29 +131,33 @@ export function useQuiboFleet(
   )
 
   // Each reading lands on its own, so one slow computer never holds back the others.
-  const refreshFleet = useCallback(async () => {
-    await Promise.all(physicalComputers.map(readComputer))
-  }, [physicalComputers, readComputer])
+  const readFleet = useCallback(
+    async (rereadAll: boolean) => {
+      await Promise.all(physicalComputers.map((computer) => readComputer(computer, rereadAll)))
+    },
+    [physicalComputers, readComputer]
+  )
+  const refreshFleet = useCallback(() => readFleet(true), [readFleet])
 
   const refreshFleetComputer = useCallback(
     async (computerId: string) => {
       const computer = physicalComputers.find((c) => c.id === computerId)
       if (computer) {
-        await readComputer(computer)
+        await readComputer(computer, true)
       }
     },
     [physicalComputers, readComputer]
   )
 
   useEffect(() => {
-    void refreshFleet()
+    void readFleet(false)
     const uninstall = installWindowVisibilityInterval({
-      run: () => void refreshFleet(),
+      run: () => void readFleet(false),
       intervalMs: FLEET_POLL_MS,
       slowWhileUnfocused: true
     })
     return () => uninstall()
-  }, [refreshFleet])
+  }, [readFleet])
 
   const fleet = useMemo<QuiboMachineOverview[]>(
     () =>

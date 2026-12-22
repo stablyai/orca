@@ -14,6 +14,7 @@ import type {
   RawEngineProject,
   RawEngineTicket
 } from './engine-records'
+import { needsYouMarker } from './needs-you-marker'
 import type { ConfiguredQuiboOrg } from './org-registry'
 
 const OFFLINE_MACHINE_MS = 90_000
@@ -132,6 +133,7 @@ export function mapOnlineSnapshot(input: {
     engineUrl: input.org.engineUrl,
     online: true,
     needsYouCount: Math.max(approvals.length, needsHumanCount),
+    needsYouMarker: needsYouMarker(input.rawTickets, input.rawApprovals),
     openTasksCount,
     runningAgentsCount: Math.max(claims.length, runningTicketsCount),
     error: null
