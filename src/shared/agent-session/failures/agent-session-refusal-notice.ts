@@ -22,6 +22,7 @@ import {
 } from './agent-session-write-failure'
 import {
   agentSessionCommandWhileWorkingParts,
+  agentSessionEarlierQueuedSentParts,
   agentSessionPickUnavailablePart,
   agentSessionRefusalAgentContext,
   agentSessionRefusalReasonWords,
@@ -65,10 +66,6 @@ function causeParts(
   // Only a queued message's Send gives this cause; whatever kind of write that is, a message wasn't sent.
   if (cause === 'mailOwnerUnconfirmed') {
     return [cause, 'notDoneSend']
-  }
-  // Already says this message wasn't sent, beside the earlier ones that were.
-  if (cause === 'earlierQueuedMessagesSent') {
-    return [cause]
   }
   const saysNotDone =
     (write === 'read-history' && AGENT_SESSION_HISTORY_UNREAD_CAUSES.has(cause)) ||
@@ -118,6 +115,10 @@ function reasonParts(
         expired.length > 1 ? 'reattachFiles' : 'reattachFile'
       ]
     }
+  }
+  const earlierQueuedSent = agentSessionEarlierQueuedSentParts(failure)
+  if (earlierQueuedSent) {
+    return earlierQueuedSent
   }
   const pickUnavailable = agentSessionPickUnavailablePart(failure, context)
   if (pickUnavailable) {

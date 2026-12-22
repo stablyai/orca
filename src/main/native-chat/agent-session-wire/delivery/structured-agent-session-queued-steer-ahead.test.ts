@@ -1,6 +1,8 @@
 // A Send now hands over the person's earlier steers first. A pressed card that would be refused
 // hands none of them over, and one steer its guard refuses stays queued without holding up the rest.
-import { beforeEach, expect, it, vi } from 'vitest'
+// A turn still opening takes them too, a steer being edited stops them, and a refusal of the
+// pressed card afterwards says they went and why this one did not.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   QueuedMessageAdmissionUnavailableError,
   QueuedMessageNotConsumableError,
@@ -8,17 +10,22 @@ import {
   type QueuedMessageOwed
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
-import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import { BotFailureError, botFailureEnglish } from '../../../../shared/bots/bot-failure-copy'
+import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalFailure } from '../../../../shared/agent-session/failures/agent-session-write-failure'
+import { agentSessionWriteNoticeParts } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import {
   assertQueuedCardSendable,
   handOverQueuedCard,
-  handOverSteersAheadOfSend
+  handOverSteersAheadOfSend,
+  queuedCardRefusalAnswer
 } from './structured-agent-session-queued-steer-ahead'
 
 vi.mock('./structured-agent-session-queued-gate', () => ({
   canSteerStructuredQueuedMessage: () => true
 }))
-vi.mock('./structured-agent-session-queued-send-pick', () => ({
+vi.mock('./structured-agent-session-queued-send-pick', async (load) => ({
+  ...(await load<Record<string, unknown>>()),
   queuedCardPicksOtherAgent: () => false,
   queuedSendOptions: () => undefined
 }))
@@ -51,9 +58,23 @@ function card(messageId: string, position: number, mail = false): QueuedMessageR
 type Rig = ReturnType<typeof makeRig>
 let rig: Rig
 
-function makeRig(rows: QueuedMessageRow[]) {
+/** A turn running, or none yet while `entered` sends open one. */
+function workOf(turn: string | null, entered = 0): unknown {
+  return {
+    activeTurnId: () => turn,
+    queueState: () => ({ owedEnteredSubmissions: Array.from({ length: entered }, () => ({})) })
+  }
+}
+
+function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   const cards = new Map(rows.map((row) => [row.messageId, row]))
   const handedOver: string[] = []
+  /** Each hand-off's submission id, by card. */
+  const submitted = new Map<string, string>()
+  /** Cards another device holds open for editing. */
+  const editing = new Set<string>()
+  const admitted = vi.fn()
+  const warn = vi.fn()
   const guard = new Map<string, () => never>()
   /** Each card the guard was asked about, and whether it was asked quietly. */
   const asked: [string, boolean][] = []
@@ -63,7 +84,7 @@ function makeRig(rows: QueuedMessageRow[]) {
       get: (id: string) => cards.get(id),
       list: async () => [...cards.values()],
       pauses: async () => [],
-      editHeld: async () => false,
+      editHeld: async (id: string) => editing.has(id),
       withdraw: async (ids: string[]) => {
         ids.forEach((id) => cards.set(id, { ...cards.get(id)!, state: 'withdrawn' }))
         return ids
@@ -71,7 +92,7 @@ function makeRig(rows: QueuedMessageRow[]) {
     },
     // As the journal does: the owed check is asked at the write, and a refusal writes nothing.
     appendSubmission: async (
-      _input: { clientMessageId: string },
+      input: { clientMessageId: string },
       consume: { messageId: string; owed?: () => QueuedMessageOwed }
     ) => {
       const answer = consume.owed?.()
@@ -79,6 +100,7 @@ function makeRig(rows: QueuedMessageRow[]) {
         throw new QueuedMessageNotOwedError(consume.messageId, answer)
       }
       handedOver.push(consume.messageId)
+      submitted.set(consume.messageId, input.clientMessageId)
       cards.set(consume.messageId, { ...cards.get(consume.messageId)!, state: 'dispatched' })
     }
   }
@@ -88,6 +110,8 @@ function makeRig(rows: QueuedMessageRow[]) {
     readStopping: async () => null,
     deps: {
       adapter: {},
+      logger: { warn, error: vi.fn() },
+      onMessageAdmitted: admitted,
       isProviderSwitchReleased: () => false,
       assertQueuedMessageAllowed: (_session: string, id: string, quiet?: true) => {
         asked.push([id, quiet === true])
@@ -101,18 +125,55 @@ function makeRig(rows: QueuedMessageRow[]) {
   const ctx = { sessionId: 's1', journal, fence: 1 } as unknown as Parameters<
     typeof handOverSteersAheadOfSend
   >[1]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running turn
-  const work = { activeTurnId: () => 'turn-1' } as unknown as Parameters<
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running turn unless set
+  const work = (setup.work ?? workOf('turn-1')) as Parameters<typeof handOverSteersAheadOfSend>[3]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the notice reads only these
+  const record = { sessionId: 's1', location: { workspaceId: 'w1' } } as unknown as Parameters<
     typeof handOverSteersAheadOfSend
-  >[3]
+  >[2]
   /** The Send now's order of steps, as sendQueuedStructuredAgentMessage runs them. */
   const sendNow = async (pressed: QueuedMessageRow) => {
     await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
     await handOverSteersAheadOfSend(context, ctx, null, work, pressed)
     await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
   }
+  /** The Send now with its answer, as sendQueuedStructuredAgentMessage gives it; `beforePressed`
+   *  runs between the steers' hand-off and the pressed card's. */
+  const sendNowAnswer = async (pressed: QueuedMessageRow, beforePressed = () => {}) => {
+    let sentAhead = 0
+    try {
+      await assertQueuedCardSendable(context, ctx, pressed, 'waiting')
+      sentAhead = await handOverSteersAheadOfSend(context, ctx, record, work, pressed)
+      beforePressed()
+      await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
+      return { ok: true as const }
+    } catch (error) {
+      const refused = await queuedCardRefusalAnswer(ctx, pressed.messageId, error, sentAhead)
+      if (refused) {
+        return refused
+      }
+      throw error
+    }
+  }
   const state = (id: string) => cards.get(id)?.state
-  return { cards, handedOver, guard, asked, owed, sendNow, state, context, ctx, work }
+  return {
+    cards,
+    handedOver,
+    guard,
+    asked,
+    owed,
+    sendNow,
+    sendNowAnswer,
+    state,
+    context,
+    ctx,
+    work,
+    record,
+    submitted,
+    editing,
+    admitted,
+    warn
+  }
 }
 
 beforeEach(() => {
@@ -173,9 +234,9 @@ it.each([
   }
 )
 
-it('still throws any other error from a steer ahead', async () => {
+it('still throws any other error from a steer ahead when none went before it', async () => {
   const broken = new Error('disk full')
-  rig.guard.set('second', () => {
+  rig.guard.set('first', () => {
     throw broken
   })
   await expect(rig.sendNow(rig.cards.get('pressed')!)).rejects.toBe(broken)
@@ -205,4 +266,132 @@ it('counts the steers it handed over ahead of the pressed card', async () => {
   })
   const pressed = rig.cards.get('pressed')!
   expect(await handOverSteersAheadOfSend(rig.context, rig.ctx, null, rig.work, pressed)).toBe(2)
+})
+
+it('hands the earlier steers over first while the turn is still opening', async () => {
+  rig = makeRig([card('first', 1), card('second', 2), card('pressed', 3)], {
+    work: workOf(null, 1)
+  })
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['first', 'second', 'pressed'])
+})
+
+it('hands no steer over ahead of a card pressed in an idle chat', async () => {
+  rig = makeRig([card('first', 1), card('pressed', 2)], { work: workOf(null) })
+  const pressed = rig.cards.get('pressed')!
+  expect(await handOverSteersAheadOfSend(rig.context, rig.ctx, null, rig.work, pressed)).toBe(0)
+  expect(rig.handedOver).toEqual([])
+})
+
+it('stops at a steer being edited elsewhere and still sends the pressed card', async () => {
+  rig = makeRig([card('first', 1), card('editing', 2), card('after', 3), card('pressed', 4)])
+  rig.editing.add('editing')
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['first', 'pressed'])
+  expect([rig.state('editing'), rig.state('after')]).toEqual(['waiting', 'waiting'])
+})
+
+it('tells the host of each steer it hands over ahead, once, after it is written', async () => {
+  rig = makeRig([card('first', 1), card('refused', 2), card('third', 3), card('pressed', 4)])
+  rig.guard.set('refused', () => {
+    throw new BotFailureError('groupTurnInactive')
+  })
+  await rig.sendNowAnswer(rig.cards.get('pressed')!)
+  expect(rig.admitted.mock.calls.map(([message]) => message)).toEqual(
+    ['first', 'third'].map((id) => ({
+      sessionId: 's1',
+      workspaceId: 'w1',
+      clientMessageId: rig.submitted.get(id),
+      body: rig.cards.get(id)!.body,
+      joinsRunningTurn: true
+    }))
+  )
+})
+
+it('says the earlier steers went when a later one breaks, and logs what broke', async () => {
+  const broken = new Error('disk full')
+  rig.guard.set('second', () => {
+    throw broken
+  })
+  const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!)
+  expect(answer).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'earlierQueuedMessagesSent' }
+    }
+  })
+  expect(rig.handedOver).toEqual(['first'])
+  expect([rig.state('second'), rig.state('pressed')]).toEqual(['waiting', 'waiting'])
+  expect(rig.warn).toHaveBeenCalledWith(
+    expect.any(String),
+    expect.objectContaining({ error: broken })
+  )
+  expect(rig.admitted).toHaveBeenCalledTimes(1)
+})
+
+describe('a pressed card refused after the steers ahead of it went', () => {
+  it.each([
+    [
+      'stale mail, which is removed',
+      (r: Rig) => r.owed.set('term_sender', 'stale'),
+      { queuedCardRefusal: 'continuationSuperseded' },
+      ['earlierQueuedMessagesSent', 'queuedCardRemoved']
+    ],
+    [
+      'mail that cannot be confirmed',
+      (r: Rig) => r.owed.set('term_sender', 'unavailable'),
+      { queuedCardRefusal: 'mailOwnerUnconfirmed' },
+      ['earlierQueuedMessagesSent', 'mailOwnerUnconfirmed', 'tryAgain']
+    ],
+    [
+      'an unavailable guard',
+      (r: Rig) =>
+        r.guard.set('pressed', () => {
+          throw new QueuedMessageAdmissionUnavailableError(new Error('down'))
+        }),
+      { queuedCardRefusal: 'verificationUnavailable' },
+      ['earlierQueuedMessagesSent', 'waitMoment', 'tryAgain']
+    ],
+    [
+      "the bot group guard's refusal",
+      (r: Rig) =>
+        r.guard.set('pressed', () => {
+          throw new BotFailureError('groupTurnInactive')
+        }),
+      { botFailure: { code: 'groupTurnInactive' } },
+      [
+        'earlierQueuedMessagesSent',
+        {
+          text: botFailureEnglish({ code: 'groupTurnInactive' }),
+          botFailure: { code: 'groupTurnInactive' }
+        }
+      ]
+    ]
+  ] as const)('says they went and why this one did not: %s', async (_n, refuse, facts, parts) => {
+    const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!, () => refuse(rig))
+    expect(rig.handedOver).toEqual(['first', 'second'])
+    expect(answer.ok).toBe(false)
+    const { refusal } = answer as { refusal: AgentSessionWireRefusal }
+    expect(refusal.details).toEqual({ reason: 'earlierQueuedMessagesSent', ...facts })
+    // As a client reads it back: the facts outlive the reply, and the notice names the cause.
+    const failure = agentSessionRefusalFailure(refusal)
+    expect(failure.details).toEqual(refusal.details)
+    expect(agentSessionWriteNoticeParts(failure, 'send')).toEqual(parts)
+  })
+
+  it('removes the stale mail card from the queue', async () => {
+    await rig.sendNowAnswer(rig.cards.get('pressed')!, () => rig.owed.set('term_sender', 'stale'))
+    expect(rig.state('pressed')).toBe('withdrawn')
+  })
+
+  it('reads as before on a client without the reason', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a reason only a newer host names
+    const failure = agentSessionRefusalFailure({
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'aNewerReason', queuedCardRefusal: 'continuationSuperseded' }
+    } as unknown as AgentSessionWireRefusal)
+    expect(failure.details).toBeUndefined()
+    expect(agentSessionWriteNoticeParts(failure, 'send')).toEqual(['notDoneSend'])
+  })
 })

@@ -33,7 +33,7 @@ function card(
     queuedAt?: number
     /** Absent, as on a card queued by an older Orca. */
     unattended?: boolean | 'absent'
-    targetSelection?: { agent: string }
+    targetSelection?: { agent: string; options?: Record<string, string> }
   } = {}
 ): QueuedMessageRow {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-off reads only these fields
@@ -63,6 +63,8 @@ function makeRig(
 ) {
   const cards = new Map(rows.map((row) => [row.messageId, row]))
   const handedOver: string[] = []
+  /** What each hand-off wrote, by card. */
+  const written = new Map<string, Record<string, unknown>>()
   const owed = new Map<string, QueuedMessageOwed>()
   const journal = {
     queuedMessages: {
@@ -77,7 +79,7 @@ function makeRig(
     },
     // As the journal does: the owed check is asked at the write, and a refusal writes nothing.
     appendSubmission: async (
-      _input: { clientMessageId: string },
+      input: { clientMessageId: string },
       consume: { messageId: string; owed?: () => QueuedMessageOwed }
     ) => {
       const answer = consume.owed?.()
@@ -85,6 +87,7 @@ function makeRig(
         throw new QueuedMessageNotOwedError(consume.messageId, answer)
       }
       handedOver.push(consume.messageId)
+      written.set(consume.messageId, input)
       cards.set(consume.messageId, { ...cards.get(consume.messageId)!, state: 'dispatched' })
     }
   }
@@ -124,7 +127,7 @@ function makeRig(
     await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
   }
   const state = (id: string) => cards.get(id)?.state
-  return { cards, handedOver, owed, sendNow, state }
+  return { cards, handedOver, written, owed, sendNow, state }
 }
 
 it('leaves a Codex steer choosing other settings than the turn queued and sends the pressed card', async () => {
@@ -189,3 +192,23 @@ it('leaves a steer that picks another agent queued and sends the pressed card', 
   expect(rig.handedOver).toEqual(['pressed'])
   expect(rig.state('picks-claude')).toBe('waiting')
 })
+
+it.each([
+  ['picks apply', true, { options: TURN, targetSelection: { agent: 'codex', options: TURN } }],
+  ['picks are off', false, { options: TURN }]
+] as const)(
+  'hands a steer over ahead with its own options and pick when %s',
+  async (_n, picksApply, expected) => {
+    const rig = makeRig(
+      [
+        card('own', 1, { options: TURN, targetSelection: { agent: 'codex', options: TURN } }),
+        card('pressed', 2)
+      ],
+      { picksApply }
+    )
+    await rig.sendNow(rig.cards.get('pressed')!)
+    expect(rig.handedOver).toEqual(['own', 'pressed'])
+    const { options, targetSelection } = rig.written.get('own')!
+    expect({ options, ...(targetSelection ? { targetSelection } : {}) }).toEqual(expected)
+  }
+)

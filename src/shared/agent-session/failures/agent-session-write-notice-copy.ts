@@ -15,6 +15,7 @@ import type {
   AgentSessionFailureSurface,
   AgentSessionFailureWordsContext
 } from './agent-session-failure-words'
+import type { BotFailure } from '../../bots/bot-failure-copy'
 
 /** Translate whole sentences on desktop with English fallbacks; mobile displays them directly. */
 export const AGENT_SESSION_WRITE_NOTICE_COPY = {
@@ -106,6 +107,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   recordUnreadable: "Orca couldn't read this chat's saved state.",
   mailOwnerUnconfirmed: "Orca couldn't confirm this message is still meant for this chat.",
   earlierQueuedMessagesSent: "Your earlier queued messages were sent, but this one wasn't.",
+  queuedCardRemoved: 'It no longer applies, so it was removed.',
   chatNotFound: "Orca can't find this chat.",
   startNewChat: START_NEW_CHAT,
   tryAgain: 'Try again.'
@@ -118,10 +120,11 @@ export type AgentSessionWriteNoticeFailurePart = {
   surface: AgentSessionFailureSurface
   context: AgentSessionFailureWordsContext
 }
-/** Translate each notice sentence independently; text is provider/host wording without a typed fact. */
+/** Translate each notice sentence independently; text is provider/host wording without a typed fact,
+ *  or a bot guard's English beside its `botFailure`, which a reader with its catalog says instead. */
 export type AgentSessionWriteNoticePart =
   | AgentSessionWriteNoticeSentence
-  | { text: string }
+  | { text: string; botFailure?: BotFailure }
   | { expiredAttachmentNames: readonly string[] }
   | AgentSessionWriteNoticeFailurePart
 

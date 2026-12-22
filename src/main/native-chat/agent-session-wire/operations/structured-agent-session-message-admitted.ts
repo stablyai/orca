@@ -58,6 +58,25 @@ function tellSentMessageAdmitted(
   }
 }
 
+/** Tells the host's listener of a queued card handed over: one the drain claims, or a person's steer
+ *  a Send now hands over ahead of its card. */
+export function tellQueuedMessageAdmitted(
+  deps: Pick<StructuredAgentSessionHostDeps, 'onMessageAdmitted'>,
+  sessionId: string,
+  record: AgentSessionRecord | null,
+  claimed: { clientMessageId: string; body: AgentJournalMessageItem; steer: boolean }
+): void {
+  if (record) {
+    deps.onMessageAdmitted?.({
+      sessionId,
+      workspaceId: record.location.workspaceId,
+      clientMessageId: claimed.clientMessageId,
+      body: claimed.body,
+      joinsRunningTurn: claimed.steer
+    })
+  }
+}
+
 /** A picked message's one admission notice: claim and send leave it to its first handover. */
 export function tellPickedMessageAdmitted(
   ctx: Pick<AgentSessionHandoverContext, 'sessionId' | 'record' | 'onMessageAdmitted'>,

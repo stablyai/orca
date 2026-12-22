@@ -5,12 +5,15 @@ import type { AgentSessionFailureKind } from './agent-session-failure'
 import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type {
   AgentSessionConversationOwner,
+  AgentSessionQueuedCardRefusal,
   AgentSessionRefusalReason
 } from './agent-session-refusal-details'
 import type {
   AgentSessionWriteNoticeFailurePart,
+  AgentSessionWriteNoticePart,
   AgentSessionWriteNoticeSentence
 } from './agent-session-write-notice-copy'
+import { botFailureEnglish } from '../../bots/bot-failure-copy'
 import type { AgentSessionWireRefusalCode } from './agent-session-wire-refusals'
 import type { AgentSessionWriteKind, AgentSessionWriteRefusal } from './agent-session-write-failure'
 
@@ -258,6 +261,37 @@ export function agentSessionCommandWhileWorkingParts(
   return failure.code === 'agent_session_operation_invalid'
     ? COMMAND_WHILE_WORKING[write]?.[failure.details?.reason ?? '']
     : undefined
+}
+
+/** Why the pressed card was refused, in the words that refusal has alone: a stale mail card was
+ *  removed from the queue, and one that couldn't be checked can be sent again in a moment. */
+const QUEUED_CARD_REFUSAL_WORDS: Record<
+  AgentSessionQueuedCardRefusal,
+  AgentSessionWriteNoticeSentence[]
+> = {
+  continuationSuperseded: ['queuedCardRemoved'],
+  mailOwnerUnconfirmed: ['mailOwnerUnconfirmed', 'tryAgain'],
+  verificationUnavailable: ['waitMoment', 'tryAgain']
+}
+
+/** A queued card's Send that handed earlier steers over and then had its card refused: that they
+ *  went and this one did not, then why, where the host named it; undefined for any other refusal. */
+export function agentSessionEarlierQueuedSentParts(
+  failure: AgentSessionWriteRefusal
+): AgentSessionWriteNoticePart[] | undefined {
+  if (
+    failure.code !== 'agent_session_operation_invalid' ||
+    failure.details?.reason !== 'earlierQueuedMessagesSent'
+  ) {
+    return undefined
+  }
+  const { queuedCardRefusal, botFailure } = failure.details
+  const why: AgentSessionWriteNoticePart[] = botFailure
+    ? [{ text: botFailureEnglish(botFailure), botFailure }]
+    : queuedCardRefusal
+      ? QUEUED_CARD_REFUSAL_WORDS[queuedCardRefusal]
+      : []
+  return ['earlierQueuedMessagesSent', ...why]
 }
 
 /** The chat a failed start's refusal named as holding the conversation, or null when it named

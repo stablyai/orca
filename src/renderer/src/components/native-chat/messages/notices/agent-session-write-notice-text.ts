@@ -18,6 +18,7 @@ import type {
 } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { joinSentences } from '../../../../../../shared/text/sentence-joining'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { botFailureText } from '../../../../../../shared/bots/bot-failure-copy'
 
 const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
   notDoneReadHistory: () =>
@@ -197,6 +198,8 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
       'components.native-chat.writeNotice.earlierQueuedMessagesSent',
       COPY.earlierQueuedMessagesSent
     ),
+  queuedCardRemoved: () =>
+    translate('components.native-chat.writeNotice.queuedCardRemoved', COPY.queuedCardRemoved),
   chatNotFound: () =>
     translate('components.native-chat.writeNotice.chatNotFound', COPY.chatNotFound),
   startNewChat: () =>
@@ -210,7 +213,9 @@ export function agentSessionWriteNoticeText(parts: readonly AgentSessionWriteNot
       typeof part === 'string'
         ? SENTENCES[part]()
         : 'text' in part
-          ? part.text
+          ? part.botFailure
+            ? botFailureText(part.botFailure, translate)
+            : part.text
           : 'expiredAttachmentNames' in part
             ? expiredAttachmentsSentence(
                 part.expiredAttachmentNames,

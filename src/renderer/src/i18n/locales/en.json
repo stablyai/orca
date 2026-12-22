@@ -23406,7 +23406,8 @@
         "pendingWork": "Wait for pending work and messages to finish before using this command.",
         "reattachFiles": "Remove them and attach them again.",
         "mailOwnerUnconfirmed": "Orca couldn't confirm this message is still meant for this chat.",
-        "earlierQueuedMessagesSent": "Your earlier queued messages were sent, but this one wasn't."
+        "earlierQueuedMessagesSent": "Your earlier queued messages were sent, but this one wasn't.",
+        "queuedCardRemoved": "It no longer applies, so it was removed."
       },
       "taskList": {
         "title": "Tasks",

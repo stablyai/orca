@@ -282,6 +282,8 @@ function baseWriteNoticeSentences(
         'session.writeNotice.earlierQueuedMessagesSent',
         "Your earlier queued messages were sent, but this one wasn't."
       ),
+    queuedCardRemoved: () =>
+      t('session.writeNotice.queuedCardRemoved', 'It no longer applies, so it was removed.'),
     chatNotFound: () => t('session.writeNotice.chatNotFound', "Orca can't find this chat."),
     startNewChat: () => t('session.writeNotice.startNewChat', 'Start a new chat to continue.'),
     tryAgain: () => t('session.writeNotice.tryAgain', 'Try again.')

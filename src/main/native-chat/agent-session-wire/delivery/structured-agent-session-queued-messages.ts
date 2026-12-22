@@ -18,6 +18,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
+import { tellQueuedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session-send-admission'
 
@@ -90,16 +91,7 @@ export class StructuredAgentSessionQueuedMessageDrain {
     sessionId: string,
     claimed: { clientMessageId: string; body: AgentJournalMessageItem; steer: boolean }
   ): void {
-    const record = this.deps.getRecord(sessionId)
-    if (record) {
-      this.deps.onMessageAdmitted?.({
-        sessionId,
-        workspaceId: record.location.workspaceId,
-        clientMessageId: claimed.clientMessageId,
-        body: claimed.body,
-        joinsRunningTurn: claimed.steer
-      })
-    }
+    tellQueuedMessageAdmitted(this.deps, sessionId, this.deps.getRecord(sessionId), claimed)
   }
 
   private async step(sessionId: string): Promise<void> {
