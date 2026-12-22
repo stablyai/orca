@@ -17,6 +17,7 @@ import {
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
+import type { PendingSourceChange } from './config-settings-source-change-types'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -51,18 +52,8 @@ export type CodexSettingsConflict = {
   system: string | null
 }
 
-type PendingSourceChange = {
-  stagedFile?: string
-  settings?: Record<string, string | null>
-  registrations?: Record<string, Record<string, string>>
-  before: string | null
-  after: string
-  sourceHomeKey: string
-  mcpServers: string[]
-  mcpServerRoot: boolean
-}
-
 export type CodexSettingsBaseline = {
+  resourceSourceHomeKey?: string
   /** Exact bytes observed on disk for guarded handoffs. */
   observed?: string
   settings: ReadonlyMap<string, string | null>
@@ -88,6 +79,7 @@ type StoredGuestCarryForward = {
 }
 
 type StoredSettingsBaseline = {
+  resourceSourceHomeKey?: string
   version: 1 | 2 | 3
   settings: Record<string, string | null>
   conflicts?: Record<string, CodexSettingsConflict>
@@ -158,6 +150,7 @@ function readParsedCodexSettingsBaseline(
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
       sourceHomeKey: parsed.sourceHomeKey,
+      resourceSourceHomeKey: parsed.resourceSourceHomeKey,
       pendingSourceChange: parsed.pendingSourceChange,
       nativeSource: parsed.nativeSource === true,
       ...(parsed.guestCarryForward !== undefined && {
@@ -250,6 +243,7 @@ export function writeCodexSettingsBaseline(
   const file: StoredSettingsBaseline = {
     version: 3,
     sourceHomeKey: baseline.sourceHomeKey,
+    resourceSourceHomeKey: baseline.resourceSourceHomeKey,
     pendingSourceChange: baseline.pendingSourceChange,
     settings: Object.fromEntries(baseline.settings),
     mcpServers: [...baseline.mcpServers]

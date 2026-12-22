@@ -3,7 +3,10 @@ import {
   readBashStartupEnvVar,
   readShellStartupEnvVar
 } from '../../../pty/shell-startup/shell-startup-env'
-import { readPowerShellProfileEnvValues } from '../../../pty/shell-startup/powershell-profile-env'
+import {
+  readPowerShellProfileEnvValues,
+  UNEVALUABLE_PROFILE_VALUE
+} from '../../../pty/shell-startup/powershell-profile-env'
 
 export function hasCustomCodexHomeOverride(
   env: NodeJS.ProcessEnv = process.env,
@@ -19,14 +22,23 @@ function launchHomeEnv(launchEnv: NodeJS.ProcessEnv | undefined, platform: NodeJ
   }
 }
 
-export function assertMatchingCodexLaunchHome(launchEnv?: NodeJS.ProcessEnv): void {
-  if (!launchEnv) {
-    return
-  }
-  const requested = resolveCustomCodexHome(launchHomeEnv(launchEnv, process.platform))
-  const inherited = resolveCustomCodexHome(process.env)
-  const normalize = (path?: string) => (process.platform === 'win32' ? path?.toLowerCase() : path)
-  if (normalize(requested) !== normalize(inherited)) {
+export function assertMatchingCodexLaunchHome(
+  launchEnv?: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
+  shellCodexHomes: (string | undefined)[] = []
+): void {
+  const homeEnv = launchHomeEnv(launchEnv, platform)
+  const inherited = resolveCustomCodexHome(process.env, platform)
+  const requested = resolveCustomCodexHome(homeEnv, platform)
+  const normalize = (path?: string) => (platform === 'win32' ? path?.toLowerCase() : path)
+  const shellMismatch = shellCodexHomes.some(
+    (codexHome) =>
+      codexHome !== undefined &&
+      (codexHome === UNEVALUABLE_PROFILE_VALUE ||
+        normalize(resolveCustomCodexHome({ ...homeEnv, CODEX_HOME: codexHome }, platform)) !==
+          normalize(inherited))
+  )
+  if (normalize(requested) !== normalize(inherited) || shellMismatch) {
     throw new Error(
       'Launch CODEX_HOME differs from Orca’s. Restart Orca with the requested CODEX_HOME.'
     )
@@ -37,33 +49,31 @@ export function hasCustomCodexHomeOverrideForLaunch(
   launchEnv?: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  if (hasCustomCodexHomeOverride(launchHomeEnv(launchEnv, platform), platform)) {
-    return true
-  }
+  const homeEnv = launchHomeEnv(launchEnv, platform)
   // PowerShell profiles use USERPROFILE, which Windows supplies even without HOME.
   const home = getLaunchEnvValue(launchEnv, platform === 'win32' ? 'USERPROFILE' : 'HOME', platform)
   if (!home) {
-    return false
+    return hasCustomCodexHomeOverride(homeEnv, platform)
   }
+  const inherited = getLaunchEnvValue(launchEnv, 'CODEX_HOME', platform)
   // Windows panes may use either PowerShell edition or Git Bash.
   const shellCodexHomes =
     platform === 'win32'
       ? [
           ...readPowerShellProfileEnvValues('CODEX_HOME', home),
-          readBashStartupEnvVar('CODEX_HOME', home)
+          readBashStartupEnvVar('CODEX_HOME', home, inherited)
         ]
       : [
           readShellStartupEnvVar(
             'CODEX_HOME',
             home,
             getLaunchEnvValue(launchEnv, 'SHELL', platform),
-            getLaunchEnvValue(launchEnv, 'XDG_CONFIG_HOME', platform)
+            getLaunchEnvValue(launchEnv, 'XDG_CONFIG_HOME', platform),
+            inherited
           )
         ]
-  return shellCodexHomes.some(
-    (codexHome) =>
-      codexHome !== undefined && hasCustomCodexHomeOverride({ CODEX_HOME: codexHome }, platform)
-  )
+  assertMatchingCodexLaunchHome(launchEnv, platform, shellCodexHomes)
+  return hasCustomCodexHomeOverride(homeEnv, platform)
 }
 
 type LaunchEnvKey =

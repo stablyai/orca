@@ -38,6 +38,7 @@ import {
 import { migrateGuestCarryForward } from './codex-config-guest-carry-forward'
 
 export type CodexSettingsBaselineSnapshotOptions = {
+  resourceSourceHomeKey?: string
   expectedBaseline?: string
   publishedConfig?: string
   conflicts?: ReadonlyMap<string, CodexSettingsConflict>
@@ -183,6 +184,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
       ...emptyPromotionPlan(),
       observedRuntimeConfig: null,
       expectedBaseline: baseline?.observed,
+      resourceSourceHomeKey: baseline?.resourceSourceHomeKey,
       previousSource: changedSource ? baseline : undefined
     }
     return hostSource
@@ -233,6 +235,7 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
         ).length === 0))
   const clean = nothingToWrite && conflicts.size === 0 && runtimeValuesToPreserve.size === 0
   const pending = {
+    resourceSourceHomeKey: baseline?.resourceSourceHomeKey,
     conflicts,
     expectedBaseline: baseline?.observed,
     runtimeValuesToPreserve,

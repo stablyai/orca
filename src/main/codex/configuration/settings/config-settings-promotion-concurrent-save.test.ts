@@ -1,4 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -111,7 +120,11 @@ it.each(['first', 'second'])(
       beforeWrite.mockImplementation((path) => {
         if (
           String(path).includes('.orca-config-settings-baseline.json') &&
-          readFileSync(runtime, 'utf8').includes('"never"')
+          readFileSync(runtime, 'utf8').includes('"never"') &&
+          readFileSync(
+            join(runtimeHomePath, '.orca-config-settings-baseline.json'),
+            'utf8'
+          ).includes('"published": true')
         ) {
           throw new Error('interrupted baseline write')
         }
@@ -206,3 +219,70 @@ it('does not promote old approvals when the journal cleanup fails after publicat
     rmSync(root, { recursive: true, force: true })
   }
 })
+
+it('keeps edits with the published source when a hard-link staging name survives cleanup', () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-codex-published-'))
+  const runtimeHomePath = join(root, 'managed')
+  const runtime = join(runtimeHomePath, 'config.toml')
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const sync = (systemHomePath: string) =>
+    syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath })
+  try {
+    for (const home of [runtimeHomePath, first, second]) {
+      mkdirSync(home)
+    }
+    writeFileSync(join(first, 'config.toml'), 'model = "A"\n')
+    writeFileSync(join(second, 'config.toml'), 'model = "B"\n')
+    expect(sync(first)).toBe(true)
+    beforeRemove.mockImplementation((path) => {
+      if (String(path).startsWith(`${runtime}.`) && String(path).endsWith('.tmp')) {
+        throw new Error('interrupted staging cleanup')
+      }
+    })
+    expect(sync(second)).toBe(false)
+    beforeRemove.mockReset()
+    writeFileSync(`${runtime}.edit`, 'model = "C"\n')
+    renameSync(`${runtime}.edit`, runtime)
+    expect(sync(first)).toBe(false)
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe('model = "A"\n')
+    expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe('model = "C"\n')
+  } finally {
+    beforeRemove.mockReset()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it.skipIf(process.platform === 'win32')(
+  'retains legacy instruction provenance across an unreadable source retry',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-codex-resources-'))
+    const runtimeHomePath = join(root, 'managed')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const sync = (systemHomePath: string) =>
+      syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath, syncResources: true })
+    try {
+      for (const home of [runtimeHomePath, first, second]) {
+        mkdirSync(home)
+      }
+      writeFileSync(join(first, 'config.toml'), 'model = "A"\n')
+      writeFileSync(join(second, 'config.toml'), 'model = "B"\n')
+      writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+      expect(sync(first)).toBe(true)
+      rmSync(join(runtimeHomePath, '.orca-resource-copies', 'AGENTS.md.json'))
+      const nextInstructions = join(second, 'AGENTS.md')
+      symlinkSync(nextInstructions, nextInstructions)
+      expect(sync(second)).toBe(true)
+      expect(readFileSync(join(runtimeHomePath, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+      rmSync(nextInstructions)
+      writeFileSync(nextInstructions, 'instructions B')
+      expect(sync(second)).toBe(true)
+      expect(readFileSync(join(runtimeHomePath, 'AGENTS.md'), 'utf8')).toBe('instructions B')
+      expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "B"')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)

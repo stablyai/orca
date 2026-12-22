@@ -18,12 +18,16 @@ import {
 } from './codex-thread-writer-locks'
 import { writeSharedSqliteHome } from './codex-account-sqlite-home-config'
 import {
-  readManifest,
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR,
   recordCodexHistoryLeftBehind
 } from './codex-account-history-cleanup-manifest'
 import { readEntries } from './codex-account-history-folder-listing'
+import {
+  hasUnaccountedHistoryLinks,
+  previousHistoryStore,
+  recordHistoryStoreBeforeLinking
+} from './codex-account-history-store-provenance'
 import {
   HISTORY_DIRECTORIES,
   STORE_DIRECTORIES,
@@ -74,22 +78,6 @@ export type CodexAccountHistoryShareArgs = {
   indexPendingDir: string
   platform: NodeJS.Platform
   onWarning: (error: unknown) => void
-}
-
-async function previousHistoryStore(
-  accountHome: string,
-  storeHome: string
-): Promise<string | null> {
-  const manifest = await readManifest(accountHome)
-  if (
-    !manifest ||
-    manifest === 'newer' ||
-    manifest.storeHome === storeHome ||
-    (await isSameDirectory(manifest.storeHome, storeHome))
-  ) {
-    return null
-  }
-  return manifest.storeHome
 }
 
 /** Both history folders: Codex archives by moving a rollout between them. */
@@ -218,6 +206,7 @@ export async function shareCodexAccountHistory(
   if (await keepsThreadLock(keptLocks)) {
     return 'busy'
   }
+  await recordHistoryStoreBeforeLinking(args.accountHome, args.storeHome)
   if (
     !(await migrateStaleMemoriesLinks({
       accountHome: args.accountHome,
@@ -264,7 +253,12 @@ export async function unshareCodexAccountHistory(args: UnshareArgs): Promise<boo
     complete = false
     args.onWarning(error)
   }
-  return (await detachFromStore(args)) && complete
+  const currentDetached = await detachFromStore({ ...args, preserveRecovery: !complete })
+  const unaccounted = await hasUnaccountedHistoryLinks(args.accountHome)
+  if (unaccounted) {
+    args.onWarning(new Error('Codex history links remain without verified store ownership'))
+  }
+  return currentDetached && complete && !unaccounted
 }
 
 type UnshareArgs = {
@@ -272,6 +266,7 @@ type UnshareArgs = {
   storeHome: string
   platform?: NodeJS.Platform
   onWarning: (error: unknown) => void
+  preserveRecovery?: boolean
 }
 
 async function detachFromStore(args: UnshareArgs): Promise<boolean> {
@@ -309,6 +304,9 @@ async function detachFromStore(args: UnshareArgs): Promise<boolean> {
     }
   }
   await writeSharedSqliteHome(args.accountHome, null)
+  if (args.preserveRecovery) {
+    return memoriesMigrated && unshareComplete
+  }
   const pending = join(args.accountHome, UNSHARE_PENDING)
   if (!unlinked && !(await lstatIfPresent(pending))) {
     return memoriesMigrated && unshareComplete

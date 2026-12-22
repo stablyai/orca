@@ -16,6 +16,7 @@ import {
 } from './config-settings-baseline'
 
 export type CodexSettingsPromotionPlan = {
+  resourceSourceHomeKey?: string
   previousSource?: CodexSettingsBaseline
   expectedBaseline?: string
   publishedConfig?: string
@@ -47,6 +48,7 @@ export function snapshotSettings(
     mcpServers: options.mirroredMcpServers ?? new Set(),
     mcpServerRoot: options.mirroredMcpServerRoot ?? false,
     sourceHomeKey: codexHomeStateKey(source),
+    resourceSourceHomeKey: options.resourceSourceHomeKey,
     nativeSource: options.nativeSource
   }
 }
@@ -80,14 +82,25 @@ export function sourceChangeJournal(
   if (!previous) {
     return undefined
   }
-  return (path: string) => {
+  return (path: string, markAborted: () => void) => {
     const staged = stageSourceChange(path, previous, before, after, systemHomePath, ownership)
+    const pending = staged.pendingSourceChange
+    if (!pending) {
+      throw new Error('Missing Codex source change journal')
+    }
     let published: string | undefined
     return {
       commit() {
         published = write(staged, previous.observed)
         plan.expectedBaseline = published
         plan.publishedConfig = after
+      },
+      published() {
+        published = write(
+          { ...staged, pendingSourceChange: { ...pending, published: true } },
+          published
+        )
+        plan.expectedBaseline = published
       },
       rollback() {
         // A cleanup error may have interrupted commit after the journal was published.
@@ -101,7 +114,12 @@ export function sourceChangeJournal(
           }
           published = current.observed
         }
-        write(previous, published)
+        try {
+          write(previous, published)
+        } catch (error) {
+          markAborted()
+          throw error
+        }
       }
     }
   }
@@ -150,9 +168,14 @@ export function recoverSourceChange(
     if (!/^config\.toml\.\d+\.[a-f0-9-]+\.tmp$/.test(pending.stagedFile)) {
       throw new Error('Invalid Codex settings handoff file')
     }
-    // The writer removes the staged file only on success or after a guarded rollback.
-    if (hash !== pending.after && stagedFileExists(pending.stagedFile)) {
+    if (!pending.published && stagedFileExists(`${pending.stagedFile}.aborted`)) {
       return { ...baseline, pendingSourceChange: undefined }
+    }
+    if (!pending.published && hash !== pending.after) {
+      if (hash === pending.before) {
+        return { ...baseline, pendingSourceChange: undefined }
+      }
+      throw new Error('Codex config publication could not be verified after an interrupted switch.')
     }
     return {
       observed: baseline.observed,
@@ -161,6 +184,7 @@ export function recoverSourceChange(
       registrations: readStoredRegistrations(pending.registrations),
       tracksRegistrations: true,
       sourceHomeKey: pending.sourceHomeKey,
+      resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
       mcpServers: new Set(pending.mcpServers),
       mcpServerRoot: pending.mcpServerRoot
     }
@@ -179,6 +203,7 @@ export function recoverSourceChange(
     registrations: readCodexRegistrationBaseline(config),
     tracksRegistrations: true,
     sourceHomeKey: pending.sourceHomeKey,
+    resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
     mcpServers: new Set(pending.mcpServers),
     mcpServerRoot: pending.mcpServerRoot
   }
@@ -214,6 +239,7 @@ export function planCodexSourceChange(
   return {
     ...emptyPromotionPlan(),
     previousSource: baseline,
+    resourceSourceHomeKey: baseline.resourceSourceHomeKey ?? baseline.sourceHomeKey ?? '',
     expectedBaseline: baseline.observed,
     observedRuntimeConfig: runtimeConfig,
     mirroredMcpServers: baseline.mcpServers,

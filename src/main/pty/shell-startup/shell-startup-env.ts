@@ -29,15 +29,20 @@ export function parseAssignedValue(
   const assignment =
     syntax === 'fish-set'
       ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
-      : new RegExp(`^${syntax === 'parameter' ? '(export\\s+)?' : '(export\\s+)'}${name}=(.+)$`)
+      : new RegExp(`^${syntax === 'parameter' ? '(export\\s+)?' : '(export\\s+)'}${name}=(.*)$`)
+  const unset = new RegExp(`^unset(?:\\s+-v)?\\s+${name}\\s*(?:[;#].*)?$`)
   // `${NAME:-word}` keeps the value from an earlier parsed assignment; otherwise NAME is assumed unset before startup, so it is `word`.
-  const selfDefault = new RegExp(`^("?)\\$\\{${name}:?[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
+  const selfDefault = new RegExp(`^("?)\\$\\{${name}(:?)[-=]((?:\\$\\{\\w+\\}|[^{}])*)\\}\\1$`)
   let lastMatch = previous
 
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
+    if (syntax !== 'fish-set' && unset.test(line)) {
+      lastMatch = ''
+      continue
+    }
     const match = assignment.exec(line)
-    if (!match?.[2] || (syntax === 'fish-set' && !fishFlagsExport(match[1] ?? ''))) {
+    if (match?.[2] === undefined || (syntax === 'fish-set' && !fishFlagsExport(match[1] ?? ''))) {
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
@@ -49,14 +54,14 @@ export function parseAssignedValue(
     if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
       continue
     }
-    const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
+    const defaultMatch = syntax === 'fish-set' ? undefined : selfDefault.exec(value)
+    const defaultWord = defaultMatch?.[3]
+    const previousDefault = defaultMatch?.[2] === ':' && lastMatch === '' ? undefined : lastMatch
     const expanded =
       defaultWord === undefined
         ? expandShellWord(value, home)
-        : (lastMatch ?? expandShellWord(defaultWord, home))
-    if (expanded.length > 0) {
-      lastMatch = expanded
-    }
+        : (previousDefault ?? expandShellWord(defaultWord, home))
+    lastMatch = expanded
   }
 
   return lastMatch
@@ -253,23 +258,29 @@ export function readShellStartupEnvVar(
   name: string,
   home = process.env.HOME,
   shell = process.env.SHELL,
-  configHome = process.env.XDG_CONFIG_HOME
+  configHome = process.env.XDG_CONFIG_HOME,
+  inherited?: string
 ): string | undefined {
   return process.platform === 'win32'
     ? undefined
-    : readStartupFilesEnvVar(name, home, shell, configHome)
+    : readStartupFilesEnvVar(name, home, shell, configHome, inherited)
 }
 
 /** The same probe over bash login files, for a Windows pane running Git Bash. */
-export function readBashStartupEnvVar(name: string, home: string): string | undefined {
-  return readStartupFilesEnvVar(name, home, 'bash', undefined)
+export function readBashStartupEnvVar(
+  name: string,
+  home: string,
+  inherited?: string
+): string | undefined {
+  return readStartupFilesEnvVar(name, home, 'bash', undefined, inherited)
 }
 
 function readStartupFilesEnvVar(
   name: string,
   home: string | undefined,
   shell: string | undefined,
-  configHome: string | undefined
+  configHome: string | undefined,
+  inherited?: string
 ): string | undefined {
   if (!home) {
     return undefined
@@ -279,7 +290,7 @@ function readStartupFilesEnvVar(
     return undefined
   }
 
-  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? ''}`
+  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? ''}\0${inherited ?? ''}`
   const cached = cache.get(cacheKey)
   if (cache.has(cacheKey)) {
     // Keep frequently used homes warm when historical homes churn.
@@ -288,7 +299,7 @@ function readStartupFilesEnvVar(
     return cached
   }
 
-  let lastMatch: string | undefined
+  let lastMatch = inherited
 
   const { paths, syntax } = shellStartupFiles(home, shell, configHome)
   for (const path of paths) {

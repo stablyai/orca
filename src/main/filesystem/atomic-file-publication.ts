@@ -14,6 +14,8 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import { nodeFileContentsEqualSync } from '../../shared/file-content/node-file-content-equality'
 import { renameFileWithWindowsRetry } from '../../shared/file-write/windows-retry-file-operations'
 import { assertGuardedFileCurrent, recordGuardedPublication } from './concurrent-file-edit-guard'
+import type { GuardedFileOptions } from './atomic-file-publication-options'
+export type { GuardedFileOptions } from './atomic-file-publication-options'
 
 export function writeFileAtomically(
   targetPath: string,
@@ -52,17 +54,6 @@ export function writeFileAtomically(
       }
     }
   }
-}
-
-/**
- * `credential`: an earlier copy that conflicts with a recreated file is dropped as before, never
- * kept beside it. A login can be signed in again; a token left behind can outlive a logout.
- */
-export type GuardedFileOptions = {
-  mode?: number
-  credential?: boolean
-  /** Journal the staged file and undo the journal before discarding an unpublished file. */
-  onStaged?: (temporaryPath: string) => { commit(): void; rollback(): void }
 }
 
 export function writeFileAtomicallyIfUnchanged(
@@ -232,13 +223,15 @@ function attemptGuardedAtomicWrite(
   const keep = !options?.credential
   const tmpPath = `${targetPath}.${process.pid}.${randomUUID()}.tmp`
   const heldPath = getGuardedOperationHeldPath(targetPath)
+  const moveFile = (source: string, destination: string) =>
+    renameFileWithWindowsRetry(source, destination)
   restoreMovedFileWithoutOverwrite(heldPath, targetPath, true, keep)
   let journal: ReturnType<NonNullable<GuardedFileOptions['onStaged']>> | undefined
   // How the held file goes back once this attempt ends; null when nothing was held.
   let restoreHeld: boolean | null = null
   try {
     writeFileSync(tmpPath, contents, { encoding: 'utf-8', mode: options?.mode })
-    journal = options?.onStaged?.(tmpPath)
+    journal = options?.onStaged?.(tmpPath, () => moveFile(tmpPath, `${tmpPath}.aborted`))
     journal?.commit()
     if (expectedContents !== null) {
       try {
@@ -250,7 +243,7 @@ function attemptGuardedAtomicWrite(
         }
       }
       try {
-        renameFileWithWindowsRetry(targetPath, heldPath)
+        moveFile(targetPath, heldPath)
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
           return false
@@ -267,7 +260,9 @@ function attemptGuardedAtomicWrite(
       restoreHeld = expectedContents === null ? null : false
       return false
     }
+    const completedJournal = journal
     journal = undefined
+    completedJournal?.published?.()
     if (expectedContents !== null) {
       rmSync(heldPath, { force: true })
     }

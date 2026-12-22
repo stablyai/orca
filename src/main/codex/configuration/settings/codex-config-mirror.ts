@@ -102,11 +102,10 @@ function mirrorSystemConfigIntoManagedCodexHome(homes: CodexSettingsPromotionHom
     (existing && !existing.pendingSourceChange) ||
     snapshotCodexRuntimeSettingsBaseline(homes.runtimeHomePath, mirrorSnapshotOptions(plan, result))
   if (complete && homes.syncResources && !homes.guestHome) {
-    const previous = plan.previousSource
     syncSystemCodexResourcesIntoManagedHome(
       homes.runtimeHomePath,
       homes.systemHomePath,
-      previous ? (previous.sourceHomeKey ?? '') : undefined
+      plan.resourceSourceHomeKey
     )
   }
   return { ran: true, complete }

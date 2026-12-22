@@ -189,6 +189,7 @@ export function setupRuntimeHomeTest(): void {
     }
   }))
   vi.stubEnv('USERPROFILE', testState.fakeHomeDir)
+  vi.stubEnv('HOME', testState.fakeHomeDir)
   vi.stubEnv('SystemRoot', join(testState.fakeHomeDir, 'Windows'))
   vi.stubEnv('ProgramFiles', join(testState.fakeHomeDir, 'Program Files'))
   testState.previousUserDataPath = process.env.ORCA_USER_DATA_PATH

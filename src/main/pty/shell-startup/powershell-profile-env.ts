@@ -48,7 +48,7 @@ export function readPowerShellProfileEnvValues(name: string, userProfile: string
   // Registry Documents follows OneDrive/policy redirection, matching $PROFILE.
   const documentsDir = readRegistryDocumentsDir() ?? join(userProfile, 'Documents')
   const values = POWERSHELL_EDITIONS.map((edition) => {
-    let last = ''
+    let last: string | undefined
     const profilePaths = [
       ...PROFILE_FILES.map((file) => join(edition.psHome(), file)),
       ...PROFILE_FILES.map((file) => join(documentsDir, edition.documentsSubdir, file))
@@ -56,14 +56,16 @@ export function readPowerShellProfileEnvValues(name: string, userProfile: string
     for (const path of profilePaths) {
       for (const line of readProfile(path)?.split(/\r?\n/) ?? []) {
         const statement = stripTrailingComment(line).trim().replace(/;$/, '')
-        const value = assignments.map((form) => form.exec(statement)?.[1]).find(Boolean)
+        const value = assignments
+          .map((form) => form.exec(statement)?.[1])
+          .find((candidate) => candidate !== undefined)
         if (value !== undefined) {
           last = parsePowerShellValue(value, userProfile)
         }
       }
     }
     return last
-  }).filter(Boolean)
+  }).filter((value): value is string => value !== undefined)
   cache.set(cacheKey, values)
   return values
 }
