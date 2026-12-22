@@ -9,7 +9,8 @@ import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inlin
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
-import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
@@ -113,6 +114,8 @@ function MobileNativeChatAntigravityUpdateCard({
   const state = useHostAgentCliUpdates(cliUpdate.hostId)
   const updated = state.updated?.antigravity === true
   const run = state.runs.antigravity
+  // Shown with the action: this card can't recheck, so a repaired install must stay updatable.
+  const explained = state.updates.find((update) => update.agent === 'antigravity')?.message
   const busy = run?.phase === 'running' || run?.phase === 'queued'
   const failed = run?.phase === 'failed'
   const failureOutput = failed && run.output.trim() ? run.output : null
@@ -135,7 +138,7 @@ function MobileNativeChatAntigravityUpdateCard({
       fontScale={fontScale}
       muted={updated}
       text={text}
-      statusLine={failed ? t('host.updates.updateFailed', 'Update failed') : null}
+      statusLine={explained ?? (failed ? t('host.updates.updateFailed', 'Update failed') : null)}
       action={
         updated
           ? null
@@ -207,7 +210,7 @@ function WarningCardFrame({
       <View style={styles.toneText}>
         <Text
           selectable={INLINE_TEXT_SELECTION}
-          style={[styles.line, scaledType(TEXT_SIZE, fontScale), { color: toneColor }]}
+          style={[styles.line, scaledType(chatReadingSize().body, fontScale), { color: toneColor }]}
         >
           {text}
         </Text>
@@ -216,7 +219,7 @@ function WarningCardFrame({
             selectable={INLINE_TEXT_SELECTION}
             style={[
               styles.statusLine,
-              scaledType(TEXT_SIZE, fontScale),
+              scaledType(chatReadingSize().body, fontScale),
               { color: colors.statusRed }
             ]}
           >

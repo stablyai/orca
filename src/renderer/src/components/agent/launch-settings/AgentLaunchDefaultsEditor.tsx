@@ -217,6 +217,7 @@ export function AgentDefaultArgsInput({
           ) : null}
           <Textarea
             variant="composite"
+            dir="ltr"
             ref={inputRef}
             rows={1}
             value={argsDraft}

@@ -7,6 +7,7 @@ import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
 } from './agent-generated-tab-title-rules'
+import { parsePiCompatibleTitleLabel } from '../title/providers/pi-compatible-synthetic-title'
 import { conversationNameFromLiveTitle } from './agent-row-conversation-name'
 import {
   getAgentPromptLabel,
@@ -179,7 +180,14 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     }
 
     const agentLabel = formatAgentTypeLabel(effectiveAgentType)
-    if (paneOscTitle.trim()) {
+    const piTitle =
+      effectiveAgentType === 'pi' || effectiveAgentType === 'omp'
+        ? parsePiCompatibleTitleLabel(paneOscTitle, folderName)
+        : null
+    if (piTitle && !piTitle.folderOnly) {
+      return makeResult(piTitle.label, 'conversation')
+    }
+    if (!piTitle && paneOscTitle.trim()) {
       // OpenCode flips its leading glyph between braille spinner and U+25A3 (▣) on working→idle.
       const normalizedOscTitle =
         effectiveAgentType === 'opencode' || effectiveAgentType === 'opencode2'
@@ -207,9 +215,13 @@ export function resolvePaneHeaderTitle(sources: PaneHeaderTitleSources): PaneHea
     // 4. Title made from this pane's own prompt
     if (status) {
       const promptTitle = resolvePromptTitle(status, sources.autoGenerateTitle === true)
-      if (promptTitle) {
+      if (promptTitle && !(piTitle?.folderOnly && promptTitle === agentLabel)) {
         return makeResult(promptTitle, 'prompt')
       }
+    }
+
+    if (piTitle?.folderOnly) {
+      return makeResult(piTitle.label, 'folder')
     }
 
     // 5. Agent name

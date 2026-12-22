@@ -4,7 +4,11 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { SshConnectionStatus } from '../../../../shared/remote-runtime/ssh/ssh-types'
 import { makeRepo, makeWorktree } from '../worktree-jump/worktree-jump-palette-test-fixtures'
-import { buildCmdJQuickActionContext } from './quick-action-context'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  buildCmdJQuickActionContext,
+  getCurrentWorkspaceActionAvailability
+} from './quick-action-context'
 
 const repo = makeRepo()
 const worktreeId = `${repo.id}::${repo.path}`
@@ -41,7 +45,7 @@ function pairedSshState(status: SshConnectionStatus): AppState['sshStateByEnviro
   ])
 }
 
-function readQuickActionSshStatus(overrides: Partial<AppState>) {
+function buildQuickActionContext(overrides: Partial<AppState>) {
   const noop = () => {}
   const noopAsync = async () => {}
   return buildCmdJQuickActionContext({
@@ -54,8 +58,28 @@ function readQuickActionSshStatus(overrides: Partial<AppState>) {
     openCreateWorkspace: noop,
     deleteActiveWorkspace: noop,
     openAddQuickCommand: noop
-  }).sshStatus
+  })
 }
+
+function readQuickActionSshStatus(overrides: Partial<AppState>) {
+  return buildQuickActionContext(overrides).sshStatus
+}
+
+it('offers Delete Worktree only for a workspace with a Git worktree record', () => {
+  const state = {
+    activeView: 'terminal' as const,
+    repos: [repo],
+    worktreesByRepo: { [repo.id]: [makeWorktree(worktreeId, 'Git workspace')] }
+  }
+  expect(
+    [worktreeId, folderWorkspaceKey('folder-1')].map(
+      (activeWorktreeId) =>
+        getCurrentWorkspaceActionAvailability(
+          buildQuickActionContext({ ...state, activeWorktreeId })
+        ).available
+    )
+  ).toEqual([true, false])
+})
 
 it('reads a bridged SSH workspace from the paired server with no direct SSH state', () => {
   const state = {
