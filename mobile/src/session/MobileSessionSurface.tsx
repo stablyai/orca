@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import type { MobileSessionController } from './use-mobile-session-controller'
@@ -85,7 +85,12 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     [homeChatId, sessionTabs, activeSessionTabId, switchSessionTab, openNativeSession, worktreeId]
   )
   return (
-    <View ref={setMobileSessionRootRef} style={styles.container}>
+    <View
+      ref={setMobileSessionRootRef}
+      style={styles.container}
+      aria-hidden={!!controller.coverBot}
+      {...(Platform.OS === 'web' && controller.coverBot ? { inert: true } : {})}
+    >
       <MobileSessionSidebarStage
         sidebar={sidebar}
         cardLabel={controller.activeSessionTab?.title || controller.worktreeName}

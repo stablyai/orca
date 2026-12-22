@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   BOTS_ITEMS_RUNTIME_CAPABILITY,
@@ -53,6 +53,7 @@ import type { MobileSessionItemLink } from './mobile-session-item-target'
 import { SESSION_PANE_INTENT_PARAM } from './session-pane-intent'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { useOpenMobileSession } from './use-open-mobile-session'
+import { RouteBackActiveContext } from '../navigation/route-shown'
 import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 
 const ITEMS_LIST: BotPanelOpen = { tab: 'items' }
@@ -240,14 +241,16 @@ export function useMobileSessionBot(
       openBotPanel(only ? { access: accessId, only: true } : { access: accessId })
     }
   }, [accessId, access, openBotPanel])
+  const direct = initial?.paneRequest === paneRequest ? initial : null
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
     activePanel !== 'items' &&
-      Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+      Boolean(initial?.accessId || botItemUidOfPaneKey(direct?.paneRequest?.value)),
+    direct?.fromChat
   )
-  // Once the destination chat is usable, a late page must not take it over or pop it on Back.
-  const fromChat = initial?.fromChat && initial.paneRequest === paneRequest
-  const canOpen = itemsOnPhone && (!fromChat || (coverBot && (published || canDockPanel)))
+  const onTop = useContext(RouteBackActiveContext)
+  const canOpen =
+    itemsOnPhone && (!direct?.fromChat || (onTop && coverBot && (published || canDockPanel)))
   // An item question's push or cold/handed-off Items route opens once the bot is read.
   const openedPaneRequest = useRef<typeof paneRequest>(null)
   useEffect(() => {
@@ -257,16 +260,12 @@ export function useMobileSessionBot(
     const item = botItemUidOfPaneKey(paneRequest?.value)
     if (item) {
       openedPaneRequest.current = paneRequest
-      openBotPanel(
-        initial?.paneRequest === paneRequest
-          ? { item, only: true, fromChat: initial.fromChat }
-          : { item }
-      )
+      openBotPanel(direct ? { item, only: true, fromChat: direct.fromChat } : { item })
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
       openBotPanelWithOptions(ITEMS_LIST, { restored: true })
     }
-  }, [paneRequest, canOpen, initial, openBotPanel, openBotPanelWithOptions])
+  }, [paneRequest, canOpen, direct, openBotPanel, openBotPanelWithOptions])
   const now = useNow(60_000, routeBot !== null)
 
   const botStatus = useMemo(() => {

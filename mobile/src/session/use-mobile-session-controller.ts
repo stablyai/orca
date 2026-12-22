@@ -123,7 +123,6 @@ export function useMobileSessionController() {
     openNativeSession,
     awaitingInitialRouteOpenRef: tabSwitching.awaitingInitialRouteOpenRef
   })
-  useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
   // Read terminal preferences through the shared settings.get cache instead of a standalone RPC.
   const [terminalHostSettings, setTerminalHostSettings] = useState<TerminalHostSettings>()
   useEffect(() => {
@@ -199,6 +198,7 @@ export function useMobileSessionController() {
     panelRouteActions,
     useMobileSessionBot(panelRouteActions, itemLink.access)
   )
+  useMarkViewedAgentRead(bot.client, bot.connState, bot.coverBot ? null : bot.activeSessionTab)
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
   return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })
 }

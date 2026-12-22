@@ -21,31 +21,31 @@ function MobileSessionRouteContent() {
   const t = useMobileTranslation()
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
-  if (
-    !controller.terminalPreferencesReady ||
-    !controller.accessoryPreferencesReady ||
-    !controller.nativeChatController.sessionViewReady
-  ) {
-    return (
-      <View style={styles.container}>
-        <MobileStateView
-          loading
-          title={
-            controller.itemOnly
-              ? t('session.routeScreen.openingItem', 'Opening item')
-              : t('session.routeScreen.openingWorkspace', 'Opening workspace')
-          }
-        />
-      </View>
-    )
-  }
+  const ready =
+    controller.terminalPreferencesReady &&
+    controller.accessoryPreferencesReady &&
+    controller.nativeChatController.sessionViewReady
+  const slow = controller.coverBot === 'slow'
   return (
     <>
-      <MobileSessionSurface controller={controller} />
-      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
-      {controller.coverBot ? (
-        <View style={[styles.container, StyleSheet.absoluteFill]}>
-          <MobileStateView loading title={t('session.routeScreen.openingItem', 'Opening item')} />
+      {ready ? <MobileSessionSurface controller={controller} /> : null}
+      {!ready || controller.coverBot ? (
+        <View style={ready ? [styles.container, StyleSheet.absoluteFill] : styles.container}>
+          <MobileStateView
+            loading={!slow}
+            title={
+              slow
+                ? t('common.waitingForHost', 'Waiting for host…')
+                : controller.itemOnly
+                  ? t('session.routeScreen.openingItem', 'Opening item')
+                  : t('session.routeScreen.openingWorkspace', 'Opening workspace')
+            }
+            action={
+              slow
+                ? { label: t('common.back', 'Back'), onPress: controller.requestLeaveSession }
+                : null
+            }
+          />
         </View>
       ) : null}
     </>
