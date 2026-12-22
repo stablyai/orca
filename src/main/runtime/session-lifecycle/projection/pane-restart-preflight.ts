@@ -11,8 +11,8 @@ import {
 import { indexedPaneBinding, storedPaneBindingIn } from './stored-pane-binding'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
-import { localAgentHostPlatform } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import { resolveRecordedFreshAntigravityRestartCommand } from './antigravity-fresh-restart-command'
+import { paneRestartRuntimeMismatched } from './pane-restart-runtime-check'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
@@ -291,9 +291,9 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
                 this.store.getSettings().disabledTuiAgents,
                 () => this.resolveAgentLaunchRuntime(workspace, session.agent)
               )) ??
-              (await this.resolveMobileSessionTerminalCommand(workspace, {
-                agent: session.agent
-              })))
+            (await this.resolveMobileSessionTerminalCommand(workspace, {
+              agent: session.agent
+            })))
         if (verifyCodexProfile && launch?.launchAgent === 'codex') {
           await this.ptyController?.verifyCodexRestartProfile?.({
             workspace,
@@ -305,20 +305,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
         }
         return launch
       })
-      .then((resume) => {
-        if (exact && resume) {
-          const runtime = resume.launchRuntime
-          if (
-            !resume.command ||
-            (runtime &&
-              localAgentHostPlatform(runtime.platform, runtime.pty.shellOverride) !==
-                process.platform)
-          ) {
-            return null
-          }
-        }
-        return resume
-      })
+      .then((resume) => (exact && resume && paneRestartRuntimeMismatched(resume) ? null : resume))
       .catch(() => null)
   }
 }

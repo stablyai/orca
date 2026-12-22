@@ -225,7 +225,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             },
             command: resume.command,
             env: resume.env,
-            envToDelete: resume.envToDelete,
+            envToDelete: 'envToDelete' in resume ? resume.envToDelete : undefined,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
