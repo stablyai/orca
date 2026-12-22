@@ -24,6 +24,7 @@ export type PartitionInitState = {
   cookieRestoreSettled: boolean
   cookieRestoreNeedsRetry: boolean
   retryMissingCookies: boolean
+  unreadKeychainReason: SessionCookieSnapshotUnreadReason | null
   cookieRestoreNavWait: RetainedBoundedWait<Promise<void>> | null
   proxyNeedsRetry: boolean
   pendingProxy: Promise<boolean> | null
@@ -38,8 +39,9 @@ type BoundedOutcome<T> =
 const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
 const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
 
-const formatCookieRestoreUnreadError = (reason: SessionCookieSnapshotUnreadReason | null): string =>
-  reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
+export const formatCookieRestoreUnreadError = (
+  reason: SessionCookieSnapshotUnreadReason | null
+): string => (reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR)
 
 export const isCookieRestoreRecoverableByClearError = (error: unknown): boolean =>
   error instanceof Error &&
@@ -47,26 +49,28 @@ export const isCookieRestoreRecoverableByClearError = (error: unknown): boolean 
     error.message.startsWith(`${COOKIE_RESTORE_UNREAD_ERROR}:`) ||
     error.message === COOKIE_RESTORE_INCOMPLETE_ERROR)
 
-export function createPartitionInitState(
+export const createPartitionInitState = (
   deferred: boolean,
   session: Session | null = null
-): PartitionInitState {
-  return {
-    deferred,
-    session,
-    cookieRestore: null,
-    cookieRestoreSettled: false,
-    cookieRestoreNeedsRetry: false,
-    retryMissingCookies: false,
-    cookieRestoreNavWait: null,
-    proxyNeedsRetry: false,
-    pendingProxy: null,
-    proxyNavWait: null
-  }
-}
+): PartitionInitState => ({
+  deferred,
+  session,
+  cookieRestore: null,
+  cookieRestoreSettled: false,
+  cookieRestoreNeedsRetry: false,
+  retryMissingCookies: false,
+  unreadKeychainReason: null,
+  cookieRestoreNavWait: null,
+  proxyNeedsRetry: false,
+  pendingProxy: null,
+  proxyNavWait: null
+})
 
-function withBoundedOutcome<T>(promise: Promise<T>, timeoutMs: number): Promise<BoundedOutcome<T>> {
-  return withTimeout<BoundedOutcome<T>>(
+const withBoundedOutcome = <T>(
+  promise: Promise<T>,
+  timeoutMs: number
+): Promise<BoundedOutcome<T>> =>
+  withTimeout<BoundedOutcome<T>>(
     promise.then(
       (value) => ({ status: 'resolved', value }) as const,
       (error: unknown) => ({ status: 'rejected', error }) as const
@@ -74,7 +78,6 @@ function withBoundedOutcome<T>(promise: Promise<T>, timeoutMs: number): Promise<
     timeoutMs,
     { status: 'timeout' }
   )
-}
 
 export class CookieClearInProgress extends Error {
   constructor(readonly cleared: Promise<void>) {
@@ -169,6 +172,7 @@ export function startPartitionCookieRestore(args: {
   const { profile, state, isCurrentState, isCurrentProfile, allowUnreadKeychain } = args
   state.cookieRestoreNeedsRetry = false
   state.cookieRestoreSettled = false
+  state.unreadKeychainReason = null
   state.cookieRestoreNavWait = null
   const run = (async () => {
     const [{ restoreBrowserSessionCookies }, saveNow] = await Promise.all([
@@ -197,6 +201,7 @@ export function startPartitionCookieRestore(args: {
         allowUnreadKeychain &&
         (unreadReason === 'keychain_locked' || unreadReason === 'keychain_unavailable')
       ) {
+        state.unreadKeychainReason = unreadReason
         console.warn(
           `[browser-session-cookies] Continuing without saved cookies for ${profile.id} (${unreadReason}); sealed snapshot preserved`
         )
@@ -215,27 +220,24 @@ export function startPartitionCookieRestore(args: {
   })()
   state.cookieRestore = run
   // Track completion and clear rejected restore promises so later callers can recover.
-  void run.then(
-    () => {
-      if (isCurrentState() && state.cookieRestore === run) {
-        state.cookieRestoreSettled = true
-        if (state.cookieRestoreNavWait?.work === run) {
-          state.cookieRestoreNavWait = null
-        }
-      }
-    },
-    () => {
-      if (isCurrentState() && state.cookieRestore === run) {
-        state.cookieRestore = null
-        state.cookieRestoreSettled = false
-        if (state.cookieRestoreNavWait?.work === run) {
-          state.cookieRestoreNavWait = null
-        }
-        if (isCurrentProfile()) {
-          state.cookieRestoreNeedsRetry = true
-        }
+  const finish = (settled: boolean): void => {
+    if (!isCurrentState() || state.cookieRestore !== run) {
+      return
+    }
+    state.cookieRestoreSettled = settled
+    if (state.cookieRestoreNavWait?.work === run) {
+      state.cookieRestoreNavWait = null
+    }
+    if (!settled) {
+      state.cookieRestore = null
+      if (isCurrentProfile()) {
+        state.cookieRestoreNeedsRetry = true
       }
     }
+  }
+  void run.then(
+    () => finish(true),
+    () => finish(false)
   )
   return run
 }

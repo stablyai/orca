@@ -9,6 +9,7 @@ import {
   awaitRetainedCookieNavWait,
   CookieClearInProgress,
   createPartitionInitState,
+  formatCookieRestoreUnreadError,
   isCookieRestoreRecoverableByClearError,
   startPartitionCookieRestore,
   type PartitionInitState
@@ -74,7 +75,11 @@ export class BrowserSessionLazyInitializer {
 
   markCookiesCleared(partition: string): void {
     const state = this.states.get(partition)
-    if (state && !state.deferred && !state.cookieRestore) {
+    if (!state || state.deferred || (state.cookieRestore && !state.cookieRestoreSettled)) {
+      return
+    }
+    state.unreadKeychainReason = null
+    if (!state.cookieRestore) {
       state.cookieRestoreNeedsRetry = false
       state.cookieRestoreSettled = true
       state.cookieRestoreNavWait = null
@@ -82,12 +87,12 @@ export class BrowserSessionLazyInitializer {
   }
 
   forget(partition: string): Promise<void> | null {
-    const pendingCookieRestore = this.states.get(partition)?.cookieRestore ?? null
+    const pending = this.states.get(partition)?.cookieRestore ?? null
     this.states.delete(partition)
-    return pendingCookieRestore
+    return pending
   }
 
-  private activeProfile(partition: string): BrowserSessionProfile | undefined {
+  private activeProfile = (partition: string): BrowserSessionProfile | undefined => {
     const id = this.profiles.idForPartition(partition)
     return id ? this.profiles.get(id) : undefined
   }
@@ -140,10 +145,21 @@ export class BrowserSessionLazyInitializer {
     }
   }
 
+  private startCookieRestore(
+    partition: string,
+    profile: BrowserSessionProfile,
+    state: PartitionInitState
+  ): Promise<void> {
+    return startPartitionCookieRestore({
+      profile,
+      state,
+      isCurrentState: () => this.states.get(partition) === state,
+      isCurrentProfile: () => this.profiles.get(profile.id)?.partition === partition,
+      allowUnreadKeychain: this.allowUnreadKeychain
+    })
+  }
+
   private materializeIfDeferred(partition: string, state: PartitionInitState): void {
-    if (!state.deferred) {
-      return
-    }
     const profile = this.activeProfile(partition)
     if (!profile) {
       state.deferred = false
@@ -184,13 +200,7 @@ export class BrowserSessionLazyInitializer {
         }
       })
       .finally(() => releaseGate?.())
-    startPartitionCookieRestore({
-      profile,
-      state,
-      isCurrentState,
-      isCurrentProfile,
-      allowUnreadKeychain: this.allowUnreadKeychain
-    })
+    this.startCookieRestore(partition, profile, state)
   }
 
   ensureInitialized(partition: string, options?: EnsureBrowserSessionInitOptions): Promise<void> {
@@ -224,23 +234,19 @@ export class BrowserSessionLazyInitializer {
       (options?.readiness === undefined && options?.waitForCookieRestore === true)
     const fullCookies = cookiesOnly || options?.waitForCookieRestore === true
     const retryWait = options?.retryWait === true
-    const waits: Promise<void>[] = []
-    if (!cookiesOnly) {
-      const proxyWait = this.pendingProxyNavWait(partition, state, retryWait)
-      if (proxyWait) {
-        waits.push(proxyWait)
-      }
-    }
-    const cookieWait = fullCookies
-      ? this.awaitFullCookieRestore(partition, state, options?.allowUnreadSnapshot === true)
-      : this.pendingCookieNavWait(partition, state, retryWait)
-    if (cookieWait) {
-      waits.push(cookieWait)
-    }
+    const waits = [
+      cookiesOnly ? null : this.pendingProxyNavWait(partition, state, retryWait),
+      fullCookies
+        ? this.awaitFullCookieRestore(partition, state, options?.allowUnreadSnapshot === true)
+        : this.pendingCookieNavWait(partition, state, retryWait)
+    ].filter((wait): wait is Promise<void> => wait !== null)
     if (waits.length > 0) {
       await Promise.all(waits)
     }
     this.assertActiveProfile(partition, wasLocalProfile)
+    if (cookiesOnly && !options?.allowUnreadSnapshot && state.unreadKeychainReason) {
+      throw new Error(formatCookieRestoreUnreadError(state.unreadKeychainReason))
+    }
   }
 
   private pendingProxyNavWait(
@@ -301,15 +307,7 @@ export class BrowserSessionLazyInitializer {
       state.cookieRestoreNeedsRetry = false
       return Promise.reject(new Error('browser_profile_deleted'))
     }
-    const isCurrentState = (): boolean => this.states.get(partition) === state
-    const isCurrentProfile = (): boolean => this.profiles.get(profile.id)?.partition === partition
-    return startPartitionCookieRestore({
-      profile,
-      state,
-      isCurrentState,
-      isCurrentProfile,
-      allowUnreadKeychain: this.allowUnreadKeychain
-    })
+    return this.startCookieRestore(partition, profile, state)
   }
 
   private awaitFullCookieRestore(

@@ -173,6 +173,10 @@ describe('offscreen session init with locked or unavailable keyring', () => {
         )
         expect(created).toBe('created')
         expect(lazy.needsInitialization(PART_DEFAULT)).toBe(false)
+        // Cookie imports/copies (cookie-only readiness) still refuse to mutate an unread profile.
+        await expect(
+          lazy.ensureInitialized(PART_DEFAULT, { waitForCookieRestore: true })
+        ).rejects.toThrow(`browser_session_cookie_restore_unread:${_reason}`)
 
         // Live session cookies stay in memory while saves, durable writes, and quit leave disk untouched.
         await jar.cookies.set({ url: 'https://example.com/', name: 'LIVE_SID', value: 'ephemeral' })

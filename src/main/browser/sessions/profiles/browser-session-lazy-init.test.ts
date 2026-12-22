@@ -204,7 +204,8 @@ describe('BrowserSessionLazyInitializer invariants', () => {
         )
         expect(desktop.needsInitialization(PROFILE.partition)).toBe(true)
 
-        // Serve mode configures allowUnreadKeychain once on reset and settles without retrying.
+        // Serve mode configures allowUnreadKeychain once on reset and settles navigation without retrying,
+        // while cookie-only callers (imports, copies) still fail closed until a full clear.
         const serve = createInitializer()
         serve.reset(true)
         serve.deferIfUnmaterialized(PROFILE.partition)
@@ -215,6 +216,19 @@ describe('BrowserSessionLazyInitializer invariants', () => {
           })
         ).resolves.toBeUndefined()
         expect(serve.needsInitialization(PROFILE.partition)).toBe(false)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).rejects.toThrow(`browser_session_cookie_restore_unread:${reason}`)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, {
+            readiness: 'cookies',
+            allowUnreadSnapshot: true
+          })
+        ).resolves.toBeUndefined()
+        serve.markCookiesCleared(PROFILE.partition)
+        await expect(
+          serve.ensureInitialized(PROFILE.partition, { waitForCookieRestore: true })
+        ).resolves.toBeUndefined()
       }
 
       // Non-keychain unread failures stay fatal even with allowUnreadKeychain enabled.
