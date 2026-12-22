@@ -1,5 +1,6 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
+import { saveQuiboAgentCliUpdateDefault } from '../../quibo/agent-cli-update-default'
 import { app, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { hasFullTrustWindow, windowOfSender } from '../../window/app-window-registry'
@@ -141,6 +142,7 @@ export async function registerCoreHandlers(
     registerStatsHandlers(stats)
     registerNotificationHandlers(store, runtime)
     registerSettingsHandlers(store, agentAwakeService)
+    saveQuiboAgentCliUpdateDefault(store)
     registerAgentCliAutoUpdate(runtime, store)
     registerDesktopReceipts(runtime)
     registerLazySkillsHandlers(store, runtime)
