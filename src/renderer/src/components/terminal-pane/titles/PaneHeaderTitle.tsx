@@ -4,6 +4,7 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
 
 type PaneHeaderTitleProps = {
@@ -16,6 +17,7 @@ type PaneHeaderTitleProps = {
   tabSources: PaneHeaderTabSources
   /** Session-restore notice; takes the sub-label's place while the pane's banner would be covered. */
   notice: string | null
+  onBeginPaneDrag?: (paneId: number, handle: HTMLElement, event: PointerEvent) => void
   onStartRename: (paneId: number, prefill: string) => void
 }
 
@@ -41,6 +43,7 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
   folderPath,
   tabSources,
   notice,
+  onBeginPaneDrag,
   onStartRename
 }: PaneHeaderTitleProps): React.JSX.Element {
   const t = useTranslate()
@@ -74,7 +77,11 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
     <>
       {/* The tooltip sits on the lead too: below 64px the title text is hidden when a lead is shown. */}
       <span
-        className="pane-title-lead"
+        className={cn(
+          'pane-title-lead',
+          onBeginPaneDrag && 'self-stretch cursor-grab active:cursor-grabbing'
+        )}
+        onPointerDown={(event) => onBeginPaneDrag?.(paneId, event.currentTarget, event.nativeEvent)}
         title={title}
         data-agent-icon={iconAgentType ?? undefined}
         data-shell-icon={iconAgentType ? undefined : (tabSources.shell ?? 'generic')}
