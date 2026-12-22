@@ -34237,9 +34237,7 @@
     },
     "page": {
       "serverDownTitle": "无法连接到 {{host}}",
-      "serverReconnectingTitle": "正在重新连接到 {{host}}",
       "serverDownBody": "请确认 {{host}} 上正在运行 Orca，然后重新连接",
-      "serverReconnectingBody": "与服务器的连接已断开。Orca 正在自动重试",
       "serverReconnect": "重新连接"
     },
     "setup": {
