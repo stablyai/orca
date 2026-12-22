@@ -22,8 +22,13 @@ import { insertPRChatAction } from './pr-watch-tables'
 import { prWatchCandidate, type PRWatchWorkspace } from './pr-watch-types'
 
 const refresh = vi.hoisted(() => {
-  const state: { observe?: PRRefreshOutcomeObserver; schedule: ReturnType<typeof vi.fn> } = {
-    schedule: vi.fn()
+  const state: {
+    observe?: PRRefreshOutcomeObserver
+    schedule: ReturnType<typeof vi.fn>
+    cancel: ReturnType<typeof vi.fn>
+  } = {
+    schedule: vi.fn(),
+    cancel: vi.fn()
   }
   return state
 })
@@ -36,7 +41,7 @@ vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
   },
   setPRWatchJobHooks: () => {},
   schedulePRWatchRead: refresh.schedule,
-  cancelPRWatchRead: () => {}
+  cancelPRWatchRead: refresh.cancel
 }))
 
 function openWatchDatabase(root: string) {
@@ -333,27 +338,63 @@ it('sweeps close-only chat rows left by a rollback without treating delivered ro
 
 it.each([
   { scenario: 'SQLite rejects the close and the watch retries it', mode: 'retry' },
+  { scenario: 'SQLite rejects cleanup and the watch retries it', mode: 'sweep-retry' },
   {
     scenario: 'SQLite rejects CI and the watch retries the closed observation',
     mode: 'head-retry'
   },
   { scenario: 'cleanup crosses the watch deadline', mode: 'expiry' },
   { scenario: 'SQLite rejects the first close write after expiry', mode: 'expiry-failure' },
-  { scenario: 'the host stops just after saving the close', mode: 'stop' }
+  { scenario: 'the host stops just after saving the close', mode: 'stop' },
+  { scenario: 'a newer watch settles during closure persistence', mode: 'renewal' }
 ])('preserves accepted CI when $scenario', async ({ mode }) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
   const domain = await openWatchDatabase(root)
   const storage = prWatchStorage(domain)
   let stoppedAfterClose = false
+  const prKey = 'github.com/stablyai/orca#42'
+  const movedHead = 'b'.repeat(40)
   const database: PRWatchStorage =
-    mode === 'stop'
+    mode === 'stop' || mode === 'renewal'
       ? {
           ...storage,
           async write(operation) {
             const result = await storage.write(operation)
             if (operation.kind === 'closed-unmerged') {
-              service.stop()
-              stoppedAfterClose = true
+              if (mode === 'stop') {
+                service.stop()
+                stoppedAfterClose = true
+              } else {
+                const anchor = { itemId: 'renewed-action', revision: 1 }
+                const observedAt = eventAt + 1_000
+                await service['settleActions'](
+                  {
+                    chatId: 'renewed',
+                    anchor,
+                    obligations: [],
+                    attempts: 0,
+                    finishedAt: observedAt,
+                    resolveDeadlineAt: now,
+                    verifyDeadlineAt: now
+                  },
+                  [],
+                  [
+                    {
+                      action: {
+                        ...pr,
+                        forgeHost: 'github.com',
+                        chatId: 'renewed',
+                        anchor,
+                        kind: 'pushed',
+                        headSha: movedHead,
+                        observedAt
+                      },
+                      candidate: prWatchCandidate(workspace, pr.number),
+                      movedAt: observedAt
+                    }
+                  ]
+                )
+              }
             }
             return result
           }
@@ -393,6 +434,9 @@ it.each([
         now = expiresAt
         return chatId !== 'deleted'
       }
+      if (mode === 'sweep-retry' && now >= eventAt + 62_000) {
+        return chatId !== 'deleted'
+      }
       return true
     },
     chatWorkspace: async () => workspace,
@@ -412,7 +456,7 @@ it.each([
       observedAt: eventAt - 1_000
     }
     insertPRChatAction(db, action)
-    if (expiresDuringSweep) {
+    if (expiresDuringSweep || mode === 'sweep-retry') {
       insertPRChatAction(db, { ...action, chatId: 'deleted' })
     }
     if (mode === 'retry' || mode === 'head-retry' || mode === 'expiry-failure') {
@@ -423,8 +467,16 @@ it.each([
       WHEN EXISTS (SELECT 1 FROM close_write_failure_fixture WHERE active = 1)
       BEGIN SELECT RAISE(ABORT, 'fixture write failed'); END;`)
     }
+    if (mode === 'sweep-retry') {
+      db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
+        INSERT INTO close_write_failure_fixture VALUES (1);
+        CREATE TRIGGER reject_sweep_fixture BEFORE DELETE ON pr_chat_actions
+        WHEN EXISTS (SELECT 1 FROM close_write_failure_fixture WHERE active = 1)
+        BEGIN SELECT RAISE(ABORT, 'fixture sweep failed'); END;`)
+    }
     await service.start()
     refresh.schedule.mockClear()
+    refresh.cancel.mockClear()
     const observe = () =>
       refresh.observe!(
         prWatchCandidate(workspace, pr.number),
@@ -494,7 +546,23 @@ it.each([
       expect(refresh.schedule).not.toHaveBeenCalled()
       return
     }
+    if (mode === 'sweep-retry') {
+      now += 60_000
+    }
+    const retryAt = now + 60_000
     observe()
+    if (mode === 'renewal') {
+      await service['inOrder'](prKey, async () => {})
+      expect(refresh.schedule).toHaveBeenCalledTimes(1)
+      expect(refresh.cancel).not.toHaveBeenCalled()
+      expect(await database.read({ kind: 'heads', prKey })).toEqual([
+        expect.objectContaining({ headSha: movedHead })
+      ])
+      expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([
+        { chat_id: 'origin' }
+      ])
+      return
+    }
     if (mode === 'stop') {
       await vi.waitFor(() => expect(stoppedAfterClose).toBe(true))
       expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([
@@ -507,7 +575,7 @@ it.each([
       return
     }
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
-    if (mode === 'head-retry') {
+    if (mode === 'head-retry' || mode === 'sweep-retry') {
       expect(await journal.reads.hasRecordedItem(ciId)).toBe(false)
       expect(db.prepare('SELECT id FROM pr_close_deliveries').all()).toEqual([])
       expect(refresh.schedule).toHaveBeenCalledTimes(1)
@@ -516,6 +584,9 @@ it.each([
     }
     expect(await journal.reads.hasRecordedItem(closeId)).toBe(false)
     db.prepare('UPDATE close_write_failure_fixture SET active = 0').run()
+    if (mode === 'sweep-retry') {
+      now = retryAt
+    }
     observe()
     await vi.waitFor(async () => {
       expect(await journal.reads.hasRecordedItem(closeId), JSON.stringify(warn.mock.calls)).toBe(
@@ -528,7 +599,7 @@ it.each([
       [
         { prKey: 'github.com/stablyai/orca#42' },
         expect.objectContaining({ linkedPRNumber: 42 }),
-        eventAt + 62_000
+        retryAt
       ]
     ])
   } finally {

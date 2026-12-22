@@ -214,9 +214,9 @@ export class PRWatchService {
     }
   }
 
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
+  private activeWatch(prKey: string): ChatWatch | null {
     const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
+    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch : null
   }
 
   private async observe(
@@ -240,37 +240,35 @@ export class PRWatchService {
     if (pr.headSha) {
       await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
     }
-    const active = this.activeCandidate(prKey)
+    const active = this.activeWatch(prKey)
     if (this.stopped || !active) {
-      return
-    }
-    await this.sweepGoneChats(false)
-    if (this.stopped) {
       return
     }
     const closedAt = pr.state === 'closed' ? pr.closedAt : undefined
     let retryClose = Boolean(closedAt && Number.isFinite(Date.parse(closedAt)))
     const rollup = observedPRCheckRollup(outcome)
     try {
-      if (pr.headSha && rollup) {
+      await this.sweepGoneChats(false)
+      if (!this.stopped && pr.headSha && rollup) {
         await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
       }
       if (!this.stopped && closedAt && retryClose) {
         retryClose = !(await this.deliveries.recordClose(prKey, closedAt, () => this.stopped))
       }
     } finally {
-      const retry = retryClose && !this.stopped && this.activeCandidate(prKey)
+      const retry = retryClose && !this.stopped && this.activeWatch(prKey)
       if (retry) {
-        refresh.schedulePRWatchRead({ prKey }, retry, this.now() + CLOSE_RETRY_MS)
+        refresh.schedulePRWatchRead({ prKey }, retry.candidate, this.now() + CLOSE_RETRY_MS)
       }
     }
-    if (this.stopped || !pr.headSha) {
+    const obsolete = () => this.stopped || (closedAt && this.chatWatches.get(prKey) !== active)
+    if (obsolete() || !pr.headSha) {
       return
     }
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped || retryClose) {
+      : this.earlierHeads.scheduleMoved(prKey, active.candidate))
+    if (obsolete() || retryClose) {
       return
     }
     if (prWatchSettled(pr)) {
@@ -280,7 +278,7 @@ export class PRWatchService {
     const plan = prWatchReadPlan(outcome)
     const nextDueAt = plan && prWatchPlanDueAt(plan)
     if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
+      refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
     }
   }
 
