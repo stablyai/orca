@@ -5,10 +5,7 @@ import {
   CODEX_STRUCTURED_HANDLE_NAMESPACE,
   isAgentSessionProviderHandleInNamespace
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import type {
-  AgentSessionAcquisition,
-  StructuredAgentSessionAcquireInput
-} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type * as Adapter from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as acqLifecycle from './codex-structured-acquisition-lifecycle'
 import { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import { createCodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
@@ -27,7 +24,7 @@ import { codexEchoedSend } from '../journal/codex-structured-journal-translation
 import * as authRetirement from '../launch/codex-auth-retirement'
 
 export async function acquireCodexStructuredSession(input: {
-  input: StructuredAgentSessionAcquireInput
+  input: Adapter.StructuredAgentSessionAcquireInput
   deps: sessionState.CodexStructuredSessionAdapterDeps
   sessions: Map<string, sessionState.CodexSession>
   acquisitions: sessionState.CodexAcquisitionRegistry
@@ -44,7 +41,7 @@ export async function acquireCodexStructuredSession(input: {
   ) => void
   handleUnhandledFrame: (sessionId: string, kind: string, payload: unknown) => void
   forceCloseUnexpected: CodexStructuredSessionTeardown['forceCloseUnexpected']
-}): Promise<AgentSessionAcquisition> {
+}): Promise<Adapter.AgentSessionAcquisition> {
   const { input: acquireInput, deps, sessions, acquisitions, notificationRetries } = input
   const sessionId = acquireInput.identity.sessionId
   const { previousAttempt, attempt } = acquisitions.start(sessionId)
@@ -282,7 +279,8 @@ export async function acquireCodexStructuredSession(input: {
         openInput
       )
     }
-    return { process, acquisitionGeneration, launchAccount, checkNamed: launch.checkNamed }
+    const acquired = { process, acquisitionGeneration, launchAccount }
+    return launch.checkNamed ? { ...acquired, checkNamed: launch.checkNamed } : acquired
   } catch (error) {
     const failure = startupOutcome.codexUnsentAcquireFailure(error, launchHome)
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
