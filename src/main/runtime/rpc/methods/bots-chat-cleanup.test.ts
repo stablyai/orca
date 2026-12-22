@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../bots/bot.test-fixture'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -18,6 +18,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { BOT_CHAT_CLEANUP_METHODS } from './bots-chat-cleanup'
 
 it('only forgets a previewed, still closed chat on owner confirmation', async () => {
+  const now = 1_800_000_000_000
   const root = await scaleDirectory()
   const ids = Array.from({ length: 10 }, (_, i) => `00000000-0000-4000-8000-00000000000${i}`)
   const [home, old, reopened, fresh, other, busy, current, held, promoted, unknown] = ids
@@ -38,7 +39,7 @@ it('only forgets a previewed, still closed chat on owner confirmation', async ()
             },
       lastTurn: {
         state: id === busy ? ('open' as const) : ('settled' as const),
-        at: id === fresh ? Date.now() : 10000
+        at: id === fresh ? now - 24 * 3600000 : 10000
       }
     }
   })
@@ -87,6 +88,7 @@ it('only forgets a previewed, still closed chat on owner confirmation', async ()
     reconcileStructuredQuestionAttention: () => {},
     answerLayoutWrite: async (fn: () => Promise<object>) => ({ ...(await fn()), frameSeq: 1 })
   } as unknown as OrcaRuntimeService
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now)
   const [preview, deleteClosed] = BOT_CHAT_CLEANUP_METHODS
   const owner = { runtime, caller: { kind: 'desktop' as const } }
   try {
@@ -130,6 +132,7 @@ it('only forgets a previewed, still closed chat on owner confirmation', async ()
         .toSorted()
     ).toEqual([home, reopened, fresh, other, busy, current, held, promoted, unknown])
   } finally {
+    clock.mockRestore()
     setStructuredAgentSessionHost(null)
     db.close()
   }
