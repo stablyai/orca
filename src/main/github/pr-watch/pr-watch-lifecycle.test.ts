@@ -19,10 +19,12 @@ import type {
 } from './pr-watch-storage'
 import { prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-types'
 
-const resume = vi.hoisted(() => ({
-  settle: null as PRPendingActionResumeDeps['settle'] | null,
-  verifyRead: async () => {}
-}))
+const resume = vi.hoisted(
+  (): { settle: PRPendingActionResumeDeps['settle'] | null; verifyRead: () => Promise<void> } => ({
+    settle: null,
+    verifyRead: async () => {}
+  })
+)
 vi.mock('./pr-pending-action-resume', () => ({
   PRPendingActionResume: class {
     constructor(deps: PRPendingActionResumeDeps) {
@@ -137,6 +139,12 @@ function fixture(
           break
         case 'head':
           result = { final: true, chatIds: [] }
+          break
+        case 'defer':
+        case 'delete-head':
+        case 'delete-moved':
+        case 'delivered':
+        case 'retire':
           break
       }
       const overridden = await hooks.afterWrite?.(operation, ownsPR ? [PR_KEY] : [])
