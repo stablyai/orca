@@ -54,6 +54,20 @@ export function botMailSessionStillCurrent(
   return !!recipient && recipient.sessionId === sessionId
 }
 
+/** Where an item's Chat link opens: the chat itself while it takes mail, else the bot's current Home
+ *  Chat — the same reach chain `botMailSession` routes by, without ensuring a new session. */
+export async function botItemChatOpenTarget(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  chatId: string
+): Promise<{ sessionId: string | null; closedHome: boolean }> {
+  if (await botChatTakingMail(runtime, bot, chatId)) {
+    return { sessionId: chatId, closedHome: false }
+  }
+  const home = botHome(bot, botHomeOfChat(runtime, bot, chatId))
+  return { sessionId: home ?? chatId, closedHome: home != null && home !== chatId }
+}
+
 /** Closes a room member's chat. The workers it started still report, so its Runs go to the chat
  *  that reads the bot's mail for it now (Home Chat), as its items' mail does. */
 export async function closeMemberChat(

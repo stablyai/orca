@@ -305,6 +305,17 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
+/** Where an item's Chat link opens: its chat while it takes mail, else the bot's current Home Chat.
+ *  Read-only; resolved at the click, as item mail routing does. */
+export const BotItemChatOpenTarget = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot'),
+    chatId: requiredString('Missing chat id')
+  })
+)
+export type BotItemChatOpenTargetParams = z.infer<typeof BotItemChatOpenTarget>
+export type BotItemChatOpenTargetResult = { sessionId: string | null; closedHome: boolean }
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
 export type BotItemsListParams = z.infer<typeof BotItemsList>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

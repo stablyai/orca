@@ -5,6 +5,9 @@ export type BotItemChatTarget = {
   sessionId: string | null
   isHome: boolean
   gone: boolean
+  /** Set only by a click-time resolution (`bots.items.chatOpenTarget`): the saved chat was closed,
+   *  so the link fell to the bot's current Home Chat, as item mail routes. */
+  closedHome?: boolean
 }
 
 /** Chat session an item's Chat link opens: its own chat while it exists, else the bot's Home Chat

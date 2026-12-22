@@ -11,6 +11,7 @@ import {
 } from '../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../shared/bot-types'
 import {
+  BotItemChatOpenTarget,
   BotItemsList,
   BotItemsOwnerReassign,
   BotItemsReassign,
@@ -23,7 +24,7 @@ import { botHomeFolder } from '../../../bots/bot-home'
 import { assertBotItemVersion } from '../../../bots/bot-items-edits'
 import type { BotItemReassignTarget, BotItemRecord } from '../../../bots/bot-items-schema'
 import { assertBotItemOwnerWrite } from '../../../bots/bot-items-tables'
-import { botHomeMailSession } from '../../../bots/bot-mail-chat'
+import { botHomeMailSession, botItemChatOpenTarget } from '../../../bots/bot-mail-chat'
 import { isBotOwnChat } from '../../../bots/bot-own-chat'
 import { actingTeammateOf } from '../../../bots/team-share/bot-share-chats'
 import { SHARE_BY_BOT } from '../../../../shared/bots/bot-share-rpc-methods'
@@ -284,11 +285,28 @@ const OWNER_REASSIGN = defineMethod({
   }
 })
 
+/** Where an item's Chat link opens, resolved at the click as item mail routing does: the chat while
+ *  it takes mail, else the bot's current Home Chat. */
+const CHAT_OPEN_TARGET = defineMethod({
+  name: 'bots.items.chatOpenTarget',
+  permission: 'workspace',
+  share: 'not-shared',
+  params: BotItemChatOpenTarget,
+  handler: async (params, { runtime }) => {
+    runtime.bots.assertEnabled()
+    const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+    return bot
+      ? botItemChatOpenTarget(runtime, bot, params.chatId)
+      : { sessionId: null, closedHome: false }
+  }
+})
+
 export const BOT_ITEMS_METHODS = [
   ...BOT_ITEMS_WRITE_METHODS,
   REASSIGN,
   ...BOT_ITEMS_OWNER_METHODS,
   OWNER_REASSIGN,
   LIST,
-  SHOW
+  SHOW,
+  CHAT_OPEN_TARGET
 ]

@@ -34263,7 +34263,8 @@
         "label": "Search items",
         "placeholder": "Search items…",
         "noMatches": "No items match “{{query}}”."
-      }
+      },
+      "chatClosedFallback": "Original chat was closed. Opens Home Chat."
     },
     "search": {
       "open": "Search bots",

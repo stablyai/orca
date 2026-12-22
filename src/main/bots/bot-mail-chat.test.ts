@@ -1,13 +1,29 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { botHome, withoutBotHome } from '../../shared/bots/bot-home-of'
 import type { BotAccountShare } from '../../shared/bots/bot-team-shares'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botHomeOfChat } from './bot-conversation-acts-for'
+import { botItemChatOpenTarget } from './bot-mail-chat'
 import { makeTestBot } from './bot.test-fixture'
 import { botShareListedBots } from './team-share/bot-share-access'
+
+const reach = vi.hoisted(() => {
+  const state: { taking: { title: string | null; sessionId: string } | null } = { taking: null }
+  return state
+})
+
+// The item Chat link's resolver routes by the same reach chain as mail; stub the reach verdicts.
+vi.mock('../runtime/rpc/methods/bots-chat-reach', () => ({
+  botChatMailReach: vi.fn(),
+  botChatMailReachNow: vi.fn(),
+  botChatTakingMail: async () => reach.taking,
+  botChatTakingMailNow: vi.fn(),
+  botChatForOpen: vi.fn()
+}))
 
 // Orca session ids, so a /clear chain resolves to its root.
 const ALICE_SIDE = '00000000-0000-4000-8000-0000000000a1'
@@ -120,5 +136,56 @@ describe('deleting a teammate’s Home takes its pointer with it', () => {
   it('leaves the shares as they were when the deleted chat was no Home', () => {
     const bot = makeTestBot({ chatSessionId: 'owner-home', shares: [aliceShare(ALICE_HOME)] })
     expect(withoutBotHome(bot, new Set([OWNER_SIDE, 'owner-home'])).shares).toBe(bot.shares)
+  })
+})
+
+describe('an item’s Chat link opens the mail routing’s target', () => {
+  afterEach(() => {
+    reach.taking = null
+  })
+
+  // The resolver hands the runtime to the stubbed reach and to botHomeOfChat, which reads only the
+  // stub sources above for a bot without shares.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reach chain is stubbed above.
+  const runtime = sources as unknown as OrcaRuntimeService
+
+  it('opens the chat itself while it takes mail', async () => {
+    reach.taking = { title: null, sessionId: ALICE_SIDE }
+    await expect(
+      botItemChatOpenTarget(
+        runtime,
+        makeTestBot({ chatSessionId: 'owner-home', shares: [] }),
+        ALICE_SIDE
+      )
+    ).resolves.toEqual({ sessionId: ALICE_SIDE, closedHome: false })
+  })
+
+  it('opens the current Home Chat once the chat no longer takes mail', async () => {
+    reach.taking = null
+    await expect(
+      botItemChatOpenTarget(
+        runtime,
+        makeTestBot({ chatSessionId: 'owner-home', shares: [] }),
+        ALICE_SIDE
+      )
+    ).resolves.toEqual({ sessionId: 'owner-home', closedHome: true })
+  })
+
+  it('opens the saved chat when no Home exists', async () => {
+    reach.taking = null
+    await expect(
+      botItemChatOpenTarget(runtime, makeTestBot({ chatSessionId: null, shares: [] }), ALICE_SIDE)
+    ).resolves.toEqual({ sessionId: ALICE_SIDE, closedHome: false })
+  })
+
+  it('reports nothing closed when the saved chat is the current Home', async () => {
+    reach.taking = null
+    await expect(
+      botItemChatOpenTarget(
+        runtime,
+        makeTestBot({ chatSessionId: ALICE_SIDE, shares: [] }),
+        ALICE_SIDE
+      )
+    ).resolves.toEqual({ sessionId: ALICE_SIDE, closedHome: false })
   })
 })

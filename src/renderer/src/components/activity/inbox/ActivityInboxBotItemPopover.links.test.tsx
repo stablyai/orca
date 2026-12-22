@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -36,6 +36,9 @@ vi.mock('sonner', () => ({
   toast: { error: vi.fn(), info: vi.fn(), success: vi.fn(), warning: vi.fn() }
 }))
 vi.mock('@/components/bots/bot-session-open', () => ({ openBotSession: vi.fn() }))
+vi.mock('@/components/bots/items/bot-item-chat-open-target', () => ({
+  resolveBotItemChatOpenTarget: vi.fn(async () => null)
+}))
 vi.mock('@/lib/open-orchestration-worker', () => ({
   openOrchestrationWorker: vi.fn(),
   revealWorkerPane: vi.fn()
@@ -222,7 +225,7 @@ afterEach(() => {
 })
 
 describe('ActivityInboxBotItemPopover link dismissal', () => {
-  it('closes on direct PR, web, worker, file, and chat link clicks while keeping Stop and refused files open', () => {
+  it('closes on direct PR, web, worker, file, and chat link clicks while keeping Stop and refused files open', async () => {
     const onOpenChange = vi.fn()
     render(
       <PopoverLinkHarness onOpenChangeSpy={onOpenChange}>
@@ -317,7 +320,7 @@ describe('ActivityInboxBotItemPopover link dismissal', () => {
       </PopoverLinkHarness>
     )
     fireEvent.click(screen.getByRole('button', { name: 'PR triage chat' }))
-    expect(openBotSession).toHaveBeenCalledWith(fixtureCos, 'sess-1')
+    await waitFor(() => expect(openBotSession).toHaveBeenCalledWith(fixtureCos, 'sess-1'))
     expect(onOpenChange).toHaveBeenCalledWith(false)
 
     cleanup()
