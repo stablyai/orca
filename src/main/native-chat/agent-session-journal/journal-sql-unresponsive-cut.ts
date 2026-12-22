@@ -24,8 +24,9 @@ export type HostUnresponsiveCut = HostUsageLimitCut & {
   refusedSend?: string
 }
 
-/** A refused send by its client message id, or a turn Orca stopped because it hung. */
-export type UnresponsiveCutTarget = { refusedSend: string } | { hungTurn: string }
+/** A refused send by its client message id, or a turn Orca stopped because it hung; `running`
+ *  reads that turn before Orca stops it. */
+export type UnresponsiveCutTarget = { refusedSend: string } | { hungTurn: string; running?: true }
 
 /** The latest root turn, when one of its own status rows says its agent could not start, ended mid-turn
  *  or found its provider unavailable, or it is the `hungTurn` Orca stopped, and nothing was sent since. Usage limits and sign-in failures keep
@@ -43,7 +44,8 @@ export function readJournalSqlUnresponsiveCut(
   if (
     latest.kind !== 'turn' ||
     (hung !== undefined && latest.item.itemId !== hung) ||
-    (latest.verdict !== 'failure' &&
+    (target?.running !== true &&
+      latest.verdict !== 'failure' &&
       latest.verdict !== 'interruption' &&
       (hung === undefined || latest.verdict !== 'cancellation'))
   ) {

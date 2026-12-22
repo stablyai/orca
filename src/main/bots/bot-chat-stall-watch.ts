@@ -96,6 +96,16 @@ export class BotChatStallWatch {
     watch.unsubscribe = unsubscribe
   }
 
+  /** Whether `turn` is still the silent one: same turn, no tool or prompt since, past the limit. */
+  stillHung(sessionId: string, turn: HungBotTurn): boolean {
+    const watch = this.watches.get(sessionId)
+    return (
+      watch !== undefined &&
+      this.quiet(watch)?.turnItemId === turn.turnItemId &&
+      this.now() - watch.activityAt >= BOT_CHAT_STALL_MS
+    )
+  }
+
   end(sessionId: string): void {
     const watch = this.watches.get(sessionId)
     if (watch) {
@@ -159,13 +169,18 @@ export class BotChatStallWatch {
   }
 
   private stalled(watch: Watch): HungBotTurn | undefined {
+    const turn = this.quiet(watch)
+    return turn && watch.fired !== turn.turnItemId ? turn : undefined
+  }
+
+  /** The running turn while nothing it does is work: no tool, no prompt, nobody asked. */
+  private quiet(watch: Watch): HungBotTurn | undefined {
     const { turn } = watch
     return turn &&
       !watch.seeding &&
       !watch.attention &&
       watch.tools.size === 0 &&
-      watch.prompts.size === 0 &&
-      watch.fired !== turn.turnItemId
+      watch.prompts.size === 0
       ? turn
       : undefined
   }
