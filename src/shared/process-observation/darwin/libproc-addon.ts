@@ -137,7 +137,13 @@ function createHelperBackedAddon(): LibprocAddon {
     if (!isProcessQueryUnavailableError(error)) {
       return null
     }
-    if (client.hasEverStarted?.() || client.isTableStalled?.() || client.isPathStalled?.()) {
+    if (
+      client.hasEverStarted?.() ||
+      client.isTableStalled?.() ||
+      client.isPathStalled?.() ||
+      client.isTableWarmingUp?.() ||
+      client.isPathWarmingUp?.()
+    ) {
       return null
     }
     if (!helperUnavailable) {
