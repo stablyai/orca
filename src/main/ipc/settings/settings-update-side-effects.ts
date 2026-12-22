@@ -172,8 +172,11 @@ export async function applySettingsUpdateSideEffects(args: {
     rebuildSystemTrayMenu()
   }
   if (didLocalWorktreeRootsChange(sanitizedArgs, before, result)) {
-    void prepareLocalWorktreeRootsForRepos(store)
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    // A root created just now is only watched by a sync that runs once it exists.
+    void prepareLocalWorktreeRootsForRepos(store).finally(
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync
+    )
   }
   if (APPEARANCE_MENU_KEYS.some((key) => key in sanitizedArgs)) {
     rebuildAppMenu()

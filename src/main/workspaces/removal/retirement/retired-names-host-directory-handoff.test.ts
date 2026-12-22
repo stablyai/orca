@@ -1,4 +1,4 @@
-// A handed-over project's retired names must land under the key the receiver computes, not the
+// A handed-over project's retired names must land under the key the receiver computes, not only the
 // one this client's per-host Workspace Directory gives.
 import { expect, it } from 'vitest'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -40,15 +40,18 @@ function sourceWithHostDirectory() {
   return { state, plain, siblingKey, hostKey }
 }
 
-it('files both histories under the key the target profile reads', () => {
+it('files both histories under every key the target profile may read', () => {
   const { state, plain, siblingKey, hostKey } = sourceWithHostDirectory()
 
-  const toPlain = extractRetiredNameRegistriesByNamespace(state, repo, plain)
-  expect(Object.keys(toPlain)).toEqual([siblingKey])
-  expect(toPlain[siblingKey]?.names).toEqual(expect.arrayContaining(['nautilus', 'urchin']))
-
-  const toSameDirectory = extractRetiredNameRegistriesByNamespace(state, repo, state.settings)
-  expect(Object.keys(toSameDirectory)).toEqual([hostKey])
+  // A target without the directory reads the sibling key; one with it reads the directory's key, and
+  // the sibling key again once the directory is cleared.
+  for (const targetSettings of [plain, state.settings]) {
+    const transferred = extractRetiredNameRegistriesByNamespace(state, repo, targetSettings)
+    expect(Object.keys(transferred).sort()).toEqual([siblingKey, hostKey].sort())
+    for (const registry of Object.values(transferred)) {
+      expect(registry.names).toEqual(expect.arrayContaining(['nautilus', 'urchin']))
+    }
+  }
 })
 
 it('exports an orcad migration without the client-only host directory in the key', () => {

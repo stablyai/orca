@@ -4,7 +4,10 @@ import {
   type RetiredNameRegistry
 } from '../../../shared/worktree/naming/retired-name-registry'
 import { getRemoteRetirementNamespaceKey } from '../../workspaces/removal/retirement/worktree-name-retirement'
-import { getRemoteRetirementNamespaceKeysToRead } from '../../workspaces/removal/retirement/remote-retirement-namespace-reads'
+import {
+  getRemoteRetirementNamespaceKeysToRead,
+  withoutHostWorkspaceDirectory
+} from '../../workspaces/removal/retirement/remote-retirement-namespace-reads'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 
 export function extractRetiredNameRegistriesByNamespace(
@@ -31,9 +34,22 @@ export function extractRetiredNameRegistriesByNamespace(
       merged = merged ? mergeRetiredNameRegistries(merged, registry) : registry
     }
   }
-  // The target reads the names under the path its own settings give this project.
-  const targetKey = getRemoteRetirementNamespaceKey(sourceRepo, targetSettings, lookup)
-  return merged && targetKey ? { [targetKey]: merged } : {}
+  if (!merged) {
+    return {}
+  }
+  // The target reads the key its own settings give this project, now or after its host directory is
+  // cleared; another project it keeps at the source's root reads the source's key.
+  const registry = merged
+  const keys = [
+    getRemoteRetirementNamespaceKey(sourceRepo, targetSettings, lookup),
+    getRemoteRetirementNamespaceKey(
+      sourceRepo,
+      withoutHostWorkspaceDirectory(targetSettings),
+      lookup
+    ),
+    namespaceKey
+  ]
+  return Object.fromEntries(keys.flatMap((key) => (key ? [[key, registry]] : [])))
 }
 
 export function mergeRetiredNameRegistryMaps(

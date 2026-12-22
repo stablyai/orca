@@ -122,8 +122,11 @@ async function applyBackendSettingsSideEffects(args: {
     }).catch((err) => console.warn('[settings] failed to reconcile managed agent hooks:', err))
   }
   if (didLocalWorktreeRootsChange(sanitizedArgs, before, result)) {
-    void prepareLocalWorktreeRootsForRepos(store)
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
+    // A root created just now is only watched by a sync that runs once it exists.
+    void prepareLocalWorktreeRootsForRepos(store).finally(
+      scheduleCurrentWorktreeBaseDirectoryWatcherSync
+    )
   }
   for (const key of Object.keys(sanitizedArgs)) {
     const afterValue = Reflect.get(result, key)
