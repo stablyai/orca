@@ -20,13 +20,6 @@ import { botClientId } from './host-bots-read'
 import * as h from './mobile-cross-host-purposes'
 import type { HostTarget } from './paired-server-host-query'
 
-type ScopeState = {
-  scopeKey: string
-  staged: Map<string, h.StagedHost>
-  byKey: Map<string, HostTarget>
-  published: typeof h.EMPTY_CROSS_HOST
-}
-
 export function useMobileCrossHostMentions(p: {
   open: boolean
   enabled: boolean
@@ -37,22 +30,35 @@ export function useMobileCrossHostMentions(p: {
   t: Translate
 }): Pick<typeof h.EMPTY_CROSS_HOST, 'bots' | 'slices'> {
   const { open, enabled, client, hostKey, pairedHostId, t } = p
-  const exec = p.executionHost ?? LOCAL_EXECUTION_HOST_ID
-  const rpcCtx = useOptionalRpcClientContext()
-  const gates = useOptionalHostProtocolGates()
+  const [exec, rpcCtx, gates] = [
+    p.executionHost ?? LOCAL_EXECUTION_HOST_ID,
+    useOptionalRpcClientContext(),
+    useOptionalHostProtocolGates()
+  ]
   const scopeKey =
     enabled && client && hostKey && pairedHostId
       ? `${pairedHostId}\0${hostKey}\0${botClientId(client)}\0${exec}`
       : ''
   const [published, setPublished] = useState(h.EMPTY_CROSS_HOST)
-  const stateRef = useRef<ScopeState | null>(null)
+  const stateRef = useRef<ReturnType<typeof h.emptyScope> | null>(null)
+  const readerRef = useRef<symbol | null>(null)
   const refs = useRef({ t, gates })
+
+  useEffect(() => {
+    const id = Symbol()
+    readerRef.current = id
+    h.crossHostReader(id)
+    return () => h.crossHostReader(id, null)
+  }, [])
 
   useEffect(() => {
     refs.current = { t, gates }
     if (stateRef.current && stateRef.current.scopeKey !== scopeKey) {
       stateRef.current = null
       setPublished((cur) => (cur === h.EMPTY_CROSS_HOST ? cur : h.EMPTY_CROSS_HOST))
+      if (!scopeKey) {
+        h.crossHostReader(readerRef.current, new Set())
+      }
     }
   }, [t, gates, scopeKey])
 
@@ -61,20 +67,12 @@ export function useMobileCrossHostMentions(p: {
       return
     }
     if (stateRef.current?.scopeKey !== scopeKey) {
-      stateRef.current = {
-        scopeKey,
-        staged: new Map(),
-        byKey: new Map(),
-        published: h.EMPTY_CROSS_HOST
-      }
+      stateRef.current = h.emptyScope(scopeKey)
     }
     const st = stateRef.current
-    const dk =
-      exec === LOCAL_EXECUTION_HOST_ID
-        ? client
-        : (readViewBase(client).requestRoute?.(undefined)?.intermediary ??
-          rpcCtx?.getAllClients().find((e) => e.hostId === pairedHostId)?.client ??
-          null)
+    const inter = readViewBase(client).requestRoute?.(undefined)?.intermediary
+    const fallback = rpcCtx?.getAllClients().find((e) => e.hostId === pairedHostId)?.client
+    const dk = exec === LOCAL_EXECUTION_HOST_ID ? client : (inter ?? fallback ?? null)
     const env = botMentionServer(exec)
     let [alive, seq, inFlight] = [true, 0, 0]
     const [busy, started] = [new Set<string>(), new Set<string>()]
@@ -82,48 +80,41 @@ export function useMobileCrossHostMentions(p: {
       if (!alive) {
         return
       }
-      const entries: h.StagedHost[] = []
-      for (const k of st.byKey.keys()) {
-        const e = st.staged.get(k)
-        if (e?.mentionBots.length) {
-          entries.push(e)
-        }
-      }
+      const entries = [...st.byKey.keys()]
+        .map((k) => st.staged.get(k))
+        .filter((e): e is h.StagedHost => Boolean(e?.mentionBots.length))
       const prev = st.published
-      if (
-        prev.scopeKey === scopeKey &&
-        entries.length === prev.entries.length &&
-        entries.every((e, i) => e === prev.entries[i])
-      ) {
+      const same = prev.scopeKey === scopeKey && entries.length === prev.entries.length
+      if (same && entries.every((e, i) => e === prev.entries[i])) {
         return
       }
-      st.published = {
-        scopeKey,
-        bots: entries.flatMap((e) => e.mentionBots),
-        slices: entries.map((e) => e.slice),
-        entries
-      }
+      const bots = entries.flatMap((e) => e.mentionBots)
+      st.published = { scopeKey, bots, slices: entries.map((e) => e.slice), entries }
       setPublished(st.published)
     }
     const coalescer = createColdBatchCoalescer({ onFlush: publish })
-    const caps = () =>
-      refs.current.gates?.hostCapabilities ??
-      (dk ? connectionHostStatus(dk)?.status.capabilities : undefined) ??
-      []
+    const dkCaps = () => (dk ? connectionHostStatus(dk)?.status.capabilities : undefined)
+    const caps = () => refs.current.gates?.hostCapabilities ?? dkCaps() ?? []
     const feedOf = () =>
       dk && (env !== null || relaysToServers(dk, caps())) ? relayHostsFeed(dk) : null
 
     const reconcile = (
       sources: readonly HostTarget[],
       feed: RelayHostsFeed | null,
-      run: number
+      run: number,
+      partial = false
     ) => {
-      st.byKey = new Map(sources.map((s) => [s.hostKey, s]))
       let imm = false
-      for (const k of st.staged.keys()) {
-        if (!st.byKey.has(k)) {
-          st.staged.delete(k)
-          imm = true
+      const live = () => alive && seq === run
+      if (partial) {
+        sources.forEach((s) => st.byKey.set(s.hostKey, s))
+      } else {
+        st.byKey = new Map(sources.map((s) => [s.hostKey, s]))
+        for (const k of st.staged.keys()) {
+          if (!st.byKey.has(k)) {
+            st.staged.delete(k)
+            imm = true
+          }
         }
       }
       for (const s of sources) {
@@ -135,7 +126,6 @@ export function useMobileCrossHostMentions(p: {
         started.add(r.jobId)
         busy.add(s.hostKey)
         inFlight += 1
-        const live = () => alive && seq === run
         void h
           .fetchAndStageHost(st.staged, s, feed, () => refs.current.t, live)
           .then((o) => {
@@ -144,16 +134,17 @@ export function useMobileCrossHostMentions(p: {
             }
             busy.delete(s.hostKey)
             inFlight = Math.max(0, inFlight - 1)
+            if (o === 'flush') {
+              publish()
+            }
             if (o === 'staged' || o === 'empty') {
               coalescer.noteArrival(inFlight, o === 'staged' ? 1 : 0)
-            } else if (o === 'mismatch') {
-              publish()
             } else if (inFlight === 0) {
               coalescer.drain()
             }
           })
       }
-      if (imm || inFlight === 0) {
+      if (imm || (!partial && inFlight === 0)) {
         publish()
       }
     }
@@ -168,14 +159,12 @@ export function useMobileCrossHostMentions(p: {
       const others = (rpcCtx?.getAllClients() ?? [])
         .filter((e) => e.hostId !== pairedHostId)
         .map((e) => ({ ...e, connected: rpcCtx?.getState(e.hostId) === 'connected' }))
-      if (!feed && !others.length) {
-        return reconcile([], null, run)
-      }
       const inst = refs.current.gates?.hostInstallationId ?? null
       const sources = await h.resolveCrossHostTopology(
-        { client, dk, hostKey, id: pairedHostId, env, inst, feed, caps: caps(), others },
+        [client, dk, hostKey, pairedHostId, env, inst],
+        [feed, caps(), others, readerRef.current],
         wanted,
-        (tList) => reconcile(tList, feed, run)
+        (tList) => reconcile(tList, feed, run, true)
       )
       if (sources && wanted()) {
         reconcile(sources, feed, run)

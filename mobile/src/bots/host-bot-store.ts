@@ -94,7 +94,9 @@ export function readListedHostBotsForSource(
     installationId !== undefined &&
     (entry.source === undefined ||
       (source !== undefined && entry.source !== source) ||
-      (installationId !== null && entry.installationId !== installationId))
+      !installationId ||
+      !entry.installationId ||
+      entry.installationId !== installationId)
   return peerMismatch ? undefined : entry.bots
 }
 
@@ -122,6 +124,10 @@ export function listedHostBotsUpdatedAt(key: string): number | null {
 }
 
 export const listedHostBotsEpoch = (key: string): string | undefined => entries.get(key)?.epoch
+
+export const listedHostBotsMeta = (
+  key: string
+): Pick<HostBotsEntry, 'source' | 'installationId' | 'epoch'> | undefined => entries.get(key)
 
 export function publishHostBots(
   key: string,

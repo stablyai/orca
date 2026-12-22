@@ -25,9 +25,13 @@ import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
-import { mobileMentionReadLimiter } from '../../../../bots/paired-server-host-query'
 import { useMobileCrossHostMentions } from '../../../../bots/use-mobile-cross-host-mentions'
-import { botPurposesQuery, useBotPurposes } from '../../../../bots/use-bot-purposes'
+import {
+  botPurposesQuery,
+  mobileMentionReadLimiter,
+  readHostBotPurposesRaw,
+  useBotPurposes
+} from '../../../../bots/use-bot-purposes'
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { hostQueryOptions } from '../../../../query/host-query'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'
@@ -162,39 +166,28 @@ export function useMobileNativeChatMentionBots(
     return orderActiveHostMentionBots(listed, selfId, chatPicks)
   }, [listing, hostKey, selfId, chatPicks, purposes, t])
 
-  // Active host runs first on the shared 4-slot limiter (cold list + purposes, or priority slot while fetching).
+  // Active host cold list + purposes share one priority slot; warm/invalidated purposes gate in readHostBotPurposes.
   const listed = listing !== undefined
   useEffect(() => {
-    if (!open || !listsBots || !client || !hostKey) {
-      return
-    }
-    const opts = pairedHostId
-      ? hostQueryOptions(
-          botPurposesQuery,
-          client,
-          pairedHostId,
-          { exec: executionHost },
-          { clientId: botClientId(client) }
-        )
-      : null
-    if (listed && (!opts || !queryClient.isFetching({ queryKey: opts.queryKey, exact: true }))) {
+    if (!open || !listsBots || listed || !client || !hostKey) {
       return
     }
     let wanted = true
-    void mobileMentionReadLimiter.run(
-      async () => {
-        if (!listed) {
-          const read = await readHostBots(client, hostKey, undefined, () => wanted)
-          if (!wanted || read.kind !== 'bots' || read.bots.length === 0) {
-            return
-          }
-        }
-        if (wanted && opts) {
-          await queryClient.prefetchQuery(opts).catch(() => {})
-        }
-      },
-      { priority: true, wanted: () => wanted }
-    )
+    const run = async () => {
+      const read = await readHostBots(client, hostKey, undefined, () => wanted)
+      if (!wanted || !pairedHostId || read.kind !== 'bots' || !read.bots.length) {
+        return
+      }
+      const key = { exec: executionHost }
+      const opts = hostQueryOptions(botPurposesQuery, client, pairedHostId, key, {
+        clientId: botClientId(client)
+      })
+      if (!queryClient.isFetching({ queryKey: opts.queryKey, exact: true })) {
+        const queryFn = () => readHostBotPurposesRaw(client)
+        await queryClient.prefetchQuery({ ...opts, queryFn }).catch(() => {})
+      }
+    }
+    void mobileMentionReadLimiter.run(run, { priority: true, wanted: () => wanted })
     return () => {
       wanted = false
     }

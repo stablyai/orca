@@ -18,7 +18,8 @@ export type PairedServerHostReadOutput<Meta = undefined> = {
 }
 
 type ReadHostFn<Meta> = (
-  kept: PairedServerHostStoreEntry<Meta> | undefined
+  kept: PairedServerHostStoreEntry<Meta> | undefined,
+  isWanted: () => boolean
 ) => Promise<PairedServerHostReadOutput<Meta> | undefined>
 
 export type PairedServerHostStore<HostKey extends string, Meta = undefined> = {
@@ -34,6 +35,7 @@ export type PairedServerHostStore<HostKey extends string, Meta = undefined> = {
   ): void
   getEntry(hostKey: HostKey): PairedServerHostStoreEntry<Meta> | undefined
   deleteEntry(hostKey: HostKey): boolean
+  prune(keepKeys: ReadonlySet<HostKey>): number
   getSnapshot(): ReadonlyMap<HostKey, PairedServerHostRead>
   subscribe(listener: () => void): () => void
 }
@@ -52,21 +54,23 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
   const isFresh = options.isFresh ?? ((entry, ts) => entry.complete && ts - entry.at < staleMs)
 
   const entries = new Map<HostKey, PairedServerHostStoreEntry<Meta>>()
-  const reading = new Map<HostKey, Promise<void>>()
+  const reading = new Map<HostKey, { p: Promise<void>; ws: (() => boolean)[]; ok: boolean }>()
   const readAgain = new Map<HostKey, { readHost: ReadHostFn<Meta>; wanted?: () => boolean }>()
   const listeners = new Set<() => void>()
   let snapshot: ReadonlyMap<HostKey, PairedServerHostRead> = new Map()
+  let dirty = false
 
   const publish = (): void => {
-    snapshot = new Map([...entries].map(([id, kept]) => [id, kept.read]))
+    dirty = true
     listeners.forEach((listener) => listener())
   }
 
-  const request: PairedServerHostStore<HostKey, Meta>['request'] = (
-    hostKey,
-    readHost,
-    reqOptions
-  ) => {
+  const request = (
+    hostKey: HostKey,
+    readHost: ReadHostFn<Meta>,
+    reqOptions?: { fresh?: boolean; wanted?: () => boolean },
+    canRetry = true
+  ): Promise<void> => {
     const fresh = reqOptions?.fresh === true
     const wanted = reqOptions?.wanted
     if ((options.canRead && !options.canRead(hostKey)) || (wanted && !wanted())) {
@@ -74,19 +78,33 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
     }
     const active = reading.get(hostKey)
     if (active) {
+      active.ws.push(wanted ?? (() => true))
       if (fresh) {
         readAgain.set(hostKey, { readHost, wanted })
       }
-      return active
+      return active.p.then(() => {
+        const cur = entries.get(hostKey)
+        if (
+          active.ok ||
+          !canRetry ||
+          wanted?.() === false ||
+          (!fresh && cur && isFresh(cur, now()))
+        ) {
+          return
+        }
+        return request(hostKey, readHost, { fresh: fresh && !reading.has(hostKey), wanted }, false)
+      })
     }
     const entry = entries.get(hostKey)
     if (!fresh && entry && isFresh(entry, now())) {
       return Promise.resolve()
     }
-    let flight!: Promise<void>
-    flight = readHost(entry)
+    const ws: (() => boolean)[] = [wanted ?? (() => true)]
+    const anyWanted = () => ws.some((w) => w())
+    const fl = { p: Promise.resolve(), ws, ok: false }
+    fl.p = readHost(entry, anyWanted)
       .then((output) => {
-        if (!output || (wanted && !wanted())) {
+        if (!output || !anyWanted()) {
           return
         }
         entries.set(hostKey, {
@@ -95,13 +113,14 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
           complete: output.complete ?? true,
           ...(output.meta !== undefined ? { meta: output.meta } : {})
         })
+        fl.ok = true
         publish()
       })
       .catch((error: unknown) => {
         options.onError?.(hostKey, error)
       })
       .finally(() => {
-        if (reading.get(hostKey) === flight) {
+        if (reading.get(hostKey) === fl) {
           reading.delete(hostKey)
         }
         const pending = readAgain.get(hostKey)
@@ -110,12 +129,12 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
           void request(hostKey, pending.readHost, { fresh: true, wanted: pending.wanted })
         }
       })
-    reading.set(hostKey, flight)
-    return flight
+    reading.set(hostKey, fl)
+    return fl.p
   }
 
   return {
-    request,
+    request: (hostKey, readHost, reqOptions) => request(hostKey, readHost, reqOptions),
     updateServerAccess(hostKey, environmentId, access) {
       const entry = entries.get(hostKey)
       if (!entry) {
@@ -135,7 +154,25 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
       publish()
       return true
     },
-    getSnapshot: () => snapshot,
+    prune(keepKeys) {
+      let n = 0
+      for (const k of entries.keys()) {
+        if (!keepKeys.has(k) && !reading.has(k) && !readAgain.has(k) && entries.delete(k)) {
+          n += 1
+        }
+      }
+      if (n > 0) {
+        publish()
+      }
+      return n
+    },
+    getSnapshot() {
+      if (dirty) {
+        snapshot = new Map([...entries].map(([id, kept]) => [id, kept.read]))
+        dirty = false
+      }
+      return snapshot
+    },
     subscribe(listener) {
       listeners.add(listener)
       return () => {

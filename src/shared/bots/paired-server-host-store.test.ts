@@ -187,4 +187,47 @@ describe('createPairedServerHostStore', () => {
     expect(store.getSnapshot().has('h2')).toBe(false)
     unsubscribe()
   })
+
+  it('skips unobserved snapshots, prunes idle keys, and recovers cancelled flights', async () => {
+    const [store, Orig, notes] = [createPairedServerHostStore<string>(), globalThis.Map, vi.fn()]
+    let [maps, w1] = [0, true]
+    const mk = (id: string) => ({ read: sampleRead(id) })
+    class CMap<K, V> extends Orig<K, V> {
+      constructor(e?: readonly (readonly [K, V])[] | null) {
+        super(e)
+        maps += 1
+      }
+    }
+    Reflect.set(globalThis, 'Map', CMap)
+    try {
+      await store.request('h1', async () => mk('i1'))
+      await store.request('h2', async () => mk('i2'))
+      const s = store.getSnapshot()
+      expect(`${maps},${s.size},${store.getSnapshot() === s}`).toBe('1,2,true')
+    } finally {
+      Reflect.set(globalThis, 'Map', Orig)
+    }
+    const g0 = deferred<{ read: PairedServerHostRead }>()
+    const g1 = deferred<{ read: PairedServerHostRead } | undefined>()
+    const g2 = deferred<undefined>()
+    const [pLive, off] = [store.request('h3', () => g0.promise), store.subscribe(notes)]
+    const pr = `${store.prune(new Set(['h1']))},${store.prune(new Set(['h1']))}`
+    const k = `${Boolean(store.getEntry('h1'))},${Boolean(store.getEntry('h2'))},${notes.mock.calls.length}`
+    expect(`${pr}|${k}`).toBe('1,0|true,false,1')
+    g0.resolve(mk('i3'))
+    await pLive
+    off()
+    const yes = { wanted: () => true }
+    const r4 = (_: unknown, w: () => boolean) => g1.promise.then((r) => (w() ? r : undefined))
+    const p1 = store.request('h4', r4, { wanted: () => w1 })
+    w1 = false
+    const p2 = store.request('h4', async () => mk('fb'), yes)
+    g1.resolve(mk('i4'))
+    const pA = store.request('h5', () => g2.promise, yes)
+    const pR = store.request('h5', async () => mk('i5'), yes)
+    g2.resolve(undefined)
+    await Promise.all([p1, p2, pA, pR])
+    const got = ['h3', 'h4', 'h5'].map((x) => store.getEntry(x)?.read.installationId).join(',')
+    expect(got).toBe('i3,i4,i5')
+  })
 })

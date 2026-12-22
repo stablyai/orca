@@ -1,4 +1,5 @@
 import { doesBotNoticeAffectPurposes } from '../../../src/shared/bots/bot-change-scope'
+import { createPairedHostReadLimiter } from '../../../src/shared/bots/paired-host-read-limiter'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -12,8 +13,11 @@ import { BOT_PURPOSES_FAMILY } from './host-bot-store'
 import { botRoster } from './bot-group-operations'
 
 const NO_PURPOSES: ReadonlyMap<string, string> = new Map()
+export const mobileMentionReadLimiter = createPairedHostReadLimiter()
 
-export async function readHostBotPurposes(client: RpcClient): Promise<ReadonlyMap<string, string>> {
+export async function readHostBotPurposesRaw(
+  client: RpcClient
+): Promise<ReadonlyMap<string, string>> {
   const epoch = hostConnectionEpoch(client)
   const outcome = await botRoster.request(client, { withoutChats: true })
   if (epoch !== hostConnectionEpoch(client)) {
@@ -22,6 +26,9 @@ export async function readHostBotPurposes(client: RpcClient): Promise<ReadonlyMa
   const { bots } = botRoster.interpret(outcome)
   return new Map(bots.flatMap((bot) => (bot.specialty ? [[bot.id, bot.specialty]] : [])))
 }
+
+export const readHostBotPurposes = (client: RpcClient): Promise<ReadonlyMap<string, string>> =>
+  mobileMentionReadLimiter.run(() => readHostBotPurposesRaw(client), { priority: true })
 
 export const botPurposesQuery = defineHostQuery({
   family: BOT_PURPOSES_FAMILY,

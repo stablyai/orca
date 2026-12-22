@@ -5,6 +5,7 @@ vi.mock('react-native', () => ({
   AppState: { currentState: 'active', addEventListener: () => ({ remove: () => {} }) }
 }))
 
+import { BOTS_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import { MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { makeTestBot } from '../../../src/shared/bots/bot.test-fixture'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
@@ -12,10 +13,15 @@ import {
   dropSharedHostListLoad,
   subscribeHostListLoadRevision
 } from '../host-catalog/host-list-load-sharing'
-import { createFakeRpcClient } from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { publishHostBots, readListedHostBotsForSource } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
-import { botClientId, hostBotsKey } from './host-bots-read'
+import { botClientId, botListSource, hostBotsKey } from './host-bots-read'
+import * as cp from './mobile-cross-host-purposes'
 import {
   buildPairingTargets,
   buildRelayedServerTargets,
@@ -66,44 +72,10 @@ const statusOk = (machineName: string, installationId: string) => ({
   result: { machineName, hostDescriptor: { installationId } }
 })
 
-type FakeClient = ReturnType<typeof createFakeRpcClient>
-type FakeReq = FakeClient['requests'][number]
-
-async function runSeq(
-  hostKey: string,
-  client: FakeClient,
-  onStatus: (r: FakeReq) => void,
-  onServers?: (r: FakeReq) => void,
-  wanted?: () => boolean
-) {
-  client.requests.length = 0
-  const p = requestPairedServerHost(
-    { hostKey, rpcClient: client, exec: 'local' },
-    { fresh: true, wanted }
-  )
-  const s = client.requests.find((r) => r.method === 'status.get')
-  if (s) {
-    expect(client.requests.map((r) => r.method)).toEqual(['status.get'])
-    onStatus(s)
-  }
-  let q: FakeReq | undefined
-  for (let i = 0; i < 6 && !q; i++) {
-    await Promise.resolve()
-    q = client.requests.find((r) => r.method === 'pairedServerAsks.servers')
-  }
-  if (onServers && q) {
-    onServers(q)
-  }
-  await p
-  return mobilePairedServerHostStore.getEntry(hostKey)
-}
-
 describe('paired-server-host-query and Part 2a mobile plumbing', () => {
   beforeEach(() => {
     catalogRows.length = 0
-    for (const k of mobilePairedServerHostStore.getSnapshot().keys()) {
-      mobilePairedServerHostStore.deleteEntry(k)
-    }
+    mobilePairedServerHostStore.prune(new Set())
   })
 
   it('projects only public host catalog fields without leaking deviceToken or profile', async () => {
@@ -176,68 +148,69 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
   })
 
   it('serializes status->servers, cancels via wanted/epoch, validates provenance, and handles errors', async () => {
-    let gen = 1
-    const client = createFakeRpcClient({ getGeneration: () => gen, getLastConnectedAt: () => 100 })
-    const key = hostBotsKey('host-mac')
-    const [sK, sL] = [srv('env-k', 'K', 'key-k'), srv('env-l', 'L', 'key-l')]
-    const sOk = (servers: (typeof sK)[]) => (r: FakeReq) =>
-      r.resolve({ id: 's', ok: true, result: { servers } })
-    const err = (code: string, message: string) => (r: FakeReq) =>
-      r.resolve({ id: 'e', ok: false, error: { code, message } })
-    const st = (id: string) => (r: FakeReq) => r.resolve(statusOk('Host A', id))
-    const fail = (r: FakeReq) => r.reject(new Error('t'))
-    const run = (onS: (r: FakeReq) => void, onP?: (r: FakeReq) => void, w?: () => boolean) =>
-      runSeq(key, client, onS, onP, w)
-    const entry = () => mobilePairedServerHostStore.getEntry(key)
-    const ok = (c = client, inst?: string) =>
-      isPairedSnapshotValid({ rpcClient: c, exec: 'local', installationId: inst }, entry())
-    const reqs = () => client.requests.map((r) => r.method)
-
-    const eA = await run(st('inst-a'), sOk([sK]))
-    expect([eA?.read, eA?.complete, ok(client, 'inst-a'), ok(client, 'inst-x'), eA?.meta]).toEqual([
-      { installationId: 'inst-a', servers: [sK] },
-      true,
-      true,
-      false,
-      {
-        machineName: 'Host A',
-        sourceId: botClientId(client),
-        epoch: pairedHostEpoch(client, 'local')
+    type Res = Parameters<ReturnType<typeof createFakeRpcClient>['requests'][number]['resolve']>[0]
+    let [gen, want] = [0, true]
+    const c = createFakeRpcClient({ getGeneration: () => gen, getLastConnectedAt: () => 100 })
+    const [key, sK, sL] = [hostBotsKey('host-mac'), srv('env-k', 'K', 'k'), srv('env-l', 'L', 'l')]
+    const ent = () => mobilePairedServerHostStore.getEntry(key)
+    const run = async (
+      id: string,
+      res?: Res | Error,
+      opt?: { x?: typeof c; w?: () => boolean; on?: () => void; same?: boolean }
+    ) => {
+      gen += opt?.same ? 0 : 1
+      const x = opt?.x ?? c
+      x.requests.length = 0
+      const tgt = { hostKey: key, rpcClient: x, exec: 'local' as const }
+      const p = requestPairedServerHost(tgt, { fresh: true, wanted: opt?.w })
+      const s = x.requests.find((r) => r.method === 'status.get')
+      if (s) {
+        expect(x.requests.map((r) => r.method)).toEqual(['status.get'])
+        opt?.on?.()
+        s.resolve(statusOk('Host A', id))
       }
-    ])
-    let want = true
-    gen = 2
-    await run(
-      (r) => ((want = false), st('inst-a')(r)),
-      undefined,
-      () => want
-    )
-    expect([reqs(), ok()]).toEqual([['status.get'], false])
-    gen = 3
-    await run(st('   '))
-    expect(reqs()).toEqual(['status.get'])
-    gen = 4
-    const eU = await run(st('inst-old'), err('method_not_found', 'no'))
-    gen = 5
-    const eF = await run(st('inst-a'), err('forbidden', 'Method not available to mobile clients'))
-    expect([eU?.complete, eF?.read]).toEqual([true, { installationId: 'inst-a', servers: [] }])
-    gen = 6
-    await run(st('inst-a'), sOk([sK, sL]))
-    const sameEp = await run(st('inst-a'), fail)
-    gen = 7
-    const nextGen = await run(st('inst-a'), fail)
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve()
+      }
+      const q = x.requests.find((r) => r.method === 'pairedServerAsks.servers')
+      if (q && res !== undefined) {
+        void (res instanceof Error ? q.reject(res) : q.resolve(res))
+      }
+      await p
+      return ent()
+    }
+    const ok = (x = c, installationId?: string) =>
+      isPairedSnapshotValid({ rpcClient: x, exec: 'local', installationId }, ent())
+    const reqs = () => c.requests.map((r) => r.method).join(',')
+    const sv = (e?: ReturnType<typeof ent>) => e?.read.servers.length ?? -1
+    const sOk = (servers: (typeof sK)[]) => rpcSuccess('s', { servers })
+    const err = (code: string, message: string): Res => ({
+      id: 'e',
+      ok: false,
+      error: { code, message }
+    })
+
+    const eA = await run('inst-a', sOk([sK]))
+    const m = eA?.meta
+    const aFlags = `${m?.machineName === 'Host A' && m.sourceId === botClientId(c)},${m?.epoch === pairedHostEpoch(c, 'local')},${eA?.complete},${ok(c, 'inst-a')},${ok(c, 'inst-x')}`
+    expect(eA?.read).toEqual({ installationId: 'inst-a', servers: [sK] })
+    await run('inst-a', undefined, { w: () => want, on: () => (want = false) })
+    const r2 = `${reqs()}:${ok()}`
+    await run('   ')
+    const r3 = reqs()
+    const eU = await run('inst-old', err('method_not_found', 'no'))
+    const eF = await run('inst-a', err('forbidden', 'Method not available to mobile clients'))
+    await run('inst-a', sOk([sK, sL]))
+    const sameEp = await run('inst-a', new Error('t'), { same: true })
+    const nextGen = await run('inst-a', new Error('t'))
     const other = createFakeRpcClient({ getGeneration: () => 1, getLastConnectedAt: () => 200 })
-    const swapped = await runSeq(key, other, st('inst-a'), fail)
-    expect([sameEp?.read.servers, nextGen?.read.servers, swapped?.read.servers, ok()]).toEqual([
-      [sK, sL],
-      [],
-      [],
-      false
-    ])
-    const kept = entry()
-    gen = 8
-    await run((r) => ((gen = 9), st('inst-a')(r)))
-    expect([reqs(), entry() === kept]).toEqual([['status.get'], true])
+    const swapped = await run('inst-a', new Error('t'), { x: other, same: true })
+    const kept = ent()
+    await run('inst-a', undefined, { on: () => (gen += 1) })
+    const out = `${aFlags}|${r2}|${r3}|${eU?.complete},${eF?.read.installationId},${sv(eF)}|${sv(sameEp)},${sv(nextGen)},${sv(swapped)},${ok()}|${reqs()}:${ent() === kept}`
+    expect(out).toBe(
+      'true,true,true,true,false|status.get:false|status.get|true,inst-a,0|2,0,0,false|status.get:true'
+    )
   })
 
   it('guards relay targets and reads on relaysToServers capability and RPC envelope support', async () => {
@@ -366,5 +339,57 @@ describe('paired-server-host-query and Part 2a mobile plumbing', () => {
       [hostBotsKey('host-mac'), undefined, 'inst-mac', 'My Mac'],
       [hostBotsKey('host-wsl'), undefined, 'inst-wsl', 'WSL Machine']
     ])
+  })
+
+  it('evicts relay A->B mismatch, flushes populated->empty refresh, and prunes removed hosts', async () => {
+    const [t, yes, noop] = [(_k: string, f?: string) => f ?? '', () => true, () => {}]
+    const bot = (id: string, name: string) => phoneBotSchema.parse(makeTestBot({ id, name }))
+    let [list1, gen] = [[bot('b1', 'One')], 1]
+    const mac = createFakeRpcClient({ getState: () => 'connected', getGeneration: () => gen })
+    const caps = [...RELAY_CAPS, BOTS_MOBILE_RUNTIME_CAPABILITY]
+    const st = (id: string) => ({ capabilities: caps, ...statusOk('H', id).result })
+    const hosts = [
+      relayRow('runtime:env-1', 'E1', 'i1', true),
+      { ...relayRow('runtime:env-a', 'EA', '', true), installationId: undefined }
+    ]
+    const base = mac.sendRequest.bind(mac)
+    mac.sendRequest = (m, p, o) => {
+      const [pr, ex] = [base(m, p, o), o?.envelope?.executionHost]
+      const bots = ex === 'runtime:env-1' ? list1 : [bot('a1', 'A1')]
+      const map: Record<string, unknown> = {
+        'mobileRelay.hosts.list': { hosts },
+        'status.get': st(ex === 'runtime:env-a' ? 'inst-a' : 'i1'),
+        'bots.list': { bots, botsEnabled: true, hideBotCreatedWorkspaces: false },
+        'bots.roster': { bots: [{ id: 'b1', specialty: 'Ops' }] }
+      }
+      mac.requests.at(-1)!.resolve(rpcSuccess('r', map[m] ?? { servers: [] }))
+      return pr
+    }
+    const [feed, staged, rid] = [relayHostsFeed(mac), new Map<string, cp.StagedHost>(), Symbol()]
+    const ps = mobilePairedServerHostStore
+    cp.crossHostReader(rid)
+    const rmKey = hostBotsKey('h-old')
+    const args = [mac, mac, hostBotsKey('h-mac'), 'h-mac', null, 'inst-mac'] as const
+    const src = await cp.resolveCrossHostTopology(args, [feed, RELAY_CAPS, [], rid], yes, noop)
+    const t1 = src!.find((x) => x.server === 'env-1')!
+    const tA = src!.find((x) => x.server === 'env-a')!
+    await ps.request(rmKey, async () => ({ read: { installationId: 'i-old', servers: [] } }))
+    await ps.request(tA.hostKey, async () => ({ read: { installationId: 'inst-a', servers: [] } }))
+    const go = (x: typeof t1) => (
+      cp.syncCachedHost(staged, x, feed, t),
+      cp.fetchAndStageHost(staged, x, feed, () => t, yes)
+    )
+    const [f1, fA] = [await go(t1), await go(tA)]
+    const nullW = !readListedHostBotsForSource(tA.hostKey, botListSource(tA.rpcClient), null)
+    const offB = { ...tA, installationId: 'inst-b', offline: true }
+    const ev = cp.syncCachedHost(staged, offB, feed, t)
+    ;[list1, gen] = [[], 2]
+    const emp = await go(t1)
+    await cp.resolveCrossHostTopology(args, [feed, RELAY_CAPS, [], rid], yes, noop)
+    const pr = `${Boolean(ps.getEntry(rmKey))},${Boolean(ps.getEntry(tA.hostKey))}`
+    cp.crossHostReader(rid, null)
+    const unm = `${ps.getSnapshot().size},${cp.remotePurposesCacheSizeForTests()}`
+    const got = `${f1},${fA}|${nullW}|${ev.changed},${staged.has(tA.hostKey)}|${emp},${staged.get(t1.hostKey)?.mentionBots.length}|${pr}|${unm}`
+    expect(got).toBe('staged,staged|true|true,false|flush,0|false,true|0,0')
   })
 })
