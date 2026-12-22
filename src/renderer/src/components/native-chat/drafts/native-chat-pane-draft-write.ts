@@ -1,3 +1,5 @@
+import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { committedPaneRevision } from './native-chat-pane-draft-revisions'
 import { joinPaneDrafts, rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
@@ -44,7 +46,11 @@ function replayBase(scope: string, replay: ReplayedPaneEdit, committed: Readonly
   let shown = before
   for (const [id, next] of replay.steps) {
     if (committed.has(`${id}:${scope}`)) {
-      before = rebasePaneDraft(shown, next, before)
+      // A committed replacement subsumes earlier steps, even when only its receipt is present.
+      before =
+        !next || (shown?.text && !textLeftAfterSubmission(next.text, shown.text))
+          ? next
+          : rebasePaneDraft(shown, next, before)
     }
     shown = next
   }
@@ -177,7 +183,7 @@ export async function writeMovedPaneDraft(
           pendingWrites.set(key, revision)
         }
         // A rebase can advance savedAt before a crash interrupts the journal acknowledgement.
-        return result && transferId ? { ...result, paneTransferId: transferId } : result
+        return result && transferId ? committedPaneRevision(transferId, result, input) : result
       },
       retire?.keys(),
       receipts

@@ -202,7 +202,8 @@ export function preparePaneDraftMove(
   from: string,
   worktreeId: string,
   ptyId: string | null,
-  other?: string | { awaitingHost: string }
+  other?: string | { awaitingHost: string },
+  host?: string
 ): ((outcome?: 'unconfirmed') => void) | undefined {
   if (!ptyId) {
     return
@@ -212,10 +213,11 @@ export function preparePaneDraftMove(
   try {
     const draft = records.get(from)
     const owner = draft?.owner ?? resolveNativeChatComposerDraftOwner(from)
+    const sourceHost = owner?.executionHostId ?? host
     const sourceAt = draft?.savedAt ?? Date.now()
     localStorage.setItem(
       key,
-      JSON.stringify([from, worktreeId, ptyId, other, sourceAt, owner?.executionHostId])
+      JSON.stringify([from, worktreeId, ptyId, other, sourceAt, sourceHost])
     )
     if (!other) {
       return (outcome) =>

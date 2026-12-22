@@ -237,7 +237,11 @@ export function installMovedPaneDraft(
     savedAt,
     pane: {
       sourceAt: draft.savedAt,
-      origin: previous?.origin ?? { scope: from, pending: pendingPaneEdit(from, draft) },
+      origin: previous?.origin ?? {
+        scope: from,
+        sourceAt: draft.savedAt,
+        pending: pendingPaneEdit(from, draft)
+      },
       installed,
       destination: current,
       pendingDestination: pendingPaneEdit(to, current)

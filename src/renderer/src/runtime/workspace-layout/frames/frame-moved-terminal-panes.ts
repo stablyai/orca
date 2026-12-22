@@ -70,12 +70,18 @@ export function recoverFramePaneDrafts(
         source &&
         target &&
         source.tabId !== target.tabId &&
-        target.ptyId !== ptyId &&
+        (!executionHostId || target.ptyId !== ptyId) &&
         reservePreviousPaneDraft(from)
       ) {
         continue
       }
-      if (source && target && source.tabId !== target.tabId && target.ptyId === ptyId) {
+      if (
+        executionHostId &&
+        source &&
+        target &&
+        source.tabId !== target.tabId &&
+        target.ptyId === ptyId
+      ) {
         const move = {
           worktreeId,
           sourceTabId: source.tabId,
@@ -88,7 +94,7 @@ export function recoverFramePaneDrafts(
             const { to } = terminalLeafMovePaneKeys(move)
             transferAuthority?.({ fromPaneKey: from, toPaneKey: to, ptyId: target.ptyId })
           }
-          moveNativeChatPaneDraft(move)
+          moveNativeChatPaneDraft(move, target.host)
         }
       }
       if (!pendingPaneDraftMoves().has(from)) {

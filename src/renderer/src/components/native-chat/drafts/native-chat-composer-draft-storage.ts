@@ -51,11 +51,12 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
   readonly savedAt: number
   readonly owner?: NativeChatComposerDraftOwner
   readonly paneTransferId?: string
+  readonly paneTransferSpan?: readonly number[]
 }
 
 export type CopiedPaneDraft = {
   readonly sourceAt: number
-  readonly origin: { scope: string; pending?: PendingPaneEdit }
+  readonly origin: { scope: string; sourceAt: number; pending?: PendingPaneEdit }
   readonly installed: StoredNativeChatComposerDraft
   readonly destination?: StoredNativeChatComposerDraft
   readonly pendingDestination?: PendingPaneEdit
@@ -272,6 +273,7 @@ export function parseStoredNativeChatComposerDraft(
       )
     : undefined
   const owner = parseOwner(value.owner)
+  const span = value.paneTransferSpan
   const parsedDocument = isEditorDocument(document) ? document : undefined
   const rawSkillOrigin =
     typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
@@ -292,6 +294,9 @@ export function parseStoredNativeChatComposerDraft(
     ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
+    ...(Array.isArray(span) && span.length === 3 && span.every(Number.isSafeInteger)
+      ? { paneTransferSpan: span }
+      : {}),
     ...(typeof value.paneTransferId === 'string' ? { paneTransferId: value.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {})

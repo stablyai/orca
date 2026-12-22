@@ -1,11 +1,11 @@
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
 import {
+  compactPaneTransfer,
   parsePaneTransfer,
-  paneTransferToJournal,
-  replayPaneTransfer,
   type PaneTransfer
-} from './native-chat-pane-draft-journal'
+} from './native-chat-pane-draft-revisions'
+import { paneTransferToJournal, replayPaneTransfer } from './native-chat-pane-draft-journal'
 import { replayedPaneEdits } from './native-chat-pane-draft-edits'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
@@ -192,10 +192,11 @@ function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEn
   const scopes = Map.groupBy([...held, ...edits], (entry) => entry.scopeKey)
   const kept = new Set(held)
   const moved = new Map<string, number>()
-  let used = 2
+  let used = { ordinary: 2, pane: 2 }
+  const bucket = (item: JournalEntry) => (!isAddition(item) && item.transfer ? 'pane' : 'ordinary')
   let changed = false
   for (const entry of held) {
-    used += draftCost(entry)
+    used[bucket(entry)] += draftCost(entry)
   }
   const bySize = edits
     .map((entry) => ({ entry, size: draftCost(entry) }))
@@ -212,16 +213,19 @@ function selectCheckpoints(held: JournalEntry[], edits: DraftEntry[]): JournalEn
         (old) =>
           kept.has(old) &&
           old.at <= entry.at &&
-          ((entry.transfer && old.run === THIS_RUN) ||
-            (entry.scopeKey === old.scopeKey &&
-              !isAddition(old) &&
-              (!old.transfer || old.run === THIS_RUN)))
+          (entry.transfer
+            ? old.run === THIS_RUN
+            : !isAddition(old) && (!old.transfer || old.run === THIS_RUN))
       )
-    const remaining = used - replaced.reduce((sum, old) => sum + draftCost(old), 0)
-    if (entry.draft && remaining + size > MAX_JOURNAL_CHARS) {
+    const remaining = { ...used }
+    for (const old of replaced) {
+      remaining[bucket(old)] -= draftCost(old)
+    }
+    remaining[bucket(entry)] += size
+    if (entry.draft && remaining[bucket(entry)] > MAX_JOURNAL_CHARS) {
       continue
     }
-    used = remaining + size
+    used = remaining
     changed = true
     for (const old of replaced) {
       kept.delete(old)
@@ -261,7 +265,14 @@ export function journalNativeChatComposerDraftChanges(
     return
   }
   const transfers = entries.filter((entry) => !isAddition(entry) && entry.transfer)
-  if (!writeEntries(PANE_JOURNAL_KEY, transfers)) {
+  const compact = (entry: JournalEntry) =>
+    !isAddition(entry) && entry.transfer && entry.run === THIS_RUN
+      ? { ...entry, transfer: compactPaneTransfer(entry.transfer) }
+      : entry
+  if (
+    !writeEntries(PANE_JOURNAL_KEY, transfers) &&
+    !writeEntries(PANE_JOURNAL_KEY, transfers.map(compact))
+  ) {
     // A failed transfer checkpoint cannot replace ordinary writes at either address.
     entries = selectCheckpoints(
       held,
@@ -269,10 +280,8 @@ export function journalNativeChatComposerDraftChanges(
     )
   }
   if (entries) {
-    writeEntries(
-      JOURNAL_KEY,
-      entries.filter((entry) => isAddition(entry) || !entry.transfer)
-    )
+    const ordinary = entries.filter((entry) => isAddition(entry) || !entry.transfer)
+    writeEntries(JOURNAL_KEY, ordinary)
   }
 }
 

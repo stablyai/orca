@@ -1,17 +1,13 @@
 import type { NativeChatComposerDraftJournalSnapshot } from './native-chat-composer-draft-journal'
-import { isStablePaneId, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import {
   journalPrevious,
-  parsePrevious,
-  previousInput,
-  type Previous
+  rebasePrevious,
+  type PaneTransfer,
+  type Edit
 } from './native-chat-pane-draft-revisions'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
-import {
-  parseStoredNativeChatComposerDraft,
-  type StoredNativeChatComposerDraft as Draft
-} from './native-chat-composer-draft-storage'
+import type { StoredNativeChatComposerDraft as Draft } from './native-chat-composer-draft-storage'
 import {
   capturedPaneEdits,
   failedPaneWrites,
@@ -19,88 +15,6 @@ import {
   replayedPaneEdits
 } from './native-chat-pane-draft-edits'
 import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
-
-type Edit = {
-  scope: string
-  before: Draft | null
-  draft: Draft
-  fallback?: Draft | null
-  submitted?: (number | null)[]
-  creation?: string
-}
-export type PaneTransfer = {
-  id: string
-  from: string[]
-  shown: Draft
-  edits?: Edit[]
-  previous?: Record<string, Previous>
-  hadDestination?: boolean
-  inputs?: Record<string, number[]>
-}
-
-export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | undefined {
-  if (!raw || typeof raw !== 'object' || !('from' in raw) || !('shown' in raw)) {
-    return
-  }
-  const { from } = raw
-  const leaf = parsePaneKey(scope)?.leafId
-  const shown = parseStoredNativeChatComposerDraft(raw.shown)
-  if (
-    !shown ||
-    !leaf ||
-    !Array.isArray(from) ||
-    !from.length ||
-    !from.every(
-      (key) => typeof key === 'string' && key !== scope && parsePaneKey(key)?.leafId === leaf
-    )
-  ) {
-    return
-  }
-  const edits: Edit[] = []
-  if ('edits' in raw && Array.isArray(raw.edits)) {
-    for (const value of raw.edits) {
-      if (!value || (value.scope !== scope && !from.includes(value.scope))) {
-        continue
-      }
-      const draft = parseStoredNativeChatComposerDraft(value.draft)
-      if (draft) {
-        edits.push({
-          scope: value.scope,
-          draft,
-          creation:
-            typeof value.creation === 'string' && isStablePaneId(value.creation)
-              ? value.creation
-              : undefined,
-          submitted: Array.isArray(value.submitted)
-            ? value.submitted.filter((at: unknown) => typeof at === 'number' || at === null)
-            : undefined,
-          fallback:
-            'fallback' in value ? parseStoredNativeChatComposerDraft(value.fallback) : undefined,
-          before: parseStoredNativeChatComposerDraft(value.before)
-        })
-      }
-    }
-  }
-  const id =
-    'id' in raw && typeof raw.id === 'string' && isStablePaneId(raw.id) ? raw.id : undefined
-  if (!id) {
-    return
-  }
-  const inputs: Record<string, number[]> = {}
-  const rawInputs = 'inputs' in raw ? raw.inputs : 'cleared' in raw && raw.cleared
-  if (rawInputs && typeof rawInputs === 'object') {
-    for (const [key, values] of Object.entries(rawInputs)) {
-      if (key === scope || from.includes(key)) {
-        inputs[key] = (Array.isArray(values) ? values : [values]).filter(
-          (at) => typeof at === 'number'
-        )
-      }
-    }
-  }
-  const previous = parsePrevious(raw, shown)
-  const hadDestination = 'hadDestination' in raw && raw.hadDestination === true
-  return { id, from, shown, edits, inputs, previous, hadDestination }
-}
 
 /** A save can be waiting for storage when the pane leaves its previous address. */
 export function paneTransferToJournal(
@@ -160,6 +74,7 @@ export function paneTransferToJournal(
       inputs[from[i + 1] ?? scopeKey] = [copy.destination.savedAt]
     }
   }
+  inputs[last.origin.scope] ??= [last.origin.sourceAt]
   for (const edit of edits) {
     const versions = [
       edit.draft.savedAt,
@@ -186,6 +101,9 @@ export function expiredPaneDraftReceipts(
   for (const entry of journal) {
     if ('transfer' in entry && entry.transfer) {
       held.add(entry.transfer.id)
+      for (const id of entry.transfer.compact ?? []) {
+        held.add(id)
+      }
       for (const edit of entry.transfer.edits ?? []) {
         if (edit.creation) {
           held.add(edit.creation)
@@ -259,10 +177,18 @@ export function replayPaneTransfer(
   )
   const moved = target && !transfer.from.some((scope) => drafts.get(scope))
   if (!previous) {
+    if (
+      transfer.compact &&
+      !target &&
+      !transfer.from.some((key) => drafts.get(key)) &&
+      !transfer.compact.some((id) => !receipts.has(id))
+    ) {
+      return false
+    }
     // A replacement can span both halves of the combined input.
     const inputs = Object.entries(transfer.inputs ?? {})
     if (
-      inputs.length > 1 &&
+      (inputs.length > 1 || transfer.compact) &&
       transfer.from[0] &&
       transfer.inputs?.[transfer.from[0]] &&
       inputs.every(
@@ -302,8 +228,11 @@ export function replayPaneTransfer(
   const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
   if (!applied(scope)) {
     const current = drafts.get(scope) ?? null
-    const before = previousInput(previous, transfer.shown, current)
-    const result = rebasePaneDraft(before, entry.draft, current)
+    const shown =
+      transfer.compact && current && transfer.inputs?.[scope]?.includes(current.savedAt)
+        ? current
+        : transfer.shown
+    const result = rebasePrevious(previous, shown, current, entry.draft)
     write(scope, result && { ...result, savedAt: at })
   }
   return pending

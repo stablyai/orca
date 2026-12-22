@@ -66,6 +66,20 @@ it.each([true, false])(
   }
 )
 
+it('replaces an oversized revision without losing a concurrent edit after a restart', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  storage.drafts.set(from, { text: 'Other', images: [], savedAt: 2 })
+  moveNativeChatPaneDraft(move)
+  updateNativeChatComposerDraft(to, { text: 'Y'.repeat(260_000) }, 'immediate')
+  storage.refuseWrites = true
+  updateNativeChatComposerDraft(to, { text: 'Done' }, 'immediate')
+  await restart(storage)
+  expect(storage.drafts.get(to)?.text).toBe('Other\n\nDone')
+})
+
 it('recovers a replacement across both addresses when the layout arrives before draft writes', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'Source', images: [], savedAt: 1 })

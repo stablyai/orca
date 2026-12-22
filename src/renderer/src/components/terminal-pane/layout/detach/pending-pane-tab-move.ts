@@ -40,10 +40,16 @@ export function holdPaneTabMove(
     return null
   }
   movingLeaves.add(leafId)
+  const host = useAppStore
+    .getState()
+    .unifiedTabsByWorktree[worktreeId]?.find(
+      (tab) => tab.contentType === 'terminal' && tab.entityId === tabId
+    )?.executionHostId
   const done = trackPaneDraftMove(
     paneKey,
     worktreeId,
-    livePtyId ?? layout?.ptyIdsByLeafId?.[leafId]
+    livePtyId ?? layout?.ptyIdsByLeafId?.[leafId],
+    host
   )
   return (outcome) => {
     movingLeaves.delete(leafId)

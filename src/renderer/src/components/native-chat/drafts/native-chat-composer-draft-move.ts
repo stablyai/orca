@@ -178,12 +178,13 @@ export function canMoveNativeChatPaneDraft(scope: string, showingChat: boolean):
 export function trackPaneDraftMove(
   from: string,
   worktreeId: string,
-  ptyId?: string
+  ptyId?: string,
+  host?: string
 ): ReturnType<typeof preparePaneDraftMove> {
   if (!ptyId || (load.hydrated && !load.gaveUp && !records.has(from))) {
     return
   }
-  return preparePaneDraftMove(from, worktreeId, ptyId)
+  return preparePaneDraftMove(from, worktreeId, ptyId, undefined, host)
 }
 
 function movePendingInput(from: string, to: string): void {
@@ -208,7 +209,8 @@ export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest, host?: st
   const draft = records.get(from)
   let previous: CopiedPaneDraft | undefined
   if (awaitingDraft || draft) {
-    preparePaneDraftMove(from, move.worktreeId, move.ptyId, to)
+    const targetHost = host ?? resolveNativeChatComposerDraftOwner(to)?.executionHostId
+    preparePaneDraftMove(from, move.worktreeId, move.ptyId, to, targetHost)
     previous = rememberPaneDraftMove(from, to)
   }
   if (awaitingDraft) {
