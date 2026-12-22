@@ -9735,9 +9735,7 @@
               "9447604f08": "Clave de API de OpenCode Go"
             }
           },
-          "d5267cce63": "). La cookie de autenticación todavía cubre el descubrimiento del espacio de trabajo; La autenticación por sí sola no es suficiente para su uso. La autenticación OpenCode Go está basada en la web y se comparte entre terminales Windows y WSL.",
           "62ab430f94": "Pegue el encabezado completo de la cookie desde DevTools → Red → cualquier solicitud de opencode.ai, incluida __Host-console_session (p. ej.",
-          "37b4b4a3f7": "autenticación=…; __Host-console_session=…",
           "0335bd31d5": "Pegue el encabezado completo de la cookie opencode.ai, incluido __Host-console_session, para recuperar el límite de velocidad.",
           "codexLoginLinkPending": "Abre este enlace en el navegador o perfil que quieras usar para iniciar sesión en Codex.",
           "codexLoginLinkCopy": "Copiar enlace",
@@ -33271,6 +33269,13 @@
         "label": "Buscar elementos",
         "placeholder": "Buscar elementos…",
         "noMatches": "Ningún elemento coincide con «{{query}}»."
+      },
+      "commentWait": {
+        "working": "Trabajando en esto…",
+        "busy": "Terminando otra cosa…",
+        "compacting": "Compactando el chat…",
+        "starting": "Iniciando…",
+        "attention": "Te espera en el chat"
       }
     },
     "search": {
@@ -36741,6 +36746,11 @@
     "failedDiskFull": "Tu disco está lleno.",
     "failedNotFound": "Orca no pudo encontrar {{agent}} en este equipo.",
     "failedVersion": "Esta versión de {{agent}} no es compatible con el estado en vivo.",
-    "failedSave": "Orca no pudo guardar tu configuración."
+    "failedSave": "Orca no pudo guardar tu configuración.",
+    "noticeTitle": "El estado en vivo de los agentes está activado",
+    "noticeBody": "Orca configuró hooks de CLI para que puedas ver cuándo los agentes están trabajando, esperando tu respuesta o han terminado.",
+    "noticeSettingsLink": "Ajustes › Agentes",
+    "turnOff": "Desactivar",
+    "gotIt": "Entendido"
   }
 }

@@ -345,6 +345,7 @@ export function MobileBotPanel(props: {
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
+          pageOnly={direct === true && 'settings' in props.open}
           onBack={{
             label: t('bots.panel.backTo', 'Back to {{name}}', { name: bot.name }),
             onPress: pager.close

@@ -68,7 +68,8 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
-  latest = false
+  latest = false,
+  grows = false
 }: {
   bot: Bot
   item: BotItem
@@ -85,6 +86,8 @@ export function BotItemCommentCard({
   quickReplies?: BotItemQuickReplyActions
   /** The newest bot comment in the Activity: shows in full without clamping. */
   latest?: boolean
+  /** The answer a waiting card stood in for. */
+  grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
@@ -160,6 +163,7 @@ export function BotItemCommentCard({
       }
       name={name}
       at={event.at}
+      grows={grows}
       tag={waiting ? <BotItemNeedsYouTag /> : null}
       quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}

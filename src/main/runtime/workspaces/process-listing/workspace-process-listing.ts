@@ -289,8 +289,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             launchDirectory: record.launchDirectory,
             ...(permissionMode ? { permissionMode } : {})
           }),
-        prepareStructuredAgentLaunchAccountHome: (record, launchDirectory, accountFence) =>
-          this.prepareStructuredAgentLaunchAccountHome(record, launchDirectory, accountFence),
+        prepareLaunchAccountHome: this.prepareStructuredAgentLaunchAccountHome.bind(this),
         prepareSelectedCodexHomeForChat: () => this.prepareSelectedCodexHomeForChat(),
         codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>

@@ -173,6 +173,7 @@ describe('RateLimitService provider refresh races', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
     vi.useRealTimers()
   })
 
@@ -308,7 +309,30 @@ describe('RateLimitService provider refresh races', () => {
       session: null,
       weekly: null
     })
-    vi.unstubAllEnvs()
+  })
+
+  it('ignores live Claude usage while disabled and restores the earlier reading on re-enable', async () => {
+    vi.stubEnv('CLAUDE_CONFIG_DIR', '')
+    const service = new RateLimitService()
+    const policy: PolicyHarnessState = { disabledTuiAgents: [] }
+    wirePolicy(service, policy)
+    await service.refresh(['claude'])
+    const ingest = (usedPercent: number) =>
+      service.ingestLiveClaudeRateLimits({
+        configDir: null,
+        fiveHour: { used_percentage: usedPercent, resets_at: START_MS / 1000 + 3600 },
+        sevenDay: null
+      })
+    ingest(30)
+
+    policy.disabledTuiAgents = ['claude', 'claude-agent-teams']
+    service.reconcileProviderUsage()
+    ingest(42)
+    expect((await service.getState()).claude?.status).toBe('unavailable')
+
+    policy.disabledTuiAgents = []
+    service.reconcileProviderUsage()
+    expect((await service.getState()).claude?.session?.usedPercent).toBe(30)
   })
 
   it('drains scoped System-default refreshes queued behind a global refresh', async () => {
