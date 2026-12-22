@@ -129,6 +129,7 @@ export function registerAvatarGenerationHandlers(
         const outcome = await runAvatarImageAgent({
           agent,
           prompt,
+          description,
           env,
           signal: controller.signal
         })

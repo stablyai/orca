@@ -14,8 +14,17 @@ import {
   spawnSourceControlAgent
 } from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
+import { agyCredentialPresence } from '../antigravity/agy-credential-presence'
+import {
+  agyHomeCanAuthWithoutGoogleLogin,
+  agyHomeMayUseFileGateway
+} from '../antigravity/agy-non-google-auth'
+import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills'
+import { agySignsInWithPersonalGoogle } from '../antigravity/antigravity-host-acp'
 
 const PROBE_TIMEOUT_MS = 10_000
+// A credential store slower than this counts as unknown, so it can't hold up the picker.
+const AGY_LOGIN_CHECK_TIMEOUT_MS = 3_000
 
 type AgentProbe = 'ready' | 'signed-out' | 'unavailable'
 
@@ -99,9 +108,26 @@ export type AvatarAgentEnv = (
   agent: AvatarImageAgent
 ) => Promise<NodeJS.ProcessEnv | undefined | null>
 
-// agy has no sign-in status command; a signed-out run says so itself, and that shows as signed out.
+/** Only when agy could do nothing but open Google's sign-in page; anything unreadable is not that. */
+async function agySignedOut(env: NodeJS.ProcessEnv): Promise<boolean> {
+  const home = antigravityUserHome(env)
+  const [google, otherAuth, gateway] = await Promise.all([
+    agySignsInWithPersonalGoogle(home),
+    agyHomeCanAuthWithoutGoogleLogin(home, env),
+    agyHomeMayUseFileGateway(home, env)
+  ])
+  if (!google || otherAuth || gateway) {
+    return false
+  }
+  const signal = AbortSignal.timeout(AGY_LOGIN_CHECK_TIMEOUT_MS)
+  return (await agyCredentialPresence(home, { env, signal })) === 'absent'
+}
+
 async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<AgentProbe> {
-  return (await quickOutput('agy', ['--version'], env)) === null ? 'unavailable' : 'ready'
+  if ((await quickOutput('agy', ['--version'], env)) === null) {
+    return 'unavailable'
+  }
+  return (await agySignedOut(env ?? process.env).catch(() => false)) ? 'signed-out' : 'ready'
 }
 
 const AGENT_PROBES: Record<

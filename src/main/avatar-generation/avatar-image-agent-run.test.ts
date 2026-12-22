@@ -174,6 +174,7 @@ describe('runAvatarImageAgent cancel', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'codex',
       prompt: 'a fox',
+      description: 'a fox',
       env: envForHome(await makeTempDir('orca-avatar-cancel-')),
       signal: abortDuringLookup.signal
     })
@@ -204,6 +205,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a robot',
+      description: 'Draw a robot',
       env: envForHome(userHome),
       signal: new AbortController().signal
     })
@@ -235,6 +237,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a cat',
+      description: 'Draw a cat',
       env: envForHome(userHome),
       signal: new AbortController().signal
     })
@@ -267,6 +270,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a dog',
+      description: 'Draw a dog',
       env: envForHome(userHome),
       signal: new AbortController().signal
     })
@@ -307,6 +311,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a dog',
+      description: 'Draw a dog',
       env: envForHome(userHome),
       signal: new AbortController().signal
     })
@@ -341,6 +346,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome1 = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a tree',
+      description: 'Draw a tree',
       env: envForHome(userHome1),
       signal: new AbortController().signal
     })
@@ -367,6 +373,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome2 = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a star',
+      description: 'Draw a star',
       env: envForHome(userHome2),
       signal: new AbortController().signal
     })
@@ -431,6 +438,7 @@ describe('runAvatarImageAgent Antigravity containment and ownership', () => {
     const outcome = await runAvatarImageAgent({
       agent: 'antigravity',
       prompt: 'Draw a lighthouse',
+      description: 'Draw a lighthouse',
       env: envForHome(userHome),
       signal: new AbortController().signal
     })

@@ -1,5 +1,9 @@
 // Reading an image-capable agent's one-off run: where its image went, and why it failed.
-import type { AvatarGenerationFailure } from '../../shared/avatar-generation/avatar-generation-contract'
+import type {
+  AvatarGenerationFailure,
+  AvatarImageAgent
+} from '../../shared/avatar-generation/avatar-generation-contract'
+import { formatAgyErrorForDisplay } from '../rate-limits/providers/antigravity/antigravity-usage-error'
 
 const SAFE_ID = /^[A-Za-z0-9-]+$/
 const ANTIGRAVITY_CONVERSATION_ID =
@@ -133,7 +137,7 @@ function stringField(record: Record<string, unknown>, key: string): string {
 }
 
 /** Only error events' messages: usage events carry bare numbers like 401 or 429 tokens. */
-export function agentErrorText(stdout: string): string {
+function agentErrorText(stdout: string): string {
   return jsonLines(stdout)
     .flatMap((record) => {
       if (record.type === 'error' || record.type === 'turn.failed' || record.event === 'error') {
@@ -169,10 +173,10 @@ export function agentReplyText(stdout: string): string {
 const USAGE_LIMIT =
   /usage limit|rate limit|quota|too many requests|\b429\b|credits? (exhausted|remaining)|out of credits/i
 const SIGNED_OUT =
-  /not logged in|not signed in|log ?in again|sign ?in again|please (log|sign) ?in|unauthori[sz]ed|\b401\b|authentication (failed|required)|invalid api key|token (expired|revoked)/i
+  /not logged in|not signed in|log ?in again|sign ?in again|please (log|sign) ?in|unauthori[sz]ed|\b401\b|authentication (failed|required)|invalid api key|api key (not valid|expired)|\bAPI_KEY_INVALID\b|\bunauthenticated\b|token (expired|revoked)/i
 
 /** Why a run that saved no image failed, from everything it printed. */
-export function classifyAvatarAgentFailure(output: string): AvatarGenerationFailure {
+function classifyAvatarAgentFailure(output: string): AvatarGenerationFailure {
   if (USAGE_LIMIT.test(output)) {
     return 'usage-limit'
   }
@@ -180,4 +184,38 @@ export function classifyAvatarAgentFailure(output: string): AvatarGenerationFail
     return 'signed-out'
   }
   return 'failed'
+}
+
+const ECHO_CHARS = 8
+
+/** agy's own error line, safe to log: never the model's reply, a link, or what the user asked for. */
+function antigravityFailureReason(stdout: string, stderr: string, description: string): string {
+  const lines = stderr.split(/\r?\n/).filter((line) => line.trim())
+  const results = jsonLines(stdout).map(({ result }) => (isRecord(result) ? result.error : null))
+  const line =
+    lines.findLast((entry) => entry.startsWith('AGY_ERROR:')) ??
+    results.find((error): error is string => typeof error === 'string' && error !== '') ??
+    lines.at(-1) ??
+    ''
+  const said = line.toLowerCase()
+  const asked = description.replace(/\s+/g, ' ').trim().toLowerCase()
+  for (let i = 0; i === 0 || i + ECHO_CHARS <= asked.length; i++) {
+    if (said.includes(asked.slice(i, i + ECHO_CHARS))) {
+      return 'withheld, it repeats the picture description'
+    }
+  }
+  return formatAgyErrorForDisplay(line.replace(/\bhttps?:\/\/\S+/gi, '[link]')) ?? 'no reason given'
+}
+
+/** Why a finished run saved no image. agy's reason is logged too, as the window shows only a retry. */
+export function avatarRunFailure(
+  agent: AvatarImageAgent,
+  { code, stdout, stderr }: { code: number | null; stdout: string; stderr: string },
+  description: string
+): AvatarGenerationFailure {
+  if (agent === 'antigravity') {
+    const reason = antigravityFailureReason(stdout, stderr, description)
+    console.error(`[avatar-generation] Antigravity made no image (exit ${code}): ${reason}`)
+  }
+  return classifyAvatarAgentFailure(`${agentErrorText(stdout)}\n${stderr}`)
 }
