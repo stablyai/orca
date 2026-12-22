@@ -3,8 +3,6 @@ import { getResetCountdownNextTickDelay } from '../../../../../shared/agent-usag
 
 // Schedule one wake just after the next label boundary, then reschedule; badge/popover stay live without per-second ticks.
 
-const MAX_TIMEOUT_MS = 2_147_483_647
-
 function resetTimesKey(resetTimes: readonly (number | null | undefined)[]): string {
   return resetTimes
     .filter((resetAt): resetAt is number => resetAt != null && Number.isFinite(resetAt))
@@ -16,15 +14,10 @@ function parseResetTimesKey(key: string): number[] {
   return key.length === 0 ? [] : key.split('|').map((value) => Number(value))
 }
 
-function getNextResetDelay(now: number, resetTimes: readonly number[]): number | null {
-  const next = resetTimes.find((resetAt) => resetAt > now)
-  return next === undefined ? null : Math.min(next - now, MAX_TIMEOUT_MS)
-}
-
-function useResetClock(
+/** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
+export function useResetCountdownClock(
   resetTimes: readonly (number | null | undefined)[],
-  enabled: boolean,
-  getDelay: (now: number, resetTimes: readonly number[]) => number | null
+  enabled = true
 ): number {
   const [scheduledNow, setScheduledNow] = useState(() => Date.now())
   const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
@@ -53,7 +46,7 @@ function useResetClock(
       if (isHidden()) {
         return
       }
-      const delayMs = getDelay(now, times)
+      const delayMs = getResetCountdownNextTickDelay(now, times)
       if (delayMs !== null) {
         timeout = window.setTimeout(() => setScheduledNow(Date.now()), delayMs)
       }
@@ -79,20 +72,45 @@ function useResetClock(
       }
       doc?.removeEventListener('visibilitychange', onVisibilityChange)
     }
-  }, [enabled, getDelay, scheduledNow, times])
+  }, [enabled, scheduledNow, times])
 
   return scheduledNow
 }
 
-/** Advance now at the soonest resetsAt label boundary; pauses while disabled or document is hidden. */
-export function useResetCountdownClock(
-  resetTimes: readonly (number | null | undefined)[],
-  enabled = true
-): number {
-  return useResetClock(resetTimes, enabled, getResetCountdownNextTickDelay)
-}
+const MAX_TIMEOUT_MS = 2_147_483_647
 
 /** Advance now only when a reset passes, for surfaces that show no countdown. */
 export function useResetExpiryClock(resetTimes: readonly (number | null | undefined)[]): number {
-  return useResetClock(resetTimes, true, getNextResetDelay)
+  const [expiryNow, setExpiryNow] = useState(() => Date.now())
+  const key = useMemo(() => resetTimesKey(resetTimes), [resetTimes])
+  useLayoutEffect(() => {
+    const times = parseResetTimesKey(key)
+    if (times.length === 0) {
+      return
+    }
+    let timeout: number | undefined
+    const wake = (): void => {
+      window.clearTimeout(timeout)
+      if (document.hidden) {
+        return
+      }
+      const now = Date.now()
+      // Both ways, so a corrected computer clock brings limits back.
+      if (times.some((resetAt) => resetAt <= now !== resetAt <= expiryNow)) {
+        setExpiryNow(now)
+        return
+      }
+      const next = times.find((resetAt) => resetAt > now)
+      if (next !== undefined) {
+        timeout = window.setTimeout(wake, Math.min(next - now, MAX_TIMEOUT_MS))
+      }
+    }
+    wake()
+    document.addEventListener('visibilitychange', wake)
+    return () => {
+      window.clearTimeout(timeout)
+      document.removeEventListener('visibilitychange', wake)
+    }
+  }, [key, expiryNow])
+  return expiryNow
 }

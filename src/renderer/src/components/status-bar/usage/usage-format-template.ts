@@ -43,6 +43,8 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
 }
 
 export type UsageFormatValueOptions = {
+  /** What `{buckets}` lists, when `p` is a one-number summary that leaves some out. */
+  buckets?: ProviderRateLimits['buckets']
   display: UsagePercentageDisplay
   now?: number
   t: Translate
@@ -147,7 +149,7 @@ export function buildUsageFormatValues(
       resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
-  values.buckets = (p.buckets ?? [])
+  values.buckets = (options.buckets ?? p.buckets ?? [])
     .map((bucket) => `${bucket.name} ${percent(bucket, options.display)}`)
     .join(' · ')
   values.balance = p.prepaidBalance ? formatPrepaidBalanceSummary(p.prepaidBalance) : ''

@@ -64,7 +64,7 @@ function accountRows(
                   active={index === 0}
                   disabled={index === 0}
                 >
-                  <InlineUsageBars limits={limits} isFetching={false} />
+                  <InlineUsageBars limits={limits} isFetching={false} now={Date.now()} />
                 </AccountSwitchRowItem>
               ))}
             </AccountSwitchList>
