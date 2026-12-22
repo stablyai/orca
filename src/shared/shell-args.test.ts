@@ -10,7 +10,7 @@ describe('parseShellArgs', () => {
       'key',
       ''
     ])
-    expect(parseShellArgs("fill @e1 '' next")).toEqual(['fill', '@e1', '', 'next'])
+    expect(parseShellArgs("fill\t@e1\t'' next")).toEqual(['fill', '@e1', '', 'next'])
   })
 
   it('does not make empty words from repeated spaces or quotes next to text', () => {

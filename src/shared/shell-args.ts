@@ -55,7 +55,7 @@ export function parseShellArgs(input: string): string[] {
         wordStarted = true
       }
       inSingle = !inSingle
-    } else if (ch === ' ' && !inDouble && !inSingle) {
+    } else if ((ch === ' ' || ch === '\t') && !inDouble && !inSingle) {
       if (wordStarted) {
         args.push(current)
         current = ''
