@@ -14,6 +14,9 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
 import { snapshotCodexRuntimeSettingsBaseline } from './config-settings-promotion'
+import { assertCodexLaunchSource } from './config-settings-baseline'
+import { codexHomeStateKey } from '../homes/codex-home-state'
+import { digestFileContent } from '../../../filesystem/file-content-observation'
 
 const beforeWrite = vi.hoisted(() => vi.fn<(path: unknown) => void>())
 const beforeRemove = vi.hoisted(() => vi.fn<(path: unknown) => void>())
@@ -254,9 +257,60 @@ it('keeps edits with the published source when a hard-link staging name survives
   }
 })
 
+it.each([false, true])(
+  'recovers a moved-aside runtime without overwriting a concurrent replacement: %s',
+  (concurrent) => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-codex-held-runtime-'))
+    const runtimeHomePath = join(root, 'managed')
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    const runtime = join(runtimeHomePath, 'config.toml')
+    const original = 'approval_policy = "on-request"\n'
+    const next = 'approval_policy = "never"\n'
+    const sync = () =>
+      syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath: second })
+    try {
+      for (const home of [runtimeHomePath, first, second]) {
+        mkdirSync(home)
+      }
+      writeFileSync(join(first, 'config.toml'), original)
+      writeFileSync(join(second, 'config.toml'), next)
+      expect(syncSystemConfigIntoManagedCodexHome({ runtimeHomePath, systemHomePath: first })).toBe(
+        true
+      )
+      const baselinePath = join(runtimeHomePath, '.orca-config-settings-baseline.json')
+      const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'))
+      baseline.pendingSourceChange = {
+        stagedFile: 'config.toml.42.00000000-0000-0000-0000-000000000001.tmp',
+        before: digestFileContent(readFileSync(runtime)),
+        after: digestFileContent(next),
+        settings: { approval_policy: '"never"' },
+        registrations: {},
+        sourceHomeKey: codexHomeStateKey(second),
+        mcpServers: [],
+        mcpServerRoot: false
+      }
+      writeFileSync(baselinePath, JSON.stringify(baseline))
+      renameSync(runtime, `${runtime}.orca-guarded`)
+      if (concurrent) {
+        writeFileSync(runtime, 'approval_policy = "untrusted"\n')
+        expect(sync()).toBe(false)
+        expect(readFileSync(runtime, 'utf8')).toBe('approval_policy = "untrusted"\n')
+      } else {
+        expect(sync()).toBe(true)
+        expect(readFileSync(runtime, 'utf8')).toContain('approval_policy = "never"')
+      }
+      expect(readFileSync(join(first, 'config.toml'), 'utf8')).toBe(original)
+      expect(readFileSync(join(second, 'config.toml'), 'utf8')).toBe(next)
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
 it.skipIf(process.platform === 'win32')(
   'retains legacy instruction provenance across an unreadable source retry',
-  () => {
+  async () => {
     const root = mkdtempSync(join(tmpdir(), 'orca-codex-resources-'))
     const runtimeHomePath = join(root, 'managed')
     const first = join(root, 'first')
@@ -274,11 +328,17 @@ it.skipIf(process.platform === 'win32')(
       rmSync(join(runtimeHomePath, '.orca-resource-copies', 'AGENTS.md.json'))
       const nextInstructions = join(second, 'AGENTS.md')
       symlinkSync(nextInstructions, nextInstructions)
-      expect(sync(second)).toBe(true)
+      expect(() => sync(second)).toThrow('Cannot verify global instructions')
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath, systemHomePath: second })
+      ).rejects.toThrow()
       expect(readFileSync(join(runtimeHomePath, 'AGENTS.md'), 'utf8')).toBe('instructions A')
       rmSync(nextInstructions)
       writeFileSync(nextInstructions, 'instructions B')
       expect(sync(second)).toBe(true)
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath, systemHomePath: second })
+      ).resolves.toBeUndefined()
       expect(readFileSync(join(runtimeHomePath, 'AGENTS.md'), 'utf8')).toBe('instructions B')
       expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain('model = "B"')
     } finally {

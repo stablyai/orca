@@ -125,7 +125,7 @@ export class CodexAccountHistoryPasses {
   private readonly copiesCleanup = new CodexAccountCopiesCleanupRun({
     passRunning: () => this.activePasses > 0,
     homes: () => this.listedSharedHomes,
-    moveOutcome: (home) => this.moveOutcomeNow(home),
+    moveOutcome: (home) => (this.isPreparedForLaunch(home, true) ? 'moved' : null),
     markerPath: () =>
       join(getOrcaUserDataPath(), 'codex-account-history', 'copies-cleanup-sent.json')
   })
@@ -261,6 +261,9 @@ export class CodexAccountHistoryPasses {
     } else {
       this.moveReport.forget(key)
     }
+    if (forLaunch && !shared && outcome !== 'unshared') {
+      throw new Error('Codex history detachment must finish before launching with private history.')
+    }
   }
 
   // While another listed home's pass is queued or running, the rest may hold a previous launch's
@@ -324,13 +327,6 @@ export class CodexAccountHistoryPasses {
       onWarning(error)
       return 'failed'
     }
-  }
-
-  // Moved: this run's pass shared it and no pass is due. Turning sharing off or changing the
-  // account queues a pass, and a pass stops the cleanup before it runs; no listing is reread.
-  private moveOutcomeNow(accountHome: string): CodexHistoryMoveOutcome | null {
-    const key = normalizeHome(accountHome)
-    return this.settledThisRun.get(key) === true && !this.requests.has(key) ? 'moved' : null
   }
 
   private cancelRetry(key: string): void {

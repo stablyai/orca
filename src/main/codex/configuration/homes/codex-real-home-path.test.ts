@@ -66,6 +66,32 @@ describe('Codex custom home override Windows env case sensitivity', () => {
 
 describe('Codex launch source admission', () => {
   it.skipIf(process.platform === 'win32')(
+    'ignores unused login files but rejects a cached unset-source change',
+    () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-launch-precedence-'))
+      try {
+        delete process.env.ORCA_CODEX_HOME
+        process.env.CODEX_HOME = '/source-a'
+        writeFileSync(join(root, '.bash_profile'), 'export CODEX_HOME=/source-a\n')
+        writeFileSync(join(root, '.profile'), 'export CODEX_HOME=/unused\n')
+        expect(hasCustomCodexHomeOverrideForLaunch({ HOME: root, SHELL: '/bin/bash' })).toBe(true)
+        const next = join(root, 'next')
+        mkdirSync(next)
+        delete process.env.CODEX_HOME
+        writeFileSync(join(next, '.bash_profile'), 'export CODEX_HOME="${CODEX_HOME-/custom}"\n')
+        expect(
+          hasCustomCodexHomeOverrideForLaunch({ HOME: next, SHELL: '/bin/bash', CODEX_HOME: '' })
+        ).toBe(false)
+        expect(() =>
+          hasCustomCodexHomeOverrideForLaunch({ HOME: next, SHELL: '/bin/bash' })
+        ).toThrow('Launch CODEX_HOME differs from Orca’s')
+      } finally {
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'refuses a shell-only source change while respecting an inherited conditional default',
     () => {
       const root = mkdtempSync(join(tmpdir(), 'orca-shell-codex-home-'))

@@ -1,3 +1,8 @@
+export type CodexSettingsConflict = {
+  runtime: string | null
+  system: string | null
+}
+
 export type PendingSourceChange = {
   published?: boolean
   stagedFile?: string

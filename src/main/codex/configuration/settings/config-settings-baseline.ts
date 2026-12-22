@@ -6,6 +6,7 @@ import {
   readNodeFileWithinLimit
 } from '../../../../shared/file-content/node-bounded-file-reader'
 import { join } from 'node:path'
+import { stat } from 'node:fs/promises'
 import {
   MAX_AGENT_STATE_FILE_BYTES,
   readAgentStateFileSync,
@@ -17,7 +18,11 @@ import {
 } from '../../../filesystem/atomic-file-publication'
 import type { CodexSettingsPromotionHomes } from './config-settings-promotion'
 import type { CodexRegistrationPromotion } from './config-plugin-registration-promotion'
-import type { PendingSourceChange } from './config-settings-source-change-types'
+import type {
+  CodexSettingsConflict,
+  PendingSourceChange
+} from './config-settings-source-change-types'
+export type { CodexSettingsConflict } from './config-settings-source-change-types'
 
 /**
  * Tab edits a one-way WSL build (v1.4.27x) kept as marked lines in the managed copy instead of
@@ -46,11 +51,6 @@ export function isGuestCarryForwardEmpty(carry: CodexGuestCarryForward): boolean
 }
 
 const SETTINGS_BASELINE_FILE = '.orca-config-settings-baseline.json'
-
-export type CodexSettingsConflict = {
-  runtime: string | null
-  system: string | null
-}
 
 export type CodexSettingsBaseline = {
   resourceSourceHomeKey?: string
@@ -317,14 +317,11 @@ export function getCodexSettingsBaselinePath(runtimeHomePath: string): string {
 }
 
 function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseline {
-  if (!isRecord(value)) {
-    return false
-  }
-  const candidate = value as Partial<StoredSettingsBaseline>
   return (
-    (candidate.version === 1 || candidate.version === 2 || candidate.version === 3) &&
-    (candidate.sourceHomeKey === undefined || typeof candidate.sourceHomeKey === 'string') &&
-    isRecord(candidate.settings)
+    isRecord(value) &&
+    (value.version === 1 || value.version === 2 || value.version === 3) &&
+    (value.sourceHomeKey === undefined || typeof value.sourceHomeKey === 'string') &&
+    isRecord(value.settings)
   )
 }
 
@@ -337,6 +334,12 @@ export async function assertCodexLaunchSource(homes: CodexSettingsPromotionHomes
     const ready = isStoredSettingsBaseline(parsed) && !parsed.pendingSourceChange
     if (!ready || (parsed.sourceHomeKey ?? '') !== source) {
       throw new Error('Sync pending settings with the previous CODEX_HOME before launching Codex.')
+    }
+    if (parsed.resourceSourceHomeKey !== undefined && parsed.resourceSourceHomeKey !== source) {
+      const instructions = join(homes.systemHomePath, 'AGENTS.md')
+      if ((await stat(instructions)).isFile()) {
+        await readBaselineText(instructions)
+      }
     }
   } catch (error) {
     if (!isDefinitiveAbsence(error)) {

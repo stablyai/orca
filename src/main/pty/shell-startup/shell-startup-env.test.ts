@@ -7,6 +7,7 @@ import {
   readBashStartupEnvVar,
   readShellStartupEnvVar
 } from './shell-startup-env'
+import { readShellStartupEnvVarsAsync } from './shell-startup-env-async'
 
 let home: string | undefined
 
@@ -18,6 +19,44 @@ afterEach(() => {
 })
 
 describe('readBashStartupEnvVar', () => {
+  it('keeps unset and explicit-empty defaults separate across cached reads', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+    home = dir
+    writeFileSync(join(dir, '.bash_profile'), 'export CODEX_HOME="${CODEX_HOME-/custom}"\n')
+    expect(readBashStartupEnvVar('CODEX_HOME', dir, '')).toBe('')
+    expect(readBashStartupEnvVar('CODEX_HOME', dir)).toBe('/custom')
+    __resetShellStartupEnvCache()
+    expect(readBashStartupEnvVar('CODEX_HOME', dir)).toBe('/custom')
+    expect(readBashStartupEnvVar('CODEX_HOME', dir, '')).toBe('')
+    __resetShellStartupEnvCache()
+    writeFileSync(
+      join(dir, '.bash_profile'),
+      'unset CODEX_HOME\nexport CODEX_HOME="${CODEX_HOME-/custom}"\n'
+    )
+    expect(readBashStartupEnvVar('CODEX_HOME', dir, '/inherited')).toBe('/custom')
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'reads only the first available Bash login file in both readers',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      writeFileSync(join(dir, '.bash_profile'), '')
+      writeFileSync(join(dir, '.bash_login'), 'export CODEX_HOME=/unused-login\n')
+      writeFileSync(join(dir, '.profile'), 'export CODEX_HOME=/unused-profile\n')
+      expect(readBashStartupEnvVar('CODEX_HOME', dir, '/inherited')).toBe('/inherited')
+      expect(
+        await readShellStartupEnvVarsAsync(['CODEX_HOME'], dir, '/bin/bash', undefined)
+      ).toEqual({})
+      rmSync(join(dir, '.bash_profile'))
+      __resetShellStartupEnvCache()
+      expect(readBashStartupEnvVar('CODEX_HOME', dir)).toBe('/unused-login')
+      expect(
+        await readShellStartupEnvVarsAsync(['CODEX_HOME'], dir, '/bin/bash', undefined)
+      ).toEqual({ CODEX_HOME: ['/unused-login'] })
+    }
+  )
+
   it('joins adjacent quoted and bare parts and reads self-default words, as the shell does', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
     home = dir
@@ -58,6 +97,23 @@ describe('readBashStartupEnvVar', () => {
 })
 
 describe('readShellStartupEnvVar', () => {
+  it.skipIf(process.platform === 'win32')(
+    'restores the home startup directory after unset ZDOTDIR and propagates env clears',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-shell-startup-env-'))
+      home = dir
+      writeFileSync(
+        join(dir, '.zshenv'),
+        'ZDOTDIR=/unused\nunset ZDOTDIR\nexport CODEX_HOME=/old\n'
+      )
+      writeFileSync(join(dir, '.zshrc'), 'unset CODEX_HOME\n')
+      expect(readShellStartupEnvVar('CODEX_HOME', dir, '/bin/zsh', undefined)).toBe('')
+      expect(
+        await readShellStartupEnvVarsAsync(['CODEX_HOME'], dir, '/bin/zsh', undefined)
+      ).toEqual({ CODEX_HOME: [''] })
+    }
+  )
+
   it.skipIf(process.platform === 'win32')(
     'keeps an earlier startup file assignment over a self-default',
     () => {

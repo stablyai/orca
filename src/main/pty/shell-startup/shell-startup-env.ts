@@ -24,8 +24,8 @@ export function parseAssignedValue(
   name: string,
   home: string,
   syntax: StartupFileSyntax,
-  previous?: string
-): string | undefined {
+  previous?: string | null
+): string | null | undefined {
   const assignment =
     syntax === 'fish-set'
       ? new RegExp(`^set\\s+((?:-{1,2}[A-Za-z][\\w-]*\\s+)+)${name}\\s+(.+)$`)
@@ -38,7 +38,7 @@ export function parseAssignedValue(
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim()
     if (syntax !== 'fish-set' && unset.test(line)) {
-      lastMatch = ''
+      lastMatch = null
       continue
     }
     const match = assignment.exec(line)
@@ -290,7 +290,7 @@ function readStartupFilesEnvVar(
     return undefined
   }
 
-  const cacheKey = `${name}\0${home}\0${shell ?? ''}\0${configHome ?? ''}\0${inherited ?? ''}`
+  const cacheKey = JSON.stringify([name, home, shell, configHome, inherited ?? null])
   const cached = cache.get(cacheKey)
   if (cache.has(cacheKey)) {
     // Keep frequently used homes warm when historical homes churn.
@@ -299,7 +299,7 @@ function readStartupFilesEnvVar(
     return cached
   }
 
-  let lastMatch = inherited
+  let lastMatch: string | null | undefined = inherited
 
   const { paths, syntax } = shellStartupFiles(home, shell, configHome)
   for (const path of paths) {
@@ -309,9 +309,13 @@ function readStartupFilesEnvVar(
     }
 
     lastMatch = parseAssignedValue(content, name, home, syntax, lastMatch)
+    if (shell && posix.basename(shell).toLowerCase() === 'bash') {
+      break
+    }
   }
 
-  cache.set(cacheKey, lastMatch)
+  const result = lastMatch === null ? '' : lastMatch
+  cache.set(cacheKey, result)
   while (cache.size > SHELL_STARTUP_ENV_CACHE_MAX_ENTRIES) {
     const oldest = cache.keys().next()
     if (oldest.done) {
@@ -319,7 +323,7 @@ function readStartupFilesEnvVar(
     }
     cache.delete(oldest.value)
   }
-  return lastMatch
+  return result
 }
 
 export type ShellStartupEnvSource = {

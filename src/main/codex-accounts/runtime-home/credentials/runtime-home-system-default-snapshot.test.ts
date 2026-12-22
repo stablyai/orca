@@ -209,6 +209,39 @@ describe('CodexRuntimeHomeService', () => {
     expect(readFileSync(join(home, 'AGENTS.md'), 'utf8')).toBe('private')
   })
 
+  it('refuses a private-history launch until an unrecorded previous store is detached', async () => {
+    const home = createManagedAuth(
+      testState.userDataDir,
+      'history-account',
+      createCodexAuthJson('history@example.com', 'history', 'token')
+    )
+    const first = getSystemCodexHomePath()
+    process.env.CODEX_HOME = first
+    const store = createStore(
+      createSettings({
+        codexShareHistoryAcrossAccounts: true,
+        codexManagedAccounts: [
+          createCodexAccountRecord('history-account', 'history@example.com', 'history', home)
+        ],
+        activeCodexManagedAccountId: 'history-account',
+        activeCodexManagedAccountIdsByRuntime: { host: 'history-account', wsl: {} }
+      })
+    )
+    const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
+    const service = new CodexRuntimeHomeService(asStore(store))
+    await service.prepareAccountHistory(home, { forLaunch: true })
+    rmSync(join(home, '.orca-history-cleanup.json'))
+    store.updateSettings({ codexShareHistoryAcrossAccounts: false })
+    process.env.CODEX_HOME = join(testState.fakeHomeDir, 'next-store')
+    await expect(service.prepareForCodexLaunch()).rejects.toThrow('private history')
+    await expect(service.prepareForCodexLaunchAsync()).rejects.toThrow('private history')
+    expect(lstatSync(join(home, 'sessions')).isSymbolicLink()).toBe(true)
+    process.env.CODEX_HOME = first
+    expect(await service.prepareForCodexLaunchAsync()).toBe(home)
+    expect(lstatSync(join(home, 'sessions')).isSymbolicLink()).toBe(false)
+    expect(lstatSync(join(home, 'archived_sessions')).isSymbolicLink()).toBe(false)
+  })
+
   it('keeps a runtime logout with its home when two homes have identical logins', async () => {
     const store = asStore(createStore(createSettings()))
     const { CodexRuntimeHomeService } = await import('../../runtime-home-service')

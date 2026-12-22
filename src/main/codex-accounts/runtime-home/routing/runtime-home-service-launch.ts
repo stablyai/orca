@@ -98,7 +98,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       isPreparedForLaunch: (homePath, shared) =>
         this.accountHistoryPasses.isPreparedForLaunch(homePath, shared),
       ensureHistoryPrepared:
-        ensureHistoryPrepared && !options?.assertHome
+        (ensureHistoryPrepared || !sharedBefore) && !options?.assertHome
           ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
           : undefined,
       resolveSelfContainedHomeAsync: (account) =>

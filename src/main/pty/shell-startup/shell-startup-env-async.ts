@@ -28,7 +28,6 @@ async function readShellStartupFileContents(
 ): Promise<{
   contents: (string | null)[]
   syntax: StartupFileSyntax
-  collectEachFile: boolean
 } | null> {
   const name = shell ? posix.basename(shell).toLowerCase() : 'zsh'
   if (name === 'zsh') {
@@ -40,15 +39,16 @@ async function readShellStartupFileContents(
     const rest = await Promise.all(
       ZSH_AFTER_ENV_FILES.map((file) => readTextOrNull(posix.join(zshDir, file)))
     )
-    return { contents: [zshEnv, ...rest], syntax: 'export', collectEachFile: false }
+    return { contents: [zshEnv, ...rest], syntax: 'export' }
   }
   if (name === 'bash') {
     const contents = await Promise.all(
       BASH_LOGIN_FILES.map((file) => readTextOrNull(posix.join(home, file)))
     )
-    // Bash login shells source the first existing file, while readShellStartupEnvVar scans all three
-    // (and .bash_profile often sources .profile), so collect candidates from every login file.
-    return { contents, syntax: 'export', collectEachFile: true }
+    return {
+      contents: [contents.find((content) => content !== null) ?? null],
+      syntax: 'export'
+    }
   }
   if (name === 'fish') {
     const fishDir = posix.join(configHome?.trim() || posix.join(home, '.config'), 'fish')
@@ -64,7 +64,7 @@ async function readShellStartupFileContents(
     const contents = await Promise.all(
       [...snippets, posix.join(fishDir, FISH_CONFIG_FILE)].map(readTextOrNull)
     )
-    return { contents, syntax: 'fish-set', collectEachFile: false }
+    return { contents, syntax: 'fish-set' }
   }
   return null
 }
@@ -87,7 +87,7 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
   if (!loaded) {
     return {}
   }
-  const lastByName: Partial<Record<T, string>> = {}
+  const lastByName: Partial<Record<T, string | null>> = {}
   const collected: Partial<Record<T, string[]>> = {}
   const record = (name: T, value: string): void => {
     const existing = collected[name]
@@ -102,21 +102,13 @@ export async function readShellStartupEnvVarsAsync<T extends string>(
       continue
     }
     for (const name of validNames) {
-      const parsed = parseAssignedValue(content, name, home, loaded.syntax, lastByName[name])
-      if (parsed !== undefined) {
-        lastByName[name] = parsed
-        if (loaded.collectEachFile) {
-          record(name, parsed)
-        }
-      }
+      lastByName[name] = parseAssignedValue(content, name, home, loaded.syntax, lastByName[name])
     }
   }
-  if (!loaded.collectEachFile) {
-    for (const name of validNames) {
-      const finalValue = lastByName[name]
-      if (finalValue !== undefined) {
-        record(name, finalValue)
-      }
+  for (const name of validNames) {
+    const finalValue = lastByName[name]
+    if (finalValue !== undefined) {
+      record(name, finalValue ?? '')
     }
   }
   return collected

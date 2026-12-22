@@ -16,7 +16,10 @@ import { resolvesIntoWslShare } from '../../../wsl/filesystem/wsl-share-path-res
 import { getOrcaManagedCodexHomePath, getSystemCodexHomePath } from '../homes/codex-home-paths'
 import { upsertPromotedSettingsInContent } from './codex-config-settings-upsert'
 import { readPromotedSettingValuesFromContent } from '../toml/config-toml-promoted-setting-values'
-import { recoverInterruptedGuardedFileOperation } from '../../../filesystem/atomic-file-publication'
+import {
+  getGuardedOperationHeldPath,
+  recoverInterruptedGuardedFileOperation
+} from '../../../filesystem/atomic-file-publication'
 import {
   getCodexSettingsBaselinePath,
   isGuestCarryForwardEmpty,
@@ -128,19 +131,22 @@ function promoteCodexRuntimeSettingsToSystemUnsafe(
   if (resolve(runtimeTomlPath) === resolve(systemTomlPath)) {
     return emptyPromotionPlan()
   }
-  const read = (path: string): string | null => {
-    const file = observeAgentStateFile(path)
+  const read = (path: string, recover = false): string | null => {
+    let file = observeAgentStateFile(path)
+    if (file.kind === 'absent' && recover && read(getGuardedOperationHeldPath(path)) !== null) {
+      recoverInterruptedGuardedFileOperation(path)
+      file = observeAgentStateFile(path)
+    }
     if (file.kind === 'indeterminate') {
       throw file.error
     }
     return file.kind === 'present' ? file.value : null
   }
-  const runtimeConfig = read(runtimeTomlPath)
+  const runtimeConfig = read(runtimeTomlPath, true)
   // Scalars need a baseline to distinguish stale copies from new Codex edits.
   let baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   if (baselineObservation.kind === 'absent') {
-    // Retiring the native mark swaps the baseline aside; a quit mid-swap must not read as no baseline.
-    recoverInterruptedGuardedFileOperation(getCodexSettingsBaselinePath(runtimeHomePath))
+    read(getCodexSettingsBaselinePath(runtimeHomePath), true)
     baselineObservation = observeCodexSettingsBaseline(runtimeHomePath)
   }
   const stored = baselineObservation.kind === 'present' ? baselineObservation.baseline : null

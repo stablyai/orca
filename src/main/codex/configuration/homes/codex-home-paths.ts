@@ -129,6 +129,13 @@ function linkSystemCodexResource(
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = observeResolvedPathEntry(sourcePath)
   if (sourceObservation.kind === 'indeterminate') {
+    if (
+      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY &&
+      previousSourceKey !== undefined &&
+      previousSourceKey !== codexHomeStateKey(systemHomePath)
+    ) {
+      throw new Error('Cannot verify global instructions after a CODEX_HOME switch')
+    }
     return
   }
   const link = observe(() => readlinkSync(targetPath))
