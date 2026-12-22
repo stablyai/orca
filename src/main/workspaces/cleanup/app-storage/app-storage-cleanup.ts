@@ -1,7 +1,7 @@
-import { execFile } from 'node:child_process'
 import { rm, truncate } from 'node:fs/promises'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
+import { runProcess } from '@orca/process-host'
+import { windowsComSpec } from '@orca/process-host/windows-system-binary'
 import {
   isNativeChatScratchFolderName,
   nativeChatScratchFolderName
@@ -14,8 +14,6 @@ import {
   safeReaddir,
   safeRealpath
 } from './app-storage-tree'
-
-const execFileAsync = promisify(execFile)
 
 const DAY_MS = 24 * 60 * 60 * 1000
 export const SCRATCH_RETENTION_MS = 7 * DAY_MS
@@ -164,12 +162,13 @@ async function pruneAgentPnpmStore(
     return { removed: 0, freedBytes: 0 }
   }
   const isWin = process.platform === 'win32'
-  const command = isWin ? process.env.ComSpec || 'cmd.exe' : 'pnpm'
+  const program = isWin ? windowsComSpec() : 'pnpm'
   const args = isWin ? ['/d', '/s', '/c', 'pnpm.cmd store prune'] : ['store', 'prune']
   try {
-    await execFileAsync(command, args, {
-      timeout: PNPM_PRUNE_TIMEOUT_MS,
-      windowsHide: true,
+    await runProcess({
+      program,
+      args,
+      timeoutMs: PNPM_PRUNE_TIMEOUT_MS,
       signal,
       env: { ...process.env, npm_config_store_dir: storeDir }
     })
