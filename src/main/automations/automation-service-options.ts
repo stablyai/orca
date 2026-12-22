@@ -5,6 +5,7 @@ import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import type { AutomationService } from './automation-service'
+import type { AutomationRepoRunTarget } from './ownership/run-target-resolution'
 
 export type AutomationServiceOptions = {
   tickMs?: number
@@ -13,6 +14,7 @@ export type AutomationServiceOptions = {
   allowRemoteHostScheduling?: boolean
   terminalLauncher?: Launch.AutomationTerminalLauncher
   botDispatcher?: Launch.AutomationBotLauncher
+  requireLiveWorkspace?: (automation: Automation, target: AutomationRepoRunTarget) => Promise<void>
   onRunRefused?: (automation: Automation, error: string) => void
   /** A run that never started its agent: a launch step timed out or a restart stranded it. One
    *  notice per automation, so repeated failures update it instead of stacking. */
@@ -22,4 +24,10 @@ export type AutomationServiceOptions = {
   isHostQuitting?: () => boolean
   onAutomationsChanged?: PublishAutomationsChanged
   runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
+}
+
+/** The optional collaborators a dispatch receives unchanged. */
+export function dispatchHooks(options: AutomationServiceOptions) {
+  const { botDispatcher, onRunRefused, requireLiveWorkspace } = options
+  return { botDispatcher: botDispatcher ?? null, onRunRefused, requireLiveWorkspace }
 }

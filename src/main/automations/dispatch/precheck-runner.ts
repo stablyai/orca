@@ -23,7 +23,7 @@ type AutomationPrecheckExecutionTarget =
       type: 'local'
       cwd: string
       /** Throws to refuse; runs after preparation, right before the process starts. */
-      admit?: () => void
+      admit?: () => void | Promise<void>
     }
   | {
       type: 'ssh'
@@ -139,7 +139,7 @@ async function runLocalPrecheck(
   try {
     const runner = await resolveHookCommand(precheck.command, { failFast: false })
     try {
-      target.admit?.()
+      await target.admit?.()
       return await spawnLocalPrecheck(precheck, target, runner.command, startedAt)
     } finally {
       await runner.cleanup?.()

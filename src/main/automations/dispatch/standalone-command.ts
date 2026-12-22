@@ -13,7 +13,7 @@ export async function runStandaloneCommand(
   automation: Automation,
   run: Pick<AutomationRun, 'id' | 'trigger'>,
   cwd: string,
-  admit?: () => void
+  admit?: () => void | Promise<void>
 ): Promise<AutomationDispatchResult> {
   const base = { runId: run.id, workspaceId: automation.workspaceId }
   try {

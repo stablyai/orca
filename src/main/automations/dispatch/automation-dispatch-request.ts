@@ -52,6 +52,8 @@ type DispatchContext = Pick<
   botDispatcher: AutomationBotLauncher | null
   chatDispatcher?: AutomationLauncher | null
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  /** Throws when the selected workspace no longer resolves, even if its directory remains. */
+  requireLiveWorkspace?(automation: Automation, target: AutomationRepoRunTarget): Promise<void>
   /** A claimed run skipped before launch; repeats of one refusal fold before the claim. */
   onRunRefused?(automation: Automation, error: string): void
 }
@@ -174,7 +176,11 @@ export async function requestAutomationDispatch(
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
   }
   if (automation.command !== undefined) {
-    const result = await runStandaloneCommand(automation, run, target.cwd, () => {
+    const result = await runStandaloneCommand(automation, run, target.cwd, async () => {
+      // A saved directory can outlive its workspace, so ask the live catalog as a launch does.
+      if ('repo' in target) {
+        await ctx.requireLiveWorkspace?.(automation, target)
+      }
       // Preparing the command is async: a removal, edit or move may have landed since the claim.
       if (readRun().status !== 'dispatching') {
         throw new AutomationDispatchCancelledError(

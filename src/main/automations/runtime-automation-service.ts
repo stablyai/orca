@@ -269,6 +269,11 @@ export function createRuntimeAutomationService(input: {
     allowRemoteHostScheduling: input.allowRemoteHostScheduling,
     ...botAutomationServiceOptions(runtime),
     chatDispatcher,
+    requireLiveWorkspace: async (automation, target) => {
+      const { resolveLocalExistingWorkspace } =
+        await import('./launch/automation-existing-workspace')
+      await resolveLocalExistingWorkspace(runtime, automation, target)
+    },
     terminalLauncher: {
       launch: launchTerminal,
       available: () => runtime.canOpenRunTerminals()
