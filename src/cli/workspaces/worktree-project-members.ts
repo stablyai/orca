@@ -1,4 +1,7 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../shared/execution-host/execution-host'
 import {
   isRuntimePathAbsolute,
   normalizeRelativePath,
@@ -6,6 +9,7 @@ import {
   relativePathInsideRoot
 } from '../../shared/file-access/cross-platform-path'
 import type { Project, ProjectHostSetup, ProjectMember } from '../../shared/project/project-types'
+import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { normalizeTypedName, stripWrappingQuotes } from '../../shared/text/typed-name-normalization'
 import { getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { setupHostId } from '../projects/project-selector'
@@ -70,88 +74,57 @@ function matchesMemberNameOrPath(
   return normalizeTypedName(relativePath) === normalizeTypedName(normalizedSelectorPath)
 }
 
-function assertGitMember(member: ProjectMember): ProjectMember {
-  if (member.kind !== 'git') {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      `Member "${member.displayName}" (${member.id}) is a shared folder, not a Git repository. --member only selects Git repositories.`
-    )
-  }
-  return member
-}
-
 function resolveSingleMemberSelector(
   rawSelector: string,
   project: Project,
   setup: ProjectHostSetup,
-  allMembers: readonly ProjectMember[],
-  orderedGitMembers: readonly ProjectMember[]
+  members: readonly ProjectMember[],
+  gitMembers: readonly ProjectMember[]
 ): string {
   const selector = stripWrappingQuotes(rawSelector.trim()).trim()
-  if (!selector) {
+  const explicitId = selector.startsWith('id:')
+  const key = explicitId ? selector.slice(3).trim() : selector
+  if (!key) {
     throw new RuntimeClientError('invalid_argument', 'Missing value for --member')
   }
-  if (selector.startsWith('id:')) {
-    const targetId = selector.slice(3).trim()
-    if (!targetId) {
-      throw new RuntimeClientError('invalid_argument', 'Missing value for --member')
-    }
-    const byExplicitId =
-      allMembers.find((member) => member.id === targetId) ??
-      allMembers.find((member) => member.repoId === targetId)
-    if (!byExplicitId) {
-      throw new RuntimeClientError(
-        'invalid_argument',
-        `Unknown --member "${selector}" in project "${project.displayName}". Available Git repositories: ${orderedGitMembers.map((member) => formatMemberHint(member, setup.path)).join(', ')}.`,
-        { knownMembers: orderedGitMembers.map((member) => summarizeMember(member, setup.path)) }
+
+  // An explicit member ID is the escape hatch when another repository has the same name.
+  const exactMember = explicitId && members.find((member) => member.id === key)
+  const matches = exactMember
+    ? [exactMember]
+    : members.filter(
+        (member) =>
+          member.id === key ||
+          member.repoId === key ||
+          (!explicitId && matchesMemberNameOrPath(member, key, setup.path))
       )
-    }
-    return assertGitMember(byExplicitId).id
-  }
-
-  const byMemberId = allMembers.find((member) => member.id === selector)
-  if (byMemberId) {
-    return assertGitMember(byMemberId).id
-  }
-
-  const gitMatches = orderedGitMembers.filter((member) =>
-    matchesMemberNameOrPath(member, selector, setup.path)
-  )
-  if (gitMatches.length > 1) {
+  if (matches.length > 1) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `Ambiguous --member ${selector}: ${gitMatches.length} repositories match in project "${project.displayName}". Disambiguate by member id or relative path.`,
+      `Ambiguous --member "${selector}" in project "${project.displayName}". Use an explicit member ID.`,
       {
-        knownMembers: gitMatches.map((member) => summarizeMember(member, setup.path)),
-        nextSteps: gitMatches.map((member) => {
-          const relativePath = getMemberRelativePath(member, setup.path)
-          const hint = relativePath ? ` (or --member ${relativePath})` : ''
-          return `Use --member ${member.id}${hint} for ${member.displayName}.`
-        })
+        knownMembers: matches.map((member) => summarizeMember(member, setup.path)),
+        nextSteps: matches
+          .filter((member) => member.kind === 'git')
+          .map((member) => `Use --member id:${member.id} for ${member.displayName}.`)
       }
     )
   }
-  if (gitMatches.length === 1) {
-    return gitMatches[0].id
+  const match = matches[0]
+  if (!match) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Unknown --member "${selector}" in project "${project.displayName}". Available Git repositories: ${gitMembers.map((member) => formatMemberHint(member, setup.path)).join(', ')}.`,
+      { knownMembers: gitMembers.map((member) => summarizeMember(member, setup.path)) }
+    )
   }
-
-  const byRepoId = allMembers.filter((member) => member.repoId === selector)
-  if (byRepoId.length === 1) {
-    return assertGitMember(byRepoId[0]).id
+  if (match.kind !== 'git') {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `Member "${match.displayName}" is a shared folder. --member only selects Git repositories.`
+    )
   }
-
-  const folderMatch = allMembers.find(
-    (member) => member.kind !== 'git' && matchesMemberNameOrPath(member, selector, setup.path)
-  )
-  if (folderMatch) {
-    assertGitMember(folderMatch)
-  }
-
-  throw new RuntimeClientError(
-    'invalid_argument',
-    `Unknown --member "${selector}" in project "${project.displayName}". Available Git repositories: ${orderedGitMembers.map((member) => formatMemberHint(member, setup.path)).join(', ')}.`,
-    { knownMembers: orderedGitMembers.map((member) => summarizeMember(member, setup.path)) }
-  )
+  return match.id
 }
 
 async function listProjectsForMemberSelection(client: RuntimeClient): Promise<Project[]> {
@@ -192,7 +165,34 @@ export async function resolveSelectedProjectGitMemberIds(
       `Project not found for setup ${setup.id} (${setup.projectId}).`
     )
   }
-  const allMembers = project.members ?? []
+  const repos = project.members?.some((member) => member.repoId)
+    ? (await client.call<RuntimeRepoList>('repo.list')).result.repos
+    : []
+  return selectProjectGitMemberIds(selectors, project, setup, repos)
+}
+
+type MemberRepo = Pick<
+  RuntimeRepoList['repos'][number],
+  'id' | 'path' | 'executionHostId' | 'connectionId'
+>
+
+export function selectProjectGitMemberIds(
+  selectors: readonly string[],
+  project: Project,
+  setup: ProjectHostSetup,
+  repos: readonly MemberRepo[]
+): string[] {
+  const paths = new Map(
+    repos
+      .filter((repo) => getRepoExecutionHostId(repo) === setupHostId(setup))
+      .map((repo) => [repo.id, repo.path])
+  )
+  // The host checks out a linked repository's current path, even if its recorded disk path is stale.
+  const allMembers = (project.members ?? []).map((member) =>
+    member.repoId
+      ? { ...member, sourcePath: paths.get(member.repoId), relativePath: undefined }
+      : member
+  )
   const gitMembers = allMembers.filter((member) => member.kind === 'git')
   const folderAnchor = setup.kind === 'folder' || project.kind === 'folder'
   if (gitMembers.length === 0 || (!folderAnchor && allMembers.length <= 1)) {

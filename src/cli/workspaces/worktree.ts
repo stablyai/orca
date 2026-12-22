@@ -46,7 +46,7 @@ import { findCallerInRemovalTarget } from './worktree-removal-caller-in-target'
 import {
   assertWorkspaceTargetFlagsCompatible,
   hasWorkspaceProjectTarget,
-  getCreateWorkspaceTarget
+  getCreateRepoTarget
 } from './worktree-project-target'
 import {
   assertWorktreeParentFlagsCompatible,
@@ -117,8 +117,8 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const reviewLinks = getReviewTargetLinkFlags(flags)
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE || undefined
     const explicitParent = await resolveCreateParentSelector(flags, cwd, client)
-    const { parentWorktree: explicitParentWorktree, parentWorkspace: explicitParentWorkspace } =
-      explicitParent
+    const explicitParentWorktree = explicitParent.parentWorktree
+    const explicitParentWorkspace = explicitParent.parentWorkspace
     const startupAgent = getOptionalStartupAgent(flags)
     const retryRequestId = readWorktreeCreateRetryRequestFlag(flags, startupAgent !== undefined)
     // Read before any request, so a bad prompt, model or effort creates nothing.
@@ -153,12 +153,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue')
     const activate = flags.get('activate') === true || flags.get('run-hooks') === true
     const name = getRequiredStringFlag(flags, 'name')
-    const { repoTarget, selectedGitMemberIds } = await getCreateWorkspaceTarget(
-      flags,
-      cwdContext.repoId,
-      client,
-      explicitParentWorkspace
-    )
+    const { selectedGitMemberIds, ...repoTarget } = cwdContext.repoId
+      ? { repo: `id:${cwdContext.repoId}` }
+      : await getCreateRepoTarget(flags, undefined, client, explicitParentWorkspace)
     await assertGitLabLinkFlagProjectsMatch(flags, client, repoTarget)
     const linkedItems = referenceInputs
       ? await resolveReferenceInputs(context, referenceInputs)
