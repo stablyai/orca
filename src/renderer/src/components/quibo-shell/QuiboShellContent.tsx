@@ -18,12 +18,18 @@ type QuiboShellContentProps = {
   sprintCounts: HomeProps['sprintCounts']
   runningSessions: HomeProps['runningSessions']
   liveAgentCount: HomeProps['liveAgentCount']
+  factorySlot: React.JSX.Element
   automationsSlot: React.ReactNode
   settingsSlot: React.ReactNode
 }
 
 // Agents, Automations and Settings work without an organisation, so they stay reachable.
-const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set(['home', 'needs-you', 'tasks'])
+const ORGANISATION_SECTIONS: ReadonlySet<QuiboSectionId> = new Set([
+  'home',
+  'needs-you',
+  'tasks',
+  'factory'
+])
 
 // The workspace browser is hidden while Tasks is open, so a link opened there would not be seen.
 const openExternal = (url: string): void => {
@@ -37,6 +43,7 @@ export function QuiboShellContent({
   sprintCounts,
   runningSessions,
   liveAgentCount,
+  factorySlot,
   automationsSlot,
   settingsSlot
 }: QuiboShellContentProps): React.JSX.Element | null {
@@ -106,7 +113,9 @@ export function QuiboShellContent({
       onOpenExternal={openExternal}
       onRefreshEngine={() => void state.refreshAll()}
     />
-  ) : state.section === 'agents' ? null : state.section === 'automations' ? (
+  ) : state.section === 'agents' ? null : state.section === 'factory' ? (
+    factorySlot
+  ) : state.section === 'automations' ? (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{automationsSlot}</div>
   ) : (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">{settingsSlot}</div>

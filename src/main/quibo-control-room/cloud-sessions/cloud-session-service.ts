@@ -65,8 +65,5 @@ export async function listQuiboCloudSessions(): Promise<QuiboCloudSession[]> {
   const refreshed = await Promise.all(
     [...byRepo].map(([repo, records]) => refreshRepoRecords(repo, records))
   )
-  return refreshed
-    .flat()
-    .sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
-    .map(({ repo: _repo, ...session }) => session)
+  return refreshed.flat().sort((a, b) => b.recordedAt.localeCompare(a.recordedAt))
 }

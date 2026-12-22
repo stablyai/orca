@@ -56,7 +56,23 @@ export async function findEngineTicketId(
   return tickets.find((ticket) => engineCardId(ticket) === cardId)?.id ?? null
 }
 
-/** Engine tickets in the row shape the factory panels already read. */
+/** One engine ticket in the row shape the factory panels already read. */
+export function engineTicketRow(ticket: Omit<EngineTicket, 'id'>) {
+  return {
+    id: engineCardId(ticket),
+    phase: PHASES[ticket.status] ?? ticket.status,
+    title: ticket.title,
+    flow: ticket.workflowName,
+    body: {
+      spec: ticket.body,
+      reason: ticket.reason ?? '',
+      humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
+      syncConflict: isSyncConflict(ticket)
+    },
+    updated_at: ticket.updatedAt
+  }
+}
+
 export function createEngineReader(source: EngineTicketSource) {
   return {
     connection: undefined,
@@ -65,19 +81,7 @@ export function createEngineReader(source: EngineTicketSource) {
       return [...tickets]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .slice(0, limit)
-        .map((ticket) => ({
-          id: engineCardId(ticket),
-          phase: PHASES[ticket.status] ?? ticket.status,
-          title: ticket.title,
-          flow: ticket.workflowName,
-          body: {
-            spec: ticket.body,
-            reason: ticket.reason ?? '',
-            humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
-            syncConflict: isSyncConflict(ticket)
-          },
-          updated_at: ticket.updatedAt
-        }))
+        .map(engineTicketRow)
     },
     async events({ ticketId, limit }: { ticketId: string; limit: number }) {
       const id = await findEngineTicketId(source, ticketId)

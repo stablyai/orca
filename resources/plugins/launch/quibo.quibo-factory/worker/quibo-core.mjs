@@ -49430,24 +49430,27 @@ async function findEngineTicketId(source, cardId) {
   const tickets = await source.tickets.list();
   return tickets.find((ticket) => engineCardId(ticket) === cardId)?.id ?? null;
 }
+function engineTicketRow(ticket) {
+  return {
+    id: engineCardId(ticket),
+    phase: PHASES[ticket.status] ?? ticket.status,
+    title: ticket.title,
+    flow: ticket.workflowName,
+    body: {
+      spec: ticket.body,
+      reason: ticket.reason ?? "",
+      humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
+      syncConflict: isSyncConflict(ticket)
+    },
+    updated_at: ticket.updatedAt
+  };
+}
 function createEngineReader(source) {
   return {
     connection: void 0,
     async tickets(limit) {
       const tickets = await source.tickets.list();
-      return [...tickets].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map((ticket) => ({
-        id: engineCardId(ticket),
-        phase: PHASES[ticket.status] ?? ticket.status,
-        title: ticket.title,
-        flow: ticket.workflowName,
-        body: {
-          spec: ticket.body,
-          reason: ticket.reason ?? "",
-          humanGates: NEEDS_HUMAN.has(ticket.status) ? [ticket.status] : [],
-          syncConflict: isSyncConflict(ticket)
-        },
-        updated_at: ticket.updatedAt
-      }));
+      return [...tickets].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, limit).map(engineTicketRow);
     },
     async events({ ticketId, limit }) {
       const id = await findEngineTicketId(source, ticketId);

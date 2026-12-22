@@ -110,6 +110,7 @@ export function mapOnlineSnapshot(input: {
   const machines: QuiboMachineSummary[] = input.rawMachines.map((m) => ({
     id: m.id,
     name: m.name,
+    kind: m.kind === 'computer' || m.kind === 'cloud' ? m.kind : null,
     runAgents: Boolean(m.runAgents),
     lastSeenAt: m.lastSeenAt ?? null,
     online: Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS)

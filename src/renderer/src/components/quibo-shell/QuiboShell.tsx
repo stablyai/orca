@@ -7,9 +7,11 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
+import { QuiboFactoryView } from './QuiboFactoryView'
 import { QuiboAddOrganisationDialogs } from './QuiboAddOrganisationDialogs'
 import { QuiboOrgRail } from './QuiboOrgRail'
 import { openCloudSession, teleportCloudSession } from './quibo-cloud-session-actions'
+import { openCheckedUrl } from './quibo-https-url'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
@@ -29,6 +31,8 @@ import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
 function isHomeFolderRepo(name: string): boolean {
   return /^home([\s-]+[\w-]+)?$/i.test(name.trim())
 }
+
+const NO_WORKTREES = {}
 
 type QuiboShellProps = {
   renderTerminalSlot: (isVisible: boolean) => React.ReactNode
@@ -184,7 +188,10 @@ export function QuiboShell({
   ])
 
   const agentsVisible = !state.orgsError && state.section === 'agents'
-  const cloudSessions = useQuiboCloudSessions(state.computers, agentsVisible)
+  const cloudSessions = useQuiboCloudSessions(
+    state.computers,
+    agentsVisible || state.section === 'factory'
+  )
   // Why: readiness marker for the CDP smoke; busy until the active org's snapshot has loaded.
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
@@ -292,6 +299,18 @@ export function QuiboShell({
             sprintCounts={lhSprintCounts}
             runningSessions={runningSessionsForHome}
             liveAgentCount={runningAgentsCount}
+            factorySlot={
+              <QuiboFactoryView
+                state={state}
+                activeOrg={state.activeOrg}
+                repos={hostRepos}
+                worktreesByRepo={worktreesByRepo ?? NO_WORKTREES}
+                cloudSessions={cloudSessions}
+                onOpenUrl={openCheckedUrl}
+                onOpenWorkspace={handleSelectSession}
+                onOpenCloudSession={openCloudSession}
+              />
+            }
             automationsSlot={automationsSlot}
             settingsSlot={settingsSlot}
           />

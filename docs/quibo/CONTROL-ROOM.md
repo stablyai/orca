@@ -13,7 +13,7 @@ The screenshots use invented data.
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | Top bar             | Switch computer, search with `Cmd+K` (`Ctrl+K` on Windows and Linux; clicking **Jump to…** does nothing yet), CPU and memory.   |
 | Org rail (far left) | One tile per organisation. An amber number means that many items need you. **+** adds an organisation; the gear opens Settings. |
-| Sidebar             | The five screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                     |
+| Sidebar             | The six screens and the projects. Hide or show it with `Cmd+B` (`Ctrl+B`).                                                      |
 | Status bar (bottom) | Short live facts. Click one to open its screen.                                                                                 |
 
 Data refreshes about every 10 seconds, and more slowly when the window is not in focus. **Refresh**
@@ -73,6 +73,14 @@ its tickets. Click a session to open its terminal.
 **New session** adds a project to work in. **Open terminal** on Home opens this screen. It does not
 connect you to an agent on another computer; for that, see [Remote runners](REMOTE-RUNNERS.md).
 
+### Factory
+
+One screen for the selected organisation and computer. **Pipeline** lists each ticket with its phase, PR,
+CI, review and merged state. **Local** or **Cloud** shows where its agent runs; no badge means the agent
+is not known. PR, CI and review appear for tickets with an open workspace, and the PR also for tickets
+with a recorded cloud session. A dash means there is no data. The row links to what is known: source card,
+branch, PR, CI run, and the terminal or cloud session.
+
 ### Automations
 
 Jobs that run on a schedule. Press **New Automation** or start from a template. **Runs** shows past runs.
@@ -98,7 +106,7 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 ![Home with All Machines selected](images/control-room-all-machines.png)
 
-Home, **Needs you**, its badges and the Fleet Tree combine computers. An item that two computers get
+Home, **Needs you**, its badges, **Factory** and the Fleet Tree combine computers. An item that two computers get
 from the same engine is listed and counted once. Approve and Resume act on the computer the item came
 from. **Tasks** uses a single computer: the first remote one, or this one if there is none.
 

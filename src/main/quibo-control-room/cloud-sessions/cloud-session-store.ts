@@ -3,16 +3,17 @@ import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promise
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { isCloudSessionId, QuiboCloudSessionSchema } from '../../../shared/quibo/cloud-session'
+import {
+  GITHUB_REPO,
+  isCloudSessionId,
+  QuiboCloudSessionSchema
+} from '../../../shared/quibo/cloud-session'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const CloudSessionRecordSchema = lazyZodSchema(() =>
   QuiboCloudSessionSchema.extend({
-    /** `owner/name` on GitHub; null for a folder without a GitHub remote. */
-    repo: z
-      .string()
-      .regex(/^[\w.-]+\/[\w.-]+$/)
-      .nullable()
+    /** Required here: a record with an unreadable repo is not one we wrote. */
+    repo: z.string().regex(GITHUB_REPO).nullable()
   })
 )
 

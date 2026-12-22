@@ -63,6 +63,8 @@ export const QuiboMachineSummarySchema = lazyZodSchema(() =>
   z.object({
     id: z.string(),
     name: z.string(),
+    // Older hosts do not send it.
+    kind: z.enum(['computer', 'cloud']).nullish().catch(null),
     runAgents: z.boolean(),
     lastSeenAt: z.string().nullable(),
     online: z.boolean()

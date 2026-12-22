@@ -1,0 +1,303 @@
+import type React from 'react'
+import { useAppStore } from '@/store'
+import type {
+  QuiboEngineTicket,
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
+} from '../../../../shared/quibo/control-room-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import { defineFixture } from '../../component-fixtures/component-fixture'
+import { getWorktreeReviewCacheKeys } from '../sidebar/workspace-card/review/worktree-card-pr-derivation'
+import { QuiboFactoryView, type QuiboFactoryViewProps } from './QuiboFactoryView'
+import { QuiboSidebar } from './QuiboSidebar'
+import {
+  QUIBO_SHELL_THEME_VARS,
+  type QuiboComputerOption,
+  type QuiboMachineOverview
+} from './quibo-shell-types'
+import { collectQuiboWorkItems } from './quibo-work-items'
+
+const at = '2026-01-01T00:00:00.000Z'
+const org: QuiboOrgSummary = {
+  id: 'acme',
+  name: 'Acme',
+  initials: 'AC',
+  engineUrl: '',
+  online: true,
+  needsYouCount: 0,
+  openTasksCount: 5,
+  runningAgentsCount: 1,
+  error: null
+}
+const studio: QuiboComputerOption = {
+  id: 'local',
+  label: 'Studio',
+  subtitle: 'Local',
+  target: { kind: 'local' },
+  online: true,
+  connection: 'connected',
+  transport: 'local',
+  isLocal: true,
+  address: null
+}
+const builder: QuiboComputerOption = {
+  ...studio,
+  id: 'builder',
+  label: 'Builder',
+  target: { kind: 'environment', environmentId: 'builder' },
+  transport: 'tailnet',
+  isLocal: false
+}
+const allMachines: QuiboComputerOption = {
+  ...studio,
+  id: 'all',
+  label: 'All Machines',
+  isLocal: false,
+  isAllMachines: true
+}
+
+const uuid = (number: number): string => `00000${number}-0000-4000-8000-000000000000`
+const ticket = (
+  number: number,
+  status: string,
+  title: string,
+  reason: string | null = null
+): QuiboEngineTicket => ({
+  id: uuid(number),
+  number,
+  cardId: `T-${number}`,
+  title,
+  body: '',
+  status,
+  reason,
+  workflowName: 'feature',
+  updatedAt: at
+})
+const tickets = [
+  ticket(101, 'running', 'Checkout page keeps the cart after sign-in'),
+  ticket(102, 'needs-owner', 'Retry failed payments', 'The agent asked which retry limit to use'),
+  ticket(103, 'running', 'DEMO-31: Export invoices as CSV'),
+  ticket(104, 'open', 'Add a dark theme to the receipts'),
+  ticket(105, 'needs-approval', 'Search by order number', 'Spec waits for approval'),
+  ticket(106, 'done', 'DEMO-28: Remove the old importer'),
+  ticket(107, 'cancelled', 'Rewrite the footer')
+]
+
+function snapshotWith(changes: Partial<QuiboOrgSnapshot>): QuiboOrgSnapshot {
+  return {
+    org,
+    online: true,
+    error: null,
+    actorKind: 'person',
+    notionConnected: false,
+    notionDataSourceName: null,
+    tickets: [],
+    approvals: [],
+    claims: [],
+    machines: [],
+    projects: [],
+    syncedAt: at,
+    ...changes
+  }
+}
+const seeded = snapshotWith({
+  tickets,
+  machines: [
+    { id: 'm1', name: 'Studio', kind: 'computer', runAgents: true, lastSeenAt: at, online: true }
+  ],
+  claims: [
+    {
+      ticketId: uuid(101),
+      cardId: 'T-101',
+      ticketTitle: tickets[0].title,
+      machineId: 'm1',
+      machineName: 'Studio',
+      role: null,
+      claimedAt: at,
+      expiresAt: at,
+      status: 'running'
+    }
+  ]
+})
+const offlineSnapshot = snapshotWith({
+  org: { ...org, online: false },
+  online: false,
+  error: 'Could not reach this organisation engine right now.'
+})
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view reads only these fields
+const repo = { id: 'shop', path: '/work/shop', displayName: 'shop' } as Repo
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the view reads only these fields
+const workspace = {
+  id: 'shop::102',
+  repoId: 'shop',
+  path: '/work/quibo-ticket-102-00000102',
+  branch: 'refs/heads/quibo/ticket-102-00000102',
+  head: 'abc',
+  displayName: 'Retry failed payments',
+  isArchived: false,
+  lastActivityAt: 1,
+  linkedPR: 41,
+  linkedWorkItem: {
+    type: 'issue',
+    number: 12,
+    title: 'Retry failed payments',
+    url: 'https://github.com/acme/shop/issues/12'
+  }
+} as Worktree
+const cloud = { projectPath: '/work/shop', repo: 'acme/shop', recordedAt: at }
+const cloudSessions: QuiboFactoryViewProps['cloudSessions'] = {
+  local: [
+    {
+      ...cloud,
+      id: 'session_01SampleOpen',
+      ticket: 'DEMO-31',
+      status: 'open',
+      branch: 'claude/invoice-export-a1b2c3',
+      prNumber: 42
+    },
+    {
+      ...cloud,
+      id: 'session_01SampleMerged',
+      ticket: 'DEMO-28',
+      status: 'merged',
+      branch: 'claude/remove-importer-d4e5f6',
+      prNumber: 38
+    }
+  ]
+}
+
+function seedReview(): void {
+  const { hostedReviewCacheKey } = getWorktreeReviewCacheKeys(
+    workspace,
+    repo,
+    useAppStore.getState().settings
+  )
+  useAppStore.setState({
+    repos: [repo],
+    hostedReviewCache: {
+      [hostedReviewCacheKey]: {
+        fetchedAt: Date.now(),
+        linkedReviewHintKey: 'github:41',
+        data: {
+          provider: 'github',
+          number: 41,
+          title: 'Retry failed payments',
+          state: 'open',
+          url: 'https://github.com/acme/shop/pull/41',
+          status: 'failure',
+          reviewDecision: 'CHANGES_REQUESTED',
+          updatedAt: at,
+          mergeable: 'MERGEABLE'
+        }
+      }
+    }
+  })
+}
+
+const overview = (
+  computer: QuiboComputerOption,
+  snapshot: QuiboOrgSnapshot | null
+): QuiboMachineOverview => ({
+  computer,
+  health: null,
+  orgs: [snapshot?.org ?? org],
+  snapshot,
+  otherOrgSnapshots: [],
+  claudeLimits: {
+    fiveHourPercent: null,
+    fiveHourReset: null,
+    weeklyPercent: null,
+    weeklyReset: null
+  }
+})
+
+function Sample({
+  computer = studio,
+  snapshot,
+  fleet: givenFleet
+}: {
+  computer?: QuiboComputerOption
+  snapshot: QuiboOrgSnapshot | null
+  fleet?: QuiboMachineOverview[]
+}): React.JSX.Element {
+  const fleet = givenFleet ?? [overview(studio, snapshot)]
+  const activeOrg = snapshot?.org ?? org
+  const workItems = collectQuiboWorkItems({
+    allMachines: Boolean(computer.isAllMachines),
+    fleet,
+    loaded: snapshot && { snapshot, computerId: 'local' },
+    physicalComputers: [studio, builder]
+  })
+  return (
+    <div className="dark flex h-[600px]" style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}>
+      <QuiboSidebar
+        activeOrg={activeOrg}
+        snapshot={snapshot}
+        projects={[]}
+        section="factory"
+        onSelectSection={() => {}}
+        onSelectProject={() => {}}
+        health={null}
+        healthChecking={false}
+        lastSyncedAt={null}
+        needsYouCount={0}
+        runningSessionsCount={0}
+        openTasksCount={0}
+      />
+      <QuiboFactoryView
+        state={{
+          activeComputer: computer,
+          snapshot,
+          fleet,
+          workItems,
+          orgsLoading: false,
+          refreshAll: async () => {}
+        }}
+        activeOrg={activeOrg}
+        repos={[repo]}
+        worktreesByRepo={{ shop: [workspace] }}
+        cloudSessions={cloudSessions}
+        onOpenUrl={() => {}}
+        onOpenWorkspace={() => {}}
+        onOpenCloudSession={() => {}}
+      />
+    </div>
+  )
+}
+
+/** T-101 and T-102 local, T-103 and T-106 cloud, the rest with no known agent. */
+export const rows = defineFixture({
+  width: 1240,
+  setup: seedReview,
+  render: () => <Sample snapshot={seeded} />
+})
+export const empty = defineFixture({
+  width: 1240,
+  render: () => <Sample snapshot={snapshotWith({})} />
+})
+export const engineOffline = defineFixture({
+  width: 1240,
+  render: () => <Sample snapshot={offlineSnapshot} />
+})
+export const loading = defineFixture({
+  width: 1240,
+  render: () => <Sample snapshot={null} />,
+  interact: async (frame) => {
+    while (!frame.textContent?.includes('Loading tickets')) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+})
+export const severalComputers = defineFixture({
+  width: 1240,
+  setup: seedReview,
+  render: () => (
+    <Sample
+      computer={allMachines}
+      snapshot={seeded}
+      fleet={[overview(studio, seeded), overview(builder, offlineSnapshot)]}
+    />
+  )
+})

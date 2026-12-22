@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 
+export const GITHUB_REPO = /^[\w.-]+\/[\w.-]+$/
 const SESSION_ID = /^session_[A-Za-z0-9]{8,64}$/
 const SESSION_LINK = String.raw`https:\/\/claude\.ai\/code\/(session_[A-Za-z0-9]{8,64})(?![\w-])`
 
@@ -54,6 +55,8 @@ export const QuiboCloudSessionSchema = lazyZodSchema(() =>
     id: z.string().refine(isCloudSessionId),
     ticket: z.string().nullable(),
     projectPath: z.string(),
+    /** `owner/name` on GitHub; null without a GitHub remote. Older hosts do not send it. */
+    repo: z.string().regex(GITHUB_REPO).nullish().catch(null),
     recordedAt: z.string(),
     // A newer host may send a status this version does not know.
     status: QuiboCloudSessionStatusSchema.catch('unknown'),

@@ -7,7 +7,14 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 
 export const ALL_MACHINES_ID = 'all'
 
-export type QuiboSectionId = 'home' | 'needs-you' | 'tasks' | 'agents' | 'automations' | 'settings'
+export type QuiboSectionId =
+  | 'home'
+  | 'needs-you'
+  | 'tasks'
+  | 'agents'
+  | 'factory'
+  | 'automations'
+  | 'settings'
 
 export type QuiboComputerConnection = 'connected' | 'connecting' | 'reconnecting' | 'offline'
 export type QuiboComputerTransport =

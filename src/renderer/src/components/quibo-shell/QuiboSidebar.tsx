@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Bot, CheckSquare, GitBranch, Home, Inbox, Zap } from 'lucide-react'
+import { Bot, CheckSquare, Factory, GitBranch, Home, Inbox, Zap } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   QuiboMachineHealth,
@@ -120,6 +120,11 @@ export function QuiboSidebar({
             {agentsCount}
           </span>
         ) : undefined
+    },
+    {
+      id: 'factory',
+      label: t('quibo.shell.nav.factory', 'Factory'),
+      icon: <Factory className="size-3.5 shrink-0" />
     },
     {
       id: 'automations',

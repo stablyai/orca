@@ -448,6 +448,10 @@
         "count_one": "{{count}} computer",
         "count_other": "{{count}} computers"
       },
+      "factory": {
+        "unknownStatus_one": "{{count}} ticket has a status this version does not know, so it is not shown.",
+        "unknownStatus_other": "{{count}} tickets have a status this version does not know, so they are not shown."
+      },
       "fleet": {
         "hosts_one": "{{count}} host",
         "hosts_other": "{{count}} hosts"
