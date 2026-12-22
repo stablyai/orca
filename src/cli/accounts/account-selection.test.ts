@@ -2,7 +2,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AntigravityAccountSelectResult } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { main } from '../index'
 import { RuntimeClient } from '../runtime/client'
@@ -191,5 +194,34 @@ describe('account selection CLI output', () => {
     expect(console.log).not.toHaveBeenCalled()
     expect(console.error).toHaveBeenCalledExactlyOnceWith('Antigravity selection failed.')
     expect(process.exitCode).toBe(1)
+  })
+
+  it('waits out an Antigravity sign-in that another `account add` already sent its code to', async () => {
+    const flow = { flowId: 'flow-1', intent: 'changeAccount' }
+    stubRpc({
+      ...antigravityReplies(),
+      'status.get': reply('status', {
+        capabilities: [
+          ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+          ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY
+        ]
+      }),
+      'accounts.antigravityChatSignInStart': reply('start', {
+        flowId: 'flow-1',
+        status: { revision: 4, auth: 'signedIn', flow: { ...flow, phase: 'verifying' } }
+      }),
+      'accounts.antigravityChatSignInWait': reply('wait', {
+        revision: 5,
+        auth: 'signedIn',
+        flow: { ...flow, phase: 'signedIn' }
+      }),
+      'accounts.antigravityList': reply('list', accountState('b'))
+    })
+
+    await main(['account', 'add', '--agent', 'antigravity'], tmpdir())
+
+    expect(console.error).not.toHaveBeenCalled()
+    expect(console.log).toHaveBeenCalledExactlyOnceWith(roster)
+    expect(process.exitCode).toBeUndefined()
   })
 })

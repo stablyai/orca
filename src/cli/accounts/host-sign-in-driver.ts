@@ -85,11 +85,13 @@ export async function driveHostSignInAs<T extends HostSignInFlow, A>(
     const waiting = await step(
       waitFor(flow, (status) => status.phase !== 'starting' || SETTLED.has(status.phase))
     )
-    if (waiting.phase !== 'waiting' || args.accepts?.(waiting) === false) {
+    // A rejoined sign-in already past its prompt (verifying) is only waited out.
+    if (waiting.phase === 'waiting' && args.accepts?.(waiting) !== false) {
+      stop = (await step(args.onWaiting(waiting))) ?? stop
+    } else if (waiting.phase !== 'verifying') {
       finished = true
       return waiting
     }
-    stop = (await step(args.onWaiting(waiting))) ?? stop
     const done = await step(waitFor(waiting, (status) => SETTLED.has(status.phase)))
     finished = true
     return done
