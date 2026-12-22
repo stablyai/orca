@@ -18,11 +18,16 @@ vi.mock('react-native', async () => {
     View: 'View',
     Text: 'Text',
     // A shared row draws through its Pressable's render function.
-    Pressable: ({ children, ...props }: { children?: unknown }) =>
+    Pressable: ({
+      children,
+      ...props
+    }: {
+      children?: ReactNode | ((state: { pressed: boolean }) => ReactNode)
+    }) =>
       element(
         'Row',
         props,
-        (typeof children === 'function' ? children({ pressed: false }) : children) as ReactNode
+        typeof children === 'function' ? children({ pressed: false }) : children
       ),
     Platform: { OS: 'ios', select: (options: Record<string, unknown>) => options.ios },
     StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
@@ -87,12 +92,14 @@ function drawn(element: ReturnType<typeof createElement>): [string, boolean][] {
   return shown()
 }
 
+const isHost = (node: { type: unknown }, name: string): boolean => node.type === name
+
 function shown(): [string, boolean][] {
   return tree!.root
-    .findAll((node) => (node.type as unknown) === 'Row')
+    .findAll((node) => isHost(node, 'Row'))
     .map((node) => [
       String(node.props.accessibilityLabel).split(', line')[0],
-      node.findAll((child) => (child.type as unknown) === 'Pin').length > 0
+      node.findAll((child) => isHost(child, 'Pin')).length > 0
     ])
 }
 
@@ -221,43 +228,47 @@ it('lists a pinned bot that asks once, in Needs you, and among the pinned once a
 })
 
 // The computer's page draws its own two rows over the shared row view.
-it.each([true, false])('marks and names a room and a bot there when pinned: %s', (pinned) => {
+it('marks and names a pinned room and bot there, and only those', () => {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows read only these.
   const item = { displayName: 'room', unread: false, isActive: false } as unknown as Worktree
-  const facts = {
-    botId: 'chief',
-    avatar: { kind: 'mascot', id: 'A1' },
-    status: 'inactive',
-    dot: 'inactive',
-    workspaceIds: [],
-    line: { chatSessionId: null, links: [], waits: [], itemsNeedingYou: 0 },
-    statusLine: 'idle',
-    paused: false,
-    ...(pinned ? { pinned: true } : {})
+  const rowsAt = (pinned: boolean) => {
+    const facts = {
+      botId: 'chief',
+      avatar: { kind: 'mascot', id: 'A1' },
+      status: 'inactive',
+      dot: 'inactive',
+      workspaceIds: [],
+      line: { chatSessionId: null, links: [], waits: [], itemsNeedingYou: 0 },
+      statusLine: 'idle',
+      paused: false,
+      ...(pinned ? { pinned: true } : {})
+    }
+    return [
+      createElement(MobileBotGroupRow, {
+        item,
+        facts: { group: group('room', pinned), members: [], dot: null },
+        isReadOnly: false,
+        onPress: () => {}
+      }),
+      createElement(MobileBotHomeRow, {
+        item: { ...item, displayName: 'chief' },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
+        view: { botFacts: facts } as unknown as WorktreeRowView,
+        isReadOnly: false,
+        pairedHostId: null,
+        onPress: () => {}
+      })
+    ]
   }
-  const rows = [
-    createElement(MobileBotGroupRow, {
-      item,
-      facts: { group: group('room', pinned), members: [], dot: null },
-      isReadOnly: false,
-      onPress: () => {}
-    }),
-    createElement(MobileBotHomeRow, {
-      item: { ...item, displayName: 'chief' },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-      view: { botFacts: facts } as unknown as WorktreeRowView,
-      isReadOnly: false,
-      pairedHostId: null,
-      onPress: () => {}
-    })
-  ]
-  const spoken = drawn(createElement('View', null, ...rows)).map(([label, mark]) => [
-    label.split(', ').slice(0, 2).includes('Pinned'),
-    label.split(', ')[0],
-    mark
-  ])
-  expect(spoken).toEqual([
-    [pinned, 'room', pinned],
-    [pinned, 'chief', pinned]
-  ])
+  for (const pinned of [true, false]) {
+    const spoken = drawn(createElement('View', null, ...rowsAt(pinned))).map(([label, mark]) => [
+      label.split(', ')[0],
+      label.split(', ')[1] === 'Pinned',
+      mark
+    ])
+    expect(spoken).toEqual([
+      ['room', pinned, pinned],
+      ['chief', pinned, pinned]
+    ])
+  }
 })
