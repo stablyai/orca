@@ -43,7 +43,8 @@ existing paths; this helper accepts text for the regular clipboard only.
 
 The helper accepts up to 16 MiB of UTF-8 on stdin, publishes, and detaches after
 an owner-startup acknowledgement. The owner serves subsequent paste requests and
-exits when replaced or disconnected. Data-control transfers are bounded to eight
+exits when replaced or disconnected. With `--secret`, both native backends also
+exit after one minute without claiming the selection again. Data-control transfers are bounded to eight
 readers and expire after two seconds without progress. AppImage launches stage a
 private, content-addressed executable outside its install directory so AppImage
 unmounts and updates cannot invalidate the owner's executable. Its environment

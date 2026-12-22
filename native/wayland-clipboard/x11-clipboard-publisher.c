@@ -102,8 +102,7 @@ int publish_x11_clipboard(const unsigned char *text, size_t length) {
     gtk.sync(gtk.display());
     if (dup2(devnull, 2) < 0) _exit(71);
     if (devnull > 2) close(devnull);
-    if (write(ready, "\1", 1) != 1) _exit(71);
-    close(ready);
+    acknowledge_clipboard_owner(ready);
     if (owned) gtk.main();
     _exit(0);
 }

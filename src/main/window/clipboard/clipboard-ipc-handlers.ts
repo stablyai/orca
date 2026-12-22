@@ -260,8 +260,7 @@ export function registerClipboardHandlers(
   })
   ipc.handle('clipboard:writeSecretText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
-    await publishClipboardText(text, 'ordinary')
-    clearSecretFromClipboard(text)
+    await publishClipboardText(text, { scheduleClear: clearSecretFromClipboard })
     return { clearsLater: true }
   })
   ipc.handle('clipboard:writeTerminalText', async (event, text: string) => {

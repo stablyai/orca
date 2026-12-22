@@ -167,6 +167,26 @@ class DataControlServer:
 
 
 class ClipboardProtocolTests(unittest.TestCase):
+    def test_secret_owner_expires_without_reclaiming_selection(self):
+        with tempfile.TemporaryDirectory() as directory, DataControlServer("ext_data_control") as server:
+            # Accelerate only the one-minute owner alarm, leaving startup deadlines intact.
+            library = os.path.join(directory, "expiry.so")
+            source = os.path.join(directory, "expiry.c")
+            with open(source, "w") as file:
+                file.write("""#define _GNU_SOURCE
+#include <dlfcn.h>
+unsigned alarm(unsigned seconds) {
+    unsigned (*actual)(unsigned) = dlsym(RTLD_NEXT, "alarm");
+    return actual(seconds == 60 ? 1 : seconds);
+}
+""")
+            subprocess.run(["cc", "-shared", "-fPIC", source, "-ldl", "-o", library], check=True, timeout=10)
+            result = subprocess.run([BINARY, "--secret"], input=b"synthetic",
+                                    env={**server.environment(), "LD_PRELOAD": library}, timeout=5)
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(server.paste(), b"synthetic")
+            self.assertTrue(server.disconnected.wait(3))
+
     def test_preserves_bytes_and_serves_repeated_pastes(self):
         text = ("遥か\r\nline two\n" * 20000).encode()
         with DataControlServer("ext_data_control") as server:

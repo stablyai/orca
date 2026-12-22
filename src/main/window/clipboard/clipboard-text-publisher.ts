@@ -27,7 +27,10 @@ export class ClipboardPublisherBusyError extends Error {
   }
 }
 
-export type ClipboardTextWriteKind = 'terminal' | 'ordinary'
+export type ClipboardTextWriteKind =
+  | 'terminal'
+  | 'ordinary'
+  | { scheduleClear: (text: string) => void }
 
 type ConfirmationOwner = { senderId: number; signal: AbortSignal }
 
@@ -45,6 +48,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
   let sequence = 0
   let publicationFence = 0
+  let successfulPublication = 0
   const senders = new Map<number, { count: number; bytes: number }>()
   let confirmingBytes = 0
   let confirmingCount = 0
@@ -52,6 +56,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let queuedCodeUnits = 0
   let operationCount = 0
   let operationBytes = 0
+  // A lost acknowledgement fences older replies but does not prove a replacement.
+  function published(request: number): void {
+    successfulPublication = request
+    publicationFence = request
+  }
+
   function enqueue<T>(operation: () => T | Promise<T>): Promise<T> {
     const next = pending.then(operation)
     pending = next.then(
@@ -78,7 +88,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         const result = await operation()
         // File copies can report failure without rejecting.
         if (result === undefined || result.ok) {
-          publicationFence = request
+          published(request)
         }
         return result
       } finally {
@@ -102,6 +112,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     const result = await deps.run({
       program,
       input: safeText,
+      ...(typeof kind === 'object' ? { args: ['--secret'] } : {}),
       // The native supervisor kills and reaps an unacknowledged owner before exiting.
       // Killing just the supervisor here would let its child publish out of order.
       timeoutMs: null,
@@ -176,7 +187,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
             return
           }
           await write(request, safeText, kind, program)
-          publicationFence = request
+          published(request)
         })
         return
       }
@@ -231,6 +242,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     const wayland = deps.isWayland()
     return enqueue(async () => {
       try {
+        // Native secret owners expire themselves. Never launch a replacement to clear one.
+        if (wayland && shouldWrite) {
+          return
+        }
         const safeText = await deps.validate(text)
         const program = wayland ? await deps.helperPath() : undefined
         // A skipped cleanup must not fence an older pending confirmation.
@@ -238,7 +253,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
           return
         }
         await write(request, safeText, kind, program)
-        publicationFence = request
+        published(request)
+        if (!wayland && typeof kind === 'object') {
+          kind.scheduleClear(safeText)
+        }
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
@@ -248,7 +266,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   function clearIf(guard: () => Promise<boolean>): Promise<void> {
     return queueText('', 'ordinary', guard)
   }
-  return { publish, publishText, clearIf }
+  return { publish, publishText, clearIf, publication: () => successfulPublication }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -288,6 +306,7 @@ function publisherPath(): string | Promise<string> {
 export const {
   publish: publishClipboardOperation,
   publishText: publishClipboardText,
+  publication: clipboardPublication,
   clearIf: clearClipboardTextIf
 } = createClipboardPublisher({
   isWayland: isCurrentLinuxWaylandSession,

@@ -239,36 +239,36 @@ it('partitions retained text as well as request counts between senders', async (
   }
 })
 
-it.each(['link', 'same secret', 'failed'])(
-  'rechecks deferred secret cleanup after a pending Wayland copy (%s)',
+it.each(['link', 'same secret', 'ordinary', 'failed'])(
+  'rechecks deferred secret cleanup after a pending copy (%s)',
   async (outcome) => {
     let current = 'synthetic'
     const started = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
     const publisher = createClipboardPublisher({
-      isWayland: () => true,
+      isWayland: () => false,
       helperPath: () => 'fixture',
       validate: async (text) => text,
       clearCache: () => {},
-      write: () => {
-        throw new Error('Unexpected native write')
+      run: async () => {
+        throw new Error('Unexpected helper')
       },
-      run: async ({ input }) => {
-        if (input !== '') {
+      write: async (text) => {
+        if (text !== '') {
           started.resolve()
           await release.promise
           if (outcome === 'failed') {
             throw new Error('before claim')
           }
         }
-        current = String(input)
-        return { code: 0, signal: null, timedOut: false, stdout: '', stderr: '' }
+        current = text
       }
     })
     let expire!: () => void
     const schedule = createSecretClipboardClearer({
       readText: async () => current,
       clear: publisher.clearIf,
+      publication: publisher.publication,
       setTimer: (run) => {
         expire = run
       },
@@ -277,9 +277,12 @@ it.each(['link', 'same secret', 'failed'])(
     schedule(current)
     const copy =
       outcome === 'same secret'
-        ? publisher.publishText(current, 'ordinary').then(() => schedule(current))
-        : publisher.publishText('link', 'ordinary', async () => true)
+        ? publisher.publishText(current, { scheduleClear: schedule })
+        : outcome === 'ordinary'
+          ? publisher.publishText(current, 'ordinary')
+          : publisher.publishText('link', 'ordinary', async () => true)
     await started.promise
+    current = outcome === 'ordinary' ? 'different' : current
     expire()
     await new Promise<void>((resolve) => setImmediate(resolve))
     release.resolve()
@@ -308,4 +311,92 @@ it('keeps a pending confirmation when cleanup becomes stale during validation', 
   answer.resolve(true)
   await copy
   expect(writes).toEqual(['link'])
+})
+
+it('retries rejected cleanup only while the original publication is current', async () => {
+  const timers: (() => void)[] = []
+  let publication = 1
+  let attempts = 0
+  const schedule = createSecretClipboardClearer({
+    publication: () => publication,
+    readText: async () => 'synthetic',
+    clear: async (guard) => {
+      if (await guard()) {
+        attempts++
+        throw new Error('busy')
+      }
+    },
+    setTimer: (run) => timers.push(run),
+    clearTimer: () => {}
+  })
+  const tick = async () => {
+    timers.shift()?.()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  schedule('synthetic')
+  await tick()
+  await tick()
+  expect(attempts).toBe(2)
+  publication++
+  await tick()
+  expect(attempts).toBe(2)
+  expect(timers).toHaveLength(0)
+  schedule('synthetic')
+  await tick()
+  await tick()
+  await tick()
+  expect(timers).toHaveLength(0)
+})
+
+it('clears after a full queue drains without a successful replacement', async () => {
+  const gate = Promise.withResolvers<void>()
+  const { publisher, writes } = fixture(async (text) => {
+    if (text) {
+      await gate.promise
+      throw new Error('not published')
+    }
+    return text
+  })
+  const timers: (() => void)[] = []
+  const schedule = createSecretClipboardClearer({
+    publication: publisher.publication,
+    readText: async () => 'synthetic',
+    clear: publisher.clearIf,
+    setTimer: (run) => timers.push(run),
+    clearTimer: () => {}
+  })
+  schedule('synthetic')
+  const queued = Promise.allSettled(
+    Array.from({ length: 32 }, () => publisher.publishText('blocked'))
+  )
+  timers.shift()?.()
+  gate.resolve()
+  await queued
+  timers.shift()?.()
+  await publisher.publish(0, () => undefined)
+  expect(writes).toEqual([''])
+})
+
+it('delegates secret expiry to the Wayland owner without a later empty claim', async () => {
+  const claims: unknown[] = []
+  const publisher = createClipboardPublisher({
+    isWayland: () => true,
+    helperPath: () => 'fixture',
+    validate: async (text) => text,
+    clearCache: () => {},
+    write: () => {
+      throw new Error('Unexpected native write')
+    },
+    run: async ({ input, args }) => {
+      claims.push([input, args])
+      return { code: 0, signal: null, timedOut: false, stdout: '', stderr: '' }
+    }
+  })
+  await publisher.publishText('synthetic', {
+    scheduleClear: () => {
+      throw new Error('Unexpected timer')
+    }
+  })
+  await publisher.clearIf(async () => true)
+  expect(claims).toEqual([['synthetic', ['--secret']]])
 })

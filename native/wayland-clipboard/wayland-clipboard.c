@@ -305,9 +305,19 @@ int start_clipboard_owner(void) {
     _exit(70);
 }
 
+static bool secret;
+
+void acknowledge_clipboard_owner(int ready) {
+    // Disconnect only this source at expiry. Never claim another application's selection.
+    if (secret) alarm(60);
+    if (write(ready, "\1", 1) != 1) _exit(71);
+    close(ready);
+}
+
 int main(int argc, char **argv) {
     bool probe = argc == 2 && strcmp(argv[1], "--probe") == 0;
-    if (argc != 1 && !probe) return 64;
+    secret = argc == 2 && strcmp(argv[1], "--secret") == 0;
+    if (argc != 1 && !probe && !secret) return 64;
     for (int i = 0; i < MAX_TRANSFERS; i++) transfers[i].fd = -1;
     signal(SIGPIPE, SIG_IGN);
     signal(SIGCHLD, SIG_DFL);
@@ -372,8 +382,7 @@ int main(int argc, char **argv) {
         return 70;
     }
     // An immediate external replacement is a completed copy.
-    if (write(ready, "\1", 1) != 1) return 71;
-    close(ready);
+    acknowledge_clipboard_owner(ready);
     if (source_cancelled) return 0;
     return serve(display) < 0 ? 70 : 0;
 }
