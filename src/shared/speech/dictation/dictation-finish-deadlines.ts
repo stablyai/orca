@@ -11,7 +11,7 @@ export const LOCAL_DICTATION_STOP_TIMEOUT_MS = 60_000
 // How long an on-device model may take to load before its dictation fails.
 export const START_DICTATION_TIMEOUT_MS = 60_000
 // The host's answer still has to cross the network after its own deadline.
-const PAIRED_CLIENT_REPLY_MARGIN_MS = 15_000
+export const PAIRED_CLIENT_REPLY_MARGIN_MS = 15_000
 
 /** How long the host lets a cloud upload of this many 16 kHz samples run before failing it. */
 export function cloudTranscriptionTimeoutMs(audioSamples: number): number {
@@ -19,9 +19,18 @@ export function cloudTranscriptionTimeoutMs(audioSamples: number): number {
   return CLOUD_RESPONSE_ALLOWANCE_MS + Math.ceil(wavBytes / UPLOAD_BYTES_PER_MS)
 }
 
-/** A paired phone or browser waits out the host's cloud deadline for this much audio, or at least one local stop window. */
-export function pairedDictationFinishTimeoutMs(audioSeconds: number): number {
+/** A paired phone or browser waits out the host's cloud deadline for this much audio, or at least one local stop window, plus any cleanup wait it told the host it would allow. */
+export function pairedDictationFinishTimeoutMs(audioSeconds: number, cleanupSeconds = 0): number {
   const seconds = Math.min(audioSeconds, MAX_CLOUD_TRANSCRIPTION_SECONDS)
   const cloudMs = cloudTranscriptionTimeoutMs(Math.ceil(seconds * CLOUD_TRANSCRIPTION_SAMPLE_RATE))
-  return Math.max(LOCAL_DICTATION_STOP_TIMEOUT_MS, cloudMs) + PAIRED_CLIENT_REPLY_MARGIN_MS
+  const cleanupMs = Math.max(0, cleanupSeconds) * 1000
+  return (
+    Math.max(LOCAL_DICTATION_STOP_TIMEOUT_MS, cloudMs) + cleanupMs + PAIRED_CLIENT_REPLY_MARGIN_MS
+  )
+}
+
+/** Whole seconds of cleanup that still leave the reply margin inside a finish deadline. */
+export function pairedCleanupBudgetSeconds(deadlineMs: number, elapsedMs: number): number {
+  const remainingMs = deadlineMs - elapsedMs - PAIRED_CLIENT_REPLY_MARGIN_MS
+  return Math.max(0, Math.floor(remainingMs / 1000))
 }

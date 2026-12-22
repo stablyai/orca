@@ -9,6 +9,7 @@ import {
 } from '../dictation/mobile-dictation-operations'
 import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../src/shared/rpc-contract/speech/speech-params'
 import { pairedDictationFinishTimeoutMs } from '../../../src/shared/speech/dictation/dictation-finish-deadlines'
+import { MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS } from '../../../src/shared/speech/dictation/dictation-cleanup'
 import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
 import { probeLivenessWhileWaiting } from '../transport/rpc/rpc-liveness-probe-while-waiting'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -60,10 +61,17 @@ export async function finishDesktopDictation(
   dictationId: string,
   sentAudioSeconds: number
 ): Promise<unknown> {
-  const timeoutMs = pairedDictationFinishTimeoutMs(sentAudioSeconds)
+  const timeoutMs = pairedDictationFinishTimeoutMs(
+    sentAudioSeconds,
+    MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+  )
   return dictationSessionFinish.interpret(
     await sendAcrossConnectionMove(client, () =>
-      dictationSessionFinish.request(client, { dictationId }, { timeoutMs })
+      dictationSessionFinish.request(
+        client,
+        { dictationId, cleanupWaitSeconds: MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS },
+        { timeoutMs }
+      )
     )
   )
 }
