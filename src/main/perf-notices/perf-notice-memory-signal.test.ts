@@ -8,6 +8,7 @@ const KB = 1024
 const MIB = 1024 * KB
 const GB = 1024 * MIB
 const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+const memoryDescriptor = Object.getOwnPropertyDescriptor(process, 'getSystemMemoryInfo')
 
 const emptyStore = {
   getSettings: () => ({ workspaceDir: '/tmp/orca-memory-signal-fixture', nestWorkspaces: false }),
@@ -28,7 +29,11 @@ afterEach(() => {
   if (platformDescriptor) {
     Object.defineProperty(process, 'platform', platformDescriptor)
   }
-  delete (process as { getSystemMemoryInfo?: unknown }).getSystemMemoryInfo
+  if (memoryDescriptor) {
+    Object.defineProperty(process, 'getSystemMemoryInfo', memoryDescriptor)
+  } else {
+    Reflect.deleteProperty(process, 'getSystemMemoryInfo')
+  }
 })
 
 it('keeps valid swap when physical availability is unavailable', async () => {
