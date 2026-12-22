@@ -1,4 +1,3 @@
-import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -10,7 +9,6 @@ import {
   writeOverlayOpenCodePluginAtomically
 } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
 import {
-  openCodeTuiPluginDirName,
   writeOpenCodeTuiPlugin,
   writeOpenCodeTuiPluginDirectory
 } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
@@ -24,20 +22,6 @@ function encodePluginSource(source: string): Buffer {
   const bytes = Buffer.from(source, 'utf8')
   cachedSourceBytes = { source, bytes }
   return bytes
-}
-
-export function checkPluginOwnership(dir: string, name: string, read: (path: string) => string) {
-  for (const path of [join(dir, name), join(dir, openCodeTuiPluginDirName(name), 'tui.js')]) {
-    try {
-      if (!read(path).includes(OPENCODE_MARKER)) {
-        throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
-      }
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
-        throw error
-      }
-    }
-  }
 }
 
 export function writeOpenCodePluginConfig(options: {

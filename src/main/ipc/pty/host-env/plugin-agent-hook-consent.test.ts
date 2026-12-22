@@ -5,7 +5,8 @@ import {
 import { reconcileStartupManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
 import {
   openCodeHookService,
-  openCode2HookService
+  openCode2HookService,
+  waitingOpenCodePtys
 } from '../../../opencode/status-hooks/hook-service'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { sweepOrphanedOpenCodeDirs } from '../../../opencode/status-hooks/overlay-dir-gc'
@@ -127,10 +128,7 @@ describe('local plugin selection', () => {
   })
 
   afterEach(() => {
-    for (const id of ['plugin-test', 'custom', 'default', 'closed', 'waiting', 'in-process']) {
-      openCodeHookService.clearPty(id)
-      openCode2HookService.clearPty(id)
-    }
+    waitingOpenCodePtys.clear()
     vi.unstubAllEnvs()
     __resetShellStartupEnvCache()
     if (root && resolve(root).startsWith(`${resolve(tmpdir())}${sep}`)) {
@@ -150,10 +148,11 @@ describe('local plugin selection', () => {
   function launch(
     settings: GlobalSettings,
     opts: Partial<BuildPtyHostEnvOptions>,
-    env: Record<string, string> = {}
+    env: Record<string, string> = {},
+    id = 'plugin-test'
   ) {
     return buildPtyHostEnv(
-      'plugin-test',
+      id,
       { HOME: tempHome, ...env },
       {
         isPackaged: false,
@@ -181,7 +180,8 @@ describe('local plugin selection', () => {
     return launch(
       settings,
       { agentsOnPath: new Set([agent, 'pi', 'omp']) },
-      { OPENCODE_CONFIG_DIR: source }
+      { OPENCODE_CONFIG_DIR: source },
+      `shell-${agent}`
     )
   }
 
@@ -461,7 +461,7 @@ describe('local plugin selection', () => {
     const files: string[] = []
     for (const agent of ['opencode', 'opencode2'] as const) {
       const service = agent === 'opencode' ? openCodeHookService : openCode2HookService
-      service.buildPtyEnv('default', undefined, resolveOpenCodeConfigDirectory(), 'waiting')
+      service.buildPtyEnv(agent, undefined, resolveOpenCodeConfigDirectory(), 'waiting')
       const copy = assertInsideRoot(shell(waitingSettings(), agent).ORCA_OPENCODE_CONFIG_DIR)
       for (const dir of [resolveOpenCodeConfigDirectory(), copy]) {
         for (const path of [
@@ -518,7 +518,7 @@ describe('local plugin selection', () => {
       if (scenario !== 'missing') {
         mkdirSync(source)
       }
-      const service = openCodeHookService
+      const service = scenario === 'closed' ? openCode2HookService : openCodeHookService
       const useDefault = ['default', 'both', 'unreadable'].includes(scenario)
       if (useDefault) {
         service.buildPtyEnv('default', undefined, config, 'waiting')
@@ -529,7 +529,7 @@ describe('local plugin selection', () => {
           : source
       if (scenario === 'closed') {
         clearProviderPtyState('custom')
-        expect(service.waiting.has('custom')).toBe(false)
+        expect(waitingOpenCodePtys.has('custom')).toBe(false)
       }
       if (scenario === 'unreadable') {
         renameSync(source, join(root, 'gone'))
@@ -613,7 +613,7 @@ describe('local plugin selection', () => {
     const settings = selected(...pluginAgents)
     const options = { agents: pluginAgents, skipCliCheck: true }
     openCodeHookService.buildPtyEnv('default', undefined, config, 'waiting')
-    openCode2HookService.buildPtyEnv('default', undefined, config, 'waiting')
+    openCode2HookService.buildPtyEnv('default2', undefined, config, 'waiting')
     refreshInstalledOpenCodeStatusPlugins(settings)
     for (const agent of ['opencode', 'opencode2'] as const) {
       launch(settings, { launchAgent: agent })

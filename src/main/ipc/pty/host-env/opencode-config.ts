@@ -7,7 +7,8 @@ import {
 } from '../../../opencode/status-hooks/legacy-shared-config-dir'
 import {
   openCode2HookService,
-  openCodeHookService
+  openCodeHookService,
+  waitingOpenCodePtys
 } from '../../../opencode/status-hooks/hook-service'
 import { resolveOpenCodeSourceConfigDir } from './pi-agent'
 import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
@@ -143,5 +144,5 @@ export async function waitingOpenCodeFolder(
   const home = resolveOpenCodeConfigDirectory({
     XDG_CONFIG_HOME: shell.XDG_CONFIG_HOME?.at(-1) ?? XDG_CONFIG_HOME
   })
-  return (id: string) => service.waiting.set(id, [source, home])
+  return (id: string) => waitingOpenCodePtys.set(id, [service, source, home])
 }

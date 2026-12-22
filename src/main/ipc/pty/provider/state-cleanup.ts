@@ -2,10 +2,7 @@ import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { unregisterPty } from '../../../memory/pty-registry'
 import { forgetCodexPaneAccount } from '../../../codex/configuration/homes/codex-pane-account-registry'
 import { forgetTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-registry'
-import {
-  openCodeHookService,
-  openCode2HookService
-} from '../../../opencode/status-hooks/hook-service'
+import { openCodeHookService } from '../../../opencode/status-hooks/hook-service'
 import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPty } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
@@ -60,7 +57,6 @@ export function clearProviderPtyState(
   }
   // Release agent overlay/hook state even on teardown paths outside the local process table.
   openCodeHookService.clearPty(id)
-  openCode2HookService.clearPty(id)
   piTitlebarExtensionService.clearPty(id)
   ptySizes.delete(id)
   ptyIncarnationById.delete(id)

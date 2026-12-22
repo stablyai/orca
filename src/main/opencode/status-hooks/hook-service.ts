@@ -40,7 +40,8 @@ import {
 import { OpenCodeDirGcLifecycle } from './overlay-dir-gc-lifecycle'
 
 import { writeCanonicalOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
-import { checkPluginOwnership, writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
+import { OPENCODE_MARKER } from '../../agent-hooks/installation/opencode-pi-plugin-hook-files'
+import { writeOpenCodePluginConfig } from './opencode-plugin-config-writer'
 
 type OpenCodeHookVariant = {
   pluginFileName: string
@@ -52,44 +53,31 @@ type OpenCodeHookVariant = {
   tuiOnlyDirectory?: string
 }
 
+type WaitingPty = [OpenCodeHookService, string | undefined, string | undefined]
+export const waitingOpenCodePtys = new Map<string, WaitingPty>()
+
 export class OpenCodeHookService {
-  private readonly pluginSource: () => string
+  private readonly config: OpenCodeHookVariant
   private readonly pluginFileName: string
-  private readonly legacyHooksDir: string
-  private readonly overlayDir: string
-  private readonly installsTuiPlugin: boolean
-  private readonly tuiOnlyDirectory: string | undefined
   readonly configDirGc: OpenCodeDirGcLifecycle
 
   constructor(variant?: OpenCodeHookVariant | (() => string)) {
-    const config: OpenCodeHookVariant =
-      typeof variant === 'function'
-        ? {
+    this.config =
+      typeof variant === 'object'
+        ? { ...variant }
+        : {
             pluginFileName: ORCA_OPENCODE_PLUGIN_FILE,
             legacyHooksDir: OPENCODE_LEGACY_HOOKS_DIR,
             overlayDir: OPENCODE_OVERLAY_DIR,
-            pluginSource: variant
+            pluginSource: variant ?? getOpenCodePluginSource,
+            installsTuiPlugin: variant === undefined
           }
-        : (variant ?? {
-            pluginFileName: ORCA_OPENCODE_PLUGIN_FILE,
-            legacyHooksDir: OPENCODE_LEGACY_HOOKS_DIR,
-            overlayDir: OPENCODE_OVERLAY_DIR,
-            pluginSource: getOpenCodePluginSource,
-            installsTuiPlugin: true
-          })
-    this.pluginSource = config.pluginSource
-    this.installsTuiPlugin = config.installsTuiPlugin === true
-    this.tuiOnlyDirectory = config.tuiOnlyDirectory
-    this.pluginFileName = config.pluginFileName
-    this.legacyHooksDir = config.legacyHooksDir
-    this.overlayDir = config.overlayDir
+    this.pluginFileName = this.config.pluginFileName
     this.configDirGc = new OpenCodeDirGcLifecycle(() => this.getOverlayRoot(), this.pluginFileName)
   }
 
-  readonly waiting = new Map<string, [string | undefined, string | undefined]>()
-
   clearPty(id: string): void {
-    this.waiting.delete(id)
+    waitingOpenCodePtys.delete(id)
   }
 
   installIntoSourceOverlay(
@@ -126,7 +114,7 @@ export class OpenCodeHookService {
     }
 
     if (mode === 'waiting') {
-      this.waiting.set(ptyId, [existingConfigDir, defaultConfigDir])
+      waitingOpenCodePtys.set(ptyId, [this, existingConfigDir, defaultConfigDir])
     } else {
       this.refreshLegacySharedPlugin(mode === 'managed')
     }
@@ -142,7 +130,7 @@ export class OpenCodeHookService {
       }
       return {}
     }
-    if (!existsSync(existingConfigDir) && !this.tuiOnlyDirectory) {
+    if (!existsSync(existingConfigDir) && !this.config.tuiOnlyDirectory) {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
     const overlayDir = this.getSourceOverlayDir(existingConfigDir)
@@ -170,7 +158,7 @@ export class OpenCodeHookService {
 
   // Refresh pre-1.4.209 server-only plugins for future loads; running services may retain cached modules.
   refreshLegacySharedPlugin(managed = false): void {
-    if (this.tuiOnlyDirectory) {
+    if (this.config.tuiOnlyDirectory) {
       return
     }
     const pluginsDir = join(this.getSharedConfigDir(), 'plugins')
@@ -178,9 +166,9 @@ export class OpenCodeHookService {
     try {
       const installed = this.readPlugin(pluginPath)
       if (managed) {
-        checkPluginOwnership(pluginsDir, this.pluginFileName, this.readPlugin)
+        this.checkPluginOwnership(pluginsDir)
       }
-      const source = this.pluginSource()
+      const source = this.config.pluginSource()
       // Old-directory services must find the TUI copy or they report under the starter pane.
       writeLegacyOpenCodePluginWithAclRetry(
         join(pluginsDir, openCodeTuiPluginDirName(this.pluginFileName), 'tui.js'),
@@ -192,11 +180,10 @@ export class OpenCodeHookService {
         )
       }
     } catch (error) {
-      if (managed && error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-        return
-      }
-      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-        return
+      if (error instanceof Error && 'code' in error) {
+        if (error.code === 'ENOENT' || (managed && error.code === 'EEXIST')) {
+          return
+        }
       }
       console.warn('[OpenCode] Failed to repair legacy status plugin:', pluginPath, error)
     }
@@ -223,7 +210,7 @@ export class OpenCodeHookService {
   }
 
   private getOverlayRoot(): string {
-    return join(getAppEnvironment().getPath('userData'), this.overlayDir)
+    return join(getAppEnvironment().getPath('userData'), this.config.overlayDir)
   }
 
   private getSourceOverlayDir(sourceConfigDir: string): string {
@@ -231,10 +218,8 @@ export class OpenCodeHookService {
   }
 
   private getSharedConfigDir(): string {
-    return getOpenCodeLegacySharedConfigDir(
-      getAppEnvironment().getPath('userData'),
-      this.legacyHooksDir
-    )
+    const data = getAppEnvironment().getPath('userData')
+    return getOpenCodeLegacySharedConfigDir(data, this.config.legacyHooksDir)
   }
 
   // Link config for live user edits; keep plugins real so Orca can install a sibling.
@@ -277,8 +262,8 @@ export class OpenCodeHookService {
             // Never mirror Orca’s filename: installation would overwrite the user’s target.
             if (
               pluginEntry.name === this.pluginFileName ||
-              pluginEntry.name === this.tuiOnlyDirectory ||
-              (this.installsTuiPlugin &&
+              pluginEntry.name === this.config.tuiOnlyDirectory ||
+              (this.config.installsTuiPlugin &&
                 pluginEntry.name === openCodeTuiPluginDirName(this.pluginFileName))
             ) {
               continue
@@ -302,26 +287,41 @@ export class OpenCodeHookService {
 
   private readPlugin = (path: string) => readFileSync(path, 'utf8')
 
+  private checkPluginOwnership(dir: string): void {
+    const name = this.pluginFileName
+    for (const path of [join(dir, name), join(dir, openCodeTuiPluginDirName(name), 'tui.js')]) {
+      try {
+        if (!this.readPlugin(path).includes(OPENCODE_MARKER)) {
+          throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
+        }
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
+          throw error
+        }
+      }
+    }
+  }
+
   private writePluginToDirectory(
     configDir: string,
     ownership: 'canonical' | 'overlay',
     managed = false
   ): void {
     if (managed) {
-      checkPluginOwnership(join(configDir, 'plugins'), this.pluginFileName, this.readPlugin)
+      this.checkPluginOwnership(join(configDir, 'plugins'))
     }
     writeOpenCodePluginConfig({
       configDir,
       ownership,
       pluginFileName: this.pluginFileName,
-      getSource: () => this.pluginSource(),
-      installsTuiPlugin: this.installsTuiPlugin,
-      tuiOnlyDirectory: this.tuiOnlyDirectory
+      getSource: () => this.config.pluginSource(),
+      installsTuiPlugin: this.config.installsTuiPlugin === true,
+      tuiOnlyDirectory: this.config.tuiOnlyDirectory
     })
   }
 
   private writeTuiPlugin(pluginsDir: string, source: string): void {
-    if (this.installsTuiPlugin) {
+    if (this.config.installsTuiPlugin) {
       writeOpenCodeTuiPlugin(pluginsDir, this.pluginFileName, source)
     }
   }

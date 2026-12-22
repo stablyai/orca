@@ -348,9 +348,9 @@ it('retries a detected plugin without PATH and keeps the other agent installed',
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'orca-opencode-status.js')
   writeFileSync(file, 'mine')
-  for (const service of [openCodeHookService, openCode2HookService]) {
-    service.buildPtyEnv('waiting', undefined, join(home.path, 'opencode'), 'waiting')
-  }
+  const config = join(home.path, 'opencode')
+  openCodeHookService.buildPtyEnv('waiting', undefined, config, 'waiting')
+  openCode2HookService.buildPtyEnv('waiting2', undefined, config, 'waiting')
   const edit = { agents: ['opencode', 'opencode2'], enabled: true }
   const failed = [
     {

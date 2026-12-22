@@ -5,7 +5,11 @@ import {
   resolveScopedPiAgentSourceDir,
   resolvePiAgentEnvDir
 } from '../../ipc/pty/host-env/pi-agent'
-import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
+import {
+  openCodeHookService,
+  openCode2HookService,
+  waitingOpenCodePtys
+} from '../../opencode/status-hooks/hook-service'
 import {
   getDefaultPiAgentDir,
   piTitlebarExtensionService as pi
@@ -21,7 +25,10 @@ const services = { opencode: openCodeHookService, opencode2: openCode2HookServic
 
 function installWaiting(service: typeof openCodeHookService, report: (error: unknown) => void) {
   const installed = new Map<string | undefined, boolean>()
-  for (const [id, [source, home]] of service.waiting) {
+  for (const [id, [owner, source, home]] of waitingOpenCodePtys) {
+    if (owner !== service) {
+      continue
+    }
     const dir = source ? `overlay:${source}` : home
     if (!installed.has(dir)) {
       installed.set(dir, true)
