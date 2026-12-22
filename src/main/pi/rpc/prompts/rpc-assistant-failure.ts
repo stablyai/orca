@@ -1,6 +1,6 @@
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { piStoredCredentialProviders } from '../../pi-stored-credential-providers'
-import { isPiProviderUnauthorized, piRpcFailureFact } from './rpc-prompt-delivery'
+import { isPiProviderUnauthorized, piRpcFailureFact } from './rpc-provider-failure'
 
 /** A failed Pi reply; `checked` resolves to its failure once the 401's credential source is known. */
 export function piAssistantFailure(

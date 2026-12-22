@@ -95,6 +95,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string
@@ -218,6 +219,7 @@ export type DetailPayload =
       provider: 'github'
       targetKey?: string
       body: string
+      bodyUnavailable?: boolean
       comments: DetailComment[]
       labels: string[]
       assignees: string[]

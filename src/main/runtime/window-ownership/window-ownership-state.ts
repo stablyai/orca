@@ -19,23 +19,20 @@ import {
   type WindowOwnershipPayload,
   type WindowOwnershipSnapshot,
   type WindowOwnershipView,
+  workspaceIdentityOf,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
 import { sharedParentWindowKeyOfClaims } from '../../../shared/window-ownership/window-claim-batch-mutations'
 import {
-  desiredOwners,
   diffWorkspaceOwners,
   ownerByWorkspaceRecord,
   type OwnershipWorkspaceRow,
   type WorkspaceOwnerDiff
 } from '../../../shared/window-ownership/window-owner-resolution'
 import type { ProjectRootLookup, WindowOwnershipPorts } from './window-ownership-ports'
+import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
-import {
-  persistedParentOf,
-  splitByWorkspaceOf,
-  type WorkspaceLayoutReader
-} from './window-group-ownership'
+import { splitByWorkspaceOf, type WorkspaceLayoutReader } from './window-group-ownership'
 
 export const EMPTY_VIEW: WindowOwnershipView = {
   activeWorkspace: null,
@@ -45,6 +42,7 @@ export const EMPTY_VIEW: WindowOwnershipView = {
 export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
+  claimByWorkspace = new Map<WorkspaceIdentity, ClaimItemIdentity>()
   applied = new Map<WorkspaceIdentity, string>()
   /** Sparse group owners per workspace; empty while no tab window is open. */
   appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
@@ -237,22 +235,34 @@ export class WindowOwnershipState {
     }
   }
 
+  rememberAppliedClaims(
+    next: Map<WorkspaceIdentity, ClaimItemIdentity>,
+    diff: WorkspaceOwnerDiff
+  ): void {
+    // A postponed or failed holder move still belongs to its original claim.
+    for (const { workspace, fromWindowKey } of diff.changes) {
+      const previous = this.claimByWorkspace.get(workspace)
+      if (previous && this.applied.get(workspace) === fromWindowKey) {
+        next.set(workspace, previous)
+      }
+    }
+    this.claimByWorkspace = next
+  }
+
   planMutation(
     ports: WindowOwnershipPorts,
     windows: readonly WindowClaims[]
   ): {
     readonly rows: readonly OwnershipWorkspaceRow[]
     readonly roots: ProjectRootLookup
+    readonly claimByWorkspace: Map<WorkspaceIdentity, ClaimItemIdentity>
     readonly desired: Map<WorkspaceIdentity, string>
     readonly diff: WorkspaceOwnerDiff
   } {
     const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-    const roots = hasMembershipClaim(windows)
-      ? resolveWindowClaimMembershipRoots(membershipInput, windows)
-      : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-    const desired = desiredOwners(windows, rows, roots)
-    const diff = diffWorkspaceOwners(this.applied, desired)
-    return { rows, roots, desired, diff }
+    const membership = planWindowMembership(windows, membershipInput, this)
+    const diff = diffWorkspaceOwners(this.applied, membership.desired)
+    return { rows, ...membership, diff }
   }
 
   computeRootsForClaims(
@@ -269,7 +279,7 @@ export class WindowOwnershipState {
   persistWindowPayload(
     ports: WindowOwnershipPorts,
     windowKey: string,
-    roots: ProjectRootLookup
+    roots?: ProjectRootLookup
   ): void {
     const rawClaims = this.claimsByWindow.get(windowKey)
     // W11: floating terminal ownership never persists across restart/restore.
@@ -282,10 +292,17 @@ export class WindowOwnershipState {
       claims,
       view: this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
     })
+    const windows = this.currentWindowClaims()
+    // A tab window restores after the window drawing its workspace; that needs no membership.
     const parentWindowKey =
       claims[0]?.kind === 'group'
-        ? persistedParentOf(this, claims[0], roots, windowKey)
-        : sharedParentWindowKeyOfClaims(claims, this.currentWindowClaims(), roots, windowKey)
+        ? this.applied.get(workspaceIdentityOf(claims[0].hostId, claims[0].workspaceKey))
+        : sharedParentWindowKeyOfClaims(
+            claims,
+            windows,
+            roots ?? this.computeRootsForClaims(ports, windows),
+            windowKey
+          )
     ports.persistence.setWindowPayload(windowKey, payload, { parentWindowKey })
   }
 
@@ -298,26 +315,24 @@ export class WindowOwnershipState {
       return
     }
     const current = this.viewsByWindow.get(windowKey) ?? EMPTY_VIEW
+    const split = patch.split ?? current.split
     const next: WindowOwnershipView = {
       activeWorkspace:
         patch.activeWorkspace !== undefined ? patch.activeWorkspace : current.activeWorkspace,
       activeRepoId: patch.activeRepoId !== undefined ? patch.activeRepoId : current.activeRepoId,
-      ...(current.split ? { split: current.split } : {})
+      ...(split ? { split } : {})
     }
     if (
       next.activeWorkspace?.hostId === current.activeWorkspace?.hostId &&
       next.activeWorkspace?.workspaceKey === current.activeWorkspace?.workspaceKey &&
-      next.activeRepoId === current.activeRepoId
+      next.activeRepoId === current.activeRepoId &&
+      next.split?.activeGroupId === current.split?.activeGroupId
     ) {
       return
     }
     this.viewsByWindow.set(windowKey, next)
     if (!this.frozenForQuit) {
-      this.persistWindowPayload(
-        ports,
-        windowKey,
-        this.computeRootsForClaims(ports, this.currentWindowClaims())
-      )
+      this.persistWindowPayload(ports, windowKey)
     }
   }
 }

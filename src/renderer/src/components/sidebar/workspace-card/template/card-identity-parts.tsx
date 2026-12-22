@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
 import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -78,6 +79,7 @@ function CardTitle({
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
+      renameFrom={card.lineTask ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
@@ -331,6 +333,9 @@ export const CARD_IDENTITY_PARTS = {
   )),
   NotificationsMuted: part([], (_props, _children, card) => (
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
+  )),
+  WslBridgeOffline: part([], (_props, _children, card) => (
+    <WorktreeCardWslBridgeOfflineBadge repo={card.repo} path={card.worktree.path} />
   )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction

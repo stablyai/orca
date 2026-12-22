@@ -16,6 +16,8 @@ import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sq
 import { AgentSessionJournalError } from '../../agent-session-journal/writing/journal-write-guards'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
+import { liftStructuredQueueRestartHold } from './structured-agent-session-queued-pause'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
 import { admitQueuedMessage } from './structured-agent-session-queued-mail'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -38,6 +40,8 @@ export type QueuedMessageDrainDeps = {
   submissionReceipt?: (sessionId: string) => JournalOperationReceipt
   queuedAgentMessageOwed?: StructuredAgentSessionHostDeps['queuedAgentMessageOwed']
   onMessageAdmitted?: StructuredAgentSessionHostDeps['onMessageAdmitted']
+  /** Whether this start has carried on what a restart cut, so a group's waiting posts may go on. */
+  restartContinued?: () => boolean
   /** Unreleased, claimed picks are ignored, so gate-off dispatch stays exactly as before. */
   isProviderSwitchReleased?: () => boolean
   logger: StructuredAgentSessionLogger
@@ -116,15 +120,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
       return
     }
     const fence = this.deps.conversationFence(sessionId)
+    if (isBotGroupMemberSession(sessionId) && this.deps.restartContinued?.()) {
+      await liftStructuredQueueRestartHold(journal, fence)
+    }
     // A guarded host claims only the card its guard passed, asked within the claim's lane.
-    let refused: { error: unknown } | undefined
+    let refused: { error: unknown; command: boolean } | undefined
     const admit: JournalAutomaticAdmit | undefined = this.deps.assertQueuedMessageAllowed
       ? (card) => {
           try {
             admitQueuedMessage(this.deps, sessionId, card.messageId, card.body)
             return true
           } catch (error) {
-            refused = { error }
+            refused = { error, command: card.body.command !== undefined }
             return false
           }
         }
@@ -167,15 +174,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
         return
       }
       // A card whose turn ended for good returns as stopped; any other refusal is held as a failed send.
+      // A command has no words to keep, and a card left behind would hold off idle compaction.
       const turnEnded =
         refused?.error instanceof BotFailureError &&
         refused.error.data.botFailure.code === 'groupTurnInactive'
-      await (turnEnded
-        ? journal.queuedMessages.returnStopped([result.messageId])
-        : journal.queuedMessages.hold({
-            messageIds: [result.messageId],
-            reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
-          }))
+      await (refused?.command
+        ? journal.queuedMessages.withdraw([result.messageId])
+        : turnEnded
+          ? journal.queuedMessages.returnStopped([result.messageId])
+          : journal.queuedMessages.hold({
+              messageIds: [result.messageId],
+              reason: QUEUED_MESSAGE_PAUSED_SEND_FAILED
+            }))
       throw refused?.error ?? new Error('queued message was not admitted')
     }
     if (result.kind === 'claimed') {

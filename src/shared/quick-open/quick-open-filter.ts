@@ -45,7 +45,7 @@ function containsBlockedRelPath(path: string, blockedPath: string): boolean {
 /** Segment-walk without split allocation for ~100k-file repos; backstop rg/git pruning when blocked paths slip through. */
 export function shouldIncludeQuickOpenPath(path: string): boolean {
   for (const blockedPath of HIDDEN_PATH_BLOCKLIST) {
-    if (containsBlockedRelPath(path, blockedPath)) {
+    if (path.includes(blockedPath) && containsBlockedRelPath(path, blockedPath)) {
       return false
     }
   }
@@ -56,8 +56,10 @@ export function shouldIncludeQuickOpenPath(path: string): boolean {
     if (end === -1) {
       end = len
     }
-    const segment = path.substring(start, end)
-    if (segment === NON_DOTTED_PRUNE || HIDDEN_DIR_BLOCKLIST.has(segment)) {
+    if (
+      (path[start] === '.' && HIDDEN_DIR_BLOCKLIST.has(path.substring(start, end))) ||
+      (end - start === NON_DOTTED_PRUNE.length && path.startsWith(NON_DOTTED_PRUNE, start))
+    ) {
       return false
     }
     start = end + 1

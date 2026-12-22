@@ -1,11 +1,14 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import type { StructuredSessionOpenSource } from '../../../../src/shared/agent-session/view/open-structured-agent-session'
 import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import type { BridgeInitRoute } from '../../mobile-web-shell/bridge/protocol/bridge-init-route'
 import { SESSION_PANE_INTENT_PARAM } from '../session-pane-intent'
 import { SessionShellRequestScope } from '../session-shell-request'
+import type { OpenMobileNativeSessionOptions } from '../use-mobile-structured-session-opening'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import type { SwitchSessionTabOptions } from './use-mobile-session-tab-switching'
 import { useNotificationPaneNavigation } from './use-notification-pane-navigation'
 
 const shell = vi.hoisted(
@@ -47,6 +50,14 @@ const chat: MobileSessionTab = {
   title: 'Release check',
   isActive: false
 }
+const secondChat: MobileSessionTab = {
+  type: 'agent-session',
+  id: 'structured-agent-session-chat-2',
+  sessionId: 'chat-2',
+  agent: 'claude',
+  title: 'Follow-up',
+  isActive: false
+}
 const HOME = '/h/host-1/session/wt-1'
 
 let intents = 0
@@ -56,16 +67,22 @@ function nextIntent(): string {
 }
 
 // One session screen: its URL is the route it was pushed or booted at.
-function mountScreen(url: Record<string, string>) {
+function mountScreen(url: Record<string, string>, tabs: MobileSessionTab[] = [chat]) {
   shell.url = { hostId: 'host-1', ...url }
   const worktreeId = url.worktreeId
-  const openNativeSession = vi.fn(async () => undefined)
+  const openNativeSession = vi.fn(
+    async (_source: StructuredSessionOpenSource, _options?: OpenMobileNativeSessionOptions) =>
+      undefined
+  )
+  const switchSessionTab = vi.fn(
+    (_tab: MobileSessionTab, _options?: SwitchSessionTabOptions) => undefined
+  )
   function Harness() {
     useNotificationPaneNavigation({
-      sessionTabs: [chat],
+      sessionTabs: tabs,
       terminalsLoaded: true,
       connState: 'connected',
-      switchSessionTab: vi.fn(),
+      switchSessionTab,
       worktreeId,
       openNativeSession
     })
@@ -74,7 +91,7 @@ function mountScreen(url: Record<string, string>) {
   act(() => {
     renderers.push(create(createElement(SessionShellRequestScope, null, createElement(Harness))))
   })
-  return openNativeSession
+  return { openNativeSession, switchSessionTab }
 }
 
 function publish(params: Record<string, string>) {
@@ -88,22 +105,23 @@ function mountSpentHome(delivered: boolean) {
   const intent = nextIntent()
   const request = { paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: intent }
   shell.route = delivered ? { pathname: HOME } : { pathname: HOME, params: request }
-  const openNativeSession = mountScreen({ worktreeId: 'wt-1', ...(delivered ? {} : request) })
+  const { switchSessionTab } = mountScreen({ worktreeId: 'wt-1', ...(delivered ? {} : request) })
   if (delivered) {
     publish(request)
   }
   publish({ [SESSION_PANE_INTENT_PARAM]: intent })
-  expect(openNativeSession).toHaveBeenCalledTimes(1)
+  expect(switchSessionTab).toHaveBeenCalledTimes(1)
 }
 
-it('opens the chat again for a second tap on the same pane before the first is acknowledged', () => {
+it('switches optimistically again for a second tap on the same known chat before the first is acknowledged', () => {
   shell.route = { pathname: HOME }
-  const openNativeSession = mountScreen({ worktreeId: 'wt-1' })
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' })
 
   publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
   publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
 
-  expect(openNativeSession).toHaveBeenCalledTimes(2)
+  expect(switchSessionTab).toHaveBeenCalledTimes(2)
+  expect(openNativeSession).not.toHaveBeenCalled()
 })
 
 it.each([{ delivered: false }, { delivered: true }])(
@@ -111,13 +129,13 @@ it.each([{ delivered: false }, { delivered: true }])(
   ({ delivered }) => {
     mountSpentHome(delivered)
 
-    const openNativeSession = mountScreen({
+    const { switchSessionTab } = mountScreen({
       worktreeId: 'wt-1',
       paneKey: chatPaneKey('chat'),
       [SESSION_PANE_INTENT_PARAM]: nextIntent()
     })
 
-    expect(openNativeSession).toHaveBeenCalledTimes(1)
+    expect(switchSessionTab).toHaveBeenCalledTimes(1)
   }
 )
 
@@ -127,7 +145,42 @@ it('leaves an unclaimed shell request to the screen at its pathname', () => {
     params: { paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() }
   }
 
-  const openNativeSession = mountScreen({ worktreeId: 'wt-2' })
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-2' })
 
+  expect(switchSessionTab).not.toHaveBeenCalled()
   expect(openNativeSession).not.toHaveBeenCalled()
+})
+
+it('falls back to openNativeSession with failedTabId on rejected activation and ignores superseded failures', () => {
+  shell.route = { pathname: HOME }
+  const { openNativeSession, switchSessionTab } = mountScreen({ worktreeId: 'wt-1' }, [
+    chat,
+    secondChat
+  ])
+
+  publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  const firstFallback = switchSessionTab.mock.calls[0]?.[1]?.onActivationFailed
+  expect(firstFallback).toBeTypeOf('function')
+
+  // A newer tap supersedes the first attempt, so a late rejection for chat-2 must not fire.
+  publish({ paneKey: chatPaneKey('chat'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  firstFallback?.()
+  expect(openNativeSession).not.toHaveBeenCalled()
+
+  // A rejection for the active attempt falls back to openNativeSession with its failedTabId and cancellation guard.
+  const secondFallback = switchSessionTab.mock.calls[1]?.[1]?.onActivationFailed
+  secondFallback?.()
+  expect(openNativeSession).toHaveBeenCalledWith(
+    {
+      kind: 'notification',
+      sessionId: chat.sessionId,
+      worktreeId: 'wt-1',
+      agent: chat.agent
+    },
+    expect.objectContaining({ failedTabId: chat.id, isCancelled: expect.any(Function) })
+  )
+  const isCancelled = openNativeSession.mock.calls[0]?.[1]?.isCancelled
+  expect(isCancelled?.()).toBe(false)
+  publish({ paneKey: chatPaneKey('chat-2'), [SESSION_PANE_INTENT_PARAM]: nextIntent() })
+  expect(isCancelled?.()).toBe(true)
 })
