@@ -217,7 +217,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
-    return '--agent <id>           Agent ID from orca agent installed'
+    return '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
@@ -229,10 +229,10 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--name <text>         New name for the chat'
   }
   if (flag === 'key' && command === 'computer hotkey') {
-    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A'
+    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   }
   if (flag === 'key' && command === 'computer press-key') {
-    return '--key <key>            Single key, e.g. Return, Escape, Tab, Left, or PageUp'
+    return '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
   }
   return formatFlagHelp(flag)
 }

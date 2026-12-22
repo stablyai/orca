@@ -33,6 +33,8 @@ export type LocalSymbolImport = {
   importedName: string
   /** True when the binding comes from a default import (`import foo from './bar'`). */
   isDefault?: boolean
+  /** True when the binding comes from a namespace import (`import * as ns from './bar'`). */
+  isNamespace?: boolean
 }
 
 const MAX_IMPORT_LINE_SCAN_CHARS = 4096
@@ -41,7 +43,7 @@ export const MAX_PASSIVE_PROBES = 16
 const CPP_INCLUDE_LINE = /^\s*#\s*include\s*"([^"\n]+)"/
 const PYTHON_RELATIVE_FROM_LINE = /^\s*from\s+(\.+[\w.]*)\s+import\s+/
 const ES_NAMED_IMPORT_STATEMENT =
-  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?\{[^};]{0,2048}\}|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
+  /^[^\S\r\n]*import\s+(?:type\s+)?((?:[$\w]+\s*,\s*)?(?:\{[^};]{0,2048}\}|\*\s+as\s+[$\w]+)|[$\w]+)\s+from\s+['"]([^'"\n]{1,512})['"]/gm
 const PYTHON_FROM_IMPORT_STATEMENT =
   /^[^\S\r\n]*from\s+(\.+[\w.]*)\s+import\s+(?:\(([^)]{0,2048})\)|([^\n#]{1,512}))/gm
 
@@ -193,11 +195,7 @@ export function findLocalSymbolImport(
       }
       const resolved = matchEsImportClause(clause, symbolName)
       if (resolved) {
-        return {
-          specifier,
-          importedName: resolved.importedName,
-          ...(resolved.isDefault ? { isDefault: true } : {})
-        }
+        return { specifier, ...resolved }
       }
     }
     return null
@@ -233,11 +231,16 @@ export function findLocalSymbolImport(
 function matchEsImportClause(
   clause: string,
   symbolName: string
-): { importedName: string; isDefault: boolean } | null {
-  const braceStart = clause.indexOf('{')
-  const braceEnd = clause.lastIndexOf('}')
+): Omit<LocalSymbolImport, 'specifier'> | null {
+  const namespaceMatch = /(?:^|,)\s*\*\s+as\s+([$\w]+)\s*$/.exec(clause)
+  if (namespaceMatch?.[1] === symbolName) {
+    return { importedName: symbolName, isNamespace: true }
+  }
+  const bindings = namespaceMatch ? clause.slice(0, namespaceMatch.index) : clause
+  const braceStart = bindings.indexOf('{')
+  const braceEnd = bindings.lastIndexOf('}')
   if (braceStart !== -1 && braceEnd > braceStart) {
-    const inside = clause.slice(braceStart + 1, braceEnd)
+    const inside = bindings.slice(braceStart + 1, braceEnd)
     for (const rawItem of inside.split(',')) {
       const item = rawItem.replace(/^\s*type\s+/, '').trim()
       if (!item) {
@@ -246,14 +249,14 @@ function matchEsImportClause(
       const aliasMatch = /^([$\w]+)\s+as\s+([$\w]+)$/.exec(item)
       if (aliasMatch) {
         if (aliasMatch[2] === symbolName) {
-          return { importedName: aliasMatch[1], isDefault: false }
+          return { importedName: aliasMatch[1] }
         }
       } else if (item === symbolName) {
-        return { importedName: symbolName, isDefault: false }
+        return { importedName: symbolName }
       }
     }
   }
-  const beforeBrace = (braceStart !== -1 ? clause.slice(0, braceStart) : clause)
+  const beforeBrace = (braceStart !== -1 ? bindings.slice(0, braceStart) : bindings)
     .replace(/,\s*$/, '')
     .trim()
   return beforeBrace === symbolName ? { importedName: symbolName, isDefault: true } : null

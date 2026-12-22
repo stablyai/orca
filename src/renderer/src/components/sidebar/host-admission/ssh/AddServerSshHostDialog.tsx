@@ -7,7 +7,7 @@ import {
 } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
 import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
-import { saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
+import { type SshFieldError, saveNewSshHostFromForm } from './add-remote-host-ssh-actions'
 import { migrateViewerGroupingOverridesForReadoptions } from './viewer-grouping-override-readoption'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
@@ -38,7 +38,7 @@ export function AddServerSshHostDialog({
     onOpenChange(false)
   }
 
-  const save = async (): Promise<void> => {
+  const save = async (report: (error: SshFieldError) => void): Promise<void> => {
     setIsSaving(true)
     await runWithFinally(
       async () => {
@@ -55,7 +55,9 @@ export function AddServerSshHostDialog({
           },
           recordFeatureInteraction
         })
-        if (outcome === 'saved') {
+        if (typeof outcome === 'object') {
+          report(outcome)
+        } else if (outcome === 'saved') {
           setForm(EMPTY_FORM)
           onOpenChange(false)
           onSaved()
@@ -67,14 +69,17 @@ export function AddServerSshHostDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent
+        density="responsive"
+        className="@container/ssh flex h-[min(30rem,calc(100dvh-3rem))] flex-col overflow-clip sm:max-w-xl"
+      >
         <AddRemoteHostSshFormPanel
           form={form}
           disabled={isSaving}
           preferAdvancedOpen={false}
           configIdentityAlias={null}
           onFormChange={setForm}
-          onSubmit={() => void save()}
+          onSubmit={(report) => void save(report)}
           onCancel={close}
           serverLabel={serverLabel}
         />

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
@@ -16,20 +17,16 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false }
 }))
-// The real profile-state initializer runs; only where it writes and the profile index are faked.
+// The real profile-state initializer runs; isolate its filesystem writes.
 vi.mock('../../orca-profiles/profile-storage-paths', async (importActual) => ({
   ...(await importActual<typeof ProfileStoragePaths>()),
   getProfileUserDataPath: () => paths.userData
-}))
-vi.mock('../../orca-profiles/profile-index-store', () => ({
-  createLocalOrcaProfile: () => ({ profile: { id: 'created-local' } }),
-  getOrcaProfileListState: () => ({ activeProfileId: 'current', profiles: [] }),
-  setActiveOrcaProfile: () => {}
 }))
 vi.mock('../../orca-profiles/managed-policy/managed-policy-state', () => ({
   isSignInRequiredByManagedPolicy: () => false
 }))
 
+import { loadOrCreateProfileIndex } from '../../orca-profiles/profile-index-store'
 import { registerOrcaProfileActionHandlers } from './orca-profile-action-handlers'
 import { readPersistedState } from '../../persistence/persistence-test-harness'
 import { getOrcaProfileDataFile } from '../../orca-profiles/profile-storage-paths'
@@ -42,8 +39,8 @@ function register(creator: Partial<GlobalSettings>): Map<string, Handler> {
   const store = { getSettings: () => creator } as unknown as Store
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: createCloudLinked is the only member the cloud-linked handler calls.
   const account = {
-    createCloudLinked: async (_args: unknown, initialize: (profileId: string) => void) => {
-      initialize('created-cloud')
+    createCloudLinked: async (_args: unknown, initialize: (profileId: string) => Promise<void>) => {
+      await initialize('created-cloud')
       return { status: 'created' }
     }
   } as unknown as OrcaAccountService
@@ -56,6 +53,15 @@ function register(creator: Partial<GlobalSettings>): Map<string, Handler> {
   return handlers
 }
 
+function localProfileId(): string {
+  const { profiles, activeProfileId } = loadOrCreateProfileIndex(paths.userData)
+  const local = profiles.find((profile) => profile.id !== activeProfileId)
+  if (!local) {
+    throw new Error('Missing created profile')
+  }
+  return local.id
+}
+
 function savedAvailability(profileId: string): boolean | undefined {
   return readPersistedState(getOrcaProfileDataFile(profileId, paths.userData), profileId).settings
     .workspaceBoardAvailable
@@ -66,6 +72,7 @@ const EVENT = {} as IpcMainInvokeEvent
 
 describe('profiles created over IPC inherit the creator’s Workspace board', () => {
   beforeEach(() => {
+    installFakeAppEnvironment({ getPath: () => paths.userData })
     paths.userData = mkdtempSync(join(tmpdir(), 'orca-profile-ipc-board-'))
   })
 
@@ -75,23 +82,23 @@ describe('profiles created over IPC inherit the creator’s Workspace board', ()
 
   it('keeps the board for profiles an existing person creates, locally or cloud-linked', async () => {
     const handlers = register({ workspaceBoardAvailable: true })
-    handlers.get('orcaProfiles:createLocal')!(EVENT)
+    await handlers.get('orcaProfiles:createLocal')!(EVENT)
     await handlers.get('orcaProfiles:createCloudLinked')!(EVENT, {})
-    expect(savedAvailability('created-local')).toBe(true)
+    expect(savedAvailability(localProfileId())).toBe(true)
     expect(savedAvailability('created-cloud')).toBe(true)
   })
 
-  it('keeps the board when the creator predates the stamp (fail-open)', () => {
+  it('keeps the board when the creator predates the stamp (fail-open)', async () => {
     const handlers = register({})
-    handlers.get('orcaProfiles:createLocal')!(EVENT)
-    expect(savedAvailability('created-local')).toBe(true)
+    await handlers.get('orcaProfiles:createLocal')!(EVENT)
+    expect(savedAvailability(localProfileId())).toBe(true)
   })
 
   it('leaves profiles a new person creates without the board', async () => {
     const handlers = register({ workspaceBoardAvailable: false })
-    handlers.get('orcaProfiles:createLocal')!(EVENT)
+    await handlers.get('orcaProfiles:createLocal')!(EVENT)
     await handlers.get('orcaProfiles:createCloudLinked')!(EVENT, {})
-    expect(savedAvailability('created-local')).toBe(false)
+    expect(savedAvailability(localProfileId())).toBe(false)
     expect(savedAvailability('created-cloud')).toBe(false)
   })
 })

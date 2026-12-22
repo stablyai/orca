@@ -187,7 +187,15 @@ export function explorerBrowseWorktreePath(
   worktree: {
     taskFolderRoot?: string
     path?: string
+    hostId?: ExecutionHostId
   } | null
 ): string | null {
-  return worktree ? (worktree.taskFolderRoot ?? worktree.path ?? null) : null
+  if (!worktree) {
+    return null
+  }
+  // The panel's own root follows the host-aware rule (paired hosts read from the Git checkout),
+  // so a browsed worktree must use the same rule or the two roots disagree.
+  return worktree.hostId && worktree.hostId !== LOCAL_EXECUTION_HOST_ID
+    ? (worktree.path ?? null)
+    : (worktree.taskFolderRoot ?? worktree.path ?? null)
 }

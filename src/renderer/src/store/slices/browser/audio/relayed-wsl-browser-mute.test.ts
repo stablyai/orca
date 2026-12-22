@@ -116,7 +116,12 @@ it("rolls back a relayed WSL host page's mute when its status doesn't offer one"
 it("still mutes a page placed in this desktop's own window locally", async () => {
   openPage({ environmentId: 'paired-server', remotePageId: 'host-page', placement })
   useAppStore.getState().setBrowserTabAudioMuted(TAB, true)
-  expect(setPageAudioMuted).toHaveBeenCalledWith({ browserPageId: PAGE, muted: true })
+  expect(setPageAudioMuted).toHaveBeenCalledWith({
+    browserPageId: PAGE,
+    muted: true,
+    browserTabId: TAB,
+    worktreeId: WT
+  })
   await Promise.resolve()
   expect(runtime.calls).toEqual([])
 })

@@ -153,6 +153,8 @@ export type AutomationRun = {
   /** Localizes `error`; old records omit it and clients show `error` as stored. */
   errorCode?: string
   errorParams?: Record<string, string | number>
+  /** Redacted one-line provider error behind a failure's Details; older hosts omit it. */
+  providerDetail?: string
   startedAt: number | null
   dispatchedAt: number | null
   /**
@@ -232,6 +234,7 @@ export type AutomationDispatchResult = Pick<
   error?: string | null
   errorCode?: string | null
   errorParams?: Record<string, string | number> | null
+  providerDetail?: string | null
   /** With `dispatched`: when the agent was handed the run, if not now. */
   dispatchedAt?: number
   /** Dispatch-start time, set once the launch produced a terminal or session; kept once recorded. */
