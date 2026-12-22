@@ -3,8 +3,12 @@ import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-t
 import type { AutomationRunMessage } from '../../../automations/automation-run-message'
 import type { BotAutomationFacts } from '../../../bots/bot-automation-rows'
 import { EVENT_ONLY_SCHEDULE } from '../../../automation-event-triggers'
+import { webhookRuleId } from '../../../connector-webhook-contract'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
-import { nativeChatActivityRowJoins } from './native-chat-activity-rows'
+import {
+  nativeChatActivityRowJoins,
+  nativeChatMessageDrawsOneLineRow
+} from './native-chat-activity-rows'
 
 let count = 0
 const row = (
@@ -48,6 +52,19 @@ const automation: BotAutomationFacts = {
   workspaceId: null,
   once: {}
 }
+const recurring: BotAutomationFacts = {
+  id: 'a2',
+  name: 'Nightly',
+  enabled: true,
+  nextRunAt: 0,
+  updatedAt: 0,
+  dtstart: 0,
+  rrule: 'FREQ=DAILY',
+  workspaceId: null
+}
+const hook: BotAutomationFacts['on'] = [
+  { id: webhookRuleId('wh_CreatedCreatedCr'), source: 'webhook', event: 'call' }
+]
 const run: AutomationRunMessage = {
   runId: 'r1',
   automation,
@@ -60,6 +77,14 @@ const oneLineRows: Record<string, () => NativeChatMessage> = {
   waiting: () =>
     row('system', {
       automationSaved: { change: 'created', automation }
+    }),
+  waitingOnHook: () =>
+    row('system', {
+      automationSaved: { change: 'created', automation: { ...automation, on: hook } }
+    }),
+  saved: () =>
+    row('system', {
+      automationSaved: { change: 'updated', automation: recurring }
     }),
   waitOver: () =>
     row('system', {
@@ -138,5 +163,13 @@ describe('one-line rows', () => {
     const reply = row('assistant', { blocks: [{ type: 'text', text: 'Done.' }] })
     expect(nativeChatActivityRowJoins([update(), offer, update()], () => false).size).toBe(0)
     expect(nativeChatActivityRowJoins([update(), reply, update()], () => false).size).toBe(0)
+  })
+
+  it('keeps the row gap around a saved webhook automation, drawn as its setup card', () => {
+    const card = row('system', {
+      automationSaved: { change: 'created', automation: { ...recurring, on: hook } }
+    })
+    expect(nativeChatMessageDrawsOneLineRow(card)).toBe(false)
+    expect(nativeChatActivityRowJoins([update(), card, update()], () => false).size).toBe(0)
   })
 })

@@ -95,6 +95,13 @@ export function nativeChatBotNoteAskedItems(
   return asked
 }
 
+/** Whether a saved automation's row draws as its webhook setup card (Copy URL); a wait stays a
+ *  wait row, even when a hook can end it. */
+export function nativeChatSavedAutomationDrawsWebhookCard(message: NativeChatMessage): boolean {
+  const automation = message.automationSaved?.automation
+  return automation !== undefined && !automation.once && automationHookId(automation) !== null
+}
+
 /** What the bot's chat does with `message`, read from the row alone. A failed worker's mail is
  *  told by the chat's workers, which the fold reads itself. */
 export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChatBotChatRowKind {
@@ -116,9 +123,7 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
     return message.from !== undefined || message.automationRun !== undefined ? 'update' : 'kept'
   }
   if (message.automationSaved) {
-    const { automation } = message.automationSaved
-    // A webhook automation draws as its setup card (Copy URL); a wait stays a wait row.
-    return !automation.once && automationHookId(automation)
+    return nativeChatSavedAutomationDrawsWebhookCard(message)
       ? NATIVE_CHAT_BOT_CARD_ROW_KIND.webhook
       : 'update'
   }

@@ -82,6 +82,10 @@ export function mobileNativeChatRowParts(
   if (agentFrom || nativeChatMessageDrawsOneLineRow(message)) {
     return { lead: 'line', lines }
   }
+  // A saved automation that is no one-line row draws as its webhook setup card.
+  if (message.automationSaved) {
+    return { lead: 'card', lines }
+  }
   if (message.role === 'user') {
     return { lead: 'you', lines }
   }
