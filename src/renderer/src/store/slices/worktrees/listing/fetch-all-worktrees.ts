@@ -1,3 +1,4 @@
+import { resolveQualifiedIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { getWorktreeRemovalAmbiguousError } from './worktree-slice-constants'
 import { translate } from '@/i18n/i18n'
@@ -144,6 +145,8 @@ export function createFetchAllWorktrees(
             return reason &&
               outcome === 'not-current' &&
               authority.runtimeAuthority &&
+              resolveQualifiedIndexedRepoOwnerForHost(get().repos, repo.id, hostId).kind ===
+                'ambiguous' &&
               !isStaleWorktreeCatalogPublication(
                 get(),
                 repo.id,
