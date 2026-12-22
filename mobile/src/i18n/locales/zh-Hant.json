@@ -3187,6 +3187,14 @@
         "useTool": "想使用 {{tool}}"
       },
       "moreWaiting": "還有 {{count}} 個在等你"
+    },
+    "botWidget": {
+      "updated": "更新於 {{time}}",
+      "neededYou": "曾需要你處理",
+      "wasWorking": "曾在工作",
+      "wasIdle": "曾閒置",
+      "automatic": "自動",
+      "empty": "開啟 Orca 以載入你的 bot。"
     }
   },
   "hooks": {

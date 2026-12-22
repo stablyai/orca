@@ -3187,6 +3187,14 @@
         "useTool": "{{tool}} 사용 요청"
       },
       "moreWaiting": "{{count}}개 더 대기 중"
+    },
+    "botWidget": {
+      "updated": "업데이트: {{time}}",
+      "neededYou": "확인이 필요했음",
+      "wasWorking": "작업 중이었음",
+      "wasIdle": "대기 중이었음",
+      "automatic": "자동",
+      "empty": "Orca를 열어 봇을 불러오세요."
     }
   },
   "hooks": {

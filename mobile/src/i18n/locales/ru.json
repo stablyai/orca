@@ -3349,6 +3349,14 @@
         "useTool": "Хочет использовать {{tool}}"
       },
       "moreWaiting": "Ещё в ожидании: {{count}}"
+    },
+    "botWidget": {
+      "updated": "Обновлено: {{time}}",
+      "neededYou": "Ждал вас",
+      "wasWorking": "Работал",
+      "wasIdle": "Бездействовал",
+      "automatic": "Автоматически",
+      "empty": "Откройте Orca, чтобы загрузить ботов."
     }
   },
   "hooks": {

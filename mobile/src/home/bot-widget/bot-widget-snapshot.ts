@@ -1,0 +1,156 @@
+import * as z from 'zod'
+import { hostBotsKey } from '../../bots/host-bots-read'
+import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import type { HomeBots } from '../bots/home-bot-rows'
+
+const botWidgetStateSchema = z.enum(['needsYou', 'working', 'idle', 'unknown'])
+export type BotWidgetState = z.infer<typeof botWidgetStateSchema>
+
+const botWidgetBotSchema = z.object({
+  /** The Home row's key: one bot on one computer, whichever paired computer reaches it. */
+  key: z.string(),
+  botId: z.string(),
+  pairedHostId: z.string(),
+  name: z.string(),
+  /** What Edit Widget stores and shows for this bot, so it stays the same when the bot is renamed. */
+  pick: z.string(),
+  state: botWidgetStateSchema,
+  offline: z.boolean(),
+  /** When the computer last answered with this state; 0 when it never has. */
+  seenAt: z.number(),
+  activityAt: z.number()
+})
+export type BotWidgetBot = z.infer<typeof botWidgetBotSchema>
+
+/** The only bot facts that leave the app: names, ids and states, never what a chat or person said. */
+export const botWidgetSnapshotSchema = z.object({ bots: z.array(botWidgetBotSchema) })
+export type BotWidgetSnapshot = z.infer<typeof botWidgetSnapshotSchema>
+
+export const EMPTY_BOT_WIDGET_SNAPSHOT: BotWidgetSnapshot = { bots: [] }
+
+/** Edit Widget's "no pick". It shows the stored value itself, so this is a word, not an id. */
+export const BOT_WIDGET_AUTOMATIC = 'Automatic'
+
+export type BotWidgetSource = {
+  bots: Pick<HomeBots, 'rows' | 'computers'>
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
+}
+
+/** When a computer last confirmed its bots' states, or null while an answer they need is missing. */
+function provenAt(info: HostWorktreeInfo | undefined, listReadAt: number): number | null {
+  // Without its agents a live bot reads as idle, so an unread or failed agent list proves nothing.
+  return info?.agents && !info.catalogUnavailable
+    ? Math.max(listReadAt, info.countsProvenAt ?? 0)
+    : null
+}
+
+function pickFor(name: string, hostLabel: string, used: ReadonlySet<string>): string {
+  const options = [name, `${name} (${hostLabel})`]
+  const free = options.find((option) => option !== '' && !used.has(option))
+  if (free !== undefined) {
+    return free
+  }
+  let count = 2
+  while (used.has(`${options[1]} ${count}`)) {
+    count += 1
+  }
+  return `${options[1]} ${count}`
+}
+
+/** Needs you first, then the most recently active; an offline bot's old ask doesn't jump the list. */
+function compareBots(a: BotWidgetBot, b: BotWidgetBot): number {
+  const asks = (bot: BotWidgetBot) => Number(bot.state === 'needsYou' && !bot.offline)
+  return (
+    asks(b) - asks(a) ||
+    b.activityAt - a.activityAt ||
+    a.name.localeCompare(b.name) ||
+    (a.key < b.key ? -1 : 1)
+  )
+}
+
+/** Live rows replace a bot's entry. One whose computer hasn't answered keeps its last state and time. */
+export function buildBotWidgetSnapshot(
+  { bots: { rows, computers }, worktreeInfo }: BotWidgetSource,
+  previous: BotWidgetSnapshot
+): BotWidgetSnapshot {
+  const before = new Map(previous.bots.map((bot) => [bot.key, bot]))
+  const live = new Map(
+    computers.flatMap((entry) => (entry.mode === 'live' ? [[entry.key, entry.readAt]] : []))
+  )
+  const next = new Map<string, BotWidgetBot>()
+  const used = new Set([BOT_WIDGET_AUTOMATIC, ...previous.bots.map((bot) => bot.pick)])
+  for (const row of rows) {
+    if (row.kind !== 'bot') {
+      continue
+    }
+    const last = before.get(row.key)
+    const readAt = live.get(row.computerKey)
+    const seenAt =
+      readAt === undefined || row.dot === null
+        ? null
+        : provenAt(worktreeInfo[row.pairedHostId], readAt)
+    if (seenAt === null && !last && !row.offline) {
+      continue
+    }
+    const pick = last?.pick ?? pickFor(row.title, row.hostLabel, used)
+    used.add(pick)
+    next.set(row.key, {
+      key: row.key,
+      botId: row.bot.id,
+      pairedHostId: row.pairedHostId,
+      name: row.title,
+      pick,
+      offline: row.offline === true,
+      activityAt: Math.max(row.activityAt, last?.activityAt ?? 0),
+      ...(seenAt === null
+        ? { state: last?.state ?? 'unknown', seenAt: last?.seenAt ?? 0 }
+        : {
+            state:
+              row.needsYou > 0 || row.dot === 'permission'
+                ? 'needsYou'
+                : row.dot === 'working'
+                  ? 'working'
+                  : 'idle',
+            seenAt
+          })
+    })
+  }
+  for (const bot of previous.bots) {
+    // A computer that answered without this bot no longer has it; one still connecting may.
+    if (!next.has(bot.key) && !live.has(hostBotsKey(bot.pairedHostId))) {
+      next.set(bot.key, bot)
+    }
+  }
+  return { bots: [...next.values()].sort(compareBots) }
+}
+
+export function keepBotWidgetHosts(
+  snapshot: BotWidgetSnapshot,
+  keeps: (pairedHostId: string) => boolean
+): BotWidgetSnapshot {
+  return { bots: snapshot.bots.filter((bot) => keeps(bot.pairedHostId)) }
+}
+
+// A quiet computer re-proves the same states often; the widget's clock may lag it by this much.
+const REDATE_AFTER_MS = 60_000
+
+/** Whether the widget would show something different enough to redraw. */
+export function botWidgetSnapshotChanged(
+  previous: BotWidgetSnapshot,
+  next: BotWidgetSnapshot
+): boolean {
+  return (
+    previous.bots.length !== next.bots.length ||
+    next.bots.some((bot, at) => {
+      const last = previous.bots[at]
+      return (
+        last.key !== bot.key ||
+        last.pairedHostId !== bot.pairedHostId ||
+        last.name !== bot.name ||
+        last.state !== bot.state ||
+        last.offline !== bot.offline ||
+        bot.seenAt - last.seenAt >= REDATE_AFTER_MS
+      )
+    })
+  )
+}

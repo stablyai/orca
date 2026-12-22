@@ -31,3 +31,10 @@ patchedDependencies:
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
   react-native-gesture-handler@3.4.0: patches/react-native-gesture-handler@3.4.0.patch
+
+packageExtensions:
+  # Its Xcode build phase imports both without declaring them, which the global virtual store refuses.
+  expo-widgets:
+    dependencies:
+      '@expo/spawn-async': ^1.8.0
+      resolve-workspace-root: ^2.0.0

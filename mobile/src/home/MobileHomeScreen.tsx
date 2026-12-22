@@ -41,6 +41,7 @@ import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
+import { BotWidgetSync } from './bot-widget/BotWidgetSync'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
@@ -231,6 +232,7 @@ export function MobileHomeScreen() {
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
+      <BotWidgetSync bots={bots} worktreeInfo={data.worktreeInfo} active={data.homeFocused} />
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>

@@ -144,6 +144,55 @@
         }
       ],
       [
+        "expo-widgets",
+        {
+          "widgets": [
+            {
+              "name": "OrcaBots",
+              "displayName": "Bots",
+              "description": "Your bots and which ones need you, as Orca last saw them.",
+              "ios": {
+                "supportedFamilies": ["systemSmall", "systemMedium"],
+                "configuration": {
+                  "title": "Bots",
+                  "description": "Pick up to four bots, or leave Automatic to show the most recently active.",
+                  "parameters": {
+                    "bot1": {
+                      "title": "Bot 1",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "Automatic", "value": "Automatic" }],
+                      "default": "Automatic"
+                    },
+                    "bot2": {
+                      "title": "Bot 2",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "Automatic", "value": "Automatic" }],
+                      "default": "Automatic"
+                    },
+                    "bot3": {
+                      "title": "Bot 3",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "Automatic", "value": "Automatic" }],
+                      "default": "Automatic"
+                    },
+                    "bot4": {
+                      "title": "Bot 4",
+                      "type": "enum",
+                      "dynamic": true,
+                      "values": [{ "name": "Automatic", "value": "Automatic" }],
+                      "default": "Automatic"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "ios": {

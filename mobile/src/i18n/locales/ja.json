@@ -3187,6 +3187,14 @@
         "useTool": "{{tool}} を使おうとしています"
       },
       "moreWaiting": "あと {{count}} 件が待機中"
+    },
+    "botWidget": {
+      "updated": "更新: {{time}}",
+      "neededYou": "対応待ちでした",
+      "wasWorking": "作業中でした",
+      "wasIdle": "待機中でした",
+      "automatic": "自動",
+      "empty": "Orca を開いてボットを読み込んでください。"
     }
   },
   "hooks": {

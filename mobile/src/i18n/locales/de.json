@@ -3191,6 +3191,14 @@
         "useTool": "Möchte {{tool}} verwenden"
       },
       "moreWaiting": "Noch {{count}} wartend"
+    },
+    "botWidget": {
+      "updated": "Aktualisiert: {{time}}",
+      "neededYou": "Brauchte dich",
+      "wasWorking": "Hat gearbeitet",
+      "wasIdle": "War inaktiv",
+      "automatic": "Automatisch",
+      "empty": "Öffne Orca, um deine Bots zu laden."
     }
   },
   "hooks": {
