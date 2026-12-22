@@ -7,6 +7,7 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -105,7 +106,7 @@ function status(
 
 function parseAgentConfig(fileName: string, text: string): AgentFileRead {
   try {
-    const parsed: unknown = JSON.parse(text)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(text)
     if (!isPlainObject(parsed)) {
       return { fileName, error: 'not a JSON object' }
     }
