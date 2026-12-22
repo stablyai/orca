@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { Bot } from '../../../../shared/bot-types'
+import { botGroupMentionToken } from '../../../../shared/bots/bot-group-mention-token'
 import { botGroupSingleRecipient } from '../../../../shared/bots/bot-group-mentions'
 import { subscribeToNativeChatComposerDraft } from '../native-chat/drafts/native-chat-composer-draft-store'
 import {
@@ -57,8 +58,11 @@ export function BotGroupStart({
                 size="xs"
                 className="h-auto min-h-8 max-w-full whitespace-normal"
                 onClick={() => {
-                  if (!readNativeChatDraftCache(scope)) {
-                    writeNativeChatDraftCache(scope, `@${name} `)
+                  if (room && !readNativeChatDraftCache(scope)) {
+                    writeNativeChatDraftCache(
+                      scope,
+                      `${botGroupMentionToken(name, room.mentions)} `
+                    )
                   }
                   focus()
                 }}

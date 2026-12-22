@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
+  botGroupReplyDraft,
   botGroupQuotedReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
@@ -87,6 +89,23 @@ describe('file references beside quoted prose', () => {
       { id: 'bot-alice', start: reply.indexOf('@Alice') }
     ])
   })
+})
+
+it('keeps the chosen recipient when the draft completes a longer room name', () => {
+  const room = {
+    ...group,
+    remoteMembers: [
+      { environmentId: 'host', botId: 'review', name: 'Alice Review' },
+      { environmentId: 'host', botId: 'comma', name: 'Alice, Review' }
+    ]
+  }
+  const draft = botGroupReplyDraft('bot-alice', 'review this with @Bob', room, bots)
+  expect(botGroupDraftAudience(draft, room, bots)).toEqual({
+    addressed: true,
+    ids: ['bot-alice', 'bot-bob']
+  })
+  expect(botGroupAudience(draft, room, bots)).toEqual(['bot-alice', 'bot-bob'])
+  expect(botGroupAudience('@Alice Review this', room, bots)).toEqual(['remote:host:review'])
 })
 
 describe('botGroupQuotedReplyDraft', () => {

@@ -2,6 +2,7 @@ import type { Bot } from '../bot-types'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
+import { botGroupMentionToken, botGroupReplyName } from './bot-group-mention-token'
 import { BotFailureError } from './bot-failure-copy'
 
 type Room = Pick<BotGroup, 'members' | 'replyMode'> & {
@@ -221,14 +222,12 @@ export function botGroupReplyDraft(
   group: Room,
   bots: readonly Named[]
 ): string {
-  const bot = group.members.some((member) => member.botId === botId)
-    ? bots.find((candidate) => candidate.id === botId)
-    : undefined
-  return bot ? `@${bot.name} ${draft}` : draft
+  const name = botGroupReplyName(botId, group, bots)
+  return name ? `${botGroupMentionToken(name, roomNamed(group, bots))} ${draft}` : draft
 }
 
 /** A quoted reply to `botId`'s message: an explicit mention wins, an unaddressed draft gets the
- *  member's name as `botGroupReplyDraft` would put it, and a member that left the room leaves the
+ *  member's name at send time, and a member that left the room leaves the
  *  draft to the room's default. `null` when that name would reach someone else ("@Sage" before
  *  "Bot, …" names "Sage Bot"). */
 export function botGroupQuotedReplyDraft(
@@ -241,7 +240,8 @@ export function botGroupQuotedReplyDraft(
   if (audience === 'invalid' || audience.addressed) {
     return draft
   }
-  const addressed = botGroupReplyDraft(botId, draft, group, bots)
+  const name = botGroupReplyName(botId, group, bots)
+  const addressed = name ? `@${name} ${draft}` : draft
   return addressed === draft || botGroupSingleRecipient(addressed, group, bots) === botId
     ? addressed
     : null

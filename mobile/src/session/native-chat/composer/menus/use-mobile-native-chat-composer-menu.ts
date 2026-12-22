@@ -31,6 +31,7 @@ import {
   type ComposerRoomMention
 } from './MobileNativeChatComposerMenu'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
+import { botGroupMentionToken } from '../../../../../../src/shared/bots/bot-group-mention-token'
 import { rankNativeChatRoomMembers } from '../../../../../../src/shared/native-chat/input/native-chat-room-mentions'
 import { useBotMentionField } from './mobile-native-chat-bot-mention-display'
 import { useMobileNativeChatMentionBotMenu } from './use-mobile-native-chat-mention-bot-menu'
@@ -231,10 +232,10 @@ export function useMobileNativeChatComposerMenu(input: {
       return
     }
     if (row.kind === 'file' || row.kind === 'member') {
-      const next =
-        row.kind === 'file'
-          ? applyMentionSuggestion(value, cursor, row.path, input.fileReference?.(row.path))
-          : applyMentionSuggestion(value, cursor, row.name, `@${row.name}`)
+      const file = row.kind === 'file'
+      const name = file ? row.path : row.name
+      const token = file ? input.fileReference?.(name) : botGroupMentionToken(name, roomMentions)
+      const next = applyMentionSuggestion(value, cursor, name, token)
       setDraft(next.draft)
       placeCaret(next.caret)
       return
