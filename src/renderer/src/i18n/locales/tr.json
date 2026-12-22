@@ -23529,6 +23529,7 @@
         "optionValue": {
           "none": "Yok",
           "off": "Kapalı",
+          "on": "Açık",
           "fast": "Hızlı",
           "minimal": "Minimal",
           "low": "Düşük",

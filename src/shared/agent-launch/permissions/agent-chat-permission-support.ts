@@ -34,6 +34,7 @@ const EDIT_ACCEPTING_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
 export const NATIVE_CHAT_AGENTS = [
   'claude',
   'codex',
+  'zcode',
   'grok',
   'opencode',
   'opencode2',
@@ -56,7 +57,8 @@ export const NATIVE_CHAT_AGENTS = [
   'devin',
   'codebuddy',
   'dsh',
-  'qoder-cn'
+  'qoder-cn',
+  'minimax-code'
 ] as const
 
 export type NativeChatAgent = (typeof NATIVE_CHAT_AGENTS)[number]
@@ -67,6 +69,7 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
 > = {
   claude: CLAUDE_CHAT_PERMISSION_MODES,
   codex: CODEX_CHAT_PERMISSION_MODES,
+  zcode: EDIT_ACCEPTING_CHAT_PERMISSION_MODES,
   grok: ACP_CHAT_PERMISSION_MODES,
   opencode: ACP_CHAT_PERMISSION_MODES,
   opencode2: ACP_CHAT_PERMISSION_MODES,
@@ -96,7 +99,9 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,
-  'qoder-cn': ACP_CHAT_PERMISSION_MODES
+  'qoder-cn': ACP_CHAT_PERMISSION_MODES,
+  // MiniMax Code ACP exposes native Ask (default), Auto (auto), and Full access (bypassPermissions).
+  'minimax-code': ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES
 }
 
 export function isNativeChatAgent(agent: string): agent is NativeChatAgent {

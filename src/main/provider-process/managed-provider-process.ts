@@ -117,6 +117,23 @@ export function spawnManagedProviderProcess(
   launch: ProviderProcessLaunch,
   options: ManagedProviderProcessOptions
 ): ManagedProviderProcess {
+  const classify = (error: unknown) => providerSpawnAbsence(error, launch.command, launch.cwd)
+  return manageProvider(launch, options, classify)
+}
+
+/** For transports that classify launch failures asynchronously before reporting the exit. */
+export function spawnManagedProviderTransport(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions
+): Omit<ManagedProviderProcess, 'executableMissing' | 'spawnAbsence'> {
+  return manageProvider(launch, options)
+}
+
+function manageProvider(
+  launch: ProviderProcessLaunch,
+  options: ManagedProviderProcessOptions,
+  classify?: (error: unknown) => ProviderSpawnAbsence | null
+): ManagedProviderProcess {
   const platform = options.platform ?? process.platform
   const closePolicy = options.policy ?? rootOnlyProviderClosePolicy
   const spec = createProviderSpawnSpec(
@@ -229,14 +246,10 @@ export function spawnManagedProviderProcess(
   // Settled once a failure exists, so the cwd is stat'd at most once and only on failure.
   let absence: ProviderSpawnAbsence | null | undefined
   const spawnAbsence = (): ProviderSpawnAbsence | null => {
-    if (absence !== undefined) {
-      return absence
+    if (absence === undefined && spawnError) {
+      absence = classify?.(spawnError) ?? null
     }
-    if (spawnError) {
-      absence = providerSpawnAbsence(spawnError, launch.command, launch.cwd)
-      return absence
-    }
-    return null
+    return absence ?? null
   }
   const terminateTree = (): Promise<ProviderProcessTeardownVerdict> =>
     terminateProviderProcessTree(child, {

@@ -23,6 +23,7 @@ const FALLBACKS: Partial<
   kimi: { 'accept-edits': 'ask' },
   goose: { 'accept-edits': 'ask' },
   droid: { 'accept-edits': 'ask' },
+  'minimax-code': { 'accept-edits': 'ask' },
   hermes: { auto: 'ask' },
   grok: { 'accept-edits': 'ask', auto: 'ask' },
   opencode: { 'accept-edits': 'ask', auto: 'ask' },
@@ -35,6 +36,7 @@ const FALLBACKS: Partial<
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
+  zcode: { auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
 }
 
@@ -56,7 +58,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toHaveLength(25)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })
