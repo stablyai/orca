@@ -9,10 +9,16 @@ import type {
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { useAppStore } from '@/store'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { AgentHookNotices, editAgentHooks, setAllAgentHooks } from './AgentHookNotices'
 
 const originalApi = window.api
+
+const detect = (agents: AgentHookEdit['agents'], all = true) =>
+  useAppStore.setState({
+    localDetectedAgentIdsByContext: { [localAgentInventoryContextKey(undefined, all)]: agents }
+  })
 
 afterEach(() => {
   cleanup()
@@ -228,7 +234,7 @@ it('offers a failed save again only until the next saved hook choice, and never 
   const rejects: (() => void)[] = []
   const set = (): Promise<never> =>
     new Promise((_, reject) => rejects.push(() => reject(new Error('disk I/O error'))))
-  useAppStore.setState({ detectedAgentIds: ['claude', 'codex'] })
+  detect(['claude', 'codex'])
   await choose(automatic)
   const { fail } = mount({ set })
   const clickTryAgain = (): Promise<void> =>
@@ -290,13 +296,38 @@ it('always says when the main switch was not saved, naming no agent before any i
   const set = async (): Promise<never> => {
     throw new Error('disk I/O error')
   }
-  useAppStore.setState({ settings: getDefaultSettings('/qa'), detectedAgentIds: null })
+  // Agents of a focused WSL project are not this computer's.
+  useAppStore.setState({
+    settings: getDefaultSettings('/qa'),
+    detectedAgentIds: ['claude'],
+    localDetectedAgentIdsByContext: {}
+  })
   mount({ set })
   await act(() => setAllAgentHooks(true))
   const unnamed = 'Agent settings could not be saved. Try again.'
   await screen.findByRole('alertdialog', { name: unnamed })
-  useAppStore.setState({ detectedAgentIds: ['claude', 'codex', 'gemini'] })
+  // Known without the list ever being opened.
+  detect(['claude', 'codex', 'gemini'], false)
   await act(() => setAllAgentHooks(false))
   await screen.findByRole('alertdialog', { name: 'Couldn’t remove CLI hooks for 3 agents' })
   await waitFor(() => expect(screen.getAllByRole('alertdialog')).toHaveLength(1))
+})
+
+it('drops an agent whose hooks another window turned off from an open failure', async () => {
+  const choose = (selectedHookIds: ('claude' | 'codex' | 'gemini')[]): Promise<void> =>
+    act(async () =>
+      useAppStore.setState({
+        settings: {
+          ...getDefaultSettings('/qa'),
+          agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds }
+        }
+      })
+    )
+  await choose(['claude', 'codex', 'gemini'])
+  const { fail } = mount()
+  await fail([broken('claude', '/qa/a'), broken('codex', '/qa/b')])
+  await choose(['codex', 'gemini'])
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Codex' })
+  await choose(['gemini'])
+  await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
 })

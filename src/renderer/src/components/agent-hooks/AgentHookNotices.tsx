@@ -10,11 +10,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentHookEditWanted } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -134,8 +136,13 @@ export async function setAllAgentHooks(enabled: boolean): Promise<void> {
   } catch (error) {
     console.error('Failed to update settings:', error)
     if (pendingEdits.has(pending)) {
-      const { detectedAgentIds, settings } = useAppStore.getState()
-      const agents = (detectedAgentIds ?? []).filter(
+      const { localDetectedAgentIdsByContext, settings } = useAppStore.getState()
+      // The switch is for this computer, even while the current project runs in WSL.
+      // The complete inventory is known only once the list was opened.
+      const detected =
+        localDetectedAgentIdsByContext[localAgentInventoryContextKey(undefined, true)] ??
+        localDetectedAgentIdsByContext[localAgentInventoryContextKey(undefined)]
+      const agents = (detected ?? []).filter(
         (agent) =>
           normalizeAgentHookWriteTarget(agent) === agent &&
           isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
@@ -337,9 +344,13 @@ export function AgentHookNotices(): null {
         return
       }
       pendingEdits.clear()
-      // Main can report what this change failed to do before the store shows it, so only the opposite goes.
-      if (shownFailure?.retry === 'unsaved' || (switched && shownFailure?.enabled === off)) {
+      const [shown, now] = [shownFailure, saved]
+      if (shown?.retry === 'unsaved') {
         dismissFailure()
+      } else if (shown && now) {
+        // Main can report what this change failed to do before the store shows it, so only unwanted agents go.
+        const agents = shown.failed.map(({ agent }) => agent)
+        retireFailure(agents.filter((agent) => !isAgentHookEditWanted(now, agent, shown)))
       }
     })
   }, [])
