@@ -183,9 +183,10 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
-  const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
-  const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
-  const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
+  // An app can't press the button, and a group or role invites nobody by name.
+  const people = listed.filter((member) => member.kind === undefined).length
+  const approvers: BotAccessApprovers =
+    people === listed.length ? 'asker' : people > 0 ? 'people-only' : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
   const requestOnlyMe = (): void => {

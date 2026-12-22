@@ -35,8 +35,9 @@ export function LarkHearAppsNote({
     if (!listsApps) {
       return
     }
-    let current = true
+    let latest = 0
     const ask = (): void => {
+      const asked = ++latest
       void botLarkCalls(hostId)
         .hearsApps({ appId })
         .then(
@@ -44,7 +45,7 @@ export function LarkHearAppsNote({
           () => false
         )
         .then((next) => {
-          if (current) {
+          if (asked === latest) {
             setMissing(next)
           }
         })
@@ -53,7 +54,7 @@ export function LarkHearAppsNote({
     // The permission is turned on in a browser, so look again on the way back.
     window.addEventListener('focus', ask)
     return () => {
-      current = false
+      latest += 1
       window.removeEventListener('focus', ask)
     }
   }, [hostId, appId, listsApps])
