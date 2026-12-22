@@ -63,6 +63,20 @@ describe('updatedAutomationSchedule', () => {
     expect(sawSpread).toBe(true)
   })
 
+  // Why: an omitted flag keeps the named zone, but an explicit clear must apply its zone with it.
+  it('keeps a named zone on an omitted flag and applies the zone on an explicit clear', () => {
+    expect(updatedAutomationSchedule(paused, { timezone: 'Asia/Tokyo' }, 'desktop').timezone).toBe(
+      'UTC'
+    )
+    expect(
+      updatedAutomationSchedule(
+        paused,
+        { timezone: 'Asia/Tokyo', timezoneExplicit: false },
+        'desktop'
+      ).timezone
+    ).toBe('Asia/Tokyo')
+  })
+
   it('stores an edited RRULE uppercase', () => {
     const { rrule } = updatedAutomationSchedule(
       paused,

@@ -28,6 +28,7 @@ import type {
 import type { AutomationHostRecoveryAction } from './automation-host-status-descriptors'
 import { AutomationHostScopeUnsupportedError } from './automation-capability-probe'
 import { canonicalAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-canonical-form'
+import { normalizeAutomationPrecheck } from '../../../../../shared/automations/launch/automation-precheck'
 import {
   createAutomationForDestination,
   deleteAutomationForOwner,
@@ -239,6 +240,17 @@ export async function listOwnedAutomationRunsPage(
   )
 }
 
+/** Absent and empty prechecks both mean none; the normalized forms compare as values. */
+function automationPrechecksMatch(
+  a: Automation['precheck'],
+  b: AutomationCreateInput['precheck']
+): boolean {
+  return (
+    JSON.stringify(normalizeAutomationPrecheck(a)) ===
+    JSON.stringify(normalizeAutomationPrecheck(b))
+  )
+}
+
 /** Whether a move's destination copy already carries the requested content and timing. */
 export function movedAutomationCopyCarriesRequest(
   copy: Automation,
@@ -247,25 +259,41 @@ export function movedAutomationCopyCarriesRequest(
   return (
     copy.name === (requested.name.trim() || 'Untitled automation') &&
     copy.prompt === requested.prompt &&
+    automationPrechecksMatch(copy.precheck, requested.precheck) &&
+    copy.agentId === requested.agentId &&
     canonicalAutomationSchedule(copy.rrule) === canonicalAutomationSchedule(requested.rrule) &&
     copy.enabled === (requested.enabled ?? true) &&
     copy.timezone === requested.timezone &&
-    (copy.timezoneExplicit ?? false) === (requested.timezoneExplicit ?? false) &&
+    // An older destination omits the flag from its reply; only an echoed value can mismatch.
+    (copy.timezoneExplicit === undefined ||
+      copy.timezoneExplicit === (requested.timezoneExplicit ?? false)) &&
     (copy.skipScheduleSpread ?? false) === (requested.skipScheduleSpread ?? false)
   )
 }
 
-/** The verified move fields to reconcile onto a stale destination copy (plus the schedule anchor). */
+/**
+ * The verified move fields to reconcile onto a stale destination copy. The schedule anchor and
+ * execution settings ride along only when the copy differs: resending an unchanged anchor would
+ * move a due `nextRunAt` past its occurrence.
+ */
 export function movedAutomationCopyRequestUpdates(
-  requested: AutomationCreateInput
+  requested: AutomationCreateInput,
+  copy: Pick<Automation, 'agentId' | 'dtstart' | 'precheck' | 'rrule'>
 ): AutomationUpdateInput {
   return {
     name: requested.name,
     prompt: requested.prompt,
-    rrule: requested.rrule,
+    ...(automationPrechecksMatch(copy.precheck, requested.precheck)
+      ? {}
+      : { precheck: normalizeAutomationPrecheck(requested.precheck) }),
+    ...(copy.agentId !== requested.agentId ? { agentId: requested.agentId } : {}),
+    ...(canonicalAutomationSchedule(copy.rrule) !== canonicalAutomationSchedule(requested.rrule)
+      ? { rrule: requested.rrule }
+      : {}),
     timezone: requested.timezone,
-    timezoneExplicit: requested.timezoneExplicit,
-    dtstart: requested.dtstart,
+    // Explicit false clears a stored named zone; undefined would be dropped as "no change".
+    timezoneExplicit: requested.timezoneExplicit ?? false,
+    ...(copy.dtstart !== requested.dtstart ? { dtstart: requested.dtstart } : {}),
     enabled: requested.enabled ?? true,
     skipScheduleSpread: requested.skipScheduleSpread ?? false
   }

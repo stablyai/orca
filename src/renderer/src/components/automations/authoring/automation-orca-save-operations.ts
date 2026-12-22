@@ -214,7 +214,7 @@ export async function moveAutomationToDestination(
       target.authority,
       target.destination,
       created.value,
-      movedAutomationCopyRequestUpdates(moveInput)
+      movedAutomationCopyRequestUpdates(moveInput, created.value)
     )
     if (!reconciled || !movedAutomationCopyCarriesRequest(reconciled, moveInput)) {
       return { saved: moveCopyMismatchNotice(), originalRemoved: false }

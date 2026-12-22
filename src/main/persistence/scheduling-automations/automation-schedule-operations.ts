@@ -152,8 +152,9 @@ export function updatedAutomationSchedule(
   const rrule =
     updates.rrule === undefined ? current.rrule : canonicalAutomationSchedule(updates.rrule)
   const dtstart = updates.dtstart ?? current.dtstart
-  // A save without a named zone (the editor resends its own) never replaces one the owner named.
-  const keepsNamedZone = current.timezoneExplicit === true && updates.timezoneExplicit !== true
+  // A save without a named zone (the editor resends its own) never replaces one the owner named;
+  // an explicit false is a clear, so the zone it carries applies with the cleared flag.
+  const keepsNamedZone = current.timezoneExplicit === true && updates.timezoneExplicit === undefined
   const timezone = keepsNamedZone ? current.timezone : (updates.timezone ?? current.timezone)
   const zone = automationScheduleZone(
     { timezone, timezoneExplicit: updates.timezoneExplicit ?? current.timezoneExplicit },
