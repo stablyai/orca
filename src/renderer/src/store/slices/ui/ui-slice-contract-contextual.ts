@@ -1,4 +1,5 @@
 import type { PersistedTrustedOrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { PairedHookTrustPairing } from '../../../runtime/repo-hooks/remote-orca-hook-trust'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import type {
@@ -83,6 +84,7 @@ export type UISliceContextual = {
     | 'delete-worktree'
     | 'preserved-branch-review'
     | 'forget-ssh-workspace'
+    | 'wsl-drive-unc-convert'
     | 'confirm-add-project-from-folder'
     | 'confirm-non-git-folder'
     | 'confirm-remove-folder'
@@ -154,10 +156,20 @@ export type UISliceContextual = {
   markOrcaHookScriptConfirmed: (
     repoId: string,
     kind: OrcaHookTrustKind,
-    contentHash: string
-  ) => void
-  markOrcaHookRepoAlwaysTrusted: (repoId: string) => void
-  clearOrcaHookTrustForRepo: (repoId: string) => void
+    contentHash: string,
+    hostId?: ExecutionHostId,
+    options?: { pairing?: PairedHookTrustPairing }
+  ) => Promise<PersistedTrustedOrcaHooks | null> | undefined
+  markOrcaHookRepoAlwaysTrusted: (
+    repoId: string,
+    hostId?: ExecutionHostId,
+    options?: { pairing?: PairedHookTrustPairing }
+  ) => Promise<PersistedTrustedOrcaHooks | null> | undefined
+  clearOrcaHookTrustForRepo: (
+    repoId: string,
+    hostId?: ExecutionHostId,
+    options?: { silent?: boolean; pairing?: PairedHookTrustPairing }
+  ) => Promise<PersistedTrustedOrcaHooks | null> | undefined
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean

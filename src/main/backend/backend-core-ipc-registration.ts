@@ -181,13 +181,17 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     const { registerAutomationHandlers } = await import('../ipc/automations')
     registerAutomationHandlers(store, services.automations, ipc)
   })
-  registerLazyBackendIpcGroup(registrar, channelsByPrefix('hooks:'), async (ipc) => {
-    const [check, inspect, files] = await Promise.all([
-      import('../ipc/hooks/register-worktree-hook-check-handler'),
+  // Every populated boot calls hooks:check; its own group keeps it off the heavy lazy-workspace chunk.
+  registerLazyBackendIpcGroup(registrar, ['hooks:check'], async (ipc) => {
+    const check = await import('../ipc/hooks/register-worktree-hook-check-handler')
+    check.registerWorktreeHookCheckHandler({ store, runtime }, ipc)
+  })
+  const hookChannels = channelsByPrefix('hooks:').filter((channel) => channel !== 'hooks:check')
+  registerLazyBackendIpcGroup(registrar, hookChannels, async (ipc) => {
+    const [inspect, files] = await Promise.all([
       import('../ipc/hooks/register-worktree-hook-inspection-handler'),
       import('../ipc/hooks/register-worktree-hook-file-handlers')
     ])
-    check.registerWorktreeHookCheckHandler({ store, runtime }, ipc)
     inspect.registerWorktreeHookInspectionHandler({ store }, ipc)
     // Main owns the WSL distro retry watcher so backend restarts never drop a pending retry.
     files.registerWorktreeHookFileHandlers({ store }, ipc)

@@ -100,7 +100,7 @@ const nowrap = (s: string, t?: string, bold?: boolean) => {
     </>
   )
 }
-export const nativeChatHostOfflineNoticeContent = (h: string) => nowrap(`${h} is offline.`, h)
+export const nativeChatHostOfflineNoticeContent = (text: string, host: string) => nowrap(text, host)
 export const scopedUploadState = (
   st: Staged.NativeChatStagedUploadState | undefined,
   m?: { scope?: string; envId?: string | null }
@@ -136,7 +136,11 @@ export function nativeChatUploadDeliveryNoticeView(
     }
   }
   const host = hostLabel(f.environmentId)
-  const text = `Not sent: can't reach ${host}.`
+  const text = t(
+    'components.native-chat.composer.uploadNotSent',
+    "Not sent: can't reach {{host}}.",
+    { host }
+  )
   return { text, content: nowrap(text, host) }
 }
 function intakeRefusalNotice(
@@ -240,16 +244,26 @@ export function buildComposerUploadNotices({
     }
     const host = hostLabel(state.owner.environmentId)
     const name = basename(path)
-    const next = state.unreachable ? `Can't reach ${host}.` : state.reason
+    const reason = state.unreachable
+      ? t('components.native-chat.composer.uploadHostUnreachable', "Can't reach {{host}}.", {
+          host
+        })
+      : state.reason
+    const text = t(
+      'components.native-chat.composer.uploadIncomplete',
+      "{{name}} didn't finish uploading. {{reason}}",
+      { name, reason }
+    )
+    const at = text.lastIndexOf(reason)
     notices.push({
       key: `upload-retry:${path}`,
       kind: 'error',
-      text: `${name} didn't finish uploading. ${next}`,
+      text,
       content: (
         <>
-          <span className="whitespace-nowrap font-semibold">{name}</span>
-          {" didn't finish uploading. "}
-          <span className="text-muted-foreground">{nowrap(next, host)}</span>
+          {nowrap(text.slice(0, at), name, true)}
+          <span className="text-muted-foreground">{nowrap(reason, host)}</span>
+          {text.slice(at + reason.length)}
         </>
       ),
       action: {

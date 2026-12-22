@@ -15,6 +15,7 @@ import { createRuntimePtySpawnState } from '../../../ipc/pty/runtime/spawn-state
 import type { PtyRuntimeControllerDeps } from '../../../ipc/pty/runtime/controller-deps'
 import { executePtySpawn } from '../../../ipc/pty/spawn/spawn-execute'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { installPtySnapshotIpcHandlers } from '../../../ipc/pty/ipc/snapshot'
 import { PtyPendingDataDrainQueue } from '../../../ipc/pty/delivery/pty-pending-data-drain-queue'
 import { noopPtyIpcSurface, setPtyHostBindings } from '../../../ipc/pty/pty-host-bindings'
@@ -358,7 +359,13 @@ describe.skipIf(process.platform === 'win32')(
       ctx.provider = adapter
       ctx.spawnOptions = { cols: 80, rows: 24, sessionId: ptyId }
 
-      await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
+      const previous = getLocalPtyProvider()
+      setLocalPtyProvider(adapter)
+      try {
+        await executePtySpawn(ctx, { sessionId: ptyId, paneKey: null }, async () => {})
+      } finally {
+        setLocalPtyProvider(previous)
+      }
       expect(runtime.getPtyOutputSequence(ptyId)).toBe(15)
       expect(ctx.provedSnapshotSeq).toBe(15)
 

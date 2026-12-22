@@ -10,8 +10,8 @@ import {
 } from '../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
-import type { SuggestionSource } from '../../../src/shared/bots/bot-look-around'
+import { isConnectorChatOrigin, type BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
+import { CONNECTOR_SOURCE_NAMES } from '../../../src/shared/connectors/external-conversation-link'
 import { MobileConnectorSourceIcon, SOURCE_ICON_VIEW_BOX } from './MobileConnectorSourceIcon'
 
 type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
@@ -19,7 +19,7 @@ type LeadingChat = Pick<BotChatTreeChat, 'origin' | 'live'>
 /** The chat's icon always, its state on the icon's corner (as the desktop sidebar's badge). */
 export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
   const badgeSize = chat.live === 'needs-you' ? AGENT_STATE_DOT_SIZE : WORKING_BADGE_SIZE
-  const size = isSource(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
+  const size = isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE
   return (
     <View style={{ width: size, height: size }}>
       <ChatIcon chat={chat} badgeSize={chat.live === 'idle' ? undefined : badgeSize} />
@@ -36,10 +36,6 @@ export function ChatBadgedIcon({ chat }: { chat: LeadingChat }) {
 
 const SOURCE_SIZE = 14
 const LUCIDE_SIZE = 15
-
-function isSource(origin: BotChatTreeChat['origin']): origin is SuggestionSource {
-  return origin === 'slack' || origin === 'linear' || origin === 'github'
-}
 // The badge sits 2 pt past the icon's corner, with a 1 pt gap cut around it.
 const WORKING_BADGE_SIZE = 7
 const BADGE_OVERHANG = 2
@@ -78,18 +74,17 @@ function ChatIcon({ chat, badgeSize }: { chat: LeadingChat; badgeSize?: number }
   const colors = useMobileColors()
   const { mask, defs } = useCutout(
     badgeSize,
-    isSource(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE,
-    isSource(chat.origin) ? SOURCE_ICON_VIEW_BOX[chat.origin] : 24
+    isConnectorChatOrigin(chat.origin) ? SOURCE_SIZE : LUCIDE_SIZE,
+    isConnectorChatOrigin(chat.origin) ? SOURCE_ICON_VIEW_BOX[chat.origin] : 24
   )
+  if (isConnectorChatOrigin(chat.origin)) {
+    return (
+      <MobileConnectorSourceIcon source={chat.origin} mask={mask}>
+        {defs}
+      </MobileConnectorSourceIcon>
+    )
+  }
   switch (chat.origin) {
-    case 'slack':
-    case 'linear':
-    case 'github':
-      return (
-        <MobileConnectorSourceIcon source={chat.origin} mask={mask}>
-          {defs}
-        </MobileConnectorSourceIcon>
-      )
     case 'home':
       return (
         <House size={LUCIDE_SIZE} color={colors.textSecondary} mask={mask}>
@@ -123,9 +118,13 @@ export function useMobileBotChatLabel(chat: LeadingChat, title: string): string 
           ? t('bots.chats.kindLinear', 'Linear issue')
           : chat.origin === 'github'
             ? t('bots.chats.kindGithub', 'GitHub thread')
-            : chat.origin === 'automation'
-              ? t('bots.chats.kindAutomation', 'Automation run')
-              : t('bots.chats.kindSide', 'Side chat')
+            : isConnectorChatOrigin(chat.origin)
+              ? t('bots.chats.kindConnector', '{{source}} chat', {
+                  source: CONNECTOR_SOURCE_NAMES[chat.origin]
+                })
+              : chat.origin === 'automation'
+                ? t('bots.chats.kindAutomation', 'Automation run')
+                : t('bots.chats.kindSide', 'Side chat')
   const state =
     chat.live === 'replying'
       ? t('bots.chats.replyingState', 'Replying')

@@ -194,6 +194,86 @@ describe('Antigravity in-turn background command handoff', () => {
     expect(h.childWork.restated(3_200)).toEqual([])
   })
 
+  it('stops exactly one daemon per manage_task kill; other terminations stay failed', () => {
+    // Wire frames from the reporter's `agy acp` 1.6.0 capture (#72911).
+    const TERMINATED = 'Command was terminated by signal or canceled.\n\nCommand output:\nready\r\n'
+    const REPORT = 'Command was terminated by signal or canceled.\n\nCommand output:\nready'
+    const daemon = (toolCallId: string) => ({
+      sessionUpdate: 'tool_call',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'in_progress',
+      title: 'echo ready && sleep 30',
+      rawInput: { CommandLine: 'echo ready && sleep 30', IsDaemon: true, WaitMsBeforeAsync: 1500 }
+    })
+    const terminated = (toolCallId: string) => ({
+      sessionUpdate: 'tool_call_update',
+      toolCallId,
+      name: 'run_command',
+      kind: 'execute',
+      status: 'failed',
+      rawOutput: { output: TERMINATED, exit_code: -1 },
+      content: [{ type: 'content', content: { type: 'text', text: TERMINATED } }]
+    })
+    const started = { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Up.' } }
+
+    const h = createHarness()
+    h.translator.openPrompt('msg-1', 10)
+    h.update(daemon('call_a'), 100)
+    h.update(daemon('call_b'), 110)
+    h.update(
+      {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'call_fail',
+        name: 'run_command',
+        kind: 'execute',
+        status: 'in_progress',
+        title: 'sleep 60 && exit 1',
+        rawInput: { CommandLine: 'sleep 60 && exit 1' }
+      },
+      120
+    )
+    h.update(started, 1_600)
+    const kill = {
+      toolCallId: 'call_kill',
+      name: 'manage_task',
+      kind: 'other',
+      title: 'Run manage_task',
+      rawInput: { Action: 'kill', TaskId: `${SESSION}/task-2` }
+    }
+    h.update({ ...kill, sessionUpdate: 'tool_call', status: 'in_progress' }, 61_000)
+    h.update({ ...kill, sessionUpdate: 'tool_call_update', status: 'completed' }, 61_100)
+    const failed = h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'call_fail',
+        kind: 'execute',
+        status: 'completed',
+        rawOutput: { exit_code: 1 },
+        content: [{ type: 'content', content: { type: 'text', text: 'FAIL_MARKER' } }]
+      },
+      61_150
+    )
+    const stopped = h.update(terminated('call_a'), 61_200)
+    const crashed = h.update(terminated('call_b'), 61_300)
+    expect([...h.blocks(failed), ...h.blocks(stopped), ...h.blocks(crashed)]).toEqual([
+      expect.objectContaining({ taskId: 'call_fail', state: 'blocked', error: 'FAIL_MARKER' }),
+      expect.objectContaining({ taskId: 'call_a', state: 'idle', summary: REPORT }),
+      expect.objectContaining({ taskId: 'call_b', state: 'blocked', error: REPORT })
+    ])
+    expect(h.blocks(stopped)[0].error).toBeUndefined()
+    h.apply(h.translator.promptResult('msg-1', { stopReason: 'end_turn' }, 61_400), 61_400)
+
+    // A user's cancel sends the same termination with no kill in its turn.
+    h.translator.openPrompt('msg-2', 70_000)
+    h.update(daemon('call_cancelled'), 70_100)
+    h.update(started, 70_200)
+    expect(h.blocks(h.update(terminated('call_cancelled'), 131_000))).toEqual([
+      expect.objectContaining({ taskId: 'call_cancelled', state: 'blocked', error: REPORT })
+    ])
+  })
+
   it('ignores pending approval calls, non-execute tools, and non-Antigravity dialects', () => {
     const h = createHarness()
     h.translator.openPrompt('msg-1', 10)

@@ -113,6 +113,7 @@
                   "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
                 },
                 { "el": "NotificationsMuted", "when": "!vars.hasWindowMarker" },
+                { "el": "WslBridgeOffline", "when": "!vars.hasWindowMarker" },
                 {
                   "el": "HostBadge",
                   "when": "vars.v1 && !vars.metaRow && vars.hostBadge",
@@ -284,7 +285,10 @@
                 {
                   "el": "TitlePrSlot",
                   "when": "vars.metaRowTrailing && vars.titlePr",
-                  "props": { "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming" }
+                  "props": {
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
+                    "flushEnd": true
+                  }
                 }
               ]
             }

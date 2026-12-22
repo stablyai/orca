@@ -35,6 +35,7 @@ import {
   activeUsageLimitCut,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
+  isUsageLimitChatOpen,
   readCleanupUsageLimitWaitForController,
   readUsageLimitCutDispositionForController,
   usageLimitCutContinuable,
@@ -74,7 +75,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
-    this.cold = new UsageLimitColdCuts({ ...deps, logger: deps.host.logger, switchReset })
+    this.cold = new UsageLimitColdCuts({
+      ...deps,
+      logger: deps.host.logger,
+      switchReset,
+      isOpen: (id) => !this.disposed && isUsageLimitChatOpen(deps.host.store, id)
+    })
     this.limitedProviders = new UsageLimitProviderTracker(
       deps.host.usageLimitAutoContinue?.setUsageLimitedProviders
     )
@@ -199,6 +205,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   evicted = (id: string): void => this.deps.unopenedRoots?.mark(id)
 
+  invalidateSavedCut = (id: string): void => this.cold.forget(id)
+
   recovered = (id: string): void => {
     this.cold.forget(id)
     this.schedule.wakeForHold(id, true)
@@ -212,6 +220,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       onHidden: this.deps.unopenedRoots?.clear,
       told: this.told,
       attempts: this.attempts,
+      hasRecord: (id) => !!this.deps.host.store.getRecord(id),
       retainables: [this.limitedProviders, this.cold, this.holds, this.deps.accountSwitch]
     })
   }
