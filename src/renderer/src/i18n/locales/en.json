@@ -24264,6 +24264,22 @@
         "checks_other": "{{count}} checks",
         "last-check": "Last goal check"
       },
+      "piGoal": {
+        "label": "Goal",
+        "statusLabel": "Status",
+        "objectiveLabel": "Goal",
+        "usageLabel": "Usage",
+        "tokenUsage": "{{used}} / {{budget}} tokens",
+        "status": {
+          "active": "active",
+          "continuation": "continuing",
+          "paused": "paused",
+          "resumed": "resumed",
+          "cleared": "cleared",
+          "budgetLimited": "budget reached",
+          "complete": "achieved"
+        }
+      },
       "fileLinks": {
         "notFound": "File not found: {{value0}}",
         "unverifiable": "Couldn't check {{value0}}: {{value1}}",
@@ -25880,7 +25896,13 @@
       },
       "paste": {
         "clipboardUnpastable": "Couldn't paste the copied file. Try dragging it into the terminal."
-      }
+      },
+      "draftRestored": "Unsent draft restored in chat",
+      "draftChanged": "The pane or draft changed. Reopen the menu to try again.",
+      "restoreDraft": "Restore Previous Chat Draft",
+      "draftCopied": "Copied draft text and any file references",
+      "draftCopyFailed": "Couldn't copy the draft",
+      "copyPreviousDraft": "Copy Previous Chat Draft"
     },
     "settings": {
       "TerminalRendering": {
@@ -28064,7 +28086,11 @@
       "turnOffAndStop": "Turn off and stop server"
     },
     "paneMove": {
-      "failed": "Couldn't move the pane to a new tab."
+      "failed": "Couldn't move the pane to a new tab.",
+      "pending": "Moving pane… Input is paused.",
+      "toTabFailed": "Couldn't move the pane into this tab.",
+      "unconfirmed": "Orca couldn't confirm the pane move. Check your tabs before trying again.",
+      "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
       "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",
@@ -36168,6 +36194,11 @@
     "failedDiskFull": "Your disk is full.",
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
-    "failedSave": "Orca couldn’t save your settings."
+    "failedSave": "Orca couldn’t save your settings.",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it"
   }
 }
