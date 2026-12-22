@@ -21,6 +21,7 @@ type Attempt = {
   capture: BrowserPasswordGuestCapture
   /** Step-1 username captured when this attempt started, insulated from later non-secret submits. */
   fallbackUsername: string | null
+  startedAt: number
   // submitted: still on the same document, and only the form going away counts as success (an
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
   // started; loaded: the next document is ready and we wait to see if the form comes back.
@@ -191,6 +192,7 @@ export class BrowserPasswordLoginTracker {
       origin,
       capture,
       fallbackUsername: capture.username ? null : this.peekUsername(origin),
+      startedAt: this.options.now(),
       stage,
       cancelTimer: null
     }
@@ -217,9 +219,9 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.attempt = null
     this.pendingCapture = null
-    const username =
-      attempt.capture.username || attempt.fallbackUsername || this.peekUsername(attempt.origin)
-    this.clearUsername(attempt.origin)
+    const username = attempt.capture.username || attempt.fallbackUsername
+    // Clear candidates from at or before this attempt without wiping a newer two-step username.
+    this.clearUsername(attempt.origin, attempt.startedAt)
     this.lastSameDocSuccess = isSameDoc
       ? { origin: attempt.origin, formSignature: attempt.capture.formSignature, username }
       : null
@@ -271,11 +273,13 @@ export class BrowserPasswordLoginTracker {
     return candidate?.username ?? null
   }
 
-  private clearUsername(origin: string): void {
+  private clearUsername(origin: string, maxAt = Number.POSITIVE_INFINITY): void {
     const site = registrableDomainOf(origin)
     if (!site) {
       return
     }
-    this.usernameCandidates = this.usernameCandidates.filter((entry) => entry.site !== site)
+    this.usernameCandidates = this.usernameCandidates.filter(
+      (entry) => entry.site !== site || entry.at > maxAt
+    )
   }
 }

@@ -60,7 +60,7 @@ const renderLogin = (
   const html: Record<typeof mode, string> = {
     named: `<form><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`,
     unnamed: `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><button type="submit">Sign in</button></form>`,
-    'generated-id': `<form><label for=":r${idSeq}:">Email</label><input id=":r${idSeq}:" type="email"><label for=":r${idSeq + 1}:">Password</label><input id=":r${idSeq + 1}:" type="password"><button type="submit">Sign in</button></form>`,
+    'generated-id': `<form><label for=":r${idSeq === 1 ? 'a' : 'b'}:-email">Email</label><input id=":r${idSeq === 1 ? 'a' : 'b'}:-email" type="email"><label for=":r${idSeq === 1 ? 'a' : 'b'}:-password">Password</label><input id=":r${idSeq === 1 ? 'a' : 'b'}:-password" type="password"><button type="submit">Sign in</button></form>`,
     'signup-2pw': `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><input type="password" placeholder="Confirm"><button type="submit">Create</button></form>`
   }
   container.innerHTML = html[mode]
@@ -254,10 +254,10 @@ describe('browser password login detection invariants', () => {
     expect(offeredCreds()).toEqual(['c@example.com', 'new-pass-3'])
 
     activeOffer = null
-    app.innerHTML = `<div><input id="login-password" type="password"><button type="button">Sign in</button></div>`
+    app.innerHTML = `<div><input id="login-password1" type="password"><button type="button">Sign in</button></div>`
     typeInto(app.querySelector('input')!, 'good-4')
     dispatchTrusted(app.querySelector('button')!, new MouseEvent('click', { bubbles: true }))
-    app.innerHTML = `<div><input id="webhook-secret" type="password"></div>`
+    app.innerHTML = `<div><input id="webhook-secret2" type="password"></div>`
     await tick(4000)
     expect(offeredCreds()).toEqual([null, 'good-4'])
   })

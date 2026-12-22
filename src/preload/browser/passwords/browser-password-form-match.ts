@@ -24,8 +24,21 @@ export type WatchedFormSnapshot = {
   fields: WeakRef<HTMLInputElement>[]
 }
 
-// React 18 (:r0:), React 19 (_r_0_), MUI/Radix/Mantine/counter IDs carry digits or :r/_r_ tokens.
-const GENERATED_ID_PATTERN = /^[:_]?r[a-z0-9_]*[:_]$|\d/i
+// Matches React 18/19 useId() tokens (:r0:, :ra:, _r_a_, :R1H1:) and numeric counter runs (mui-1).
+const GENERATED_ID_TOKEN =
+  /(?:^|(?<=[:-])):[rR][a-zA-Z0-9]+:|(?:^|(?<=[:_-]))_[rR]_[a-zA-Z0-9]+_|\d+/g
+
+function isSameGeneratedIdFamily(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  if (!a || !b) {
+    return false
+  }
+  const normA = a.replace(GENERATED_ID_TOKEN, '#')
+  const normB = b.replace(GENERATED_ID_TOKEN, '#')
+  return normA !== a && normB !== b && normA === normB
+}
 
 function passwordFieldDescriptorOf(form: ScannedPasswordForm): string {
   const field = form.parsed.password ?? form.parsed.newPassword
@@ -98,15 +111,9 @@ function isSameRemountedUnnamedOrGeneratedIdForm(
   if (!candidatePassword || candidatePassword.name !== '') {
     return false
   }
-  // Distinct static semantic IDs (e.g. login-password vs webhook-secret) are different fields;
-  // allow only both-empty IDs or generated IDs (e.g. React useId / MUI counter IDs).
-  if (
-    snapshot.passwordId !== candidatePassword.id &&
-    !(
-      GENERATED_ID_PATTERN.test(snapshot.passwordId) &&
-      GENERATED_ID_PATTERN.test(candidatePassword.id)
-    )
-  ) {
+  // Distinct static IDs (e.g. login-password1 vs webhook-secret2) stay distinct; allow only
+  // equal IDs or regenerated IDs sharing the same template (e.g. :ra:-password -> :rb:-password).
+  if (!isSameGeneratedIdFamily(snapshot.passwordId, candidatePassword.id)) {
     return false
   }
   const candidateUsername = candidate.parsed.username

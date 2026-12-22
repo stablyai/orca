@@ -183,9 +183,11 @@ export function createBrowserPasswordSubmitTracker(
       watched?.reportedGone &&
       hasSecretValue(capture) &&
       now - watched.submittedAt < SAME_DOCUMENT_RETRACTION_MS &&
-      matchesWatchedForm(context.scanner, form, watched.snapshot)
+      (matchesWatchedForm(context.scanner, form, watched.snapshot) ||
+        !isWatchedFormOffScreen(watched.snapshot) ||
+        hasMatchingVisiblePasswordForm(context.scanner, watched.snapshot))
     ) {
-      // A fast retry before the 500ms DOM check still retracts the previous provisional offer.
+      // A fast retry or return of the previous form before the 500ms DOM check retracts its offer.
       reportFormReturned(watched)
     }
     lastGesture = { signature: form.signature, values, at: now }
