@@ -127,6 +127,25 @@ it('a file that cannot be read says nothing, while a change to the other one is 
   expect(await send()).toBeNull()
 })
 
+it('a delayed turn that could not read a file leaves what was given meanwhile', async () => {
+  const context = createBotTurnContext(localBotHomeFilesystem)
+  const rules = { block: '', name: 'Ada', delivered: true, rebuilt: false, recorded: null }
+  const files = { soul: SOUL, memory: MEMORY }
+  context.launched('chat', 'assistant', home, files, true, rules, false)
+  await rm(join(home, 'SOUL.md'))
+  await mkdir(join(home, 'SOUL.md'))
+  await writeFile(join(home, 'MEMORY.md'), `${MEMORY}\n- 2026-11-02 likes tea`)
+  const delayed = await context.plan('chat', HELLO, undefined)
+
+  await rm(join(home, 'SOUL.md'), { recursive: true })
+  await writeFile(join(home, 'SOUL.md'), 'Watch the invented releases.')
+  const newer = await context.plan('chat', HELLO, undefined)
+  newer?.given(TAKEN)
+  delayed?.given(TAKEN)
+  expect(delayed?.botContextKeys).not.toHaveProperty('soul')
+  expect((await context.plan('chat', HELLO, undefined))?.text || null).toBeNull()
+})
+
 it.each(['emptied', 'deleted'])('a SOUL.md %s in a home that is there is sent', async (how) => {
   const { send } = await chat()
   await (how === 'emptied' ? writeFile(join(home, 'SOUL.md'), '') : rm(join(home, 'SOUL.md')))

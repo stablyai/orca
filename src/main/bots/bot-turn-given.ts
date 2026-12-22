@@ -175,8 +175,8 @@ export async function readBotTurnHomeFiles(
  *  agent is known to hold (an unknown copy goes whole), the row naming only a file that differs from
  *  what the chat last had, and what the agent holds once the turn is taken. `memoryRecord` is the
  *  record's version from before the files were read, so a write landing during the read stays
- *  another writer's. A file whose text is unknown sends nothing and stays as last given, and so does
- *  memory/ beside it. */
+ *  another writer's. A file whose text is unknown sends nothing and stays as last given; memory/
+ *  goes by MEMORY.md. */
 export function botTurnHomeUpdate(
   entry: BotTurnGiven,
   files: BotTurnHomeFiles,
@@ -184,8 +184,7 @@ export function botTurnHomeUpdate(
   memoryRecord: number,
   personTurn: boolean
 ) {
-  const allRead = files.soul !== undefined && files.memory !== undefined
-  const topics = allRead ? topicsRead : entry.topics
+  const topics = files.memory === undefined ? entry.topics : topicsRead
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
   const memoryNow =
@@ -201,27 +200,34 @@ export function botTurnHomeUpdate(
   ]
   const contextKeys: AgentSessionBotContextKeys | undefined =
     soul !== entry.soul || memory !== entry.memory
-      ? { ...(soul !== null ? { soul } : {}), ...(memory !== null ? { memory } : {}) }
+      ? {
+          ...(files.soul !== undefined && soul ? { soul } : {}),
+          ...(files.memory !== undefined && memory ? { memory } : {})
+        }
       : undefined
   return {
     atStart: {
       memoryAtStart: files.memory === undefined ? null : memory,
-      receiptAtStart: allRead
-        ? { memory: files.memory ?? null, topics: topicsRead, version: memoryRecord }
-        : null,
-      topicsAtStart: allRead ? botMemoryTopicsKey(topicsRead) : null,
+      receiptAtStart:
+        files.memory === undefined
+          ? null
+          : { memory: files.memory, topics: topicsRead, version: memoryRecord },
+      topicsAtStart: files.memory === undefined ? null : botMemoryTopicsKey(topicsRead),
       ...(entry.topics ? {} : { topics })
     },
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
     contextKeys,
     given: () => ({
-      soul,
-      memory,
+      ...(files.soul === undefined ? {} : { soul }),
       ...(files.memory === undefined
         ? {}
-        : { memoryText: botMemoryKnown(entry.memoryText, files.memory), memoryRecord }),
-      topics
+        : {
+            memory,
+            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryRecord,
+            topics: topicsRead
+          })
     })
   }
 }
