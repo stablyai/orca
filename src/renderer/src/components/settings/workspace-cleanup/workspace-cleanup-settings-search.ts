@@ -15,6 +15,11 @@ function cleanupKeywords(): string[] {
   ]
 }
 
+/** Some locales show "Bots" untranslated; this keeps their own word for it searchable. */
+export function botsSearchKeywords(): string[] {
+  return translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
+}
+
 /** One entry per searchable row; each row's SearchableSetting uses the same title. */
 export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
   () =>
@@ -68,10 +73,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
           'components.settings.workspaceCleanup.rules.botWorkspacesDescription',
           'Delete after the bot’s work lands or after 7 idle days. Keep workspaces with uncommitted changes and retain unmerged branches.'
         ),
-        keywords: [
-          ...cleanupKeywords(),
-          ...translateSearchKeyword('components.settings.workspaceCleanup.search.bots', 'bots')
-        ]
+        keywords: [...cleanupKeywords(), ...botsSearchKeywords()]
       },
       merged: {
         title: translate(
@@ -171,6 +173,7 @@ export const getWorkspaceCleanupSettingsSearchParts = createLocalizedCatalog(
             'components.settings.workspaceCleanup.search.protection',
             'protection'
           ),
+          ...botsSearchKeywords(),
           ...translateSearchKeyword('components.settings.workspaceCleanup.search.envFile', '.env', {
             englishOnly: true
           })

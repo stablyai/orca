@@ -101,6 +101,7 @@ import {
   AddDataAccountParams,
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
+  ContinueLimitedAgentsParams,
   FinishClaudeSignInParams,
   HostAccountSignInCodeParams,
   HostAccountSignInFlowParams,
@@ -114,6 +115,7 @@ import {
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
+  UsageLimitedAgentsParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
@@ -602,7 +604,8 @@ import {
   WorkItemByOwnerRepo,
   WorkItemDetails,
   WorkItemsCount,
-  WorkItemsList
+  WorkItemsList,
+  WorkItemsListBatch
 } from './github/github-repo-work-item-params'
 import {
   DocsAppendParams,
@@ -1016,6 +1019,7 @@ import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
   GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
   GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
@@ -1325,6 +1329,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
+  'accounts.continueLimitedAgents': ContinueLimitedAgentsParams,
   'accounts.deepseekClearApiKey': null,
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
@@ -1352,6 +1357,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.usageLimitedAgents': UsageLimitedAgentsParams,
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.zcodePlanClearApiKey': null,
   'accounts.zcodePlanCredentialsStatus': null,
@@ -1594,6 +1600,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.connectManual': BotLarkConnectManual,
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.hearsApps': BotLarkAppId,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,
@@ -1982,6 +1989,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
+  'git.taskFolderPushReviewedMember': GitTaskFolderPushMember,
   'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
@@ -1997,6 +2005,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.listIssues': IssuesList,
   'github.listLabels': RepoLabelsParams,
   'github.listWorkItems': WorkItemsList,
+  'github.listWorkItemsBatch': WorkItemsListBatch,
   'github.markPRDraft': MarkPrDraft,
   'github.markPRReadyForReview': MarkPrReadyForReview,
   'github.mergePR': MergePr,

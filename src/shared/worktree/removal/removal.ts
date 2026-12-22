@@ -158,11 +158,11 @@ export function classifyWorktreeForceDeleteReason(
   if (isUnstoppedPtyRemovalError(error)) {
     return allowUnverifiedPtyStop ? null : 'unstopped-pty'
   }
+  if (isSubmoduleWorktreeRemovalRefusal(error)) {
+    return allowUnverifiedPtyStop ? null : 'submodules'
+  }
   if (force) {
     return null
-  }
-  if (isSubmoduleWorktreeRemovalRefusal(error)) {
-    return 'submodules'
   }
   if (error.includes('Worktree is no longer registered with Git but its directory remains')) {
     return 'orphan-directory'

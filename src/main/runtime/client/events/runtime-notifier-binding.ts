@@ -1,3 +1,4 @@
+import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { RuntimeNotifier } from './runtime-notifier-contract'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { OrcaRuntimeWithPtyController } from '../../terminal/lifecycle/orca-runtime-pty-controller'
@@ -25,6 +26,11 @@ export abstract class RuntimeNotifierBinding extends OrcaRuntimeWithPtyControlle
       this.repositoryForkBackfill.start()
       queueMicrotask(() => this.retrySleptMailboxWakes())
     }
+  }
+
+  /** The CLI hooks notice, for the window showing this terminal. */
+  sendAgentHookNotice = (ptyId: string, notice: AgentHookNotice): void => {
+    this.notifier?.agentHookNotice?.(ptyId, notice)
   }
 
   /** The window's notifier for a workspace's tabs, or a terminal's; none for a teammate's own

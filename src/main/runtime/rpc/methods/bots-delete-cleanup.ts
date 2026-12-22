@@ -148,13 +148,17 @@ export async function deleteBotHandler(
     await composioBotsOf(runtime).willDelete(stored.id)
     await forgetDeletedBotTools(runtime, stored)
   })
+  const cleanup = googleSetupRuns()
+    .forget(params.botId)
+    .catch((error) => {
+      console.warn('[bots] could not clear deleted bot Google setup', error)
+    })
   if (bot) {
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
-  googleSetupRuns().forget(params.botId)
-  await composioSetupHomes().forget(params.botId)
+  await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])
   return deleted
 }

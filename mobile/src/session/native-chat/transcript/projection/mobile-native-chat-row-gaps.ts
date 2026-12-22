@@ -3,23 +3,37 @@
 import * as Chat from '../../../../../../src/shared/native-chat/native-chat-types'
 import { splitNativeChatBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
 import { nativeChatAskRunBlocks } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+import {
+  deriveNativeChatRowContent,
+  isBlankTextBlock
+} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSubagentGroupTwins } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { nativeChatWorkRunEntries } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
-import { nativeChatBotMessageCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
-  nativeChatActivityEdges,
-  nativeChatMessageDrawsOneLineRow
-} from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
+  nativeChatBotCardOf,
+  nativeChatBotMessageCardOf
+} from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import { nativeChatMessageDrawsOneLineRow } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-activity-rows'
 import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
+import { mobileNativeChatNoticeDrawsBoundary } from '../notices/mobile-native-chat-boundary-notice'
 
-/** What a row draws at one of its edges: a one-line row, the agent's words, a boxed card, or your message. */
-export type MobileNativeChatEdge = 'line' | 'prose' | 'card' | 'you'
+/** What a row draws at one of its edges: a one-line row, the agent's words, the Copy and ⋯ that close
+ *  them, a boxed card, a centred capsule, your message, or a divider across the conversation. */
+export type MobileNativeChatEdge =
+  | 'line'
+  | 'prose'
+  | 'actions'
+  | 'card'
+  | 'capsule'
+  | 'you'
+  | 'boundary'
 export type MobileNativeChatEdges = { top: MobileNativeChatEdge; bottom: MobileNativeChatEdge }
 
 export const MOBILE_NATIVE_CHAT_GAP = {
@@ -29,7 +43,7 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
-  /** Around a card or a divider. */
+  /** Around a card, a capsule or a divider. */
   card: spacing.lg,
   newTurn: spacing.xxl
 } as const
@@ -45,13 +59,22 @@ export function mobileNativeChatGap(
   if (below === 'you' || opensTurn) {
     return MOBILE_NATIVE_CHAT_GAP.newTurn
   }
+  if (above === 'boundary' || below === 'boundary') {
+    return MOBILE_NATIVE_CHAT_GAP.card
+  }
   if (above === 'you') {
     return MOBILE_NATIVE_CHAT_GAP.afterYou
   }
   if (above === 'line' && below === 'line') {
     return MOBILE_NATIVE_CHAT_GAP.stack
   }
-  return above === 'prose' && below === 'prose'
+  if (above === 'capsule' && below === 'capsule') {
+    return MOBILE_NATIVE_CHAT_GAP.inTurn
+  }
+  if (above === 'card' || below === 'card' || above === 'capsule' || below === 'capsule') {
+    return MOBILE_NATIVE_CHAT_GAP.card
+  }
+  return (above === 'prose' || above === 'actions') && below === 'prose'
     ? MOBILE_NATIVE_CHAT_GAP.paragraph
     : MOBILE_NATIVE_CHAT_GAP.inTurn
 }
@@ -87,15 +110,21 @@ export function mobileNativeChatRowParts(
     : withoutSubagentGroupTwins(
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
-  // A row whose only words were a task's plain-text twin leads with nothing.
-  if (drawnProse.length === 0) {
+  // A row whose only words were blank or a task's plain-text twin leads with nothing.
+  if (drawnProse.every(isBlankTextBlock)) {
     return { lead: null, lines }
   }
   // A subagent's row draws as a one-line row, in a reply or a roster notice alike.
   if (drawnProse.every(Chat.isSubagentGroupBlock)) {
     return { lead: 'line', lines }
   }
-  return { lead: message.role === 'system' ? 'card' : 'prose', lines }
+  if (message.role !== 'system') {
+    return { lead: 'prose', lines }
+  }
+  return {
+    lead: mobileNativeChatNoticeDrawsBoundary(drawnProse, message.id) ? 'boundary' : 'card',
+    lines
+  }
 }
 
 export function mobileNativeChatPartsEdges(
@@ -107,7 +136,7 @@ export function mobileNativeChatPartsEdges(
     return null
   }
   // Copy and ⋯ close the agent's words, whatever ran under them.
-  const bottom = lead === 'prose' && actions ? 'prose' : lines ? 'line' : top
+  const bottom = lead === 'prose' && actions ? 'actions' : lines ? 'line' : top
   return { top, bottom }
 }
 
@@ -115,13 +144,27 @@ export type MobileNativeChatRowShape = {
   message: Chat.NativeChatMessage
   /** Folded, joined into a run, quiet, or drawn as nothing. */
   hidden: boolean
-  bar: 'above' | 'below' | undefined
+  bar: MobileNativeChatTurnLineSide | undefined
   diff: boolean
   receipt: boolean
   workRun: readonly Chat.NativeChatMessage[] | undefined
   /** The reply draws its copy and ⋯. */
   actions: boolean
   liveReasoning: boolean
+}
+
+/** Rows the shared table calls one line that the phone draws as a capsule, or as a card when a request
+ *  or run didn't go through. */
+function boxedEdge(
+  message: Chat.NativeChatMessage,
+  notice: Chat.NativeChatTextBlock | undefined
+): 'card' | 'capsule' | null {
+  const card = nativeChatBotMessageCardOf(message) ?? (notice ? nativeChatBotCardOf(notice) : null)
+  if (card?.kind === 'toolAdded' || card?.kind === 'memoryUpdated') {
+    return 'capsule'
+  }
+  const unsent = card?.kind === 'botRequest' && card.value.refusal !== undefined
+  return message.automationRunNotStarted || unsent ? 'card' : null
 }
 
 /** What the row's own content draws first and last, without its turn bar or diff; null: nothing. */
@@ -145,11 +188,19 @@ export function mobileNativeChatContentEdges(
     message.orcaNotice === 'bot-created' ||
     (message.orcaNotice === 'took-over' && !message.tookOver?.goal)
   ) {
-    return { top: 'line', bottom: 'line' }
+    return { top: 'boundary', bottom: 'boundary' }
   }
+  const notice = message.role === 'system' ? nativeChatNoticeBlock(message.blocks) : undefined
+  if (notice?.botContext || notice?.tidyUp) {
+    return { top: 'capsule', bottom: 'capsule' }
+  }
+  // An item note is an Items card.
   if (message.botItemNote) {
-    const edges = nativeChatActivityEdges(message)
-    return { top: edges.top ? 'line' : 'prose', bottom: edges.bottom ? 'line' : 'prose' }
+    return { top: 'card', bottom: 'card' }
+  }
+  const boxed = boxedEdge(message, notice)
+  if (boxed) {
+    return { top: boxed, bottom: boxed }
   }
   if (nativeChatBotMessageCardOf(message)) {
     return nativeChatMessageDrawsOneLineRow(message)
@@ -165,7 +216,7 @@ export function mobileNativeChatContentEdges(
     mobileNativeChatRowParts(message, row.workRun),
     row.actions
   )
-  return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'line' } : edges
+  return edges && message.orcaNotice === 'took-over' ? { ...edges, top: 'boundary' } : edges
 }
 
 /** The row's edges with its turn bar and diff; null when it draws nothing. */
@@ -218,7 +269,7 @@ export function mobileNativeChatRowGaps(
         index,
         shape.bar === 'above'
           ? mobileNativeChatGap('line', content.top)
-          : mobileNativeChatGap(content.bottom, 'line')
+          : mobileNativeChatGap(shape.bar === 'within' ? content.top : content.bottom, 'line')
       )
     }
     const gap = mobileNativeChatGap(last, edges.top, opensTurn(index))
