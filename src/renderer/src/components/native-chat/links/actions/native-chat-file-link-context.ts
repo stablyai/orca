@@ -1,6 +1,7 @@
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
 import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
+import { runtimeEnvironmentIdForWorkspaceOwner } from '../../../../lib/workspace/ownership/resolve-owner'
 import type { AppState } from '../../../../store/types'
 import type { NativeChatWebLinkSourceResolver } from './use-native-chat-link-actions'
 import type { WorktreeRuntimeOwnerState } from '../../../../lib/workspace/ownership/worktree-runtime-owner-state'
@@ -117,7 +118,15 @@ export function resolveNativeChatFileLinkContextForOwner(
   if (!worktreeId) {
     return null
   }
-  const directory = resolveNativeChatTabDirectoryResolution(state, terminalTabId, worktreeId)
+  const hostId = state.unifiedTabsByWorktree?.[worktreeId]?.find(
+    (tab) => tab.id === terminalTabId
+  )?.executionHostId
+  const directory = resolveNativeChatTabDirectoryResolution(
+    state,
+    terminalTabId,
+    worktreeId,
+    hostId
+  )
   if (directory.status !== 'resolved') {
     return null
   }
@@ -128,10 +137,18 @@ export function resolveNativeChatFileLinkContextForOwner(
     resolveNativeChatSessionFolder(state, terminalTabId, worktreeId),
     directory.taskFolderRoot
   )
+  const owner = hostId
+    ? runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId, hostId })
+    : null
+  if (owner && owner.kind !== 'resolved') {
+    return null
+  }
   return {
     worktreeId,
     worktreePath,
-    runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    runtimeEnvironmentId: owner
+      ? owner.environmentId
+      : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
     sourceTabId: terminalTabId,
     ...(pathBase ? { pathBase } : {})
   }

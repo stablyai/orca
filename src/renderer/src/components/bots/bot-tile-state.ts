@@ -9,6 +9,8 @@ import { loadBotTileState, saveBotTileState } from './bot-tile-storage'
 import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
 import { useSyncExternalStore } from 'react'
 import { appStoreActions } from '@/store/actions'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import {
   botTileLeaves,
   canSplitBotTile,
@@ -126,6 +128,32 @@ export function focusBotTile(paneId: string): void {
     publish({ ...state, focusedPaneId: paneId })
   }
 }
+onWorkspaceActivation(() => {
+  const store = useAppStore.getState()
+  const hostId = store.activeWorkspaceExecutionHostId
+  const workspaceId = store.activeWorktreeId
+  if (!hostId || !workspaceId) {
+    return
+  }
+  const bots = readHostBots(hostId)
+  const candidates = botTileLeaves(state.root).filter((leaf) => {
+    const bot = bots.find((item) => item.id === leaf.botId && item.hostId === leaf.hostId)
+    return (
+      bot && leaf.hostId === hostId && folderWorkspaceKey(bot.folderWorkspaceId) === workspaceId
+    )
+  })
+  const selected = selectedTileWorkspaceTab(store, workspaceId)
+  const leaf =
+    candidates.find((candidate) => {
+      const bot = bots.find((item) => item.id === candidate.botId)
+      return store.unifiedTabsByWorktree[workspaceId]?.some(
+        (tab) => tab.id === selected && isBotHomeTab(tab, bot ?? null)
+      )
+    }) ?? (candidates.length === 1 ? candidates[0] : undefined)
+  if (leaf) {
+    focusBotTile(leaf.paneId)
+  }
+})
 export function openBotTile(current: Bot, bot: Bot, direction: TabGroupSplitDirection): void {
   if (getWorkspaceMarkerWindowKey(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
     return
