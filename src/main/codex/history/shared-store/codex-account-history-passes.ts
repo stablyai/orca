@@ -118,9 +118,7 @@ export class CodexAccountHistoryPasses {
                 }),
               waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
               requestIndexHeal: () => this.requestIndexHeal(),
-              imported: () => {
-                this.requestIndexHeal()
-              }
+              imported: () => this.requestIndexHeal()
             })
         )
         .catch((error) => {
@@ -166,7 +164,7 @@ export class CodexAccountHistoryPasses {
     // A launch's own pass goes ahead of background ones, never behind a queued one.
     return this.requests.request(
       { queue: 'host', home: key, shared, forLaunch: options.forLaunch ?? false },
-      async () => {
+      async (beforePass) => {
         if (options.stillWanted && !options.stillWanted()) {
           return
         }
@@ -184,13 +182,14 @@ export class CodexAccountHistoryPasses {
         this.activePasses += 1
         this.startedPasses += 1
         try {
-          await this.runPass(key, accountHome, shared, options)
+          await this.runPass(key, accountHome, shared, { ...options, beforePass })
         } finally {
           this.activePasses -= 1
         }
         // Index once no pass is moving files.
         this.requestIndexHeal()
-      }
+      },
+      options.beforePass
     )
   }
 
