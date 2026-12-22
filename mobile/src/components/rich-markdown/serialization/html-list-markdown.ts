@@ -176,9 +176,19 @@ function listItemBlockMarkdown(
   return { lead: isTask && firstCode ? `${LINE_BREAK_TAG}\n${lead}` : lead, afterList }
 }
 
-/** The lists directly inside an item, rather than every list anywhere beneath it. */
+/** An item's own lists, and any that Enter or a paste left right after it under the outer list. */
 export function directNestedLists(item: Element): Element[] {
-  return Array.from(item.querySelectorAll('ul, ol')).filter((list) => list.closest('li') === item)
+  const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
+    (list) => list.closest('li') === item && !list.parentElement?.matches('ul, ol')
+  )
+  let next = item.nextElementSibling
+  while (next && !next.matches('li')) {
+    if (next.matches('ul, ol')) {
+      lists.push(next)
+    }
+    next = next.nextElementSibling
+  }
+  return lists
 }
 
 // Non-li-owned lists are standalone blocks wherever engine placed them, including inside p; li-owned nested lists serialize at own indentation.
@@ -223,7 +233,9 @@ export function listMarkdown(
   return Array.from(element.children)
     .map((item, index) => {
       if (item.tagName.toLowerCase() !== 'li') {
-        return ''
+        return item.matches('ul, ol') && !item.matches('li ~ *')
+          ? listMarkdown(item, writeBlock, indent, legacyChildIndent)
+          : ''
       }
       // `||` rather than `??`: an empty attribute is no number, and the next source answers.
       const listNumber = item.getAttribute('data-list-number') || item.getAttribute('value')
@@ -247,10 +259,13 @@ export function listMarkdown(
         legacyChildIndent && tag === 'ol' && !blockMarkdown ? `${indent}  ` : continuation
       const nested = directNestedLists(item)
         .filter((list) => !blockMarkdown || !item.contains(list.closest('blockquote, table')))
-        .flatMap((list) => {
+        .flatMap((list, at) => {
           const blocks = blockMarkdown?.afterList.get(list)
+          const lines = listMarkdown(list, writeBlock, childIndent, legacyChildIndent)
+          // Without a blank line, a list split off past 1 reads as part of the text above it.
+          const splitPastOne = !at && list.parentElement === element && /^ *(?!1\.)\d/.test(lines)
           return [
-            listMarkdown(list, writeBlock, childIndent, legacyChildIndent),
+            splitPastOne ? `\n${lines}` : lines,
             blocks ? indentFollowingLines(`\n${blocks}`, continuation).slice(1) : ''
           ]
         })
