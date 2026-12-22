@@ -1,4 +1,3 @@
-import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
@@ -37,9 +36,14 @@ export function liveDispatchMailboxes(
   return found
 }
 
-type RemoteDispatchMailboxLookup = Partial<
-  Pick<OrchestrationDb, 'findActiveRemoteAttachmentForPane' | 'isRemoteAttachmentProcessCurrent'>
->
+type RemoteDispatchMailboxLookup = {
+  findActiveRemoteAttachmentForPane?: (paneKey: string) => { dispatch_id: string } | undefined
+  isRemoteAttachmentProcessCurrent?: (params: {
+    dispatchId: string
+    paneKey: string
+    processIncarnation: string | null
+  }) => boolean
+}
 
 /** Dispatches of another Orca attached to this terminal's process; they have no local Dispatch row. */
 export function liveRemoteDispatchMailboxes(
