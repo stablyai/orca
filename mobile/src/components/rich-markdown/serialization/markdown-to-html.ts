@@ -1,6 +1,6 @@
 import { escapeLiteralHtml } from './markdown-escaping'
 import { renderInline } from './markdown-inline-render'
-import { renderItemInline, renderListItems } from './markdown-list-render'
+import { markBlankBesideCode, renderItemInline, renderListItems } from './markdown-list-render'
 import { HEADING_LINE, isBlockStart, isThematicBreak, parseListTree } from './markdown-list-parse'
 import { closesFence, openingFence } from './markdown-code-fence'
 import { readIndentedCode } from './markdown-indented-code'
@@ -133,7 +133,10 @@ export function markdownToHtml(
   }[] = []
   // Indented blocks after a list belong to its items (read here as text), never to an indented code block.
   let listContinues = false
-  const pushBlock = (start: number, end: number, markup: string) => {
+  const pushBlock = (start: number, end: number, block: string) => {
+    const markup = insideListItem
+      ? markBlankBesideCode(block, html.at(-1), lines[start - 1])
+      : block
     html.push(markup)
     quoteEntries?.push({ start, end, html: markup })
   }

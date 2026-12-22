@@ -204,11 +204,11 @@ export class KiroHookService {
 
   getStatus(): AgentHookInstallStatus {
     const agentsDir = getKiroAgentsDir()
-    const standalone = getKiroStandaloneHooksStatus()
-    const combined = combineLocalStatus(agentsDir, readLocalAgentFiles(agentsDir), standalone)
-    if (combined.state === 'not_installed' && standalone.state === 'error') {
-      return { ...combined, componentError: true }
-    }
+    const combined = combineLocalStatus(
+      agentsDir,
+      readLocalAgentFiles(agentsDir),
+      getKiroStandaloneHooksStatus()
+    )
     if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
       return combined
     }
@@ -297,11 +297,11 @@ export class KiroHookService {
   }
 
   remove(): AgentHookInstallStatus {
-    const standalone = removeKiroStandaloneHooks()
+    removeKiroStandaloneHooks()
     const agentsDir = getKiroAgentsDir()
     const files = readLocalAgentFiles(agentsDir)
     if (files === null) {
-      return combineLocalStatus(agentsDir, files, standalone)
+      return this.getStatus()
     }
     const isManaged = getKiroManagedCommandMatcher()
     for (const file of files) {
@@ -314,10 +314,9 @@ export class KiroHookService {
           serialized: serializeKiroAgentConfig(next),
           preserveMode: true
         })
-        file.config = next
       }
     }
-    return combineLocalStatus(agentsDir, files, standalone)
+    return this.getStatus()
   }
 }
 

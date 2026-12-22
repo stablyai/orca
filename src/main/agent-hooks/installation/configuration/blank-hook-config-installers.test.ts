@@ -267,3 +267,46 @@ describe('JSONC hook config readers', () => {
     expect(read(configPath)).toBeNull()
   })
 })
+
+describe('Droid and Muse with damaged settings', () => {
+  function installDroidHooksFile(): { hooks: string; settings: string } {
+    const factory = join(home, '.factory')
+    mkdirSync(factory, { recursive: true })
+    const hooks = join(factory, 'hooks.json')
+    writeFileSync(hooks, '{"Stop":[]}')
+    expect(droidHookService.install().state).toBe('installed')
+    return { hooks, settings: join(factory, 'settings.json') }
+  }
+
+  it('still reports Droid hooks that are live in hooks.json', () => {
+    const { hooks, settings } = installDroidHooksFile()
+    writeFileSync(settings, '{')
+    expect(droidHookService.remove().state).toBe('error')
+    expect(droidHookService.getStatus()).toMatchObject({
+      state: 'error',
+      failureKind: 'parse',
+      managedHooksPresent: true,
+      additionalConfigPaths: [hooks]
+    })
+  })
+
+  it('ignores Droid hooks found only in a backup', () => {
+    const { hooks, settings } = installDroidHooksFile()
+    writeFileSync(`${hooks}.bak`, readFileSync(hooks, 'utf8'))
+    writeFileSync(hooks, Buffer.alloc(2))
+    writeFileSync(settings, '{')
+    const status = droidHookService.getStatus()
+    expect(status).toMatchObject({ state: 'error', managedHooksPresent: false })
+    expect(status.additionalConfigPaths).toBeUndefined()
+  })
+
+  it('does not count leftover Muse commands without a readable settings pointer', () => {
+    const { configPath } = museHookService.install()
+    writeFileSync(configPath, '{')
+    expect(museHookService.getStatus()).toMatchObject({
+      state: 'error',
+      managedHooksPresent: false,
+      failureKind: 'parse'
+    })
+  })
+})

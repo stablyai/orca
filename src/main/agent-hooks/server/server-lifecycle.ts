@@ -39,6 +39,7 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     isCurrent: () => boolean
   ): Promise<void> {
     if (this.server) {
+      this.hookPaneAgent = options?.hookPaneAgent ?? this.hookPaneAgent
       if (options?.statusHooksEnabled !== undefined) {
         this.setStatusHooksEnabled(options.statusHooksEnabled, options.allowLocalHook)
       }

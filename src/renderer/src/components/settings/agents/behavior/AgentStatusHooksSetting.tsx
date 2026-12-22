@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, TriangleAlert } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -11,21 +11,12 @@ import {
   normalizeAgentHookWriteTarget,
   readAgentHookAdmission
 } from '../../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import {
-  isAgentHookRowChecked,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '../../../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { AgentHookRowState } from '../../../../../../preload/api/preferences/settings-api'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
-import {
-  AgentHookInstallFailedDialog,
-  agentHookFailedTitle,
-  agentHookFailureLine
-} from './AgentHookInstallFailedDialog'
 
 export function AgentStatusHooksSetting({
   settings,
@@ -90,56 +81,42 @@ function DetectedAgentHookRows({
   return detectedIds ? <AgentHookRows settings={settings} detectedIds={detectedIds} /> : null
 }
 
-type RowStates = {
-  states: ReadonlyMap<string, AgentHookRowState> | null
-  /** Waits for the read a settled hook write started for this row, if any. */
-  settled: (agent: string) => Promise<void>
+type HooksOnDisk = {
+  present: ReadonlyMap<string, boolean | null> | null
+  reread: () => Promise<void>
 }
 
-/** Reads each row's hooks on disk while the list is open, and again for rows whose hook write settles. */
-function useAgentHookRowStates(ids: string): RowStates {
-  const [states, setStates] = useState<ReadonlyMap<string, AgentHookRowState> | null>(null)
-  const settled = useRef<RowStates['settled']>(async () => {})
+/** Reads every row's hooks on disk while the list is open, and again whenever they may have changed. */
+function useHooksOnDisk(ids: string): HooksOnDisk {
+  const [present, setPresent] = useState<HooksOnDisk['present']>(null)
+  const latestRead = useRef<HooksOnDisk['reread']>(async () => {})
   useEffect(() => {
     let live = true
-    const latest = new Map<string, number>()
-    const reading = new Map<string, Promise<void>>()
-    let reads = 0
-    const read = async (agents: readonly string[], row?: AgentHookRowState): Promise<void> => {
-      if (!live) {
-        return
-      }
-      const ticket = ++reads
-      agents.forEach((agent) => latest.set(agent, ticket))
-      const rows = row
-        ? [row]
-        : ((await window.api.settings.getAgentHookRows?.([...agents]).catch(() => [])) ?? [])
-      // A later read of the same row is newer than this one.
-      const fresh = rows.filter((row) => latest.get(row.agent) === ticket)
-      if (live) {
-        setStates(
-          (current) =>
-            new Map([...(current ?? []), ...fresh.map((row) => [row.agent, row] as const)])
+    let started = 0
+    let shown = 0
+    const read = async (): Promise<void> => {
+      const ticket = ++started
+      const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)
+      // An older read never replaces a newer one.
+      if (live && ticket > shown) {
+        shown = ticket
+        setPresent((current) =>
+          rows ? new Map(rows.map((row) => [row.agent, row.present])) : (current ?? new Map())
         )
       }
     }
-    settled.current = async (agent) => reading.get(agent)
-    const agents = ids.split(' ')
-    // Every hook write, including this window's own, refreshes its rows here once.
-    const unsubscribe = window.api.settings.onAgentHookOutcomes?.((outcomes, row) => {
-      const affected = agents.filter((agent) => outcomes.includes(agent))
-      if (affected.length) {
-        const pending = read(affected, row)
-        affected.forEach((agent) => reading.set(agent, pending))
-      }
-    })
-    void read(agents)
+    latestRead.current = read
+    const refresh = (): void => void read()
+    window.addEventListener('focus', refresh)
+    const unsubscribe = window.api.settings.onAgentHooksChanged?.(refresh)
+    void read()
     return () => {
       live = false
+      window.removeEventListener('focus', refresh)
       unsubscribe?.()
     }
   }, [ids])
-  return { states, settled: (agent) => settled.current(agent) }
+  return { present, reread: () => latestRead.current() }
 }
 
 function AgentHookRows({
@@ -155,8 +132,8 @@ function AgentHookRows({
       normalizeAgentHookWriteTarget(entry.id) === entry.id &&
       isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
   )
-  const { states, settled } = useAgentHookRowStates(agents.map((entry) => entry.id).join(' '))
-  if (!states) {
+  const { present, reread } = useHooksOnDisk(agents.map((entry) => entry.id).join(' '))
+  if (!present) {
     return null
   }
   return (
@@ -166,104 +143,50 @@ function AgentHookRows({
           key={entry.id}
           agent={entry.id}
           label={entry.label}
-          selected={isAgentStatusHooksEnabledForAgent(settings, entry.id)}
-          state={states.get(entry.id)}
-          settled={settled}
+          // An agent with no file to read shows its saved choice.
+          on={present.get(entry.id) ?? isAgentStatusHooksEnabledForAgent(settings, entry.id)}
+          reread={reread}
         />
       ))}
     </SettingsGroupNestedRows>
   )
 }
 
-type RowCommand = { enabled: boolean; retry?: boolean }
-type RowRequest = { id: number; command: RowCommand; failed?: boolean }
-
-export function AgentHookRow({
+function AgentHookRow({
   agent,
   label,
-  selected,
-  state,
-  settled
+  on,
+  reread
 }: {
   agent: ReturnType<typeof getAgentCatalog>[number]['id']
   label: string
-  selected: boolean
-  state: AgentHookRowState | undefined
-  settled: RowStates['settled']
+  on: boolean
+  reread: HooksOnDisk['reread']
 }): React.JSX.Element {
-  const t = useTranslate()
-  const requests = useRef(0)
-  const [request, setRequest] = useState<RowRequest | null>(null)
-  const [details, setDetails] = useState(false)
-  const failure = state?.failure
-  const save = (command: RowCommand): void => {
-    const id = ++requests.current
-    setRequest({ id, command })
-    // An older request's result never overwrites a newer one's.
-    const settle = (failed: boolean): void =>
-      setRequest((current) =>
-        current?.id === id ? (failed ? { id, command, failed } : null) : current
-      )
-    void (window.api.settings.setAgentHookEnabled?.({ agent, ...command }) ?? Promise.resolve())
-      .then(() => settled(agent))
-      .then(
-        () => settle(false),
-        () => settle(true)
-      )
-  }
-  const checked =
-    request && !request.failed ? request.command.enabled : isAgentHookRowChecked(selected, state)
-  const saveLine = t(
-    'settings.agents.localSaveFailedAgent',
-    '{{agent}} settings could not be saved. Try again.',
-    {
-      agent: label
+  const [target, setTarget] = useState<{ enabled: boolean } | null>(null)
+  const save = async (enabled: boolean): Promise<void> => {
+    const click = { enabled }
+    setTarget(click)
+    try {
+      await window.api.settings.setAgentHookEnabled?.({ agent, enabled })
+    } catch (error) {
+      console.error('Failed to save agent hooks:', error)
     }
-  )
-  const box = request?.failed
-    ? // Resubmits the same command, so a failed Try again keeps its retry guard.
-      { line: saveLine, label: saveLine, open: () => save(request.command) }
-    : failure
-      ? {
-          line: agentHookFailureLine(failure.status, t),
-          label: agentHookFailedTitle(label, failure.removing, t),
-          open: () => setDetails(true)
-        }
-      : null
+    await reread()
+    // A newer click keeps its own target.
+    setTarget((current) => (current === click ? null : current))
+  }
   return (
     <div className="flex min-h-7 items-start gap-2.5 py-0.5 text-sm">
       <span className="flex h-5 shrink-0 items-center">
         <AgentIcon agent={agent} size={16} />
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="leading-5 [overflow-wrap:anywhere]">{label}</div>
-        {box ? (
-          <button
-            type="button"
-            aria-label={box.label}
-            onClick={box.open}
-            className="mt-0.5 mb-1.5 flex w-fit max-w-full items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-left text-xs text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          >
-            <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{box.line}</span>
-            <ChevronRight aria-hidden className="mt-px size-3.5 shrink-0 text-muted-foreground" />
-          </button>
-        ) : null}
-      </div>
+      <div className="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">{label}</div>
       <Switch
-        checked={checked}
+        checked={target?.enabled ?? on}
         aria-label={label}
-        onCheckedChange={(next) => save({ enabled: next })}
+        onCheckedChange={(enabled) => void save(enabled)}
       />
-      {details && failure ? (
-        <AgentHookInstallFailedDialog
-          status={failure.status}
-          label={label}
-          removing={failure.removing}
-          onClose={() => setDetails(false)}
-          onTryAgain={() => save({ enabled: !failure.removing, retry: true })}
-        />
-      ) : null}
     </div>
   )
 }

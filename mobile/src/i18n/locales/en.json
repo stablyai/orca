@@ -3855,7 +3855,8 @@
     },
     "nativeChatView": {
       "loading": "Loading conversation…",
-      "linkedMessageMissing": "Couldn’t find that message."
+      "linkedMessageMissing": "Couldn’t find that message.",
+      "sendInRoom": "Send messages in the group chat."
     },
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
@@ -4061,7 +4062,8 @@
       "removeImage": "Remove image",
       "uploadingFile": "Uploading {{name}}",
       "removeFile": "Remove {{name}}",
-      "uploadingImage": "Uploading image"
+      "uploadingImage": "Uploading image",
+      "imageNumber": "Image #{{number}}"
     },
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
@@ -4147,7 +4149,9 @@
       "waitingFor": "Sends when {{host}} is back",
       "waiting": "Sends when the desktop is back",
       "behind": "Waiting — a message ahead needs attention",
-      "closed": "Not sent before Orca closed"
+      "closed": "Not sent before Orca closed",
+      "member": "Send this message in the group chat.",
+      "unsent": "Unsent"
     },
     "sessionOptionPickers": {
       "workingAnnouncement": "Agent is working. Model settings unlock when this turn finishes.",
@@ -10355,6 +10359,63 @@
       "screen": "Break this screen",
       "app": "Crash the app",
       "native": "Crash native code"
+    }
+  },
+  "account": {
+    "title": "Account",
+    "signIn": {
+      "title": "Sign in to Orca",
+      "apple": "Continue with Apple",
+      "google": "Continue with Google",
+      "github": "Continue with GitHub",
+      "email": "Continue with email",
+      "company": "Sign in with company SSO",
+      "companyRequired": "Your company only allows signing in with SSO.",
+      "unreachable": "Can’t reach Orca. Check your internet connection.",
+      "failed": "Couldn’t sign in. Please try again."
+    },
+    "delete": {
+      "confirmEmail": "Type your email to confirm",
+      "title": "Delete your Orca account?",
+      "message": "This permanently deletes {{email}} and its cloud data. Projects and files on your computers stay.",
+      "action": "Delete account",
+      "manualTitle": "We can’t delete this account automatically",
+      "manualMessage": "Email help@stably.ai and we’ll delete it.",
+      "unnamedTeam": "a team",
+      "ownerTitle": "You own {{name}}",
+      "ownerMessage": "Make someone else the owner and ask them to remove you, or delete the team.",
+      "memberTitle": "You’re in {{name}}",
+      "memberMessage": "Ask a team admin to remove you from the team, then delete your account.",
+      "startedTitle": "Deletion started, but hit a problem",
+      "startedMessage": "Email help@stably.ai if you need help.",
+      "unsureTitle": "Couldn’t confirm deletion",
+      "unsureMessage": "Email help@stably.ai before you try again.",
+      "failedTitle": "Couldn’t delete your account",
+      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Sign in there as {{email}} and it shows up here.",
+      "title": "Open Orca on\nyour computer",
+      "scan": "Scan QR code instead",
+      "waiting": "Waiting for your computer"
+    },
+    "signOut": {
+      "title": "Sign out of Orca?",
+      "message": "Computers you paired with a QR code stay on this phone.",
+      "action": "Sign out"
+    },
+    "signedInAs": "Signed in as",
+    "start": {
+      "scan": "Scan QR code",
+      "or": "or",
+      "title": "Your agents,\non your phone",
+      "message": "Scan the code in Orca on your computer, or sign in."
+    },
+    "workEmail": {
+      "placeholder": "Email",
+      "title": "Enter your work email",
+      "unknownCompany": "This email isn’t set up for company sign-in."
     }
   }
 }

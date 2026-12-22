@@ -84,6 +84,8 @@ export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // For one phone that asked: never reused, rotated or counted beside the QR on screen.
+  separate?: boolean
   // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
   deviceId?: string
 }

@@ -12,11 +12,7 @@ import type {
 } from '../../../shared/terminal/appearance/terminal-config-import-preview'
 
 /** present is null for agents whose plugin loads at launch, so the saved choice is the state. */
-export type AgentHookRowState = {
-  agent: string
-  present: boolean | null
-  failure?: { status: AgentHookInstallStatus; removing: boolean }
-}
+export type AgentHookRowState = { agent: string; present: boolean | null }
 
 export type SettingsApi = {
   get: () => Promise<GlobalSettings>
@@ -29,12 +25,10 @@ export type SettingsApi = {
     agent: string
     enabled: boolean
     retry?: boolean
-  }) => Promise<void>
+  }) => Promise<AgentHookInstallStatus[]>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>
-  /** Agents whose hook write just settled, from any window, the CLI or startup. */
-  onAgentHookOutcomes?: (
-    callback: (agents: string[], row?: AgentHookRowState) => void
-  ) => () => void
+  /** A hook write settled, from any window, the CLI or startup; read the rows again. */
+  onAgentHooksChanged?: (callback: () => void) => () => void
   setActiveRuntimeEnvironmentPreference: (args: {
     environmentId: string | null
   }) => Promise<GlobalSettings>

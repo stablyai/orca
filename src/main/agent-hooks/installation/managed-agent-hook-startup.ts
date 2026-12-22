@@ -16,7 +16,6 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { recordAgentHookOutcomes } from './agent-hook-outcomes'
 import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
@@ -47,14 +46,13 @@ export function reconcileStartupManagedAgentHooks(host: {
       if (agents?.length === 0) {
         return
       }
-      const statuses = await installHooks(settings, {
+      await installHooks(settings, {
         agents,
         shouldHydrateShellPath: host.shouldHydrateShellPath,
         onInstallError: recordManagedHookInstallFailure,
         shouldContinue: (agent) =>
           !host.isQuitting() && isAgentStatusHooksEnabledForAgent(host.getSettings(), agent)
       })
-      recordAgentHookOutcomes(statuses, 'automatic')
     })
     .catch((error: unknown) =>
       console.warn('[agent-hooks] failed to reconcile managed hooks on startup:', error)
@@ -92,16 +90,7 @@ export function startDesktopAgentHooks(host: {
       (readAgentHookAdmissionPhase(settings) === null || !host.isQuitting())
     )
   }
-  // Codex installs outside the registry, so its result is read once a pass that did work settles.
-  const recordCodex = (reconciled: boolean) =>
-    reconciled && readAgentHookAdmissionPhase(host.store.getSettings()) !== null && isCodexEnabled()
-      ? import('../../codex/hooks/installation/hook-service')
-          .then(({ codexHookService }) =>
-            recordAgentHookOutcomes([codexHookService.getStatus()], 'automatic')
-          )
-          .catch((error: unknown) => console.warn('[agent-hooks] Codex status read failed:', error))
-      : undefined
-  void startCodexHooks({
+  startCodexHooks({
     startAfter: host.providerMaintenanceReady,
     // pathReady is not releasable by early pane spawns, so Codex reconcile never outraces birthProof.
     pathReady: birthProof ? Promise.all([birthProof, pathReady]) : pathReady,
@@ -128,7 +117,7 @@ export function startDesktopAgentHooks(host: {
       )
     },
     resolveLaunchHome: host.resolveCodexLaunchHome
-  }).then(recordCodex)
+  })
   runAfterAgentHookBirthProof(birthProof, () => {
     if (!waiting()) {
       if (host.installManagedHooks) {
@@ -151,7 +140,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       if (skippedCodex && isCodexEnabled()) {
-        void reconcileCodexHooks({ convertOlderForms: true }).then(recordCodex)
+        void reconcileCodexHooks({ convertOlderForms: true })
       }
       if (host.installManagedHooks) {
         startManaged()
