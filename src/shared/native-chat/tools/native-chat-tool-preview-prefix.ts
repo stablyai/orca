@@ -30,8 +30,9 @@ export function collapsedToolInputPrefix(input: string): string {
 
 /** Strip login-shell wrappers only when the entire remainder is one quoted shell word. Pipelines/unpaired quotes stay literal.
  * Run before clipping: the closing quote proves the wrapper and would be lost from a bounded prefix. */
+// The path starts on a non-space so a long blank run is read once, not once per blank.
 const LOGIN_SHELL_PREFIX =
-  /^\s*(?:[^'"]*[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
+  /^\s*(?:(?:[^\s'"][^'"]*)?[\\/])?(?:ba|z|k|da|fi)?sh(?:\.exe)?\s+-[a-zA-Z]*c\s+(?=['"])/
 const DOUBLE_QUOTED_RUN = /[^"\\]+/y
 const DOUBLE_QUOTE_ESCAPABLE = '$`"\\\n'
 // Characters a POSIX argv join leaves bare; anything else bare is shell syntax, not a word.

@@ -16,6 +16,8 @@ import { NativeChatToolIcon } from './NativeChatToolIcon'
 import { NativeChatToolFileTarget } from './NativeChatToolFileTarget'
 import { NativeChatDiffView } from '../diffs/NativeChatDiffView'
 import { NativeChatHighlightedCode } from '../../markdown/code/NativeChatHighlightedCode'
+import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-command-find'
 import { nativeChatToolRowVerb } from './native-chat-tool-line-label'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolLineView } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-view'
@@ -76,16 +78,18 @@ function ToolLineDetail({
 export function NativeChatToolLine({
   block,
   result,
-  disclosureKey
+  disclosureKey,
+  defaultOpen = false
 }: {
   block: NativeChatBlock
   /** Pair output with its call instead of adding a separate Result row. */
   result?: NativeChatToolResultBlock
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
+  defaultOpen?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const { open: expanded, setOpen: setExpanded } = useNativeChatDisclosure(disclosureKey, false)
+  const { open, setOpen: setExpanded } = useNativeChatDisclosure(disclosureKey, defaultOpen)
 
   const view = useMemo(
     () =>
@@ -94,6 +98,9 @@ export function NativeChatToolLine({
         : null,
     [block, result]
   )
+  const command = view?.label?.fullCommand ?? null
+  const commandFind = useNativeChatCommandFind(command, view?.label?.target ?? null)
+  const expanded = open || commandFind === 'command'
   const isCall = isToolCallBlock(block)
   if (!view) {
     return null
@@ -108,7 +115,8 @@ export function NativeChatToolLine({
   }
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null
-  const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
+  const commandAlone =
+    label?.command === true && (label.verb !== null || label.described) && label.target.length > 0
 
   return (
     <div>
@@ -120,6 +128,8 @@ export function NativeChatToolLine({
           hasDetail ? 'cursor-pointer' : 'cursor-default'
         )}
         aria-expanded={hasDetail ? expanded : undefined}
+        // Hover text, which screen readers read after the row's words.
+        title={command !== null && fullCommand ? truncateToolDetail(command) : undefined}
       >
         {isCall ? (
           <NativeChatToolIcon
@@ -135,8 +145,10 @@ export function NativeChatToolLine({
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
           {commandAlone ? (
-            // The run's header already says these ran; the row is the command itself.
-            <span className="sr-only">{label?.verb} </span>
+            // The run's header already says these ran; the row is the command itself, or what it was for.
+            label?.described ? null : (
+              <span className="sr-only">{label?.verb} </span>
+            )
           ) : (
             <span
               className={cn(
@@ -159,7 +171,14 @@ export function NativeChatToolLine({
               className={TARGET_CLASS}
             />
           ) : (label?.target ?? resultPreview) ? (
-            <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
+            <span
+              dir={command === null ? undefined : 'auto'}
+              className={cn(
+                TARGET_CLASS,
+                commandFind === 'words' && 'whitespace-normal break-words'
+              )}
+              title={command === null ? (label?.title ?? resultPreview) : undefined}
+            >
               {label?.target ?? resultPreview}
             </span>
           ) : null}
