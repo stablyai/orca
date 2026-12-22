@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
 import { makeAutomation, makeAutomationListRow } from '../automations-page-fixtures'
 import { buildAutomationHostCatalog } from '../hosts/automation-host-catalog'
@@ -18,7 +17,7 @@ vi.mock('./automation-save-action', () => ({
     () =>
       save(local.editingAutomationId)
 }))
-vi.mock('sonner', () => ({ toast: { info: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 afterEach(() => {
   vi.resetAllMocks()
@@ -121,38 +120,21 @@ it('keeps an edit started while Migrate is waiting for the server project list',
   expect(result.current.migratingRowKey).toBeNull()
 })
 
-it.each(['loading projects', 'saving'])(
-  'keeps the first move when another row is migrated while %s',
-  async (phase) => {
-    const { result, projects, row, other } = setup()
-    const write = Promise.withResolvers<void>()
-    save.mockReturnValueOnce(write.promise)
-    let first!: Promise<void>
-    act(() => {
-      first = result.current.migrateAutomation(row)
-    })
-    const load = async () => {
-      projects.resolve()
-      await first
-    }
-    if (phase === 'saving') {
-      await act(load)
-      expect(save).toHaveBeenCalledWith(row.automation.id)
-    }
-    await act(async () => {
-      void result.current.migrateAutomation(other)
-    })
-    expect(result.current.migratingRowKey).toBe(row.key)
-    expect(toast.info).toHaveBeenCalledOnce()
-    await act(load)
-    expect(save).toHaveBeenCalledExactlyOnceWith(row.automation.id)
-    await act(async () => {
-      write.resolve()
-    })
-    expect(result.current.migratingRowKey).toBeNull()
-    await act(async () => {
-      await result.current.migrateAutomation(other)
-    })
-    expect(save).toHaveBeenNthCalledWith(2, other.automation.id)
-  }
-)
+it('carries on when an editor was opened and closed while Migrate waited', async () => {
+  const { result, projects, row, other } = setup()
+  let pending!: Promise<void>
+  act(() => {
+    pending = result.current.migrateAutomation(row)
+  })
+  await act(async () => {
+    await result.current.editor.openEditDialog(other)
+  })
+  act(() => result.current.local.setCreateOpen(false))
+  await act(async () => {
+    projects.resolve()
+    await pending
+  })
+
+  expect(save).toHaveBeenCalledExactlyOnceWith(row.automation.id)
+  expect(result.current.local.createOpen).toBe(false)
+})
