@@ -22,7 +22,7 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     name: 'agentTeams.prepareLaunch',
     ...notShared('workspace'),
     params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, argv, prepareAuth }, { runtime }) => {
+    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN
@@ -58,7 +58,11 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
               : 'agent_session_conflict'
           )
         }
-        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined)
+        // Local CLI spawns `claude` directly in its own process.cwd(); non-local callers fail closed.
+        const trustedCwd = caller?.kind === 'local-cli' ? cwd : undefined
+        await assertTerminalStartAllowed(runtime, command, admission ? restore : undefined, () =>
+          runtime.resolveTerminalResumeScopeByPtyId?.(ptyId, trustedCwd)
+        )
       }
       return {
         launch: await runtime.prepareClaudeAgentTeamsLeader({

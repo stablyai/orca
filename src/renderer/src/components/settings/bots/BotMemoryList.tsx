@@ -9,8 +9,7 @@ import {
   SettingsInsetGroup
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -26,12 +25,9 @@ import { botErrorMessage } from '@/components/bots/bot-presentation'
 import type { BotHomeFile } from './use-bot-home-file'
 import { useSaveOnClose } from './use-save-on-close'
 
-function shortDate(date: string): string {
+function shortDate(date: string, formatter: Intl.DateTimeFormat): string {
   const [year, month, day] = date.split('-').map(Number)
-  return new Date(year, month - 1, day).toLocaleDateString(getIntlLocale(), {
-    month: 'short',
-    day: 'numeric'
-  })
+  return formatter.format(new Date(year, month - 1, day))
 }
 
 function FactSource({ source }: { source: string }): React.JSX.Element {
@@ -72,6 +68,8 @@ export function BotMemoryList({
   onOpenAsFile?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  const dayFormat = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' })
   const [quickAdd, setQuickAdd] = useState('')
   // An edit names its fact by content: the bot may move or remove lines while the owner types.
   const [editing, setEditing] = useState<BotMemoryFact | null>(null)
@@ -300,7 +298,9 @@ export function BotMemoryList({
                 {fact.date || fact.source ? (
                   <div className="mt-1 flex items-center gap-1.5 text-2xs text-muted-foreground">
                     {fact.date ? (
-                      <span className="shrink-0 tabular-nums">{shortDate(fact.date)}</span>
+                      <span className="shrink-0 tabular-nums">
+                        {shortDate(fact.date, dayFormat)}
+                      </span>
                     ) : null}
                     {fact.date && fact.source ? <span aria-hidden>·</span> : null}
                     {fact.source ? <FactSource source={fact.source} /> : null}

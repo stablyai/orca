@@ -67,8 +67,12 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
     accounts: { prepareHostAgentLaunch: async () => {} },
     requireStore: () => ({ getSettings: () => ({ agentWorkspaceTrustEnabled: true }) }),
     structuredAgentLaunchEnv: () => ({}),
-    prepareCodexStructuredLaunchFn: ({ assertHome }: { assertHome?: (path: string) => void }) => {
-      assertHome?.(selected)
+    prepareCodexStructuredLaunchFn: async ({
+      assertHome
+    }: {
+      assertHome?: (path: string) => void | Promise<void>
+    }) => {
+      await assertHome?.(selected)
       syncSystemCodexResourcesIntoManagedHome(selected)
       if (!assertHome) {
         syncSystemConfigIntoManagedCodexHome({
@@ -111,7 +115,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
         )
     })
   )
-  const launch = (accountFence?: ReturnType<typeof codexReplayAccount>) =>
+  const launch = (accountFence?: Awaited<ReturnType<typeof codexReplayAccount>>) =>
     prepareLaunch(resolve, { ...input, accountFence }, undefined)
   await mkdir(join(systemHome, 'rules'), { recursive: true })
   await mkdir(join(from, 'rules'), { recursive: true })
@@ -119,7 +123,7 @@ it.each(['rules', 'reauth'])('fences replay before home writes: %s', async (mode
   await writeFile(join(systemHome, 'rules', 'obsolete.rules'), 'synthetic-obsolete')
   await writeFile(join(from, 'rules', 'default.rules'), 'synthetic-local')
   expect((await launch()).codexHome).toBe(from)
-  const fence = codexReplayAccount({ codexHome: from, cwd: root })
+  const fence = await codexReplayAccount({ codexHome: from, cwd: root })
   await writeFile(join(systemHome, 'rules', 'global.rules'), 'synthetic-new')
   await rm(join(systemHome, 'rules', 'obsolete.rules'))
   advanceCodexAuthEpochForHome(to)
