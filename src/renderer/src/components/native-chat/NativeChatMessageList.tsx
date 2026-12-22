@@ -9,6 +9,7 @@ import { useNativeChatRowTypography } from './viewport/virtualization/use-native
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { nativeChatTurnExpansion } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-expansion'
 import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
@@ -66,6 +67,7 @@ export function NativeChatMessageList({
   journalItems,
   journalSubmissions,
   journalLatestTurn: latestTurn,
+  unloadedTurns,
   journalHostWork: hostWork,
   subagentRoster,
   subagentView,
@@ -95,7 +97,7 @@ export function NativeChatMessageList({
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
-  const [expandedTurnIds, toggleExpandedTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [savedTurns, toggleTurn] = useNativeChatExpandedTurns(transcriptKey)
 
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
   const historyRetention = useNativeChatHistoryRetention({
@@ -119,6 +121,7 @@ export function NativeChatMessageList({
     journalItems,
     journalSubmissions,
     latestTurn,
+    unloadedTurns,
     isWorking
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
@@ -129,7 +132,11 @@ export function NativeChatMessageList({
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
   const taskListPredecessors = useNativeChatTaskListPredecessors(messages)
-  const { liveTurnKey } = turnRows
+  const { liveTurnKey, anchors } = turnRows
+  const [expandedTurnIds, toggleExpandedTurn] = useMemo(
+    () => nativeChatTurnExpansion(savedTurns, toggleTurn, anchors),
+    [savedTurns, toggleTurn, anchors]
+  )
   const shown = useNativeChatShownRows(turnRows)
   const { messages: rows, turnKeys, structureMessages } = shown
   const latestTurnKey = turnKeys.findLast((key) => key !== undefined)

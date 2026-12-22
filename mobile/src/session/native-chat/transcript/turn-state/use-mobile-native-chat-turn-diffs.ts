@@ -11,14 +11,14 @@ export function useMobileNativeChatTurnDiffs(
   structured: boolean,
   shown: boolean,
   turnKeys: readonly (string | undefined)[],
-  partialTurnKey: string | undefined
+  partialTurnKeys: ReadonlySet<string> | undefined
 ) {
   return useMemo(() => {
     if (!shown) {
       return new Map<string, NativeChatTurnDiff | undefined>()
     }
     const keys = structured ? turnKeys : nativeChatTurnMembership(rows, null).turnKeys
-    const diffs = nativeChatTurnDiffs(rows, keys, undefined, partialTurnKey)
+    const diffs = nativeChatTurnDiffs(rows, keys, undefined, partialTurnKeys)
     const lastRows = new Map<string, string>()
     rows.forEach((row, index) => {
       const key = keys[index]
@@ -27,5 +27,5 @@ export function useMobileNativeChatTurnDiffs(
       }
     })
     return new Map(Array.from(lastRows, ([key, id]) => [id, diffs.get(key)]))
-  }, [shown, structured, partialTurnKey, rows, turnKeys])
+  }, [shown, structured, partialTurnKeys, rows, turnKeys])
 }

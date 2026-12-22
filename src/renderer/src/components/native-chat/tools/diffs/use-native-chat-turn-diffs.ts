@@ -19,7 +19,7 @@ export function useNativeChatTurnDiffs(
   // Edits never live in reply text, so a reply that only streams leaves the totals as they were.
   const messages = turns ? (turns.structureMessages ?? turns.messages) : null
   const turnKeys = turns?.turnKeys
-  const partialTurnKey = turns?.partialTurnKey
+  const partialTurnKeys = turns?.partialTurnKeys
   const opener = useNativeChatFileOpen()
   // Key a file by the path its row opens, so a relative and an absolute spelling share one row and one deleted state.
   const fileKey = useMemo(() => {
@@ -41,6 +41,12 @@ export function useNativeChatTurnDiffs(
       return NO_TURN_DIFFS
     }
     const merged = nativeChatRowsInTranscriptOrder(messages, turnKeys, subagentRows)
-    return nativeChatTurnDiffs(merged.messages, merged.turnKeys, undefined, partialTurnKey, fileKey)
-  }, [fileKey, messages, partialTurnKey, subagentRows, turnKeys])
+    return nativeChatTurnDiffs(
+      merged.messages,
+      merged.turnKeys,
+      undefined,
+      partialTurnKeys,
+      fileKey
+    )
+  }, [fileKey, messages, partialTurnKeys, subagentRows, turnKeys])
 }

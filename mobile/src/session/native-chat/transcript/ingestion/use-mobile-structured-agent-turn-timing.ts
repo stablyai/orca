@@ -20,12 +20,14 @@ export function useMobileStructuredAgentTurnTiming(
     items,
     submissions,
     latestTurn,
+    unloadedTurns,
     working,
     hostClock
   }: {
     items: readonly AgentJournalRenderItem[]
     submissions: readonly AgentJournalSubmission[]
     latestTurn?: AgentSessionLatestTurn | null
+    unloadedTurns?: readonly AgentSessionLatestTurn[]
     working?: boolean
     hostClock?: StructuredAgentHostClock | null
   },
@@ -37,12 +39,18 @@ export function useMobileStructuredAgentTurnTiming(
 } {
   const timingRows = rowsBesideStreamedText(items)
   const { settledTurns, runningTiming } = useMemo(
-    () => selectStructuredAgentTurnBars(timingRows, submissions, turnId, latestTurn),
-    [timingRows, submissions, turnId, latestTurn]
+    () => selectStructuredAgentTurnBars(timingRows, submissions, turnId, latestTurn, unloadedTurns),
+    [timingRows, submissions, turnId, latestTurn, unloadedTurns]
   )
   const turnJournal = useMemo(
-    () => ({ items, submissions, latestTurn, ...(working !== undefined ? { working } : {}) }),
-    [items, submissions, latestTurn, working]
+    () => ({
+      items,
+      submissions,
+      latestTurn,
+      unloadedTurns,
+      ...(working !== undefined ? { working } : {})
+    }),
+    [items, submissions, latestTurn, unloadedTurns, working]
   )
   const [latch, setLatch] = useState<StructuredAgentTurnClockLatch | null>(null)
   // Derive during render so a new turn’s first paint counts from its correct start.

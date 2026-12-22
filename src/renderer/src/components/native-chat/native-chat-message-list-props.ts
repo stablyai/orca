@@ -30,6 +30,7 @@ export type NativeChatMessageListProps = {
   journalSubmissions?: readonly AgentJournalSubmission[]
   /** The host's newest turn record, which places a live turn whose record is not loaded. */
   journalLatestTurn?: AgentSessionLatestTurn | null
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
   /** The host's prompts still waiting on the person and its working answer (an older host: none). */
   journalHostWork?: StructuredAgentSessionHostWork
   /** Every subagent the session's rosters named, whether or not its roster row is loaded. */

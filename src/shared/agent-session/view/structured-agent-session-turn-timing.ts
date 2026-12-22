@@ -39,12 +39,9 @@ export type StructuredAgentTurnTiming = {
 }
 
 function readTiming(
-  item: Pick<AgentJournalRenderItem, 'body' | 'observedAt'>,
-  turn = readAgentJournalTurn(item.body)
+  observedAt: number,
+  turn: AgentSessionLatestTurn['turn']
 ): StructuredAgentTurnTiming | null {
-  if (!turn) {
-    return null
-  }
   const { state, startedAt, requestedAt, completedAt, durationMs } = turn
   if (startedAt === undefined || !Number.isFinite(startedAt) || startedAt <= 0) {
     return null
@@ -68,7 +65,7 @@ function readTiming(
     ...(requested !== undefined ? { requestedAt: requested } : {}),
     ...(end !== undefined ? { completedAt: end } : {}),
     ...(measured !== undefined ? { durationMs: measured } : {}),
-    observedAt: item.observedAt,
+    observedAt,
     ...(verdict ? { verdict } : {})
   }
 }
@@ -82,26 +79,48 @@ type StructuredAgentJournalTurns = {
 
 function readStructuredAgentJournalTurns(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[] = []
+  submissions: readonly AgentJournalSubmission[] = [],
+  /** The host's newest record, read when a long turn's tail loaded without it. */
+  latestTurn?: AgentSessionLatestTurn | null,
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
 ): StructuredAgentJournalTurns {
-  const anchors = structuredAgentTurnAnchors(items, submissions)
+  const anchors = structuredAgentTurnAnchors(items, submissions, latestTurn, unloadedTurns)
   const byAnchor = new Map<string, StructuredAgentTurnTiming | null>()
   const byTurnId = new Map<string, StructuredAgentTurnTiming | null>()
   const movedTurns = automaticSwitchMovedTurnItemIds(items)
-  for (const item of items) {
-    const anchor = anchors.get(item.itemId)
-    const turn = anchor === undefined ? null : readAgentJournalTurn(item.body)
-    if (anchor === undefined || !turn) {
-      continue
-    }
-    const timing = readTiming(item, turn)
+  const record = (
+    anchor: string,
+    { itemId, observedAt, turn }: AgentSessionLatestTurn,
+    missing = false
+  ) => {
+    const timing = readTiming(observedAt, turn)
     byTurnId.set(turn.turnId, timing)
-    if (timing?.verdict === 'failure' && movedTurns.has(item.itemId)) {
+    if (missing && (turn.state === 'running' || byAnchor.has(anchor))) {
+      return
+    }
+    if (timing?.verdict === 'failure' && movedTurns.has(itemId)) {
       byAnchor.set(anchor, null)
     } else if (timing || turn.state === 'unverifiable') {
       byAnchor.set(anchor, timing)
     }
   }
+  for (const { itemId, observedAt, body } of items) {
+    const anchor = anchors.get(itemId)
+    const turn = anchor === undefined ? null : readAgentJournalTurn(body)
+    if (anchor !== undefined && turn) {
+      record(anchor, { itemId, observedAt, turn })
+    }
+  }
+  const readMissing = (item: AgentSessionLatestTurn) => {
+    const anchor = anchors.get(item.itemId)
+    if (anchor !== undefined && !byTurnId.has(item.turn.turnId)) {
+      record(anchor, item, true)
+    }
+  }
+  if (latestTurn) {
+    readMissing(latestTurn)
+  }
+  unloadedTurns?.forEach(readMissing)
   return { byAnchor, byTurnId }
 }
 
@@ -210,23 +229,16 @@ export function selectStructuredAgentTurnBars(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   turnId: string | null,
-  /** The host's newest turn record, which times a running turn whose row is not loaded. */
-  latestTurn?: AgentSessionLatestTurn | null
+  /** The host's newest turn record, which times its turn when the record's row is not loaded. */
+  latestTurn?: AgentSessionLatestTurn | null,
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
 ): {
   settledTurns: NativeChatSettledTurns
   runningTiming: StructuredAgentTurnTiming | null
 } {
-  const turns = readStructuredAgentJournalTurns(items, submissions)
-  const unloaded =
-    turnId !== null && !turns.byTurnId.has(turnId) && latestTurn?.turn.turnId === turnId
-      ? latestTurn
-      : null
+  const turns = readStructuredAgentJournalTurns(items, submissions, latestTurn, unloadedTurns)
   return {
     settledTurns: settledTurnsOf(turns, submissions),
-    runningTiming: unloaded
-      ? readTiming({ body: { kind: 'turn', ...unloaded.turn }, observedAt: unloaded.observedAt })
-      : turnId === null
-        ? null
-        : (turns.byTurnId.get(turnId) ?? null)
+    runningTiming: turnId === null ? null : (turns.byTurnId.get(turnId) ?? null)
   }
 }

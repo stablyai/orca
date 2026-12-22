@@ -20,8 +20,8 @@ export type NativeChatTurnRows = {
   /** Each drawn row's turn, by index into `messages`. */
   turnKeys: readonly (string | undefined)[]
   liveTurnKey: string | undefined
-  /** The live turn, when only its tail is loaded (`NativeChatTurnMembership.partialTurnKey`). */
-  partialTurnKey?: string
+  anchors?: ReadonlyMap<string, string>
+  partialTurnKeys?: ReadonlySet<string>
   unresolvedRowIds?: ReadonlySet<string>
   /** `messages` as of their last change other than a streaming reply's text; scans that read
    *  no reply text (turn diffs, opened pull requests) hold across live windows. */
@@ -33,26 +33,28 @@ export function useNativeChatTurnMembership(
   messages: readonly NativeChatMessage[],
   journalItems: readonly AgentJournalRenderItem[] | undefined,
   journalSubmissions: readonly AgentJournalSubmission[] | undefined,
-  latestTurn?: AgentSessionLatestTurn | null
+  latestTurn?: AgentSessionLatestTurn | null,
+  unloadedTurns?: readonly AgentSessionLatestTurn[]
 ): NativeChatTurnRows {
   // Membership reads message order and turns, never reply text, so it holds while one streams.
   const structure = projectionBesideStreamedText(messages)
   const items = journalItems && rowsBesideStreamedText(journalItems)
   const membership = useMemo(() => {
-    const { turnKeys, liveTurnKey, drawOrder, partialTurnKey, unresolvedRowIds } =
+    const { turnKeys, liveTurnKey, drawOrder, partialTurnKeys, anchors, unresolvedRowIds } =
       nativeChatTurnMembership(
         structure,
-        items ? { items, submissions: journalSubmissions ?? [], latestTurn } : null
+        items ? { items, submissions: journalSubmissions ?? [], latestTurn, unloadedTurns } : null
       )
     return {
       drawOrder,
+      anchors,
       structureMessages: nativeChatRowsInDrawOrder(structure, drawOrder),
       turnKeys: nativeChatRowsInDrawOrder(turnKeys, drawOrder),
       liveTurnKey,
       unresolvedRowIds,
-      ...(partialTurnKey !== undefined ? { partialTurnKey } : {})
+      ...(partialTurnKeys !== undefined ? { partialTurnKeys } : {})
     }
-  }, [items, journalSubmissions, latestTurn, structure])
+  }, [items, journalSubmissions, latestTurn, unloadedTurns, structure])
   return useMemo(() => {
     const { drawOrder, ...turns } = membership
     return { ...turns, messages: nativeChatRevisedRowsInDrawOrder(messages, drawOrder) }

@@ -16,6 +16,44 @@ export type NativeChatTurnMember = Pick<
   'id' | 'role' | 'blocks' | 'unsent' | 'journalPosition'
 >
 
+export function partiallyLoadedTurnKeys(
+  anchors: ReadonlyMap<string, string>,
+  items: ReadonlyMap<string, unknown>
+): ReadonlySet<string> | undefined {
+  let partialTurnKeys: Set<string> | undefined
+  for (const [id, anchor] of anchors) {
+    if (!items.has(id)) {
+      partialTurnKeys ??= new Set()
+      partialTurnKeys.add(anchor)
+    }
+  }
+  return partialTurnKeys
+}
+
+/** Legacy root records without named openers own no rows; preserve positional grouping. */
+export function namedRecordKeys(
+  items: readonly AgentJournalRenderItem[],
+  anchors: ReadonlyMap<string, string>
+): ReadonlyMap<string, string | null> {
+  const keys = new Map<string, string | null>()
+  for (const item of items) {
+    const anchor = anchors.get(item.itemId)
+    if (anchor !== undefined) {
+      keys.set(
+        item.itemId,
+        readAgentJournalTurn(item.body)?.userItemId === undefined ? null : anchor
+      )
+    }
+  }
+  return keys
+}
+
+export function anchoringUserItems(
+  recordKeys: ReadonlyMap<string, string | null>
+): ReadonlySet<string> {
+  return new Set([...recordKeys.values()].filter((key) => key !== null))
+}
+
 /** Which rows can open a turn by themselves: in a conversation, its user rows. */
 export type NativeChatOpensTurn = (message: NativeChatTurnRow) => boolean
 
