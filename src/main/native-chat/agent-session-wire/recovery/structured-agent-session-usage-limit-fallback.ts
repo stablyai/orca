@@ -188,6 +188,13 @@ function isMovableCut(
   )
 }
 
+type FallbackSweepArgs = {
+  candidates: Iterable<string>
+  onSwept?: (id: string) => void
+  noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
+  noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
+}
+
 /** Keeps each chat's fallback attempts for the sweep, which hands it the chats it is about to read. */
 export class UsageLimitProviderFallbackRunner {
   private readonly attempts = new Map<string, UsageLimitFallbackAttempt>()
@@ -199,16 +206,29 @@ export class UsageLimitProviderFallbackRunner {
       id: string,
       read: HostUsageLimitCut | null
     ) => HostUsageLimitCut | null,
-    private readonly moved: (id: string, cut: HostUsageLimitCut) => void,
     private readonly restarts: Map<string, UsageLimitRestart>
   ) {}
+
+  /** One sweep pass: moves the chats a limit lets go and hands the rest, with the launch budget
+   *  the moves spent, to the usual continue. */
+  async pass<T extends FallbackSweepArgs>(
+    args: T
+  ): Promise<T & { budget: UsageLimitLaunchBudget }> {
+    const budget = { sent: 0 }
+    const candidates = await this.remaining(args.candidates, args.onSwept, budget, (id, cut) => {
+      args.noteLimitReached?.(id, cut)
+      args.noteLimitedCut(id, cut)
+    })
+    return { ...args, candidates, budget }
+  }
 
   /** The chats the usual continue still decides: those whose limit did not move them. A move
    *  spends the same per-pass `budget` and restart slots as the usual continue. */
   async remaining(
     candidates: Iterable<string>,
     onSwept?: (id: string) => void,
-    budget: UsageLimitLaunchBudget = { sent: 0 }
+    budget: UsageLimitLaunchBudget = { sent: 0 },
+    moved?: (id: string, cut: HostUsageLimitCut) => void
   ): Promise<string[]> {
     const rest: string[] = []
     pruneUsageLimitRestarts(this.deps, this.restarts, this.deps.now())
@@ -216,7 +236,7 @@ export class UsageLimitProviderFallbackRunner {
       const cut = await this.moveIfLimited(id, budget)
       if (cut) {
         onSwept?.(id)
-        this.moved(id, cut)
+        moved?.(id, cut)
       } else {
         rest.push(id)
       }
