@@ -7,19 +7,29 @@
 ; outside $INSTDIR, so terminals survive; never fall back to matching Orca.exe by name, which would
 ; also stop that copy. A daemon that could not be relocated runs from $INSTDIR and is stopped like
 ; any other process: it holds the files being replaced, so sparing it would fail the update.
-; An update gives the quitting app ORCA_UPDATE_EXIT_GRACE_MS to exit on its own (Orca's exit
+; An external /S --updated upgrade waits without an install.lock, then returns 1618 if still busy.
+; Only an admitted native handoff (--orca-update-handoff, or legacy --force-run) may stop processes.
+; An admitted update gives the quitting app ORCA_UPDATE_EXIT_GRACE_MS to exit on its own (Orca's exit
 ; watchdog fires first: WINDOWS_UPDATE_INSTALL_EXIT_TIMEOUT_MS, update-install-exit-watchdog.ts;
 ; older releases allowed themselves 20 s, so the grace outlasts that too);
 ; a manual install asks first, then stops it at once. What still runs 2 s after that gets "cannot
 ; be closed", whose silent default quits before any file has been changed.
 ; A process this non-elevated installer cannot open (UAC-elevated, or another user's) is skipped,
 ; as the stock check skipped one whose path it could not read; the uninstaller's rollback still
-; guards the files it holds. Before scanning, the installer writes %LOCALAPPDATA%\Orca\install.lock
+; guards the files it holds. Before an admitted scan, the installer writes %LOCALAPPDATA%\Orca\install.lock
 ; with its PID (removed in customInstall or on Quit) so a paired SSH orcad running an elevated
 ; Session 0 browser sidecar stops it and holds restart until the install completes. While the scan
 ; finds no openable process in $INSTDIR, a sharing-violation probe on Orca.exe waits out the
 ; initial grace window for an invisible sidecar to finish exiting without prompting or terminating.
 !define ORCA_UPDATE_EXIT_GRACE_MS 22000
+!define ORCA_UPDATE_BUSY_EXIT_CODE 1618 ; ERROR_INSTALL_ALREADY_RUNNING: retry after Orca closes.
+Var /GLOBAL orcaSilentUpdateProbe
+
+!macro ORCA_DEFER_BUSY_UPDATE
+  DetailPrint "Orca is running; close Orca and retry the update (1618)."
+  SetErrorLevel ${ORCA_UPDATE_BUSY_EXIT_CODE}
+  Quit
+!macroend
 
 ; PROCESSENTRY32W below is laid out for the 32-bit installer electron-builder builds.
 !if ${NSIS_PTR_SIZE} != 4
@@ -136,7 +146,22 @@
   Push $R9
   ; Keep our PID in $6, not $R9: ${isUpdated} overwrites $R9 with "true"/"false".
   System::Call "kernel32::GetCurrentProcessId() i .r6"
-  !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+  StrCpy $orcaSilentUpdateProbe 0
+  !ifndef BUILD_UNINSTALLER
+    ${If} ${Silent}
+    ${AndIf} ${isUpdated}
+    ${AndIfNot} ${isForceRun}
+      ; --force-run preserves handoffs from older updaters; the explicit marker also covers install-on-quit.
+      ${StdUtils.TestParameter} $R0 "orca-update-handoff"
+      ${If} $R0 != "true"
+        StrCpy $orcaSilentUpdateProbe 1
+      ${EndIf}
+    ${EndIf}
+  !endif
+  ; install.lock can stop sidecars, so an unattended probe must not publish it while Orca is busy.
+  ${If} $orcaSilentUpdateProbe == 0
+    !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+  ${EndIf}
   ; $R8 is the tick count after which processes still running are terminated.
   System::Call "kernel32::GetTickCount() i .R8"
   !insertmacro ORCA_SET_BUSY_FILE_GRACE $R8 $5
@@ -184,6 +209,7 @@
                 ; after the user agreed), so nothing is terminated before that.
                 ${If} $1 >= 0
                 ${AndIf} $0 != ""
+                ${AndIf} $orcaSilentUpdateProbe == 0
                   ${If} $2 == ""
                     StrCpy $2 $3
                   ${EndIf}
@@ -206,11 +232,23 @@
       System::Free $R1
     ${EndIf}
 
+    ${If} $orcaSilentUpdateProbe == 1
+      ${If} $R7 != 0
+      ${OrIf} $R0 == -1
+        ${If} $1 >= 0
+          !insertmacro ORCA_DEFER_BUSY_UPDATE
+        ${EndIf}
+        Sleep 100
+        ${Continue}
+      ${EndIf}
+    ${EndIf}
+
     ; Only a scan that ran and found nothing ends the check; a failed snapshot is retried.
     ${If} $R7 == 0
     ${AndIf} $R0 <> -1
       IntOp $4 $3 - $5
       ${If} $4 < 0
+      ${OrIf} $orcaSilentUpdateProbe == 1
         StrCpy $R5 "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
         ; FILE_WRITE_DATA | DELETE (0x10002), no sharing (0), OPEN_EXISTING (3): fails with
         ; ERROR_SHARING_VIOLATION (32) or ERROR_LOCK_VIOLATION (33) while any process executes Orca.exe.
@@ -221,7 +259,15 @@
           ${ExitDo}
         ${ElseIf} $R6 != 32
         ${AndIf} $R6 != 33
+          ${If} $orcaSilentUpdateProbe == 1
+          ${AndIf} $R6 != 2
+          ${AndIf} $R6 != 3
+            !insertmacro ORCA_DEFER_BUSY_UPDATE
+          ${EndIf}
           ${ExitDo}
+        ${ElseIf} $orcaSilentUpdateProbe == 1
+        ${AndIf} $4 >= 0
+          !insertmacro ORCA_DEFER_BUSY_UPDATE
         ${EndIf}
       ${Else}
         ${ExitDo}
@@ -267,6 +313,9 @@
 
     Sleep 100
   ${Loop}
+  ${If} $orcaSilentUpdateProbe == 1
+    !insertmacro ORCA_ACQUIRE_OWNED_INSTALL_LOCK $6
+  ${EndIf}
   Pop $R9
   Pop $R8
   Pop $R7
