@@ -129,7 +129,7 @@ it.skipIf(process.platform === 'win32')(
     const tokenPath = '/run/orca/daemon-v74.token'
     const startedAtMs = 1_797_569_329_307
     using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
-    const bootNow = (await readSystemBootId())!
+    const bootNow = (await readSystemBootId()) ?? 'boot-a'
     // WSL2 btime drift moved the computed start 20 minutes away from the recorded one.
     using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
       commandLine: `node /opt/orca/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,

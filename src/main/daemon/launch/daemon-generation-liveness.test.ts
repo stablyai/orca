@@ -22,7 +22,7 @@ it.skipIf(process.platform === 'win32')(
   async () => {
     const pid = 2_147_483_647
     const startedAtMs = 1_797_569_329_307
-    const bootNow = (await readSystemBootId())!
+    const bootNow = (await readSystemBootId()) ?? 'boot-a'
     writeFileSync(
       getDaemonPidPath(runtimeDir, 74),
       JSON.stringify({
