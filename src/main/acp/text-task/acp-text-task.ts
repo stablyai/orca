@@ -9,6 +9,7 @@ import { ProviderAcquisitionStarts } from '../../provider-process/provider-acqui
 import { SOURCE_CONTROL_GENERATION_TIMEOUT_MS } from '../../text-generation/execution/source-control-generation-limits'
 import { acpPrivateTempConnect } from '../launch/acp-private-temp'
 import { resolveAcpTextTaskAskWrite } from '../launch/acp-launch-permission-modes'
+import { acpLaunchHome } from '../launch/acp-launch-home-before-first-turn'
 import { acpTextTaskLaunch } from './acp-text-task-launch'
 import { acpClientInfo } from '../launch/acp-client-info'
 import {
@@ -122,7 +123,8 @@ export class AcpTextTasks {
       if (!invocation) {
         throw new Error('Native text task launch is unavailable')
       }
-      const target = await acpTextTaskLaunch(spec, input.accountHome, this.deps)
+      const home = await acpLaunchHome(spec, input.accountHome, invocation)
+      const target = await acpTextTaskLaunch(spec, home, this.deps)
       if (!target) {
         return null
       }

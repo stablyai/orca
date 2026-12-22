@@ -21,7 +21,7 @@ import type * as contract from './acp-launch-contract'
 import * as commands from './acp-launch-command'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
-import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
+import { acpLaunchHome, homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
 import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-failure'
 import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
@@ -141,7 +141,11 @@ export function acpStructuredLaunchPart(
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
-    const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
+    const launchHome = await acpLaunchHome(agentSpec, accountHome, {
+      dataDirectory: deps.dataDirectory,
+      resolveCommandSettings: basis.commandSettings
+    })
+    const invocation = await resolveAcpLaunchInvocation(agentSpec, launchHome, {
       chat: identity.sessionId,
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),

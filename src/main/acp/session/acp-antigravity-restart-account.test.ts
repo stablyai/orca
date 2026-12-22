@@ -1,3 +1,6 @@
+import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
+import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -50,7 +53,10 @@ afterEach(async () => {
   }
 })
 
-async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
+async function openAntigravityChat(
+  prepare: () => Promise<AgyPreparedLogin>,
+  resolveSpec?: () => AcpLaunchSpec
+) {
   const spec = {
     ...acpLaunchSpecFor('antigravity')!,
     resumePreference: 'resume' as const,
@@ -63,7 +69,7 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
   }) => {
     const id = input?.identity?.providerHandle?.nativeId
     return {
-      spec,
+      spec: resolveSpec?.() ?? spec,
       command: spec.command,
       prefixArgs: [],
       args: [],
@@ -408,6 +414,50 @@ it('refuses a restart continuation on a kept agent when a real switch happens af
     expect(agents[1]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(0)
   } finally {
     vi.restoreAllMocks()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+it.each([
+  ['', 'a'],
+  ['a', 'b'],
+  ['a', '']
+])('hands over only to the last pick when %s changes to %s during startup', async (from, to) => {
+  const flag = vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const select = (id: string) =>
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: id || null,
+      accounts: ['a', 'b'].map((id) => ({ id, email: null }))
+    })
+  select(from)
+  try {
+    const resolve = () => {
+      const id = AGY_HOST_SELECTION.current()
+      const path = id ? join(tmpdir(), 'antigravity-profiles', id) : join(tmpdir(), '.gemini')
+      const bound = acpLaunchSpecForAccount(acpLaunchSpecFor('antigravity')!, {
+        variable: 'GEMINI_HOME',
+        path
+      })
+      select(to)
+      return id
+        ? { ...bound, account: { ...bound.account, prepare: async () => undefined } }
+        : bound
+    }
+    const { rig, agents, request } = await openAntigravityChat(
+      async () => ({ key: from, target: from }),
+      resolve
+    )
+    const { result } = rig.send('follow the pick')
+    expect(await result).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(agents).toHaveLength(2))
+    const prompt = await request(agents[1]!, PROMPT)
+    expect(agents[0]!.frames.some((frame) => frame.method === PROMPT)).toBe(false)
+    expect(
+      rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child?.accountKey
+    ).toBe(to)
+    agents[1]!.reply(prompt, { stopReason: 'end_turn' })
+  } finally {
+    flag.mockRestore()
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }
 })

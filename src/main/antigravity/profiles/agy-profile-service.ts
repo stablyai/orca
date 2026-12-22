@@ -10,7 +10,7 @@ import { antigravityLaunchSettingsSignature } from '../antigravity-host-acp-vers
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
-import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
+import { agySignsInWithPersonalGoogle, antigravityHostAccountHome } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
 import { discard, pendingLogins } from './antigravity-profile-upgrade'
 import { scrub, retries } from './agy-profile-retirement'
@@ -89,7 +89,7 @@ export function profileService(backend: (home: string) => host.AntigravityCreden
 }
 export const profileIds = async () => (await readState()).byId
 const profilePath = (id: string) => paths.antigravityProfileDir(getProfileUserDataPath(), id)
-export const sourceHome = (id: string) => ({ variable: 'GEMINI_HOME', path: profilePath(id) })
+export const sourceHome = () => antigravityHostAccountHome(homedir())
 type Row = profiles.ProfileAccounts['accounts'][number]
 async function rejected(ledger?: string) {
   const rows = ledger ? await store().ledgerAt(ledger) : await store().signedOut()
@@ -138,7 +138,7 @@ export async function profileBackups(paused: ReadonlySet<string>, now: number, o
   const parse = (id: string) => logins.get(id) ?? assert.fail()
   const vault = { accounts, selectedAccountId: source.id }
   const snapshot = ok() ? quota.readAgySwitchBackups(vault, parse, paused, now) : undefined
-  return snapshot && { ...snapshot, profileRevision: state.revision, home: sourceHome(source.id) }
+  return snapshot && { ...snapshot, profileRevision: state.revision, home: sourceHome() }
 }
 export const unpublished = (error: unknown) =>
   error instanceof profiles.ProfileWriteError || selection.isDefinitePrePublishFailure(error)

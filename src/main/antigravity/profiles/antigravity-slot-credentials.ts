@@ -6,6 +6,7 @@ import { writeCredentialFileAtomic } from '../../credentials/integration-credent
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
 import { installationBytes } from '../antigravity-installation-id'
+import { unmarkAgyLoginAbsent } from '../agy-stranded-login'
 import * as slot from '../native-credential-slot'
 import { privateFile } from './antigravity-history-destination'
 import { profileCredential } from './antigravity-profile-credential'
@@ -59,6 +60,7 @@ export async function copyProfileLogin(
       } else if (oauth) {
         await write(dest, oauth, check)
       }
+      await unmarkAgyLoginAbsent(target)
       published = await write(token, Buffer.from(credential.login.contents), check)
       await check()
       if (Boolean(selected) !== unified) {
