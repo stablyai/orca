@@ -8,7 +8,7 @@ import {
 } from '../../../../src/shared/bots/bot-item-comment-wait'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/bot-items'
 import {
-  BOT_ITEM_COMMENT_CUE_DELAY_MS,
+  SENDING_CUE_DELAY_MS,
   createBotItemSendingCueHook
 } from '../../../../src/shared/bots/bot-item-pending-comment-row'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
@@ -30,7 +30,8 @@ const noSubscription = (): (() => void) => () => {}
 function useCommentWait(
   client: RpcClient | null,
   item: BotItem,
-  comment: BotItemEvent
+  comment: BotItemEvent,
+  sentHere: boolean
 ): string | null {
   const t = useMobileTranslation()
   const now = useSharedNow(60_000)
@@ -54,8 +55,10 @@ function useCommentWait(
       t
     )
   const text = useSyncExternalStore(subscribe, read, read)
-  // The computer's clock can run ahead of the phone's.
-  const [showAt] = useState(() => Math.min(comment.at, Date.now()) + BOT_ITEM_COMMENT_CUE_DELAY_MS)
+  // The computer's clock can differ from the phone's.
+  const [showAt] = useState(
+    () => (sentHere ? Date.now() : Math.min(comment.at, Date.now())) + SENDING_CUE_DELAY_MS
+  )
   return useBotItemSendingCue(showAt) ? text : null
 }
 
@@ -74,7 +77,7 @@ export function MobileBotItemCommentWaitCard({
   held: boolean
 }) {
   const styles = useThemedStyles(botItemCommentCardStyles)
-  const text = useCommentWait(client, item, comment)
+  const text = useCommentWait(client, item, comment, held)
   const [shown, setShown] = useState(false)
   if (text !== null && !shown) {
     setShown(true)
