@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "이 채팅 밖에서 편집된 메모리",
-      "soul": "업데이트된 소울 적용됨"
-    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",
