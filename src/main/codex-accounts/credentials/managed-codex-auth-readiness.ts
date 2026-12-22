@@ -1,10 +1,7 @@
+import { savedCodexUser } from './saved-codex-user'
 import { hasChatGptCredential, isNonEmptyString, isRecord } from './codex-credential-fields'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
-import {
-  type CodexAuthIdentity,
-  codexAuthMatchesManagedAccount,
-  readCodexAuthIdentity
-} from './codex-auth-identity'
+import { type CodexAuthIdentity, readCodexAuthIdentity } from './codex-auth-identity'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -241,22 +238,7 @@ export function readMatchedNamedCodexLogin(contents: string, account: CodexManag
     return null
   }
   const identity = readCodexAuthIdentity(contents)
-  if (!identity) {
-    return null
-  }
-  if (!hasSavedWorkspace(account)) {
-    return !account.chatgptUserId &&
-      identity.email &&
-      identity.email === account.email.trim() &&
-      codexAuthMatchesManagedAccount(contents, account, null)
-      ? { ...identity, chatgptUserId: null }
-      : null
-  }
-  return matchesNamedCodexIdentity(identity, account) ? identity : null
-}
-
-function hasSavedWorkspace(account: CodexManagedAccount): boolean {
-  return Boolean(account.providerAccountId?.trim() || account.workspaceAccountId?.trim())
+  return identity && matchesNamedCodexIdentity(identity, account) ? identity : null
 }
 
 export function matchesNamedCodexIdentity(
@@ -266,13 +248,14 @@ export function matchesNamedCodexIdentity(
   const provider = account.providerAccountId?.trim()
   const workspace = account.workspaceAccountId?.trim()
   if (
-    !hasSavedWorkspace(account) ||
+    (!provider && !workspace && (identity.providerAccountId || identity.workspaceAccountId)) ||
     (provider && provider !== identity.providerAccountId) ||
     (workspace && workspace !== identity.workspaceAccountId)
   ) {
     return false
   }
-  return account.chatgptUserId
-    ? identity.chatgptUserId === account.chatgptUserId
+  const user = savedCodexUser(account)
+  return user
+    ? identity.chatgptUserId === user.id
     : Boolean(identity.email && identity.email === account.email.trim())
 }

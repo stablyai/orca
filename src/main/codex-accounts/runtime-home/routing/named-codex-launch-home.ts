@@ -1,3 +1,4 @@
+import { bindCodexUser, savedCodexUser } from '../../credentials/saved-codex-user'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -94,7 +95,7 @@ export async function prepareNamedCodexLaunchHome(
   const settings = deps.store.getSettings()
   const shared = isCodexHistorySharedAcrossAccounts(settings)
   const selected = namedAccount(settings, accountId)
-  const account = selected ? { ...selected } : null
+  const account = selected ? { ...selected, chatgptUser: savedCodexUser(selected) } : null
   const system = getSystemCodexHomePath()
   const home = account?.managedHomePath ?? system
   const result = account ? home : null
@@ -114,11 +115,15 @@ export async function prepareNamedCodexLaunchHome(
     requireLaunch(
       row?.managedHomePath === account?.managedHomePath &&
         row?.email === account?.email &&
-        row?.chatgptUserId === account?.chatgptUserId &&
         row?.providerAccountId === account?.providerAccountId &&
         row?.workspaceAccountId === account?.workspaceAccountId &&
         row?.lastAuthenticatedAt === account?.lastAuthenticatedAt
     )
+    if (row && account) {
+      const user = savedCodexUser(row)
+      requireLaunch(!account.chatgptUser || account.chatgptUser.id === user?.id)
+      account.chatgptUser = user
+    }
   }
   const guard = account
     ? guardCodexHomeWrites(
@@ -172,16 +177,17 @@ export async function prepareNamedCodexLaunchHome(
     await verifyOwnership()
     if (account) {
       const contents = await readLogin()
+      check()
       const login = contents && readMatchedNamedCodexLogin(contents, account)
       requireLaunch(login)
-      if (!account.chatgptUserId && login.chatgptUserId) {
-        check()
-        account.chatgptUserId = login.chatgptUserId
+      const chatgptUser = !account.chatgptUser && bindCodexUser(account, login.chatgptUserId)
+      if (chatgptUser) {
+        account.chatgptUser = chatgptUser
         deps.store.updateSettings({
           codexManagedAccounts: deps.store
             .getSettings()
             .codexManagedAccounts.map((row) =>
-              row.id === accountId ? { ...row, chatgptUserId: login.chatgptUserId } : row
+              row.id === accountId ? { ...row, chatgptUser } : row
             )
         })
       }

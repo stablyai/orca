@@ -1,3 +1,4 @@
+import { bindCodexUser, codexLoginFields, savedCodexUser } from '../credentials/saved-codex-user'
 import { isDeepStrictEqual } from 'node:util'
 import type {
   CodexManagedAccount,
@@ -248,13 +249,16 @@ export class CodexAccountSelection {
         return account
       }
       if (
-        !account.chatgptUserId &&
+        !savedCodexUser(account) &&
         account.signedOutAt === undefined &&
         identity.chatgptUserId &&
         matchesNamedCodexIdentity(identity, account)
       ) {
-        learnedUserId = true
-        return { ...account, chatgptUserId: identity.chatgptUserId }
+        const chatgptUser = bindCodexUser(account, identity.chatgptUserId)
+        if (chatgptUser) {
+          learnedUserId = true
+          return { ...account, chatgptUser }
+        }
       }
       if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
         return account
@@ -265,10 +269,7 @@ export class CodexAccountSelection {
       labelChanged = true
       return {
         ...account,
-        email: identity.email,
-        providerAccountId: identity.providerAccountId,
-        workspaceLabel: identity.workspaceLabel,
-        workspaceAccountId: identity.workspaceAccountId,
+        ...codexLoginFields(identity, account.lastAuthenticatedAt),
         updatedAt: Date.now()
       }
     })
