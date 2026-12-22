@@ -1,4 +1,4 @@
-import { emitChange } from './editor-content'
+import { emitChange, TASK_CHECKBOX_HTML } from './editor-content'
 import {
   rememberSelection,
   restoreRememberedSelection,
@@ -12,13 +12,11 @@ import type { MobileRichMarkdownCommand } from '../mobile-rich-markdown-editor-c
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 import type { RichMarkdownUrlPromptKind } from '../document/document-host-seams'
 
-const TASK_LIST_HTML =
-  '<ul data-type="taskList"><li data-checked="false"><label contenteditable="false">' +
-  '<input type="checkbox" /></label><div><p>Task</p></div></li></ul>'
+const TASK_LIST_HTML = `<ul data-type="taskList"><li data-checked="false">${TASK_CHECKBOX_HTML}<div><p>Task</p></div></li></ul>`
 
 const CODE_BLOCK_HTML = '<pre data-language=""><code>code</code></pre><p><br></p>'
 
-function drawsContent(node: Node): boolean {
+export function drawsContent(node: Node): boolean {
   return (
     /[^ \t\r\n]/.test(node.textContent ?? '') ||
     ((node instanceof Element || node instanceof DocumentFragment) &&

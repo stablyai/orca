@@ -3,7 +3,7 @@ import { bareUrlLink, isBareUrl } from '../serialization/html-emphasis-delimiter
 import { applySelectionRange, caretRangeAtPoint, focusEditor } from './editor-selection'
 import { editorElement } from './editor-surface'
 import { post } from '../document/host-bridge'
-import { runCommand } from './editor-commands'
+import { drawsContent, runCommand } from './editor-commands'
 import type { RichMarkdownEditorScope } from '../document/document-scope'
 
 /** What the event landed on, for a target that may be a text node or nothing at all. */
@@ -21,6 +21,15 @@ function mirrorCheckedState(input: HTMLInputElement) {
   const item = input.closest('li')
   if (item) {
     item.setAttribute('data-checked', input.checked ? 'true' : 'false')
+  }
+}
+
+// The engine leaves a list only from an item it finds empty, and a checkbox counts as content.
+function handleBeforeInput(scope: RichMarkdownEditorScope, event: InputEvent) {
+  const caret = scope.getSelection()?.anchorNode
+  const item = (caret instanceof Element ? caret : caret?.parentElement)?.closest('li')
+  if (event.inputType === 'insertParagraph' && scope.editable && item && !drawsContent(item)) {
+    item.querySelector(':scope > label')?.remove()
   }
 }
 
@@ -90,18 +99,21 @@ function handleKeydown(scope: RichMarkdownEditorScope, event: KeyboardEvent) {
   }
 }
 
-/** The four listeners the surface carries, installed per document and taken off by `stop`. */
+/** The listeners the surface carries, installed per document and taken off by `stop`. */
 export function startEditorListeners(scope: RichMarkdownEditorScope) {
   const editor = editorElement(scope)
+  const onBeforeInput = (event: InputEvent) => handleBeforeInput(scope, event)
   const onInput = (event: Event) => handleInput(scope, event)
   const onChange = (event: Event) => handleChange(scope, event)
   const onClick = (event: MouseEvent) => handleClick(scope, event)
   const onKeydown = (event: KeyboardEvent) => handleKeydown(scope, event)
+  editor.addEventListener('beforeinput', onBeforeInput)
   editor.addEventListener('input', onInput)
   editor.addEventListener('change', onChange)
   editor.addEventListener('click', onClick)
   editor.addEventListener('keydown', onKeydown)
   scope.removeEditorListeners = () => {
+    editor.removeEventListener('beforeinput', onBeforeInput)
     editor.removeEventListener('input', onInput)
     editor.removeEventListener('change', onChange)
     editor.removeEventListener('click', onClick)

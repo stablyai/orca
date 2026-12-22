@@ -87,6 +87,10 @@ export function renderListItems(
         : kind === 'ol' && group[0]!.orderedNumber !== null
           ? ` start="${group[0]!.orderedNumber}"`
           : ''
+    // Without `data-list-number` the writer keeps a list like `1. 1. 1.` as it is written.
+    const climbs = group.every(
+      (item, at) => at === 0 || (item.orderedNumber ?? 0) > (group[at - 1]?.orderedNumber ?? -1)
+    )
     const rendered = group
       .map((item) => {
         const children = item.children.length
@@ -96,21 +100,20 @@ export function renderListItems(
         const blockAttrs =
           (holdsBlocks ? ` ${ITEM_BLOCKS_ATTRIBUTE}=""` : '') +
           (item.blankBefore ? ` ${BLANK_BEFORE_ATTRIBUTE}=""` : '')
+        const number = item.orderedNumber
+        const numberAttrs =
+          number === null
+            ? ''
+            : ` value="${number}"${climbs ? ` data-list-number="${number}"` : ''}`
         if (kind === 'task') {
           const checked = item.task === true
-          const numberAttr =
-            item.orderedNumber === null ? '' : ` data-list-number="${item.orderedNumber}"`
           return (
-            `<li data-checked="${String(checked)}"${numberAttr}${blockAttrs}><label contenteditable="false">` +
+            `<li data-checked="${String(checked)}"${numberAttrs}${blockAttrs}><label contenteditable="false">` +
             `<input type="checkbox" ${checked ? 'checked ' : ''}${scope.editable ? '' : 'disabled '}/>` +
             `</label><div>${itemContent(item, renderBlocks)}${children}</div></li>`
           )
         }
-        const orderedAttrs =
-          kind === 'ol' && item.orderedNumber !== null
-            ? ` value="${item.orderedNumber}" data-list-number="${item.orderedNumber}"`
-            : ''
-        return `<li${orderedAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
+        return `<li${numberAttrs}${blockAttrs}>${itemContent(item, renderBlocks)}${children}</li>`
       })
       .join('')
     html.push(`<${tag}${attrs}${run}>${rendered}</${tag}>`)
