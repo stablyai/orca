@@ -227,11 +227,14 @@ export const MobileBotMentionPill = memo(function MobileBotMentionPill({
             >
               {hostBadge.label}
             </span>
-            <span style={{ gridArea: '1 / 1', minWidth: 0, overflow: 'hidden' }}>
+            <span style={{ gridArea: '1 / 1', display: 'flex', minWidth: 0, overflow: 'hidden' }}>
               <MiddleEllipsisText
                 text={hostBadge.label}
                 style={{
+                  flex: 1,
+                  minWidth: 0,
                   color: colors.textMuted,
+                  fontFamily: 'inherit',
                   fontSize: 13,
                   lineHeight: 18,
                   fontWeight: '400'

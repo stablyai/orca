@@ -21,6 +21,8 @@ type Box = { width: number; font: string }
 // Rows remount (a list re-keyed, a row going busy and back); the same line in the same box reuses its cut.
 const CUT_CACHE_LIMIT = 1_024
 const cuts = new Map<string, string>()
+// DOM box width and canvas measureText can differ by a fraction of a pixel on exact-fit text.
+const EXACT_FIT_TOLERANCE_PX = 0.5
 
 function cutToFit(text: string, email: boolean, box: Box, locale: string): string {
   const key = `${email ? 'e' : 'm'}\u0000${box.font}\u0000${box.width}\u0000${locale}\u0000${text}`
@@ -28,9 +30,10 @@ function cutToFit(text: string, email: boolean, box: Box, locale: string): strin
   if (cached !== undefined) {
     return cached
   }
-  // No canvas: keep the text, which plain end truncation clips.
+  const fullWidth = textWidth(text, box.font)
+  // No canvas, or the full line already fits within subpixel rounding: keep it whole.
   const cut =
-    textWidth('', box.font) === null
+    fullWidth === null || fullWidth <= box.width + EXACT_FIT_TOLERANCE_PX
       ? text
       : (email ? emailEllipsis : middleEllipsis)(
           text,

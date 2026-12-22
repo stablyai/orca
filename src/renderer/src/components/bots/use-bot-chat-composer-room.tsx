@@ -48,12 +48,15 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
  *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
  *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
  *  Paused bots, and bots this computer can't message, show but can't be picked. */
-export function useBotChatComposerRoom(
+function useBotChatComposerRoomState(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
-  /** Where the chat's host reads chat picks, its bot's own chats list under it. */
   selfChats = false
-): NativeChatBotChatRoom | undefined {
+): {
+  room: NativeChatBotChatRoom | undefined
+  hostLabels: ReadonlyMap<ExecutionHostId, string>
+  localLabel: string
+} {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
   const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
@@ -83,7 +86,7 @@ export function useBotChatComposerRoom(
   )
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
-  return useMemo(() => {
+  const room = useMemo<NativeChatBotChatRoom | undefined>(() => {
     if (listed.length === 0) {
       return undefined
     }
@@ -147,6 +150,16 @@ export function useBotChatComposerRoom(
       placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
   }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
+  return { room, hostLabels, localLabel }
+}
+
+export function useBotChatComposerRoom(
+  workspaceId: string | undefined,
+  hostId: ExecutionHostId | null,
+  /** Where the chat's host reads chat picks, its bot's own chats list under it. */
+  selfChats = false
+): NativeChatBotChatRoom | undefined {
+  return useBotChatComposerRoomState(workspaceId, hostId, selfChats).room
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
@@ -196,9 +209,16 @@ export function BotWorkspaceChatRoom({
   const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
-  const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
+  const { room, hostLabels, localLabel } = useBotChatComposerRoomState(
+    workspaceId ?? undefined,
+    hostId,
+    picker.selfId !== null
+  )
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
-  const mentionTargets = useBotMentionTargets(hostId)
+  const mentionTargets = useBotMentionTargets(
+    hostId,
+    workspaceId !== undefined ? { hostLabels, localLabel } : undefined
+  )
   const chatTitle = useBotChatMentionTitle(hostId)
   // Keyed by the names so transcript markdown keeps its extension across polls.
   const key = room?.mentions.map((mention) => mention.name).join('\n') ?? ''

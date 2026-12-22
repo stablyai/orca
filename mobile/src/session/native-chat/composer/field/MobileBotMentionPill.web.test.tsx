@@ -222,5 +222,17 @@ describe('MobileBotMentionPill host collision display', () => {
     expect(visibleHost1).toBe('prod-bu…west-01')
     expect(visibleHost2).toBe('prod-bu…west-02')
     expect(visibleHost1).not.toBe(visibleHost2)
+
+    // Subpixel exact-fit (box width within 0.5px of canvas text width) stays whole.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, 0, 'prod-build-linux-west-01'.length * 7 - 0.3, 18)
+    )
+    const exactFitPill = renderPill(
+      { id: 'rel-1', name: 'Release Engineering Bot', server: 'west-01' },
+      longRoster
+    )
+    expect(
+      exactFitPill.querySelector('[data-mobile-bot-mention-host] [dir="auto"]')?.textContent
+    ).toBe('prod-build-linux-west-01')
   })
 })

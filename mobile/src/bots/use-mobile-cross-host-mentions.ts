@@ -72,7 +72,17 @@ export function useMobileCrossHostMentions(p: {
         return
       }
       const [bots, slices] = [entries.flatMap((e) => e.mentionBots), entries.map((e) => e.slice)]
-      setPublished((st.published = { scopeKey, bots, slices, entries }))
+      const sameRoster =
+        same &&
+        entries.every(
+          (e, i) => e.hostKey === prev.entries[i].hostKey && e.bots === prev.entries[i].bots
+        )
+      const roster = sameRoster
+        ? prev.roster
+        : entries.length === 0
+          ? h.EMPTY_CROSS_HOST.roster
+          : entries.map((e) => ({ hostKey: e.hostKey, bots: e.bots }))
+      setPublished((st.published = { scopeKey, bots, slices, entries, roster }))
     }
     const gT = () => refs.current.t
     const okS = (s: HostTarget, f = feedOf()) =>

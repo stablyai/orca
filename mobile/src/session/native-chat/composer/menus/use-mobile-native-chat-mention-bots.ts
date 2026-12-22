@@ -89,6 +89,7 @@ export type MentionBots = {
 
 const EMPTY_READS: ReadonlyMap<string, MentionBotChats> = new Map()
 const NO_BOTS: readonly MentionBot[] = []
+const EMPTY_COLLIDING_NAMES: ReadonlySet<string> = new Set()
 
 export function useMobileNativeChatMentionBots(
   enabled: boolean,
@@ -209,24 +210,37 @@ export function useMobileNativeChatMentionBots(
     () => createScopedBotLookup(new Map(localBots.map((bot) => [bot.id, bot])), remote.slices),
     [localBots, remote.slices]
   )
+  const remoteRoster = remote.roster
+  const remoteBotsFallback = remoteRoster ? undefined : remote.bots
   const collidingNames = useMemo(() => {
-    if (remote.bots.length === 0) {
-      return collidingBotMentionNames([])
+    const hasRemote = remoteRoster ? remoteRoster.length > 0 : Boolean(remoteBotsFallback?.length)
+    if (!hasRemote) {
+      return EMPTY_COLLIDING_NAMES
     }
     const activeHostKey = hostKey ?? ''
     const entries: { name: string; hostKey: string }[] = []
-    for (const bot of listing ?? localBots) {
-      entries.push({ name: bot.name, hostKey: activeHostKey })
+    if (listing) {
+      for (const bot of listing) {
+        entries.push({ name: bot.name, hostKey: activeHostKey })
+      }
     }
-    for (const bot of remote.bots) {
-      const sep = bot.key.indexOf('\0')
-      entries.push({
-        name: bot.name,
-        hostKey: sep !== -1 ? bot.key.slice(0, sep) : (bot.server ?? bot.client ?? '')
-      })
+    if (remoteRoster) {
+      for (const host of remoteRoster) {
+        for (const bot of host.bots) {
+          entries.push({ name: bot.name, hostKey: host.hostKey })
+        }
+      }
+    } else if (remoteBotsFallback) {
+      for (const bot of remoteBotsFallback) {
+        const sep = bot.key.indexOf('\0')
+        entries.push({
+          name: bot.name,
+          hostKey: sep !== -1 ? bot.key.slice(0, sep) : (bot.server ?? bot.client ?? '')
+        })
+      }
     }
     return collidingBotMentionNames(entries)
-  }, [listing, localBots, hostKey, remote.bots])
+  }, [listing, hostKey, remoteRoster, remoteBotsFallback])
 
   const readChats = useCallback(
     (botKey: string) => {

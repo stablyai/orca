@@ -12,7 +12,8 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { AppState } from '@/store/types'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { NativeChatBotMentionTarget } from '../native-chat/native-chat-room-context'
 import { BotAvatar } from './BotAvatar'
 import { useBotHostLabels } from './use-bot-host-label'
@@ -29,12 +30,21 @@ import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 const listedHosts = (): string => readBotHostIds().filter(readBotHostListed).join('\n')
 const NO_HOST_IDS: readonly ExecutionHostId[] = []
 
+export type BotMentionHostLabels = {
+  hostLabels: ReadonlyMap<ExecutionHostId, string>
+  localLabel: string
+}
+
+const selectLocalDisplayLabelOverride = (settings: AppState['settings']): string =>
+  getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel') ?? ''
+
 /** Each bot a draft names, looked up by id among the bots on the computer the chat's agent runs
  *  on, or on the paired server or paired computer its token names: its current name, picture and
  *  whether it is paused; null for one that computer's list no longer has; undefined until that
  *  list is read. */
 export function useBotMentionTargets(
-  hostId: ExecutionHostId | null
+  hostId: ExecutionHostId | null,
+  sharedHostLabels?: BotMentionHostLabels
 ): (id: string, server?: string, client?: string) => NativeChatBotMentionTarget | null | undefined {
   const t = useTranslate()
   const enabled = useBotsEnabled() && hostId !== null
@@ -61,24 +71,32 @@ export function useBotMentionTargets(
       ),
     [reachableBots]
   )
-  const collidingRemoteHostIds = useMemo(
+  const hasSharedHostLabels = sharedHostLabels !== undefined
+  const fallbackHostIds = useMemo(
     () =>
-      collidingNames.size === 0
+      hasSharedHostLabels || collidingNames.size === 0
         ? NO_HOST_IDS
         : reachableBots.flatMap((bot) =>
             bot.hostId !== hostId && shouldShowBotMentionChipHost(bot.name, true, collidingNames)
               ? [bot.hostId]
               : []
           ),
-    [collidingNames, reachableBots, hostId]
+    [hasSharedHostLabels, collidingNames, reachableBots, hostId]
   )
-  const hostLabels = useBotHostLabels(collidingRemoteHostIds)
-  const needsLocalLabel = collidingRemoteHostIds.includes(LOCAL_EXECUTION_HOST_ID)
-  const settings = useAppStoreKey('settings')
-  const localLabel = needsLocalLabel
-    ? getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel') ||
-      getTranslatedExecutionHostLabel(LOCAL_EXECUTION_HOST_ID, t)
-    : ''
+  const ownHostLabels = useBotHostLabels(fallbackHostIds)
+  const needsLocalLabel = !hasSharedHostLabels && fallbackHostIds.includes(LOCAL_EXECUTION_HOST_ID)
+  const localLabelOverride = useAppStoreKeyWhen(
+    needsLocalLabel,
+    'settings',
+    selectLocalDisplayLabelOverride,
+    ''
+  )
+  const hostLabels = sharedHostLabels?.hostLabels ?? ownHostLabels
+  const localLabel =
+    sharedHostLabels?.localLabel ??
+    (needsLocalLabel
+      ? localLabelOverride || getTranslatedExecutionHostLabel(LOCAL_EXECUTION_HOST_ID, t)
+      : '')
   return useCallback(
     (id: string, server?: string, client?: string) => {
       const host = resolveBotMentionTargetHost(
