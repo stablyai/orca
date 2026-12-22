@@ -2,6 +2,7 @@ import { forgetProviderRelayOutputEnded } from './provider-relay-agent-capabilit
 
 type Start = {
   relays: Map<string, number>
+  observedOnly: Set<string>
   observed: number
   spawning: number
   unansweredSpawn: boolean
@@ -30,7 +31,13 @@ function startFor(instance: string | null): Start | undefined {
   }
   let start = starts.get(instance)
   if (!start) {
-    start = { relays: new Map(), observed: 0, spawning: 0, unansweredSpawn: false }
+    start = {
+      relays: new Map(),
+      observedOnly: new Set(),
+      observed: 0,
+      spawning: 0,
+      unansweredSpawn: false
+    }
     starts.set(instance, start)
   }
   return start
@@ -47,9 +54,35 @@ function releaseSettled(instance: string | null, start: Start): void {
   }
 }
 
+/** Retain `(instance, relayId)` as observation-only (or owned when `own` is true); settles only while observation-only. */
+export function retainProviderRelayObservation(
+  instance: string,
+  relayId: string,
+  own = false
+): () => void {
+  if (own) {
+    retainProviderRelay(instance, relayId)
+    return () => {}
+  }
+  const start = startFor(instance)
+  if (!start) {
+    return () => {}
+  }
+  if (!start.relays.has(relayId)) {
+    start.observedOnly.add(relayId)
+  }
+  start.relays.set(relayId, ++start.observed)
+  return () => {
+    if (starts?.get(instance) === start && start.observedOnly.has(relayId)) {
+      settleProviderRelay(instance, relayId)
+    }
+  }
+}
+
 export function retainProviderRelay(instance: string | null, relayId: string): void {
   const start = startFor(instance)
   if (start) {
+    start.observedOnly.delete(relayId)
     start.relays.set(relayId, ++start.observed)
   }
 }
@@ -58,6 +91,7 @@ export function settleProviderRelay(instance: string, relayId: string): void {
   forgetProviderRelayOutputEnded(instance, relayId)
   const start = starts?.get(instance)
   if (start) {
+    start.observedOnly.delete(relayId)
     start.relays.delete(relayId)
     releaseSettled(instance, start)
   }
@@ -111,6 +145,7 @@ export function captureProviderRelayInventory(
     }
     for (const [relayId, noticed] of start.relays) {
       if (noticed <= observed && !present?.has(relayId)) {
+        start.observedOnly.delete(relayId)
         start.relays.delete(relayId)
       }
     }

@@ -15,22 +15,26 @@ import {
   type BotToolOAuthRecord
 } from '../bot-tool-credentials'
 import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
+import { documentClient } from './bot-tool-oauth-document'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
 import {
   ATTEMPT_TTL_MS,
   BotToolSignInError,
+  ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,
   discoveryOptions,
   extra,
   fetchFor,
   inTransaction,
   now,
+  sameClient,
   sameIssuer,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
 import {
   authorizableScope,
+  declaresNoScope,
   registrationCovers,
   scopeTokens,
   withRegisteredScope
@@ -71,15 +75,10 @@ function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetada
     : methods?.includes('client_secret_post') && !methods.includes('client_secret_basic')
       ? 'client_secret_post'
       : undefined
-  // Only the grant types the server offers: the RFC 7591 default is both, and a server that
-  // publishes its list (e.g. Penpot's authorization_code alone) rejects the rest.
-  const grants = ['authorization_code']
-  if (
-    !metadata.grant_types_supported?.length ||
-    metadata.grant_types_supported.includes('refresh_token')
-  ) {
-    grants.push('refresh_token')
-  }
+  // Ask only for grant types the server offers; a server publishing its list rejects the rest.
+  const grants = ['authorization_code', 'refresh_token'].filter(
+    (grant) => metadata.grant_types_supported?.includes(grant) ?? true
+  )
   return {
     client_name: 'Orca',
     redirect_uris: [redirectUri],
@@ -168,18 +167,20 @@ export async function beginBotToolSignIn(
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
   const wanted = requestedScope(need)
-  // A registration is reused only for the issuer and exact redirect it was made for, and only if it
-  // holds every scope now wanted.
-  let client: OAuthClientInformationMixed | undefined =
-    stored.client &&
+  const declaresNone = declaresNoScope(need.metadata)
+  // Orca's document where it signs in with one, else a registration: reused only for the issuer and
+  // exact redirect it was made for, and only if it holds every scope now wanted.
+  const client: OAuthClientInformationMixed =
+    (await documentClient(need.metadata, signal)) ??
+    (stored.client &&
+    stored.client.client_id !== ORCA_CLIENT_METADATA_URL &&
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
     stored.redirectUri === redirectUri &&
-    registrationCovers(stored.client, wanted)
+    registrationCovers(stored.client, wanted, declaresNone)
       ? stored.client
-      : undefined
+      : await registerOrcaClient(need, redirectUri, declaresNone ? undefined : wanted, fetchFn))
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
-  client ??= await registerOrcaClient(need, redirectUri, wanted, fetchFn)
   const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>
@@ -304,9 +305,9 @@ function makeAttempt(
         }
         throw new BotToolSignInError(controller.signal.aborted ? 'cancelled' : 'superseded')
       }
-      // The sign-in it replaced ends too, unless it was the same client (see above).
+      // The sign-in it replaced ends too, unless it holds the same client (see above).
       const old = seen.replaced
-      if (old?.tokens && old.client?.client_id !== started.client.client_id) {
+      if (old?.tokens && !sameClient(old, { client: started.client, issuer: server.issuer })) {
         void revokeTokens(entry.url, old)
       }
     },

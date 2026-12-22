@@ -1,14 +1,9 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import {
-  applyEdits,
-  findNodeAtLocation,
-  modify,
-  parseTree,
-  type Edit,
-  type ParseError
-} from 'jsonc-parser'
+import { applyEdits, parseTree, type Edit, type ParseError } from 'jsonc-parser'
+import { editJsoncPath, findActiveJsonNode } from '../../../json/jsonc-edit'
+import { splitByteOrderMark } from '../../../text/byte-order-mark'
 import {
   writeCanonicalOpenCodePluginAtomically,
   writeOverlayOpenCodePluginAtomically
@@ -25,13 +20,14 @@ export function registerOpenCodeTuiPlugin(
   const configPath =
     ['tui.jsonc', 'tui.json'].map((name) => join(configDir, name)).find(existsSync) ??
     join(configDir, 'tui.json')
-  const text = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const raw = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '{}\n'
+  const { bom, text } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
   const root = parseTree(text, errors, { allowTrailingComma: true })
   if (errors.length || root?.type !== 'object') {
     throw new InvalidOpenCodeTuiConfigError('Cannot register OpenCode TUI plugin in invalid config')
   }
-  const list = findNodeAtLocation(root, ['plugin'])
+  const list = findActiveJsonNode(root, ['plugin'])
   if (list && list.type !== 'array') {
     throw new InvalidOpenCodeTuiConfigError(
       'Cannot register OpenCode TUI plugin in invalid plugin list'
@@ -60,12 +56,7 @@ export function registerOpenCodeTuiPlugin(
   const rebased = applyEdits(text, edits)
   const updated = registered
     ? rebased
-    : applyEdits(
-        rebased,
-        modify(rebased, list ? ['plugin', -1] : ['plugin'], list ? plugin : [plugin], {
-          formattingOptions: { tabSize: 2, insertSpaces: true }
-        })
-      )
+    : editJsoncPath(rebased, list ? ['plugin', -1] : ['plugin'], list ? plugin : [plugin])
   if (updated === text) {
     return
   }
@@ -73,5 +64,5 @@ export function registerOpenCodeTuiPlugin(
     ownership === 'canonical'
       ? writeCanonicalOpenCodePluginAtomically
       : writeOverlayOpenCodePluginAtomically
-  write(configPath, updated)
+  write(configPath, bom + updated)
 }

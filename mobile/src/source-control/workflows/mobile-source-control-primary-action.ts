@@ -45,6 +45,7 @@ export type MobileSourceControlPrimaryActionHandlers = {
 
 // The branch's review as the PR panel loaded it; desktop's commit area reads the same facts.
 export type MobileSourceControlReviewInputs = {
+  provider?: 'github' | 'gitlab'
   prState: PRState | null
   isPRStateLoading: boolean
   reviewNumber: number | null
@@ -63,6 +64,7 @@ export function resolveMobileSourceControlReviewInputs(
 ): MobileSourceControlReviewInputs {
   if (state.kind === 'ready') {
     return {
+      provider: state.data.provider ?? 'github',
       prState: state.data.pr.state,
       isPRStateLoading: false,
       reviewNumber: state.data.pr.number,
@@ -90,10 +92,14 @@ export function buildMobileSourceControlDecisionInputs(
   args: Omit<MobileSourceControlPrimaryActionArgs, 'handlers'>
 ): SourceControlPrimaryActionDecisionInputs {
   const review = args.review ?? NO_REVIEW
-  // Mobile reads upstream status untargeted, so a review with its own push target (fork checkouts) is not gated here.
+  // Reviews with an explicit pushTarget use its status directly (server-targeted on current hosts) rather than same-repo link gating.
   const hasReviewLink =
     review.pushTarget === null &&
-    hasResolvableHostedReviewPushTargetLink({ linkedGitHubPR: review.reviewNumber })
+    hasResolvableHostedReviewPushTargetLink(
+      review.provider === 'gitlab'
+        ? { linkedGitLabMR: review.reviewNumber }
+        : { linkedGitHubPR: review.reviewNumber }
+    )
   const reviewTarget = resolveHostedReviewPushTargetForActions({
     hasHostedReviewLink: hasReviewLink,
     hasResolvableHostedReviewPushTargetLink: hasReviewLink,

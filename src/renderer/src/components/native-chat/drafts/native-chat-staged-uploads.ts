@@ -1,17 +1,15 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../shared/agent-session/agent-session-attachments'
-import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
-import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import { abortStagedUploadRequests, runWithUploadSlot } from './native-chat-staged-upload-queue'
+import * as failure from './native-chat-staged-upload-failure'
 
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type NativeChatStagedUploadState =
   | { status: 'uploading'; sentBytes: number; totalBytes: number; requestId: string }
-  | { status: 'failed'; reason: string; scope: string; owner: Owner }
+  | failure.FailedStagedUploadState
 
 export type StagedUploadStore = {
   scope: string
@@ -30,12 +28,14 @@ export const setNativeChatStagedUploadRetryHandler = (h: NonNullable<typeof retr
 export const getNativeChatStagedUploadState = (p: string) => uploadStates.get(p)
 export const retryNativeChatStagedUpload = (p: string): void => {
   const st = uploadStates.get(p)
-  if (st?.status === 'failed') {
+  if (st?.status === 'failed' && st.retryable !== false) {
     retryHandler?.(st.scope, st.owner, p)
   }
 }
 export function setNativeChatStagedUploadState(p: string, next?: NativeChatStagedUploadState) {
+  const prev = uploadStates.get(p)
   void (next ? uploadStates.set(p, next) : uploadStates.delete(p))
+  failure.syncHostWatches(prev, next, uploadStates, retryNativeChatStagedUpload)
   listenersByPath.get(p)?.forEach((l) => l(p))
 }
 
@@ -66,7 +66,7 @@ function ensureProgressSubscription(): void {
   })
 }
 
-function subscribeStagedUploadPaths(
+export function subscribeStagedUploadPaths(
   paths: readonly string[],
   listener: (path: string) => void
 ): () => void {
@@ -88,7 +88,7 @@ export function useNativeChatStagedUploadState(
   path?: string
 ): NativeChatStagedUploadState | undefined {
   const subscribe = useCallback(
-    (listener: () => void) => (path ? subscribeStagedUploadPaths([path], listener) : () => {}),
+    (l: () => void) => (path ? subscribeStagedUploadPaths([path], l) : () => {}),
     [path]
   )
   const snap = useCallback(() => (path ? uploadStates.get(path) : undefined), [path])
@@ -108,6 +108,7 @@ async function startUploadsForOwner(
   paths: readonly string[]
 ) {
   const uploader = await import('../attachments/uploads/native-chat-session-attachment-upload')
+  await failure.loadNativeChatStagedUploadHostWait()
   const prepared = await uploader.prepareNativeChatSessionAttachmentUpload(owner)
   if (!prepared.ok) {
     return prepared
@@ -136,20 +137,20 @@ async function startUploadsForOwner(
     }
     const saved = runWithUploadSlot(target.environmentId, requestId, () =>
       uploader.uploadNativeChatSessionAttachmentPaths([source], target, requestId)
-    ).then((res) => {
-      clearReq()
-      const up = res.uploaded.find((f) => f.sourcePath === source)
-      if (up) {
-        updateIfCurrent(source, requestId)
-        return up.path
+    ).then(
+      (res) => {
+        clearReq()
+        const up = res.uploaded.find((f) => f.sourcePath === source)
+        if (up) {
+          updateIfCurrent(source, requestId)
+          return up.path
+        }
+        throw failure.uploadResultFailureError(res, source)
+      },
+      (ipcErr) => {
+        throw failure.sanitizeUploadIpcError(ipcErr)
       }
-      const sk = res.skipped.find((f) => f.sourcePath === source)
-      throw new Error(
-        sk
-          ? (describeDropSkipReason(sk.reason) ?? sk.reason)
-          : res.failed.find((f) => f.sourcePath === source)?.reason || 'Upload failed.'
-      )
-    })
+    )
     uploads.set(source, saved)
     void saved.catch((err) => {
       clearReq()
@@ -157,21 +158,33 @@ async function startUploadsForOwner(
       if (store.uploads.get(key)?.get(source) === saved) {
         store.uploads.get(key)?.delete(source)
       }
+      const msg =
+        failure.readStagedUploadRefusal(err) && err instanceof Error
+          ? err.message
+          : extractIpcErrorMessage(err, 'Upload failed.')
       updateIfCurrent(
         source,
         requestId,
-        store.paths.has(source)
-          ? {
-              status: 'failed',
-              reason: extractIpcErrorMessage(err, 'Upload failed.'),
-              scope: store.scope,
-              owner
-            }
-          : undefined
+        store.paths.has(source) ? failure.failedState(msg, store.scope, owner, err) : undefined
       )
     })
   }
   return { ok: true as const, key, uploads }
+}
+
+const failPaths = (
+  current: () => StagedUploadStore,
+  owner: Owner,
+  paths: readonly string[],
+  reason: string,
+  cause?: unknown
+): void => {
+  const store = current()
+  for (const p of paths) {
+    if (store.paths.has(p) && uploadStates.get(p)?.status !== 'uploading') {
+      setNativeChatStagedUploadState(p, failure.failedState(reason, store.scope, owner, cause))
+    }
+  }
 }
 
 export async function runStagedUploadsForOwner(
@@ -179,20 +192,13 @@ export async function runStagedUploadsForOwner(
   owner: Owner,
   paths: readonly string[]
 ): Promise<void> {
-  const fail = (reason: string) =>
-    paths.forEach((p) => {
-      const store = current()
-      if (store.paths.has(p) && uploadStates.get(p)?.status !== 'uploading') {
-        setNativeChatStagedUploadState(p, { status: 'failed', reason, scope: store.scope, owner })
-      }
-    })
   try {
     const started = await startUploadsForOwner(current, owner, paths)
     if (!started.ok) {
-      fail(started.notice)
+      failPaths(current, owner, paths, started.notice, failure.oldHostUploadError(started.notice))
     }
   } catch (err) {
-    fail(extractIpcErrorMessage(err, 'Upload failed.'))
+    failPaths(current, owner, paths, extractIpcErrorMessage(err, 'Upload failed.'), err)
   }
 }
 
@@ -226,7 +232,9 @@ export async function prepareStagedInputUploads<
   }
   const started = await startUploadsForOwner(current, owner, paths)
   if (!started.ok) {
-    throw new Error(started.notice)
+    const err = failure.oldHostUploadError(started.notice)
+    failPaths(current, owner, paths, started.notice, err)
+    throw err
   }
   const settled = new Set<string>()
   const abortNow = () => {
@@ -239,7 +247,7 @@ export async function prepareStagedInputUploads<
       setNativeChatStagedUploadState(
         p,
         isStalled && store.paths.has(p)
-          ? { status: 'failed', reason: 'Upload stalled', scope: store.scope, owner }
+          ? failure.failedState('Upload stalled', store.scope, owner)
           : undefined
       )
     })
@@ -256,13 +264,10 @@ export async function prepareStagedInputUploads<
   )
   let ended = false
   const unsubscribe = controls?.onProgress
-    ? subscribeStagedUploadPaths(paths, (changedPath) => {
-        if (ended || signal?.aborted) {
-          return
-        }
-        const st = uploadStates.get(changedPath)
-        if (st?.status === 'uploading' && st.sentBytes > (lastBytes.get(changedPath) ?? 0)) {
-          lastBytes.set(changedPath, st.sentBytes)
+    ? subscribeStagedUploadPaths(paths, (p) => {
+        const st = !ended && !signal?.aborted ? uploadStates.get(p) : undefined
+        if (st?.status === 'uploading' && st.sentBytes > (lastBytes.get(p) ?? 0)) {
+          lastBytes.set(p, st.sentBytes)
           controls.onProgress?.()
         }
       })
@@ -273,35 +278,25 @@ export async function prepareStagedInputUploads<
       paths.map(async (p) => {
         const remote = await started.uploads.get(p)!
         settled.add(p)
-        if (!ended && !signal?.aborted) {
-          controls?.onProgress?.()
-        }
+        void (!ended && !signal?.aborted && controls?.onProgress?.())
         return [p, remote] as const
       })
     )
-    const entries = await (signal
-      ? new Promise<readonly (readonly [string, string])[]>((resolve, reject) => {
-          onAbort = () => reject(abortNow())
-          if (signal.aborted) {
-            return onAbort()
-          }
-          signal.addEventListener('abort', onAbort, { once: true })
-          void uploadsPromise.then(resolve, reject)
-        })
-      : uploadsPromise)
-    const uploaded = new Map(entries)
-    return {
-      ...input,
-      text: nativeChatTextAttachmentParts(input.text, true, (p) => uploaded.has(p))
-        .map((part) =>
-          part.path ? formatNativeChatFileReference(uploaded.get(part.path)!) : part.text
-        )
-        .join(''),
-      attachments: input.attachments?.map((img) => ({
-        ...img,
-        path: uploaded.get(img.path) ?? img.path
-      }))
-    }
+    const entries = await (
+      signal
+        ? new Promise<readonly (readonly [string, string])[]>((resolve, reject) => {
+            onAbort = () => reject(abortNow())
+            if (signal.aborted) {
+              return onAbort()
+            }
+            signal.addEventListener('abort', onAbort, { once: true })
+            void uploadsPromise.then(resolve, reject)
+          })
+        : uploadsPromise
+    ).catch((err) => {
+      throw failure.enrichPrepareFailure(err, uploadStates, current().scope, owner, paths)
+    })
+    return failure.rewriteUploadedStagedInput(input, new Map(entries))
   } finally {
     ended = true
     unsubscribe()

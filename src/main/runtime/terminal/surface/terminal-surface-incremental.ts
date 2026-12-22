@@ -1,82 +1,39 @@
 // Incremental updates for TerminalSurfaceIndex when partitions come from partial reloads.
 
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type {
-  RuntimeSyncedLeaf,
-  RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { ProjectedWorkspace } from './projected-workspaces-by-worktree'
+import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
+import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
+import type { AssembledSurfaces } from './terminal-surface-splice'
+import { buildNextAssembledShares, shareMatchesHeldTabOrPty } from './terminal-surface-splice-plan'
 import {
-  assembleWorkspaceSurfaces,
-  type MainPaneFacts,
-  type WorkspaceSurfaceCache,
-  type WorkspaceSurfaces
-} from './terminal-surface-workspaces'
-import { partialReloadKeysBetween } from './workspace-layout-partition-merge'
-
-type AssembledSurfaces = {
-  tabs: RuntimeSyncedTab[]
-  leaves: RuntimeSyncedLeaf[]
-  worktreeIds: ReadonlySet<string>
-  paneFacts: ReadonlyMap<string, MainPaneFacts>
-}
-
-/** Splice one replaced workspace's share into the assembled surfaces without flattening untouched workspaces. */
-function replaceWorkspaceSurfaces(
-  previous: AssembledSurfaces,
-  previousShares: readonly WorkspaceSurfaces[],
-  nextShares: readonly WorkspaceSurfaces[],
-  slot: number,
-  oldShare: WorkspaceSurfaces,
-  newShare: WorkspaceSurfaces
-): AssembledSurfaces {
-  let tabOffset = 0
-  let leafOffset = 0
-  for (let i = 0; i < slot; i++) {
-    tabOffset += previousShares[i]!.tabs.length
-    leafOffset += previousShares[i]!.leaves.length
-  }
-  const tabs = [
-    ...previous.tabs.slice(0, tabOffset),
-    ...newShare.tabs,
-    ...previous.tabs.slice(tabOffset + oldShare.tabs.length)
-  ]
-  const leaves = [
-    ...previous.leaves.slice(0, leafOffset),
-    ...newShare.leaves,
-    ...previous.leaves.slice(leafOffset + oldShare.leaves.length)
-  ]
-  const samePaneKeys =
-    oldShare.paneFacts.length === newShare.paneFacts.length &&
-    oldShare.paneFacts.every(([key], index) => newShare.paneFacts[index]![0] === key)
-  let paneFacts: Map<string, MainPaneFacts>
-  if (samePaneKeys) {
-    paneFacts = new Map(previous.paneFacts)
-    for (const [paneKey, facts] of newShare.paneFacts) {
-      paneFacts.set(paneKey, facts)
-    }
-  } else {
-    paneFacts = new Map()
-    for (const share of nextShares) {
-      for (const [paneKey, facts] of share.paneFacts) {
-        paneFacts.set(paneKey, facts)
-      }
-    }
-  }
-  const worktreeIds =
-    oldShare.worktreeId === newShare.worktreeId
-      ? previous.worktreeIds
-      : new Set(nextShares.map((share) => share.worktreeId))
-  return { tabs, leaves, worktreeIds, paneFacts }
-}
+  applyRouteChanges,
+  applyRuntimeSpillChanges,
+  collectTouchedPartitions,
+  commitIncrementalIndexMutations,
+  planRuntimeIncrementalKey,
+  type RuntimeProjectedUpdate,
+  type RuntimeSpillUpdate
+} from './terminal-surface-incremental-runtime'
+import {
+  computeOwnedReplacementsAndAdditions,
+  mergeRouteChangedPartitions,
+  planAbsentOwnedKey,
+  recordProjectedUpdates,
+  type OwnedChangeItem,
+  type PendingAdditionItem
+} from './terminal-surface-incremental-plan'
 
 export type IncrementalSurfaceState = {
   assembledFrom: readonly WorkspaceSurfaces[]
-  shareIndexByKey: ReadonlyMap<string, number>
+  shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
   tabOwnerByTabId: Map<string, string>
+  worktreeKeyCount: Map<string, number>
+  ownedCountByPartition: number[]
+  spillCandidateTabIds: Set<string>
+  spillCandidatePtyIds: Set<string>
+  spillHeldPtyIds: Set<string>
 }
 
 export type IncrementalSurfaceUpdateArgs = {
@@ -86,18 +43,21 @@ export type IncrementalSurfaceUpdateArgs = {
   projectedFrom: readonly (LoadedWorkspaceLayoutRead | null)[]
   projectedHostIds: readonly WorkspaceSessionPartitionId[]
   routes: ReadonlyMap<string, WorkspaceSessionPartitionId | null>
-  projectedWorkspaces: Map<string, ProjectedWorkspace>
-  projectedPartitionByWorktree: Map<string, number>
+  routeChangedKeys?: ReadonlySet<string>
+  projectedWorkspaces: Map<string, ProjectedWorkspaceEntry>
   workspaceSurfaces: WorkspaceSurfaceCache
   state: IncrementalSurfaceState
   current: AssembledSurfaces
   homeOf: (key: string) => WorkspaceSessionPartitionId | null
 }
 
-/** Update only partially reloaded workspaces; null when any workspace moved, re-routed, or collided on a tab id. */
+/** Update partially reloaded workspaces (modifications, pure deletions, tail-appended additions, and scoped route removals); null when full rebuild is required. */
 export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs): {
   current: AssembledSurfaces
   assembledFrom: readonly WorkspaceSurfaces[]
+  shareIndexByKey: Map<string, number>
+  spillIndexByKey: Map<string, number>
+  routes: Map<string, WorkspaceSessionPartitionId | null> | null
   changedWorktreeIds: string[]
 } | null {
   const {
@@ -107,149 +67,229 @@ export function applyIncrementalSurfaceUpdate(args: IncrementalSurfaceUpdateArgs
     projectedFrom,
     projectedHostIds,
     routes,
+    routeChangedKeys,
     projectedWorkspaces,
-    projectedPartitionByWorktree,
     workspaceSurfaces,
-    state: { assembledFrom, shareIndexByKey, tabOwnerByTabId },
+    state,
     current,
     homeOf
   } = args
+  const {
+    assembledFrom,
+    shareIndexByKey,
+    spillIndexByKey,
+    tabOwnerByTabId,
+    worktreeKeyCount,
+    ownedCountByPartition,
+    spillCandidateTabIds,
+    spillCandidatePtyIds
+  } = state
+  const touched = collectTouchedPartitions(hostIds, projectedHostIds, loaded, projectedFrom)
   if (
-    hostIds.length !== projectedHostIds.length ||
-    !hostIds.every((id, i) => id === projectedHostIds[i])
+    !touched ||
+    !mergeRouteChangedPartitions({
+      touched,
+      hostIds,
+      loaded,
+      projectedFrom,
+      routes,
+      shareIndexByKey,
+      routeChangedKeys
+    })
   ) {
     return null
   }
-  const touched: {
-    partitionIndex: number
-    hostId: WorkspaceSessionPartitionId
-    partition: LoadedWorkspaceLayoutRead
-    keys: Set<string>
-  }[] = []
-  for (let i = 0; i < hostIds.length; i++) {
-    const next = loaded[i]
-    const prev = projectedFrom[i]
-    if (next === prev) {
-      continue
-    }
-    const hostId = hostIds[i]!
-    // Any runtime partition change may add/remove spilled local tabs; recompute whole.
-    if (!prev || !next || parseExecutionHostId(hostId)?.kind === 'runtime') {
-      return null
-    }
-    const keys = partialReloadKeysBetween(prev, next)
-    if (!keys) {
-      return null
-    }
-    touched.push({ partitionIndex: i, hostId, partition: next, keys })
-  }
   if (touched.length === 0) {
-    return { current, assembledFrom, changedWorktreeIds: [] }
-  }
-  const ownedChanges: {
-    partitionIndex: number
-    hostId: WorkspaceSessionPartitionId
-    partition: LoadedWorkspaceLayoutRead
-    key: string
-    workspace: WorkspaceLayout
-    slot: number
-    oldShare: WorkspaceSurfaces
-  }[] = []
-  for (const { partitionIndex, hostId, partition, keys } of touched) {
-    for (const key of keys) {
-      const home = homeOf(key)
-      if (home !== routes.get(key)) {
-        return null
-      }
-      if (home !== hostId) {
-        continue
-      }
-      const workspace = partition.layout.workspaces[key]
-      const slot = shareIndexByKey.get(key)
-      if (!workspace || slot === undefined) {
-        return null
-      }
-      const oldShare = assembledFrom[slot]!
-      if (workspace.worktreeId !== oldShare.worktreeId) {
-        return null
-      }
-      ownedChanges.push({ partitionIndex, hostId, partition, key, workspace, slot, oldShare })
+    return {
+      current,
+      assembledFrom,
+      shareIndexByKey,
+      spillIndexByKey,
+      routes: null,
+      changedWorktreeIds: []
     }
   }
-  const replaced: {
+  const ownedChanges: OwnedChangeItem[] = []
+  const runtimeProjectedUpdates: RuntimeProjectedUpdate[] = []
+  const spillChanges: RuntimeSpillUpdate[] = []
+  const ownedDeletions: {
     key: string
+    partitionIndex: number
     slot: number
     oldShare: WorkspaceSurfaces
-    newShare: WorkspaceSurfaces
   }[] = []
-  const newTabOwners = new Map<string, string>()
-  for (const change of ownedChanges) {
-    const newShare = workspaceSurfaces.updateOne(
-      change.hostId,
-      change.partition,
-      change.key,
-      change.workspace,
-      titles
+  const pendingAdditions: PendingAdditionItem[] = []
+  const routesToDelete = new Set<string>()
+  const routesToSet = new Map<string, WorkspaceSessionPartitionId | null>()
+  const addedRuntimeWorktrees = new Set<string>()
+  const addedOwnedWorktrees = new Set<string>()
+  const deletedWorktrees = new Set<string>()
+  const existsInOtherPartition = (partitionIndex: number, key: string): boolean =>
+    loaded.some(
+      (part, j) =>
+        j !== partitionIndex && Boolean(part && Object.hasOwn(part.layout.workspaces, key))
     )
-    if (newShare !== change.oldShare) {
-      for (const tab of newShare.tabs) {
-        const existingOwner = tabOwnerByTabId.get(tab.tabId)
+  for (const { partitionIndex, hostId, isRuntime, prev, partition, keys } of touched) {
+    for (const key of keys) {
+      const workspace = partition.layout.workspaces[key]
+      if (isRuntime) {
         if (
-          newTabOwners.has(tab.tabId) ||
-          (existingOwner !== undefined && existingOwner !== change.key)
+          !planRuntimeIncrementalKey({
+            partitionIndex,
+            hostId,
+            prev,
+            partition,
+            key,
+            workspace,
+            routes,
+            projectedWorkspaces,
+            assembledFrom,
+            spillIndexByKey,
+            homeOf,
+            existsInOtherPartition,
+            addedRuntimeWorktrees,
+            runtimeProjectedUpdates,
+            spillChanges,
+            routesToDelete,
+            routesToSet
+          })
         ) {
-          workspaceSurfaces.clear()
           return null
         }
-        newTabOwners.set(tab.tabId, change.key)
+        continue
       }
-      replaced.push({
-        key: change.key,
-        slot: change.slot,
-        oldShare: change.oldShare,
-        newShare
-      })
-    }
-  }
-  const changedWorktreeIds: string[] = []
-  for (const { partitionIndex, partition, key, workspace } of ownedChanges) {
-    changedWorktreeIds.push(workspace.worktreeId)
-    const existing = projectedWorkspaces.get(workspace.worktreeId)
-    if (existing?.key === key) {
-      projectedWorkspaces.set(workspace.worktreeId, {
+      const slot = shareIndexByKey.get(key)
+      if (!workspace) {
+        if (
+          !planAbsentOwnedKey({
+            key,
+            partitionIndex,
+            hostId,
+            slot,
+            elsewhere: existsInOtherPartition(partitionIndex, key),
+            routes,
+            state,
+            homeOf,
+            ownedDeletions,
+            deletedWorktrees,
+            routesToDelete
+          })
+        ) {
+          return null
+        }
+        continue
+      }
+      const home = homeOf(key)
+      const prevRoute = routes.get(key)
+      if (slot !== undefined && prevRoute === hostId && home !== hostId) {
+        const oldShare = assembledFrom[slot]!
+        if (
+          shareMatchesHeldTabOrPty(oldShare, spillCandidateTabIds, spillCandidatePtyIds) ||
+          (worktreeKeyCount.get(oldShare.worktreeId) ?? 0) > 1
+        ) {
+          return null
+        }
+        ownedDeletions.push({ key, partitionIndex, slot, oldShare })
+        deletedWorktrees.add(oldShare.worktreeId)
+        routesToSet.set(key, home)
+        continue
+      }
+      if (slot === undefined && home === hostId) {
+        if (
+          Object.hasOwn(prev.layout.workspaces, key) ||
+          (worktreeKeyCount.get(workspace.worktreeId) ?? 0) > 0 ||
+          addedOwnedWorktrees.has(workspace.worktreeId) ||
+          deletedWorktrees.has(workspace.worktreeId)
+        ) {
+          return null
+        }
+        addedOwnedWorktrees.add(workspace.worktreeId)
+        routesToSet.set(key, hostId)
+        pendingAdditions.push({ key, partitionIndex, hostId, partition, workspace })
+        continue
+      }
+      if (home !== hostId) {
+        if (!routes.has(key) || prevRoute !== home) {
+          routesToSet.set(key, home)
+        }
+        continue
+      }
+      if (prevRoute !== hostId) {
+        return null
+      }
+      const oldShare = slot !== undefined ? assembledFrom[slot] : undefined
+      if (!oldShare || workspace.worktreeId !== oldShare.worktreeId) {
+        return null
+      }
+      ownedChanges.push({
+        partitionIndex,
+        hostId,
+        partition,
         key,
         workspace,
-        desktopView: partition.desktopView,
-        facts: partition.facts
+        slot: slot!,
+        oldShare
       })
-      projectedPartitionByWorktree.set(workspace.worktreeId, partitionIndex)
     }
   }
-  if (replaced.length === 0) {
-    return { current, assembledFrom, changedWorktreeIds }
+  const planned = computeOwnedReplacementsAndAdditions({
+    ownedChanges,
+    pendingAdditions,
+    titles,
+    workspaceSurfaces,
+    state
+  })
+  if (!planned) {
+    return null
   }
-  const nextShares = [...assembledFrom]
-  for (const { key, slot, oldShare, newShare } of replaced) {
-    for (const tab of oldShare.tabs) {
-      if (tabOwnerByTabId.get(tab.tabId) === key) {
-        tabOwnerByTabId.delete(tab.tabId)
-      }
+  const { replaced, ownedAdditions } = planned
+  const changedWorktreeIds: string[] = []
+  applyRuntimeSpillChanges({
+    spillChanges,
+    workspaceSurfaces,
+    titles,
+    replaced,
+    changedWorktreeIds
+  })
+  recordProjectedUpdates({
+    ownedChanges,
+    runtimeProjectedUpdates,
+    projectedWorkspaces,
+    changedWorktreeIds
+  })
+  const nextRoutes = applyRouteChanges(routes, routesToDelete, routesToSet)
+  if (ownedDeletions.length === 0 && ownedAdditions.length === 0 && replaced.length === 0) {
+    return {
+      current,
+      assembledFrom,
+      shareIndexByKey,
+      spillIndexByKey,
+      routes: nextRoutes,
+      changedWorktreeIds
     }
-    for (const tab of newShare.tabs) {
-      tabOwnerByTabId.set(tab.tabId, key)
-    }
-    nextShares[slot] = newShare
   }
-  const nextCurrent =
-    replaced.length === 1
-      ? replaceWorkspaceSurfaces(
-          current,
-          assembledFrom,
-          nextShares,
-          replaced[0]!.slot,
-          replaced[0]!.oldShare,
-          replaced[0]!.newShare
-        )
-      : assembleWorkspaceSurfaces(nextShares)
-  return { current: nextCurrent, assembledFrom: nextShares, changedWorktreeIds }
+  commitIncrementalIndexMutations({
+    ownedDeletions,
+    ownedAdditions,
+    replaced,
+    changedWorktreeIds,
+    tabOwnerByTabId,
+    projectedWorkspaces,
+    worktreeKeyCount,
+    ownedCountByPartition,
+    workspaceSurfaces
+  })
+  return {
+    ...buildNextAssembledShares({
+      current,
+      assembledFrom,
+      shareIndexByKey,
+      spillIndexByKey,
+      replaced,
+      ownedDeletions,
+      ownedAdditions
+    }),
+    routes: nextRoutes,
+    changedWorktreeIds
+  }
 }

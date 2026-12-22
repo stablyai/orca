@@ -7,6 +7,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import { BotFailureError, botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
+import { ORCA_AGENT_SESSION_ID_ENV } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { BotToolProblem, BotToolServer } from '../../shared/bot-tools'
 import { readMcpServerTomlOwnership } from '../codex/configuration/toml/config-toml-mcp-servers'
 import type { CodexAppServerRpc } from '../codex/app-server/codex-app-server-session'
@@ -27,7 +28,8 @@ export function isTakenByCodexStdio(
  */
 export function codexBotToolsThreadConfig(
   tools: SessionMcpTools,
-  ownerStdioNames: ReadonlySet<string>
+  ownerStdioNames: ReadonlySet<string>,
+  sessionId?: string
 ): Record<string, unknown> {
   return Object.fromEntries(
     tools.servers.flatMap((server): [string, unknown][] => {
@@ -46,7 +48,12 @@ export function codexBotToolsThreadConfig(
         [`${key}.command`, server.command],
         [`${key}.args`, server.args]
       ]
-      return server.env ? [...entries, [`${key}.env`, server.env]] : entries
+      // A bot's own servers learn the calling session; the host list's are shared across chats.
+      const env =
+        sessionId !== undefined && tools.botId !== null && !tools.hostNames.has(server.name)
+          ? { ...server.env, [ORCA_AGENT_SESSION_ID_ENV]: sessionId }
+          : server.env
+      return env ? [...entries, [`${key}.env`, env]] : entries
     })
   )
 }
@@ -67,7 +74,7 @@ export async function codexThread(
   const { opened, leftOut } = await openWithoutRefusedCodexServers(
     codexBotToolsThreadConfig(tools, ownerStdioNames),
     (config) => rpc.request('thread/start', { cwd: cli.folder, ephemeral: true, config }),
-    onRefused
+    { onRefused }
   )
   const id = StartedThread.safeParse(opened).data?.thread.id
   if (!id) {
@@ -86,12 +93,12 @@ async function readCodexOwnerServers(
   }
 }
 
-/** The owner's own servers in their account's config.toml, which every Codex thread loads. */
-export async function readCodexInheritedToolNames(codexHome: string): Promise<string[]> {
-  return [...(await readCodexOwnerServers(codexHome)).names]
+/** Every server name in config.toml from the line scanner (fallback if strict TOML parsing fails). */
+export async function readCodexOwnedToolNames(codexHome: string): Promise<ReadonlySet<string>> {
+  return (await readCodexOwnerServers(codexHome)).names
 }
 
-/** The owner's stdio servers in that config.toml, which a bot's url server of the same name breaks. */
+/** The owner's stdio servers in config.toml, which a bot's url server of the same name breaks. */
 export async function readCodexStdioToolNames(codexHome: string): Promise<ReadonlySet<string>> {
   return (await readCodexOwnerServers(codexHome)).commandNames
 }

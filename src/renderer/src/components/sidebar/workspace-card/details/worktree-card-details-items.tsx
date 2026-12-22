@@ -10,6 +10,7 @@ import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
@@ -284,7 +285,14 @@ export function WorktreeCardMetaDetailsHover({
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
       autoNameFailure={card.autoNameFailure}
-      detailsAfter={card.hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+      detailsAfter={
+        card.hasPorts ? (
+          <WorktreeCardPortsDetails
+            ports={workspacePorts}
+            runtimeTarget={card.workspacePortTarget}
+          />
+        ) : null
+      }
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
       onEditComment={affiliateListMode ? undefined : card.handleEditComment}
@@ -343,6 +351,8 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      identityNotes={card.compactLine ? lineIdentityNotes(card) : undefined}
+      renameFrom={card.lineTask ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (
@@ -355,7 +365,12 @@ export function WorktreeCardIdentityHover({
                 workspaceMenuEnabled={!affiliateListMode}
               />
             ) : null}
-            {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+            {workspacePorts.length > 0 ? (
+              <WorktreeCardPortsDetails
+                ports={workspacePorts}
+                runtimeTarget={card.workspacePortTarget}
+              />
+            ) : null}
           </>
         ) : null
       }

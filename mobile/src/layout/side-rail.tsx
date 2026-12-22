@@ -67,7 +67,7 @@ const SideRailStripContext = createContext<SideRailStrip | null>(null)
 
 /**
  * Lets one screen draw controls in a side inset strip the screens are laid out clear of, such as
- * the iPhone Duo's status column. Sits outside `SideSafeArea`, which pads every screen out of it.
+ * the iPhone Duo's status column. Sits outside `SideSafeArea`, which insets every screen out of it.
  */
 export function SideRailProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createRailStore)

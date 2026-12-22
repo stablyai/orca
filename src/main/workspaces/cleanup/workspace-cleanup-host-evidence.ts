@@ -4,14 +4,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { summaryHostId } from './workspace-cleanup-folder-membership'
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
-import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
   getPersistedWorkspaceCleanupActivityAt,
   type WorkspaceCleanupBlocker
@@ -21,7 +17,11 @@ import {
   type ResolvedWorkspaceCleanupPolicy,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import type { WorkspaceCleanupEvaluationInput } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import {
+  evaluateWorkspaceCleanup,
+  type WorkspaceCleanupEvaluation,
+  type WorkspaceCleanupEvaluationInput
+} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
 import {
   HOST_PR_BACKFILL_MAX_PER_RUN,
   eligibleHostPRBackfillTarget,
@@ -43,18 +43,9 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
 
-/** Repos whose checkouts this process owns; a host served by its own orcad is that server's to clean. */
-export function listWorkspaceCleanupOwnedRepos(store: RuntimeStore): Map<string, Repo> {
-  const repos = new Map<string, Repo>()
-  for (const repo of runtimeVisibleRepos(store)) {
-    if (isRepoOnCatalogHost(repo) && !isFolderRepo(repo)) {
-      repos.set(repo.id, repo)
-    }
-  }
-  return repos
-}
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export function isOwnedCleanupSummary(
   summary: RuntimeWorktreePsSummary,
@@ -133,14 +124,15 @@ export function dirtyEditorWorktreeIds(
   return ids
 }
 
+const LIVE_AGENT_STATES: ReadonlySet<AgentStatusState> = new Set(['working', 'blocked', 'waiting'])
+
 export function withCleanupHostBlockers(
   input: WorkspaceCleanupEvaluationInput,
   summary: RuntimeWorktreePsSummary,
-  agentLive: boolean,
   dirtyEditor: boolean
 ): WorkspaceCleanupEvaluationInput {
   const blockers = [...input.blockers]
-  if (agentLive) {
+  if (summary.agents.some((agent) => LIVE_AGENT_STATES.has(agent.state))) {
     blockers.push('live-agent')
   }
   // The workspace a window or phone has open; removing it would pull it out from under the user.
@@ -155,6 +147,20 @@ export function withCleanupHostBlockers(
     blockers.push('dirty-editor-buffer')
   }
   return { ...input, blockers }
+}
+
+/** The evaluator's verdict once a live check adds its blocker; it still ranks the causes. */
+export function evaluateWithCleanupBlocker(
+  input: WorkspaceCleanupEvaluationInput,
+  blocker: WorkspaceCleanupBlocker | null,
+  policy: ResolvedWorkspaceCleanupPolicy,
+  now: number
+): WorkspaceCleanupEvaluation {
+  return evaluateWorkspaceCleanup(
+    blocker ? { ...input, blockers: [...input.blockers, blocker] } : input,
+    policy,
+    now
+  )
 }
 
 /**

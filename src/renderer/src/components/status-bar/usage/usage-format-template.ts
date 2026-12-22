@@ -44,7 +44,7 @@ export function renderUsageFormatTemplate(template: string, values: UsageFormatV
 
 export type UsageFormatValueOptions = {
   display: UsagePercentageDisplay
-  now: number
+  now?: number
   t: Translate
   /** Test hook; production uses the viewer's zone. */
   timeZone?: string
@@ -67,6 +67,20 @@ function pickAntigravityWindow(
   return tightest
 }
 
+const MONTHLY_WINDOW_MINUTES = 43200
+// Calendar billing cycles (e.g. Cursor) span 28–31 days, with up to ±1h DST shift.
+const MIN_MONTHLY_WINDOW_MINUTES = 28 * 24 * 60 - 60
+const MAX_MONTHLY_WINDOW_MINUTES = 31 * 24 * 60 + 60
+
+function matchesTemplateWindowMinutes(windowMinutes: number, minutes: number | null): boolean {
+  if (minutes === MONTHLY_WINDOW_MINUTES) {
+    return (
+      windowMinutes >= MIN_MONTHLY_WINDOW_MINUTES && windowMinutes <= MAX_MONTHLY_WINDOW_MINUTES
+    )
+  }
+  return minutes === null || windowMinutes === minutes
+}
+
 const WINDOW_KEYS: readonly [
   key: string,
   minutes: number | null,
@@ -75,7 +89,7 @@ const WINDOW_KEYS: readonly [
   ['5h', 300, (p) => p.session],
   ['7d', 10080, (p) => p.weekly],
   ['fable', null, (p) => p.fableWeekly],
-  ['30d', 43200, (p) => p.monthly]
+  ['30d', MONTHLY_WINDOW_MINUTES, (p) => p.monthly]
 ]
 
 function resolveTemplateWindow(
@@ -87,7 +101,9 @@ function resolveTemplateWindow(
     p.provider === 'antigravity' && p.buckets?.length && (minutes === 300 || minutes === 10080)
       ? pickAntigravityWindow(p.buckets, minutes)
       : pick(p)
-  return candidate && (minutes === null || candidate.windowMinutes === minutes) ? candidate : null
+  return candidate && matchesTemplateWindowMinutes(candidate.windowMinutes, minutes)
+    ? candidate
+    : null
 }
 
 /** Reset timestamps for every window placeholder a template can read, so countdown clocks stay aligned. */
@@ -117,6 +133,7 @@ export function buildUsageFormatValues(
   p: ProviderRateLimits,
   options: UsageFormatValueOptions
 ): UsageFormatValues {
+  const now = options.now ?? Date.now()
   const values: UsageFormatValues = {
     provider: getProviderDisplayName(p.provider),
     plan: formatPlanLabel(p.planType, p.provider) ?? ''
@@ -127,7 +144,7 @@ export function buildUsageFormatValues(
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
-      resetsAt != null ? formatCompactResetDuration(resetsAt - options.now, options.t) : ''
+      resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])

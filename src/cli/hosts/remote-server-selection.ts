@@ -1,8 +1,15 @@
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { isLocalEnvironmentSelector } from './local-environment-selector'
+import { isLocalEnvironmentSelector, LOCAL_ENVIRONMENT } from './local-environment-selector'
 
 /** How this invocation chose a paired server: `label` names it, `flag` repeats it (absent when inherited from the environment). */
 export type RemoteServerSelection = { label: string; flag?: string }
+
+function environmentFlag(value: string): string {
+  // Keep flag-like names in one argument, including dotted names in PowerShell.
+  return value.startsWith('--')
+    ? quoteCliCommandArgument(`--environment=${value}`)
+    : `--environment ${quoteCliCommandArgument(value)}`
+}
 
 export function describeRemoteServerSelection(
   flags: ReadonlyMap<string, string | boolean>,
@@ -12,12 +19,8 @@ export function describeRemoteServerSelection(
   if (typeof environment === 'string') {
     const selector: unknown = environment
     // An explicit local route suppresses ambient ORCA_ENVIRONMENT and pairing codes.
-    return isLocalEnvironmentSelector(selector)
-      ? undefined
-      : {
-          label: `--environment ${environment}`,
-          flag: `--environment ${quoteCliCommandArgument(environment)}`
-        }
+    const flag = environmentFlag(environment)
+    return isLocalEnvironmentSelector(selector) ? undefined : { label: flag, flag }
   }
   if (flags.has('pairing-code')) {
     // Never echo a pairing code into output an agent may log.
@@ -34,11 +37,21 @@ export function describeRemoteServerSelection(
     const environmentId = host.slice('runtime:'.length)
     return {
       label: `--host ${host}`,
-      flag: `--environment ${quoteCliCommandArgument(environmentId)}`
+      flag: environmentFlag(environmentId)
     }
   }
   // Same precedence as RuntimeClient: an empty ORCA_PAIRING_CODE still wins and means local.
   const ambientPairing =
     env.ORCA_PAIRING_CODE !== undefined ? 'ORCA_PAIRING_CODE' : 'ORCA_REMOTE_PAIRING'
   return env[ambientPairing]?.trim() ? { label: ambientPairing } : undefined
+}
+
+/** The flag a printed follow-up command repeats, so it reaches the host this output came from. */
+export function followUpServerFlag(
+  flags: ReadonlyMap<string, string | boolean>
+): string | undefined {
+  // Why: without the local pin, an inherited ORCA_ENVIRONMENT or pairing code would send the follow-up to a paired server.
+  return isLocalEnvironmentSelector(flags.get('environment'))
+    ? `--environment ${LOCAL_ENVIRONMENT}`
+    : describeRemoteServerSelection(flags)?.flag
 }

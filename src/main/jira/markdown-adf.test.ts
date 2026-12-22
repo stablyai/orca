@@ -286,6 +286,15 @@ it('preserves prose-separated URLs, IPv6 authorities and surrounding literal del
   const values = [
     ['https://a.com。https://b.com', '<https://a.com>。<https://b.com>'],
     [
+      '文字 https://a.com中文https://b.com/y中文 suffix',
+      '文字 <https://a.com>中文<https://b.com/y>中文 suffix'
+    ],
+    [
+      'https://a.com中文www.b.com/y中文',
+      '<https://a.com>中文[www.b.com/y](http://www.b.com/y)中文'
+    ],
+    ['wordhttps://a.com/x 中文https://b.com/y', 'wordhttps://a.com/x 中文https://b.com/y'],
+    [
       'http://[::1]。next http://user@[::1]:8080/path',
       '<http://[::1]>。next <http://user@[::1]:8080/path>'
     ],
@@ -771,4 +780,49 @@ it('renders Jira task lists as GFM checkboxes, including nested, multi-node and 
   expect(adfToMarkdownText(doc)).toBe(
     '* [x] Write **migration**\n* [ ] Run\n  load test\n  * [x] nested\n\n- plan\n  * [x] inside bullet'
   )
+})
+
+it('keeps a Jira decision with marks on one line', () => {
+  const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, marks })
+  const decision = (...content: unknown[]) => ({
+    type: 'decisionItem',
+    attrs: { localId: 'd', state: 'DECIDED' },
+    content
+  })
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'decisionList',
+        attrs: { localId: 'l' },
+        content: [
+          decision(text('We will '), text('ship', [{ type: 'strong' }]), text(' on Friday')),
+          decision(text('Keep the flag'))
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('We will **ship** on Friday\n\nKeep the flag')
+})
+
+it('keeps a media caption with marks on one line', () => {
+  const doc = {
+    type: 'doc',
+    content: [
+      {
+        type: 'mediaSingle',
+        content: [
+          { type: 'media', attrs: { type: 'external', url: 'https://example.com/a.png' } },
+          {
+            type: 'caption',
+            content: [
+              { type: 'text', text: 'Figure ' },
+              { type: 'text', text: 'one', marks: [{ type: 'em' }] }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+  expect(adfToMarkdownText(doc)).toBe('![Image](https://example.com/a.png)\n\nFigure _one_')
 })

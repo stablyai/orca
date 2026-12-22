@@ -18,7 +18,7 @@ export type SessionSearchScanRoots = Omit<
 >
 
 export type SessionSearchDiscovery = {
-  /** Newest first with Codex hardlink aliases collapsed, matching session-list discovery. */
+  /** Newest first with Codex hardlink and Antigravity transcript aliases collapsed, matching session-list discovery. */
   candidates: SessionFileChoice[]
   discoveries: SessionFileDiscovery[]
   issues: AiVaultScanIssue[]

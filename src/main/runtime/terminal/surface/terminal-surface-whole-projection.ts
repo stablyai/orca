@@ -14,11 +14,10 @@ import type { WorkspaceLayout } from '../../../../shared/workspace-layout/worksp
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import {
   collectWorkspacePaneFacts,
-  pairedRuntimeHostOfBinding,
-  spilledTerminalTab,
   toRuntimeSyncedLeaves,
   type MainPaneFacts
 } from './terminal-surface-workspaces'
+import { pairedRuntimeHostOfBinding, spilledTerminalTab } from './terminal-surface-routing'
 
 export type WholePartitionSurfaces = {
   tabs: RuntimeSyncedTab[]
@@ -116,7 +115,7 @@ export class SurfaceRevisionLog {
       return
     }
     this.entries.push({ revision: this.revision, worktreeIds })
-    if (this.entries.length > 32) {
+    if (this.entries.length > 64) {
       this.entries.shift()
       this.fullRevision = this.entries[0]!.revision - 1
     }

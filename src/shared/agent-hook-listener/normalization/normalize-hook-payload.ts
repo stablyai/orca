@@ -9,7 +9,7 @@ import {
   isClaudeCompactCompletionConsumed,
   markClaudeCompactCompletionConsumed
 } from '../providers/claude/lifecycle/claude-compact-completion'
-import { isProcessExitSessionEnd, parseHookEnvelope } from '../hook-envelope'
+import { isProcessExitSessionEnd, isUserEndedSessionEnd, parseHookEnvelope } from '../hook-envelope'
 import { readFirstString } from '../interactive-tool'
 import type { AgentHookEventPayload } from '../listener-event'
 import { normalizeClaudePromptId, normalizeGrokPromptId } from '../listener-limits'
@@ -226,6 +226,7 @@ export function normalizeHookPayload(
       providerSession: providerSession ?? undefined,
       hookEventName: 'SessionEnd',
       agentPresence: { ...agentPresence, ended: true as const },
+      endedByUser: isUserEndedSessionEnd(eventName, hookPayloadRecord) || undefined,
       payload
     }
   }
@@ -307,6 +308,7 @@ export function normalizeHookPayload(
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
+    ...(sessions.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
     ...turnlessPost.markers,
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,

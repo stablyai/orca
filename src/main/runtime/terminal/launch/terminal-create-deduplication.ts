@@ -154,7 +154,8 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
       ptyId: session.id,
       worktreeId,
       title: session.title || null,
-      surface: 'background'
+      surface: 'background',
+      isReattach: true
     }
   }
 
@@ -188,16 +189,22 @@ export abstract class OrcaRuntimeWithTerminalCreateDeduplication extends OrcaRun
     opts: TerminalCreateOptions,
     adoptedStablePane: boolean
   ): RuntimeTerminalCreate {
-    if (opts.startupFollowup && !adoptedStablePane) {
-      const onFailed = opts.startupFollowup.onFailed
-      void this.deliverStartupFollowup(terminal.handle, opts.startupFollowup, {
-        terminalCreation: terminal,
-        ...(opts.signal ? { signal: opts.signal } : {})
-      }).then((delivered) => {
-        if (!delivered) {
-          onFailed?.()
-        }
-      })
+    const followup = opts.startupFollowup
+    if (adoptedStablePane) {
+      followup?.onSettled?.(false)
+    } else if (followup) {
+      const deliver = () =>
+        this.deliverStartupFollowup(terminal.handle, followup, {
+          terminalCreation: terminal,
+          manualContinuation: followup.manualContinuation,
+          signal: followup.manualContinuation?.signal,
+          assertBeforePromptWrite: followup.assertBeforePromptWrite,
+          ...(opts.signal ? { signal: opts.signal } : {})
+        })
+      const accepted = followup.workerBound
+        ? followup.workerBound.then((bound) => bound && deliver())
+        : deliver()
+      void accepted.then(followup.onSettled)
     }
     return terminal
   }

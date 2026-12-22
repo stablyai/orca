@@ -27,6 +27,18 @@ export function serveBrowserClose(
       command: { type: 'closeBrowserPage', workspace: worktreeId, browserTabId: tabId, pageId }
     }
   }
+  const savedTab = session.browserTabsByWorktree?.[worktreeId]?.find((entry) => entry.id === tabId)
+  if (
+    pageId &&
+    savedTab?.pageIds &&
+    savedTab.pageIds.length > 1 &&
+    savedTab.pageIds.includes(pageId)
+  ) {
+    return {
+      change: (next) => withoutServeBrowserPages(next, tabId, pageId),
+      command: { type: 'closeBrowserPage', workspace: worktreeId, browserTabId: tabId, pageId }
+    }
+  }
   return {
     change: (next) => withoutServeBrowserPages(next, tabId),
     command: {

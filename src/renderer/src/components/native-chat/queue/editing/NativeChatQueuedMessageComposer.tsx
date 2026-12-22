@@ -1,11 +1,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Pencil } from 'lucide-react'
 import { NativeChatComposer } from '../../composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import type { NativeChatStructuredComposerTransport } from '../../composer/submit/native-chat-structured-composer-transport'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { QueuedMessageInlineEditor } from './native-chat-queued-edit-session'
-import { useTranslate } from '@/i18n/use-translate'
 
 export type QueuedEditAttachTarget = {
   terminalTabId: string
@@ -25,7 +23,7 @@ export function NativeChatQueuedMessageComposer({
   images?: ReactNode
   attachTo?: QueuedEditAttachTarget
 }): React.JSX.Element {
-  const t = useTranslate()
+  const imageCount = editor.imagesCapable ? null : images
   const composer = useRef<NativeChatComposerHandle>(null)
   const row = useRef<HTMLDivElement>(null)
   const awaitingFocus = useRef(true)
@@ -72,13 +70,13 @@ export function NativeChatQueuedMessageComposer({
   }, [])
   return (
     <div ref={row} data-queued-message-editor className="px-2.5 py-1.5">
-      <div className="flex min-h-7 items-center gap-1.5 text-xs text-muted-foreground">
-        {/* The rows' 4px icon gap, so the label starts on their text column. */}
-        <Pencil className="-mr-0.5 size-3.5 shrink-0" aria-hidden />
-        <span>{t('components.native-chat.queuedMessages.editingMessage', 'Editing message')}</span>
-        {sender}
-        {!editor.imagesCapable ? images : null}
-      </div>
+      {sender || imageCount ? (
+        // Past the rows' 14px icon and 4px gap, so the sender stays on their text column.
+        <div className="flex min-h-7 items-center gap-1.5 pl-4.5 text-xs text-muted-foreground">
+          {sender}
+          {imageCount}
+        </div>
+      ) : null}
       {attachTo ? (
         <NativeChatComposer
           ref={composer}

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rm, utimes, writeFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
-import { lock } from 'proper-lockfile'
+import { lock } from '../../../src/shared/filesystem/file-lock.ts'
 
 export const VITE_CACHE_USAGE_DIRECTORY = '.orca-vite-cache-v1'
 // Windows and WSL can share a hostname while using separate PID namespaces.

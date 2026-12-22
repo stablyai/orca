@@ -1,3 +1,4 @@
+import { translate } from '../../../i18n/mobile-i18n'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { GithubReplyMergeActionsModel } from '../../item-detail/use-mobile-tasks-github-reply-merge-actions'
 import { useCallback } from 'react'
@@ -20,6 +21,7 @@ export function useMobileTasksLinearItemActions<
     | 'client'
     | 'commentSendNotice'
     | 'detailPayload'
+    | 'invalidateTaskStreams'
     | 'linearCommentDraft'
     | 'linearSubIssueTitle'
     | 'requestDetailRefresh'
@@ -34,6 +36,7 @@ export function useMobileTasksLinearItemActions<
   const {
     claimPublication,
     client,
+    invalidateTaskStreams,
     linearCommentDraft,
     linearSubIssueTitle,
     tryBeginMutation,
@@ -80,7 +83,9 @@ export function useMobileTasksLinearItemActions<
         )
         const result = linearIssueCommentWrite.interpret(reply)
         if (result.ok === false) {
-          throw new Error(result.error ?? 'Failed to add comment')
+          throw new Error(
+            result.error ?? translate('tasks.itemActions.addCommentFailed', 'Failed to add comment')
+          )
         }
         clearDraft()
         if (!isCurrent()) {
@@ -108,7 +113,11 @@ export function useMobileTasksLinearItemActions<
           return
         }
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to add Linear comment')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate('tasks.itemActions.addLinearCommentFailed', 'Failed to add Linear comment')
+        )
       } finally {
         finish()
       }
@@ -134,13 +143,22 @@ export function useMobileTasksLinearItemActions<
         )
         const issue = linearIssueRead.interpret(reply)
         if (!issue) {
-          throw new Error('Sub-issue not found')
+          throw new Error(
+            translate('tasks.itemActions.linearSubIssueNotFound', 'Sub-issue not found')
+          )
         }
         const opened = createLinearTask(issue) as Extract<TaskItem, { provider: 'linear' }>
         // Only while the parent is still open; Back out of it while this read ran must not reopen a page.
         setActionItem((current) => (current?.key === parentKey ? opened : current))
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load Linear sub-issue')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.loadLinearSubIssueFailed',
+                'Failed to load Linear sub-issue'
+              )
+        )
       } finally {
         finish()
       }
@@ -176,7 +194,10 @@ export function useMobileTasksLinearItemActions<
         )
         const result = linearIssueCreate.interpret(reply)
         if (result.ok === false || !result.id || !result.identifier) {
-          throw new Error(result.error ?? 'Failed to create sub-issue')
+          throw new Error(
+            result.error ??
+              translate('tasks.itemActions.createSubIssueFailed', 'Failed to create sub-issue')
+          )
         }
         const child: LinearIssueChild = {
           id: result.id,
@@ -185,6 +206,7 @@ export function useMobileTasksLinearItemActions<
           url: result.url ?? ''
         }
         setLinearSubIssueTitle('')
+        invalidateTaskStreams?.({ provider: 'linear' })
         setDetailPayload((current) =>
           current?.provider === 'linear'
             ? {
@@ -197,12 +219,19 @@ export function useMobileTasksLinearItemActions<
         )
       } catch (err) {
         triggerError()
-        setError(err instanceof Error ? err.message : 'Failed to create Linear sub-issue')
+        setError(
+          err instanceof Error
+            ? err.message
+            : translate(
+                'tasks.itemActions.createLinearSubIssueFailed',
+                'Failed to create Linear sub-issue'
+              )
+        )
       } finally {
         finish()
       }
     },
-    [client, linearSubIssueTitle, tryBeginMutation]
+    [client, invalidateTaskStreams, linearSubIssueTitle, tryBeginMutation]
   )
   return {
     ...model,
