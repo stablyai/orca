@@ -62,17 +62,19 @@ export function NativeChatModToolSite({
   block,
   result,
   disclosureKey,
+  defaultOpen,
   children
 }: {
   block: NativeChatBlock
   result: NativeChatToolResultBlock | undefined
   /** What the row remembers its open output under. */
   disclosureKey: string | undefined
+  defaultOpen: boolean
   children: ReactNode
 }): React.JSX.Element {
   const call = isToolCallBlock(block) ? block : null
   const callId = call?.callId ?? null
-  const { open: isExpanded } = useNativeChatDisclosure(disclosureKey, false)
+  const { open: isExpanded } = useNativeChatDisclosure(disclosureKey, defaultOpen)
   const props = useMemo(() => {
     if (call === null || callId === null) {
       return null

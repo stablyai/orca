@@ -88,12 +88,13 @@ export function NativeChatToolRunMemberList({
           const line = {
             block: row.block,
             result: row.result,
+            defaultOpen,
             disclosureKey:
               disclosureId === undefined ? undefined : `line:${disclosureId}:${row.lineIdentity}`
           }
           return (
             <NativeChatModToolSite {...line}>
-              <NativeChatToolLine {...line} defaultOpen={defaultOpen} />
+              <NativeChatToolLine {...line} />
             </NativeChatModToolSite>
           )
         }
