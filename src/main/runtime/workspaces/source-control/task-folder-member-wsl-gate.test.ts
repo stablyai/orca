@@ -167,8 +167,8 @@ it("lets the user's commit start the member's distro, so the next poll reads it"
       message: 'fix'
     })
   ).resolves.toMatchObject({ commitHash: 'abc123' })
-  await poll()
-  expect(fake.spawned.filter((cwd) => cwd === member)).toEqual([member])
+  const next = await poll()
+  expect(next.repositories[0]?.statusToken).toBeTruthy()
 })
 
 it('reports a stopped member as a row, touching neither its share nor the allowed WSL root', async () => {

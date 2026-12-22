@@ -65,42 +65,51 @@ export async function resolveTerminalCwdCandidates(
   return candidates
 }
 
+function addCwdScopeVariant(
+  provider: StructuredAgentId,
+  candidate: string,
+  keys: Set<string>
+): void {
+  const trimmed = candidate.trim()
+  if (!trimmed) {
+    return
+  }
+  const normalized = foldDarwinPrivateTmp(
+    normalizeRuntimePathForLocalPlatform(trimmed, process.platform),
+    process.platform
+  )
+  keys.add(`path:${CASE_INSENSITIVE_HOST ? normalized.toLowerCase() : normalized}`)
+  if (provider === 'claude') {
+    // Claude buckets fold non-alphanumerics to `-`, so distinct paths like my_app/my-app collide.
+    for (const variant of trimmed === normalized ? [trimmed] : [trimmed, normalized]) {
+      for (const bucket of claudeProjectBuckets(variant)) {
+        keys.add(`bucket:${CASE_INSENSITIVE_HOST ? bucket.toLowerCase() : bucket}`)
+      }
+    }
+  }
+}
+
+/** Pure synchronous lexical/bucket keys (a strict subset of `cwdScopeKeys`) for early conflict refusal without realpath I/O. */
+export function lexicalCwdScopeKeys(provider: StructuredAgentId, rawPath: string): Set<string> {
+  const keys = new Set<string>()
+  addCwdScopeVariant(provider, canonicalizePathInput(rawPath), keys)
+  return keys
+}
+
 export async function cwdScopeKeys(
   provider: StructuredAgentId,
   rawPath: string
 ): Promise<Set<string>> {
   const trimmedRaw = rawPath.trim()
   const canonical = canonicalizePathInput(trimmedRaw)
-  const variants = new Set<string>()
   const keys = new Set<string>()
-  const addVariant = (candidate: string) => {
-    const trimmed = candidate.trim()
-    if (!trimmed) {
-      return
-    }
-    const normalized = foldDarwinPrivateTmp(
-      normalizeRuntimePathForLocalPlatform(trimmed, process.platform),
-      process.platform
-    )
-    variants.add(trimmed)
-    variants.add(normalized)
-    keys.add(`path:${CASE_INSENSITIVE_HOST ? normalized.toLowerCase() : normalized}`)
-  }
-  addVariant(canonical)
+  addCwdScopeVariant(provider, canonical, keys)
   if (!isWslUncPath(canonical)) {
     const resolved =
       (await realpath(trimmedRaw).catch(() => null)) ??
       (canonical !== trimmedRaw ? await realpath(canonical).catch(() => null) : null)
     if (resolved) {
-      addVariant(canonicalizePathInput(resolved))
-    }
-  }
-  if (provider === 'claude') {
-    // Claude buckets fold non-alphanumerics to `-`, so distinct paths like my_app/my-app collide.
-    for (const variant of variants) {
-      for (const bucket of claudeProjectBuckets(variant)) {
-        keys.add(`bucket:${CASE_INSENSITIVE_HOST ? bucket.toLowerCase() : bucket}`)
-      }
+      addCwdScopeVariant(provider, canonicalizePathInput(resolved), keys)
     }
   }
   return keys
