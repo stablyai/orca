@@ -56,11 +56,11 @@ describe('remote browser select popup accessible name', () => {
     expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
 
     document.body.innerHTML =
-      '<span id="l">Repeat <input value="5"> times</span><select id="s" aria-labelledby="l"><option>A</option></select>'
-    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Repeat 5 times')
+      '<span id="l">Repeat <input aria-label="count" value="5"> on <input type="number" value="1" aria-valuetext="Monday"></span><select id="s" aria-labelledby="l"><option>A</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Repeat 5 on Monday')
 
     document.body.innerHTML =
-      '<span id="t" title="Country"></span><select id="s" aria-labelledby="t"><option>US</option></select>'
+      '<span id="t"><span title="Country"></span></span><select id="s" aria-labelledby="t"><option>US</option></select>'
     expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Country')
 
     document.body.innerHTML =
