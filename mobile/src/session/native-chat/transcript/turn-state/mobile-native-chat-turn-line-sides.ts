@@ -19,12 +19,22 @@ type Side = { index: number; side: MobileNativeChatTurnLineSide }
 
 const UNFINISHED_VERDICTS: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
 
-type TurnRows = { indices: readonly number[]; foldRowAt: (index: number) => NativeChatTurnFoldRow }
+type TurnRows = {
+  indices: readonly number[]
+  foldRowAt: (index: number) => NativeChatTurnFoldRow
+  /** False for a row that only sits in the turn, which can't look up the turn's line to draw it. */
+  ownedAt: (index: number) => boolean
+  /** Background work still running: it folds once it finishes. */
+  worksAt: (index: number) => boolean
+}
 
 const drawsReply = (row: NativeChatTurnFoldRow): boolean => row.draws && row.role !== 'user'
 
 /** The rows of one turn that fold once it settles, whether or not it is open. */
-function rowsThatFold({ indices, foldRowAt }: TurnRows): ReadonlySet<number> {
+function rowsThatFold({
+  indices,
+  foldRowAt
+}: Pick<TurnRows, 'indices' | 'foldRowAt'>): ReadonlySet<number> {
   const rows = indices.map(foldRowAt)
   const { foldedRows } = nativeChatTurnFold({
     rows,
@@ -38,7 +48,7 @@ function rowsThatFold({ indices, foldRowAt }: TurnRows): ReadonlySet<number> {
  *  while nothing is under it, then right above the first step. An answer with no steps yet has none,
  *  as it has none once settled. */
 function runningLine(top: Side, turn: TurnRows): Side | null {
-  const { indices, foldRowAt } = turn
+  const { indices, foldRowAt, ownedAt, worksAt } = turn
   const first = indices.find((index) => drawsReply(foldRowAt(index)))
   if (first === undefined) {
     return top
@@ -50,8 +60,13 @@ function runningLine(top: Side, turn: TurnRows): Side | null {
       return { index, side: 'within' }
     }
     // Words fold once more follow them, but the line must not jump above words already read.
-    if (replyEnd === undefined && folds.has(index)) {
-      return index === first ? top : { index, side: 'above' }
+    if (replyEnd === undefined && (folds.has(index) || worksAt(index))) {
+      if (index === first) {
+        return top
+      }
+      if (ownedAt(index)) {
+        return { index, side: 'above' }
+      }
     }
   }
   return null
@@ -64,7 +79,7 @@ function foldLine(top: Side, turn: TurnRows, folded: ReadonlySet<number> | null)
     return top
   }
   const hidden = folded ?? rowsThatFold(turn)
-  const index = turn.indices.find((at) => hidden.has(at))
+  const index = turn.indices.find((at) => hidden.has(at) && turn.ownedAt(at))
   return index === undefined || index === first ? top : { index, side: 'above' }
 }
 
@@ -77,17 +92,19 @@ export function mobileNativeChatTurnLineSides({
   expandedTurnKeys,
   turnKeys,
   foldRowAt,
+  ownedAt,
+  worksAt,
   drawsAt
 }: {
   turnBars: MobileNativeChatTurnBars
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>
   fold: NativeChatTurnFold
   expandedTurnKeys: ReadonlySet<string>
+  /** The turn each row sits in, a worker's start row included, as the fold reads them. */
   turnKeys: readonly (string | undefined)[]
-  foldRowAt: (index: number) => NativeChatTurnFoldRow
   /** False for rows the list leaves out, such as the thought the live line shows. */
   drawsAt: (index: number) => boolean
-}): Map<number, MobileNativeChatTurnLineSide> {
+} & Omit<TurnRows, 'indices'>): Map<number, MobileNativeChatTurnLineSide> {
   const indicesByTurn = new Map<string, number[]>()
   turnKeys.forEach((turnKey, index) => {
     if (turnKey !== undefined && drawsAt(index)) {
@@ -106,14 +123,18 @@ export function mobileNativeChatTurnLineSides({
       continue
     }
     const top: Side = { index: bar.index, side: bar.above ? 'above' : 'below' }
-    const turn = { indices: indicesByTurn.get(turnKey) ?? [], foldRowAt }
+    const turn = { indices: indicesByTurn.get(turnKey) ?? [], foldRowAt, ownedAt, worksAt }
     let line: Side | null = null
     if (status.workedSeconds == null) {
       line = runningLine(top, turn)
     } else if (fold.foldableTurnKeys.has(turnKey)) {
       line = foldLine(top, turn, expandedTurnKeys.has(turnKey) ? null : fold.foldedRows)
     } else if (status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)) {
-      const last = turn.indices.findLast((index) => foldRowAt(index).draws)
+      // Cards outlive their turn and some draw no line, so it stays with the turn's own words.
+      const last = turn.indices.findLast((index) => {
+        const row = foldRowAt(index)
+        return row.draws && !row.outlivesTurn && ownedAt(index)
+      })
       line = last === undefined ? top : { index: last, side: 'below' }
     }
     if (line) {

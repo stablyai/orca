@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { useMobileNativeChatTurnDisclosure } from './use-mobile-native-chat-turn-disclosure'
 import type { MobileNativeChatTurnDisclosureInput } from './mobile-native-chat-turn-disclosure-types'
@@ -267,6 +268,58 @@ describe('where the turn line draws', () => {
       ask.id,
       reply.id,
       'line'
+    ])
+  })
+
+  it('draws the line over a first step that has not folded yet, or that no turn owns', () => {
+    const task: NativeChatMessage = {
+      ...commands,
+      id: 'task',
+      blocks: [
+        { type: 'background-task', taskId: 't1', kind: 'command', label: 'Build', state: 'working' }
+      ]
+    }
+    const start: NativeChatMessage = {
+      ...commands,
+      id: 'start',
+      role: 'system',
+      agentStart: true,
+      blocks: [{ type: 'text', text: 'Started a worker' }]
+    }
+    expect(drawn(disclose([ask, task, reply]))).toEqual([ask.id, 'line', task.id, reply.id])
+    // Orca writes the start row itself, so the journal gives it no turn.
+    const item = (row: NativeChatMessage, turnScope: AgentJournalRenderItem['turnScope']) =>
+      ({
+        itemId: row.id,
+        body: { kind: 'message', role: row.role },
+        turnScope
+      }) as AgentJournalRenderItem
+    const inTurn = { kind: 'turn', turnItemId: ask.id } as const
+    const turnJournal = {
+      items: [item(ask, inTurn), item(start, { kind: 'thread' }), item(reply, inTurn)],
+      submissions: []
+    }
+    expect(drawn(disclose([ask, start, reply], { turnJournal }))).toEqual([
+      ask.id,
+      'line',
+      start.id,
+      reply.id
+    ])
+  })
+
+  it('keeps a stopped turn’s line off a card that cannot draw it', () => {
+    const saved: NativeChatMessage = {
+      ...commands,
+      id: 'saved',
+      role: 'system',
+      blocks: [],
+      orcaNotice: 'bot-created'
+    }
+    expect(drawn(disclose([ask, reply, saved], settled('cancellation')))).toEqual([
+      ask.id,
+      reply.id,
+      'line',
+      saved.id
     ])
   })
 

@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import {
   mobileNativeChatOutlivesTurn,
+  mobileNativeChatRunsInBackground,
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
@@ -234,9 +235,11 @@ export function useMobileNativeChatTranscriptRows({
             completedByTurn,
             fold,
             expandedTurnKeys,
-            turnKeys,
+            turnKeys: workTurnKeys,
             foldRowAt: (index) =>
-              mobileNativeChatFoldRow(rows[index]!, turnKeys[index], receipts, botAnswers),
+              mobileNativeChatFoldRow(rows[index]!, workTurnKeys[index], receipts, botAnswers),
+            ownedAt: (index) => turnKeys[index] !== undefined,
+            worksAt: (index) => mobileNativeChatRunsInBackground(rows[index]!),
             drawsAt: (index) => !undrawnRows.has(index) && rows[index]!.id !== liveReasoningId
           })
         : new Map<number, MobileNativeChatTurnLineSide>(),
@@ -254,7 +257,8 @@ export function useMobileNativeChatTranscriptRows({
       receipts,
       rows,
       turnKeys,
-      undrawnRows
+      undrawnRows,
+      workTurnKeys
     ]
   )
   const rowGaps = useMemo(() => {
