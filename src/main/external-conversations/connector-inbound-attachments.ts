@@ -17,6 +17,7 @@ const downloadSlots = new PrioritySemaphore(4)
 
 export type InboundAttachmentKind = 'image' | 'file' | 'audio' | 'video' | 'unsupported'
 export type InboundAttachmentItem = {
+  id?: string
   key: string
   name: string
   mimeType?: string
@@ -41,6 +42,8 @@ export type PlatformAttachmentAdapter<TMessage = unknown> = {
     item: InboundAttachmentItem,
     opts: { maxBytes: number; signal: AbortSignal }
   ): Promise<Buffer>
+  /** Lines that let the assistant fetch files over the count limit itself; without it, the sender is told. */
+  listMore?(items: InboundAttachmentItem[]): string
 }
 
 type FailureReason = InboundAttachmentErrorKind | 'empty' | 'storage'
@@ -162,14 +165,21 @@ export async function resolveInboundAttachments<TMessage>(
   const limits = askerImageLimits(options.agent)
   let remainingInlineBytes = limits.maxTotalBytes
   const notices = new Set<string>()
-  if (allItems.length > MAX_INBOUND_ATTACHMENTS) {
+  // A file no one can download is reported like any other, even past the count limit.
+  const taken = allItems.filter(
+    (item, i) =>
+      i < MAX_INBOUND_ATTACHMENTS ||
+      (adapter.listMore && (item.sizeBytes ?? 0) > MAX_INBOUND_FILE_BYTES)
+  )
+  const more = allItems.filter((item) => !taken.includes(item))
+  if (more.length > 0 && !adapter.listMore) {
     notices.add(
       `Only the first ${MAX_INBOUND_ATTACHMENTS} attachments were attached; send the rest separately.`
     )
   }
 
   const downloadable: { item: InboundAttachmentItem; name: string }[] = []
-  for (const item of allItems.slice(0, MAX_INBOUND_ATTACHMENTS)) {
+  for (const item of taken) {
     if (item.kind === 'unsupported') {
       notices.add(UNSUPPORTED_ATTACHMENT_NOTICE)
     } else {
@@ -217,6 +227,9 @@ export async function resolveInboundAttachments<TMessage>(
     promptLines.push(
       `[${inline ? 'image' : 'file'}: ${formatAbout(out.fileName, mime, out.size)}, saved at ${out.path}]`
     )
+  }
+  if (more.length > 0 && adapter.listMore) {
+    promptLines.push(adapter.listMore(more))
   }
   return {
     promptLines,

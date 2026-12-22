@@ -6,6 +6,7 @@ import {
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { structuredAgentSessionIdOfDraftScope } from '../../drafts/native-chat-draft-scope'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { getKnownExecutionHostIdForWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../../../lib/workspace/ownership/resolve-owner'
 import { getConnectionIdFromState } from '../../../../lib/workspace/ownership/connection-owner-resolution'
@@ -83,6 +84,34 @@ export function resolveNativeChatAttachmentOwner(
     return { kind: 'not-ready' }
   }
   return resolveNativeChatAttachmentOwnerForWorktree(state, worktreeId)
+}
+
+/** A pending paste can follow the same live terminal through several tab changes. */
+export function capturePaneAttachmentDestination(
+  scope: string | undefined
+): ((destination: string) => NativeChatAttachmentOwner | undefined) | undefined {
+  const source = scope && !structuredAgentSessionIdOfDraftScope(scope) && parsePaneKey(scope)
+  if (!source) {
+    return
+  }
+  const state = useAppStore.getState()
+  const worktreeId = findTerminalTabWorktreeId(state.tabsByWorktree, source.tabId)
+  const ptyId = state.terminalLayoutsByTabId[source.tabId]?.ptyIdsByLeafId?.[source.leafId]
+  if (!worktreeId || !ptyId) {
+    return
+  }
+  return (destination) => {
+    const target = parsePaneKey(destination)
+    const current = useAppStore.getState()
+    if (
+      target?.leafId !== source.leafId ||
+      current.terminalLayoutsByTabId[target.tabId]?.ptyIdsByLeafId?.[target.leafId] !== ptyId ||
+      findTerminalTabWorktreeId(current.tabsByWorktree, target.tabId) !== worktreeId
+    ) {
+      return
+    }
+    return resolveNativeChatAttachmentOwnerForWorktree(current, worktreeId)
+  }
 }
 
 export function resolveNativeChatAttachmentHost(

@@ -21,7 +21,11 @@ const attachmentUploadFile = () => ({
 
 export const AttachmentUploadStartParams = lazyZodSchema(() =>
   z.union([
-    z.strictObject({ sessionId: SessionId, ...attachmentUploadFile() }),
+    z.strictObject({
+      sessionId: SessionId,
+      pasteId: z.uuid().optional(),
+      ...attachmentUploadFile()
+    }),
     z.strictObject({ item: z.uuid(), ...attachmentUploadFile() }),
     z.strictObject({ terminal: z.string().min(1).max(256), ...attachmentUploadFile() })
   ])

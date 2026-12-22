@@ -30,8 +30,8 @@ import {
   syncBunAotCliMarker,
   type BunAotCliRevokeScope
 } from './bun-aot-runtime-download'
-import { setBunAotFallbackObserver, setBunAotHealthEnrollment } from './bun-aot-runtime-health'
-import { FALLBACK_CIRCUIT_BREAKER_THRESHOLD } from './bun-aot-runtime-lifecycle'
+import { setBunAotHealthEnrollment } from './bun-aot-runtime-health'
+import { bindBunAotCircuitBreakerObservers, BunAotCircuitBreaker } from './bun-aot-circuit-breaker'
 
 export function evaluateStoreBunAotRollout(
   store: Store,
@@ -104,7 +104,7 @@ export type EarlyBunAotSafetyState = {
   failureMarkerChecked: boolean
   pendingFailureMarkerCheck: Promise<void> | null
   installCancelEpoch: number
-  earlyFallbackCount: number
+  breaker: BunAotCircuitBreaker
   pendingAutoDisabledReason: string | null
   unsubscribeEarlyPolicy: (() => void) | null
 }
@@ -115,7 +115,7 @@ export function createInitialEarlyBunAotSafetyState(): EarlyBunAotSafetyState {
     failureMarkerChecked: false,
     pendingFailureMarkerCheck: null,
     installCancelEpoch: 0,
-    earlyFallbackCount: 0,
+    breaker: new BunAotCircuitBreaker(),
     pendingAutoDisabledReason: null,
     unsubscribeEarlyPolicy: null
   }
@@ -186,6 +186,9 @@ export async function runBunAotBootPreparation(options: {
   state.failureMarkerChecked =
     decision.enabled && process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1'
   state.disabledAfterFailure = boot.disabledAfterFailure
+  if (boot.disabledAfterFailure) {
+    state.breaker.trip()
+  }
   if (policy?.killSwitch === true) {
     const policyChannel = releaseAssetPolicyChannelForAppVersion(appVersion) ?? undefined
     void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
@@ -225,20 +228,16 @@ export function installEarlyBunAotSafetyHooks(
       void revokeAllBunAotCliMarkers(userDataPath, policyChannel)
     }
   })
-  setBunAotFallbackObserver((childRole, fallbackReason) => {
-    if (state.disabledAfterFailure) {
-      return
+  bindBunAotCircuitBreakerObservers({
+    breaker: state.breaker,
+    isActive: () => !state.disabledAfterFailure,
+    onTrip: (reason) => {
+      state.disabledAfterFailure = true
+      state.pendingAutoDisabledReason = reason
+      disableBunAotForFutureSpawns()
+      void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason)
+      void syncBunAotCliMarker({ userDataPath, appVersion, enabled: false, binaryPresent: false })
     }
-    state.earlyFallbackCount += 1
-    if (childRole !== 'daemon' && state.earlyFallbackCount < FALLBACK_CIRCUIT_BREAKER_THRESHOLD) {
-      return
-    }
-    state.disabledAfterFailure = true
-    const reason = `${childRole}_${fallbackReason}`
-    state.pendingAutoDisabledReason = reason
-    disableBunAotForFutureSpawns()
-    void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, reason)
-    void syncBunAotCliMarker({ userDataPath, appVersion, enabled: false, binaryPresent: false })
   })
   if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
     disableBunAotForFutureSpawns()

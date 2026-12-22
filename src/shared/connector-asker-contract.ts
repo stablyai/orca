@@ -31,6 +31,8 @@ export const ConnectorContextItem = lazyZodSchema(() => {
     z.object({
       kind: z.literal('quoted'),
       name: z.string().min(1).max(200).optional(),
+      // Its author isn't on Who can ask.
+      noAccess: z.literal(true).optional(),
       text: z.string()
     }),
     z.object({ kind: z.literal('unreadable') }),

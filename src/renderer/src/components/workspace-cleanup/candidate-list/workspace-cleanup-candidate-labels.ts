@@ -11,6 +11,8 @@ export function getWorkspaceCleanupBlockerLabel(blocker: WorkspaceCleanupBlocker
         'auto.components.workspace.cleanup.candidateRow.mainWorkspaceBlocker',
         'Main workspace'
       )
+    case 'locked-by-git':
+      return translate('workspaceCleanup.removal.toast.reason.lockedByGit', 'Locked by Git')
     case 'folder-repo':
       return translate(
         'auto.components.workspace.cleanup.candidateRow.folderProjectBlocker',

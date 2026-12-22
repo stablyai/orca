@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   LARK_CARD_MAX_BYTES,
   buildAnswerCard,
@@ -146,10 +146,10 @@ describe('Lark Card JSON 2.0 builder', () => {
     )
   })
 
-  it('builds a clean answer card with answer preview summary and grey footer', () => {
+  it('builds a clean answer card with answer preview summary and grey footer', async () => {
     const markdown =
       'The nightly export timed out after **120 s** because the query scans all historical rows.\n\n- **Cause:** Missing date filter.'
-    const card = buildAnswerCard({ markdown, footerText: 'Scout' })
+    const card = await buildAnswerCard({ markdown, footerText: 'Scout' })
 
     expect(card.schema).toBe('2.0')
     expect(card.config).toEqual({
@@ -234,7 +234,7 @@ describe('Lark Card JSON 2.0 builder', () => {
     })
   })
 
-  it('bounds 32 KB answer previews and strips table pipes', () => {
+  it('bounds 32 KB answer previews and strips table pipes', async () => {
     const adversarialInputs = [
       '['.repeat(32_000),
       `a\n${' \n'.repeat(1021)}x`,
@@ -245,13 +245,13 @@ describe('Lark Card JSON 2.0 builder', () => {
       ' | - : '.repeat(500)
     ]
     for (const input of adversarialInputs) {
-      const card = buildAnswerCard({ markdown: input, footerText: 'Scout' })
+      const card = await buildAnswerCard({ markdown: input, footerText: 'Scout' })
       const previewBytes = Buffer.byteLength(card.config.summary?.content.replace(/…$/, '') ?? '')
       expect(previewBytes).toBeGreaterThan(0)
       expect(previewBytes).toBeLessThanOrEqual(120)
     }
 
-    const blankLinesCard = buildAnswerCard({
+    const blankLinesCard = await buildAnswerCard({
       markdown: `a\n${' \n'.repeat(1021)}x   outside the first 2048 characters`,
       footerText: 'Scout'
     })
@@ -262,7 +262,7 @@ describe('Lark Card JSON 2.0 builder', () => {
       '| --- | :---: | ---: |',
       '| Billing | OK | 42 ms |'
     ].join('\n')
-    const tableCard = buildAnswerCard({ markdown: tableMarkdown, footerText: 'Scout' })
+    const tableCard = await buildAnswerCard({ markdown: tableMarkdown, footerText: 'Scout' })
     expect(tableCard.config.summary?.content).toBe('Service Status Latency Billing OK 42 ms')
     expect(tableCard.config.summary?.content).not.toContain('|')
     expect(tableCard.config.summary?.content).not.toContain('---')
@@ -294,8 +294,8 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(resolved.header?.template).toBe('grey')
   })
 
-  it('keeps short answers inline and switches answers >24 KB to reply.md file upload with bounded summary card', () => {
-    const shortDelivery = prepareAnswerDelivery({
+  it('keeps short answers inline and switches answers >24 KB to reply.md file upload with bounded summary card', async () => {
+    const shortDelivery = await prepareAnswerDelivery({
       markdown: 'All checks passed.',
       footerText: 'Scout · Took 4s'
     })
@@ -304,7 +304,7 @@ describe('Lark Card JSON 2.0 builder', () => {
     const longMarkdown = '飞书回复内容 — '.repeat(3_500)
     expect(Buffer.byteLength(longMarkdown, 'utf-8')).toBeGreaterThan(LARK_CARD_MAX_BYTES)
 
-    const longDelivery = prepareAnswerDelivery({
+    const longDelivery = await prepareAnswerDelivery({
       markdown: longMarkdown,
       footerText: 'Scout · Took 14s'
     })
@@ -318,8 +318,50 @@ describe('Lark Card JSON 2.0 builder', () => {
     }
   })
 
-  it('drops an oversized footer so the summary card stays within the limit', () => {
-    const delivery = prepareAnswerDelivery({
+  it('turns images into links and tables after the fifth into code, and leaves code alone', async () => {
+    const contentOf = async (markdown: string, message?: string) =>
+      (await buildAnswerCard({ markdown, message })).body.elements[0]?.content
+    const table = '| a | b |\n|---|---|\n| 1 | 2 |'
+    const five = `${Array(5).fill(table).join('\n\n')}\n\n`
+
+    const untouched = `${five}\`![x](u)\` [link](https://a.test)\n\n\`\`\`\n![x](u)\n${table}\n\`\`\``
+    expect(await contentOf(untouched)).toBe(untouched)
+
+    expect(
+      await contentOf(
+        'A ![chart](https://a.test/c.png "t"), ![](https://a.test/d.png), [![a\\]b](b.svg)](https://a.test)!'
+      )
+    ).toBe(
+      'A [chart](https://a.test/c.png "t"), [https://a.test/d.png](https://a.test/d.png), [a\\]b](https://a.test)!'
+    )
+
+    expect(
+      await contentOf(
+        `${five}| who |\n|---|\n| <at id=ou_amy></at> |\n\n> | q | r |\n> |---|---|\n> | 1 | ![x](u) |\n\nEnd`,
+        '<at user_id="ou_amy">Amy</at>'
+      )
+    ).toBe(
+      `${five}\`\`\`\n| who |\n|---|\n| @Amy |\n\`\`\`\n\n> \`\`\`\n> | q | r |\n> |---|---|\n> | 1 | ![x](u) |\n> \`\`\`\n\nEnd`
+    )
+
+    const long = await prepareAnswerDelivery({ markdown: `${table}\n\n`.repeat(650) })
+    expect(long.mode).toBe('file_upload')
+    if (long.mode === 'file_upload') {
+      expect(serializedCardByteLength(long.summaryCard)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
+    }
+  })
+
+  it('keeps an answer nested too deeply to rewrite as written instead of failing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const markdown = `${'>'.repeat(20_000)} ![x](u)`
+    const delivery = await prepareAnswerDelivery({ markdown })
+    expect(delivery.mode === 'card' && delivery.card.body.elements[0]?.content).toBe(markdown)
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
+  })
+
+  it('drops an oversized footer so the summary card stays within the limit', async () => {
+    const delivery = await prepareAnswerDelivery({
       markdown: 'ok'.repeat(20_000),
       footerText: 'x'.repeat(LARK_CARD_MAX_BYTES)
     })
