@@ -17,6 +17,7 @@ const POSTGRES_IDLE_TRANSACTION_TIMEOUT_MS = 5_000
 const POSTGRES_IDLE_SESSION_TIMEOUT_MS = 60_000
 const POSTGRES_KEEPALIVE_INITIAL_DELAY_MS = 10_000
 const POSTGRES_TRANSACTION_ATTEMPTS = 3
+const PREPARED_REPORT_INTERVAL_MS = 60_000
 const POSTGRES_RETRY_MAX_DELAY_MS = 25
 const SQLITE_BUSY_TIMEOUT_MS = 5_000
 const SQLITE_STATEMENT_CACHE_MAX = 256
@@ -274,7 +275,8 @@ class PostgresTransaction implements CloudDatabase {
     return this.lostReply
   }
 
-  // A prepared statement a table change may have broken; the transaction is worth one unprepared run.
+  // The prepared statement whose failure aborted this transaction, and which a table change may have
+  // broken: worth one unprepared run. None once a savepoint took the failure back.
   get suspectedPlan(): Error | undefined {
     return this.suspectPlan
   }
@@ -284,7 +286,13 @@ class PostgresTransaction implements CloudDatabase {
       throw this.lostReply
     }
     try {
-      return await runPostgres(this.client, this.prepared, sql, params)
+      const rows = await runPostgres(this.client, this.prepared, sql, params)
+      if (this.suspectPlan) {
+        // An aborted transaction runs nothing but a rollback, so the caller rolled back to a savepoint.
+        this.prepared?.recovered(this.suspectPlan)
+        this.suspectPlan = undefined
+      }
+      return rows
     } catch (error) {
       if (isPostgresReadTimeout(error)) {
         this.lostReply ??= error
@@ -351,7 +359,7 @@ export async function runClientTransaction<T>(
     if (transaction.poisonedBy) {
       throw transaction.poisonedBy
     }
-    // Likewise caught: the transaction is aborted, and its COMMIT would only roll it back unseen.
+    // Caught without a savepoint: the transaction is aborted, and its COMMIT would only roll it back.
     if (transaction.suspectedPlan) {
       throw transaction.suspectedPlan
     }
@@ -372,7 +380,8 @@ export async function runClientTransaction<T>(
         onDestroyRequired(toReleaseDestroyError(rollbackError))
       })
     }
-    throw error
+    // Over an error the callback made of it, which wouldn't show what failed.
+    throw transaction.poisonedBy ?? transaction.suspectedPlan ?? error
   }
   afterCommit.run()
   return result
@@ -415,12 +424,21 @@ async function waitForPostgresRetry(): Promise<void> {
 
 class PostgresDatabase implements CloudDatabase {
   readonly dialect = 'postgres' as const
+  private readonly reporting: NodeJS.Timeout | undefined
 
   constructor(
     private readonly pool: pg.Pool,
     private readonly service: string,
     private readonly prepared?: PreparedStatements
-  ) {}
+  ) {
+    if (prepared) {
+      this.reporting = setInterval(() => {
+        console.info(
+          JSON.stringify({ event: `orca_${service}_prepared_statements`, ...prepared.report() })
+        )
+      }, PREPARED_REPORT_INTERVAL_MS).unref()
+    }
+  }
 
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
     const client = await this.pool.connect()
@@ -430,6 +448,7 @@ class PostgresDatabase implements CloudDatabase {
         if (!this.prepared?.isSuspect(error)) {
           throw error
         }
+        this.prepared.countRerun()
         const rows = await runPostgres(client, undefined, sql, params)
         this.prepared.retire(error)
         return rows
@@ -470,6 +489,7 @@ class PostgresDatabase implements CloudDatabase {
         }
         if (!suspectedPlan && this.prepared?.isSuspect(error)) {
           suspectedPlan = error
+          this.prepared.countRerun()
           attempt--
           continue
         }
@@ -514,6 +534,7 @@ class PostgresDatabase implements CloudDatabase {
   }
 
   async close(): Promise<void> {
+    clearInterval(this.reporting)
     await this.pool.end()
   }
 }
