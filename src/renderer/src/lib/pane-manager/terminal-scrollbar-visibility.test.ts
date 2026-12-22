@@ -11,8 +11,7 @@ function createFakeTerminal(): {
   fireWriteParsed: () => void
   widthWrites: () => number
 } {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial fake exposing only what the code under test reads
-  const buffer = { type: 'normal' as 'normal' | 'alternate', baseY: 0 }
+  const buffer: { type: 'normal' | 'alternate'; baseY: number } = { type: 'normal', baseY: 0 }
   const listeners: (() => void)[] = []
   const writeParsedListeners: (() => void)[] = []
   let widthWrites = 0
@@ -21,6 +20,7 @@ function createFakeTerminal(): {
     listeners.push(listener)
     return { dispose: () => {} }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial fake exposing only what the code under test reads
   const terminal = {
     buffer: { active: buffer, onBufferChange: subscribe },
     onScroll: subscribe,
@@ -38,7 +38,6 @@ function createFakeTerminal(): {
         scrollbar = value
       }
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial fake exposing only what the code under test reads
   } as unknown as Terminal
   return {
     terminal,
@@ -51,6 +50,7 @@ function createFakeTerminal(): {
 
 function createFakeContainer(): { container: HTMLElement; has: () => boolean } {
   const attributes = new Set<string>()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial fake exposing only what the code under test reads
   const container = {
     toggleAttribute: (name: string, force: boolean) => {
       if (force) {
@@ -60,7 +60,6 @@ function createFakeContainer(): { container: HTMLElement; has: () => boolean } {
       }
       return force
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: partial fake exposing only what the code under test reads
   } as unknown as HTMLElement
   return { container, has: () => attributes.has(ATTRIBUTE) }
 }

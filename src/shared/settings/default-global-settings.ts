@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- Why: one flat defaults literal; splitting it would scatter the GlobalSettings shape across files. */
 import type { GlobalSettings } from './global-settings-types'
 import { DEFAULT_EXPERIMENTAL_SETTINGS } from './default-experimental-settings'
 import { DEFAULT_LINK_OPENING_SETTINGS } from './default-link-opening-settings'
