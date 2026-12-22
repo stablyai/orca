@@ -24,6 +24,8 @@ export type JournalLifecycleMutationInput = JournalItemAddress &
         kind: 'item'
         echoOf?: unknown
         body: AgentJournalItemBody
+        /** Complete candidate lines for PR Watch when history already cut the output. */
+        prActionOutput?: string
         observedAt?: number
         /** Absent means root on creation, existing producer on revision. */
         linkage?: AgentJournalProducerLinkage

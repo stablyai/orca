@@ -66,10 +66,18 @@ export function finishesPRActionCall(commit: JournalWriterCommit | undefined): b
 }
 
 /** The call's obligations: each PR it created and each ref its own output says it updated. */
-function obligationsOf(chatId: string, item: ItemWrite, finishedAt: number): PRPendingObligation[] {
+function obligationsOf(
+  chatId: string,
+  item: ItemWrite,
+  finishedAt: number,
+  output?: string
+): PRPendingObligation[] {
   const call = finishedShellCall(chatId, item, finishedAt)
   if (!call) {
     return []
+  }
+  if (output !== undefined) {
+    call.output = output
   }
   return [
     ...pullRequestsOpenedByCall(call).map((target) => ({ kind: 'opened' as const, target })),
@@ -112,7 +120,8 @@ export function capturePRPendingAction(
   sessionId: string,
   item: ItemWrite,
   committedAt: number,
-  previous: AgentJournalItemBody | undefined
+  previous: AgentJournalItemBody | undefined,
+  prActionOutput?: string
 ): void {
   if (
     item.body.kind !== 'tool-call' ||
@@ -123,7 +132,7 @@ export function capturePRPendingAction(
     return
   }
   try {
-    const obligations = obligationsOf(sessionId, item, committedAt)
+    const obligations = obligationsOf(sessionId, item, committedAt, prActionOutput)
     if (obligations.length === 0 || hasPRChatActionFrom(db, sessionId, item.itemId)) {
       return
     }

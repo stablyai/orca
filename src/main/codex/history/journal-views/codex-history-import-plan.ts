@@ -1,5 +1,5 @@
 import { withSavedCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
-import { projectCodexHistoryItem } from './codex-history-projection'
+import { codexHistoryMutation, projectCodexHistoryItem } from './codex-history-projection'
 import { isDeepStrictEqual } from 'node:util'
 import { CodexSubagentExecutions } from '../../structured/background-work/codex-subagent-executions'
 import {
@@ -10,7 +10,6 @@ import {
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentSessionJournalReads } from '../../../native-chat/agent-session-journal/journal-reads'
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/journal-history-items'
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
@@ -102,7 +101,8 @@ export function createCodexHistoryImportPlan(input: {
       identity: AgentJournalItemIdentity,
       given: AgentJournalItemBody,
       scope: AgentJournalTurnScope,
-      saved: AgentJournalRenderItem | null
+      saved: AgentJournalRenderItem | null,
+      source?: CodexThreadItem
     ): boolean => {
       const body = withSavedCutOutput(given, saved)
       const key = agentJournalItemKey(identity)
@@ -126,17 +126,15 @@ export function createCodexHistoryImportPlan(input: {
         append(notice, input.outsideNotice, AGENT_JOURNAL_THREAD_SCOPE, savedNotice)
       }
       input.check()
-      const mutation = journalLifecycleItemMutation(
+      const mutation = codexHistoryMutation(
         {
           turnScope: saved?.turnScope ?? scope,
           ...(helper ? codexHelperRowLinkage(helper, turn.id, saved) : {})
         },
         identity,
-        body
+        body,
+        source
       )
-      if (body.kind === 'message' && body.role === 'user') {
-        mutation.echoOf = null
-      }
       if (saved) {
         batch.revise(mutation, { canonicalItemId: saved.itemId, revision: saved.revision })
         expected.add(JSON.stringify([key, saved.itemId, saved.revision]))
@@ -237,7 +235,8 @@ export function createCodexHistoryImportPlan(input: {
           chosenIdentity,
           withJournalReasoningLifecycle(translated, endedJournalReasoning()),
           scope,
-          saved
+          saved,
+          item
         )
       ) {
         if (turn.saved) {

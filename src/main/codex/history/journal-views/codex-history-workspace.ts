@@ -1,3 +1,5 @@
+import { setImmediate } from 'node:timers/promises'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem,
@@ -107,4 +109,27 @@ export function withSavedTurnTiming(
   if (saved.state === 'interrupted') {
     body.state = saved.state
   }
+}
+
+// The restore budget charges JSON escapes. Only measure them when the worst case might not fit.
+export async function fitsHistoryOutputBudget(
+  text: string,
+  remaining: number,
+  check: () => void
+): Promise<boolean> {
+  remaining -= 2
+  if (text.length * 6 <= remaining) {
+    return true
+  }
+  for (let offset = 0; offset < text.length;) {
+    await setImmediate()
+    check()
+    const part = sliceAtCodeUnitLimit(text.slice(offset), 64 * 1024)
+    remaining -= Buffer.byteLength(JSON.stringify(part)) - 2
+    if (remaining < 0) {
+      return false
+    }
+    offset += part.length
+  }
+  return true
 }

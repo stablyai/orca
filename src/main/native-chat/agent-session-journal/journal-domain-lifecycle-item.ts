@@ -108,7 +108,8 @@ export function writeJournalDomainLifecycleItem(
         target.sessionId,
         withUncappedToolOutput(storedItem, written),
         position.savedAt,
-        previous?.item.body
+        previous?.item.body,
+        mutation.prActionOutput
       )
     }
   }

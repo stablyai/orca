@@ -98,7 +98,7 @@ export function withUncappedToolOutput(
 }
 
 /** A payload this cap cut for good, not a running call's temporary preview, which completion replaces. */
-function isCapCut(payload: AgentJournalBoundedPayload): boolean {
+export function isCapCut(payload: AgentJournalBoundedPayload): boolean {
   return (
     payload.truncated &&
     payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES &&

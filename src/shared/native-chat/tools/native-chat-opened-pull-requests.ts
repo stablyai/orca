@@ -144,6 +144,15 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
+export function hasChangeRequestUrlLine(text: string): boolean {
+  for (const [, url = ''] of text.matchAll(URL_LINE)) {
+    if (parseChangeRequestUrl(url)) {
+      return true
+    }
+  }
+  return false
+}
+
 /**
  * The pull requests a shell command opened: URLs on lines of their own in the output of a command
  * that runs a host's create command. One the command also names, as `gh pr view 12` does, existed

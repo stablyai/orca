@@ -222,11 +222,6 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const capped = capHistoryToolOutput(observed, chosen.saved, input.check, previous?.item)
-        if (capped) {
-          observed = await capped
-        }
-        const constrained = native ? observed : constrainSavedHistoryItem(chosen.saved, observed)
         const anchorOnly: CodexThreadItem = {
           ...historyInvocationFields(observed),
           type: observed.type,
@@ -240,13 +235,20 @@ export function createCodexHistoryObservations(input: {
           continue
         }
         refusedInvocations.delete(parsed.id)
-        const accepted =
-          constrained &&
-          reconcileHistoryItem(
-            previous,
-            constrained,
-            validTurn && terminalHistoryStatus(next.status)
-          )
+        const terminal = validTurn && terminalHistoryStatus(next.status)
+        const final = terminal || previous?.final || historyItemFinality(observed)
+        const capped = capHistoryToolOutput(
+          observed,
+          chosen.saved,
+          input.check,
+          final,
+          CODEX_RESTORE_MAX_BYTES - bytes - input.retainedHelperBytes() + (previous?.bytes ?? 0)
+        )
+        if (capped) {
+          observed = await capped
+        }
+        const constrained = native ? observed : constrainSavedHistoryItem(chosen.saved, observed)
+        const accepted = constrained && reconcileHistoryItem(previous, constrained, terminal)
         if (!accepted) {
           continue
         }

@@ -10,9 +10,13 @@ import {
 import {
   codexCommandOutput,
   codexDynamicToolOutput,
-  mcpToolOutput
+  mcpToolOutput,
+  readCodexCappedOutputMeta
 } from '../../structured/items/codex-item-result-readers'
-import { isWholeOfCutOutput } from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
+import {
+  isCapCut,
+  isWholeOfCutOutput
+} from '../../../native-chat/agent-session-journal/journal-tool-output-cap'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { readCodexCollabStates } from '../../structured/items/codex-collab-agent-tool-call'
@@ -187,7 +191,24 @@ export function constrainSavedHistoryItem(
             : item.type === 'dynamicToolCall'
               ? codexDynamicToolOutput(item)
               : null
-      if (body.output?.truncated && output !== null && isWholeOfCutOutput(output, body.output)) {
+      const matches =
+        body.output?.truncated && output !== null && isWholeOfCutOutput(output, body.output)
+      if (
+        body.output &&
+        isCapCut(body.output) &&
+        body.state !== 'running' &&
+        output !== null &&
+        (item.type === 'commandExecution' || item.type === 'mcpToolCall')
+      ) {
+        const capped = readCodexCappedOutputMeta(item, output)
+        if (
+          !matches &&
+          (capped?.digest !== body.output.digest || capped.byteLength !== body.output.byteLength)
+        ) {
+          return null
+        }
+      }
+      if (matches && body.output) {
         // Hold the saved cut copy, not the whole provider output, so catch-up memory stays bounded.
         if (item.type === 'commandExecution') {
           item.aggregatedOutput = body.output.head

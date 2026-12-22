@@ -61,16 +61,6 @@ export function attachCodexCappedOutputMeta(
   return { ...payload, [CODEX_CAPPED_OUTPUT_META]: meta }
 }
 
-// Matching saved edges can hide different output in the middle.
-export function conflictingCodexOutputDigests(a: CodexThreadItem, b: CodexThreadItem): boolean {
-  return (
-    CODEX_CAPPED_OUTPUT_META in a &&
-    CODEX_CAPPED_OUTPUT_META in b &&
-    readRecord(a[CODEX_CAPPED_OUTPUT_META]).digest !==
-      readRecord(b[CODEX_CAPPED_OUTPUT_META]).digest
-  )
-}
-
 /** The whole output's size and digest, only while `text` is still the cut copy they were taken with. */
 export function readCodexCappedOutputMeta(
   item: CodexThreadItem,

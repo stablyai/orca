@@ -10,6 +10,8 @@ import {
 import { codexItemBody } from '../../structured/items/codex-structured-item-translation'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'
+import { pullRequestsOpenedBy } from '../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import { capHistoryToolOutput } from './codex-history-item-values'
 import { retainedSize } from './codex-history-workspace'
 
 const whole = `${'line of build output\n'.repeat(60_000)}done`
@@ -53,11 +55,8 @@ it('holds the saved cut copy in place of the whole output, and charges what it h
   expect(kept?.aggregatedOutput).toBe(head)
   // The whole output is about 1.2 MiB; what catch-up keeps is the journal's own cut string.
   expect(retainedSize(kept, saved)).toBeLessThan(4 * 1024)
-  // A different output is never swapped for the saved copy, and is charged in full.
-  const other = `${whole}!`
-  const changed = constrainSavedHistoryItem(saved, observed(other))
-  expect(changed?.aggregatedOutput).toBe(other)
-  expect(retainedSize(changed, saved)).toBeGreaterThan(Buffer.byteLength(whole))
+  // A new result must not replace the recorded identity of a completed call.
+  expect(constrainSavedHistoryItem(saved, observed(`${whole}!`))).toBeNull()
 })
 
 it('rebuilds an item from the cut copy with the saved payload, so nothing is rewritten', () => {
@@ -141,8 +140,15 @@ it('keeps the conversation and whole output identity across a large tool result 
   assert(Array.isArray(first.items))
   const [user, reply] = first.items
   const output = `${'a'.repeat(256 * 1024 - 1)}🌊${'b'.repeat(16 * 1024 * 1024)}end`
-  await c.open([{ ...first, items: [user, observed(output), reply] }, turn(1)])
+  const duplicate = { ...observed(output) }
+  delete duplicate.status
+  await c.open([
+    { ...first, items: [user, duplicate, observed(output), duplicate, reply] },
+    turn(1)
+  ])
   await c.reopen()
+  const different = output.replace('🌊', '🌑')
+  await c.open([{ ...first, items: [user, observed(different), reply] }, turn(1)])
   expect(await c.texts()).toEqual([
     'user:ask 0',
     'assistant:answer 0',
@@ -158,4 +164,17 @@ it('keeps the conversation and whole output identity across a large tool result 
       digest: '047b861892ce2bef672ed29507de8b25423c6ffd75ea54029a914f4ed420fa78'
     }
   })
+})
+
+it('does not attribute a PR from the preview when another URL was cut from the middle', async () => {
+  const command = 'gh pr create'
+  const url = 'https://github.com/example/project/pull/'
+  const evidence = async (middle: string) => {
+    const output = `allocating${'x'.repeat(256 * 1024 - 11)}\r\n${middle}\n${'y'.repeat(100_000)}\r\n${url}42`
+    const item = await capHistoryToolOutput({ ...observed(output), command }, null, () => {})
+    assert(typeof item?.prActionOutput === 'string')
+    return pullRequestsOpenedBy(command, item.prActionOutput).map((pr) => pr.number)
+  }
+  expect(await evidence('complete')).toEqual([42])
+  expect(await evidence(`${url}41`)).toEqual([])
 })

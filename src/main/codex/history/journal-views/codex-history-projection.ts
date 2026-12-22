@@ -1,3 +1,5 @@
+import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { agentJournalTurnBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { interruptedAgentJournalToolCall } from '../../../../shared/agent-session/journal/agent-journal-tool-call-lifecycle'
@@ -5,6 +7,7 @@ import { codexJournalItem } from '../../structured/items/codex-structured-item-t
 import type { CodexHelperName } from '../../structured/items/codex-collab-agent-item-translation'
 import type {
   AgentJournalItemBody,
+  AgentJournalRowAttribution,
   AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
@@ -122,4 +125,24 @@ export function projectCodexHistoryTurn(
     lifecycle.userItemId = userItemId
   }
   return agentJournalTurnBody(lifecycle)
+}
+
+export function codexHistoryMutation(
+  attribution: AgentJournalRowAttribution,
+  identity: AgentJournalItemIdentity,
+  body: AgentJournalItemBody,
+  source?: CodexThreadItem
+) {
+  const mutation = journalLifecycleItemMutation(attribution, identity, body)
+  if (body.kind === 'message' && body.role === 'user') {
+    mutation.echoOf = null
+  }
+  if (
+    body.kind === 'tool-call' &&
+    body.output?.truncated &&
+    typeof source?.prActionOutput === 'string'
+  ) {
+    mutation.prActionOutput = source.prActionOutput
+  }
+  return mutation
 }
