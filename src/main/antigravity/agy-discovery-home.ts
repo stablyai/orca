@@ -1,3 +1,4 @@
+import { readAgyHostLogin } from './agy-login-copy'
 import { stagedNonGoogle } from './agy-non-google-auth'
 import { envSelectsAgyAdcAuth as adc, envValue } from './antigravity-chat-credential'
 import * as profiles from './profiles/antigravity-profile-paths'
@@ -121,6 +122,7 @@ export async function agyDiscoveryHomeArgs(
   folder: string,
   sourceHome?: string,
   options?: {
+    google?: boolean
     includeUserGatewayConfig?: boolean
     env?: NodeJS.ProcessEnv
     /** Whose `~/.gemini` holds a keyring host's unified flag when `sourceHome` is an Orca home. */
@@ -232,6 +234,13 @@ export async function agyDiscoveryHomeArgs(
         })
       }
       ignoreMissing(error)
+      if (route && (options?.google ?? personal) && !keyringBypassed) {
+        const contents = await readAgyHostLogin(options?.userHome ?? dirname(sourceHome), slot)
+        if (contents) {
+          await writeFile(tokenCopy, contents, { mode: 0o600, flag: 'wx' })
+          return true
+        }
+      }
       if (route && slot === 'unified') {
         throw new Error(SWITCHING)
       }

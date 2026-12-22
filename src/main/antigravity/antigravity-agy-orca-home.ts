@@ -228,7 +228,13 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
           envSelectsAgyAdcAuth(childEnv) ||
           (await stagedNonGoogle(childEnv, undefined, userConfigBytes ?? undefined)))
       const google = isGoogle(auth.method) && !nonGooglePersonal
-      const copied = await loginCopy.copyAgyLoginIntoAppDataDir(app, user, google, childEnv)
+      const copied = await loginCopy.copyAgyLoginIntoAppDataDir(
+        app,
+        user,
+        google,
+        childEnv,
+        role === 'chat'
+      )
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
         failListingBoundary(purpose, error)

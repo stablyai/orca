@@ -51,6 +51,20 @@ async function select(id: string) {
   return profileDir
 }
 
+it('allows a plain shell but requires sign-in before launching a migrated account', async () => {
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const dir = await select('A')
+  await profileAccounts(data).edit((state) => ({
+    accounts: state.accounts.map((row) => ({ ...row, needsReauth: true })),
+    selectedAccountId: 'A'
+  }))
+  await rm(dir, { recursive: true })
+  await installAgyLauncher({}, data, null)
+  await expect(pinAgyCommand('agy', 'posix', data)).rejects.toThrow(
+    'Sign in again to use this Antigravity account.'
+  )
+})
+
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'agy test $-'))
   vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
