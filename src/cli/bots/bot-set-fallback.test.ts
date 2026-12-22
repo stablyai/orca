@@ -112,7 +112,7 @@ it('sets and shows a bot’s fallback mode: shared, its own list, or off', async
     expect(process.exitCode).toBe(1)
     await run('bot', 'set', '--fallback', 'gemini:opus')
     expect(process.exitCode).toBe(1)
-    await run('bot', 'set', '--fallback', 'claude:haiku@high')
+    await run('bot', 'set', '--fallback', 'gemini:gemini-2.5-pro@high')
     expect(process.exitCode).toBe(1)
     expect(seen).toHaveLength(1)
 
