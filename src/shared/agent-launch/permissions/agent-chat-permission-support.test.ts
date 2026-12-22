@@ -19,6 +19,7 @@ const FALLBACKS: Partial<
   Record<NativeChatAgent, Partial<Record<AgentChatPermissionChoice, AgentChatPermissionChoice>>>
 > = {
   codex: { 'accept-edits': 'ask' },
+  trae: { 'accept-edits': 'ask' },
   copilot: { 'accept-edits': 'ask' },
   kimi: { 'accept-edits': 'ask' },
   goose: { 'accept-edits': 'ask' },
@@ -56,7 +57,7 @@ describe('savedChatPermissionMode', () => {
       }
     }
 
-    expect(agentsWithModes).toHaveLength(23)
+    expect(agentsWithModes).toHaveLength(24)
     expect(agentsWithoutModes).toEqual(['pi', 'aug'])
   })
 })

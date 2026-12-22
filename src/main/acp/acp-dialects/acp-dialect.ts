@@ -237,6 +237,10 @@ export type AcpDialect = AcpHiddenCommands & {
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
+  /** Providers that reset their message counter after resume need prompt-scoped identities. */
+  promptScopedMessageIds?: boolean
+  /** null leaves the queue, undefined means the notification does not mention it. */
+  queueActivity?(meta: unknown): string | null | undefined
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** A new session reports a suggested model until its first model write. */

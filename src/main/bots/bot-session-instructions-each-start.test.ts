@@ -21,6 +21,7 @@ describe('standing instructions on every start', () => {
     expect(declared).toEqual({
       claude: false,
       codex: false,
+      trae: false,
       pi: true,
       grok: false,
       opencode: true,
