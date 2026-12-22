@@ -12,7 +12,10 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import { isCurrentRefreshFailure } from '@/store/slices/worktrees/listing/worktree-refresh-result'
+import {
+  isCurrentRefreshFailure,
+  watchWorktreeScans
+} from '@/store/slices/worktrees/listing/worktree-refresh-result'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
@@ -166,6 +169,7 @@ export function DeleteNestedWorktreesDialog({
       },
       async () => {
         if (refreshAfterRemoval) {
+          const stopWatching = watchWorktreeScans(repoId, listingHost)
           let description: string | undefined
           try {
             const listings = await useAppStore.getState().fetchAllWorktrees()
@@ -180,6 +184,8 @@ export function DeleteNestedWorktreesDialog({
             }
           } catch (failure) {
             description = readIpcErrorDetailOrName(failure)
+          } finally {
+            stopWatching()
           }
           if (description && description !== removalError) {
             toast.error(

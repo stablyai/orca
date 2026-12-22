@@ -32,8 +32,14 @@ import {
 
 const runtimeDetectedWorktreeRefreshesInFlight = new Map<
   string,
-  Promise<DetectedWorktreeListResult>
+  { result: Promise<DetectedWorktreeListResult>; providerSequence: number }
 >()
+
+let runtimeProviderSequence = 0
+
+export function currentRuntimeWorktreeProviderSequence(): number {
+  return runtimeProviderSequence
+}
 
 const STALE_RUNTIME_GENERATION_ERROR = 'runtime_environment_generation_changed'
 // Retry one stale generation; a second signals ongoing churn and must fail visibly instead of stalling.
@@ -158,13 +164,16 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
   options.onRuntimeAttempt?.(runtimeAuthority)
   let refresh = options.forceFresh ? undefined : runtimeDetectedWorktreeRefreshesInFlight.get(key)
   if (!refresh) {
-    refresh = listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
-      reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
-    })
+    refresh = {
+      providerSequence: ++runtimeProviderSequence,
+      result: listDetectedWorktreesForRepo({ kind: 'environment', environmentId }, repoId, {
+        reuseRecentCompatibilityFailure: options.reuseRecentCompatibilityFailure
+      })
+    }
     runtimeDetectedWorktreeRefreshesInFlight.set(key, refresh)
   }
   try {
-    const result = await refresh
+    const result = await refresh.result
     if (
       getEnvironmentSshStateGeneration(environmentId) !== connectionGeneration ||
       getRuntimeEnvironmentConnectionGeneration(environmentId) !== runtimeConnectionGeneration
@@ -184,6 +193,7 @@ async function listDetectedWorktreesForRuntimeRepoOnce(
     return {
       status: 'admitted',
       result,
+      providerSequence: refresh.providerSequence,
       repoKind: result.repoKind ?? options.repoKind,
       executionHostId: options.executionHostId,
       runtimeAuthority

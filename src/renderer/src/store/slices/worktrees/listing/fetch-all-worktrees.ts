@@ -15,6 +15,7 @@ import { currentDetectedWorktreeProviderSequence } from './detected-worktree-ref
 import { getCurrentDirectSshAuthority } from './direct-ssh-authority'
 import { getRepoKind } from '../../../../../../shared/repository/repo-kind'
 import {
+  currentRuntimeWorktreeProviderSequence,
   isStaleRuntimeGenerationError,
   listDetectedWorktreesForRepoCoalesced
 } from './detected-worktree-refresh'
@@ -55,16 +56,21 @@ export function createFetchAllWorktrees(
         const hostId = getRepoExecutionHostId(repo)
         const parsedHost = parseExecutionHostId(hostId)
         // A new waiter can join an older request. Only scans started after this refresh supersede it.
-        const requestedAfter =
-          parsedHost?.kind === 'ssh' ? currentDetectedWorktreeProviderSequence() : undefined
+        let requestedAfter =
+          parsedHost?.kind === 'runtime'
+            ? currentRuntimeWorktreeProviderSequence()
+            : currentDetectedWorktreeProviderSequence()
         const failed = { repoId: repo.id, hostId, refresh: null }
         const authority: WorktreeCatalogAuthority = { executionHostId: hostId }
         const rejected = (error: unknown, refresh: WorktreeRefreshResult['refresh'] = null) => {
-          const ssh =
-            requestedAfter !== undefined
-              ? { repoId: repo.id, path: repo.path, requestedAfter }
-              : undefined
-          const failure = { ...authority, ssh, error, connectionId: getRepoSshConnectionId(repo) }
+          const failure = {
+            ...authority,
+            repoId: repo.id,
+            path: repo.path,
+            requestedAfter,
+            error,
+            connectionId: getRepoSshConnectionId(repo)
+          }
           return isCurrentRefreshFailure(get(), failure) ? { ...failed, refresh, failure } : failed
         }
         try {
@@ -92,6 +98,7 @@ export function createFetchAllWorktrees(
             directSshAuthority,
             connectionId: repo.connectionId,
             onRuntimeAttempt: (runtime) => {
+              requestedAfter = currentRuntimeWorktreeProviderSequence()
               authority.runtimeAuthority = runtime
             },
             knownWorktreeIds: getKnownWorktreeIdsForPurge(requestStartedState, repo.id, hostId),
