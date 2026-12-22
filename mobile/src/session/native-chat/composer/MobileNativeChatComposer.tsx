@@ -33,7 +33,7 @@ import {
   MobileNativeChatContextLimitLine,
   mobileNativeChatContextNearLimit
 } from './commands/MobileNativeChatContextUsage'
-import { mobileNativeChatComposerModes } from './commands/mobile-native-chat-composer-modes'
+import * as Modes from './commands/mobile-native-chat-composer-modes'
 import type { MobileNativeChatSendIntent } from './delivery/mobile-native-chat-send'
 import { MobileNativeChatComposerMic } from './dictation/MobileNativeChatComposerMic'
 import {
@@ -104,6 +104,7 @@ export function MobileNativeChatComposer({
   steerHead
 }: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
+  sessionOptions = Modes.useMobileComposerSessionOptions(sessionOptions, editSession !== undefined)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const fallbackInputRef = useRef<TextInputInstance>(null)
@@ -230,7 +231,7 @@ export function MobileNativeChatComposer({
     )
   }
 
-  const modes = mobileNativeChatComposerModes({
+  const modes = Modes.mobileNativeChatComposerModes({
     options: readOnly ? undefined : sessionOptions?.controller,
     structured: structured !== null,
     editing: editSession !== undefined,

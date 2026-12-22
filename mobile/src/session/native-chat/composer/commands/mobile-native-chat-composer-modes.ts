@@ -1,12 +1,33 @@
-import type { RefObject } from 'react'
+import { useMemo, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
+import { structuredAgentSessionComposerSnapshot } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import type { NativeChatContextUsageSummary } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { MobileNativeChatSessionOptionPickersProps } from '../../input/session-options/MobileNativeChatSessionOptionPickers'
 import type { MobileNativeChatSessionOptionsController } from '../../input/session-options/use-mobile-native-chat-session-options'
 import type { MobileNativeChatContext } from './MobileNativeChatContextUsage'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import type { MobileNativeChatPlanSwitch } from '../attachments/MobileNativeChatComposerAttachButton'
 import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+
+/** Withholds the live session's interaction mode from a non-editing composer while a cross-agent switch is staged. */
+export function useMobileComposerSessionOptions(
+  sessionOptions: MobileNativeChatSessionOptionPickersProps | null | undefined,
+  editing: boolean
+): MobileNativeChatSessionOptionPickersProps | null | undefined {
+  return useMemo(() => {
+    if (!sessionOptions) {
+      return sessionOptions
+    }
+    const snapshot = structuredAgentSessionComposerSnapshot(
+      sessionOptions.controller.snapshot,
+      !editing && sessionOptions.harnessSwitch?.pickedTargetSelection !== undefined
+    )
+    return snapshot === sessionOptions.controller.snapshot
+      ? sessionOptions
+      : { ...sessionOptions, controller: { ...sessionOptions.controller, snapshot } }
+  }, [editing, sessionOptions])
+}
 
 /** The + sheet's Plan first switch and Set a goal (while goal mode is off), and the context line's /compact where the chat has it. */
 export function mobileNativeChatComposerModes(args: {
