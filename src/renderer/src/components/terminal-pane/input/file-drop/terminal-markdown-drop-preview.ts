@@ -1,3 +1,4 @@
+import { openDroppedMarkdownPreview } from './open-dropped-markdown-preview'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
@@ -109,30 +110,20 @@ export function captureMarkdownDropPreview(
       if (!current() || result.isBinary || result.canonicalBoundaryVerified !== true) {
         return false
       }
-      try {
-        let settle!: (accepted: boolean) => void
-        const placement = new Promise<boolean>((resolve) => {
-          settle = resolve
-        })
-        const accepted = useAppStore.getState().openMarkdownPreview(
-          {
-            filePath: path,
-            relativePath,
-            worktreeId: owner.workspaceId,
-            runtimeEnvironmentId: owner.runtimeEnvironmentId,
-            language: 'markdown',
-            externalSshTargetId: undefined
-          },
-          {
-            placementWorkspaceId,
-            preloadedContent: result.content,
-            onPlacementSettled: settle
-          }
-        )
-        return accepted && (await placement)
-      } catch {
-        return false
-      }
+      // The ordinary viewer independently authorizes subsequent reads under its workspace rules.
+      // The preflight does not pin the file or source-root boundary for those reads.
+      return openDroppedMarkdownPreview(
+        useAppStore.getState,
+        {
+          filePath: path,
+          relativePath,
+          worktreeId: owner.workspaceId,
+          runtimeEnvironmentId: owner.runtimeEnvironmentId,
+          language: 'markdown',
+          externalSshTargetId: undefined
+        },
+        placementWorkspaceId
+      )
     }
   }
 }

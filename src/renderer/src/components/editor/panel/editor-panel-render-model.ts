@@ -223,9 +223,7 @@ export function getEditorPanelRenderModel({
       fileContents[activeFile.id]?.isBinary !== true &&
       !fileContents[activeFile.id]?.loadError &&
       !exceedsMarkdownRichModeSizeLimit(
-        (activeFile.markdownPreviewDiskOnly
-          ? undefined
-          : editorDrafts[activeFile.markdownPreviewSourceFileId ?? activeFile.filePath]) ??
+        editorDrafts[activeFile.markdownPreviewSourceFileId ?? activeFile.filePath] ??
           fileContents[activeFile.id].content
       )) ||
       (activeFile.mode === 'edit' &&
