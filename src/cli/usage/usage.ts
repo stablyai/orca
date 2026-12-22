@@ -3,9 +3,9 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import { printResult } from '../output/command-result-output'
 import type { RateLimitState } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatUsageReport } from './usage-format'
-import { buildUsageReport } from './usage-report'
+import { buildUsageReport, type SavedAccounts } from './usage-report'
 
-type UsageAccountsSnapshot = {
+type UsageAccountsSnapshot = SavedAccounts & {
   /** Older hosts omit the usage readings from accounts.list. */
   rateLimits?: RateLimitState
 }
@@ -16,7 +16,8 @@ export const USAGE_HANDLERS: Record<string, CommandHandler> = {
       flags,
       '`orca usage`. Run it on the host whose usage you want to see.'
     )
-    // The same reading `orca account list --json` returns: stale windows refresh within throttles.
+    // Explicit flags are refused here; ambient selection is ignored in remote-selection-scope.ts.
+    // The same reading `orca account list --json` returns, with stale refreshes that settle within its wait.
     const response = await client.call<UsageAccountsSnapshot>('accounts.list', {
       refreshUsage: false,
       refreshStaleUsage: true
@@ -24,7 +25,7 @@ export const USAGE_HANDLERS: Record<string, CommandHandler> = {
     const now = Date.now()
     const state = response.result.rateLimits
     const result = state
-      ? buildUsageReport(state, now)
+      ? buildUsageReport(state, now, response.result)
       : { generatedAt: new Date(now).toISOString(), providers: [] }
     printResult({ ...response, result }, json, formatUsageReport)
   }

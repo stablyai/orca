@@ -1,61 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type {
-  ProviderRateLimits,
-  RateLimitState
-} from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatUsageReport } from './usage-format'
 import { buildUsageReport } from './usage-report'
-
-const NOW = Date.parse('2026-12-21T12:00:00Z')
-const HOUR = 3_600_000
-
-function limits(
-  provider: ProviderRateLimits['provider'],
-  overrides: Partial<ProviderRateLimits> = {}
-): ProviderRateLimits {
-  return {
-    provider,
-    session: {
-      usedPercent: 22,
-      windowMinutes: 300,
-      resetsAt: NOW + 2 * HOUR,
-      resetDescription: null
-    },
-    weekly: {
-      usedPercent: 19,
-      windowMinutes: 10_080,
-      resetsAt: NOW + 125 * HOUR,
-      resetDescription: null
-    },
-    updatedAt: NOW - 60_000,
-    error: null,
-    status: 'ok',
-    ...overrides
-  }
-}
-
-function state(overrides: Partial<RateLimitState>): RateLimitState {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the report reads only provider readings and account lists.
-  return {
-    claude: null,
-    codex: null,
-    gemini: null,
-    opencodeGo: null,
-    kimi: null,
-    minimax: null,
-    grok: null,
-    antigravity: null,
-    cursor: null,
-    copilot: null,
-    zcode: null,
-    muse: null,
-    deepseek: null,
-    mistralVibe: null,
-    inactiveClaudeAccounts: [],
-    inactiveCodexAccounts: [],
-    ...overrides
-  } as RateLimitState
-}
+import { HOUR, limits, NOW, state } from './usage-report-fixtures'
 
 describe('buildUsageReport', () => {
   it('reports each window with its reset time and pace', () => {
@@ -68,6 +14,7 @@ describe('buildUsageReport', () => {
           name: 'Codex',
           accountId: null,
           active: true,
+          selected: null,
           status: 'ok',
           stale: false,
           updatedAt: '2026-12-21T11:59:00.000Z',
@@ -119,6 +66,7 @@ describe('buildUsageReport', () => {
     ).toEqual([
       ['claude', 'a1', true],
       ['claude', 'a2', false],
+      ['claude', 'a3', false],
       ['antigravity', null, true],
       ['cursor', null, true]
     ])
@@ -196,10 +144,10 @@ describe('formatUsageReport', () => {
     )
     expect(formatUsageReport(report)).toBe(
       [
-        'Claude (active)',
+        'Claude (active)  updated 1m ago',
         '  No usage reading: Sign in again',
         '',
-        'Codex (active)',
+        'Codex (active)  updated 1m ago',
         '  5h   78% left  resets in 2h  under pace',
         '  7d   81% left  resets in 5d 5h  under pace'
       ].join('\n')

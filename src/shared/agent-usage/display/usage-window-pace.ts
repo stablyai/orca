@@ -31,12 +31,18 @@ export function getUsageWindowPace(window: PaceWindow, now: number): UsageWindow
   const remainingPercent = getDisplayedUsagePercentage(window.usedPercent, 'remaining')
   const resetsAt = validResetAt(window.resetsAt)
   const durationMs = window.windowMinutes * 60_000
-  if (resetsAt === null || !(durationMs > 0)) {
+  if (resetsAt === null) {
     return { remainingPercent, expectedRemainingPercent: null, pace: null, resetPassed: false }
   }
   const msLeft = resetsAt - now
-  if (msLeft <= 0) {
-    return { remainingPercent, expectedRemainingPercent: null, pace: null, resetPassed: true }
+  // Why before the duration check: unknown-length windows (Antigravity buckets) still expire.
+  if (msLeft <= 0 || !(durationMs > 0)) {
+    return {
+      remainingPercent,
+      expectedRemainingPercent: null,
+      pace: null,
+      resetPassed: msLeft <= 0
+    }
   }
   // A reset farther out than one window means the window has not started draining yet.
   const share = Math.min(msLeft, durationMs) / durationMs

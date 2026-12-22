@@ -37,15 +37,32 @@ function resetText(window: UsageReportWindow, now: number): string {
   return `resets in ${formatResetDuration(Date.parse(window.resetsAt) - now)}`
 }
 
-function entryHeading(entry: UsageReportEntry): string {
+function readingAge(entry: UsageReportEntry, now: number): string {
+  if (entry.updatedAt === null) {
+    return ''
+  }
+  const ageMs = now - Date.parse(entry.updatedAt)
+  return ageMs < 60_000 ? 'updated just now' : `updated ${formatResetDuration(ageMs)} ago`
+}
+
+function entryHeading(entry: UsageReportEntry, now: number): string {
   const account = entry.active ? 'active' : `account ${entry.accountId ?? 'unknown'}`
-  return `${entry.name} (${account})`
+  const marks = [account, entry.selected ? 'selected for launches' : ''].filter(Boolean)
+  const age = readingAge(entry, now)
+  return `${entry.name} (${marks.join(', ')})${age ? `  ${age}` : ''}`
+}
+
+function noReadingText(entry: UsageReportEntry): string {
+  if (entry.status === 'fetching') {
+    return 'Reading usage now.'
+  }
+  return `No usage reading${entry.error ? `: ${entry.error}` : '.'}`
 }
 
 function formatEntry(entry: UsageReportEntry, now: number): string {
-  const lines = [entryHeading(entry)]
+  const lines = [entryHeading(entry, now)]
   if (entry.windows.length === 0) {
-    lines.push(`  No usage reading${entry.error ? `: ${entry.error}` : '.'}`)
+    lines.push(`  ${noReadingText(entry)}`)
     return lines.join('\n')
   }
   const labels = entry.windows.map(windowLabel)

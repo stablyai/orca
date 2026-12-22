@@ -75,6 +75,19 @@ describe('getUsageWindowPace', () => {
     ).toBeNull()
   })
 
+  it('marks a passed reset even when the window length is unknown', () => {
+    const unknownLength = { usedPercent: 30, windowMinutes: 0 }
+    expect(getUsageWindowPace({ ...unknownLength, resetsAt: NOW - HOUR }, NOW)).toEqual({
+      remainingPercent: 70,
+      expectedRemainingPercent: null,
+      pace: null,
+      resetPassed: true
+    })
+    expect(getUsageWindowPace({ ...unknownLength, resetsAt: NOW + HOUR }, NOW).resetPassed).toBe(
+      false
+    )
+  })
+
   it('rounds and clamps the remaining share like the usage bars', () => {
     const window = { windowMinutes: SESSION, resetsAt: NOW + HOUR }
     expect(getUsageWindowPace({ ...window, usedPercent: 20.5 }, NOW).remainingPercent).toBe(79)

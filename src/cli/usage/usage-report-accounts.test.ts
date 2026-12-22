@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { ignoresRemoteSelection } from '../dispatch/remote-selection-scope'
+import { formatUsageReport } from './usage-format'
+import { buildUsageReport } from './usage-report'
+import { limits, NOW, state } from './usage-report-fixtures'
+
+describe('usage report accounts', () => {
+  it('names the saved account a failed first read tried', () => {
+    const report = buildUsageReport(
+      state({
+        codex: limits('codex', {
+          status: 'error',
+          error: 'Sign in again',
+          session: null,
+          weekly: null,
+          usageMetadata: {
+            attemptedAccount: { accountId: 'saved-1', runtime: 'host', wslDistro: null }
+          }
+        })
+      }),
+      NOW
+    )
+    expect(report.providers[0]).toMatchObject({ accountId: 'saved-1', active: true })
+  })
+
+  it('lists saved accounts the host never read instead of dropping them', () => {
+    const saved = (ids: string[]) => ids.map((id) => ({ id }))
+    const report = buildUsageReport(
+      state({
+        claude: limits('claude', {
+          usageMetadata: {
+            readingAccount: { accountId: 'c-active', runtime: 'host', wslDistro: null }
+          }
+        }),
+        // The host lists only accounts with a reading or a read in flight.
+        inactiveClaudeAccounts: [
+          { accountId: 'c-fetching', rateLimits: null, updatedAt: 0, isFetching: true }
+        ],
+        antigravityAccounts: [
+          { accountId: 'g1', email: null, active: false, rateLimits: null },
+          { accountId: 'g2', email: null, active: false, rateLimits: null }
+        ],
+        inactiveAntigravityReads: [{ accountId: 'g1', status: 'sign-in-hold' }]
+      }),
+      NOW,
+      {
+        claude: {
+          accounts: saved(['c-active', 'c-fetching', 'c-cold', 'c-wsl']),
+          activeAccountId: 'c-active',
+          activeAccountIdsByRuntime: { host: 'c-active', wsl: { Ubuntu: 'c-wsl' } }
+        },
+        // A cold host starts no Codex reads before the reply, so none are listed.
+        codex: { accounts: saved(['x-cold']), activeAccountId: null }
+      }
+    )
+    expect(
+      report.providers.map((entry) => [
+        entry.provider,
+        entry.accountId,
+        entry.active,
+        entry.status,
+        entry.error,
+        entry.windows.length
+      ])
+    ).toEqual([
+      ['claude', 'c-active', true, 'ok', null, 2],
+      ['claude', 'c-fetching', false, 'fetching', null, 0],
+      ['claude', 'c-cold', false, 'unread', null, 0],
+      ['codex', 'x-cold', false, 'unread', null, 0],
+      ['antigravity', 'g1', false, 'unread', 'Sign in to this account again to read its usage', 0],
+      ['antigravity', 'g2', false, 'unread', null, 0]
+    ])
+    expect(formatUsageReport(report)).toContain('Codex (account x-cold)\n  No usage reading.')
+  })
+
+  it('tells the account Orca launches with apart from the live Antigravity login', () => {
+    const report = buildUsageReport(
+      state({
+        antigravity: limits('antigravity', {
+          usageMetadata: { account: { id: 'live', email: null } }
+        }),
+        antigravityAccounts: [
+          { accountId: 'live', email: null, active: true, selected: false, rateLimits: null },
+          {
+            accountId: 'chosen',
+            email: null,
+            active: false,
+            selected: true,
+            rateLimits: limits('antigravity')
+          }
+        ]
+      }),
+      NOW
+    )
+    expect(
+      report.providers.map((entry) => [entry.accountId, entry.active, entry.selected])
+    ).toEqual([
+      ['live', true, false],
+      ['chosen', false, true]
+    ])
+    expect(formatUsageReport(report)).toContain(
+      'Antigravity (account chosen, selected for launches)'
+    )
+  })
+
+  it('leaves selection unknown when the live Antigravity reading names no account', () => {
+    const report = buildUsageReport(
+      state({
+        antigravity: limits('antigravity'),
+        antigravityAccounts: [
+          { accountId: 'chosen', email: null, active: false, selected: true, rateLimits: null }
+        ]
+      }),
+      NOW
+    )
+    expect(report.providers[0]).toMatchObject({ accountId: null, active: true, selected: null })
+    expect(formatUsageReport(report)).toContain('Antigravity (active)')
+  })
+
+  it('leaves selection unknown for other providers and older hosts', () => {
+    const report = buildUsageReport(state({ antigravity: limits('antigravity') }), NOW)
+    expect(report.providers[0]?.selected).toBeNull()
+  })
+
+  it('stays on this host when a remote host is selected in the environment', () => {
+    expect(ignoresRemoteSelection(['usage'])).toBe(true)
+  })
+})
