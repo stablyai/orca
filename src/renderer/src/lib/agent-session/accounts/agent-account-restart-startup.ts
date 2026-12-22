@@ -1,23 +1,11 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { useAppStore } from '@/store/index'
 import { buildAgentResumeStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-resume-startup'
-import {
-  resolveRuntimeHostReportedPlatform,
-  resolveRuntimeHostTerminalWindowsShell,
-  resolveSshHostReportedPlatform,
-  resolveAgentResumeLaunchTarget
-} from '@/lib/agent-session/resume/agent-resume-launch-target'
-import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import {
   createLocalRuntimeProjectLookup,
   getLocalProjectExecutionRuntimeContext,
   type LocalRuntimeProjectLookup
 } from '@/runtime/hosts/preflight/local-preflight-context'
-import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeAgentProviderSession } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -30,6 +18,8 @@ import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/ch
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { recordedFreshAntigravityRestartStartup } from './antigravity-fresh-restart-startup'
+import { resolveAccountRestartLaunchTarget } from './account-restart-launch-target'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -223,8 +213,21 @@ export function buildPaneAccountRestartStartup(
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
-  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
-    return null
+  if (agent === 'antigravity') {
+    if (!paneStillRunsAgent(agent, args)) {
+      return null
+    }
+    const state = useAppStore.getState()
+    const recorded = recordedFreshAntigravityRestartStartup(state, args, () =>
+      resolveAccountRestartLaunchTarget(
+        state,
+        args,
+        readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
+      )
+    )
+    if (recorded) {
+      return recorded
+    }
   }
   return buildFreshAccountRestartStartup(agent, args)
 }
@@ -288,39 +291,4 @@ export function buildPaneAgentFreshStartup(
     ...(env && Object.keys(env).length > 0 ? { env } : {}),
     ...(launchConfig ? { launchConfig } : {})
   }
-}
-
-function resolveAccountRestartLaunchTarget(
-  state: AppState,
-  args: AccountRestartTarget,
-  projectRuntime: ProjectExecutionRuntimeResolution | undefined
-): AgentResumeLaunchTarget {
-  const executionHostId = getExecutionHostIdForWorktree(state, args.worktreeId)
-  const worktree = state.getKnownWorktreeById(args.worktreeId, executionHostId)
-  const repo = worktree
-    ? getIndexedReposById(state.repos, worktree.repoId).find((entry) =>
-        repoMatchesHostIdentity(entry, worktree.repoId, executionHostId)
-      )
-    : null
-  // Why: a folder or nested-SSH workspace on a server runs on its SSH target, not the server.
-  const connectionId = repo?.connectionId ?? getConnectionIdFromState(state, args.worktreeId)
-  return resolveAgentResumeLaunchTarget({
-    projectRuntime,
-    connectionId,
-    executionHostId,
-    worktreePath: worktree?.path,
-    terminalWindowsShell: state.settings?.terminalWindowsShell,
-    tabShellOverride: args.shellOverride,
-    remotePlatform: resolveSshHostReportedPlatform(
-      state,
-      executionHostId,
-      runtimeEnvironmentIdUnlessTwin(state, args.worktreeId),
-      connectionId
-    ),
-    runtimeHostPlatform: resolveRuntimeHostReportedPlatform(readRuntimeStatuses(), executionHostId),
-    runtimeHostTerminalWindowsShell: resolveRuntimeHostTerminalWindowsShell(
-      readRuntimeStatuses(),
-      executionHostId
-    )
-  })
 }

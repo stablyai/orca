@@ -74,6 +74,9 @@ export function isProvenLivePtyRemovalError(error: string): boolean {
   )
 }
 
+/** A lock confirmed before teardown. A later Git failure may have already stopped processes. */
+export class PreflightWorktreeLockError extends Error {}
+
 export function createLockedWorktreeRemovalError(lockReason?: string): Error {
   const reason = lockReason?.trim()
   return new Error(

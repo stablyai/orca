@@ -1,3 +1,8 @@
+import { codexConnectionOpener } from '../../../codex/structured/acquisition/codex-structured-connection-opener'
+import { CodexSharedServerPool } from '../../../codex/app-server/shared-servers/codex-shared-server-pool'
+import * as shared from '../../../codex/app-server/shared-servers/codex-shared-server-pool-fixture'
+import { launchAccountFencedError } from '../providers/structured-agent-session-adapter-errors'
+import { codexRunAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
   createStructuredAgentSessionOutgrownRetirement,
   retainedStructuredAgentSessionWork
@@ -150,29 +155,73 @@ it('preserves a kept child launch note account key on normal reattach so account
   }
 })
 
-it('refuses a bound Codex acquisition before another process starts', async () => {
-  const rig = await createQueuedMessageTestRig({ restartable: true })
-  try {
-    const { host, store } = rig
-    const { sessions, lifetime } = host.collaboratorsForTests()
-    await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
-    await host.serialize(SESSION, () =>
-      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
-    )
-    const fence = store.requireWritableRecord(SESSION).lease.runtimeFence
-    const result = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence), {
-      targetAccount: { accountId: 'other', current: () => true }
+it.each(['match', 'wrong account', 'wrong home', 'kept'])(
+  'checks a named Codex proof and releases rejected starts: %s',
+  async (mode) => {
+    const home = '/profiles/a'
+    let running = false
+    const rig = await createQueuedMessageTestRig({
+      restartable: true,
+      wrapAdapter: (adapter) => ({
+        ...adapter,
+        acquire: async (input) => {
+          const acquired = await adapter.acquire(input)
+          if (!input.targetAccount) {
+            return acquired
+          }
+          running = true
+          const checkNamed = async () => {}
+          const launchAccount =
+            mode === 'kept'
+              ? { kind: 'kept' as const }
+              : codexRunAccount({
+                  codexHome: home,
+                  checkNamed,
+                  launchAccount: {
+                    route: 'managed',
+                    accountId: mode === 'wrong account' ? 'b' : 'a',
+                    codexHome: mode === 'wrong home' ? '/profiles/b' : home
+                  }
+                })
+          return { ...acquired, launchAccount, checkNamed }
+        },
+        releaseAcquisition: async (input) => {
+          const released = await adapter.releaseAcquisition!(input)
+          if (released) {
+            running = false
+          }
+          return released
+        }
+      })
     })
-    expect(result).toMatchObject({
-      ok: false,
-      refusal: { details: { reason: 'accountSwitchInProgress' } }
-    })
-    expect(rig.starts).toHaveBeenCalledTimes(1)
-    expect(store.requireWritableRecord(SESSION).lease.ownerProcess).toBeNull()
-  } finally {
-    await rig.dispose()
+    try {
+      const { host, store } = rig
+      const { sessions, lifetime } = host.collaboratorsForTests()
+      await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+      await host.serialize(SESSION, () =>
+        lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+      )
+      const fence = store.requireWritableRecord(SESSION).lease.runtimeFence
+      const result = await host.attach(QUEUED_RIG_CALLER, hostTestAttachParams(fence), {
+        targetAccount: { accountId: 'a', current: () => true }
+      })
+      expect(result.ok).toBe(mode === 'match')
+      expect(running).toBe(mode === 'match')
+      const record = store.requireWritableRecord(SESSION)
+      if (mode === 'match') {
+        expect(record.launchedAccount).toMatchObject({
+          route: 'managed',
+          accountId: 'a',
+          accountHome: { path: home }
+        })
+      } else {
+        expect(record.lease.ownerProcess).toBeNull()
+      }
+    } finally {
+      await rig.dispose()
+    }
   }
-})
+)
 
 it('keeps idle chats across a committed switch unless their authentication retired', async () => {
   let retired = false
@@ -211,4 +260,42 @@ it('keeps idle chats across a committed switch unless their authentication retir
   } finally {
     await rig.dispose()
   }
+})
+
+it('lets an ordinary chat join when the named chat cancels before shared spawn', async () => {
+  const { connect, servers } = shared.fakeCodex()
+  const starting = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const pool = new CodexSharedServerPool(
+    async (spec, handlers) => {
+      starting.resolve()
+      await resume.promise
+      await spec.beforeSpawn?.()
+      return connect(spec, handlers)
+    },
+    async () => true,
+    () => undefined
+  )
+  const start = new AbortController()
+  const ordinary = shared.chat()
+  const open = (id: string, check?: () => Promise<void>) =>
+    codexConnectionOpener(
+      { sharedServers: () => true },
+      id,
+      { codexVersion: 'codex-cli 0.177.3', checkNamed: check },
+      {},
+      'linux',
+      () => pool
+    )(shared.launch(), check ? {} : ordinary.handlers)
+  const named = open('named', async () => start.signal.throwIfAborted())
+  await starting.promise
+  const joined = open('ordinary')
+  await eventually(() => expect(pool['allServers']()[0]?.leases.size).toBe(2))
+  start.abort(launchAccountFencedError())
+  resume.resolve()
+  await expect(named).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  const lease = await joined
+  expect(ordinary.exits).toEqual([])
+  expect(servers).toHaveLength(1)
+  await lease.close()
 })
