@@ -5,11 +5,19 @@ import {
   decodeBrowserExtensionWireJson,
   encodeBrowserExtensionWireJson
 } from '../shared/browser/extensions/browser-extension-worker-api'
-import { BROWSER_EXTENSION_API_SURFACE } from './browser/extensions/api/browser-extension-api-surface'
+import {
+  BROWSER_EXTENSION_API_SURFACE,
+  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE
+} from './browser/extensions/api/browser-extension-api-surface'
 import {
   createContentScriptSyncForward,
   installContentScriptRelayFilter
 } from './browser/extensions/messaging/browser-extension-content-script-relay'
+import {
+  installBrowserExtensionSenderTabActive,
+  type BrowserExtensionActiveTabsSync
+} from './browser/extensions/messaging/browser-extension-runtime-messaging'
 import {
   installBrowserExtensionDocumentTargets,
   PRELOAD_FIRST_DISCARDED_TAB_ID
@@ -88,6 +96,14 @@ async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
 }
 
 const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)[] = []
+const ACTIVE_TABS_READY_TIMEOUT_MS = 500
+let latestActiveTabIds: number[] | null = null
+let activeTabsSynced = false
+const activeTabsListeners: ((tabIds: number[] | null) => void)[] = []
+let resolveActiveTabsReady: () => void = () => {}
+const activeTabsReady = new Promise<void>((resolve) => {
+  resolveActiveTabsReady = resolve
+})
 
 function deliver(line: string): void {
   let payload: unknown
@@ -102,6 +118,22 @@ function deliver(line: string): void {
     typeof payload.event === 'string' &&
     Array.isArray(payload.args)
   ) {
+    if (
+      payload.namespace === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
+      payload.event === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+    ) {
+      const raw = payload.args[0]
+      if (Array.isArray(raw)) {
+        const ids = raw.filter((id): id is number => typeof id === 'number')
+        latestActiveTabIds = ids
+        activeTabsSynced = true
+        for (const listener of activeTabsListeners) {
+          listener(ids)
+        }
+        resolveActiveTabsReady()
+      }
+      return
+    }
     for (const dispatch of dispatchers) {
       dispatch(payload.namespace, payload.event, payload.args)
     }
@@ -169,10 +201,40 @@ async function connectEvents(): Promise<void> {
         }
       }
       await readLines(response.body)
+      // Fail closed if the event stream drops while the worker stays alive; reconnect sends a fresh snapshot.
+      latestActiveTabIds = null
+      activeTabsSynced = false
+      for (const listener of activeTabsListeners) {
+        listener(null)
+      }
     }
+    resolveActiveTabsReady()
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))
   }
+  resolveActiveTabsReady()
   markConnected()
+}
+
+const activeTabsSync: BrowserExtensionActiveTabsSync = {
+  subscribe: () => latestActiveTabIds,
+  onChange: (handler) => {
+    activeTabsListeners.push(handler)
+  },
+  whenReady: () => {
+    if (activeTabsSynced) {
+      return Promise.resolve()
+    }
+    return new Promise<void>((resolve) => {
+      const timer = setTimeout(() => {
+        console.warn('[browser-extensions] Active tab sync timed out on worker start')
+        resolve()
+      }, ACTIVE_TABS_READY_TIMEOUT_MS)
+      void activeTabsReady.then(() => {
+        clearTimeout(timer)
+        resolve()
+      })
+    })
+  }
 }
 
 const bridge: BrowserExtensionMainWorldBridge = {
@@ -213,4 +275,5 @@ if (
       createContentScriptSyncForward() ?? undefined
     ) ?? undefined
   )
+  installBrowserExtensionSenderTabActive(activeTabsSync)
 }

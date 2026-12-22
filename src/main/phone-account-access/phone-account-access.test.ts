@@ -29,6 +29,8 @@ import {
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
+import { AccountPhonesStore } from './account-phones-store'
+import { SignedInPhones } from './signed-in-phones'
 import { PhoneAccountAccess } from './phone-account-access'
 import { PhonePassVerifier } from './phone-pass-verifier'
 import {
@@ -61,6 +63,7 @@ const profile = { ...createDefaultLocalOrcaProfile(1), cloud: identity }
 let root = ''
 let server: OrcaRuntimeRpcServer
 let access: PhoneAccountAccess
+let phones: SignedInPhones
 let connector: ConnectorCloud
 let machine: ReturnType<typeof fakeMachine>
 let wake: FakeWakeSockets
@@ -192,7 +195,9 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
     onComputerReady: () => () => {},
     passes: new PhonePassVerifier({ origin: AUTH, fetchImpl: authFetch }),
     mintCode: (name, proved) => server.createAccountPhoneOffer(name, proved),
-    endPhones: (removed) => server.endAccountPhones(removed),
+    endPhones: () => server.endAccountPhones(),
+    linkedAccount: () => 'ada',
+    phones,
     discardCode: (deviceId) => server.discardPendingMobilePairingDevice(deviceId),
     random: () => 0.5
   })
@@ -288,6 +293,15 @@ beforeEach(async () => {
   })
   connector.connect()
   initializeActiveTeamProfile(root, profile)
+  phones = new SignedInPhones({
+    store: new AccountPhonesStore(root),
+    signedInAccount: () => account,
+    signOutPhone: async () => true,
+    reportOpened: async () => true,
+    endPhones: (removed) => server.endAccountPhones(removed),
+    forgetPhones: (kept) => server.forgetAccountPhones(kept)
+  })
+  await phones.load()
   access = build()
 })
 
