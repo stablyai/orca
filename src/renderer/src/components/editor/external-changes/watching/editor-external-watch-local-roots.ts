@@ -170,6 +170,26 @@ function forgetHeldLocalRoot(held: HeldWatchRoot): void {
   }
 }
 
+/** Re-requests every held local root after a backend restart; notifies once each still-held root settles. */
+export function reacquireLocalWatchRoots(
+  roots: HeldWatchRoots,
+  onError: (worktreePath: string, error: unknown) => void,
+  onSettled: (worktreePath: string, status: WatchRootStatus) => void
+): void {
+  for (const held of roots.values()) {
+    if (held.args.connectionId !== undefined) {
+      continue
+    }
+    requestWatch(held, (error) => onError(held.args.worktreePath, error))
+    const generation = held.requestGeneration
+    void held.installed.then(() => {
+      if (held.requestGeneration === generation) {
+        onSettled(held.args.worktreePath, held.status)
+      }
+    })
+  }
+}
+
 export function releaseAllWatchRoots(roots: HeldWatchRoots): void {
   for (const held of roots.values()) {
     forgetHeldLocalRoot(held)

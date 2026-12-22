@@ -15,6 +15,7 @@ import { buildEditorExternalWatchEventHandler } from '../components/editor/exter
 import { verifyLatchedEditorMoveDestinations } from '../components/editor/external-changes/watching/editor-external-watch-disk-verification'
 import {
   acquireWatchRoot,
+  reacquireLocalWatchRoots,
   refreshDeferredWatchRoot,
   releaseAllWatchRoots,
   releaseWatchRoot,
@@ -133,8 +134,33 @@ export function useEditorExternalWatch(): void {
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
     const fileWatches = new VisibleFileWatches(reconcileFileWatch)
     fileWatchesRef.current = fileWatches
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+      reacquireLocalWatchRoots(
+        heldWatchRoots,
+        (worktreePath, error) =>
+          console.warn('[filesystem-watch] failed to rewatch worktree after backend restart', {
+            worktreePath,
+            error: error instanceof Error ? error.message : String(error)
+          }),
+        (worktreePath, status) => {
+          symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)
+          if (status === 'watching') {
+            handleFsChanged(
+              markWorktreeCatchUpPayload({
+                worktreePath,
+                events: [{ kind: 'overflow', absolutePath: worktreePath }],
+                resync: true
+              }),
+              null
+            )
+          }
+        }
+      )
+      fileWatches.reacquire()
+    })
 
     return () => {
+      unsubscribeBackendReady?.()
       unsubscribe()
       fileWatches.dispose()
       fileWatchesRef.current = null

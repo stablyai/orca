@@ -1,4 +1,8 @@
 import {
+  BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
+  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
+} from './backend-filesystem-ipc-channels'
+import {
   BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
@@ -81,6 +85,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasRestartOffers',
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
+  ...BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
   ...BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS
 ] as const
 
@@ -139,7 +144,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:legacyWorkerTerminalRecovery',
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
-  ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS
+  ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
 ] as const
 
 export type BackendCoreIpcHostSendChannel = (typeof BACKEND_CORE_IPC_HOST_SEND_CHANNELS)[number]
@@ -290,7 +296,6 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
     }),
-    z.object({ op: z.literal('rewatchMountedPaths'), paths: z.array(z.string()) }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),

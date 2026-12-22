@@ -9,6 +9,7 @@ import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
+import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
@@ -50,8 +51,6 @@ export function registerBackendIpcRows(
   const senderCleanups: ((senderId: number) => void)[] = []
   const ipcOptions = {
     userDataPath,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
     registrar: coreIpcHost.registrar,
     runtime,
     store,
@@ -69,6 +68,7 @@ export function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendFilesystemIpcHandlers(ipcOptions))
   registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
   registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))

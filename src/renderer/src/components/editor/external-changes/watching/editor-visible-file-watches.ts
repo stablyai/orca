@@ -2,10 +2,7 @@ import type {
   FileChangedPayload,
   FileWatchSnapshot as Snapshot
 } from '../../../../../../shared/file-watch/file-watch-types'
-import type {
-  FsChangedPayload,
-  FsChangeEvent
-} from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
@@ -25,6 +22,7 @@ export const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
 type WatchTargets = ReadonlyMap<string, VisibleFileWatchTarget>
 type WatchSource = 'answer' | 'event'
+type ReconcileFn = (payload: FsChangedPayload, target: EditorExternalWatchTarget) => void
 type ReconciledWatch = { snapshot: Snapshot; document: string; verified: boolean }
 
 type HeldFileWatch = {
@@ -66,12 +64,7 @@ export class VisibleFileWatches {
   private nextId = 0
   private readonly unsubscribe: () => void
 
-  constructor(
-    private readonly reconcile: (
-      payload: FsChangedPayload,
-      target: EditorExternalWatchTarget
-    ) => void
-  ) {
+  constructor(private readonly reconcile: ReconcileFn) {
     this.unsubscribe = window.api.fs.onFileChanged((payload) => this.onFileChanged(payload))
   }
 
@@ -92,6 +85,16 @@ export class VisibleFileWatches {
         this.flushTimer = null
         this.flush()
       }, VISIBLE_FILE_WATCH_DELAY_MS)
+    }
+  }
+
+  reacquire(): void {
+    for (const [key, held] of Array.from(this.held)) {
+      const target = held.snapshotOnly ? undefined : this.desired.get(key)
+      if (target) {
+        this.release(key, held, false)
+        this.acquire(key, target)
+      }
     }
   }
 
@@ -179,10 +182,10 @@ export class VisibleFileWatches {
       )
   }
 
-  private release(key: string, held: HeldFileWatch): void {
+  private release(key: string, held: HeldFileWatch, notifyUnwatch = true): void {
     this.held.delete(key)
     this.clearAwait(held)
-    if (!held.snapshotOnly) {
+    if (notifyUnwatch && !held.snapshotOnly) {
       void window.api.fs.unwatchFile(held.id).catch(() => undefined)
     }
     if (held.unavailable) {
@@ -311,7 +314,7 @@ export class VisibleFileWatches {
   // Why one file event in its folder: the workspace pipeline then marks, reloads or tombstones only that tab.
   private reconcileAs(target: VisibleFileWatchTarget, kind: 'update' | 'delete'): void {
     const absolutePath = target.documentPath
-    const event: FsChangeEvent =
+    const event =
       kind === 'update' ? { kind, absolutePath, isDirectory: false } : { kind, absolutePath }
     this.reconcile({ worktreePath: target.worktreePath, events: [event] }, target)
   }
