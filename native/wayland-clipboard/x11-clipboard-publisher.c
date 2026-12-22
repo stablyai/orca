@@ -71,8 +71,7 @@ int publish_x11_clipboard(const unsigned char *text, size_t length) {
     if (!display || !display[0]) return 78;
     int ready = start_clipboard_owner();
     signal(SIGHUP, SIG_IGN);
-    // Initialize GTK only in the detached owner: its threads cannot safely survive fork.
-    if (setsid() < 0) _exit(71);
+    // Initialize GTK only in the forked owner: its threads cannot safely survive fork.
     int devnull = open("/dev/null", O_RDWR);
     if (devnull < 0) _exit(71);
     // Keep stderr until the acknowledgement so a failed GTK start still reaches the caller.

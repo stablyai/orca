@@ -2,6 +2,7 @@ import array
 import fcntl
 import os
 import select
+import signal
 import socket
 import struct
 import subprocess
@@ -30,6 +31,7 @@ class DataControlServer:
         self.socket.listen(1)
         self.socket.settimeout(5)
         self.objects = {1: "display"}
+        self.offers = []
         self.source = None
         self.registry = None
         self.device = None
@@ -130,6 +132,8 @@ class DataControlServer:
                 self.send(self.device, 2)
             elif self.selection_event == "seat removal":
                 self.send(self.registry, 1, number(10))
+        elif kind == "source" and opcode == 0:
+            self.offers.append(body[4:].rstrip(b"\0").decode())
         elif kind != "source":
             raise RuntimeError(f"Unexpected request {kind}/{opcode}")
 
@@ -140,19 +144,19 @@ class DataControlServer:
             raise RuntimeError("Helper exited without publishing a source")
         return result
 
-    def request_paste(self, pipe_size=None):
+    def request_paste(self, pipe_size=None, mime="text/plain;charset=utf-8"):
         reader, writer = os.pipe()
         try:
             if pipe_size:
                 # Python 3.8 omits this Linux UAPI constant.
                 fcntl.fcntl(writer, getattr(fcntl, "F_SETPIPE_SZ", 1031), pipe_size)
-            self.send(self.source, 0, string("text/plain;charset=utf-8") + number(0), writer)
+            self.send(self.source, 0, string(mime) + number(0), writer)
         finally:
             os.close(writer)
         return reader
 
-    def paste(self):
-        reader = self.request_paste()
+    def paste(self, mime="text/plain;charset=utf-8"):
+        reader = self.request_paste(mime=mime)
         result = bytearray()
         deadline = time.monotonic() + 3
         try:
@@ -184,6 +188,8 @@ unsigned alarm(unsigned seconds) {
             result = subprocess.run([BINARY, "--secret"], input=b"synthetic",
                                     env={**server.environment(), "LD_PRELOAD": library}, timeout=5)
             self.assertEqual(result.returncode, 0)
+            self.assertIn("x-kde-passwordManagerHint", server.offers)
+            self.assertEqual(server.paste("x-kde-passwordManagerHint"), b"secret")
             self.assertEqual(server.paste(), b"synthetic")
             self.assertTrue(server.disconnected.wait(3))
 
@@ -191,6 +197,7 @@ unsigned alarm(unsigned seconds) {
         text = ("遥か\r\nline two\n" * 20000).encode()
         with DataControlServer("ext_data_control") as server:
             self.assertEqual(server.copy(text).returncode, 0)
+            self.assertNotIn("x-kde-passwordManagerHint", server.offers)
             self.assertEqual(server.paste(), text)
             self.assertEqual(server.paste(), text)
             server.send(server.source, 1)
@@ -200,6 +207,21 @@ unsigned alarm(unsigned seconds) {
         for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70), ("stall", 70)):
             with self.subTest(event=event), DataControlServer("ext_data_control", event) as server:
                 self.assertEqual(server.copy(b"copy").returncode, status)
+                self.assertTrue(server.disconnected.wait(1))
+
+    def test_stopped_supervisor_group_includes_unsynchronized_owner(self):
+        with DataControlServer("ext_data_control", "stall") as server:
+            with subprocess.Popen([BINARY], env=server.environment(), stdin=subprocess.PIPE,
+                                  start_new_session=True) as supervisor:
+                supervisor.stdin.write(b"synthetic")
+                supervisor.stdin.close()
+                try:
+                    self.assertTrue(server.selected.wait(2))
+                    supervisor.send_signal(signal.SIGSTOP)
+                    _, status = os.waitpid(supervisor.pid, os.WUNTRACED)
+                    self.assertTrue(os.WIFSTOPPED(status))
+                finally:
+                    os.killpg(supervisor.pid, signal.SIGKILL)
                 self.assertTrue(server.disconnected.wait(1))
 
     def test_owner_startup_failure_reaches_the_parent(self):

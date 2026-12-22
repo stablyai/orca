@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { createSecretClipboardClearer } from './clipboard-secret-clear'
 import { createClipboardPublisher } from './clipboard-text-publisher'
 
@@ -314,6 +314,7 @@ it('keeps a pending confirmation when cleanup becomes stale during validation', 
 })
 
 it('retries rejected cleanup only while the original publication is current', async () => {
+  using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
   const timers: (() => void)[] = []
   let publication = 1
   let attempts = 0
@@ -341,10 +342,12 @@ it('retries rejected cleanup only while the original publication is current', as
   await tick()
   expect(attempts).toBe(2)
   expect(timers).toHaveLength(0)
+  expect(diagnostic).not.toHaveBeenCalled()
   schedule('synthetic')
   await tick()
   await tick()
   await tick()
+  expect(diagnostic.mock.calls).toEqual([['[clipboard] secret clear failed after three attempts']])
   expect(timers).toHaveLength(0)
 })
 
@@ -357,6 +360,7 @@ it('clears after a full queue drains without a successful replacement', async ()
     }
     return text
   })
+  using diagnostic = vi.spyOn(console, 'error').mockImplementation(() => {})
   const timers: (() => void)[] = []
   const schedule = createSecretClipboardClearer({
     publication: publisher.publication,
@@ -375,6 +379,7 @@ it('clears after a full queue drains without a successful replacement', async ()
   timers.shift()?.()
   await publisher.publish(0, () => undefined)
   expect(writes).toEqual([''])
+  expect(diagnostic).not.toHaveBeenCalled()
 })
 
 it('delegates secret expiry to the Wayland owner without a later empty claim', async () => {

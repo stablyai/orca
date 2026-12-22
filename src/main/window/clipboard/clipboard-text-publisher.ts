@@ -113,9 +113,11 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       program,
       input: safeText,
       ...(typeof kind === 'object' ? { args: ['--secret'] } : {}),
-      // The native supervisor kills and reaps an unacknowledged owner before exiting.
-      // Killing just the supervisor here would let its child publish out of order.
-      timeoutMs: null,
+      // Backstop the helper's two-second deadline if its supervisor stalls.
+      // Both processes stay in this group until the selection is synchronized.
+      detached: true,
+      terminationBarrier: 'wait-for-posix-group',
+      timeoutMs: 3000,
       stdio: ['pipe', 'ignore', 'ignore']
     })
     // Exit 72 covers startup failures before either backend

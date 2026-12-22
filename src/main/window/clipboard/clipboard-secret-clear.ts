@@ -32,8 +32,13 @@ export function createSecretClipboardClearer<Timer>(
       void deps
         .clear(async () => (await deps.readText()) === text && current())
         .catch(() => {
-          if (retries > 0 && current()) {
+          if (!current()) {
+            return
+          }
+          if (retries > 0) {
             pending = deps.setTimer(() => attempt(retries - 1), 1000)
+          } else {
+            console.error('[clipboard] secret clear failed after three attempts')
           }
         })
     }

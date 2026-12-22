@@ -73,6 +73,8 @@ static uint32_t ext_manager_name, wlr_manager_name, seat_name;
 static bool stopped, source_cancelled, device_lost;
 static unsigned char *text;
 static size_t text_length;
+static bool secret;
+#define PASSWORD_HINT "x-kde-passwordManagerHint"
 static struct {
     int fd;
     size_t offset;
@@ -131,7 +133,17 @@ static void cancelled(void *data, struct wl_proxy *object) {
 }
 
 static void source_send(void *data, struct wl_proxy *source, const char *mime, int fd) {
-    (void)data; (void)source; (void)mime;
+    (void)data; (void)source;
+    // This advisory MIME type carries only a marker, never the clipboard text.
+    if (strcmp(mime, PASSWORD_HINT) == 0) {
+        int flags = fcntl(fd, F_GETFL);
+        if (secret && flags != -1 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0) {
+            ssize_t sent = write(fd, "secret", 6);
+            (void)sent;
+        }
+        close(fd);
+        return;
+    }
     for (int i = 0; i < MAX_TRANSFERS; i++) {
         if (transfers[i].fd != -1) continue;
         int flags = fcntl(fd, F_GETFL);
@@ -305,9 +317,10 @@ int start_clipboard_owner(void) {
     _exit(70);
 }
 
-static bool secret;
-
 void acknowledge_clipboard_owner(int ready) {
+    // Only detach once no late claim is possible. Until then the caller can
+    // terminate the entire group even if the supervisor itself is stopped.
+    if (setsid() < 0) _exit(71);
     // Disconnect only this source at expiry. Never claim another application's selection.
     if (secret) alarm(60);
     if (write(ready, "\1", 1) != 1) _exit(71);
@@ -362,14 +375,14 @@ int main(int argc, char **argv) {
     api.listen(device, device_listener, NULL);
     api.listen(source, source_listener, NULL);
     if (read_text() < 0) return 65;
-    for (const char **mime = (const char *[]){ "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", NULL };
+    for (const char **mime = (const char *[]){ "text/plain;charset=utf-8", "text/plain", "UTF8_STRING",
+                                              secret ? PASSWORD_HINT : NULL, NULL };
          *mime; mime++) {
         union wl_argument args[] = { { .s = *mime } };
         api.marshal(source, 0, args);
     }
     int ready = start_clipboard_owner();
     signal(SIGHUP, SIG_IGN);
-    if (setsid() < 0) return 71;
     int devnull = open("/dev/null", O_RDWR);
     if (devnull < 0) return 71;
     for (int fd = 0; fd < 3; fd++) if (dup2(devnull, fd) < 0) return 71;

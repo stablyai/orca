@@ -83,9 +83,12 @@ library/display, 70 uncertain publication, 72 failure before claiming the select
 nothing. It does not probe the GTK fallback.
 
 The helper supervises both backends under a two-second startup deadline. After
-fork, only the parent enforces it. The child signals before attempting a claim
+fork, the parent enforces it. The child signals before attempting a claim
 and again after synchronization. On failure the parent kills and reaps the
-child before reporting the outcome so no pending claim can outlive the FIFO slot.
+child before reporting the outcome. If the parent stalls, the caller stops the
+process group after three seconds and waits for it to become quiescent. The owner
+leaves this group only after synchronization. Secret expiry cannot remove copies
+retained by a clipboard manager, so the UI also prompts for manual clearing.
 
 OSC 52 received from local, folder or SSH terminals uses the publisher on the
 **desktop client**, never on the terminal's execution host. This does not fix
