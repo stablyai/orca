@@ -1,6 +1,5 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
-import { useAppStore } from '@/store/index'
-import { subscribeAppStoreKeys, useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useAppStoreEntry, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { readBrowserMemorySaverPolicy } from '../../../../../shared/browser/guest-lifecycle/browser-memory-saver'
 import { useBrowserGuestPaintRetention } from '../host-guest/retention/browser-guest-paint-retention'
@@ -39,27 +38,30 @@ export function DeferredBrowserContent({
   )
 
   // Document guests do not participate in main's browser-page idle scheduler.
+  const hiddenPreview = retainPreview && !mountEligible
+  const hiddenAt = useRef<number | null>(null)
+  const idleMs = useAppStoreKeyWhen(
+    hiddenPreview,
+    'settings',
+    (settings) => {
+      const policy = readBrowserMemorySaverPolicy(settings)
+      return policy.enabled ? policy.idleMs : null
+    },
+    null
+  )
   useEffect(() => {
-    if (!retainPreview || mountEligible) {
+    if (!hiddenPreview) {
+      hiddenAt.current = null
       return
     }
-    const hiddenAt = performance.now()
-    let timer: number | undefined
-    const update = (): void => {
-      window.clearTimeout(timer)
-      const policy = readBrowserMemorySaverPolicy(useAppStore.getState().settings)
-      if (policy.enabled) {
-        const remaining = policy.idleMs - (performance.now() - hiddenAt)
-        timer = window.setTimeout(() => setHasCommittedMount(false), Math.max(0, remaining))
-      }
+    hiddenAt.current ??= performance.now()
+    if (idleMs === null) {
+      return
     }
-    update()
-    const unsubscribe = subscribeAppStoreKeys(['settings'], update)
-    return () => {
-      unsubscribe()
-      window.clearTimeout(timer)
-    }
-  }, [mountEligible, retainPreview])
+    const remaining = idleMs - (performance.now() - hiddenAt.current)
+    const timer = window.setTimeout(() => setHasCommittedMount(false), Math.max(0, remaining))
+    return () => window.clearTimeout(timer)
+  }, [hiddenPreview, idleMs])
 
   const retain = retainMounted || retainPreview
   useLayoutEffect(() => {
