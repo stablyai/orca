@@ -1,3 +1,4 @@
+import { incompletePrEvidence } from '../../../github/pr-watch/pr-action-output'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { historicalTurnLifecycle } from '../../structured/journal/codex-structured-journal-translation-restore'
@@ -109,6 +110,17 @@ export function projectCodexHistoryItem(
     if (item.type === 'commandExecution') {
       delete body.exitCode
       delete body.durationMs
+    }
+  }
+  if (body.kind === 'tool-call' && body.output?.truncated) {
+    const old = saved?.body?.kind === 'tool-call' ? saved.body : null
+    if (
+      old?.output?.digest === body.output.digest && old.state !== 'running'
+        ? old.incompletePrEvidence
+        : typeof item.prActionOutput === 'string' &&
+          incompletePrEvidence(body.output.head, item.prActionOutput)
+    ) {
+      body.incompletePrEvidence = true
     }
   }
   return body

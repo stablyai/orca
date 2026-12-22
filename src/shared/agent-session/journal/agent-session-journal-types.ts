@@ -117,6 +117,8 @@ export type AgentJournalToolCallItem = NativeChatToolMetadata & {
    *  both through `agentJournalToolCallLifecycle`. */
   endedAs?: AgentJournalToolCallEnding
   output?: AgentJournalBoundedPayload
+  /** Saved edges omit or change the pull request URLs from the original result. */
+  incompletePrEvidence?: true
   /** The MCP App this call rendered, captured once it completed. */
   mcpApp?: AgentJournalMcpApp
 }

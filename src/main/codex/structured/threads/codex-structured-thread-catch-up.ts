@@ -257,9 +257,8 @@ export async function catchUpCodexThread(input: {
           await offer(supplied[next++]!)
           await yieldTurn()
         }
-        const plan = staging.finish()
         restoreHelpers = staging.restoreHelpers
-        return plan ? { ...plan, expectedCursor } : null
+        return await staging.finish(expectedCursor)
       } finally {
         staging.dispose()
       }

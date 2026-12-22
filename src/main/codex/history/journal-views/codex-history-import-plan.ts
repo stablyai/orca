@@ -7,7 +7,10 @@ import {
   type AgentJournalItemBody,
   type AgentJournalRenderItem
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  AgentJournalCursor,
+  AgentJournalItemIdentity
+} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentSessionJournalReads } from '../../../native-chat/agent-session-journal/journal-reads'
@@ -15,13 +18,10 @@ import { createJournalHistoryItems } from '../../../native-chat/agent-session-jo
 import { codexHelperRowLinkage, type CodexHistoryHelper } from './codex-history-helper-import'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import { codexHistoryItemKeys } from './codex-history-item-keys'
-import {
-  continuedOutsideRecordId,
-  createHistoryCatchUpBatch
-} from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
-import type { HistoryAnchor } from './codex-history-source-facts'
 import {
   CODEX_RESTORE_MAX_BYTES,
   historicalTurnLifecycle
@@ -38,7 +38,7 @@ import {
   withJournalReasoningLifecycle
 } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-reasoning-row'
 
-/** Reconcile each completed source group before unique projection into one checked transaction. */
+/** Keep every turn and the rows it depends on within one checked transaction. */
 export function createCodexHistoryImportPlan(input: {
   sessionId: string
   threadId: string
@@ -56,12 +56,11 @@ export function createCodexHistoryImportPlan(input: {
   check: () => void
 }) {
   const { helper } = input
-  const batch = createHistoryCatchUpBatch()
+  const batch = createCodexHistoryTurnBatch()
   const journal = createJournalHistoryItems()
   const helpers = new CodexSubagentExecutions()
   const helperIds = new Map<string, string | null>()
   const turnIds: string[] = []
-  const expected = new Set<string>()
   let helperBytes = 0,
     outsideNoted = false
   const observations = createCodexHistoryObservations({
@@ -85,14 +84,7 @@ export function createCodexHistoryImportPlan(input: {
       observations.release()
       return
     }
-    const dependencies = new Map<string, HistoryAnchor>()
-    const writes = new Set<string>()
-    const require = (anchor: HistoryAnchor) =>
-      dependencies.set(
-        JSON.stringify([anchor.key, anchor.saved.itemId, anchor.saved.revision]),
-        anchor
-      )
-    let changed = false
+    const require = batch.require
     let compacted = false
     const outside =
       ![...turn.items.values()].some(({ native }) => native) ||
@@ -135,14 +127,7 @@ export function createCodexHistoryImportPlan(input: {
         body,
         source
       )
-      if (saved) {
-        batch.revise(mutation, { canonicalItemId: saved.itemId, revision: saved.revision })
-        expected.add(JSON.stringify([key, saved.itemId, saved.revision]))
-      } else {
-        batch.push(mutation)
-      }
-      writes.add(key)
-      changed = true
+      batch.append(key, mutation, saved)
       return true
     }
     for (const { item, anchors } of turn.items.values()) {
@@ -253,16 +238,7 @@ export function createCodexHistoryImportPlan(input: {
         }
       }
     }
-    for (const [checked, anchor] of dependencies) {
-      if (!writes.has(anchor.key) && !expected.has(checked)) {
-        batch.expectItem(anchor.key, {
-          canonicalItemId: anchor.saved.itemId,
-          revision: anchor.saved.revision
-        })
-        expected.add(checked)
-      }
-    }
-    if (changed) {
+    if (batch.completeTurn()) {
       turnIds.push(turn.id)
     }
     observations.release()
@@ -277,18 +253,19 @@ export function createCodexHistoryImportPlan(input: {
       completeTurn()
       journal.clear()
     },
-    finish: () => {
+    finish: async (expectedCursor?: AgentJournalCursor) => {
       completeTurn()
       if (!batch.size && !helperIds.size) {
         return null
       }
-      // A helper has no turn row to revise: its content names the commit, so later adds aren't skipped.
-      const digestOf = [input.epoch, input.threadId, turnIds]
-      const named = helper ? [...digestOf, batch.contentDigest()] : digestOf
-      return {
-        ...batch.finish('codex-history-import', named),
+      const plans = await batch.finish('codex-history-import', [
+        input.epoch,
+        input.threadId,
         turnIds
-      }
+      ])
+      return plans.map((plan, i) =>
+        i ? { ...plan, followPreviousCommit: true as const } : { ...plan, expectedCursor }
+      )
     },
     discardHelpers: () => helperIds.clear(),
     restoreHelpers: () => {
@@ -301,7 +278,7 @@ export function createCodexHistoryImportPlan(input: {
       observations.release()
       journal.clear()
       helpers.clear()
-      expected.clear()
+      batch.clear()
     }
   }
 }

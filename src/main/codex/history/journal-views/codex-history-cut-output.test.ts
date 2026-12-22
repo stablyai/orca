@@ -12,6 +12,7 @@ import type { CodexThreadItem } from '../../structured/items/codex-thread-item-i
 import { constrainSavedHistoryItem } from './codex-history-saved-constraints'
 import { pullRequestsOpenedBy } from '../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
 import { capHistoryToolOutput } from './codex-history-item-values'
+import { projectCodexHistoryItem } from './codex-history-projection'
 import { retainedSize } from './codex-history-workspace'
 
 const whole = `${'line of build output\n'.repeat(60_000)}done`
@@ -173,8 +174,13 @@ it('does not attribute a PR from the preview when another URL was cut from the m
     const output = `allocating${'x'.repeat(256 * 1024 - 11)}\r\n${middle}\n${'y'.repeat(100_000)}\r\n${url}42`
     const item = await capHistoryToolOutput({ ...observed(output), command }, null, () => {})
     assert(typeof item?.prActionOutput === 'string')
-    return pullRequestsOpenedBy(command, item.prActionOutput).map((pr) => pr.number)
+    const body = projectCodexHistoryItem(item)
+    assert(body?.kind === 'tool-call')
+    return {
+      opened: pullRequestsOpenedBy(command, item.prActionOutput).map((pr) => pr.number),
+      incomplete: Boolean(body.incompletePrEvidence)
+    }
   }
-  expect(await evidence('complete')).toEqual([42])
-  expect(await evidence(`${url}41`)).toEqual([])
+  expect(await evidence('complete')).toEqual({ opened: [42], incomplete: false })
+  expect(await evidence(`${url}41`)).toEqual({ opened: [], incomplete: true })
 })

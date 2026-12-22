@@ -44,6 +44,7 @@ import {
   type PiSessionEntry
 } from '../../../pi/rpc/history/rpc-history-import'
 import {
+  createHistoryCatchUpBatch,
   runHistoryCatchUp,
   type HistoryCatchUpContext,
   type HistoryCatchUpJournalView,
@@ -360,6 +361,39 @@ async function writeLive(sink: StructuredAgentSessionEventSink, write: () => voi
 }
 
 describe('catch-up over paged reads', () => {
+  it('keeps importing after a context reset and a read-only batch', async () => {
+    const { journal, sink } = await openJournal()
+    await seed(sink, [[codexMessage(0), text('discarded')]])
+    await journal.write({ kind: 'epoch-replace', reason: 'legacy_import', fence: 1, items: [] })
+
+    await catchUp(sink, async () => {
+      const part = (ordinal: number, value: string) => {
+        const batch = createHistoryCatchUpBatch()
+        batch.push(
+          journalLifecycleItemMutation(
+            { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+            codexMessage(ordinal),
+            text(value)
+          )
+        )
+        return batch.finish('import', [ordinal])
+      }
+      const key = agentJournalItemKey(codexMessage(1))
+      const check = createHistoryCatchUpBatch()
+      check.expectItem(key, { canonicalItemId: key, revision: 1 })
+      return [
+        part(1, 'first'),
+        { ...check.finish('anchor', []), followPreviousCommit: true },
+        { ...part(2, 'second'), followPreviousCommit: true }
+      ]
+    })
+
+    expect((await readTestJournalItems(journal)).map((item) => item.body)).toEqual([
+      text('first'),
+      text('second')
+    ])
+  })
+
   it.each(AGENTS)('commits a %s import read over two pages', async (agent) => {
     const { seeded, run } = agents[agent]
     const { journal, sink } = await openJournal()

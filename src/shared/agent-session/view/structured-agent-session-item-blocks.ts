@@ -77,6 +77,7 @@ export function itemBlocks(item: AgentJournalRenderItem): {
           ? [
               {
                 ...toolResult(item, body.output, call.callId),
+                ...(body.incompletePrEvidence ? { incompletePrEvidence: true as const } : {}),
                 // Interrupted output is not an error reported by the tool.
                 isError: agentJournalToolCallLifecycle(body) === 'failed'
               }

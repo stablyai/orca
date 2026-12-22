@@ -198,7 +198,9 @@ export function constrainSavedHistoryItem(
         isCapCut(body.output) &&
         body.state !== 'running' &&
         output !== null &&
-        (item.type === 'commandExecution' || item.type === 'mcpToolCall')
+        (item.type === 'commandExecution' ||
+          item.type === 'mcpToolCall' ||
+          item.type === 'dynamicToolCall')
       ) {
         const capped = readCodexCappedOutputMeta(item, output)
         if (

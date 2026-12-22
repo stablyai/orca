@@ -117,7 +117,6 @@ export async function fitsHistoryOutputBudget(
   remaining: number,
   check: () => void
 ): Promise<boolean> {
-  remaining -= 2
   if (text.length * 6 <= remaining) {
     return true
   }

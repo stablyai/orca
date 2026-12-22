@@ -32,7 +32,7 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
   const open = (): Batch => {
     const batch = createHistoryCatchUpBatch()
     seed(batch)
-    seeded = batch.size
+    seeded = batch.bytes
     batches.push(batch)
     return batch
   }
@@ -47,7 +47,7 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       put(current)
     } catch (error) {
       // A full commit starts the next; one entry too large for an empty commit still fails.
-      if (!tooLarge(error) || current.size === seeded) {
+      if (!tooLarge(error) || current.bytes === seeded) {
         throw error
       }
       closed += current.bytes
@@ -70,9 +70,12 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       mutation: JournalLifecycleIdentityMutationInput,
       expected: Omit<ExpectedHistoryItem, 'key'>
     ) => stage((batch) => batch.revise(mutation, expected), 1),
-    pushGroup: (entries: readonly HistoryCatchUpBatchEntry[]) => {
-      if (entries.length > 0) {
-        stage((batch) => batch.pushGroup(entries), entries.length)
+    pushGroup: (
+      entries: readonly HistoryCatchUpBatchEntry[],
+      anchors: readonly ExpectedHistoryItem[] = []
+    ) => {
+      if (entries.length || anchors.length) {
+        stage((batch) => batch.pushGroup(entries, anchors), entries.length + anchors.length)
       }
     },
     /** A turn once a slice is staged; call between entries. */

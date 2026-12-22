@@ -144,13 +144,12 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
-export function hasChangeRequestUrlLine(text: string): boolean {
+export function* changeRequestUrls(text: string): Generator<string> {
   for (const [, url = ''] of text.matchAll(URL_LINE)) {
     if (parseChangeRequestUrl(url)) {
-      return true
+      yield url
     }
   }
-  return false
 }
 
 /**
@@ -263,7 +262,7 @@ function messageEvidence(
     if (creates || changesPullRequest(shellCode(script))) {
       changeKey = `${message.id}:${pairIndex}`
     }
-    if (!creates) {
+    if (!creates || result.incompletePrEvidence) {
       continue
     }
     let output = result.output

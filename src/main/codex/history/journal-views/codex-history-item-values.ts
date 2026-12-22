@@ -1,5 +1,4 @@
 import { fitsHistoryOutputBudget } from './codex-history-workspace'
-import { CODEX_RESTORE_MAX_BYTES } from '../../structured/journal/codex-structured-journal-translation-restore'
 import { createHash } from 'node:crypto'
 import { setImmediate } from 'node:timers/promises'
 import { nativeChatToolCallScript } from '../../../../shared/native-chat/tools/native-chat-tool-call-script'
@@ -214,7 +213,7 @@ export function capHistoryToolOutput(
   saved: AgentJournalRenderItem | null,
   check: () => void,
   alreadyFinal = false,
-  remaining = CODEX_RESTORE_MAX_BYTES
+  outputBudget?: (empty: CodexThreadItem) => number
 ): Promise<CodexThreadItem> | null {
   if (item.type !== 'commandExecution' && item.type !== 'mcpToolCall') {
     return null
@@ -236,7 +235,7 @@ export function capHistoryToolOutput(
   ) {
     return null
   }
-  return cutHistoryToolOutput(item, text, check, previous, remaining)
+  return cutHistoryToolOutput(item, text, check, previous, outputBudget)
 }
 
 // Only prefilter short commands here. The journal worker parses the full script and MCP arguments.
@@ -252,7 +251,7 @@ async function cutHistoryToolOutput(
   text: string,
   check: () => void,
   previous: AgentJournalBoundedPayload | undefined,
-  remaining: number
+  outputBudget?: (empty: CodexThreadItem) => number
 ): Promise<CodexThreadItem> {
   const hash = createHash('sha256')
   const actions = previous
@@ -271,13 +270,18 @@ async function cutHistoryToolOutput(
     actions?.write(part)
   }
   const evidence = actions?.finish()
+  const payload = (head: string) =>
+    item.type === 'commandExecution'
+      ? { aggregatedOutput: head }
+      : item.error
+        ? { error: { message: head } }
+        : { result: { content: [{ type: 'text', text: head }] } }
   // If the matching lines overflow, keep the original capture path for outputs that fit it.
-  if (
-    evidence === null &&
-    byteLength < remaining &&
-    (await fitsHistoryOutputBudget(text, remaining, check))
-  ) {
-    return item
+  if (evidence === null && outputBudget) {
+    const remaining = outputBudget({ ...item, ...payload('') })
+    if (byteLength <= remaining && (await fitsHistoryOutputBudget(text, remaining, check))) {
+      return item
+    }
   }
   // V8 slices can retain the whole reply. Copy just the edges, preserving UTF-16 code units.
   const digest = hash.digest('hex')
@@ -290,15 +294,9 @@ async function cutHistoryToolOutput(
       : Buffer.from(capJournalToolOutputEdges(text, text, byteLength), 'utf16le').toString(
           'utf16le'
         )
-  const payload =
-    item.type === 'commandExecution'
-      ? { aggregatedOutput: head }
-      : item.error
-        ? { error: { message: head } }
-        : { result: { content: [{ type: 'text', text: head }] } }
   return {
     ...item,
-    prActionOutput: evidence ?? '',
-    ...attachCodexCappedOutputMeta(payload, { head, byteLength, digest })
+    ...(actions ? { prActionOutput: evidence ?? '' } : {}),
+    ...attachCodexCappedOutputMeta(payload(head), { head, byteLength, digest })
   }
 }

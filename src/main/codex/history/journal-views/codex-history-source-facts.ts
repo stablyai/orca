@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { CodexThreadItem } from '../../structured/items/codex-thread-item-identity'
 import {
   codexCommandOutput,
+  codexDynamicToolOutput,
   mcpToolOutput,
   readCodexCappedOutputMeta
 } from '../../structured/items/codex-item-result-readers'
@@ -143,7 +144,9 @@ function outputIdentity(item: CodexThreadItem) {
       ? codexCommandOutput(item)
       : item.type === 'mcpToolCall'
         ? mcpToolOutput(item)
-        : null
+        : item.type === 'dynamicToolCall'
+          ? codexDynamicToolOutput(item)
+          : null
   if (text === null) {
     return null
   }
@@ -167,7 +170,7 @@ function sameFinalOutput(
   if (aDigest !== bDigest || (old.error == null) !== (next.error == null)) {
     return false
   }
-  for (const key of ['aggregatedOutput', 'result', 'error']) {
+  for (const key of ['aggregatedOutput', 'result', 'error', 'contentItems']) {
     if (Object.hasOwn(a, key) && Object.hasOwn(b, key)) {
       delete a[key]
       delete b[key]

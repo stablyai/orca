@@ -237,13 +237,25 @@ export function createCodexHistoryObservations(input: {
         refusedInvocations.delete(parsed.id)
         const terminal = validTurn && terminalHistoryStatus(next.status)
         const final = terminal || previous?.final || historyItemFinality(observed)
-        const capped = capHistoryToolOutput(
-          observed,
-          chosen.saved,
-          input.check,
-          final,
-          CODEX_RESTORE_MAX_BYTES - bytes - input.retainedHelperBytes() + (previous?.bytes ?? 0)
-        )
+        const anchors: HistoryAnchor[] = chosen.saved
+          ? [{ key: chosen.key, saved: chosen.saved }, ...chosen.aliases]
+          : []
+        const sizeOf = (item: CodexThreadItem) =>
+          retainedSize(
+            {
+              item,
+              identity: chosen.identity,
+              native,
+              parent: item.parentCallId ?? item.parentToolCallId,
+              anchors: anchors.map(({ key, saved }) => [key, saved.itemId, saved.revision])
+            },
+            chosen.saved
+          )
+        const linked = observed.parentCallId ?? observed.parentToolCallId ?? previous?.parent
+        const credit = prior.has(key) || typeof linked !== 'string' ? (previous?.bytes ?? 0) : 0
+        const remaining = CODEX_RESTORE_MAX_BYTES - bytes + credit - input.retainedHelperBytes()
+        const budget = (empty: CodexThreadItem) => remaining - sizeOf(empty)
+        const capped = capHistoryToolOutput(observed, chosen.saved, input.check, final, budget)
         if (capped) {
           observed = await capped
         }
@@ -254,31 +266,14 @@ export function createCodexHistoryObservations(input: {
         }
         const parent = accepted.item.parentCallId ?? accepted.item.parentToolCallId
         parents.set(key, typeof parent === 'string' ? parent : null)
-        const anchors: HistoryAnchor[] = chosen.saved
-          ? [{ key: chosen.key, saved: chosen.saved }, ...chosen.aliases]
-          : []
         const observation: CodexHistoryObservation = {
           ...accepted,
           identity: chosen.identity,
           saved: chosen.saved,
           ...(native ? { native } : {}),
           anchors,
-          bytes: 0
+          bytes: sizeOf(accepted.item)
         }
-        observation.bytes = retainedSize(
-          {
-            item: observation.item,
-            identity: observation.identity,
-            native,
-            parent,
-            anchors: anchors.map((anchor) => [
-              anchor.key,
-              anchor.saved.itemId,
-              anchor.saved.revision
-            ])
-          },
-          chosen.saved
-        )
         const rollback = typeof parent === 'string' ? previous : undefined
         charge(observation.bytes - (prior.has(key) || !rollback ? (previous?.bytes ?? 0) : 0))
         if (!prior.has(key) && rollback) {

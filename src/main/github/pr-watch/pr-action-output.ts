@@ -1,8 +1,21 @@
 import {
-  hasChangeRequestUrlLine,
+  changeRequestUrls,
   isPullRequestCreateScript
 } from '../../../shared/native-chat/tools/native-chat-opened-pull-requests'
 import { isGitPushOutputLine, runsGitPush } from './git-push-update-lines'
+
+// A missing URL can turn ambiguous output into a false match for a single create command.
+export function incompletePrEvidence(preview: string, evidence: string): boolean {
+  if (!preview.includes('http')) {
+    return false
+  }
+  const shown = new Set(changeRequestUrls(preview))
+  if (!shown.size) {
+    return false
+  }
+  const known = new Set(changeRequestUrls(evidence))
+  return shown.size !== known.size || [...shown].some((url) => !known.has(url))
+}
 
 // A sparse completion can get its command from an earlier observation.
 export function collectPRActionOutput(script: string | null | undefined, budget: number) {
@@ -57,7 +70,7 @@ export function collectPRActionOutput(script: string | null | undefined, budget:
 
   // URL_LINE uses multiline anchors. Git's push parser splits only at LF.
   const urls = lines(
-    (line) => line.includes('http') && hasChangeRequestUrlLine(line),
+    (line) => line.includes('http') && !changeRequestUrls(line).next().done,
     (line) =>
       /^[ \t]*(?:https?:\/\/|h\S{0,6}$|$)/u.test(line) ? /[/\\]pull[/\\]|merge_requests/iu : null
   )
