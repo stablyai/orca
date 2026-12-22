@@ -85,10 +85,15 @@ export function acpWithCurrentMode(
   options: readonly SessionConfigOption[],
   modeId: string
 ): SessionConfigOption[] | null {
-  const isMode = (option: SessionConfigOption): option is SelectOption =>
-    option.category === 'mode' && option.type === 'select'
-  return options.some(isMode)
-    ? options.map((option) => (isMode(option) ? { ...option, currentValue: modeId } : option))
+  const modeOption =
+    acpSelectByCategory(options, 'mode') ??
+    options.find(
+      (option): option is SelectOption => option.type === 'select' && option.id === 'mode'
+    )
+  return modeOption
+    ? options.map((option) =>
+        option === modeOption ? { ...option, currentValue: modeId } : option
+      )
     : null
 }
 
@@ -99,7 +104,7 @@ export function acpSelectByCategory(
   const option = options.find((entry) =>
     category === 'model'
       ? entry.type === 'select' && (entry.category === category || entry.id === 'model')
-      : entry.category === category
+      : entry.type === 'select' && entry.category === category
   )
   return option?.type === 'select' ? option : null
 }
@@ -117,6 +122,33 @@ export function acpEffortOption(options: readonly SessionConfigOption[]): Select
     }
   }
   return effort
+}
+
+/** Replaces `configOptions` and advances `modeTransitionVersion` whenever mode/permission changes. */
+export function acpApplyConfigOptions(
+  target: { configOptions: SessionConfigOption[]; modeTransitionVersion: number },
+  next: SessionConfigOption[],
+  dialect: AcpDialect
+): void {
+  const permCategory = dialect.permissionConfig?.category ?? 'mode'
+  const permDefaultId = dialect.permissionConfig?.defaultId ?? 'mode'
+  const sig = (opts: readonly SessionConfigOption[]): string => {
+    const mode =
+      acpSelectByCategory(opts, 'mode') ??
+      opts.find((entry): entry is SelectOption => entry.type === 'select' && entry.id === 'mode') ??
+      null
+    const perm =
+      acpSelectByCategory(opts, permCategory) ??
+      opts.find(
+        (entry): entry is SelectOption => entry.type === 'select' && entry.id === permDefaultId
+      ) ??
+      null
+    return `${mode?.currentValue ?? ''}\0${perm?.currentValue ?? ''}`
+  }
+  if (sig(target.configOptions) !== sig(next)) {
+    target.modeTransitionVersion += 1
+  }
+  target.configOptions = next
 }
 
 /** The agent's own mode value for Orca's interaction mode, when its mode select offers it. */
