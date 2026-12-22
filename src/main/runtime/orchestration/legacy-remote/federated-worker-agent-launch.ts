@@ -207,7 +207,7 @@ export async function launchFederatedWorkerAgent(args: {
           launchSource: 'orchestration',
           suppressStartupUpdatePrompt: true,
           ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
-          title: params.workerName ?? `worker-${params.taskId}`,
+          title: `worker-${params.taskId}`,
           presentation: 'background'
         })
         effects.push({ kind: 'terminal', role: 'agent', action: 'created', id: terminal.handle })
@@ -220,15 +220,13 @@ export async function launchFederatedWorkerAgent(args: {
   if (!worktree) {
     throw new Error('Federated worker topology did not resolve.')
   }
-  // An existing worktree's terminal was created under the name already.
-  const nameWarning = args.worktree
-    ? undefined
-    : await namePlacedWorker({
-        runtime,
-        name: params.workerName,
-        terminalHandle: launched.outcome.handle,
-        structuredSession: null
-      })
+  // A background launch title names no tab, so an existing worktree's terminal is renamed too.
+  const nameWarning = await namePlacedWorker({
+    runtime,
+    name: params.workerName,
+    terminalHandle: launched.outcome.handle,
+    structuredSession: null
+  })
   const warning = joinWorkerStartWarnings(createWarning, launched.warning, nameWarning)
   return {
     worktree,

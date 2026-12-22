@@ -15,17 +15,24 @@ export async function namePlacedWorker(args: {
     return undefined
   }
   try {
-    await (structuredSession
-      ? structuredSession.host.setUserConversationName(
-          structuredSession.identity.sessionId,
-          name,
-          'rename'
-        )
-      : args.runtime.renameTerminal(args.terminalHandle, name))
+    if (structuredSession) {
+      const renamed = await structuredSession.host.setUserConversationName(
+        structuredSession.identity.sessionId,
+        name,
+        'rename'
+      )
+      // A chat refuses some names by answering, not by throwing.
+      return renamed?.applied ? undefined : notNamed(name, 'the chat did not take it')
+    }
+    await args.runtime.renameTerminal(args.terminalHandle, name)
     return undefined
   } catch (error) {
-    return `The worker started but was not named "${name}": ${error instanceof Error ? error.message : String(error)}`
+    return notNamed(name, error instanceof Error ? error.message : String(error))
   }
+}
+
+function notNamed(name: string, reason: string): string {
+  return `The worker started but was not named "${name}": ${reason}`
 }
 
 /** An older paired server would drop `--worker-name` silently, so refuse before any effect. */

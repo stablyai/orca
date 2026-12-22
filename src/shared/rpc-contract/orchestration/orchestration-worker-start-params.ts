@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeAgentSessionConversationName } from '../../agent-session/conversation-naming/agent-session-conversation-name'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -79,6 +80,13 @@ export const WorkerStartParams = lazyZodSchema(() =>
           path: ['workerName'],
           message:
             '--worker-name names a new worker; rename a reused one with terminal rename or chat rename'
+        })
+      }
+      if (params.workerName && !normalizeAgentSessionConversationName(params.workerName)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['workerName'],
+          message: '--worker-name has no visible characters'
         })
       }
       // spec creates a new Task, so retryOf cannot refer to a prior Dispatch for it.

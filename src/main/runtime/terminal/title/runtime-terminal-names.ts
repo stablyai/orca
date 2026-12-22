@@ -1,3 +1,4 @@
+import { captureWorkerTabRename } from '../../rpc/methods/orchestration/worker/follow-up/worker-tab-rename-capture'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type {
   RuntimeTerminalRename,
@@ -20,6 +21,10 @@ export abstract class RuntimeTerminalNames extends RuntimeWorkspaceArchive {
       pty.pty.manualTitle = customTitle
       const recordedTabId = (): string | null => this.paneOfPty(pty.pty).tabId
       this.touchMobileSessionSnapshotsForPty(pty.pty.ptyId)
+      const workerTabId = recordedTabId() ?? pty.record.tabId
+      if (workerTabId) {
+        captureWorkerTabRename(this.getExistingOrchestrationDb(), workerTabId, customTitle)
+      }
       const list = pty.pty.worktreeId
       if (!windowOwns(list)) {
         // A teammate's own terminal is named in their workspace, headless as on a paired server.

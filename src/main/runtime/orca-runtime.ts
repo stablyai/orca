@@ -1,4 +1,5 @@
 import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-events'
+import { savingWorkerTabRenames } from './rpc/methods/orchestration/worker/follow-up/worker-tab-rename-capture'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import { loadBotSubsystems } from './construction/bot-subsystems-slot'
@@ -337,7 +338,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
           ? this.inResumeRecordOrder(apply)
           : this.recordingLayoutClose(command, () => placing?.then(apply) ?? apply()),
       'workspace' in command ? this.ownerWindowKeyForWorkspaceKey(command.workspace) : undefined
-    )
+    ).then(savingWorkerTabRenames(this, command))
   }
 
   /** Display-only copies of paired-server layouts. */

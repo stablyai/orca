@@ -119,18 +119,24 @@ export abstract class OrcaRuntimeWithBuildPtyTerminalSummary extends OrcaRuntime
     }
   }
 
-  /** The name a person or `--worker-name` gave a terminal; null once it is gone or unnamed. */
-  getTerminalUserTitle(handle: string): string | null {
+  /** The name a person or `--worker-name` gave a terminal's tab; null when its tab has none,
+   *  undefined when no tab is left to read. */
+  getTerminalUserTitle(handle: string): string | null | undefined {
     const pty = this.getLivePtyForHandle(handle)
-    return pty ? this.getPtyManualTitle(pty.pty) : null
+    const tab = pty && this.savedTabOfPty(pty.pty)
+    return tab ? tab.customTitle?.trim() || null : undefined
   }
 
   /** The terminal's manual name: its saved tab's, or the rename's while no saved tab holds it. */
   protected getPtyManualTitle(pty: RuntimePtyWorktreeRecord): string | null {
-    const tab = this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
+    const tab = this.savedTabOfPty(pty)
+    return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
+  }
+
+  private savedTabOfPty(pty: RuntimePtyWorktreeRecord) {
+    return this.getWorkspaceSessionForWorktree(pty.worktreeId)?.tabsByWorktree[
       pty.worktreeId
     ]?.find((candidate) => candidate.id === this.paneOfPty(pty).tabId)
-    return tab ? tab.customTitle?.trim() || null : (pty.manualTitle ?? null)
   }
 
   protected getLiveLeafForHandle(handle: string): {

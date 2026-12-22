@@ -136,8 +136,7 @@ export async function chooseWorkerFollowUpPlacement(
           worktreeId,
           agent: session.agent,
           ...inheritedLaunchPreferencesFor(session.agent, options),
-          // A rename made since the start wins over the name the worker started with.
-          ...(options.workerName ? { workerName: session.title ?? options.workerName } : {}),
+          ...followUpWorkerName(options.workerName, session.title),
           reopensTerminal: true,
           earlierWork: earlierWork(db, latest),
           reopen: (dispatchId, launchPreferences) =>
@@ -152,9 +151,18 @@ export async function chooseWorkerFollowUpPlacement(
     worktreeId,
     agent: options.agent,
     ...inheritedLaunchPreferencesFor(options.agent, options),
-    ...(options.workerName ? { workerName: session?.title ?? options.workerName } : {}),
+    ...followUpWorkerName(options.workerName, session?.title),
     earlierWork: earlierWork(db, latest)
   }
+}
+
+/** A rename made since the start wins over the start's name; a reset leaves the worker unnamed. */
+function followUpWorkerName(
+  startName: string | undefined,
+  lastTitle: string | null | undefined
+): Pick<WorkerFollowUpPlacement, 'workerName'> {
+  const workerName = startName && lastTitle !== null ? (lastTitle ?? startName) : undefined
+  return workerName ? { workerName } : {}
 }
 
 function inheritedLaunchPreferencesFor(

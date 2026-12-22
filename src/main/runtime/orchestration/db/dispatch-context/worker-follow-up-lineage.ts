@@ -33,8 +33,8 @@ export type WorkerResumeSession = {
   captureHostId: ExecutionHostId
   /** The recipe the worker launched with; its pane's own record is gone once it closes (#37693). */
   launchConfig?: SleepingAgentLaunchConfig
-  /** The terminal's tab name when last seen, so a named worker reopens under it. */
-  title?: string
+  /** The terminal's tab name when last seen, so a named worker reopens under it; null once reset. */
+  title?: string | null
 }
 
 export function getFollowUpDispatch(
@@ -150,7 +150,7 @@ export function readWorkerResumeSession(
           providerSession,
           captureHostId: getConnectionExecutionHostId(connectionId),
           ...(launchConfig ? { launchConfig } : {}),
-          ...(typeof title === 'string' && title ? { title } : {})
+          ...(title === null || (typeof title === 'string' && title) ? { title } : {})
         }
       : null
   } catch {
@@ -174,15 +174,17 @@ export function recordWorkerResumeSession(
     : (session.connectionId ?? null)
   const launchConfig =
     session.launchConfig ?? recordedLaunchConfigOf(db, resourceId, session, connectionId)
-  // A capture after the tab closed reads no name; keep the one already stored.
+  // Undefined: the tab is gone and no name can be read, so the stored one stands.
   const title =
-    userTitle ?? readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))?.title
+    userTitle === undefined
+      ? readWorkerResumeSession(db.getWorkerTerminalResource(resourceId))?.title
+      : userTitle
   const value = JSON.stringify({
     agent: session.agent,
     providerSession: session.providerSession,
     connectionId,
     ...(launchConfig ? { launchConfig } : {}),
-    ...(title ? { title } : {})
+    ...(title !== undefined ? { title } : {})
   })
   // A repeat of the stored conversation writes nothing.
   db.db
@@ -190,6 +192,22 @@ export function recordWorkerResumeSession(
       'UPDATE worker_terminal_resources SET resume_session = ? WHERE id = ? AND resume_session IS NOT ?'
     )
     .run(value, resourceId, value)
+}
+
+/** A tab rename or reset, saved as it happens: a user can close the tab before any capture. */
+export function recordWorkerResumeTitle(
+  db: OrchestrationDb,
+  tabId: string,
+  title: string | null
+): void {
+  const panePrefix = `${tabId}:`
+  db.db
+    .prepare(
+      `UPDATE worker_terminal_resources SET resume_session = json_set(resume_session, '$.title', ?)
+        WHERE resume_session IS NOT NULL AND ownership_state != 'released'
+          AND substr(pane_key, 1, ?) = ?`
+    )
+    .run(title, panePrefix.length, panePrefix)
 }
 
 /** The recipe this row already holds for the same conversation: a capture after the agent exited no
