@@ -19,7 +19,7 @@ import {
   piRpcStateSchema,
   type PiRpcState
 } from '../rpc-protocol'
-import { piRpcFailureFact } from '../prompts/rpc-prompt-delivery'
+import { piRpcFailureFact } from '../prompts/rpc-provider-failure'
 import type { PiRpcKeptWork, PiRpcSessionDeps } from '../rpc-session-contracts'
 import { decodePiHistoryClaim } from '../history/rpc-history-journal-view'
 import type { PiHistoryAnchor } from '../history/rpc-history-capture'
@@ -37,7 +37,11 @@ export function piTurnEndEvents(
   const out: ProviderTimelineEvent[] = []
   if (!stopped && failure) {
     const words = agentSessionFailureWords(failure, { agentName: 'Pi', surface: 'row' })
-    const body = { kind: 'status' as const, tone: 'error' as const, ...words }
+    const body = {
+      kind: 'status' as const,
+      tone: failure.kind === 'usageLimitReached' ? ('warning' as const) : ('error' as const),
+      ...words
+    }
     out.push({ type: 'item.close', item: `error:${active}`, body })
   }
   const outcome = stopped ? 'cancellation' : failure ? 'failure' : 'success'

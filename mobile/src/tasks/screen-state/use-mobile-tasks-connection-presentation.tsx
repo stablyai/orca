@@ -25,6 +25,44 @@ const EMPTY_ENTRIES: TaskListEntry[] = []
 const EMPTY_SOURCE_ERRORS: TaskWorkspacesModel['githubSourceErrors'] = []
 const EMPTY_SOURCE_FALLBACKS: TaskWorkspacesModel['githubSourceFallbacks'] = []
 
+type GithubListSyncState = {
+  key: string
+  stalePages: TaskWorkspacesModel['githubPages'] | null
+}
+
+function nextGithubListSyncState(
+  current: GithubListSyncState,
+  canLoadGitHub: boolean,
+  loading: boolean,
+  githubListKey: string,
+  currentGithubPages: TaskWorkspacesModel['githubPages'] | null
+): GithubListSyncState | null {
+  if (!canLoadGitHub || githubListKey === '') {
+    if (currentGithubPages === null && (current.key !== '' || current.stalePages !== null)) {
+      return { key: '', stalePages: null }
+    }
+    return null
+  }
+  if (currentGithubPages === null) {
+    return current.key === githubListKey && current.stalePages === null
+      ? null
+      : { key: githubListKey, stalePages: null }
+  }
+  if (current.key === '') {
+    return loading ? null : { key: githubListKey, stalePages: null }
+  }
+  if (current.key === githubListKey) {
+    return current.stalePages === null ? null : { key: githubListKey, stalePages: null }
+  }
+  if (current.stalePages === null) {
+    return { key: current.key, stalePages: currentGithubPages }
+  }
+  if (!loading && current.stalePages !== currentGithubPages) {
+    return { key: githubListKey, stalePages: null }
+  }
+  return null
+}
+
 export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -80,31 +118,30 @@ export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel)
           [...model.selectedRepoIds].sort()
         ])
       : ''
-  // Track which filter owns model.githubPages: every cache paint or load allocates a new outer array,
-  // while non-load item mutations (PR check refresh, edits) leave it untouched.
+  // Remember which filter owns model.githubPages; snapshot stale pages only when the filter changes
+  // so same-filter page loads, refreshes, and saved paints do not trigger extra renders.
   const currentGithubPages = model.githubPages.length > 0 ? model.githubPages : null
-  const [syncedGithubList, setSyncedGithubList] = useState(() => ({
+  const [githubListSync, setGithubListSync] = useState<GithubListSyncState>(() => ({
     key: canLoadGitHub ? githubListKey : '',
-    pages: canLoadGitHub ? currentGithubPages : null
+    stalePages: null
   }))
-  if (
-    canLoadGitHub &&
-    !model.loading &&
-    githubListKey !== '' &&
-    (syncedGithubList.key === '' ||
-      currentGithubPages !== syncedGithubList.pages ||
-      currentGithubPages === null) &&
-    (syncedGithubList.key !== githubListKey || syncedGithubList.pages !== currentGithubPages)
-  ) {
-    setSyncedGithubList({ key: githubListKey, pages: currentGithubPages })
+  const nextGithubListSync = nextGithubListSyncState(
+    githubListSync,
+    canLoadGitHub,
+    model.loading,
+    githubListKey,
+    currentGithubPages
+  )
+  if (nextGithubListSync !== null) {
+    setGithubListSync(nextGithubListSync)
   }
   const staleGithubItems =
     canLoadGitHub &&
     githubListKey !== '' &&
     currentGithubPages !== null &&
-    syncedGithubList.key !== '' &&
-    syncedGithubList.key !== githubListKey &&
-    syncedGithubList.pages === currentGithubPages
+    githubListSync.key !== '' &&
+    githubListSync.key !== githubListKey &&
+    (githubListSync.stalePages === null || githubListSync.stalePages === currentGithubPages)
   const githubListPending =
     connState === 'connected' &&
     tasksView !== 'for-you' &&

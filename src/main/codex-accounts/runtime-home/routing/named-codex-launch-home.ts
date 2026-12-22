@@ -1,4 +1,14 @@
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
+  requireLegacyAgentSessionAccountHome,
+  type AgentSessionAccountHome
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
+import {
+  codexEnvironmentOverridesLogin,
   codexUsesHostCredentials,
   readCodexHomeFile
 } from '../../../codex/structured/launch/codex-configured-launch-defaults'
@@ -196,4 +206,61 @@ export async function prepareNamedCodexLaunchHome(
   }
   options.onVerified?.(recheck, guard)
   return result
+}
+
+export type NamedPreparation = NonNullable<ReturnType<typeof namedPreparation>>
+
+export function namedPreparation(record: AgentSessionRecord, targetAccount?: TargetAccount) {
+  if (!targetAccount) {
+    return
+  }
+  if (
+    record.provider !== 'codex' ||
+    record.location.wslDistro !== null ||
+    !targetAccount.current()
+  ) {
+    throw launchAccountFencedError()
+  }
+  const id = targetAccount.accountId
+  let check: ((path: string | null) => Promise<void>) | undefined
+  let verified: string | null | undefined
+  const checkNamed = async () => {
+    requireLaunch(
+      verified !== undefined && check && targetAccount.current() && targetAccount.accountId === id
+    )
+    await check(verified)
+    requireLaunch(targetAccount.current() && targetAccount.accountId === id)
+  }
+  return {
+    targetAccount,
+    onVerified: (current: (path: string | null) => Promise<void>) => {
+      check = current
+    },
+    async verify(path: string | null) {
+      verified = path
+      await checkNamed()
+      requireLaunch(id === null ? path === null : !!path)
+    },
+    async prepared(home: AgentSessionAccountHome | null): Promise<CodexPreparedLaunchAccount> {
+      await checkNamed()
+      requireLaunch(
+        home &&
+          requireLegacyAgentSessionAccountHome(home).path === (verified ?? getSystemCodexHomePath())
+      )
+      return id === null
+        ? { home, route: 'system', checkNamed }
+        : { home, route: 'managed', accountId: id, checkNamed }
+    }
+  }
+}
+
+export async function checkNamedEnvironment(
+  basis: StructuredAgentLaunchBasis,
+  environment: Record<string, string>
+): Promise<void> {
+  const session = await basis.sessionEnv?.(basis.record)
+  const { env } = mergeSessionEnvironment(session ?? null, environment, [])
+  if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
+    throw launchAccountFencedError()
+  }
 }

@@ -20,13 +20,12 @@ import { deleteDraftIfUnchanged } from '../item-detail/task-draft-rows'
 export type ProjectFileMergeActionsInput = Pick<
   ProjectReviewCheckActionsModel,
   | 'claimPublication'
-  | 'actionItem'
-  | 'detailPayload'
   | 'activeGitHubProjectHost'
   | 'client'
   | 'expandedPrFilePath'
   | 'findProjectRowRepo'
   | 'captureTaskListRefresh'
+  | 'invalidateTaskStreams'
   | 'isProjectRowOpen'
   | 'patchOpenProjectRowDetail'
   | 'prFileCommentDrafts'
@@ -57,6 +56,7 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
     expandedPrFilePath,
     findProjectRowRepo,
     captureTaskListRefresh,
+    invalidateTaskStreams,
     isProjectRowOpen,
     patchOpenProjectRowDetail,
     prFileCommentDrafts,
@@ -253,11 +253,10 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         projectMutating ||
         row.itemType !== 'PULL_REQUEST' ||
         !repo ||
-        !row.content.number
+        !row.content.number ||
+        row.content.state === 'CLOSED' ||
+        row.content.state === 'MERGED'
       ) {
-        return
-      }
-      if (row.content.state === 'CLOSED' || row.content.state === 'MERGED') {
         return
       }
       setProjectMutating(true)
@@ -283,22 +282,14 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
           )
         }
         triggerSuccess()
-        setProjectRowItem((current) =>
-          current?.id === row.id
-            ? { ...current, content: { ...current.content, state: 'MERGED' } }
-            : current
-        )
+        invalidateTaskStreams?.({ provider: 'github' })
+        const markMerged = (candidate: GitHubProjectRow): GitHubProjectRow =>
+          candidate.id === row.id
+            ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
+            : candidate
+        setProjectRowItem((current) => (current ? markMerged(current) : current))
         setGithubProjectTable((table) =>
-          table
-            ? {
-                ...table,
-                rows: table.rows.map((candidate) =>
-                  candidate.id === row.id
-                    ? { ...candidate, content: { ...candidate.content, state: 'MERGED' } }
-                    : candidate
-                )
-              }
-            : table
+          table ? { ...table, rows: table.rows.map(markMerged) } : table
         )
       } catch (err) {
         triggerError()
@@ -312,7 +303,14 @@ export function useMobileTasksProjectFileMergeActions<Model extends ProjectFileM
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, findProjectRowRepo, projectMutating, projectRowDetail]
+    [
+      activeGitHubProjectHost,
+      client,
+      findProjectRowRepo,
+      invalidateTaskStreams,
+      projectMutating,
+      projectRowDetail
+    ]
   )
 
   const toggleGitHubStatus = useCallback(

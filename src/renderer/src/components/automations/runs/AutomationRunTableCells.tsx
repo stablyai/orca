@@ -6,12 +6,14 @@ import type {
   AutomationRun,
   AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
+import type { Worktree } from '../../../../../shared/worktree/types'
+import type { AutomationRunsDashboardRun } from './automation-runs-dashboard-model'
 import { formatAutomationDateTime } from '../automation-page-parts'
-import { formatAutomationCost } from './automation-usage-model'
+import { formatAutomationCost, getAutomationUsageStatusLabel } from './automation-usage-model'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
 import { automationRunOccurrenceLabel } from './automation-run-occurrences'
-import type { AutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
+import { getAutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 import type { AutomationRunSessionState } from '../../../../../shared/automations/history/automation-run-session'
 import { RunSessionStatus } from '../run-session/RunSessionStatus'
 
@@ -46,11 +48,58 @@ export function AutomationRunTableHeaderCells({
 // Row-size estimates add this for folded runs, which render the occurrence line.
 export const AUTOMATION_RUN_OCCURRENCE_LINE_PX = 20
 
-export function AutomationRunIdentityCell({
-  run
-}: {
+type RunCellsProps = {
+  worktree: Pick<Worktree, 'displayName'> | null
+} & (
+  | { run: AutomationRun; automationName?: never }
+  | { run: AutomationRunsDashboardRun; automationName: string }
+)
+
+export const AutomationRunTableCells = React.memo(function AutomationRunTableCells({
+  run,
+  automationName,
+  worktree
+}: RunCellsProps): React.JSX.Element {
+  const t = useTranslate()
+  const intlLocale = useIntlLocale()
+  return (
+    <>
+      <AutomationRunIdentityCell
+        runNumber={run.runNumber}
+        scheduledFor={run.scheduledFor}
+        occurrenceCount={run.occurrenceCount}
+        lastOccurrenceAt={run.lastOccurrenceAt}
+      />
+      {automationName !== undefined ? (
+        <div className="min-w-0 truncate" title={automationName}>
+          {automationName}
+        </div>
+      ) : null}
+      <AutomationRunResultCell status={run.status} session={run.session} />
+      <AutomationRunWorkspaceCell
+        workspaceId={run.workspaceId}
+        workspaceDisplayName={run.workspaceDisplayName}
+        worktree={worktree}
+      />
+      {automationName === undefined ? (
+        <AutomationRunSpendCell
+          estimatedCostUsd={run.usage?.estimatedCostUsd}
+          usageKnown={run.usage?.status === 'known'}
+          title={getAutomationUsageStatusLabel(run.usage, t, intlLocale)}
+        />
+      ) : (
+        <AutomationRunSpendCell
+          estimatedCostUsd={run.estimatedCostUsd}
+          usageKnown={run.usageKnown}
+        />
+      )}
+    </>
+  )
+})
+
+function AutomationRunIdentityCell(
   run: Pick<AutomationRun, 'runNumber' | 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
-}): React.JSX.Element {
+): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hasNumber = typeof run.runNumber === 'number'
@@ -76,7 +125,7 @@ export function AutomationRunIdentityCell({
   )
 }
 
-export function AutomationRunResultCell({
+function AutomationRunResultCell({
   status,
   session
 }: {
@@ -93,11 +142,13 @@ export function AutomationRunResultCell({
   )
 }
 
-export function AutomationRunWorkspaceCell({
-  display
-}: {
-  display: AutomationRunWorkspaceDisplay
-}): React.JSX.Element {
+function AutomationRunWorkspaceCell(
+  props: Pick<AutomationRun, 'workspaceId' | 'workspaceDisplayName'> & {
+    worktree: RunCellsProps['worktree']
+  }
+): React.JSX.Element {
+  const t = useTranslate()
+  const display = getAutomationRunWorkspaceDisplay({ run: props, worktree: props.worktree }, t)
   return (
     <div
       className={cn(
@@ -111,7 +162,7 @@ export function AutomationRunWorkspaceCell({
   )
 }
 
-export function AutomationRunSpendCell({
+const AutomationRunSpendCell = React.memo(function AutomationRunSpendCell({
   estimatedCostUsd,
   usageKnown,
   title
@@ -132,4 +183,4 @@ export function AutomationRunSpendCell({
       {formatAutomationCost(estimatedCostUsd, t)}
     </div>
   )
-}
+})

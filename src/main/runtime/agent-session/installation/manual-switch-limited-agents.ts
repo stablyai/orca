@@ -90,9 +90,10 @@ async function stoppedTerminals(
           dispatch && dispatch.consumer_generation
         ]),
         run: async (selected: () => boolean) => {
-          const deadline = Date.now() + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
-          const cd = readCooldowns(provider)
-          if (limits.isTerminalAccountSpent(adapter, target, cd, Date.now(), limit.group)) {
+          const now = Date.now()
+          const deadline = now + movePane.TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+          const cd = readCooldowns(provider, now)
+          if (limits.isTerminalAccountSpent(adapter, target, cd, now, limit.group)) {
             return
           }
           if (db?.isClosed) {
