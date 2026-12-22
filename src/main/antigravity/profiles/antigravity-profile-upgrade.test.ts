@@ -230,7 +230,7 @@ unix('keeps legacy refusals with the login until verified usage succeeds', async
   expect(await store.signedOut()).toEqual([['a', 1, 12]])
   expect(await readFile(join(store.root, '.accounts.json'), 'utf8')).not.toContain('signedOutAt')
   const backups = async () =>
-    (await profileBackups(new Set(), Date.now()))?.backups.map((b) => b.account.id)
+    (await profileBackups(new Set(), 1_700_000_000_000))?.backups.map((b) => b.account.id)
   await store.select('b')
   expect(await backups()).toEqual([])
   await store.select('a')
