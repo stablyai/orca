@@ -1,4 +1,8 @@
+import { isCodexFullGateRecent } from './service-window-lifecycle'
+import { collectActiveProviderStates, failureRetryThrottleMs } from './service-poll-scheduler'
+import type { ActiveProviderState, ActiveRateLimitProvider } from './service-types'
 import type {
+  ProviderRateLimits,
   AntigravityAccountUsage,
   InactiveAntigravityRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -7,6 +11,48 @@ import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-s
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  protected getActiveProviderState(state = this.state): ActiveProviderState[] {
+    return collectActiveProviderStates(
+      state,
+      (provider) => this.isProviderActiveForPolling(provider),
+      this.isClaudeOAuthUsageEnabled()
+    )
+  }
+
+  protected isClaudeOAuthUsageEnabled(): boolean {
+    return this.claudeOAuthUsageEnabledResolver?.() ?? true
+  }
+
+  protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
+  }
+
+  /** When a provider's reading was last checked; Claude counts its last completed check. */
+  protected providerCheckedAt(
+    provider: ActiveRateLimitProvider,
+    limits: ProviderRateLimits
+  ): number | null {
+    return provider === 'claude' ? this.lastClaudeCheckCompletedAt : limits.updatedAt
+  }
+
+  /** Whether a failing provider's backoff allows another automatic read now. */
+  protected failureRetryDue(p: ActiveRateLimitProvider, now: number): boolean {
+    const dt = now - this.lastActiveFailureRetryAtByProvider[p]
+    return dt < 0 || dt >= failureRetryThrottleMs(p, this.activeFailureStreakByProvider[p])
+  }
+
+  protected codexGateAt(limits: ProviderRateLimits | null, now: number): number | undefined {
+    return isCodexFullGateRecent(
+      this.lastCodexFullGate,
+      this.codexFetchGeneration,
+      this.codexFetchTarget,
+      limits,
+      now
+    )
+      ? this.lastCodexFullGate?.at
+      : undefined
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {

@@ -1,3 +1,4 @@
+import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
@@ -190,11 +191,19 @@ export class UsagePollScheduler {
   private wasWatched = false
   private lastRegularPollAt = 0
 
-  start(): void {
+  private offResume?: () => void
+
+  start(resync: () => void): void {
+    this.offResume ??= onSystemResume(() => {
+      this.clear()
+      resync()
+    })
     this.started = true
   }
 
   stop(): void {
+    this.offResume?.()
+    this.offResume = undefined
     this.started = false
     this.tickInFlight = false
     this.wasWatched = false
@@ -217,9 +226,10 @@ export class UsagePollScheduler {
     isStopped: () => boolean
     isWatched: () => boolean
     pollInterval: number
+    nextResetAt: (now: number) => number
     nextFailureRetryAt: (now: number) => number | null
     onRegularPoll: () => Promise<void>
-    onFailureRetry: () => Promise<void>
+    onOneOff: (retryDue: boolean) => Promise<void>
     resync: () => void
   }): void {
     if (!this.started || args.isStopped() || !args.isWatched()) {
@@ -243,8 +253,7 @@ export class UsagePollScheduler {
     }
     const regularDueAt = this.lastRegularPollAt + args.pollInterval
     const failureRetryAt = args.nextFailureRetryAt(now)
-    const targetAt =
-      failureRetryAt !== null && failureRetryAt < regularDueAt ? failureRetryAt : regularDueAt
+    const targetAt = Math.min(regularDueAt, failureRetryAt ?? Infinity, args.nextResetAt(now))
     if (this.timer && this.timerTargetAt === targetAt) {
       return
     }
@@ -260,9 +269,9 @@ export class UsagePollScheduler {
         const fireNow = Date.now()
         this.tickInFlight = true
         const run =
-          fireNow >= regularDueAt
+          fireNow >= this.lastRegularPollAt + args.pollInterval
             ? ((this.lastRegularPollAt = fireNow), args.onRegularPoll())
-            : args.onFailureRetry()
+            : args.onOneOff(failureRetryAt !== null && fireNow >= failureRetryAt)
         void run
           .catch(() => {})
           .finally(() => {

@@ -253,7 +253,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
 
   start(options: { fetchImmediately?: boolean } = {}): void {
     this.publicationStopped = false
-    this.pollScheduler.start()
+    this.pollScheduler.start(() => this.syncPollTimer())
     if (options.fetchImmediately !== false) {
       this.clearDeferredStartupRefresh()
       void this.fetchAll()
@@ -278,7 +278,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.inactiveClaudeFetching.clear()
     this.inactiveCodexFetching.clear()
     this.resolveAndClearFetchIdleWaiters()
-    this.stopTimer()
+    this.pollScheduler.stop()
     this.clearDeferredStartupRefresh()
     this.detachWindowListeners?.()
     this.detachWindowListeners = null
