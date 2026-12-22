@@ -107,7 +107,8 @@ export async function getRemoteFileTarget(
     }
     const sha = (await run(['rev-parse', '--verify', 'HEAD^{commit}'])).trim()
     const branch = (await run(['symbolic-ref', '--quiet', 'HEAD'])).trim()
-    const exactPattern = (ref: string) => `${ref.slice(0, -1)}[${ref.slice(-1)}]`
+    // Why: Git's [x] class matches one byte, so bracket the last ASCII alphanumeric, never a multibyte character.
+    const exactPattern = (ref: string) => ref.replace(/([A-Za-z0-9])([^A-Za-z0-9]*)$/, '[$1]$2')
     const readExact = async (candidates: string[]) => {
       const requested = new Set(candidates.filter((ref) => ref && !refs.has(ref)))
       const patterns: string[] = []
