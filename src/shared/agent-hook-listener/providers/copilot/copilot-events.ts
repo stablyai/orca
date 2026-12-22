@@ -60,6 +60,9 @@ export function normalizeCopilotEvent(
   })
 
   const effectivePrompt = normalizedEventName === 'Notification' ? '' : promptText
+  // Why: SessionEnd after a non-recoverable ErrorOccurred or cancellation must keep both verdict forms.
+  const inheritedVerdict =
+    normalizedEventName === 'SessionEnd' ? previousDoneVerdict(state, paneKey, 'copilot') : {}
 
   return normalizeAgentStatusPayload({
     state: stateName,
@@ -72,12 +75,10 @@ export function normalizeCopilotEvent(
     interactivePrompt: snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
-    // Why: SessionEnd after a non-recoverable ErrorOccurred must not clear that error's verdict.
+    interrupted: inheritedVerdict.interrupted,
     mainAgent:
       normalizedEventName === 'ErrorOccurred' && stateName === 'done'
         ? failedMainAgentStatus()
-        : normalizedEventName === 'SessionEnd'
-          ? previousDoneVerdict(state, paneKey, 'copilot').mainAgent
-          : undefined
+        : inheritedVerdict.mainAgent
   })
 }

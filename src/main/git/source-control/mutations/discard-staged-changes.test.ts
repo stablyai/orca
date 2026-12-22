@@ -115,6 +115,29 @@ describe('discardStagedChanges', () => {
     expect(status()).toBe('?? new.txt\n')
   })
 
+  it('keeps unstaged edits to a staged case-only rename on a case-insensitive volume', async ({
+    skip
+  }) => {
+    await write('Readme.md', 'original\n')
+    if (!exists('README.md')) {
+      skip()
+      return
+    }
+    commitAll()
+    git('mv', '-f', 'Readme.md', 'README.md')
+    await write('README.md', 'original\nkeep this edit\n')
+
+    await discardStagedChanges(repo, ['README.md', 'Readme.md'])
+
+    expect(await read('README.md')).toBe('original\nkeep this edit\n')
+    expect(status()).toBe(' M Readme.md\n')
+
+    // Only the old name is staged here, so the selection never mentions the edited file.
+    git('rm', '-q', '--cached', 'Readme.md')
+    await discardStagedChanges(repo, ['Readme.md'])
+    expect(await read('README.md')).toBe('original\nkeep this edit\n')
+  })
+
   it('removes a staged new file without unstaged edits and keeps one with them', async () => {
     await write('base.txt', 'base\n')
     commitAll()

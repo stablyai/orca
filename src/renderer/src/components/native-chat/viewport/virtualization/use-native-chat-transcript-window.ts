@@ -68,7 +68,7 @@ export function useNativeChatTranscriptWindow({
   })
   const readerTakeoverFrameRef = useRef<number | null>(null)
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
-  const { keySlots, itemKeys, estimateSize } = useNativeChatItemLayout(slots)
+  const { keySlots, itemKeys, newKeys, estimateSize } = useNativeChatItemLayout(slots)
   const getItemKey = useCallback((index: number) => itemKeys[index] ?? index, [itemKeys])
   const windowRange = useNativeChatWindowRange(
     slots.length,
@@ -147,7 +147,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
   useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
-  useNativeChatRetiredMeasurements({ itemKeys, virtualizer, transcriptKey })
+  useNativeChatRetiredMeasurements(itemKeys, virtualizer, transcriptKey)
 
   const {
     alignToViewportTop,
@@ -304,6 +304,7 @@ export function useNativeChatTranscriptWindow({
   }, [])
 
   return {
+    newKeys,
     virtualItems,
     totalSize: virtualizer.getTotalSize(),
     scrollMargin,
