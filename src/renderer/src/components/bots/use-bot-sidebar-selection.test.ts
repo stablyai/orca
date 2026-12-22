@@ -9,6 +9,7 @@ function makeEntry(id: string): BotSidebarSelectionEntry {
   return { id, kind: 'bot', home: { id } } as BotSidebarSelectionEntry
 }
 
+const isMac = navigator.userAgent.includes('Mac')
 const ENTRIES = ['a', 'b', 'c'].map(makeEntry)
 
 describe('useBotSidebarSelection', () => {
@@ -21,8 +22,8 @@ describe('useBotSidebarSelection', () => {
       act(() => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a gesture reads only modifier keys and stops the event.
         const event = {
-          metaKey: true,
-          ctrlKey: true,
+          metaKey: isMac,
+          ctrlKey: !isMac,
           shiftKey: false,
           preventDefault: () => {},
           stopPropagation: () => {}
