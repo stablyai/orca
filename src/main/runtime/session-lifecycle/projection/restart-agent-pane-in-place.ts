@@ -97,7 +97,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       const paneTab = () =>
         paneTerminalTab(this.mobileSessionTabsByWorktree.get(pty.worktreeId), tabId, leafId)
       const shownTab = paneTab()
-      const wasActive = this.paneWasActive(pty.worktreeId, tabId, leafId)
+      const wasActive = shownTab?.type === 'terminal' && shownTab.isActive === true
       // Before stillCurrent (the last awaited check) and the stop, whose exit clears the hook rows:
       // a failed replacement still resumes from it.
       const resumeRecord = await this.sleepResumeRecords

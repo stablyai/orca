@@ -11,11 +11,11 @@ import {
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
-  createLocalRuntimeProjectLookup,
-  getLocalProjectExecutionRuntimeContext,
-  type LocalRuntimeProjectLookup
-} from '@/runtime/hosts/preflight/local-preflight-context'
+  readCachedLocalProjectRuntime,
+  type AccountRestartStartupLookupCache
+} from './account-restart-lookup-cache'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { isSessionHeldByAnotherPane } from '@/lib/agent-session/identity/claude-session-pane-holders'
@@ -30,6 +30,7 @@ import { resolveResumeLaunchRecipe } from '../../../../../shared/agent-launch/ch
 import { resolveAgentLaunchCommand } from '../../../../../shared/agent-launch/startup/tui-agent-launch-command'
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withPowerShellCallOperator } from '../../../../../shared/agent-launch/startup/powershell-call-operator'
+import { recordedFreshAntigravityRestartStartup } from './antigravity-fresh-restart-startup'
 import type { AppState } from '@/store/types'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../shared/execution-host/project-execution-runtime'
@@ -44,6 +45,10 @@ export {
   showWindowsCodexRestartRefusal,
   windowsCodexRestartRefusalText
 } from './windows-codex-restart-refusal'
+export {
+  createAccountRestartStartupLookupCache,
+  type AccountRestartStartupLookupCache
+} from './account-restart-lookup-cache'
 
 /** An in-place pane restart's startup: the pane's shell runs `command` once it is ready. */
 export type PaneAgentRestartStartup = {
@@ -57,43 +62,6 @@ export type PaneAgentRestartStartup = {
 
 export type AgentAccountRestartStartup = PaneAgentRestartStartup & {
   launchAgent: AccountRestartAgent
-}
-
-export type AccountRestartStartupLookupCache = {
-  projectLookup: LocalRuntimeProjectLookup
-  projectRuntimeByWorktreeId: Map<string, ProjectExecutionRuntimeResolution | undefined>
-}
-
-export function createAccountRestartStartupLookupCache(
-  state: Pick<AppState, 'projects'>
-): AccountRestartStartupLookupCache {
-  return {
-    projectLookup: createLocalRuntimeProjectLookup(state.projects),
-    projectRuntimeByWorktreeId: new Map()
-  }
-}
-
-function readCachedLocalProjectRuntime(
-  state: AppState,
-  worktreeId: string,
-  lookupCache?: AccountRestartStartupLookupCache
-): ProjectExecutionRuntimeResolution | undefined {
-  if (!lookupCache) {
-    return getLocalProjectExecutionRuntimeContext(state, worktreeId)
-  }
-  if (lookupCache.projectRuntimeByWorktreeId.has(worktreeId)) {
-    return lookupCache.projectRuntimeByWorktreeId.get(worktreeId)
-  }
-  const resolved = getLocalProjectExecutionRuntimeContext(
-    state,
-    worktreeId,
-    undefined,
-    undefined,
-    undefined,
-    lookupCache.projectLookup
-  )
-  lookupCache.projectRuntimeByWorktreeId.set(worktreeId, resolved)
-  return resolved
 }
 
 export type AccountRestartPane = {
@@ -223,8 +191,21 @@ export function buildPaneAccountRestartStartup(
     return resume
   }
   // Why: a fresh agy replaces whatever runs there, so the pane must still show agy, not another agent or its shell.
-  if (agent === 'antigravity' && !paneStillRunsAgent(agent, args)) {
-    return null
+  if (agent === 'antigravity') {
+    if (!paneStillRunsAgent(agent, args)) {
+      return null
+    }
+    const state = useAppStore.getState()
+    const recorded = recordedFreshAntigravityRestartStartup(state, args, () =>
+      resolveAccountRestartLaunchTarget(
+        state,
+        args,
+        readCachedLocalProjectRuntime(state, args.worktreeId, args.lookupCache)
+      )
+    )
+    if (recorded) {
+      return recorded
+    }
   }
   return buildFreshAccountRestartStartup(agent, args)
 }
