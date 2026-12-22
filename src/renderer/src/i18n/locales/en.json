@@ -36172,6 +36172,11 @@
     "failedDiskFull": "Your disk is full.",
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
-    "failedSave": "Orca couldn’t save your settings."
+    "failedSave": "Orca couldn’t save your settings.",
+    "noticeTitle": "Live agent status is on",
+    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeSettingsLink": "Settings › Agents",
+    "turnOff": "Turn off",
+    "gotIt": "Got it"
   }
 }

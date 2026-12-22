@@ -36741,6 +36741,11 @@
     "failedDiskFull": "Votre disque est plein.",
     "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
     "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
-    "failedSave": "Orca n’a pas pu enregistrer vos paramètres."
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
+    "noticeTitle": "Le statut en direct des agents est activé",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeSettingsLink": "Paramètres › Agents",
+    "turnOff": "Désactiver",
+    "gotIt": "Compris"
   }
 }
