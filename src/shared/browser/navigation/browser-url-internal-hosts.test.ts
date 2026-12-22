@@ -32,6 +32,7 @@ describe('internal addresses with paths or query params', () => {
     ['24/7', 'https://www.google.com/search?q=24%2F7'],
     ['10/2.5', 'https://www.google.com/search?q=10%2F2.5'],
     ['2.5/10', 'https://www.google.com/search?q=2.5%2F10'],
+    ['1./2.', 'https://www.google.com/search?q=1.%2F2.'],
     ['127.1/24', 'http://127.0.0.1/24'],
     ['2.5', 'https://www.google.com/search?q=2.5'],
     ['3.14', 'https://www.google.com/search?q=3.14'],

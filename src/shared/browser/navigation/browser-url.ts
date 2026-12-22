@@ -22,7 +22,8 @@ const SINGLE_LABEL_HOST_URL_PATTERN =
 
 // Bare 2-3 part numbers (2.5, 1.2.3) are queries as in Chrome, not IPv4 shorthand (2.0.0.5); 127.x loopback shorthand still navigates.
 const SHORT_DOTTED_NUMBER_PATTERN = /^(?!127\.)\d+\.\d+(?:\.\d+)?$/
-const NUMERIC_FRACTION_PATTERN = /^(?!127\.)[+-]?(?:\d*\.)?\d+\/[+-]?(?:\d*\.)?\d+$/
+const NUMERIC_FRACTION_PATTERN =
+  /^(?!127\.)[+-]?(?:\d+(?:\.\d*)?|\.\d+)\/[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/
 
 export { isAbsoluteFilesystemPathInput }
 
