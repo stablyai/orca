@@ -8,6 +8,8 @@ import {
 } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AgentSessionRecordStore } from '../agent-session/records/agent-session-record-store'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
+import { isReverseLookupUnavailable } from '../../agent-hooks/identity/agent-identity-worker-protocol'
+import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 
 type NativeIdRow = {
   kind: AgentConversationKind
@@ -43,6 +45,17 @@ export function terminalNativeSessionId(
     (status) => status.providerSession && status.orcaSessionId === orcaSessionId
   )
   return own?.providerSession?.id ?? null
+}
+
+/** A terminal agent's provider session id through its persisted provider key: a live row of that
+ *  key, else the saved sleep record of the same key. After a restart a slept pane has no hook row,
+ *  and another record in the pane must not lend its id, so the key, not the pane, picks it. */
+export async function terminalSavedNativeSessionId(
+  orcaSessionId: string,
+  readSleeping: () => Readonly<Record<string, SleepingAgentSessionRecord>>
+): Promise<string | null> {
+  const source = await agentHookServer.terminalAgentTranscriptSource(orcaSessionId, readSleeping)
+  return source && !isReverseLookupUnavailable(source) ? source.providerSession.id : null
 }
 
 /** Reads records only, as resolution does; it never starts or wakes an agent. */

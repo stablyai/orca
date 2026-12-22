@@ -11,6 +11,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import type { PaneAgentIdentities } from '../../../../agent-hooks/identity/pane-agent-identities'
 
 vi.mock('electron', () => ({
   BrowserWindow: { fromId: vi.fn(() => null) },
@@ -154,6 +155,44 @@ describe('agent.show native session ids', () => {
 
     expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: CLAUDE_SESSION })
     expect(shown.places.map((place) => place.nativeSessionId)).toEqual([CLAUDE_SESSION])
+  })
+
+  /** After a restart the slept pane has no hook row; the agent's persisted provider key names it. */
+  function sleptAgentLinkedTo(providerSessionId: string) {
+    vi.spyOn(agentHookServer, 'isTerminalAgentId').mockResolvedValue(true)
+    vi.spyOn(agentHookServer, 'terminalAgentPlaces').mockResolvedValue([])
+    vi.spyOn(agentHookServer, 'getPublicStatusSnapshotForPane').mockReturnValue([])
+    const identities = fake<PaneAgentIdentities>(Reflect.get(agentHookServer, 'agentIdentities'))
+    vi.spyOn(identities, 'placesOf').mockReturnValue([])
+    vi.spyOn(identities, 'providerKeyOf').mockResolvedValue({
+      key: {
+        executionHost: 'local',
+        wslDistro: '',
+        agent: 'claude',
+        providerSessionId,
+        locator: ''
+      }
+    })
+  }
+
+  it("names a slept terminal agent's provider session from its saved record after a restart, as agent.list does", async () => {
+    sleptAgentLinkedTo(CLAUDE_SESSION)
+
+    const shown = await dispatch<AgentShowResult>(runtimeWithSleptPane(), 'agent.show', {
+      id: `orca_session_id:${TERMINAL_AGENT}`
+    })
+
+    expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: CLAUDE_SESSION })
+  })
+
+  it("never takes the id of a saved record its persisted provider key doesn't name", async () => {
+    sleptAgentLinkedTo('77777777-7777-4777-8777-777777777777')
+
+    const shown = await dispatch<AgentShowResult>(runtimeWithSleptPane(), 'agent.show', {
+      id: `orca_session_id:${TERMINAL_AGENT}`
+    })
+
+    expect(shown).toMatchObject({ kind: 'terminal', nativeSessionId: null })
   })
 
   it('is null for a terminal agent with no open or sleeping pane', async () => {

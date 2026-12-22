@@ -10,8 +10,8 @@ export type AgentConversationRow = {
   orcaSessionId: string | null
   kind: AgentConversationKind
   agent: string | null
-  /** The provider's own id for this conversation (Claude session UUID, Codex thread id), the one
-   *  its transcript is named by; null when unknown. Absent from hosts that predate it. */
+  /** The provider's own id for this conversation (Claude session UUID, Codex thread id), for
+   *  correlation; a transcript's filename may differ. Null when unknown. Absent from hosts that predate it. */
   nativeSessionId?: string | null
   state: AgentStatusState
   worktreeId: string

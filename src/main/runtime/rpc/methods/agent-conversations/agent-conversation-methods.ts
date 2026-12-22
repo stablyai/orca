@@ -20,7 +20,8 @@ import {
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import {
   chatNativeSessionId,
-  createNativeSessionIdReader
+  createNativeSessionIdReader,
+  terminalSavedNativeSessionId
 } from '../../../agent-conversations/agent-conversation-native-id'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
@@ -54,16 +55,16 @@ export const AGENT_CONVERSATION_METHODS = [
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
       const places = await agentConversationPlaces(runtime, resolved)
-      return {
-        orcaSessionId: resolved.orcaSessionId,
-        kind: resolved.kind,
-        // A chat's record keeps its id while closed; a terminal agent's lives on its open panes.
-        nativeSessionId:
-          resolved.kind === 'chat'
-            ? chatNativeSessionId(resolved.store, resolved.orcaSessionId)
-            : (places.find((place) => place.nativeSessionId)?.nativeSessionId ?? null),
-        places
-      }
+      // A chat's record keeps its id while closed. A terminal agent's comes from its open panes,
+      // else, as `agent list` reads a slept pane, from the saved record of its own provider key.
+      const nativeSessionId =
+        resolved.kind === 'chat'
+          ? chatNativeSessionId(resolved.store, resolved.orcaSessionId)
+          : (places.find((place) => place.nativeSessionId)?.nativeSessionId ??
+            (await terminalSavedNativeSessionId(resolved.orcaSessionId, () =>
+              runtime.readLocalSleepingAgentSessions()
+            )))
+      return { orcaSessionId: resolved.orcaSessionId, kind: resolved.kind, nativeSessionId, places }
     }
   }),
   defineMethod({
