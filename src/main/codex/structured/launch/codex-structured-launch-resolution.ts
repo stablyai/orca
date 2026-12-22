@@ -1,7 +1,4 @@
-import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
-import { codexEnvironmentOverridesLogin } from './codex-configured-launch-defaults'
-import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
-import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import { checkNamedEnvironment } from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
@@ -30,6 +27,7 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
+  agentSessionAccountHomePath,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -181,11 +179,7 @@ export function codexStructuredLaunchPart(
     })
     const environment = await basis.environment()
     if (basis.targetAccount) {
-      const session = await basis.sessionEnv?.(record)
-      const { env } = mergeSessionEnvironment(session ?? null, environment, [])
-      if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
-        throw launchAccountFencedError()
-      }
+      await checkNamedEnvironment(basis, environment)
     }
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
@@ -194,14 +188,16 @@ export function codexStructuredLaunchPart(
     const model = record.options?.model
     const visuals = await basis.visuals()
     const launchDirectory = await basis.launchDirectory()
-    const preparedSelection = await deps.prepareLaunchAccountHome?.(
+    const selection = await deps.prepareLaunchAccountHome?.(
       record,
       launchDirectory,
       basis.accountFence,
       wantedCodexTarget(basis)
     )
-    const { selectedHome, accountHome, codexHome, launchAccount, checkNamed } =
-      await resolvePreparedAccount(basis, preparedSelection, environment)
+    const prepared = await resolvePreparedAccount(basis, selection, environment)
+    const { accountHome, codexHome, launchAccount, checkNamed } = prepared
+    const current = () =>
+      basis.start?.current() !== false && basis.targetAccount?.current() !== false
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
       placed !== null &&
@@ -213,26 +209,22 @@ export function codexStructuredLaunchPart(
             resumeThreadId
           )
         : true)
-    if (basis.start?.current() === false) {
+    if (!current()) {
       throw new Error('Codex launch superseded')
     }
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
       }
-      if (basis.start?.current() === false) {
+      if (!current()) {
         throw new Error('Codex launch superseded')
       }
       await moveCodexThreadIntoAccountHome({
         checkNamed,
         threadId: resumeThreadId,
         fromHome: recordHome.path,
+        lastHome: agentSessionAccountHomePath(record.launchedAccount?.accountHome ?? null),
         toHome: accountHome.path
       })
     }

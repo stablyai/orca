@@ -138,8 +138,7 @@ function hasExistingIndividualApprovers(grant: BotAccessConfirm, bot: Bot): bool
     (member) =>
       botMemberSource(member) === connector &&
       (workspaceId === undefined || member.workspaceId === workspaceId) &&
-      member.kind !== 'group' &&
-      member.kind !== 'role' &&
+      member.kind === undefined &&
       !addingIds.has(member.id)
   )
 }
@@ -169,7 +168,8 @@ function rowWords(
         warn: true
       }
     case 'approves': {
-      const individuals = grant.people.filter((p) => !p.role && !p.group)
+      // An app can't press the button.
+      const individuals = grant.people.filter((p) => !p.app && !p.role && !p.group)
       if (individuals.length === grant.people.length) {
         const { firstName } = botAccessGrantFacts(grant)
         return {

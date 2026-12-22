@@ -40,7 +40,6 @@ import type { CodexSandboxPolicy } from '../launch/codex-structured-sandbox-poli
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 
 export type CodexStructuredLaunch = CodexBotLaunchOptions & {
-  checkNamed?: () => Promise<void>
   prefixArgs?: readonly string[]
   command: string
   args: string[]

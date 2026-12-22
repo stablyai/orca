@@ -31,6 +31,7 @@ import {
 } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
+export type NamedCheck = Pick<CodexPreparedLaunchAccount, 'checkNamed'>
 export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
@@ -294,7 +295,7 @@ export async function resolvePreparedAccount(
     }
     await checkNamed()
   }
-  return { selectedHome, accountHome, codexHome, launchAccount, checkNamed }
+  return { accountHome, codexHome, launchAccount, checkNamed }
 }
 
 export function wantedCodexTarget(basis: StructuredAgentLaunchBasis) {

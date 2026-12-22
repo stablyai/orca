@@ -26,7 +26,8 @@ import type {
   AgentSessionProcessIdentity,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import '../providers/structured-agent-session-adapter'
+import type { AgentSessionAcquisition } from '../providers/structured-agent-session-adapter'
+import type { NamedCheck } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
   AgentSessionPreSpawnError,
   launchAccountFencedError,
@@ -109,7 +110,7 @@ export async function acquireOwner(
       ...(input.accountFence ? { accountFence: input.accountFence } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
-    const acquired = await input.adapter
+    const acquired: AgentSessionAcquisition & NamedCheck = await input.adapter
       .acquire({
         ...attempt,
         ...(target ? { targetAccount: target } : {}),

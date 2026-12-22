@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "複製差異",
       "diffGap": "部分行未顯示",
-      "diffTruncated": "差異已截斷"
+      "diffTruncated": "差異已截斷",
+      "linesAdded": "新增行數",
+      "linesRemoved": "刪除行數"
     },
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
@@ -9246,8 +9248,9 @@
       "groupAttachFailed": "無法附加檔案。請稍後再傳送。",
       "groupMentionAmbiguous": "請先修正有歧義的機器人提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的機器人提及，再傳送。",
-      "groupReplierNotMember": "請在「聊天室回覆」中選擇一位目前的聊天室成員。",
+      "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
       "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",

@@ -92,7 +92,7 @@ export async function copyCodexRolloutWithoutOverwrite(
   const temporaryPath = join(dirname(targetPath), `.orca-backfill-${randomUUID()}.tmp`)
   const source = await stat(sourcePath, { bigint: true })
   try {
-    await stageRolloutCopy(source, sourcePath, temporaryPath, checkNamed)
+    await stageRolloutCopy(source, sourcePath, temporaryPath)
     return await linkStagedRollout(temporaryPath, targetPath, undefined, checkNamed)
   } finally {
     try {

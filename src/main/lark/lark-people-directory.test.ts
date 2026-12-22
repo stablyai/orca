@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { LarkApiError } from './lark-http-transport'
 import { invalidateLarkDirectory, listLarkCandidatePeople } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 
@@ -14,11 +15,17 @@ function makeHost(client: {
     chatId: string,
     opts?: { pageSize?: number }
   ) => Promise<{ items: { openId: string; name: string }[]; hasMore: boolean }>
+  authedGet?: (path: string) => Promise<Record<string, unknown>>
 }) {
+  const refuseBots = async () => {
+    throw new LarkApiError({ httpStatus: 403, code: 99991672, apiMessage: 'denied', path: '' })
+  }
   const store = new LarkStateStore(':memory:')
   const host = {
     stateStore: store,
-    getRestClient: (id: string) => (id === APP_ID ? client : null)
+    getRestClient: (id: string) => (id === APP_ID ? { authedGet: refuseBots, ...client } : null),
+    listAppStates: async () =>
+      [APP_ID, 'cli_scouts_second_app'].map((appId) => ({ appId, botId: 'bot-scout' }))
   }
   return { host, store }
 }
@@ -115,6 +122,31 @@ describe('listLarkCandidatePeople', () => {
       const cached = await listLarkCandidatePeople(host, APP_ID, 'daniel', 3_000)
       expect(cached.people).toEqual([{ openId: 'ou_daniel', name: 'Daniel Cho' }])
       expect(listChatsCalls).toBe(2)
+    } finally {
+      store.close()
+    }
+  })
+
+  it('offers other bots in a chat, marked as such, and never the bot’s own apps', async () => {
+    const { host, store } = makeHost({
+      listChats: async () => ({ items: [{ chatId: 'oc_ok', name: 'Ops' }], hasMore: false }),
+      listChatMembers: async () => ({ items: [], hasMore: false }),
+      authedGet: async () => ({
+        data: {
+          users: [{ member_id: 'ou_daniel', name: 'Daniel Cho' }],
+          bots: [
+            { member_id: 'ou_self', name: 'Scout', app_id: APP_ID },
+            { member_id: 'ou_second', name: 'Scout EU', app_id: 'cli_scouts_second_app' },
+            { member_id: 'ou_pip', name: 'Pip', app_id: 'cli_pip' }
+          ]
+        }
+      })
+    })
+    try {
+      expect((await listLarkCandidatePeople(host, APP_ID, '', 1_000)).people).toEqual([
+        { openId: 'ou_daniel', name: 'Daniel Cho' },
+        { openId: 'ou_pip', name: 'Pip', app: true }
+      ])
     } finally {
       store.close()
     }

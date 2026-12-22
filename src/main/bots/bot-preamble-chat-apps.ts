@@ -1,6 +1,27 @@
 // Per-bot chat app tool lines rendered outside the shared bot-preamble rules cache.
 import { CHAT_APPS, type ChatAppSource } from '../../shared/connectors/chat-app-registry'
 
+const LEAVE_APPS: Partial<Record<ChatAppSource, string>> = {
+  slack: 'Slack',
+  lark: 'Lark',
+  telegram: 'Telegram',
+  discord: 'Discord'
+}
+
+function leaveThreadAppsPhrase(chatApps: readonly ChatAppSource[]): string | null {
+  const labels = [...new Set(chatApps.flatMap((s) => (LEAVE_APPS[s] ? [LEAVE_APPS[s]] : [])))]
+  return labels.length < 2
+    ? (labels[0] ?? null)
+    : `${labels.slice(0, -1).join(', ')} or ${labels.at(-1)}`
+}
+
+// Agents know Slack's tags already; these read like them, and the ids come beside each name.
+const TAG_LINES: Partial<Record<ChatAppSource, string>> = {
+  discord:
+    '- On Discord, writing `<@id>` notifies that person: use it only when they need to see it.',
+  lark: '- On Feishu / Lark, writing `<@ou_…>` notifies that person or bot in the chat: use it only when they need to see it.'
+}
+
 /** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
 export function buildNonSlackChatAppLines(
   cli: string,
@@ -32,6 +53,10 @@ export function buildNonSlackChatAppLines(
         `- ${app.label}: paired owner only via \`${cli} bot post --to owner\` when routed there.`
       )
     }
+    const tagLine = TAG_LINES[source]
+    if (tagLine) {
+      lines.push(tagLine)
+    }
   }
   if (availableCount >= 2) {
     lines.push(
@@ -59,8 +84,9 @@ export function renderBotBlockWithChatApps(
     return sections.block
   }
   const hasSlack = chatApps.includes('slack')
+  const leaveApps = leaveThreadAppsPhrase(chatApps)
   const extraLines = buildNonSlackChatAppLines('orca', chatApps)
-  if (hasSlack && extraLines.length === 0) {
+  if (hasSlack && extraLines.length === 0 && leaveApps === 'Slack') {
     return sections.block
   }
   const identityLines = [
@@ -71,12 +97,19 @@ export function renderBotBlockWithChatApps(
     ...options.afterSlackLines
   ]
   const identity = `## Who you act as\n\n${identityLines.join('\n')}`
-  const rules = hasSlack
-    ? sections.rules
-    : sections.rules
-        .split('\n')
-        .filter((line) => line !== options.slackLeaveThreadRule)
-        .join('\n')
+  const rules =
+    leaveApps === 'Slack'
+      ? sections.rules
+      : sections.rules
+          .split('\n')
+          .flatMap((line) =>
+            line !== options.slackLeaveThreadRule
+              ? [line]
+              : leaveApps
+                ? [line.replace('- Leave a Slack thread ', `- Leave a ${leaveApps} thread `)]
+                : []
+          )
+          .join('\n')
   const guides = hasSlack
     ? sections.guides
     : sections.guides
