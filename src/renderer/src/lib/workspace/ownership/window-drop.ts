@@ -9,6 +9,8 @@ import {
   type WindowDropPoint,
   type WindowMoveAction
 } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
+import { isLeavingList, openFloatingDragRow, type FloatingDragRow } from './floating-drag-row'
 import {
   claimWindowItems,
   currentWindowKey,
@@ -87,7 +89,13 @@ export function windowDropLabel(
 }
 
 export type WindowDropHighlightTracker = {
-  update: (event: HighlightPointerEvent, source: WindowDropHighlightSource) => void
+  update: (
+    event: HighlightPointerEvent,
+    source: WindowDropHighlightSource,
+    lifted?: SidebarDragPreview
+  ) => void
+  /** The page moved its row for nesting without the pointer moving. */
+  nestingChanged: () => void
   clear: () => void
 }
 
@@ -107,6 +115,7 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   } | null = null
   let lastSent: { readonly x: number; readonly y: number } | null = null
   let cachedDeps: readonly unknown[] | null = null
+  let floatingRow: FloatingDragRow | null = null
 
   const clear = (): void => {
     if (frameId !== null) {
@@ -149,9 +158,15 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
   }
 
   return {
-    update: (event, source) => {
+    update: (event, source, lifted) => {
       if (!window.api?.ownership?.updateDropHighlight || event.pointerType === 'touch') {
         return
+      }
+      const rowApi = window.api.ownership.floatingRow
+      if (floatingRow) {
+        floatingRow.move(event)
+      } else if (rowApi && lifted && isLeavingList(event, lifted)) {
+        floatingRow = openFloatingDragRow(event, lifted, rowApi)
       }
       const decision = classifyWindowDropRelease({
         clientX: event.clientX,
@@ -172,7 +187,12 @@ export function createWindowDropHighlightTracker(): WindowDropHighlightTracker {
         frameId = window.requestAnimationFrame(flush)
       }
     },
-    clear
+    nestingChanged: () => floatingRow?.nestingChanged(),
+    clear: () => {
+      floatingRow?.close()
+      floatingRow = null
+      clear()
+    }
   }
 }
 
@@ -182,12 +202,13 @@ export function useWindowDropHighlightTracker(): WindowDropHighlightTracker {
   useEffect(() => () => trackerRef.current?.clear(), [])
   return useMemo(
     () => ({
-      update: (event, source) => {
+      update: (event, source, lifted) => {
         if (!trackerRef.current) {
           trackerRef.current = createWindowDropHighlightTracker()
         }
-        trackerRef.current.update(event, source)
+        trackerRef.current.update(event, source, lifted)
       },
+      nestingChanged: () => trackerRef.current?.nestingChanged(),
       clear: () => {
         trackerRef.current?.clear()
       }

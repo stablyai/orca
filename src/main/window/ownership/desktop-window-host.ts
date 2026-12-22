@@ -24,6 +24,7 @@ import { appWindowList } from '../window-list/app-window-list-coordinator'
 import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { installFloatingDragRow } from './floating-drag-row-window'
 import { registerWindowDropHighlightIpc } from './window-drop-highlight'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import {
@@ -80,7 +81,8 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
   }
 
   const ipc = installDesktopWindowOwnershipIpc({ core })
-  const disposeDropHighlight = registerWindowDropHighlightIpc(core)
+  const floatingRow = installFloatingDragRow()
+  const disposeDropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
 
   const windows: DesktopWindowHostWindowPort = {
     isLive: (windowKey) => {
@@ -266,6 +268,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     persistence,
     dispose: () => {
       disposeDropHighlight()
+      floatingRow?.dispose()
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

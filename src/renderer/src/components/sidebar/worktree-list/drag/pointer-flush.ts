@@ -33,6 +33,7 @@ export type WorktreePointerDragFrameArgs = {
   setWorktreeDragState: React.Dispatch<React.SetStateAction<WorktreeRowDragState>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
   setPinDragOver: (pinDragOver: boolean) => void
+  onPlaced?: () => void
 }
 
 function showStatusHoverWithoutInsertionLine(
@@ -76,6 +77,11 @@ function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
 }
 
 export function flushWorktreePointerDragFrame(args: WorktreePointerDragFrameArgs): void {
+  placeWorktreePointerDrag(args)
+  args.onPlaced?.()
+}
+
+function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
   const { drag, ctx } = args
   drag.frameId = null
   if (!drag.active || !drag.preview) {

@@ -18,6 +18,7 @@ import {
   windowOfSender,
   type AppWindowEntry
 } from '../app-window-registry'
+import type { FloatingDragRowView } from './floating-drag-row-window'
 import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
 import { resolveWindowDropTarget } from './window-drop-target'
 
@@ -30,6 +31,7 @@ type ActiveHighlight = {
   readonly sourceWebContentsId: number
   readonly targetWindowKey: string
   readonly state: WindowDropHighlight['state']
+  readonly label?: WindowDropLabel
   readonly detachWatchers: () => void
 }
 
@@ -78,8 +80,11 @@ function holdsSharedBot(windowKey: string, { claims }: WindowOwnershipSnapshot):
   )
 }
 
-export function createWindowDropHighlightCoordinator(deps: { readonly core: HighlightCore }) {
-  const { core } = deps
+export function createWindowDropHighlightCoordinator(deps: {
+  readonly core: HighlightCore
+  readonly floatingRow?: FloatingDragRowView
+}) {
+  const { core, floatingRow } = deps
   let active: ActiveHighlight | null = null
   let session: DragSession | null = null
 
@@ -100,6 +105,16 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     }
   }
 
+  // While the dragged row itself is visible, the target draws only its outline.
+  const showActive = ({ sourceWebContentsId, targetWindowKey, state, label }: ActiveHighlight) => {
+    const rowShown = floatingRow?.isShownFor(sourceWebContentsId)
+    sendState(
+      targetWindowKey,
+      rowShown ? { state, rowShown } : label ? { state: 'allowed', label } : { state }
+    )
+    floatingRow?.setRefused(sourceWebContentsId, state === 'refused')
+  }
+
   const clearActive = (notifyTarget: boolean): void => {
     if (!active) {
       return
@@ -107,6 +122,7 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     const previous = active
     active = null
     previous.detachWatchers()
+    floatingRow?.setRefused(previous.sourceWebContentsId, false)
     if (notifyTarget) {
       sendState(previous.targetWindowKey, null)
     }
@@ -146,6 +162,12 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
     endDragFrom(event.entry.webContentsId)
     if (active?.targetWindowKey === event.entry.windowKey) {
       clearActive(false)
+    }
+  })
+
+  const unsubscribeRow = floatingRow?.onShownChanged(() => {
+    if (active) {
+      showActive(active)
     }
   })
 
@@ -204,26 +226,26 @@ export function createWindowDropHighlightCoordinator(deps: { readonly core: High
         sourceWebContentsId: source.webContentsId,
         targetWindowKey: target,
         state,
+        label: state === 'refused' || holdsSharedBot(target, snapshot) ? undefined : session?.label,
         detachWatchers: attachWatchers(source, targetEntry)
       }
-      sendState(
-        target,
-        state === 'refused' || holdsSharedBot(target, snapshot)
-          ? { state }
-          : { state, label: session?.label }
-      )
+      showActive(active)
     },
     clearFromSender: endDragFrom,
     dispose: (): void => {
       unsubscribeRegistry()
+      unsubscribeRow?.()
       session = null
       clearActive(true)
     }
   }
 }
 
-export function registerWindowDropHighlightIpc(core: HighlightCore): () => void {
-  const coordinator = createWindowDropHighlightCoordinator({ core })
+export function registerWindowDropHighlightIpc(
+  core: HighlightCore,
+  floatingRow?: FloatingDragRowView
+): () => void {
+  const coordinator = createWindowDropHighlightCoordinator({ core, floatingRow })
   const onDropHighlight = (event: IpcMainEvent, raw: unknown): void => {
     if (!isFullTrustWindowSender(event.sender)) {
       return

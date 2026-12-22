@@ -1,3 +1,4 @@
+import type { SidebarDragPreview } from './worktree-sidebar-pointer-drag-dom'
 import type { DraggedWorktreeCopies } from './dragged-worktree-copies'
 import type { DragPointerSession } from './drag-pointer-match'
 import type { WorkspaceKanbanCardTrackedDropTarget } from '../../workspace-board/drag/workspace-kanban-card-pointer-drag-dom'
@@ -52,6 +53,7 @@ export type WorktreePointerDrag = DragPointerSession & {
   rects: readonly WorktreeSidebarDragRect[]
   active: boolean
   preview: HTMLElement | null
+  lifted?: SidebarDragPreview
   previewOffsetX: number
   previewOffsetY: number
   workspaceBoardDragPreviewRequested: boolean
