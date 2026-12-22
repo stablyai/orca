@@ -44,7 +44,8 @@ import {
   registerOrcadRuntimeShutdownSteps,
   repairOrcadDuplicatePtyPanes,
   startOrcadHostSearchAndModels,
-  startOrcadManagedRuntimeReleases
+  startOrcadManagedRuntimeReleases,
+  sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
 
 export async function activateBackendRuntime(
@@ -115,13 +116,13 @@ export async function activateBackendRuntime(
     console.warn('[orcad] Could not prepare the profile CLI launcher', error)
   })
   const idleExitStartup = beginOrcadIdleExit(runtimeUserDataPath)
-  const { applyOrcadSessionScannerIdleTimeout } =
+  const { configureOrcadSessionScanner } =
     await import('../orcad/host-runtime/orcad-session-scanner-idle')
-  await applyOrcadSessionScannerIdleTimeout()
+  await configureOrcadSessionScanner(runtimeUserDataPath)
   // Initialize sealing before Store load unseals protected settings.
   await timed('secret-store', () => host.prepareSecrets(runtimeUserDataPath))
   const { store: profileStore, authority: profileStateAuthority } = await timed('profile', () =>
-    createOrcadProfileStateStartup(runtimeUserDataPath)
+    createOrcadProfileStateStartup(runtimeUserDataPath, host.onPersistenceSaveDelayChanged)
   )
   profileShutdown.store = profileStore
   await host.prepareFirstRunEducation?.(profileStore)
@@ -266,7 +267,7 @@ export async function activateBackendRuntime(
     observedStatusCapture
   )
   registerCleanup(hooks)
-  await publishOrcadRuntimeGraph(runtime)
+  await publishOrcadRuntimeGraph(runtime, { permanentHeadless: !host.desktopTerminal })
 
   const connector = await installOrcadConnectorHost(runtime, profileStore, registerCleanup)
 
@@ -295,18 +296,7 @@ export async function activateBackendRuntime(
   await agentHookServer.openHeldIngress()
   void scheduleRebootRecovery(runtime, profileStore, agentHookServer, getDaemonProvider())
   worktreeRemovalLifetime.resume(() => runtime.finishInterruptedWorktreeRemovals())
-  void import('../workspaces/removal/worktree-trash')
-    .then(async ({ collectWorktreeTrashSweepRoots, sweepStaleWorktreeTrash }) =>
-      sweepStaleWorktreeTrash(
-        await collectWorktreeTrashSweepRoots(profileStore.getRepos(), profileStore.getSettings(), {
-          signal: worktreeRemovalLifetime.signal
-        }),
-        { signal: worktreeRemovalLifetime.signal }
-      )
-    )
-    .catch((error) => {
-      console.warn('[worktrees] Failed to sweep leftover worktree directories:', error)
-    })
+  sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
   const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
   connector.connect()
   relay.start(rpc)

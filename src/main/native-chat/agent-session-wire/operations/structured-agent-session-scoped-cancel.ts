@@ -34,7 +34,12 @@ export function cancelScopedSessionTurn(
         ? {
             unlisted: {
               present: () => context.childWorkIncomplete(sessionId),
-              stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
+              stop: () =>
+                context.stopAgent(sessionId, {
+                  cause: 'evict',
+                  evictedBy: 'stop-all',
+                  resting: true
+                })
             }
           }
         : {})
