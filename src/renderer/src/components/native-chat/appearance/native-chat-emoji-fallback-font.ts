@@ -1,10 +1,11 @@
+import { isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import notoColorEmojiUrl from '../../../assets/fonts/NotoColorEmoji-COLRv1.woff2?url'
 
 /** The family every chat font stack ends with; it exists only once the system emoji font draws blank. */
 export const NATIVE_CHAT_EMOJI_FALLBACK_FAMILY = 'Orca Emoji Fallback'
 
-/** A font setting may name the system emoji font; a face registered under that name replaces it. */
-const SYSTEM_EMOJI_FAMILY = 'Apple Color Emoji'
+const CHAT_FONT_STACKS: readonly `--${string}`[] = ['--chat-font-family', '--chat-code-font-family']
+const LISTED_SYSTEM_EMOJI = /(?<=^|,)\s*(?=(["']?)Apple Color Emoji\1\s*(?:,|$))/i
 
 // Emoji, plus the keycap bases, joiner, variation selector, keycap mark and tag letters their sequences use.
 const EMOJI_UNICODE_RANGE = [
@@ -59,22 +60,31 @@ function systemEmojiDrawsBlank(): boolean {
   return true
 }
 
-/** Gives chat text a bundled color emoji font (COLR, drawn by Skia without ImageIO) only where the
+/** Gives chat text a bundled color emoji font (COLR, drawn by Skia without ImageIO) only on a Mac whose
  *  system emoji font draws blank; everyone else keeps their system emoji. */
-export function ensureNativeChatEmojiFallbackFont(): void {
-  if (checked || typeof document === 'undefined' || !document.fonts) {
+export function ensureEmojiFallbackFont(): void {
+  if (checked || !isMacUserAgent() || typeof document === 'undefined' || !document.fonts) {
     return
   }
   checked = true
-  if (!systemEmojiDrawsBlank()) {
-    return
-  }
-  for (const family of [NATIVE_CHAT_EMOJI_FALLBACK_FAMILY, SYSTEM_EMOJI_FAMILY]) {
+  if (systemEmojiDrawsBlank()) {
     document.fonts.add(
-      new FontFace(family, `url(${JSON.stringify(notoColorEmojiUrl)})`, {
+      new FontFace(NATIVE_CHAT_EMOJI_FALLBACK_FAMILY, `url(${JSON.stringify(notoColorEmojiUrl)})`, {
         display: 'swap',
         unicodeRange: EMOJI_UNICODE_RANGE
       })
     )
   }
+}
+
+/** A font setting can list the system emoji font, whose blanks would come before the end of the stack. */
+export function preferEmojiFallback<Style extends Record<`--${string}`, string | number>>(
+  style: Style
+): Style {
+  const fallback = ` '${NATIVE_CHAT_EMOJI_FALLBACK_FAMILY}', `
+  const stacks = CHAT_FONT_STACKS.map((name) => [
+    name,
+    String(style[name]).replace(LISTED_SYSTEM_EMOJI, fallback)
+  ])
+  return { ...style, ...Object.fromEntries(stacks) }
 }

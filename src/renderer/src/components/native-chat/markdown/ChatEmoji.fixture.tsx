@@ -74,7 +74,7 @@ export const terminalFont = defineFixture({
   )
 })
 
-// A font setting that names the system emoji font puts it ahead of the fallback family.
+// A font setting can list the system emoji font ahead of the fallback family.
 export const listedEmojiFont = defineFixture({
   width: 600,
   render: () => (
