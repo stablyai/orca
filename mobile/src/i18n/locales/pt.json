@@ -9699,7 +9699,7 @@
         "readyTitle": "Seu app do Slack está pronto",
         "prepare": "Continue para configurar o app do Slack deste bot e depois aprove-o no Slack.",
         "continue": "Continuar configuração",
-        "readyDetail": "Aprove-o no Slack para concluir. O Slack pode pedir que um administrador aprove {{name}} primeiro. Depois da aprovação, volte aqui e toque de novo em “Aprovar no Slack” ou em “Gerar link novo”.",
+        "readyDetail": "Aprove-o no Slack para concluir. O Slack pode pedir que um administrador aprove {{name}} primeiro. Depois da aprovação, volte aqui e aprove-o de novo.",
         "approve": "Aprovar no Slack",
         "waiting": "Aguardando o Slack…",
         "newLink": "Gerar link novo",
