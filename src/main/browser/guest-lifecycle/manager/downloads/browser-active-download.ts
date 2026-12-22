@@ -11,8 +11,8 @@ export type StandingDownloadClaim = {
   savePath: string
   /** Where the person is told it went; savePath, and its file name, stay private. */
   label: string
-  /** At completion, resolves to a refusal reason or null if the destination can receive the file. */
-  confirm?: () => Promise<string | null>
+  /** Returns a refusal or null. beginCommit ends cancellation before an irreversible save. */
+  confirm?: (beginCommit: () => void) => Promise<string | null>
   finish: (event: BrowserDownloadFinishedEvent) => void
 }
 
@@ -38,10 +38,24 @@ export type ActiveDownload = {
   clientRoute: BrowserClientDownloadRoute | null
   remoteDestination: BrowserDownloadFinishedEvent['remoteDestination']
   claimLabel: string | null
+  claimCommitting?: boolean
   receivedBytes: number
   transientState: BrowserDownloadProgressEvent['state']
   terminalEvent: BrowserDownloadFinishedEvent | null
   startedSent: boolean
   cleanup: (() => void) | null
   onFinished: ((event: BrowserDownloadFinishedEvent) => void) | null
+}
+
+export async function confirmStandingDownload(
+  download: ActiveDownload,
+  confirm: NonNullable<StandingDownloadClaim['confirm']>
+): Promise<string | null> {
+  try {
+    return await confirm(() => {
+      download.claimCommitting = true
+    })
+  } catch {
+    return 'Download failed.'
+  }
 }

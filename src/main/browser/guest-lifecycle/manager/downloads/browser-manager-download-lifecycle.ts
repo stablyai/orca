@@ -194,7 +194,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
       return false
     }
     this.cancelDownloadInternal(args.downloadId, 'Canceled.')
-    return true
+    return !download.claimCommitting
   }
 
   protected cancelDownloadInternal(
@@ -203,7 +203,7 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     status: 'canceled' | 'failed' = 'canceled'
   ): void {
     const download = this.downloadsById.get(downloadId)
-    if (!download) {
+    if (!download || download.claimCommitting) {
       return
     }
     const rendererOwner = download.browserTabId

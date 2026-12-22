@@ -44,13 +44,13 @@ export function installGoogleSetupHostWatch(
     runs: (view) => googleSetupRuns().list(view),
     saved: (id) => googleSetupRuns().withSavedKeyRun(id, (run) => run),
     botWorkspace,
-    importKey: async (text, live, run) => {
+    importKey: async (text, beginImport, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
       return googleSetupRuns().withSavedKeyRun(run.botId, async (saved) => {
-        if (!saved || !live()) {
+        if (!saved || !beginImport()) {
           return false
         }
         await connect.importClient(text)

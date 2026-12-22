@@ -8,10 +8,11 @@ import {
   takeClaimedBrowserDownloadRoute
 } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { safeOrigin } from '../../browser-event-origin'
-import type {
-  ActiveDownload,
-  BrowserDownloadDoneState,
-  StandingDownloadClaimResolver
+import {
+  confirmStandingDownload,
+  type ActiveDownload,
+  type BrowserDownloadDoneState,
+  type StandingDownloadClaimResolver
 } from './browser-active-download'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { BrowserManagerQueries } from '../browser-manager-queries'
@@ -302,9 +303,7 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       if (download.clientRoute) {
         void this.settleClientHostedDownload(download, status, failure)
       } else if (status === 'completed' && standing?.confirm) {
-        void standing
-          .confirm()
-          .catch(() => 'Download failed.')
+        void confirmStandingDownload(download, standing.confirm)
           .then((reason) =>
             this.finishDownloadInternal(downloadId, reason ? 'failed' : 'completed', reason)
           )
