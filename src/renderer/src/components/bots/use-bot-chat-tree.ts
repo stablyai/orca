@@ -23,6 +23,7 @@ import { useBotChatChanges, watchChatTreeRead, type BotChatChanges } from './use
 import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { withViewerChatTabs } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { useBotChatMarkLookup } from './use-bot-chat-mark'
 
 /** Work changes come in bursts, so reads start at most this often. */
 const CHAT_TREE_MIN_READ_GAP_MS = 1000
@@ -209,16 +210,13 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
  *  workers under Home Chat (`botOwnChatTree`). What needs the owner reads `useBotChatTree`. */
 export function useBotOwnChatTree(bot: Bot | null): BotChatTree {
   const tree = useBotChatTree(bot)
-  const own = useMemo(
-    () =>
-      botOwnChatTree({
-        chats: tree.chats,
-        workspaceChats: tree.workspaceChats,
-        workspaceChatsByHost: tree.workspaceChatsByHost
-      }),
-    [tree.chats, tree.workspaceChats, tree.workspaceChatsByHost]
-  )
-  return own.chats === tree.chats ? tree : { ...tree, ...own }
+  const isMarked = useBotChatMarkLookup(bot)
+  const { chats, workspaceChats, workspaceChatsByHost } = tree
+  const own = useMemo(() => {
+    const own = botOwnChatTree({ chats, workspaceChats, workspaceChatsByHost })
+    return { ...own, chats: orderBotChats(own.chats, isMarked) }
+  }, [chats, workspaceChats, workspaceChatsByHost, isMarked])
+  return { ...tree, ...own }
 }
 
 export const readBotChats = (bot: Bot) => chatTreeRead.snapshot(botRefKey(bot))?.chats ?? []

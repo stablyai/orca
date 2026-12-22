@@ -18,12 +18,13 @@ import {
 } from '../../../../shared/bots/bot-sidebar-tree'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
+import { BotChatMarkFlag, BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
 import { BotWorkerPaging } from './BotWorkerPaging'
 import { botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { useBotChatMark } from './use-bot-chat-mark'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import {
@@ -330,7 +331,8 @@ function BotSidebarChat({
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
-  const label = useBotChatLabel(chat, title)
+  const marked = useBotChatMark(bot, chat.chatId)
+  const label = useBotChatLabel(chat, title, marked)
   const trailing = botChatTrailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
@@ -397,11 +399,12 @@ function BotSidebarChat({
             <span
               className={cn(
                 'min-w-0 truncate text-foreground',
-                (chat.unread || active) && 'font-semibold'
+                (chat.unread || active || marked) && 'font-semibold'
               )}
             >
               {title}
             </span>
+            <BotChatMarkFlag marked={marked} />
           </BotRowText>
         </div>
       </BotChatContextMenu>

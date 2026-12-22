@@ -6,7 +6,12 @@ import {
 } from '../../../../../shared/sidebar-section-order'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
-import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
+import {
+  botChatFoldKey,
+  botChatMarkKey,
+  withBotChatFold,
+  withBotChatMark
+} from '../../../../../shared/bots/bot-chat-tree'
 import { withBotGroupItemsScope } from '../../../../../shared/bots/bot-group-items-scope-choice'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
 import { writeBotItemActivityMarks } from './bot-item-activity-marks-write'
@@ -51,6 +56,15 @@ export function createUiBotPreferenceActions(set: AppStoreSet, get: AppStoreGet)
       )
       set({ botGroupItemsEverywhere })
       window.api.ui.set({ botGroupItemsEverywhere }).catch(console.error)
+    },
+    botChatMarks: {},
+    botChatMark: (hostId, botId, chatId) =>
+      get().botChatMarks[botChatMarkKey(hostId, botId, chatId)] === true,
+    setBotChatMark: (hostId, botId, chatId, marked) => {
+      const key = botChatMarkKey(hostId, botId, chatId)
+      const botChatMarks = withBotChatMark(get().botChatMarks, key, marked)
+      set({ botChatMarks })
+      window.api.ui.set({ botChatMarks }).catch(console.error)
     },
     botItemActivityMarks: {},
     applyBotItemActivityMarks: (patch) => {

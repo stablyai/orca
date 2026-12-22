@@ -1,6 +1,6 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
 import type { ComponentType } from 'react'
-import { CalendarClock, House, MessageSquare } from 'lucide-react'
+import { CalendarClock, Flag, House, MessageSquare } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
@@ -64,14 +64,24 @@ function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
       : null
 }
 
-/** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
+/** A chat row's spoken name: title · kind · state · marked, the kind skipped when the title already says it. */
 export function useBotChatLabel(
   chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
-  title: string
+  title: string,
+  marked = false
 ): string {
+  const t = useTranslate()
   const kind = useChatKindLabel(chat)
   const state = useBotChatStateLabel(chat.live)
-  return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
+  const mark = marked ? t('bots.chats.marked', 'Marked') : null
+  return [title, kind === title ? null : kind, state, mark].filter(Boolean).join(' · ')
+}
+
+/** The flag a marked chat's row draws beside its title. */
+export function BotChatMarkFlag({ marked }: { marked: boolean }): React.JSX.Element | null {
+  return marked ? (
+    <Flag aria-hidden className="size-3.5 shrink-0 fill-current text-foreground" />
+  ) : null
 }
 
 // A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge.
