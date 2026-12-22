@@ -233,6 +233,7 @@ export type AntigravityAccountUsage = {
   active: boolean
   /** True when Orca selected this account for launches (even if a running agy temporarily wrote another login). */
   selected?: boolean
+  needsReauth?: boolean
   rateLimits: ProviderRateLimits | null
 }
 

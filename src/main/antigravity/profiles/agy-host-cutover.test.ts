@@ -8,6 +8,7 @@ import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as roots from '../../orca-profiles/profile-storage-paths'
 import * as recorder from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
 import * as fixture from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
+import * as capabilities from './agy-isolation-capability'
 import { pinAgyCommand } from './agy-terminal-routing'
 import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
 import * as serviceApi from './agy-profile-service'
@@ -57,11 +58,27 @@ beforeEach(async () => {
   data = await fs.mkdtemp(join(tmpdir(), 'agy-cutover-'))
   home = join(data, 'home')
   external = join(home, '.gemini')
+  const binDir = join(data, 'bin')
+  await fs.mkdir(binDir, { recursive: true })
+  await fs.writeFile(
+    join(binDir, process.platform === 'win32' ? 'agy.exe' : 'agy'),
+    '#!/bin/sh\n',
+    {
+      mode: 0o755
+    }
+  )
   vi.stubEnv('HOME', home)
   vi.stubEnv('USERPROFILE', home)
+  vi.stubEnv('PATH', binDir)
   vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   vi.spyOn(roots, 'getProfileUserDataPath').mockReturnValue(data)
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.5.30',
+    supportsUnified: true
+  })
   await fs.mkdir(join(external, 'config'), { recursive: true })
   await fs.writeFile(join(external, 'config', 'hooks.json'), '{"user":true}')
 })
@@ -540,3 +557,76 @@ it.each(['cache', '.orca-credential-switch/archive'])(
     expect((await profileAccounts().read()).byId.size).toBe(0)
   }
 )
+
+it('verifies the configured host agy command during automatic switching in both directions', async () => {
+  const [a, b] = [await add('a', 1), await add('b', 2)]
+  const binName = process.platform === 'win32' ? 'agy.exe' : 'agy'
+  const customDir = join(data, 'custom')
+  const pathDir = join(data, 'path-bin')
+  const emptyDir = join(data, 'empty-path')
+  await Promise.all([
+    fs.mkdir(customDir, { recursive: true }),
+    fs.mkdir(pathDir, { recursive: true }),
+    fs.mkdir(emptyDir, { recursive: true })
+  ])
+  const goodCustom = join(customDir, `good-${binName}`)
+  const oldCustom = join(customDir, `old-${binName}`)
+  const goodOnPath = join(pathDir, binName)
+  await Promise.all([
+    fs.writeFile(goodCustom, '#!/bin/sh\n', { mode: 0o755 }),
+    fs.writeFile(oldCustom, '#!/bin/sh\n', { mode: 0o755 }),
+    fs.writeFile(goodOnPath, '#!/bin/sh\n', { mode: 0o755 })
+  ])
+  const probe = vi
+    .spyOn(capabilities, 'probeAgyIsolationCapability')
+    .mockImplementation(async ({ command }) =>
+      command === oldCustom
+        ? { status: 'unsupported-version', version: '1.5.14' }
+        : { status: 'supported', binaryPath: command, version: '1.5.30', supportsUnified: true }
+    )
+
+  // Direction 1: configured 1.5.30 with NO agy on PATH must succeed.
+  vi.stubEnv('PATH', emptyDir)
+  const h1 = await createAgyHarness(home)
+  h1.settings().agentCmdOverrides = { antigravity: goodCustom }
+  await profileAccounts().select('a')
+  probe.mockClear()
+  await h1.runSwitch([await cutFor(h1, 'a', a)])
+  expect(probe).toHaveBeenCalledWith(expect.objectContaining({ command: goodCustom }))
+  expect(await read(pointer())).toBe(b)
+
+  // Direction 2: configured 1.5.14 with 1.5.30 on PATH must reject without mutating selection.
+  vi.stubEnv('PATH', pathDir)
+  const h2 = await createAgyHarness(home)
+  h2.settings().agentCmdOverrides = { antigravity: oldCustom }
+  await profileAccounts().select('a')
+  probe.mockClear()
+  await expect(h2.runSwitch([await cutFor(h2, 'a', a)])).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect(probe).toHaveBeenCalledWith(expect.objectContaining({ command: oldCustom }))
+  expect((await profileAccounts().read()).selectedAccountId).toBe('a')
+  expect(await read(pointer())).toBe(a)
+})
+
+it('rolls back automatic switching if agentCmdOverrides.antigravity changes during guard preparation', async () => {
+  const [a] = [await add('a', 1), await add('b', 2)]
+  await profileAccounts().select('a')
+  const missingBin = join(data, 'missing', process.platform === 'win32' ? 'agy.exe' : 'agy')
+  let mutated = false
+  const h = await createAgyHarness(home, {
+    onFlushState: () => {
+      if (!mutated) {
+        mutated = true
+        h.settings().agentCmdOverrides = { antigravity: missingBin }
+      }
+    }
+  })
+
+  await h.runSwitch([await cutFor(h, 'a', a)])
+  expect(mutated).toBe(true)
+  expect(h.settings().agentCmdOverrides?.antigravity).toBe(missingBin)
+  expect(h.settings().automaticAccountSwitchHandledCuts).toBeUndefined()
+  expect((await profileAccounts().read()).selectedAccountId).toBe('a')
+  expect(await read(pointer())).toBe(a)
+})

@@ -1,23 +1,28 @@
 import { randomUUID } from 'node:crypto'
 import * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { lock } from '../../../shared/filesystem/file-lock'
 import * as openDir from '../../../shared/open-directory'
 import { privateDirectoryLock } from '../../../shared/filesystem/private-directory-lock'
 import * as gate from '../../../shared/shell/launch/agents/agy-shell-function'
 import * as rpcParams from '../../../shared/rpc-contract/accounts/antigravity-accounts-params'
 import * as secrets from '../../../shared/secure-storage/secret-store'
+import * as acpLaunch from '../../acp/launch/acp-launch-command'
 import * as durable from '../../filesystem/durable-file-write'
 import * as roots from '../../orca-profiles/profile-storage-paths'
+import * as launchSupport from '../../runtime/agent-session/launch/structured-agent-launch-support'
 import type { RpcContext } from '../../runtime/rpc/core'
 import { ANTIGRAVITY_ACCOUNT_METHODS } from '../../runtime/rpc/methods/accounts/antigravity-accounts'
 import * as chatBackend from '../../runtime/rpc/methods/accounts/antigravity-chat-backend'
+import * as chatRoute from '../antigravity-chat-route'
 import { AGY_HOST_SELECTION as sel } from '../agy-account-selection'
 import { createEncryptedAntigravityAccountStore } from '../native-account-store'
 import { credential } from '../native-account-test-fixtures'
 import * as capabilities from './agy-isolation-capability'
+import { AgyUnsupportedVersionError } from './agy-isolation-errors'
 import { resolveAgyProfileLaunch, selectedAgyProfile } from './agy-profile-launch'
 import { profileAccounts, profileAccountState } from './antigravity-profile-accounts'
 import * as credentials from './antigravity-profile-credential'
@@ -143,7 +148,11 @@ unix('upgrades ordered metadata without substituting System Default', async () =
     ['b', 'B', true],
     ['a', 'A', true]
   ])
-  expect([state.selectedAccountId, state.activeAccountId]).toEqual(['a', null])
+  expect([state.selectedAccountId, state.activeAccountId, state.profileAccounts]).toEqual([
+    'a',
+    null,
+    true
+  ])
   expect(await paths.readAntigravityHostPointer(data)).toMatchObject({ kind: 'invalid' })
   expect(await text(metadata())).not.toMatch(/token|synthetic|credentials|refresh-1/)
   expect(rpcParams.AntigravityChatSignInStartParams.parse({ accountId: 'b' }).accountId).toBe('b')
@@ -509,4 +518,224 @@ it('sweeps aged abandoned temps across lock names while preserving live, mismatc
     await mkDir(`e${i}`).then(() => withCredentialLock(join(data, `e${i}`), async () => {}))
   }
   expect(opens - closes).toBe(0)
+})
+
+it('refuses managed select on downgraded agy without mutating selection while keeping System default allowed', async () => {
+  await signIn('a')
+  const bDir = await signIn('b')
+  const store = profileAccounts()
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(chatBackend, 'withAntigravityChatBackend').mockImplementation(async (_, __, s) => s)
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValue({
+    status: 'unsupported-version',
+    version: '1.5.14'
+  })
+
+  await expect(store.select('a')).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBe('b')
+  expect(await text(pointer())).toBe(bDir)
+
+  const rpcRuntime = (s: ReturnType<typeof getDefaultSettings>): RpcContext['runtime'] => {
+    const partial = { requireStore: () => ({ getSettings: () => s }) }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test RPC handlers only dereference requireStore().getSettings().
+    return partial as unknown as RpcContext['runtime']
+  }
+  const selectMethod = ANTIGRAVITY_ACCOUNT_METHODS.find(
+    (m) => m.name === 'accounts.antigravitySelect'
+  )!
+  const settings = {
+    ...getDefaultSettings(data),
+    agentCmdOverrides: { antigravity: process.execPath }
+  }
+  const ctx: RpcContext = { clientId: 'desktop-renderer', runtime: rpcRuntime(settings) }
+  await expect(selectMethod.handler({ target, accountId: 'a' }, ctx)).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBe('b')
+
+  const systemDefault = await selectMethod.handler({ target, accountId: null }, ctx)
+  expect(systemDefault).toMatchObject({ selectedAccountId: null, profileAccounts: true })
+  expect((await store.read()).selectedAccountId).toBeNull()
+  expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+
+  await expect(store.select('a')).rejects.toThrow(
+    'Update agy to 1.5.16+ to switch accounts (found 1.5.14).'
+  )
+  expect((await store.read()).selectedAccountId).toBeNull()
+})
+
+it('prevents delayed managed select from undoing System default and fails closed on post-probe abort', async () => {
+  await signIn('a')
+  await signIn('b')
+  const store = profileAccounts()
+  const probe = vi.mocked(capabilities.probeAgyIsolationCapability)
+  const deferred = Promise.withResolvers<capabilities.AgyIsolationCapability>()
+  probe.mockImplementationOnce(() => deferred.promise)
+
+  const pendingA = store.select('a')
+  const systemDefault = await store.select(null)
+  expect(systemDefault.state.selectedAccountId).toBeNull()
+  expect(probe).toHaveBeenCalledTimes(1)
+
+  deferred.resolve({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.5.30',
+    supportsUnified: true
+  })
+  const lateA = await pendingA
+  expect(lateA.changed).toBe(false)
+  expect((await store.read()).selectedAccountId).toBeNull()
+  expect(await paths.readAntigravityHostPointer(data)).toEqual({ kind: 'system-default' })
+  expect(sel.current()).toBe('')
+
+  await store.select('b')
+  const controller = new AbortController()
+  probe.mockImplementationOnce(async () => {
+    controller.abort(new DOMException('Aborted after probe', 'AbortError'))
+    return {
+      status: 'supported',
+      binaryPath: await fs.realpath(process.execPath),
+      version: '1.5.30',
+      supportsUnified: true
+    }
+  })
+  await expect(store.select('a', undefined, { signal: controller.signal })).rejects.toThrow(
+    'Aborted after probe'
+  )
+  expect((await store.read()).selectedAccountId).toBe('b')
+})
+
+it('strips untrusted version build/prerelease suffixes from selection errors', async () => {
+  await signIn('a')
+  await signIn('b')
+  const store = profileAccounts()
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockResolvedValueOnce({
+    status: 'unsupported-version',
+    version: '1.5.14+ya29.SyntheticCredential123'
+  })
+  const err = await store.select('a').catch((e: unknown) => e)
+  expect(err).toBeInstanceOf(AgyUnsupportedVersionError)
+  if (!(err instanceof AgyUnsupportedVersionError)) {
+    throw new Error('Expected AgyUnsupportedVersionError')
+  }
+  expect(err.message).toBe('Update agy to 1.5.16+ to switch accounts (found 1.5.14).')
+  expect(err.message).not.toContain('SyntheticCredential123')
+  expect(new AgyUnsupportedVersionError('999999.0.0', 'switch accounts').message).toBe(
+    'Update agy to 1.5.16+ to switch accounts.'
+  )
+})
+
+it('refuses bare host discovery results without probing PATH or mutating selection', async () => {
+  await signIn('a')
+  const bDir = await signIn('b')
+  const store = profileAccounts()
+  const binDir = join(data, 'excluded-bin')
+  await mkdir(binDir, { recursive: true })
+  const fakeAgy = join(binDir, process.platform === 'win32' ? 'agy.exe' : 'agy')
+  await writeFile(fakeAgy, '#!/bin/sh\n', { mode: 0o755 })
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  const probe = vi.mocked(capabilities.probeAgyIsolationCapability)
+  probe.mockClear()
+  const settings = getDefaultSettings(data)
+  vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({
+    HOME: data,
+    PATH: binDir
+  })
+  vi.spyOn(acpLaunch, 'acpHostBackendInput').mockResolvedValue({
+    command: 'agy',
+    env: { HOME: data, PATH: binDir },
+    envToDelete: [],
+    homePath: data,
+    stateDirectory: data,
+    settings,
+    startsProgram: true
+  })
+  const selectMethod = ANTIGRAVITY_ACCOUNT_METHODS.find(
+    (m) => m.name === 'accounts.antigravitySelect'
+  )!
+  const partialRuntime = { requireStore: () => ({ getSettings: () => settings }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only requireStore is used before preflight rejects.
+  const runtime = partialRuntime as unknown as RpcContext['runtime']
+  await expect(
+    selectMethod.handler({ target, accountId: 'a' }, { clientId: 'desktop-renderer', runtime })
+  ).rejects.toThrow('This agy installation cannot isolate accounts.')
+  expect(probe).not.toHaveBeenCalled()
+  expect((await store.read()).selectedAccountId).toBe('b')
+  expect(await text(pointer())).toBe(bDir)
+})
+
+it('walks synthetic PATH once during managed Select by reusing preflight launch input', async () => {
+  await signIn('a')
+  await signIn('b')
+  const pathRoot = join(data, 'path-walk')
+  const dirs: string[] = []
+  for (let i = 0; i < 100; i++) {
+    const dir = join(pathRoot, `d${i}`)
+    await mkdir(dir, { recursive: true })
+    dirs.push(dir)
+  }
+  const agyName = process.platform === 'win32' ? 'agy.exe' : 'agy'
+  await writeFile(join(dirs[99]!, agyName), '#!/bin/sh\n', { mode: 0o755 })
+  const syntheticPath = dirs.join(delimiter)
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(chatRoute, 'antigravityAgySignIn').mockResolvedValue('signedIn')
+  const settings = getDefaultSettings(data)
+  vi.spyOn(launchSupport, 'resolveHostStructuredAgentLaunchEnvironment').mockResolvedValue({
+    HOME: data,
+    PATH: syntheticPath
+  })
+  const realStat = fs.stat
+  let misses = 0
+  vi.spyOn(fs, 'stat').mockImplementation(async (p, ...rest) => {
+    try {
+      return await realStat(p, ...rest)
+    } catch (error) {
+      if (String(p).startsWith(pathRoot)) {
+        misses += 1
+      }
+      throw error
+    }
+  })
+  const selectMethod = ANTIGRAVITY_ACCOUNT_METHODS.find(
+    (m) => m.name === 'accounts.antigravitySelect'
+  )!
+  const partialRuntime = { requireStore: () => ({ getSettings: () => settings }) }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat sign-in is stubbed and only requireStore is used.
+  const runtime = partialRuntime as unknown as RpcContext['runtime']
+  const res = await selectMethod.handler(
+    { target, accountId: 'a' },
+    { clientId: 'desktop-renderer', runtime }
+  )
+  expect(res).toMatchObject({ selectedAccountId: 'a', agyInstalled: true, profileAccounts: true })
+  expect(misses).toBe(99)
+
+  // Warm repeat also walks PATH once (99 misses, not 198).
+  misses = 0
+  const warm = await selectMethod.handler(
+    { target, accountId: 'a' },
+    { clientId: 'desktop-renderer', runtime }
+  )
+  expect(warm).toMatchObject({ selectedAccountId: 'a', agyInstalled: true })
+  expect(misses).toBe(99)
+
+  // Changing PATH/settings invalidates reuse and performs fresh discovery during response enrichment.
+  misses = 0
+  vi.mocked(capabilities.probeAgyIsolationCapability).mockImplementationOnce(async () => {
+    vi.stubEnv('PATH', syntheticPath)
+    return {
+      status: 'supported',
+      binaryPath: join(dirs[99]!, agyName),
+      version: '1.5.30',
+      supportsUnified: true
+    }
+  })
+  const changed = await selectMethod.handler(
+    { target, accountId: 'b' },
+    { clientId: 'desktop-renderer', runtime }
+  )
+  expect(changed).toMatchObject({ selectedAccountId: 'b', agyInstalled: true })
+  expect(misses).toBe(198)
 })

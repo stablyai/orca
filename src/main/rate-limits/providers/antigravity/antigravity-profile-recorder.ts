@@ -41,6 +41,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
       displayName: a.displayName,
       active: a.id === state.selectedAccountId && !a.needsReauth,
       selected: a.id === state.selectedAccountId,
+      ...(a.needsReauth ? { needsReauth: true } : {}),
       rateLimits: cache.get(version(a)) ?? null
     }))
   }
@@ -80,6 +81,14 @@ export function profileRecorder(legacy: Recorder): Recorder {
     }
   }
   return {
+    async readAccountListSnapshot(target, signal) {
+      if (target.runtime !== 'host') {
+        return legacy.readAccountListSnapshot
+          ? legacy.readAccountListSnapshot(target, signal)
+          : (await legacy.readSnapshot(target, signal)).accounts
+      }
+      return list(await read())
+    },
     async readSnapshot(target, signal) {
       if (target.runtime !== 'host') {
         return legacy.readSnapshot(target, signal)
@@ -89,7 +98,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
       if (before) {
         revisions.set(before, state.revision)
       }
-      return { accounts: list(state), login: before }
+      return { accounts: list(await read()), login: before }
     },
     async finish(target, before, limits, signal) {
       if (target.runtime !== 'host') {

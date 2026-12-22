@@ -2,6 +2,11 @@ import assert from 'node:assert/strict'
 import { homedir } from 'node:os'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
+import {
+  hostAgyProbeTarget,
+  resolveHostAgyLaunch
+} from '../../runtime/rpc/methods/accounts/agy-host-launch'
+import { antigravityLaunchSettingsSignature } from '../antigravity-host-acp-version'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
@@ -134,18 +139,36 @@ export function selectAfterLimit(group: Group, now: () => number, revision?: str
     return applyAntigravityAccountSelection
   }
   return async (runtime, _service, { target, accountId }, guard) => {
-    const { state } = await store().select(accountId, async (current, ledger) => {
-      const stale = new selection.AntigravitySelectionSuperseded()
-      const { revision: rev, selectedAccountId: id } = current
-      assert(guard && rev === revision && id === guard.source, stale)
-      const [row, unavailable] = [saved(current, accountId), await rejected(ledger)]
-      const blocked = () =>
-        quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
-        unavailable(row)
-      const commit = !blocked() && (await guard.prepare())
-      assert(commit && !blocked(), stale)
-      commit()
-    })
+    let resolvedSig: string | null = null
+    const { state, changed } = await store().select(
+      accountId,
+      async (current, ledger) => {
+        const stale = new selection.AntigravitySelectionSuperseded()
+        const sameLaunch = () => {
+          const settings = runtime.requireStore?.()?.getSettings()
+          return (
+            resolvedSig !== null &&
+            Boolean(settings && antigravityLaunchSettingsSignature(settings) === resolvedSig)
+          )
+        }
+        assert(sameLaunch(), stale)
+        const { revision: rev, selectedAccountId: id } = current
+        assert(guard && rev === revision && id === guard.source, stale)
+        const [row, unavailable] = [saved(current, accountId), await rejected(ledger)]
+        const blocked = () =>
+          quota.agyReadingVetoesGroup(profileReading(row), group, now(), STALE_THRESHOLD_MS) ||
+          unavailable(row)
+        const commit = !blocked() && (await guard.prepare())
+        assert(commit && !blocked() && sameLaunch(), stale)
+        commit()
+      },
+      async () => {
+        const resolved = await resolveHostAgyLaunch(runtime, { cachedOnly: true })
+        resolvedSig = resolved?.launchSignature ?? null
+        return hostAgyProbeTarget(resolved?.input)
+      }
+    )
+    assert(changed, new selection.AntigravitySelectionSuperseded())
     const opts = { outgoingAccountId: guard?.source, skipFetch: true }
     const usage = runtime.getUsageRateLimits?.()
     void usage?.refreshForAntigravityAccountChange(target, opts).catch(() => {})

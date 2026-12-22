@@ -21,6 +21,7 @@ import {
   type AntigravityCredentialIdentity as Verified
 } from '../native-credential-codec'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
+import { assertAgyIsolationSupported, assertAgyUnifiedSupported } from './agy-isolation-errors'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
 
@@ -73,10 +74,11 @@ export function runProfileLogin(
     const userHome = antigravityUserHome(env)
     const { command } = launch
     const pathEnv = env.PATH
+    const action = account ? 'sign in' : 'add accounts'
     const capability = await probeAgyIsolationCapability({ command, pathEnv, userHome, signal })
-    if (capability.status !== 'supported' || launch.prefixArgs?.length) {
-      throw new Error('This agy command cannot isolate sign-in.')
-    }
+    assertAgyIsolationSupported(capability, action, {
+      hasPrefixArgs: Boolean(launch.prefixArgs?.length)
+    })
     const prior =
       account && (!account.needsReauth || (await lstatIfPresent(target)))
         ? await paths.requireAntigravityProfile(userDataDir, id, userHome)
@@ -101,9 +103,7 @@ export function runProfileLogin(
     let cleanup: string | undefined = dir
     try {
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
-      if (wasUnified && !capability.supportsUnified) {
-        throw new Error('Update agy to sign in again.')
-      }
+      assertAgyUnifiedSupported(capability, Boolean(wasUnified), action)
       Object.assign(env, AGY_FILE_STORAGE)
       env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
       env.GEMINI_HOME = dir

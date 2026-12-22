@@ -14,12 +14,13 @@ import {
 } from '../../rate-limits/providers/antigravity/antigravity-usage-command'
 import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import { isNativeExecutable, resolveAgyBinary } from './agy-isolation-binary'
+import { AGY_ISOLATION_MINIMUM_VERSION } from './agy-isolation-errors'
 import { assertOutsideGemini } from './antigravity-profile-paths'
 
 const APP_DIR = 'probe-app-data'
 const CACHE_TTL_MS = 60_000
 
-export const AGY_ISOLATION_MINIMUM_VERSION = '1.5.16'
+export { AGY_ISOLATION_MINIMUM_VERSION }
 
 export type AgyIsolationCapability =
   | { status: 'supported'; binaryPath: string; version: string; supportsUnified: boolean }

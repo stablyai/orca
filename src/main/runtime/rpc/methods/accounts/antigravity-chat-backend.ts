@@ -15,9 +15,12 @@ import {
   resolveHostStructuredAgentLaunchEnvironment,
   type LaunchEnvironmentSettings
 } from '../../../agent-session/launch/structured-agent-launch-support'
-import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
+import type { AcpHostBackendInput } from '../../../../acp/launch/acp-launch-contract'
+import {
+  resolveHostAgyLaunch,
+  reusableHostAgyInput,
+  type ResolvedHostAgyLaunch
+} from './agy-host-launch'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   antigravityAgySignIn,
@@ -38,21 +41,9 @@ const CHAT_BACKEND_WAIT_MS = 1_500
 const LAUNCH_HOME_WAIT_MS = 1_000
 
 /** The agy new chats on this host would run, found where launches look; bare when absent. */
-async function hostAgyInput(runtime: OrcaRuntimeService) {
-  const settings = runtime.requireStore().getSettings()
-  const started = antigravityLaunchSettingsSignature(settings)
-  const env = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
+async function hostAgyInput(runtime: OrcaRuntimeService): Promise<AcpHostBackendInput | null> {
   // Someone is looking (a chat or Settings), so agy may be started once to answer.
-  const input = await acpHostBackendInput(
-    ANTIGRAVITY_LAUNCH_SPEC,
-    env,
-    getProfileUserDataPath(),
-    settings,
-    { startsProgram: true }
-  )
-  return antigravityLaunchSettingsSignature(runtime.requireStore().getSettings()) === started
-    ? input
-    : null
+  return (await resolveHostAgyLaunch(runtime, { startsProgram: true }))?.input ?? null
 }
 
 /** Where new chats on this host run, and agy's own sign-in for those on its home. */
@@ -129,7 +120,8 @@ async function agyLaunchUsesAdc(runtime: OrcaRuntimeService): Promise<boolean> {
 export async function withAntigravityChatBackend(
   runtime: OrcaRuntimeService,
   target: AntigravityAccountTarget,
-  state: AntigravityAccountState
+  state: AntigravityAccountState,
+  preResolved?: ResolvedHostAgyLaunch | null
 ): Promise<AntigravityAccountState> {
   // Chats never run in WSL; attach the concrete distro so "WSL default" callers invalidate only it.
   if (target.runtime !== 'host') {
@@ -141,11 +133,18 @@ export async function withAntigravityChatBackend(
       : state
   }
   // Found as a launch finds it (PATH, then Google's install folders), on the host, not in WSL.
-  const input = await withTimeout(
-    hostAgyInput(runtime).catch(() => null),
+  const reused = await withTimeout(
+    reusableHostAgyInput(runtime, preResolved).catch(() => null),
     CHAT_BACKEND_WAIT_MS,
     null
   )
+  const input =
+    reused ??
+    (await withTimeout(
+      hostAgyInput(runtime).catch(() => null),
+      CHAT_BACKEND_WAIT_MS,
+      null
+    ))
   const installed =
     input && !input.commandResolutionError ? { agyInstalled: isAbsolute(input.command) } : {}
   // A cold agy check takes seconds; the rows don't wait for it, and a later refresh shows it.
@@ -158,11 +157,13 @@ export async function withAntigravityChatBackend(
       CHAT_BACKEND_WAIT_MS,
       null
     ),
-    withTimeout(
-      agyLaunchUsesAdc(runtime).catch(() => false),
-      CHAT_BACKEND_WAIT_MS,
-      false
-    )
+    reused?.shellEnv
+      ? Promise.resolve(envSelectsAgyAdcAuth(reused.shellEnv))
+      : withTimeout(
+          agyLaunchUsesAdc(runtime).catch(() => false),
+          CHAT_BACKEND_WAIT_MS,
+          false
+        )
   ])
   const stillCurrent =
     !input ||

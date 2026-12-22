@@ -172,6 +172,7 @@ export function sameAntigravityAccountList(
       entry.displayName === other.displayName &&
       entry.active === other.active &&
       entry.selected === other.selected &&
+      Boolean(entry.needsReauth) === Boolean(other.needsReauth) &&
       entry.rateLimits?.updatedAt === other.rateLimits?.updatedAt &&
       entry.rateLimits?.status === other.rateLimits?.status
     )
@@ -252,6 +253,38 @@ export function fetchAntigravityReadingForTarget(options: {
       status: 'error',
       usageMetadata: { authProvenance: options.targetKey }
     }))
+}
+
+export function activeAntigravityAccountId(
+  reading: ProviderRateLimits | null | undefined,
+  accounts: readonly AntigravityAccountUsage[]
+): string | null {
+  return reading?.usageMetadata?.account?.id ?? accounts.find((a) => a.active)?.accountId ?? null
+}
+
+/** Reads either metadata-only account rows (when supported and login isn't needed) or a full snapshot. */
+export async function readAntigravitySyncSnapshot(
+  recorder: AntigravityAccountUsageRecorder,
+  target: RateLimitRuntimeTarget,
+  options?: {
+    refreshIfActiveChanged?: boolean
+    origin?: AntigravityUsageRefreshOrigin
+    accountListOnly?: boolean
+  }
+): Promise<Pick<AntigravityRecorderSnapshot, 'accounts' | 'login'>> {
+  const useListOnly = Boolean(
+    (options?.accountListOnly || !options?.refreshIfActiveChanged) &&
+    recorder.readAccountListSnapshot
+  )
+  if (useListOnly) {
+    const accounts = await runWithAntigravityOriginProbeMode(options?.origin, target, () =>
+      recorder.readAccountListSnapshot!(target)
+    )
+    return { accounts, login: null }
+  }
+  return runWithAntigravityOriginProbeMode(options?.origin, target, () =>
+    recorder.readSnapshot(target)
+  )
 }
 
 /** Preserve signed-out provenance across switch refreshes so remote hosts do not flicker hidden. */

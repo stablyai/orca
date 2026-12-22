@@ -2,13 +2,10 @@ import { isAbsolute } from 'node:path'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { getAntigravityAccountService } from '../../../../antigravity/native-account-host'
 import * as chatBackend from './antigravity-chat-backend'
+import { resolveHostAgyLaunch } from './agy-host-launch'
 import { reconcileAgyLoginWatchAfterInAppSignIn } from '../../../../antigravity/agy-login-change-watch'
 import type { AntigravityChatSignInHost } from '../../../../antigravity/antigravity-chat-sign-in'
 import * as loginChange from './agy-login-change'
-import { resolveHostStructuredAgentLaunchEnvironment } from '../../../agent-session/launch/structured-agent-launch-support'
-import { acpHostBackendInput } from '../../../../acp/launch/acp-launch-command'
-import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
-import { getProfileUserDataPath } from '../../../../orca-profiles/profile-storage-paths'
 import { antigravityLaunchSettingsSignature } from '../../../../antigravity/antigravity-host-acp-version'
 import { agyGoogleSignInEnv } from '../../../../antigravity/antigravity-chat-credential'
 import { assertHostCredentialAuthority } from '../../../../antigravity/agy-launch-credential-authority'
@@ -41,13 +38,8 @@ export function createAgySignInHost(
       }
       const settings = runtime.requireStore().getSettings()
       startedLaunch = launchSignature()
-      const shell = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
-      const input = await acpHostBackendInput(
-        ANTIGRAVITY_LAUNCH_SPEC,
-        shell,
-        getProfileUserDataPath(),
-        settings
-      )
+      const resolved = await resolveHostAgyLaunch(runtime)
+      const input = resolved?.input
       if (input?.commandResolutionError) {
         throw input.commandResolutionError
       }
@@ -94,7 +86,15 @@ export function createAgySignInHost(
     },
     signedIn: async (completedIntent) => {
       if (profile) {
-        if (!profile.inactive) {
+        if (profile.inactive) {
+          void runtime
+            .getUsageRateLimits?.()
+            ?.syncAntigravityAccountsSnapshot(
+              { runtime: 'host', wslDistro: null },
+              { accountListOnly: true }
+            )
+            .catch(() => {})
+        } else {
           void loginChange.refreshAntigravityUsageAfterSignIn(runtime, null)
         }
         return

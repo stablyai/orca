@@ -19,8 +19,8 @@ const posixIt = it.skipIf(process.platform === 'win32')
 type Spec = { args: string[]; env: Record<string, string> }
 const spawn = vi.hoisted(() => vi.fn<(spec: Spec) => unknown>())
 vi.mock('@orca/process-host', () => ({ spawnProcess: spawn }))
-const cap = { status: 'supported', binaryPath: 'agy', supportsUnified: true }
-vi.mock('./agy-isolation-capability', () => ({ probeAgyIsolationCapability: async () => cap }))
+const probeCapability = vi.hoisted(() => vi.fn<() => Promise<unknown>>())
+vi.mock('./agy-isolation-capability', () => ({ probeAgyIsolationCapability: probeCapability }))
 const fail = vi.hoisted(() => ({ discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' }))
 const locked = new Set<string>()
 vi.mock('node:fs/promises', async (original) => {
@@ -117,6 +117,12 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
+  probeCapability.mockReset().mockResolvedValue({
+    status: 'supported',
+    binaryPath: 'agy',
+    version: '1.5.30',
+    supportsUnified: true
+  })
   Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' })
   locked.clear()
   const cfg = join(external, 'config')
@@ -580,4 +586,64 @@ posixIt('retries temp unlink after link and never reports a 2-link commit as suc
   fail.temp = 0
   const recovered = await files.createAntigravityFileCredentialBackend(path).read()
   expect([recovered?.contents, (await stat(path)).nlink]).toEqual([credential(), 1])
+})
+
+it('surfaces an actionable update error for unsupported agy versions while sanitizing other failures', async () => {
+  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, {
+    id: 'reauth',
+    email,
+    subject: 'one'
+  })
+  saved.push(row)
+  probeCapability.mockResolvedValue({ status: 'unsupported-version', version: '1.5.14' })
+
+  start(row)
+  await signIn.antigravitySignInReleased()
+  expect(signIn.readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Update agy to 1.5.16+ to sign in (found 1.5.14).'
+  })
+
+  start()
+  await signIn.antigravitySignInReleased()
+  expect(signIn.readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Update agy to 1.5.16+ to add accounts (found 1.5.14).'
+  })
+  expect(spawn).not.toHaveBeenCalled()
+
+  probeCapability.mockResolvedValueOnce({ status: 'unsupported-wrapper' })
+  start()
+  await signIn.antigravitySignInReleased()
+  expect(signIn.readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Google sign-in for Antigravity failed. Start sign-in again.'
+  })
+
+  probeCapability.mockRejectedValueOnce(new Error('SECRET_TOKEN /private/path'))
+  start()
+  await signIn.antigravitySignInReleased()
+  expect(signIn.readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Google sign-in for Antigravity failed. Start sign-in again.'
+  })
+  expect(vi.mocked(console.warn).mock.calls.flat().map(String).join()).not.toContain('SECRET_TOKEN')
+
+  vi.mocked(console.warn).mockClear()
+  probeCapability.mockResolvedValueOnce({
+    status: 'unsupported-version',
+    version: '1.5.14+ya29.SyntheticCredential123'
+  })
+  start(row)
+  await signIn.antigravitySignInReleased()
+  expect(signIn.readAntigravityChatSignInStatus(owner).flow).toMatchObject({
+    phase: 'failed',
+    error: 'Update agy to 1.5.16+ to sign in (found 1.5.14).'
+  })
+  expect(
+    JSON.stringify([
+      vi.mocked(console.warn).mock.calls,
+      signIn.readAntigravityChatSignInStatus(owner)
+    ])
+  ).not.toContain('SyntheticCredential123')
 })

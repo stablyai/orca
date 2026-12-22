@@ -100,6 +100,10 @@ class ReadOnlyWslAntigravityAccountService extends AntigravityAccountService {
     super(readOnlyStore, { ...backend, read, readForUsage: read })
   }
   override readonly addCurrentAccount = rejectReadOnlyWslMutation
+  override async listAccounts() {
+    return { ...(await super.listAccounts()), readOnlySystemDefault: true as const }
+  }
+  override readonly readCurrentAccount = () => this.listAccounts()
   override readonly selectAccount = rejectReadOnlyWslMutation
   override readonly removeAccount = rejectReadOnlyWslMutation
   override readonly renameAccount = rejectReadOnlyWslMutation
