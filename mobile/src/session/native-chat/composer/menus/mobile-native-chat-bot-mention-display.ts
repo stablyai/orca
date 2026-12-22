@@ -1,6 +1,7 @@
 // The draft keeps each picked bot as the token the host reads; the native plain-text field shows it
 // as `@Name` and edits it as one unit, as the desktop's pill does. The page's field draws the token
 // as a pill itself, so there the field edits the draft as it is.
+import { botGroupMentionDisplayText } from '../../../../../../src/shared/bots/bot-group-mentions'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   botMentionLabel,
@@ -17,9 +18,13 @@ type Span = { start: number; end: number; shownStart: number; shownEnd: number }
 
 export type BotMentionDisplay = { text: string; spans: readonly Span[] }
 
-export function botMentionDisplay(source: string): BotMentionDisplay {
+export function botMentionDisplay(source: string, room = false): BotMentionDisplay {
   if (FIELD_SHOWS_TOKENS) {
     return { text: source, spans: [] }
+  }
+  // Show a normal space but retain the picked name's boundary across edits.
+  if (room) {
+    source = botGroupMentionDisplayText(source)
   }
   const spans: Span[] = []
   let text = ''
@@ -74,8 +79,8 @@ type Selection = { start: number; end: number }
 
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
  *  draft's terms. */
-export function useBotMentionField(value: string) {
-  const display = useMemo(() => botMentionDisplay(value), [value])
+export function useBotMentionField(value: string, room = false) {
+  const display = useMemo(() => botMentionDisplay(value, room), [value, room])
   const [cursor, setCursor] = useState(0)
   // Drives the caret only right after an insert; a permanently controlled `selection` breaks
   // manual caret placement in React Native.
@@ -91,7 +96,7 @@ export function useBotMentionField(value: string) {
     display,
     cursor,
     place,
-    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current),
+    edit: (shown: string) => draftAfterFieldEdit(value, display, shown, selection.current, room),
     pendingSelection: pending && {
       start: shownOffset(display, pending.start),
       end: shownOffset(display, pending.end)
@@ -130,15 +135,18 @@ function draftSelection(display: BotMentionDisplay, { start, end }: Selection): 
 
 /** Dictation's draft halves as the field shows them. */
 export function shownDictationPreview<Preview extends { before: string; after: string }>(
-  preview: Preview | null
+  preview: Preview | null,
+  room = false
 ): Preview | null {
-  return (
-    preview && {
-      ...preview,
-      before: botMentionDisplay(preview.before).text,
-      after: botMentionDisplay(preview.after).text
-    }
-  )
+  if (!preview) {
+    return null
+  }
+  const text = room ? botGroupMentionDisplayText(preview.before + preview.after) : null
+  return {
+    ...preview,
+    before: botMentionDisplay(text?.slice(0, preview.before.length) ?? preview.before).text,
+    after: botMentionDisplay(text?.slice(preview.before.length) ?? preview.after).text
+  }
 }
 
 /** The draft after the field's text became `shown`, from the selection it had (draft offsets);
@@ -147,16 +155,17 @@ export function draftAfterFieldEdit(
   source: string,
   display: BotMentionDisplay,
   shown: string,
-  selection: Selection
+  selection: Selection,
+  room = false
 ): { draft: string; caret: number | null } {
-  if (display.spans.length === 0) {
+  if (display.spans.length === 0 && display.text === source) {
     return { draft: shown, caret: null }
   }
   const edit = draftAfterShownEdit(source, display, shown, {
     start: shownOffset(display, selection.start),
     end: shownOffset(display, selection.end)
   })
-  return botMentionDisplay(edit.draft).text === shown ? { ...edit, caret: null } : edit
+  return botMentionDisplay(edit.draft, room).text === shown ? { ...edit, caret: null } : edit
 }
 
 /** Which part of `prev` became which part of `next`: what the selection says when the texts agree

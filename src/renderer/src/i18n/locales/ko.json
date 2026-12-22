@@ -1533,7 +1533,8 @@
         "automation": "자동화 삭제",
         "title": "확인",
         "running": "실행 중인 채팅 또는 터미널 닫기",
-        "chat": "채팅 삭제"
+        "chat": "채팅 삭제",
+        "phone": "휴대폰 제거"
       },
       "pages": {
         "folder": "워크스페이스 폴더",
@@ -2306,7 +2307,8 @@
           "downloadTitle": "Bun AOT 런타임 다운로드 중",
           "disableDesc": "다시 시작하면 Orca가 표준 Electron 도우미 런타임으로 전환됩니다.",
           "readyDesc": "컴파일된 Bun AOT 런타임으로 백그라운드 도우미를 실행하려면 Orca를 다시 시작하세요.",
-          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다."
+          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다.",
+          "pausedTitle": "Bun AOT 런타임 일시 중지됨"
         },
         "verifying": "체크섬 확인 중…",
         "stalled": "다운로드가 멈췄습니다 — {{seconds}}초 동안 수신된 데이터가 없습니다.",
@@ -2323,7 +2325,11 @@
           "memory": "메모리",
           "performance": "성능",
           "startup": "시작"
-        }
+        },
+        "bundledCopy": "내장된 네이티브 Bun AOT 런타임으로 백그라운드 도우미를 실행해 시작 속도를 높이고 메모리 사용량을 줄입니다. 다시 시작하면 적용됩니다. 끄면 Electron으로 돌아갑니다.",
+        "killSwitched": "원격 안전 정책에 따라 일시적으로 중지되었습니다. Orca는 표준 Electron 런타임을 사용합니다.",
+        "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
+        "stayOnStandard": "표준 런타임 계속 사용"
       },
       "slackQuestionCards": {
         "title": "Bots용 Slack 질문 카드",
@@ -2335,10 +2341,6 @@
           "bots": "봇",
           "items": "항목"
         }
-      },
-      "threadsView": {
-        "title": "스레드 보기",
-        "description": "여러 워크스페이스의 에이전트 대화를 사이드바에 표시합니다."
       }
     },
     "recoverServer": {
@@ -10250,12 +10252,10 @@
         "MobilePane": {
           "dd3cd78d04": "Orca 모바일로 스캔",
           "ee56f1c7e4": "모바일 종료 후 터미널 크기",
-          "3939fd062c": "기기의 연결 권한을 해제하면 즉시 연결이 끊어집니다.",
+          "3939fd062c": "휴대폰을 제거하면 즉시 연결이 끊어집니다.",
           "254a6d09e4": "페어링됨",
           "e778ecb209": "또는 모바일 앱에 다음 코드를 붙여넣으세요.",
           "310924ad2c": "Orca 모바일 앱으로 이 코드를 스캔하세요. 각 코드는 고유한 기기 토큰을 생성합니다.",
-          "870e1b5ca5": "기기의 연결 권한을 해제하지 못했습니다.",
-          "2e3dd0bc29": "기기의 연결 권한을 해제했습니다.",
           "711231348f": "페어링 코드를 복사하지 못했습니다.",
           "e3c427e020": "QR 코드를 생성하지 못했습니다.",
           "d714614dbf": "네트워크 인터페이스를 새로고침하지 못했습니다.",
@@ -10264,8 +10264,8 @@
           "c474aa09d8": "1분 후",
           "aa1263e881": "휴대폰 크기로 유지(기본값)",
           "6436e56546": "모바일 페어링을 위한 QR 코드",
-          "1b1b70279a": "아직 페어링된 기기가 없습니다.",
-          "1592afcc7a": "아직 페어링된 기기가 없습니다. Orca 모바일 앱으로 QR 코드를 스캔하세요.",
+          "1b1b70279a": "아직 페어링된 휴대폰이 없습니다.",
+          "1592afcc7a": "아직 페어링된 휴대폰이 없습니다. Orca 모바일 앱으로 QR 코드를 스캔하세요.",
           "pairingQrError": "이 페어링 코드를 QR 코드로 표시할 수 없습니다. 대신 코드를 복사해 Orca Mobile에 붙여넣으세요.",
           "pairingCodeReady": "페어링 코드 준비됨",
           "copyPairingCode": "페어링 코드 복사",
@@ -10274,7 +10274,7 @@
           "codeRefreshesAutomatically": "코드는 자동으로 새로고침됩니다. 복사한 코드는 최대 10분 동안 사용할 수 있습니다.",
           "legacyEncryption": "이전 암호화 방식을 사용합니다. 이 기기에서 Orca 앱을 업데이트하세요.",
           "olderPairingMethod": "이전 페어링 방식을 사용 중입니다. 이 휴대폰의 Orca 앱을 업데이트하세요.",
-          "5f539ff331": "페어링된 기기"
+          "5f539ff331": "페어링된 휴대폰"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "앱스토어",
@@ -10285,7 +10285,9 @@
           "installIntro": "Orca Mobile은",
           "installOutro": "에서 설치한 뒤 아래에서 페어링하세요.",
           "androidApkLabel": "Android APK",
-          "49089c92b3": "Orca Mobile 버튼 표시"
+          "49089c92b3": "Orca Mobile 버튼 표시",
+          "signInOutro": "에서 설치한 뒤 아래에서 로그인하거나 페어링하세요.",
+          "accountAccessNote": "내 계정에 로그인된 휴대폰은 이 컴퓨터를 열 수 있습니다."
         },
         "NotificationsPane": {
           "2772d2f257": "알림을 발생시킨 워크트리가 이미 화면에 보이면 알림을 건너뜁니다.",
@@ -17781,8 +17783,8 @@
           "0d9b33299e": "앱을 다운로드하세요.",
           "92ddfdfa1f": "1/2단계",
           "ff48d9d520": "다른 기기와 페어링",
-          "f9cbf4bb53": "기기 연결 권한 해제",
-          "34f878d04f": "{{value0}} 연결 권한 해제",
+          "f9cbf4bb53": "휴대폰 제거",
+          "34f878d04f": "{{value0}} 제거",
           "94829abdb1": "페어링됨",
           "266c18c105": "Orca Mobile을 열어 중단한 부분부터 다시 시작하거나 다른 기기를 페어링하세요.",
           "5410d55d79": "Orca 모바일",
@@ -17819,8 +17821,6 @@
           "6a66e38943": "페어링 코드를 복사하지 못했습니다.",
           "3c1f7168bb": "페어링 코드가 복사되었습니다.",
           "4c8bd11c1a": "페어링 코드를 생성하지 못했습니다.",
-          "4e1eb5d55c": "기기의 연결 권한을 해제하지 못했습니다.",
-          "255372e6e8": "기기의 연결 권한을 해제했습니다.",
           "diagnosticsCopyFailed": "진단을 복사하지 못했습니다."
         },
         "MobilePageToolbar": {
@@ -17949,32 +17949,38 @@
           "dismiss": "닫기",
           "revokedTitle": "액세스 취소됨",
           "revokedOfferBody": "이 페어링 링크는 더 이상 사용할 수 없습니다.",
-          "revokedDeviceBody": "{{deviceName}}의 연결이 해제되었으며 더 이상 연결할 수 없습니다.",
           "cliMobileTitle": "모바일 페어링 링크 생성됨",
           "cliRuntimeTitle": "원격 액세스 링크 생성됨",
-          "pairedMobileTitle": "휴대폰 페어링됨",
+          "pairedMobileTitle": "휴대폰 연결됨",
           "pairedRuntimeTitle": "원격 클라이언트 페어링됨",
-          "cliBadge": "CLI",
-          "localBadge": "이 컴퓨터",
-          "relayBadge": "릴레이",
           "cliBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 액세스를 취소하세요.",
-          "pairedLoopbackBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
-          "pairedPublicBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상한 연결이 아니라면 액세스를 취소하세요.",
           "pairedRelayBody": "{{deviceName}}이(가) Orca Relay를 통해 연결되었습니다.",
           "pairedLocalNetworkBody": "{{deviceName}}이(가) 로컬 네트워크에서 연결되었습니다.",
           "revokeError": "액세스를 취소하지 못했습니다. 설정을 열어 연결된 기기를 확인하세요.",
           "manage": "관리",
           "revoking": "액세스 취소 중…",
           "revoke": "액세스 취소",
-          "publicBadge": "외부 네트워크",
           "defaultDeviceName": "기기",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}}이(가) Tailnet을 통해 연결되었습니다.",
-          "okay": "확인"
+          "okay": "확인",
+          "accountPhoneBody": "{{deviceName}}이(가) Orca 계정으로 연결되었습니다.",
+          "cliManageBody": "이 컴퓨터의 명령줄에서 생성되었습니다. 직접 <code>orca pair</code>를 실행하지 않았다면 관리를 선택하세요.",
+          "loopbackManageBody": "{{deviceName}}이(가) 이 컴퓨터에서 연결되었습니다. 예상하지 못한 연결이라면 관리를 선택하세요.",
+          "publicManageBody": "{{deviceName}}이(가) 외부 네트워크에서 연결되었습니다. 예상하지 못한 연결이라면 관리를 선택하세요."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "로컬 경로",
           "relayOnly": "Relay 전용: 페어링해도 이 컴퓨터가 Wi‑Fi 또는 Tailscale 네트워크에 열리지 않습니다."
+        },
+        "phoneRemoval": {
+          "title": "{{deviceName}}을(를) 제거할까요?",
+          "description": "Orca에서 로그아웃되며 더 이상 내 컴퓨터를 열 수 없습니다.",
+          "remove": "제거",
+          "removedHere": "이 컴퓨터에서 제거됨",
+          "stillSignedIn": "아직 휴대폰을 로그아웃하지 못해 다른 컴퓨터는 계속 열 수 있습니다. Orca가 계속 시도합니다.",
+          "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
+          "removed": "휴대폰 제거됨",
+          "notRemoved": "휴대폰을 제거하지 못했습니다"
         }
       },
       "gitlab": {
@@ -20236,9 +20242,6 @@
           "4c22bc9913": "외부 자동화가 삭제되었습니다.",
           "3a4c476aa0": "자동화를 다시 실행하지 못했습니다.",
           "a1bdb57008": "자동화 실행이 대기 중입니다.",
-          "8a3226f172": "설정 열기",
-          "d2a01b0b6f": "설정에서 이를 변경할 수 있습니다.",
-          "690b94da54": "다음번에는 이 확인을 건너뛰겠습니다.",
           "b11170a008": "자동화를 저장하지 못했습니다.",
           "2a20596d6b": "자동화가 저장되었습니다.",
           "244727e655": "자동화가 업데이트되었습니다.",
@@ -31099,6 +31102,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
       "mentionMissing": "이 봇은 더 이상 없으므로 이 메시지가 전달되지 않습니다",
@@ -31462,9 +31466,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}}에 연결할 수 없음",
-      "serverReconnectingTitle": "{{host}}에 다시 연결하는 중",
       "serverDownBody": "{{host}}에서 Orca가 실행 중인지 확인한 다음 다시 연결하세요.",
-      "serverReconnectingBody": "서버 연결이 끊어졌습니다. Orca가 자동으로 다시 시도하고 있습니다.",
       "serverReconnect": "다시 연결"
     },
     "templates": {
@@ -32849,7 +32851,7 @@
         "settingUp": "Slack 앱을 설정하는 중…",
         "create": "Slack 앱 만들기",
         "waiting": "Slack을 기다리는 중…",
-        "waitingDetail": "Slack에서 마무리하세요. 워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingDetail": "Slack에서 마무리하세요. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아오세요.",
         "close": "닫기",
         "installAgain": "다시 설치",
         "uncertain": "Slack에 Orca가 사용할 수 없는 {{name}} 앱이 만들어졌을 수 있습니다. Slack 앱 설정에 그 앱이 있으면 삭제한 다음 다시 설정하세요.",
@@ -32862,7 +32864,7 @@
         "ready": "Slack 앱이 준비되었습니다. Slack에서 승인하면 완료됩니다.",
         "approve": "Slack에서 승인",
         "approveAsYourself": "내 계정으로 Slack에서 승인하세요. 다른 브라우저에서 승인하나요?",
-        "waitingAdmin": "워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingAdmin": "Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 마무리하세요.",
         "newLink": "새 링크 받기",
         "linkCopied": "링크를 복사했습니다",
         "copyLink": "링크 복사",
@@ -34154,8 +34156,9 @@
       "groupAttachFailed": "파일을 첨부하지 못했습니다. 잠시 후 다시 보내세요.",
       "groupMentionAmbiguous": "보내기 전에 모호한 봇 멘션을 수정하세요.",
       "groupMentionUnavailable": "보내기 전에 사용할 수 없거나 모호한 봇 멘션을 수정하세요.",
-      "groupReplierNotMember": "답장 설정에서 현재 그룹 멤버를 선택하세요.",
+      "groupReplierNotMember": "먼저 ‘답장:’에서 그룹 멤버를 선택하세요.",
       "groupMailNeverStarted": "이 메일은 턴을 시작하지 못했습니다.",
+      "groupRemoteCompact": "{{name}}은(는) {{host}}에서 실행되므로 여기에서 압축할 수 없습니다.",
       "groupRemoteUnreachable": "{{host}}에 연결할 수 없었습니다. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}}에 연결할 수 없었습니다. {{detail}} 다시 시도하려면 다시 게시하세요.",
       "composioKeyCantCreateSessions": "이 Composio 키로는 세션을 만들 수 없습니다. {{permission}} 권한이 필요합니다.",
@@ -34844,7 +34847,9 @@
         "noMatchWithGroupsDetail": "{{name}} 참여 그룹과 {{org}}에서 확인된 사용자가 여기에 표시됩니다.",
         "outsidersWithGroups": "{{groups}} 그룹 밖의 {{org}} 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "groupNoteOne": "{{groups}} 그룹의 모든 사람이 해당 그룹에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
-        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다."
+        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
+        "hearAppsFeishu": "{{names}}의 멘션을 받으려면 <permissions>Feishu 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요",
+        "hearAppsLark": "{{names}}의 멘션을 받으려면 <permissions>Lark 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요"
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",
@@ -35309,8 +35314,14 @@
     "remindHelp": "업데이트 알림 표시",
     "auto": "자동 업데이트",
     "policy": "팀에서 업데이트를 관리합니다",
-    "invite": "에이전트 CLI를 자동으로 업데이트할까요?",
-    "keep": "알림 유지",
+    "defaultOn": "최신 모델을 더 빨리 만나보세요",
+    "defaultOnBody": "Orca가 가능한 경우 에이전트 업데이트를 설치하고, 그렇지 않으면 알려 드립니다.",
+    "gotIt": "확인",
+    "turnOff": "자동 업데이트 끄기",
+    "turnedOff": "자동 업데이트가 꺼져 있습니다",
+    "turnedOffBody": "업데이트 알림은 계속 표시됩니다.",
+    "latestModel": "최신 모델",
+    "newBadge": "신규",
     "updating": "업데이트 중…",
     "tryAgain": "다시 시도",
     "update": "업데이트",
@@ -35492,10 +35503,10 @@
       "keep": "유지",
       "keepFailed": "앱 레일을 저장하지 못했습니다. 다시 시도하세요.",
       "keptTitle": "앱 레일과 활동 센터가 켜졌습니다",
-      "keptDescription": "설정 › 실험적에서 언제든지 변경하거나 끌 수 있습니다.",
+      "keptDescription": "설정에서 언제든지 변경하거나 끌 수 있습니다.",
       "openSettings": "설정 열기",
       "declinedTitle": "앱 레일이 꺼진 상태로 유지됩니다",
-      "declinedDescription": "앱 레일은 설정 › 실험적에서 언제든지 켤 수 있습니다."
+      "declinedDescription": "앱 레일은 설정 › 모양에서 언제든지 켤 수 있습니다."
     }
   },
   "chats": {
@@ -35995,7 +36006,9 @@
     "expand": "스레드 펼치기",
     "collapse": "스레드 접기",
     "reopen": "스레드 다시 열기",
-    "markDone": "완료로 표시",
+    "moveToDone": "완료로 이동",
+    "finished": "에이전트 완료",
+    "finishedUnread": "에이전트 완료 · 읽지 않음",
     "delete": "스레드 삭제",
     "deleteTitle": "‘{{title}}’ 스레드를 삭제할까요?",
     "deleteClosed": "사이드바에서 스레드가 제거됩니다. 저장된 세션과 작업 공간 파일은 유지됩니다.",
@@ -36035,5 +36048,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 배포판 '{{distro}}'이(가) 실행 중이 아닙니다.",
     "startAndRetry": "시작 후 다시 시도"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "{{agent}}의 CLI 훅을 제거하지 못했습니다",
+    "removeFailedTitleCount": "에이전트 {{n}}개의 CLI 훅을 제거하지 못했습니다",
+    "tryAgain": "다시 시도",
+    "copyPath": "경로 복사",
+    "copyPaths": "경로 복사",
+    "liveStatusFailedTitle": "{{agent}}의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedTitleCount": "에이전트 {{n}}개의 실시간 상태를 켜지 못했습니다",
+    "liveStatusFailedBody": "<file>{{agent}} 설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "liveStatusFailedBodyMany": "<file>설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "failedPermission": "Orca에 <file>{{agent}} 설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedPermissionMany": "Orca에 <file>설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedRead": "Orca가 <file>{{agent}} 설정 파일</file>을 읽지 못했습니다.",
+    "failedReadMany": "Orca가 <file>설정 파일</file>을 읽지 못했습니다.",
+    "failedDiskFull": "디스크가 가득 찼습니다.",
+    "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
+    "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
+    "failedSave": "Orca가 설정을 저장하지 못했습니다.",
+    "noticeTitle": "에이전트 실시간 상태가 켜져 있습니다",
+    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Orca가 CLI 훅을 설정했습니다.",
+    "noticeSettingsLink": "설정 › 에이전트",
+    "turnOff": "끄기",
+    "gotIt": "확인"
   }
 }

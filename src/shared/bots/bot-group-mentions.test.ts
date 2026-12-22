@@ -3,8 +3,8 @@ import { formatNativeChatFileReference } from '../native-chat/input/composer/age
 import {
   botGroupAudience,
   botGroupDraftAudience,
-  botGroupReplyDraft,
   botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
 import { BotFailureError } from './bot-failure-copy'
@@ -106,6 +106,8 @@ it('keeps the chosen recipient when the draft completes a longer room name', () 
   })
   expect(botGroupAudience(draft, room, bots)).toEqual(['bot-alice', 'bot-bob'])
   expect(botGroupAudience('@Alice Review this', room, bots)).toEqual(['remote:host:review'])
+  const quoted = botGroupQuotedReplyDraft('bot-alice', 'Review this', room, bots)
+  expect(botGroupAudience(quoted ?? '', room, bots)).toEqual(['bot-alice'])
 })
 
 describe('botGroupQuotedReplyDraft', () => {
@@ -125,16 +127,17 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
   })
 
-  it('refuses a draft whose start would turn the name into another member', () => {
+  it('addresses the quoted member past a longer name, and refuses a name two members share', () => {
     const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
     const room = {
       ...group,
       members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
     }
-    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
-    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
-      '@Alice are you there?'
-    )
+    const reply = '@Alice, Bot, are you there?'
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(reply)
+    expect(botGroupAudience(reply, room, roomBots)).toEqual(['bot-alice'])
+    const sharedName = [...bots, { id: 'bot-alice-bot', name: 'Alice' }]
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', room, sharedName)).toBe(null)
   })
 })
 

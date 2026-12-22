@@ -298,7 +298,7 @@
 9 src/main/codex/hooks/installation/codex-hook-launch-preparation.ts # unchanged from main: Off now routes its strip through the worker (strip runs on main only when the worker is down)
 2 src/main/codex/hooks/installation/codex-hook-local-install.ts # was 14 on main; the pass now runs on the trust worker, main keeps legacy cleanup and status
 8 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
-6 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance (the managed-hook strip, shared by the trust worker and Off removal)
+4 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance (the managed-hook strip, shared by the trust worker and Off removal)
 5 src/main/codex/hooks/installation/codex-hook-pass-off-main.ts # moved from codex-hook-local-install/-maintenance (legacy cleanup and status); +1 names the worker-death recovery, whose main strip runs only when a fresh worker also fails
 12 src/main/codex/hooks/installation/codex-hook-service-implementation.ts
 9 src/main/codex/hooks/installation/codex-hook-wsl-runtime.ts
@@ -944,6 +944,7 @@
 2 src/main/persistence/profile-state/startup/profile-state-store-factory.ts
 1 src/main/persistence/profile-state/writer/profile-state-writer-connection.ts
 1 src/main/persistence/restoring-sessions/floating-workspace-normalization.ts
+1 src/main/phone-account-access/account-phones-store.ts # per phone removed or announced writeSecureFileAsync keeps only its renameSync, as bot-share-phone-credentials does
 13 src/main/pi/managed-extensions/legacy-omp-overlay-migration.ts
 3 src/main/pi/managed-extensions/titlebar-extension-service.ts
 2 src/main/pi/rpc/launch/rpc-launch-resolution.ts
@@ -1237,14 +1238,15 @@
 3 src/main/ssh/targets/ssh-target-route-resolution.ts
 1 src/main/startup/agent-accounts/codex-launch-preparation.ts
 1 src/main/startup/agent-accounts/codex-session-resume-launch.ts
-9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
+9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 2 src/main/startup/diagnostics/startup-diagnostics.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
-21 src/main/startup/linux-display/ensure-virtual-display.ts
+31 src/main/startup/linux-display/ensure-virtual-display.ts # one-shot pre-ready Linux Xvfb startup and teardown
 3 src/main/startup/linux-display/x-display-artifacts.ts
+2 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
 2 src/main/startup/linux-runtime/linux-rttime-limit.ts
@@ -1434,7 +1436,7 @@
 4 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
-10 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
+9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
 4 src/shared/plugins/declarative/testing/orca-testing.ts
 7 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts

@@ -166,8 +166,13 @@ export async function syncRuntimeGraph(): Promise<void> {
 
   appendParkedTerminalTabsToGraph(graph, state, ambiguousTerminalTabIds, generatedTitlesEnabled)
 
+  const resetEpoch = graphState.backendResetEpoch
   try {
     const result = await window.api.runtime.syncWindowGraph(graph)
+    if (graphState.backendResetEpoch !== resetEpoch) {
+      scheduleTrailingGraphSync()
+      return
+    }
     rendererStatusGraphAccepted()
     graphState.publishedTerminalGroupGridSizesKey = JSON.stringify(gridSizes ?? null)
     graphState.publishedProjectSectionCatalog =

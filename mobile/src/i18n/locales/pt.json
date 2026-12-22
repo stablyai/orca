@@ -471,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Linhas não exibidas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Linhas adicionadas",
+      "linesRemoved": "Linhas removidas"
     },
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
@@ -8554,6 +8556,9 @@
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
       "confirmApproveOne": "{{person}} pode aprovar as solicitações dele",
       "confirmApproveMany": "Eles podem aprovar as solicitações dele",
+      "confirmApproveOwnerOnly": "Só você pode aprovar as solicitações do bot",
+      "confirmApproveOnlyOne": "Só você e {{person}} podem aprovar as solicitações do bot",
+      "confirmApproveOnlyInvited": "Só você e as pessoas convidadas podem aprovar as solicitações do bot",
       "confirmGoogle": "Usar sua conta do Google",
       "confirmGitHub": "Comentar e fazer push no GitHub como você",
       "confirmLinear": "Atualizar issues do Linear como você",
@@ -9261,8 +9266,9 @@
       "groupAttachFailed": "Não foi possível anexar os arquivos. Envie novamente daqui a pouco.",
       "groupMentionAmbiguous": "Corrija a menção de bot ambígua antes de enviar.",
       "groupMentionUnavailable": "Corrija a menção de bot indisponível ou ambígua antes de enviar.",
-      "groupReplierNotMember": "Escolha um membro atual da sala em Respostas da sala.",
+      "groupReplierNotMember": "Primeiro, escolha um membro da sala em “Respostas:”.",
       "groupMailNeverStarted": "Esta mensagem nunca iniciou um turno.",
+      "groupRemoteCompact": "{{name}} é executado em {{host}}, então não dá para compactá-lo daqui.",
       "groupRemoteUnreachable": "Não foi possível alcançar {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Não foi possível alcançar {{host}}. {{detail}} Publique de novo para tentar outra vez.",
       "composioKeyCantCreateSessions": "Esta chave do Composio não consegue criar sessões. Ela precisa de {{permission}}.",
@@ -9693,7 +9699,7 @@
         "readyTitle": "Seu app do Slack está pronto",
         "prepare": "Continue para configurar o app do Slack deste bot e depois aprove-o no Slack.",
         "continue": "Continuar configuração",
-        "readyDetail": "Aprove-o no Slack para concluir. Se o seu workspace exigir que um administrador aprove novos apps, {{name}} entra quando o app for aprovado.",
+        "readyDetail": "Aprove-o no Slack para concluir. O Slack pode pedir que um administrador aprove {{name}} primeiro. Depois da aprovação, volte aqui e aprove-o de novo.",
         "approve": "Aprovar no Slack",
         "waiting": "Aguardando o Slack…",
         "newLink": "Gerar link novo",

@@ -346,6 +346,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     prevMaxHeight.current = resolvedMaxHeight
     Object.assign(field.style, {
       ...FIELD_TEXT_STYLE,
+      tabSize: props.groupRoom ? '1' : '',
       minHeight: `${floor}px`,
       maxHeight: `${resolvedMaxHeight}px`,
       overflowY: 'auto',

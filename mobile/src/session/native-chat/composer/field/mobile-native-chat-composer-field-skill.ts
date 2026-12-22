@@ -29,6 +29,7 @@ export type MobileNativeChatComposerFieldProps = Omit<
   mentionBots?: MentionBots
   /** Attached photos; the page shows each `[Image #N]` naming one as a pill. */
   imageCount?: number
+  groupRoom?: boolean
   draftScopeKey?: string | null
 }
 

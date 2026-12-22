@@ -91,7 +91,7 @@ export const nativeChatPromptPills = [
   NativeChatPromptPillKeys
 ]
 
-/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and a space; a bot's
+/** Replaces text offsets `from`..`to` with `lead`, a picked mention's token and whitespace. A bot's
  *  token becomes its pill. Its own undo step, as a picked skill is: undo gives back the typed `@query`. */
 export function insertPromptMention(
   editor: Editor,

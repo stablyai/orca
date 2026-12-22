@@ -10,8 +10,8 @@ import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
 } from '../projection/mobile-native-chat-row-gaps'
+import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
   nativeChatTurnFold,
@@ -91,10 +91,9 @@ function mobileNativeChatWorkRuns({
       // At the top level the live line owns the open thought.
       member: nativeChatWorkRunMember(message, receipts?.has(message.id) === true, false),
       draws:
-        message.role === 'reasoning'
-          ? message.id !== liveReasoningId &&
-            deriveNativeChatRowContent(message.blocks).markdown.trim().length > 0
-          : !undrawnRows.has(index),
+        message.id !== liveReasoningId &&
+        !undrawnRows.has(index) &&
+        (receipts?.has(message.id) === true || !rowDrawsNothing(message)),
       scope: turnKeys[index]
     }))
   )
