@@ -26,47 +26,6 @@ export type FloatingRowEvent =
   | { readonly type: 'ping' }
   | { readonly type: 'refused'; readonly refused: boolean }
 
-const MAX_SIDE_PX = 4096
-
-const isFiniteNumber = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value)
-
-export function parseFloatingRowMessage(raw: unknown): FloatingRowMessage | null {
-  if (typeof raw !== 'object' || raw === null || !('type' in raw)) {
-    return null
-  }
-  if (raw.type === 'hide' || raw.type === 'alive') {
-    return { type: raw.type }
-  }
-  if (raw.type !== 'place') {
-    return null
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field is checked below before use.
-  const { pointer, grabX, grabY, width, height } = raw as Partial<FloatingRowPlacement>
-  if (
-    !isFiniteNumber(pointer?.x) ||
-    !isFiniteNumber(pointer.y) ||
-    !isFiniteNumber(grabX) ||
-    !isFiniteNumber(grabY) ||
-    !isFiniteNumber(width) ||
-    !isFiniteNumber(height) ||
-    width < 1 ||
-    height < 1 ||
-    width > MAX_SIDE_PX ||
-    height > MAX_SIDE_PX
-  ) {
-    return null
-  }
-  return {
-    type: 'place',
-    pointer: { x: pointer.x, y: pointer.y },
-    grabX,
-    grabY,
-    width,
-    height
-  }
-}
-
 export function floatingRowBounds(
   pointer: { readonly x: number; readonly y: number },
   placement: Pick<FloatingRowPlacement, 'grabX' | 'grabY' | 'width' | 'height'>,

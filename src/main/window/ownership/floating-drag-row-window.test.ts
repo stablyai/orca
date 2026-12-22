@@ -10,6 +10,7 @@ import {
   resetAppWindowRegistryForTests,
   type AppWindowKind
 } from '../app-window-registry'
+import { installPrivilegedWindowNavigationPolicy } from '../security/privileged-window-navigation'
 import {
   adoptFloatingDragRow,
   floatingDragRowOpenResponse,
@@ -29,7 +30,8 @@ vi.mock('electron', () => ({
       ipc.handlers.set(channel, handler),
     removeListener: (channel: string) => ipc.handlers.delete(channel)
   },
-  screen: { getCursorScreenPoint: () => cursor }
+  screen: { getCursorScreenPoint: () => cursor },
+  shell: { openExternal: async () => {} }
 }))
 
 let nextId = 1
@@ -41,6 +43,7 @@ function appWindow(kind: AppWindowKind) {
     isDestroyed: () => false,
     isCrashed: () => false,
     getZoomFactor: () => 1,
+    setWindowOpenHandler: () => {},
     send: (_channel: string, event: { type: string }) => sent.push(event)
   })
   const window = Object.assign(new EventEmitter(), {
@@ -74,6 +77,12 @@ function rowWindow() {
     isDestroyed: () => state.destroyed,
     destroy: () => {
       state.destroyed = true
+      // As in Electron: a closed window can't be asked for its page.
+      Object.defineProperty(window, 'webContents', {
+        get: () => {
+          throw new TypeError('Object has been destroyed')
+        }
+      })
     },
     setIgnoreMouseEvents: () => {},
     setAlwaysOnTop: () => {},
@@ -175,6 +184,63 @@ describe('floating drag row window', () => {
       expect(state.destroyed).toBe(true)
       expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
     }
+  })
+
+  it('survives being told twice about the same new window', () => {
+    const source = appWindow('workspace')
+    // Windows after the first once had this policy installed twice, and the second call closed the row it was given.
+    installPrivilegedWindowNavigationPolicy(source.contents)
+    installPrivilegedWindowNavigationPolicy(source.contents)
+    const { window, state } = rowWindow()
+    source.emitter.emit('did-create-window', window)
+    say(source.contents, PLACE)
+    expect(state).toMatchObject({ destroyed: false, visible: true })
+  })
+
+  it('closes the row instead of throwing, whichever native call or message is bad', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const fail = (): never => {
+      throw new TypeError('Object has been destroyed')
+    }
+    for (const method of ['setIgnoreMouseEvents', 'setAlwaysOnTop', 'setBounds', 'showInactive']) {
+      const source = appWindow('main')
+      const { window, state } = rowWindow()
+      Object.assign(window, { [method]: fail })
+      logged.mockClear()
+      adoptFloatingDragRow(source.contents, window)
+      say(source.contents, PLACE)
+      expect(logged, method).toHaveBeenCalledOnce()
+      expect(state.destroyed, method).toBe(true)
+      expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+    }
+
+    for (const bad of [
+      { ...PLACE, width: 0 },
+      { ...PLACE, height: 100_000 },
+      { ...PLACE, grabX: Number.NaN },
+      { ...PLACE, pointer: null },
+      { type: 'close' },
+      null
+    ]) {
+      const source = appWindow('main')
+      const { window, state } = rowWindow()
+      adoptFloatingDragRow(source.contents, window)
+      say(source.contents, bad)
+      expect(state).toEqual({ destroyed: true, visible: false, bounds: null })
+    }
+
+    const source = appWindow('main')
+    adoptFloatingDragRow(source.contents, rowWindow().window)
+    say(source.contents, PLACE)
+    Object.assign(source.emitter, { send: fail })
+    vi.advanceTimersByTime(1000)
+    expect(floatingDragRowView.isShownFor(source.contents.id)).toBe(false)
+
+    const gone = rowWindow()
+    gone.window.destroy()
+    adoptFloatingDragRow(source.contents, gone.window)
+    vi.restoreAllMocks()
   })
 
   it('stays for a pointer held still, as long as the page answers', () => {
