@@ -30,6 +30,8 @@ function TooltipProvider({
 type TooltipInstanceState = {
   open: boolean
   trigger: Element | null
+  /** Withdraws an open the tooltip has not rendered yet. */
+  cancelOpen: (() => void) | null
 }
 
 const TooltipInstanceContext = React.createContext<React.RefObject<TooltipInstanceState> | null>(
@@ -42,11 +44,27 @@ function Tooltip({
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  const instanceRef = React.useRef<TooltipInstanceState>({ open: false, trigger: null })
+  const instanceRef = React.useRef<TooltipInstanceState>({
+    open: false,
+    trigger: null,
+    cancelOpen: null
+  })
   const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      instanceRef.current.cancelOpen = nextOpen ? () => setOpen(false) : null
+      setOpen(nextOpen)
+    },
+    [setOpen]
+  )
   return (
     <TooltipInstanceContext value={instanceRef}>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} open={open} onOpenChange={setOpen} />
+      <TooltipPrimitive.Root
+        data-slot="tooltip"
+        {...props}
+        open={open}
+        onOpenChange={handleOpenChange}
+      />
     </TooltipInstanceContext>
   )
 }
@@ -54,6 +72,7 @@ function Tooltip({
 function TooltipTrigger({
   ref,
   onFocus,
+  onBlur,
   onClickCapture,
   onClick,
   onPointerDown,
@@ -81,6 +100,15 @@ function TooltipTrigger({
         // label; preventDefault skips Radix's open-on-focus unless keyboard or assistive tech moved focus.
         if (!isKeyboardOrVirtualFocus()) {
           event.preventDefault()
+        }
+      }}
+      onBlur={(event) => {
+        onBlur?.(event)
+        // Why: Radix drops a close that matches the last rendered `open`, so a blur in the same batch
+        // as the focus that opened the tooltip would leave it open.
+        if (instanceRef && !instanceRef.current.open) {
+          instanceRef.current.cancelOpen?.()
+          instanceRef.current.cancelOpen = null
         }
       }}
       onClickCapture={(event) => {
