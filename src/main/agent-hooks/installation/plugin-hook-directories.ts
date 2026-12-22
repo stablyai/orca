@@ -12,6 +12,7 @@ export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
 
 export type PluginHookLocations = {
   homeDir?: string
+  ompFallbackDir?: string
   openCodeConfigDir?: string
   env?: NodeJS.ProcessEnv
   launchSettings?: AgentLaunchProfileSettings
@@ -260,5 +261,8 @@ export async function resolvePluginHookDirectories(
       (entry) => entry.dir
     )
   ])
+  if (locations.ompFallbackDir) {
+    uniquePiDirs.push({ agent: 'omp', dir: locations.ompFallbackDir })
+  }
   return { openCodeConfigDirs, piAgentDirs: groupPiAgentExtensionDirs(uniquePiDirs) }
 }

@@ -1,3 +1,4 @@
+import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
@@ -22,6 +23,16 @@ export function resolvePiAgentSourceDir(
   baseEnv: Record<string, string>,
   kind: PiAgentKind
 ): string | undefined {
+  return (
+    resolvePiAgentEnvDir(baseEnv, kind) ??
+    readSessionShellStartupEnvVar(PRIMARY_AGENT_DIR_ENV_BY_KIND[kind], baseEnv)
+  )
+}
+
+export function resolvePiAgentEnvDir(
+  baseEnv: Record<string, string>,
+  kind: PiAgentKind
+): string | undefined {
   const sourceKey = SOURCE_AGENT_DIR_ENV_BY_KIND[kind]
   const primaryKey = PRIMARY_AGENT_DIR_ENV_BY_KIND[kind]
 
@@ -31,10 +42,7 @@ export function resolvePiAgentSourceDir(
   }
 
   if (kind === 'prime-agent') {
-    return (
-      readEnvWithProcessFallback(baseEnv, primaryKey) ??
-      readSessionShellStartupEnvVar(primaryKey, baseEnv)
-    )
+    return readEnvWithProcessFallback(baseEnv, primaryKey)
   }
 
   const overlayKey = kind === 'omp' ? 'ORCA_OMP_CODING_AGENT_DIR' : 'ORCA_PI_CODING_AGENT_DIR'
@@ -48,7 +56,7 @@ export function resolvePiAgentSourceDir(
     return publicDir
   }
 
-  return readSessionShellStartupEnvVar(primaryKey, baseEnv)
+  return undefined
 }
 
 export function resolveScopedPiAgentSourceDir(
@@ -196,4 +204,21 @@ export function resolveOpenCodeSourceConfigDir(
   }
 
   return configDir ?? readSessionShellStartupEnvVar('OPENCODE_CONFIG_DIR', baseEnv)
+}
+
+export function restorePiAgentEnv(baseEnv: Record<string, string>) {
+  // Nested PTYs must not inherit another agent's source/overlay state.
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'PI_CODING_AGENT_DIR',
+    overlay: 'ORCA_PI_CODING_AGENT_DIR',
+    source: 'ORCA_PI_SOURCE_AGENT_DIR'
+  })
+  restoreOrStripOverlayEnv(baseEnv, {
+    primary: 'PI_CODING_AGENT_DIR',
+    overlay: 'ORCA_OMP_CODING_AGENT_DIR',
+    source: 'ORCA_OMP_SOURCE_AGENT_DIR'
+  })
+  delete baseEnv.ORCA_OMP_STATUS_EXTENSION
+  delete baseEnv.ORCA_PRIME_AGENT_SOURCE_AGENT_DIR
+  delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
 }

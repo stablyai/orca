@@ -200,3 +200,37 @@ export async function runInstaller(
     return errorStatus(agent, error)
   }
 }
+
+export async function removeManagedAgentHooksAsync(
+  options: { agents?: readonly AgentHookTarget[] } = {}
+): Promise<AgentHookInstallStatus[]> {
+  const allowed = options.agents ? new Set(options.agents) : null
+  return await Promise.all(
+    MANAGED_AGENT_HOOK_ASYNC_REMOVERS.filter(
+      ([agent]) => allowed === null || allowed.has(agent)
+    ).map(async ([agent, remove]) => {
+      try {
+        return await remove()
+      } catch (error) {
+        return errorStatus(agent, error)
+      }
+    })
+  )
+}
+
+export async function getManagedAgentHookStatuses(
+  agents?: readonly string[]
+): Promise<AgentHookInstallStatus[]> {
+  const readers = agents
+    ? MANAGED_AGENT_HOOK_STATUS_READERS.filter(([agent]) => agents.includes(agent))
+    : MANAGED_AGENT_HOOK_STATUS_READERS
+  return await Promise.all(
+    readers.map(async ([agent, getStatus]) => {
+      try {
+        return await getStatus()
+      } catch (error) {
+        return errorStatus(agent, error)
+      }
+    })
+  )
+}

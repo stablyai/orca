@@ -105,10 +105,7 @@ export class PiTitlebarExtensionService {
   }
 
   private writeOmpFallbackStatusExtension(source: string): string | undefined {
-    const fallbackDir = join(
-      getAppEnvironment().getPath('userData'),
-      OMP_MANAGED_STATUS_EXTENSION_DIR
-    )
+    const fallbackDir = this.ompFallbackDir()
     try {
       mkdirSync(fallbackDir, { recursive: true })
     } catch {
@@ -168,7 +165,22 @@ export class PiTitlebarExtensionService {
     }
   }
 
-  private buildOmpFallbackStatusEnv(): Record<string, string> {
+  ompFallbackDir(): string {
+    return join(getAppEnvironment().getPath('userData'), OMP_MANAGED_STATUS_EXTENSION_DIR)
+  }
+
+  ompStatusPath(existing: string | undefined, config: string | undefined, onPath: boolean): string {
+    const agentDir = existing || getDefaultPiAgentDir('omp', config)
+    const dir =
+      onPath && this.agentDirExists(agentDir) ? join(agentDir, 'extensions') : this.ompFallbackDir()
+    return join(dir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+  }
+
+  private agentDirExists(dir: string) {
+    return existsSync(dir)
+  }
+
+  buildOmpFallbackStatusEnv(): Record<string, string> {
     const source = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource('omp'))
     const path = this.writeOmpFallbackStatusExtension(source)
     return path ? { ORCA_OMP_STATUS_EXTENSION: path } : {}
@@ -212,7 +224,10 @@ export class PiTitlebarExtensionService {
 
     // Bare shells must not recreate deleted agent homes (#10196) or write into one whose CLI is gone (#43445).
     const materializeDefaultHome = options?.materializeDefaultHome !== false
-    if (!materializeDefaultHome && (options?.cliOnPath === false || !existsSync(sourceAgentDir))) {
+    if (
+      !materializeDefaultHome &&
+      (options?.cliOnPath === false || !this.agentDirExists(sourceAgentDir))
+    ) {
       if (kind === 'omp' && includeStatusExtension) {
         return { ...freshConfigEnv, ...this.buildOmpFallbackStatusEnv() }
       }

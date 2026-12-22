@@ -50,12 +50,13 @@ function isReferenced(directory: string, references: ReadonlySet<string>): boole
 }
 
 async function oldEnough(directory: string, plugin: string, now: number, minAge: number) {
+  const pluginPath = join(directory, 'plugins', plugin)
   let newest = 0
   for (const path of [
     directory,
     join(directory, OPENCODE_OVERLAY_MANIFEST_FILE),
     join(directory, 'plugins'),
-    join(directory, 'plugins', plugin)
+    pluginPath
   ]) {
     try {
       const stats = await lstat(path)
@@ -63,7 +64,15 @@ async function oldEnough(directory: string, plugin: string, now: number, minAge:
         return false
       }
       newest = Math.max(newest, stats.mtimeMs)
-    } catch {
+    } catch (error) {
+      if (
+        path === pluginPath &&
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        continue
+      }
       return false
     }
   }

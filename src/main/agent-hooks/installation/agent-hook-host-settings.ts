@@ -64,6 +64,7 @@ export function localAgentHookFilter(
 }
 
 export type PtyHookSelection = {
+  awaitingHookDecision?: boolean
   allowLocalHook?: (agent: TuiAgent) => boolean
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
 }
@@ -76,16 +77,26 @@ export function ptyHookSettings(
   const settings = agentHookHostSettings(initial, isWsl)
   const held = pendingAgentHookBirthProof() !== null
   const controlled = held || initial?.agentHookAdmission?.version === 3
+  const record = initial?.agentHookAdmission
+  const awaitingHookDecision =
+    !isWsl &&
+    (held ||
+      (record?.version === 3 &&
+        (record.phase === 'waiting' ||
+          record.autoOff === true ||
+          (initial?.agentStatusHooksEnabled !== false && record.selectedHookIds !== undefined))))
   const enabled = isAgentStatusHooksEnabled(settings)
   const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {
     settings,
-    enabled,
-    claudeEnabled,
+    awaitingHookDecision,
+    enabled: enabled || awaitingHookDecision,
+    claudeEnabled: claudeEnabled || awaitingHookDecision,
     options() {
       const current = controlled ? (getSettings?.() ?? initial) : initial
       const allow = localAgentHookFilter(current)
       return {
+        awaitingHookDecision,
         agentStatusHooksEnabled:
           enabled &&
           (!controlled || isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl))),
@@ -190,7 +201,7 @@ export function suppressDeniedDaemonExtensions(
     ['omp', 'ORCA_OMP_STATUS_EXTENSION'],
     ['prime-agent', 'ORCA_PRIME_AGENT_STATUS_EXTENSION']
   ] as const) {
-    if (!allow(agent)) {
+    if (!allow(agent) && !(agent === 'omp' && env[key])) {
       delete env[key]
       envToDelete.push(key)
     }

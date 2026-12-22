@@ -1,8 +1,27 @@
+import {
+  applyAgentStatusHooksEnabled,
+  installManagedAgentHooks,
+  removeManagedAgentHooks
+} from '../../../agent-hooks/installation/managed-agent-hook-controls'
+import { reconcileStartupManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
+import { sweepOrphanedOpenCodeDirs } from '../../../opencode/status-hooks/overlay-dir-gc'
+import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
+import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
+import { buildBody, PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { AgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { makeRuntimePtySpawnTestDeps } from '../runtime/spawn-preflight-test-deps-fixture'
 import { WslHookRelayManager } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  readdirSync,
+  renameSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,6 +33,8 @@ import { getDefaultPiAgentDir } from '../../../pi/managed-extensions/titlebar-ex
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import {
   afterAgentHookDecision,
+  applyHookSettings,
+  hookServerSettings,
   agentHookHostSettings,
   agentHookTransportEnabled,
   ptyHookSettings
@@ -135,6 +156,99 @@ describe('local plugin selection', () => {
     )
   }
 
+  const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
+  function waitingSettings(): GlobalSettings {
+    return {
+      ...selected(),
+      agentStatusHooksEnabled: false,
+      agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true },
+      agentCmdOverrides: Object.fromEntries(pluginAgents.map((agent) => [agent, process.execPath]))
+    }
+  }
+
+  function shell(settings: GlobalSettings, agent: 'opencode' | 'opencode2' = 'opencode') {
+    const source = join(root, 'custom')
+    mkdirSync(source, { recursive: true })
+    return launch(
+      settings,
+      { agentsOnPath: new Set([agent, 'pi', 'omp']) },
+      { OPENCODE_CONFIG_DIR: source }
+    )
+  }
+
+  const plugin = (dir: string, agent = 'opencode') =>
+    join(dir, 'plugins', `orca-${agent}-status.js`)
+
+  it('connects the first shell without preparing agents and admits events only after CLI selection', async () => {
+    const off = { ...getDefaultSettings(tempHome), agentStatusHooksEnabled: false }
+    const waiting: GlobalSettings = {
+      ...off,
+      agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
+    }
+    await agentHookServer.start({
+      ...hookServerSettings(waiting, () => null),
+      userDataPath: userData
+    })
+    try {
+      const settings = waitingSettings()
+      const env = shell(settings)
+      const overlay = assertInsideRoot(env.ORCA_OPENCODE_CONFIG_DIR)
+      const source = join(root, 'custom')
+      const marker = writeFixture(join(source, 'mine.txt'), 'unchanged')
+      expect(env.ORCA_AGENT_HOOK_ENDPOINT).toBe(agentHookServer.endpointFilePath)
+      expect(env.ORCA_AGENT_HOOK_TOKEN).toBeTruthy()
+      expect(existsSync(assertInsideRoot(env.ORCA_CLAUDE_HOOK_PLUGIN_DIR))).toBe(false)
+      expect(existsSync(assertInsideRoot(env.ORCA_OMP_STATUS_EXTENSION))).toBe(false)
+      expect(existsSync(plugin(overlay))).toBe(false)
+      expect([piDir, ompDir].some((dir) => existsSync(dir))).toBe(false)
+      const post = async () => {
+        await fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/claude`, {
+          method: 'POST',
+          headers: {
+            'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(
+            buildBody({ hook_event_name: 'SessionStart', session_id: 'first', source: 'startup' })
+          )
+        })
+        return agentHookServer.getStatusSnapshotForPane(PANE)
+      }
+      expect(await post()).toEqual([])
+      applyHookSettings(agentHookServer, {
+        ...off,
+        agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+      })
+      expect(await post()).toEqual([])
+      const chat: GlobalSettings = {
+        ...settings,
+        agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+      }
+      const startup = (state: GlobalSettings) =>
+        reconcileStartupManagedAgentHooks({
+          getSettings: () => state,
+          isQuitting: () => false,
+          shouldHydrateShellPath: false
+        })
+      await startup(chat)
+      expect(shell(chat).ORCA_OPENCODE_CONFIG_DIR).toBe(overlay)
+      expect(readdirSync(join(overlay, 'plugins'))).toEqual([])
+      expect(readdirSync(source)).toEqual(['mine.txt'])
+      expect(readFileSync(marker, 'utf8')).toBe('unchanged')
+      await startup({ ...selected('opencode'), agentCmdOverrides: settings.agentCmdOverrides })
+      expect(existsSync(plugin(overlay))).toBe(true)
+      expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(false)
+      expect(existsSync(env.ORCA_OMP_STATUS_EXTENSION)).toBe(false)
+      applyHookSettings(agentHookServer, selected('claude'))
+      expect(await post()).toHaveLength(1)
+      const saved = launch(off, {}, { ...env })
+      expect(saved.ORCA_AGENT_HOOK_ENDPOINT).toBeUndefined()
+      expect(saved.ORCA_AGENT_HOOK_TOKEN).toBeUndefined()
+    } finally {
+      agentHookServer.stop()
+    }
+  })
+
   it('keeps bare WSL OMP status separate from a deselected host home', () => {
     const settings = selected('pi')
     const agentsOnPath = new Set(['omp'] as const)
@@ -142,7 +256,9 @@ describe('local plugin selection', () => {
       if (existing) {
         mkdirSync(ompDir, { recursive: true })
       }
-      expect(launch(settings, { agentsOnPath }).ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+      expect(
+        existsSync(assertInsideRoot(launch(settings, { agentsOnPath }).ORCA_OMP_STATUS_EXTENSION))
+      ).toBe(false)
       const guest = launch(settings, { isWsl: true, agentsOnPath })
       expect(existsSync(assertInsideRoot(guest.ORCA_OMP_STATUS_EXTENSION))).toBe(true)
       expect(existsSync(join(ompDir, 'extensions', 'orca-agent-status.ts'))).toBe(false)
@@ -180,18 +296,18 @@ describe('local plugin selection', () => {
     expect(existsSync(join(ompDir, 'extensions', 'orca-agent-status.ts'))).toBe(false)
   })
 
-  it('installs only selected status files in explicit and bare shells, retaining Pi utilities and fresh OMP config', () => {
+  it('installs only selected status files in explicit and bare shells, retaining fresh OMP config', () => {
     const status = (dir: string) => existsSync(join(dir, 'extensions', 'orca-agent-status.ts'))
     for (const dir of [piDir, ompDir, primeDir]) {
       mkdirSync(dir)
     }
     const bare = launch(selected('pi'), { agentsOnPath: new Set(['pi', 'omp']) })
     expect([status(piDir), status(ompDir)]).toEqual([true, false])
-    expect(bare.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+    expect(existsSync(assertInsideRoot(bare.ORCA_OMP_STATUS_EXTENSION))).toBe(false)
     const omp = launch(selected('pi'), { launchAgent: 'omp', launchCommand: 'omp' })
     expect(status(ompDir)).toBe(false)
-    expect(existsSync(join(ompDir, 'extensions', 'orca-prefill.ts'))).toBe(true)
-    expect(existsSync(join(ompDir, 'extensions', 'orca-titlebar-spinner.ts'))).toBe(true)
+    expect(existsSync(join(ompDir, 'extensions', 'orca-prefill.ts'))).toBe(false)
+    expect(existsSync(join(ompDir, 'extensions', 'orca-titlebar-spinner.ts'))).toBe(false)
     assertInsideRoot(omp.ORCA_OMP_FRESH_CONFIG)
     launch(selected('omp'), { launchAgent: 'omp', launchCommand: 'omp' })
     expect(status(ompDir)).toBe(true)
@@ -281,7 +397,7 @@ describe('local plugin selection', () => {
     }
   )
 
-  it('requires Claude eligibility at preparation and assembly before supplying its plugin', () => {
+  it('keeps Claude locations available across changes but respects a disabled agent', () => {
     const enabled = selected('claude')
     const disabled = selected('pi')
     const plugin = (before: GlobalSettings, after: GlobalSettings) => {
@@ -291,8 +407,9 @@ describe('local plugin selection', () => {
       return launch(after, { launchAgent: 'claude', launchCommand: 'claude', ...hooks.options() })
         .ORCA_CLAUDE_HOOK_PLUGIN_DIR
     }
-    expect(plugin(disabled, enabled)).toBeUndefined()
-    expect(plugin(enabled, disabled)).toBeUndefined()
+    assertInsideRoot(plugin(disabled, enabled))
+    assertInsideRoot(plugin(enabled, disabled))
+    expect(plugin(enabled, { ...disabled, disabledTuiAgents: ['claude'] })).toBeUndefined()
     assertInsideRoot(plugin(enabled, enabled))
   })
 
@@ -323,7 +440,69 @@ describe('local plugin selection', () => {
     expect(launchGuest(prepare())).toBe('/guest/plugin')
   })
 
-  it('uses the same selection for daemon and in-process launches', async () => {
+  it('removes managed files across versions and leaves a same-named user file alone', async () => {
+    const settings = {
+      ...selected(...pluginAgents),
+      agentCmdOverrides: waitingSettings().agentCmdOverrides
+    }
+    const one = shell(waitingSettings()),
+      two = shell(waitingSettings(), 'opencode2')
+    mkdirSync(piDir)
+    const mine = writeFixture(join(piDir, 'extensions', 'orca-agent-status.ts'), 'mine')
+    await installManagedAgentHooks(settings, { agents: [], pluginAgents })
+    const first = plugin(one.ORCA_OPENCODE_CONFIG_DIR)
+    const second = plugin(two.ORCA_OPENCODE_CONFIG_DIR, 'opencode2')
+    const files = [
+      plugin(resolveOpenCodeConfigDirectory()),
+      first,
+      second,
+      one.ORCA_OMP_STATUS_EXTENSION
+    ]
+    expect(files.map(existsSync)).toEqual([true, true, true, true])
+    await removeManagedAgentHooks({
+      agents: [],
+      pluginAgents: ['opencode'],
+      launchSettings: { ...settings, disabledTuiAgents: ['opencode'] }
+    })
+    expect(files.map(existsSync)).toEqual([false, false, true, true])
+    await applyAgentStatusHooksEnabled(false, { ...settings, agentStatusHooksEnabled: false })
+    expect(files.map(existsSync)).toEqual([false, false, false, false])
+    expect(readFileSync(mine, 'utf8')).toBe('mine')
+  })
+
+  it('collects an old plugin-free copy only after the source and live terminals are gone', async () => {
+    const dir = assertInsideRoot(shell(waitingSettings()).ORCA_OPENCODE_CONFIG_DIR)
+    renameSync(join(root, 'custom'), join(root, 'gone'))
+    const sweep = (ids: string[]) =>
+      sweepOrphanedOpenCodeDirs({
+        overlayRoot: dirname(dir),
+        pluginFileName: 'orca-opencode-status.js',
+        referencedConfigDirs: new Set(),
+        readLivePtyIds: async () => ids,
+        now: Date.UTC(2100, 0, 1)
+      })
+    expect((await sweep(['live'])).removed).toBe(0)
+    expect((await sweep([])).removed).toBe(1)
+    expect(existsSync(dir)).toBe(false)
+  })
+
+  it('keeps legacy and explicit-off terminal environments free of deferred paths', () => {
+    const saved = getDefaultSettings(tempHome)
+    const explicit = { ...selected(), agentStatusHooksEnabled: false }
+    for (const settings of [{ ...saved, agentStatusHooksEnabled: false }, explicit]) {
+      const env = shell(settings)
+      expect([
+        env.ORCA_CLAUDE_HOOK_PLUGIN_DIR,
+        env.ORCA_OMP_STATUS_EXTENSION,
+        env.ORCA_OPENCODE_CONFIG_DIR
+      ]).toEqual([undefined, undefined, undefined])
+    }
+    const env = shell(saved)
+    expect(existsSync(assertInsideRoot(env.ORCA_OMP_STATUS_EXTENSION))).toBe(true)
+    expect(existsSync(plugin(assertInsideRoot(env.ORCA_OPENCODE_CONFIG_DIR)))).toBe(true)
+  })
+
+  it('places files at the waiting daemon and in-process terminal paths after Terminal', async () => {
     class FixtureProvider extends LocalPtyProvider {
       build?: LocalPtyProviderOptions['buildSpawnEnv']
       override configure(options: LocalPtyProviderOptions) {
@@ -332,12 +511,15 @@ describe('local plugin selection', () => {
     }
     const provider = new FixtureProvider()
     const previous = getLocalPtyProvider()
-    let settings = selected('pi')
+    const settings = waitingSettings()
+    mkdirSync(piDir)
+    const source = join(root, 'custom')
+    mkdirSync(source)
     const baseSpawnArgs = {
-      launchAgent: 'opencode' as const,
-      command: 'opencode',
+      launchAgent: undefined,
+      command: undefined,
       resumeProviderSession: undefined,
-      env: { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome },
+      env: { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome, OPENCODE_CONFIG_DIR: source },
       cwd: root,
       shellOverride: undefined,
       expectedWslDistro: null,
@@ -359,23 +541,26 @@ describe('local plugin selection', () => {
         getSettings: () => settings,
         trustedTerminalHandleEnv: new Set()
       })
-      for (const enabled of [false, true]) {
-        if (enabled) {
-          settings = selected('opencode')
-        }
-        const daemon = await resolvePtySpawnHostEnv({
-          ...baseSpawnArgs,
-          sessionId: enabled ? 'enabled' : 'denied'
-        })
-        const local = await provider.build?.(
-          'in-process',
-          { ...baseSpawnArgs.env },
-          { launchAgent: 'opencode', command: 'opencode', antigravityAccountPrepared: true }
-        )
-        expect([daemon.env?.ORCA_OPENCODE_AGENT, local?.ORCA_OPENCODE_AGENT]).toEqual(
-          enabled ? ['opencode', 'opencode'] : [undefined, undefined]
-        )
+      const daemon = await resolvePtySpawnHostEnv({ ...baseSpawnArgs, sessionId: 'waiting' })
+      const local = await provider.build?.(
+        'in-process',
+        { ...baseSpawnArgs.env },
+        { antigravityAccountPrepared: true }
+      )
+      const paths = [daemon.env, local].flatMap((env) => [
+        plugin(assertInsideRoot(env?.ORCA_OPENCODE_CONFIG_DIR)),
+        assertInsideRoot(env?.ORCA_OMP_STATUS_EXTENSION),
+        join(assertInsideRoot(env?.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR), 'hooks', 'hooks.json'),
+        join(piDir, 'extensions', 'orca-agent-status.ts')
+      ])
+      expect(paths.filter(existsSync)).toEqual([])
+      const chosen = {
+        ...selected(...pluginAgents, 'claude'),
+        agentCmdOverrides: settings.agentCmdOverrides
       }
+      await installManagedAgentHooks(chosen, { agents: [], pluginAgents })
+      await getClaudeAgentViewService(userData).reconcile(chosen)
+      expect(paths.filter(existsSync)).toEqual(paths)
     } finally {
       setLocalPtyProvider(previous)
     }

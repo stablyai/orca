@@ -166,10 +166,15 @@ export function prepareAgentHookEdit(
     agents: AgentHookTarget[],
     full: boolean
   ) {
+    const pluginAgents = change.targets.filter((agent) => !isAgentHookTarget(agent))
+    const shouldContinue = (agent: AgentHookWriteTarget) =>
+      !isHookStartupQuitting(store) && isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     if (change.remove) {
-      return agents.length
+      return agents.length || pluginAgents.length
         ? removeManagedAgentHooks({
             agents,
+            pluginAgents,
+            shouldContinue,
             launchSettings: result,
             keepSharedEntries: isWslHostOrcadProcessAsync
           })
@@ -178,9 +183,7 @@ export function prepareAgentHookEdit(
     const options = {
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue: (agent: AgentHookTarget) =>
-        !isHookStartupQuitting(store) &&
-        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
+      shouldContinue
     }
     if (full) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
@@ -193,10 +196,11 @@ export function prepareAgentHookEdit(
     if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
       agents.push('hermes')
     }
-    return agents.length
+    return agents.length || pluginAgents.length
       ? installManagedAgentHooks(result, {
           ...options,
           agents,
+          pluginAgents,
           userInitiated: explicitEnable,
           // Rows list detected agents, which can live in folders the installer does not search.
           skipCliCheck: row !== undefined && (row.origin ?? 'row') === 'row'
