@@ -170,29 +170,29 @@ export function DeleteNestedWorktreesDialog({
       async () => {
         if (refreshAfterRemoval) {
           const stopWatching = watchWorktreeScans(repoId, listingHost)
-          let description: string | undefined
-          try {
-            const listings = await useAppStore.getState().fetchAllWorktrees()
-            const failure = listings.find(
-              (entry) =>
-                entry.repoId === repoId &&
-                canonicalExecutionHostId(entry.hostId) === listingHost &&
-                entry.failure?.connectionId === connectionId
-            )?.failure
-            if (failure && isCurrentRefreshFailure(useAppStore.getState(), failure)) {
-              description = readIpcErrorDetailOrName(failure.error)
+          await runWithFinally(async () => {
+            let description: string | undefined
+            try {
+              const listings = await useAppStore.getState().fetchAllWorktrees()
+              const failure = listings.find(
+                (entry) =>
+                  entry.repoId === repoId &&
+                  canonicalExecutionHostId(entry.hostId) === listingHost &&
+                  entry.failure?.connectionId === connectionId
+              )?.failure
+              if (failure && isCurrentRefreshFailure(useAppStore.getState(), failure)) {
+                description = readIpcErrorDetailOrName(failure.error)
+              }
+            } catch (failure) {
+              description = readIpcErrorDetailOrName(failure)
             }
-          } catch (failure) {
-            description = readIpcErrorDetailOrName(failure)
-          } finally {
-            stopWatching()
-          }
-          if (description && description !== removalError) {
-            toast.error(
-              t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
-              { description }
-            )
-          }
+            if (description && description !== removalError) {
+              toast.error(
+                t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
+                { description }
+              )
+            }
+          }, stopWatching)
         }
         for (const row of nestedRows) {
           useAppStore.getState().clearWorktreeDeleteState(row.id, row.hostId)
