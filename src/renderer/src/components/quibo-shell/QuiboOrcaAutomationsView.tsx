@@ -1,4 +1,7 @@
 import type { ReactElement } from 'react'
+import { Trans } from 'react-i18next'
+import { i18n } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import {
   filterByOrg,
   getQuotaSeverity,
@@ -18,47 +21,92 @@ export type QuiboOrcaAutomationsViewProps = {
 }
 
 export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): ReactElement {
+  const t = useTranslate()
   const orgBots = filterByOrg(props.bots, props.orgId)
   const orgAutomations = filterByOrg(props.automations, props.orgId)
   const severity = getQuotaSeverity(props.quota)
 
   return (
     <section
-      aria-label={`Orca bots and automations for ${props.orgLabel}`}
+      aria-label={t('quibo.shell.orca.label', 'Orca bots and automations for {{org}}', {
+        org: props.orgLabel
+      })}
       data-org-id={props.orgId}
       data-runtime-mode={props.runtimeMode}
     >
       <header>
         <div>
-          <h2>{props.orgLabel} · Orca Bots &amp; Automations</h2>
+          <h2>
+            {t('quibo.shell.orca.title', '{{org}} · Orca Bots & Automations', {
+              org: props.orgLabel
+            })}
+          </h2>
           <p>
-            Profile: <code>{props.quota.profileId}</code> · Zero Orca Cloud enforced · Mode:{' '}
-            <strong>
-              {props.runtimeMode === 'watch-only' ? 'WATCH-ONLY (DRY-RUN)' : 'ACTIVE'}
-            </strong>
+            <Trans
+              i18n={i18n}
+              defaults={t(
+                'quibo.shell.orca.profileSummary',
+                'Profile: <code>{{profile}}</code> · Zero Orca Cloud enforced · Mode: <strong>{{mode}}</strong>'
+              )}
+              values={{
+                profile: props.quota.profileId,
+                mode:
+                  props.runtimeMode === 'watch-only'
+                    ? t('quibo.shell.orca.modeWatchOnly', 'WATCH-ONLY (DRY-RUN)')
+                    : t('quibo.shell.orca.modeActive', 'ACTIVE')
+              }}
+              components={{ code: <code />, strong: <strong /> }}
+            />
           </p>
         </div>
       </header>
 
       <div data-quota-severity={severity}>
-        <h3>Claude Quota ({props.quota.activeAccountId})</h3>
+        <h3>
+          {t('quibo.shell.orca.quotaTitle', 'Claude Quota ({{account}})', {
+            account: props.quota.activeAccountId
+          })}
+        </h3>
         <p>
-          Weekly usage: <strong>{props.quota.weeklyUsedPct}%</strong> (chores pause at{' '}
-          {props.quota.chorePauseWeeklyPct}%, owner alert at {props.quota.ownerAlertWeeklyPct}%,
-          auto-switch {props.quota.autoSwitchEnabled ? 'on' : 'off'})
+          <Trans
+            i18n={i18n}
+            defaults={
+              props.quota.autoSwitchEnabled
+                ? t(
+                    'quibo.shell.orca.quotaUsageAutoSwitchOn',
+                    'Weekly usage: <strong>{{used}}%</strong> (chores pause at {{chorePause}}%, owner alert at {{ownerAlert}}%, auto-switch on)'
+                  )
+                : t(
+                    'quibo.shell.orca.quotaUsageAutoSwitchOff',
+                    'Weekly usage: <strong>{{used}}%</strong> (chores pause at {{chorePause}}%, owner alert at {{ownerAlert}}%, auto-switch off)'
+                  )
+            }
+            values={{
+              used: props.quota.weeklyUsedPct,
+              chorePause: props.quota.chorePauseWeeklyPct,
+              ownerAlert: props.quota.ownerAlertWeeklyPct
+            }}
+            components={{ strong: <strong /> }}
+          />
         </p>
       </div>
 
       <div>
-        <h3>Orca Bots ({orgBots.length})</h3>
+        <h3>
+          {t('quibo.shell.orca.botsTitle', 'Orca Bots ({{value}})', { value: orgBots.length })}
+        </h3>
         {orgBots.length === 0 ? (
-          <p>No bots registered for this organization.</p>
+          <p>{t('quibo.shell.orca.noBots', 'No bots registered for this organization.')}</p>
         ) : (
           <ul>
             {orgBots.map((bot) => (
               <li key={bot.id}>
                 <strong>{bot.name}</strong> ({bot.status}) — {bot.soulSummary}{' '}
-                <span>{bot.orcaCloudSignedIn ? '[BLOCKED: Orca Cloud]' : '[Local only]'}</span>
+                <span>
+                  {bot.orcaCloudSignedIn
+                    ? t('quibo.shell.orca.botBlocked', '[BLOCKED: Orca Cloud]')
+                    : t('quibo.shell.orca.botLocalOnly', '[Local only]')}
+                </span>
               </li>
             ))}
           </ul>
@@ -66,23 +114,38 @@ export function QuiboOrcaAutomationsView(props: QuiboOrcaAutomationsViewProps): 
       </div>
 
       <div>
-        <h3>Per-Org Automations ({orgAutomations.length})</h3>
+        <h3>
+          {t('quibo.shell.orca.automationsTitle', 'Per-Org Automations ({{value}})', {
+            value: orgAutomations.length
+          })}
+        </h3>
         {orgAutomations.length === 0 ? (
-          <p>No automations configured for this organization.</p>
+          <p>
+            {t(
+              'quibo.shell.orca.noAutomations',
+              'No automations configured for this organization.'
+            )}
+          </p>
         ) : (
           <ul>
             {orgAutomations.map((rule) => (
               <li key={rule.id}>
                 <strong>{rule.name}</strong> [{rule.source}] ·{' '}
-                {rule.dryRun ? 'DRY-RUN' : rule.enabled ? 'ENABLED' : 'PAUSED'} · last:{' '}
-                {rule.lastRunStatus}
+                {t('quibo.shell.orca.automationState', '{{state}} · last: {{lastRun}}', {
+                  state: rule.dryRun
+                    ? t('quibo.shell.orca.stateDryRun', 'DRY-RUN')
+                    : rule.enabled
+                      ? t('quibo.shell.orca.stateEnabled', 'ENABLED')
+                      : t('quibo.shell.orca.statePaused', 'PAUSED'),
+                  lastRun: rule.lastRunStatus
+                })}
                 {props.onRunAutomation ? (
                   <button
                     type="button"
                     disabled={rule.dryRun || !rule.enabled}
                     onClick={() => props.onRunAutomation?.(rule.id)}
                   >
-                    Run now
+                    {t('quibo.shell.orca.runNow', 'Run now')}
                   </button>
                 ) : null}
               </li>

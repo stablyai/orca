@@ -36473,6 +36473,34 @@
         "launching": "Launching…",
         "resume": "Resume"
       },
+      "orca": {
+        "label": "Orca bots and automations for {{org}}",
+        "title": "{{org}} · Orca Bots & Automations",
+        "profileSummary": "Profile: <code>{{profile}}</code> · Zero Orca Cloud enforced · Mode: <strong>{{mode}}</strong>",
+        "modeWatchOnly": "WATCH-ONLY (DRY-RUN)",
+        "modeActive": "ACTIVE",
+        "quotaTitle": "Claude Quota ({{account}})",
+        "quotaUsageAutoSwitchOn": "Weekly usage: <strong>{{used}}%</strong> (chores pause at {{chorePause}}%, owner alert at {{ownerAlert}}%, auto-switch on)",
+        "quotaUsageAutoSwitchOff": "Weekly usage: <strong>{{used}}%</strong> (chores pause at {{chorePause}}%, owner alert at {{ownerAlert}}%, auto-switch off)",
+        "botsTitle": "Orca Bots ({{value}})",
+        "noBots": "No bots registered for this organization.",
+        "botBlocked": "[BLOCKED: Orca Cloud]",
+        "botLocalOnly": "[Local only]",
+        "automationsTitle": "Per-Org Automations ({{value}})",
+        "noAutomations": "No automations configured for this organization.",
+        "automationState": "{{state}} · last: {{lastRun}}",
+        "stateDryRun": "DRY-RUN",
+        "stateEnabled": "ENABLED",
+        "statePaused": "PAUSED",
+        "runNow": "Run now",
+        "gate": {
+          "title": "Needs you · {{kind}}",
+          "slackOn": "Slack Socket Mode: ON",
+          "slackOff": "Slack Socket Mode: OFF (in-app only)",
+          "approve": "Approve ({{kind}})",
+          "reject": "Reject"
+        }
+      },
       "orgRail": {
         "organisation": "Organisation: {{name}}",
         "offline": "{{name}} (offline)",
