@@ -43,13 +43,16 @@ export function useNativeChatComposerHandle(
 
   const { attachmentScopeKey } = args
   const appendText = useCallback(
-    (text: string, options?: { glow?: boolean }): void => {
+    (text: string, options?: { glow?: boolean; focus?: boolean }): void => {
       appendPlainText(stripNativeChatAddedText(attachmentScopeKey, text))
+      if (options?.focus) {
+        focusInput({ caretAtEnd: true })
+      }
       if (options?.glow && attachmentScopeKey) {
         glowNativeChatComposer(attachmentScopeKey)
       }
     },
-    [appendPlainText, attachmentScopeKey]
+    [appendPlainText, attachmentScopeKey, focusInput]
   )
 
   const focus = useCallback(
