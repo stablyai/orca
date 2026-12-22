@@ -31,7 +31,7 @@ export function clearGitHubSlugMetadataCache(): void {
 }
 
 const LABELS_ERROR_FALLBACK = 'Failed to load labels'
-// Leaves one of a host's four gh slots for the task list.
+// Below a host's four shared gh slots, so one batch cannot hold them all.
 const MAX_CONCURRENT_LABEL_SOURCES = 3
 
 export type GitHubLabelSource = {
@@ -121,6 +121,17 @@ export function useRepoLabelsBySources(sources: readonly GitHubLabelSource[]): {
     const requests = splitRequestKey(requestKey).flatMap((key) => {
       const source = getSource(key)
       return source ? [{ key, source }] : []
+    })
+    if (requests.length === 0) {
+      return
+    }
+    // Keep loaded labels on screen, but let a failed source read as loading while it retries.
+    setSettled((current) => {
+      const kept = requests.flatMap(({ key }) => {
+        const result = current.get(key)
+        return result && result.error === null ? [[key, result] as const] : []
+      })
+      return kept.length === current.size ? current : new Map(kept)
     })
     void forEachFairlyWithConcurrency(
       requests,

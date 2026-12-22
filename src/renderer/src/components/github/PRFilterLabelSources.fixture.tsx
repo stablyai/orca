@@ -3,6 +3,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import PRFilterDropdowns from './PRFilterDropdowns'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { parseTaskQuery } from '../../../../shared/work-items/task-query'
+import { clearGitHubSlugMetadataCache } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { patchGitHubTaskQuery } from '../task-page/github/listing/task-page-pr-chips'
 
 const LABELS_BY_REPO: Record<string, Record<string, string>> = {
@@ -12,6 +13,8 @@ const LABELS_BY_REPO: Record<string, Record<string, string>> = {
 }
 
 function stubLabels(failingSlug?: string): void {
+  // The screenshot page is reused, so another fixture's labels may still be cached.
+  clearGitHubSlugMetadataCache()
   window.api.gh.listLabelsBySlug = async ({ owner, repo }) => {
     if (`${owner}/${repo}` === failingSlug) {
       return { ok: false, error: { type: 'network_error', message: 'Could not reach GitHub' } }
