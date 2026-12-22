@@ -71,15 +71,19 @@ let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
 // A folder project's terminal has no chat journal or Git fallback. Keep failed prompts in memory only.
-const folderRetryPrompts = new BoundedMap<string, string>({ maxEntries: 32 })
+type FolderPrompt = { prompt: string; observedAt: number }
+const folderRetryPrompts = new BoundedMap<string, FolderPrompt>({ maxEntries: 32 })
 
-export function rememberFolderRetryPrompt(incarnation: string, prompt: string): void {
+export function rememberFolderRetryPrompt(incarnation: string, first: FolderPrompt): void {
   if (!folderRetryPrompts.has(incarnation)) {
-    folderRetryPrompts.set(incarnation, structuredClone(clampConversationNameFirstPrompt(prompt)))
+    folderRetryPrompts.set(incarnation, {
+      prompt: structuredClone(clampConversationNameFirstPrompt(first.prompt)),
+      observedAt: first.observedAt
+    })
   }
 }
 
-export function folderRetryPrompt(incarnation: string): string | undefined {
+export function folderRetryPrompt(incarnation: string): FolderPrompt | undefined {
   return folderRetryPrompts.get(incarnation)
 }
 

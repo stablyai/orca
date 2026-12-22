@@ -123,22 +123,24 @@ function lookupSource(
   return async () => {
     const controller = new AbortController()
     const { signal } = controller
-    const prompt = folderRetryPrompt(incarnation)
+    const retained = folderRetryPrompt(incarnation)
     const deadlineAt = Date.now() + FIRST_WORK_RETRY_LOOKUP_DEADLINE_MS
     let timer: ReturnType<typeof setTimeout> | undefined
     const expired = new Promise<FirstWorkContextResolution>((resolve) => {
       timer = setTimeout(() => {
         // Stop the read without expiring a retry that can still use its failed prompt.
-        if (!prompt) {
+        if (!retained) {
           attempt.expireLookup()
         }
         controller.abort()
-        resolve(prompt ? { kind: 'context', context: { firstPrompt: prompt } } : unreadable)
+        resolve(
+          retained ? { kind: 'context', context: { firstPrompt: retained.prompt } } : unreadable
+        )
       }, FIRST_WORK_RETRY_LOOKUP_DEADLINE_MS)
     })
     try {
       return await Promise.race([
-        lookupContext(worktreeId, incarnation, attempt, signal, deadlineAt, deps, prompt),
+        lookupContext(worktreeId, incarnation, attempt, signal, deadlineAt, deps, retained),
         expired
       ])
     } finally {
@@ -154,7 +156,7 @@ async function lookupContext(
   signal: AbortSignal,
   deadlineAt: number,
   deps: FirstWorkRetryDeps,
-  prompt: string | undefined
+  retained: ReturnType<typeof folderRetryPrompt>
 ): Promise<FirstWorkContextResolution> {
   const createdAt = deps.getWorkspaceCreatedAt(worktreeId)
   if (createdAt !== undefined) {
@@ -163,16 +165,16 @@ async function lookupContext(
       () => !signal.aborted && attempt.isCurrent(),
       (stillWanted) => readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted)
     )
-    if (native.kind === 'unreadable' && !prompt) {
+    if (native.kind === 'unreadable' && !retained) {
       return unreadable
     }
-    if (native.kind === 'found') {
+    // A new chat may have been created after the terminal's first attempt failed.
+    if (native.kind === 'found' && (!retained || native.submittedAt < retained.observedAt)) {
       return { kind: 'context', context: { firstPrompt: native.prompt } }
     }
   }
-  // Prefer saved history, but a busy journal must not block a known folder prompt.
-  if (prompt) {
-    return { kind: 'context', context: { firstPrompt: prompt } }
+  if (retained) {
+    return { kind: 'context', context: { firstPrompt: retained.prompt } }
   }
   const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
   if (

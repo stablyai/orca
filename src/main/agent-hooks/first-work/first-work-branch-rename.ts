@@ -89,10 +89,11 @@ export async function maybeAutoRenameBranchOnFirstWork(
     return
   }
   const previous = folderRetryPrompt(incarnation)
+  const observedAt = Date.now()
   const source: FirstWorkContextSource = async () => ({
     kind: 'context',
     context: previous
-      ? { firstPrompt: previous }
+      ? { firstPrompt: previous.prompt }
       : { firstPrompt: prompt, assistantMessage: event.assistantMessage }
   })
   const { outcome } = await startFirstWorkAttempt(
@@ -107,7 +108,7 @@ export async function maybeAutoRenameBranchOnFirstWork(
     deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
     deps.readIncarnation(worktreeId) === incarnation
   ) {
-    rememberFolderRetryPrompt(incarnation, previous ?? prompt)
+    rememberFolderRetryPrompt(incarnation, previous ?? { prompt, observedAt })
   }
 }
 
