@@ -256,7 +256,10 @@ function Sidebar({
               <WorktreeCardsIntroNotice />
             </>
           )}
-          <SidebarProjectsListSlot collapsed={projectsCollapsed}>
+          <SidebarProjectsListSlot
+            botsShown={botsShown || threadsShown}
+            collapsed={projectsCollapsed}
+          >
             <WorktreeListGate
               visible={sidebarOpen && !projectsCollapsed}
               scrollOffsetRef={worktreeScrollOffsetRef}

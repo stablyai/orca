@@ -13,43 +13,15 @@ export function normalizeSidebarBotsHeight(value: unknown): number | null {
   )
 }
 
-/** Tallest a dragged section may be now: its height, the whole Projects list (leaving the Projects
- *  header), and what the other resizable section can give up above its own minimum. */
+/** Tallest a resized section may be now: its height plus the free height (all of the Projects list,
+ *  leaving its header) and what the other section can give up above its own minimum. */
 export function computeSidebarBotsMaxHeight(
   sectionHeight: number,
-  projectsListHeight: number,
-  siblingSpare = 0
+  freeHeight: number,
+  siblingSpare: number
 ): number {
-  if (!Number.isFinite(sectionHeight) || !Number.isFinite(projectsListHeight)) {
+  if (!Number.isFinite(sectionHeight) || !Number.isFinite(freeHeight)) {
     return SIDEBAR_BOTS_MAX_STORED_HEIGHT
   }
-  return Math.max(
-    SIDEBAR_BOTS_MIN_HEIGHT,
-    sectionHeight + projectsListHeight + Math.max(0, siblingSpare)
-  )
-}
-
-/** The other section's height while one is dragged to `size`: null (untouched) until the Projects
- *  list is used up, then shrunk by the rest, never below its minimum. `growRoom` is how far the
- *  dragged section's content lets it grow (a content-sized section stops at its rows). */
-export function computeSidebarSiblingHeight({
-  size,
-  sectionStart,
-  listStart,
-  siblingStart,
-  siblingMin,
-  growRoom = Infinity
-}: {
-  size: number
-  sectionStart: number
-  listStart: number
-  siblingStart: number
-  siblingMin: number
-  growRoom?: number
-}): number | null {
-  const overflow = Math.min(size, sectionStart + growRoom) - sectionStart - listStart
-  if (overflow <= 0 || siblingStart <= siblingMin) {
-    return null
-  }
-  return Math.max(siblingMin, siblingStart - overflow)
+  return Math.max(SIDEBAR_BOTS_MIN_HEIGHT, sectionHeight + freeHeight + Math.max(0, siblingSpare))
 }

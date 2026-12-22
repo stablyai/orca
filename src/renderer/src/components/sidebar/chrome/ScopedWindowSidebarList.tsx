@@ -56,7 +56,7 @@ export function ScopedWindowSidebarList({
           onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
         />
       ) : null}
-      <SidebarProjectsListSlot collapsed={projectsCollapsed}>
+      <SidebarProjectsListSlot botsShown={false} collapsed={projectsCollapsed}>
         <WorktreeListGate
           {...listProps}
           visible={visible && !projectsCollapsed}

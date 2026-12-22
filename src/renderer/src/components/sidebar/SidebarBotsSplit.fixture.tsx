@@ -74,7 +74,7 @@ function SidebarFrame(): React.JSX.Element {
           <SidebarBotsSection onOpenBot={() => {}} />
         </SidebarBotsSplit>
         <SidebarHeader collapsible onWorkspaceBoardMenuOpenChange={() => {}} />
-        <SidebarProjectsListSlot>
+        <SidebarProjectsListSlot botsShown>
           <ProjectsStandIn />
         </SidebarProjectsListSlot>
       </SidebarContentViewport>
@@ -177,7 +177,7 @@ function OnboardingSidebarFrame(): React.JSX.Element {
           </SidebarBotsSplit>
         ) : null}
         <SidebarHeader collapsible={botsShown} onWorkspaceBoardMenuOpenChange={() => {}} />
-        <SidebarProjectsListSlot>
+        <SidebarProjectsListSlot botsShown={botsShown}>
           <ProjectsStandIn />
         </SidebarProjectsListSlot>
       </SidebarContentViewport>
