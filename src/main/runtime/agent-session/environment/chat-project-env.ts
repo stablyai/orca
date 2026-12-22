@@ -3,7 +3,10 @@ import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesy
 import { actsForOwner } from '../../../../shared/bots/bot-acts-for'
 import { lastOrchestrationDbRecovery } from '../../orchestration/db/orchestration-db-file'
 import { loadOrchestrationDbClass } from '../../orchestration/db/orchestration-db-class'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  type OrcaSessionId
+} from '../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { canonicalOrcaSessionId } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -33,13 +36,15 @@ async function databaseExists(path: string): Promise<boolean> {
   }
 }
 
+type ChatAuthority = { read: () => OrchestrationDb | null; path: () => string }
+
 const lastRecoveryByDatabase = new WeakMap<OrchestrationDb, number>()
 
 export async function resolveChatProjectEnv(
   { location, provider, sessionId, createdAt }: AgentSessionRecord,
   store: RuntimeStore,
   readExtraHomeFolderIds: () => readonly string[],
-  authority: { read: () => OrchestrationDb | null; path: () => string }
+  authority: ChatAuthority
 ): Promise<Record<string, string>> {
   if (
     // Hermes tools share one profile gateway across unrelated chats.
@@ -90,37 +95,8 @@ export async function resolveChatProjectEnv(
   ) {
     return {}
   }
-  // A worker can launch inside a user's existing worktree without owning it.
-  let db = authority.read()
-  if (!db && (await databaseExists(authority.path()))) {
-    // The file may have appeared since startup while its lazy reader is still loading.
-    await loadOrchestrationDbClass()
-    db = authority.read()
-    if (!db) {
-      return {}
-    }
-  }
-  if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
+  if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
     return {}
-  }
-  if (db) {
-    const root = canonicalOrcaSessionId(sessionId)
-    let recovery = lastRecoveryByDatabase.get(db)
-    if (recovery === undefined) {
-      recovery = await lastOrchestrationDbRecovery(authority.path())
-      lastRecoveryByDatabase.set(db, recovery)
-    }
-    if (recovery) {
-      const started =
-        root === sessionId ? createdAt : readStructuredAgentSessionRecord(root)?.createdAt
-      if (!started || started <= recovery) {
-        return {}
-      }
-    }
-    const stamp = db.getBotConversationActsFor(root)
-    if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
-      return {}
-    }
   }
   const context = await resolveProjectRuntimeContext({
     store: {
@@ -134,6 +110,10 @@ export async function resolveChatProjectEnv(
     stage: 'runtime',
     timeoutMs: 3500
   })
+  // Ownership may have changed while waiting for a provider.
+  if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
+    return {}
+  }
   if (context.timedOutRequired) {
     throw new Error('Project secret lookup timed out. Check your secret manager and try again.')
   }
@@ -147,4 +127,44 @@ export async function resolveChatProjectEnv(
     )
   }
   return context.env
+}
+
+async function mayReceiveProjectEnv(
+  sessionId: OrcaSessionId,
+  createdAt: number,
+  authority: ChatAuthority
+): Promise<boolean> {
+  // A worker can launch inside a user's existing worktree without owning it.
+  let db = authority.read()
+  if (!db && (await databaseExists(authority.path()))) {
+    // The file may have appeared since startup while its lazy reader is still loading.
+    await loadOrchestrationDbClass()
+    db = authority.read()
+    if (!db) {
+      return false
+    }
+  }
+  if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
+    return false
+  }
+  if (db) {
+    const root = canonicalOrcaSessionId(sessionId)
+    let recovery = lastRecoveryByDatabase.get(db)
+    if (recovery === undefined) {
+      recovery = await lastOrchestrationDbRecovery(authority.path())
+      lastRecoveryByDatabase.set(db, recovery)
+    }
+    if (recovery) {
+      const started =
+        root === sessionId ? createdAt : readStructuredAgentSessionRecord(root)?.createdAt
+      if (!started || started <= recovery) {
+        return false
+      }
+    }
+    const stamp = db.getBotConversationActsFor(root)
+    if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
+      return false
+    }
+  }
+  return true
 }

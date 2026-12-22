@@ -132,13 +132,16 @@ describe('resolveProjectRuntimeContext', () => {
 
     vi.useFakeTimers()
     try {
-      const slowLookup = (project: Project) =>
+      const slowLookup = (project: Project, slow = 'DATABASE_URL') =>
         resolveProjectRuntimeContext({
           store: { ...store, getProjects: () => [project] },
           repoId: 'repo-api',
           principal: { kind: 'chat' },
           timeoutMs: 15,
-          resolveSecrets: () => new Promise(() => undefined)
+          resolveSecrets: (args) =>
+            args.declarations.some((decl) => decl.name === slow)
+              ? new Promise(() => undefined)
+              : resolveSecrets(args)
         })
       const required = slowLookup(sampleProject)
       const optional = slowLookup({
@@ -151,7 +154,24 @@ describe('resolveProjectRuntimeContext', () => {
           ]
         }
       })
+      const mixed = slowLookup(
+        {
+          ...sampleProject,
+          config: {
+            secretDeclarations: [
+              { name: 'DEPLOY_KEY', required: false },
+              { name: 'DATABASE_URL', required: true }
+            ]
+          }
+        },
+        'DEPLOY_KEY'
+      )
       await vi.advanceTimersByTimeAsync(20)
+      expect(await mixed).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { DATABASE_URL: 'val:db' }
+      })
       expect((await required).timedOutRequired).toBe(true)
       expect(await optional).toMatchObject({
         timedOut: true,

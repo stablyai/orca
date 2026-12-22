@@ -221,8 +221,12 @@ export async function resolveProjectRuntimeContext(
     }
   }
 
-  const baseResult = {
+  const context: ResolvedProjectRuntimeContext = {
     project,
+    env,
+    missingRequiredSecrets: [],
+    failedRequiredSecrets: [],
+    timedOut: false,
     mcpServers: { ...project.config?.mcpServers },
     disabledSkills: { ...project.config?.disabledSkills },
     instructionsPath: project.config?.instructionsPath ?? null,
@@ -230,26 +234,33 @@ export async function resolveProjectRuntimeContext(
   }
 
   if (effectiveDeclarations.length === 0) {
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: false
-    }
+    return context
   }
 
   const stage = args.stage ?? 'runtime'
   const resolveFn =
     args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
 
-  const settled = await resolveWithOptionalTimeout(
+  const active = effectiveDeclarations.filter(
+    ({ stage: scope = 'runtime' }) => scope === 'both' || scope === stage
+  )
+  const required = active.filter((decl) => decl.required !== false)
+  // A slow optional provider must not discard a required value that was ready in time.
+  const split =
+    args.principal.kind === 'chat' &&
+    (args.timeoutMs ?? 0) > 0 &&
+    required.length > 0 &&
+    required.length < active.length
+  const resolve = (declarations: ProjectSecretDeclaration[]) =>
     resolveFn({
       projectId: project.id,
-      declarations: effectiveDeclarations,
+      declarations,
       connectors: project.config?.secretConnectors,
       stage
-    }),
+    })
+  const deadline = Date.now() + (args.timeoutMs ?? 0)
+  const settled = await resolveWithOptionalTimeout(
+    resolve(split ? required : effectiveDeclarations),
     args.timeoutMs
   )
 
@@ -259,28 +270,30 @@ export async function resolveProjectRuntimeContext(
       principal: args.principal.kind,
       timeoutMs: args.timeoutMs
     })
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: true,
-      timedOutRequired: effectiveDeclarations.some(
-        ({ required, stage: scope = 'runtime' }) =>
-          required !== false && (scope === 'both' || scope === stage)
-      )
-    }
+    return { ...context, timedOut: true, timedOutRequired: required.length > 0 }
   }
 
   const result = settled.value
-  for (const [key, value] of Object.entries(result.resolvedEnv)) {
+  let resolved = result.resolvedEnv
+  if (split && result.ready) {
+    const optional = active.filter((decl) => decl.required === false)
+    const remaining = deadline - Date.now()
+    const extra =
+      remaining > 0 ? await resolveWithOptionalTimeout(resolve(optional), remaining) : null
+    if (!extra || extra.timedOut) {
+      context.timedOut = true
+      context.timedOutRequired = false
+    } else {
+      resolved = { ...resolved, ...extra.value.resolvedEnv }
+    }
+  }
+  for (const [key, value] of Object.entries(resolved)) {
     if (isAllowedProjectSecretEnvName(key)) {
       env[key] = value
     }
   }
 
-  const missingRequiredSecrets: string[] = []
-  const failedRequiredSecrets: { name: string; error?: string }[] = []
+  const { missingRequiredSecrets, failedRequiredSecrets } = context
   for (const entry of result.entries) {
     if (!entry.required) {
       continue
@@ -301,11 +314,5 @@ export async function resolveProjectRuntimeContext(
     })
   }
 
-  return {
-    ...baseResult,
-    env,
-    missingRequiredSecrets,
-    failedRequiredSecrets,
-    timedOut: false
-  }
+  return context
 }
