@@ -119,8 +119,9 @@ export async function resolveStructuredAgentSessionAdoptionForCreate(
   input: StructuredAgentSessionAdoptionInput
 ) {
   try {
-    const { adoption, candidates } = await findStructuredAgentSessionAdoptionTranscript(input)
-    assertAdoptionInLaunchAccount(input.agent, adoption.accountHome, input.selectedAccountHome)
+    const { adoption, candidates, launchAccount } =
+      await findStructuredAgentSessionAdoptionTranscript(input)
+    assertAdoptionInLaunchAccount(launchAccount)
     // Title from where History found the transcript: Codex preparation may copy it to another home.
     const [prepared, conversationName, folder] = await Promise.all([
       input.agent === 'codex'
