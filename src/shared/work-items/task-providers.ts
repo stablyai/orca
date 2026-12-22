@@ -66,6 +66,30 @@ export function normalizeVisibleTaskProviders(value: unknown): TaskProvider[] {
   return normalized.length > 0 ? normalized : [...TASK_PROVIDERS]
 }
 
+export function resolveIntegrationVisibleTaskProviders(
+  preferredProviders: readonly TaskProvider[],
+  integrationVisibility?: TaskIntegrationVisibility | null
+): TaskProvider[] {
+  const visible = preferredProviders.filter((provider) =>
+    isTaskIntegrationVisible(integrationVisibility, provider)
+  )
+  return visible.length > 0 ? visible : ['github']
+}
+
+export function hideTaskProviderPreference(
+  preferredProviders: readonly TaskProvider[],
+  defaultProvider: TaskProvider,
+  provider: TaskProvider
+): { visibleTaskProviders: TaskProvider[]; defaultTaskSource: TaskProvider } {
+  const remaining = preferredProviders.filter((entry) => entry !== provider)
+  // An empty preference means all providers, so explicitly retain a fallback.
+  const visibleTaskProviders: TaskProvider[] = remaining.length > 0 ? remaining : ['github']
+  return {
+    visibleTaskProviders,
+    defaultTaskSource: resolveVisibleTaskProvider(defaultProvider, visibleTaskProviders)
+  }
+}
+
 export type TaskProviderAvailability = {
   gitlabInstalled: boolean
   linearConnected: boolean

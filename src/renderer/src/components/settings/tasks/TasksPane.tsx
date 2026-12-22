@@ -6,7 +6,9 @@ import {
   type TaskProvider,
   TASK_PROVIDERS,
   isTaskIntegrationVisible,
+  hideTaskProviderPreference,
   normalizeVisibleTaskProviders,
+  resolveIntegrationVisibleTaskProviders,
   resolveVisibleTaskProvider
 } from '../../../../../shared/work-items/task-providers'
 import { JiraIcon } from '@/components/icons/JiraIcon'
@@ -102,14 +104,15 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   const integrationProviders = TASK_PROVIDERS.filter((provider) =>
     isTaskIntegrationVisible(settings, provider)
   )
-  const visibleIntegrationProviders = integrationProviders.filter((provider) =>
-    visibleProviders.includes(provider)
+  const visibleIntegrationProviders = resolveIntegrationVisibleTaskProviders(
+    visibleProviders,
+    settings
   )
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const checkJiraConnection = appStoreActions.checkJiraConnection
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
-  const readinessByProvider = useTaskSourceProviderReadiness(visibleProviders)
+  const readinessByProvider = useTaskSourceProviderReadiness(visibleIntegrationProviders)
   useIntegrationProviderStatusRefresh()
 
   // Warn only about started-then-stalled setup; untouched providers are the default.
@@ -126,21 +129,27 @@ export function TasksPane({ settings, updateSettings }: TasksPaneProps): React.J
   }
 
   const toggleProvider = (provider: TaskProvider): void => {
-    const isVisible = visibleProviders.includes(provider)
+    const isVisible = visibleIntegrationProviders.includes(provider)
     if (isVisible && visibleIntegrationProviders.length === 1) {
       return
     }
 
-    const nextProviders = isVisible
-      ? visibleProviders.filter((entry) => entry !== provider)
-      : TASK_PROVIDERS.filter((entry) => entry === provider || visibleProviders.includes(entry))
+    if (isVisible) {
+      updateSettings(
+        hideTaskProviderPreference(visibleProviders, settings.defaultTaskSource, provider)
+      )
+      return
+    }
+    const nextProviders = TASK_PROVIDERS.filter(
+      (entry) =>
+        entry === provider ||
+        visibleProviders.includes(entry) ||
+        visibleIntegrationProviders.includes(entry)
+    )
 
     updateSettings({
       visibleTaskProviders: nextProviders,
-      defaultTaskSource: resolveVisibleTaskProvider(
-        settings.defaultTaskSource,
-        nextProviders.filter((entry) => isTaskIntegrationVisible(settings, entry))
-      )
+      defaultTaskSource: resolveVisibleTaskProvider(settings.defaultTaskSource, nextProviders)
     })
   }
 

@@ -13,6 +13,7 @@ import { readStoredWebRuntimeEnvironment } from '../../pairing/web-runtime-envir
 import {
   mergeSettings,
   integrationVisibilityUpdates,
+  acknowledgedIntegrationVisibility,
   requiresPairedHost,
   stripBrowserLocalRuntimeSettings,
   migrateStoredWebSettings,
@@ -117,12 +118,10 @@ export function writeStoredSettings(
   delete durable.nativeChatAutoContinueAfterUsageLimit
   if (explicitActiveRuntimeEnvironmentId !== undefined) {
     durable.activeRuntimeEnvironmentId = explicitActiveRuntimeEnvironmentId
+  } else if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
+    durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
   } else {
-    if (Object.hasOwn(stored, 'activeRuntimeEnvironmentId')) {
-      durable.activeRuntimeEnvironmentId = stored.activeRuntimeEnvironmentId ?? null
-    } else {
-      delete durable.activeRuntimeEnvironmentId
-    }
+    delete durable.activeRuntimeEnvironmentId
   }
   writeJson(SETTINGS_STORAGE_KEY, durable)
 }
@@ -274,10 +273,12 @@ export async function syncRuntimeBackedSettings(
           delete runtimeSettings.worktreeCardStyleInSettings
           delete runtimeSettings.experimentalNewWorktreeCardStyle
         }
+        Object.assign(runtimeSettings, acknowledgedIntegrationVisibility(updates, result.settings))
         return settleRuntimeSettings(runtimeSettings)
       } catch (error) {
         if (
           visibilityDefaults ||
+          Object.keys(integrationVisibilityUpdates(updates)).length > 0 ||
           typeof runtimeUpdates.nativeChatAutoContinueAfterUsageLimit === 'boolean'
         ) {
           throw error

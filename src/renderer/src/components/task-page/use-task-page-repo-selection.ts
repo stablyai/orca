@@ -9,10 +9,9 @@ import {
 import { areStringSetsEqual } from '@/components/task-page/task-page-string-set-equality'
 import { buildSelectedReposKey } from '@/components/task-page/task-page-work-item-pagination'
 import {
-  isTaskIntegrationVisible,
+  hideTaskProviderPreference,
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider,
   type TaskProvider
 } from '../../../../shared/work-items/task-providers'
 import {
@@ -161,20 +160,9 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
   )
   const hideTaskSource = useCallback(
     (provider: TaskProvider, label: string) => {
-      const visibleWithoutProvider = preferredVisibleTaskProviders.filter(
-        (visibleProvider) => visibleProvider !== provider
-      )
-      // Empty provider lists mean all, so hiding one source must leave another selected.
-      const nextVisibleTaskProviders: TaskProvider[] =
-        visibleWithoutProvider.length > 0 ? visibleWithoutProvider : ['github']
-      const nextDefaultTaskSource = resolveVisibleTaskProvider(
-        defaultTaskSource,
-        nextVisibleTaskProviders.filter((entry) => isTaskIntegrationVisible(settings, entry))
-      )
-      void updateSettings({
-        visibleTaskProviders: nextVisibleTaskProviders,
-        defaultTaskSource: nextDefaultTaskSource
-      }).catch(() => {
+      void updateSettings(
+        hideTaskProviderPreference(preferredVisibleTaskProviders, defaultTaskSource, provider)
+      ).catch(() => {
         toast.error(
           translate('auto.components.TaskPage.e9139db03f', 'Failed to hide {{value0}}.', {
             value0: label
@@ -182,7 +170,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
         )
       })
     },
-    [defaultTaskSource, preferredVisibleTaskProviders, settings, updateSettings]
+    [defaultTaskSource, preferredVisibleTaskProviders, updateSettings]
   )
 
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.

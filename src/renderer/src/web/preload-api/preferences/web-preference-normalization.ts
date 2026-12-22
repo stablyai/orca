@@ -243,6 +243,20 @@ export function integrationVisibilityUpdates(
   return patch
 }
 
+// Only explicitly requested visibility changes may update browser-local preferences.
+export function acknowledgedIntegrationVisibility(
+  updates: Partial<GlobalSettings>,
+  reply: Partial<GlobalSettings>
+): Partial<GlobalSettings> {
+  const accepted = integrationVisibilityUpdates(updates)
+  for (const key of ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const) {
+    if (typeof accepted[key] === 'boolean' && reply[key] !== accepted[key]) {
+      throw new Error(`Host did not acknowledge ${key}`)
+    }
+  }
+  return accepted
+}
+
 export function requiresPairedHost(updates: Partial<GlobalSettings>): boolean {
   return (
     typeof updates.nativeChatAutoContinueAfterUsageLimit === 'boolean' ||
