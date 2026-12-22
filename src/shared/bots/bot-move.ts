@@ -4,6 +4,7 @@
 import * as z from 'zod'
 import { quoteArgument } from '../orchestration/mailbox/orchestration-report-follow-up'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 export const BOT_MOVE_ROLES = ['old', 'moving'] as const
 export type BotMoveRole = (typeof BOT_MOVE_ROLES)[number]
@@ -19,7 +20,8 @@ export const BotMoveSchema = lazyZodSchema(() =>
   z.object({
     id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
     role: z.enum(BOT_MOVE_ROLES),
-    /** The other computer, as this one names it. */
+    /** The other computer, as this one names it. A move always goes to a server this computer pairs
+     *  to, so on the old side it is that server (mailed with `--on`). */
     peer: z.string().min(1).max(200),
     /** The bot on the other computer: the new bot's name on the old side, the old bot's on the new. */
     peerBot: z.string().min(1).max(200),
@@ -46,7 +48,7 @@ export const BOT_MOVE_OLD_SUFFIX = ' (old)'
 
 /** `<name> (old)`, cut so it fits the name limit. */
 export function oldBotName(name: string, maxLength: number): string {
-  return `${name.slice(0, maxLength - BOT_MOVE_OLD_SUFFIX.length).trimEnd()}${BOT_MOVE_OLD_SUFFIX}`
+  return `${sliceAtCodeUnitLimit(name, maxLength - BOT_MOVE_OLD_SUFFIX.length).trimEnd()}${BOT_MOVE_OLD_SUFFIX}`
 }
 
 export type BotMoveEvent =
