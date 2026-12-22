@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '../../../store/index'
 import { isFrameDrawnServerWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
 import { isWebRuntimeInitialTerminalBootstrapInFlight } from './web-runtime-initial-terminal-bootstrap'
@@ -74,7 +75,11 @@ export function createInitialTerminalSeeder(
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasSplitLandingGroup(state, worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+      findPendingWorktreeCreationId(
+        state.pendingWorktreeCreations,
+        worktreeId,
+        toRuntimeExecutionHostId(environmentId)
+      ) !== null ||
       hasStructuredAgentLaunchInWorktree(worktreeId) ||
       awaitsWorktreeDeleteRetry(worktreeId)
     ) {
