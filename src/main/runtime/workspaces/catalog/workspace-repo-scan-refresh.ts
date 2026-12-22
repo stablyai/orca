@@ -278,7 +278,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     }
     const { repo, checkoutPath } = owned
     const known = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
-    const outcome = known?.current ? known.observation.outcome : null
+    const outcome = known?.current && !known.latestScanFailed ? known.observation.outcome : null
     // Leave a failed scan to its back-off, and a listed checkout alone: another lookup found it, or Orca is still creating it.
     if (
       outcome?.kind === 'rows' &&
