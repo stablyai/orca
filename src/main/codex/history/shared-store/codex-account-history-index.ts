@@ -1,6 +1,9 @@
 import { unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  historyStoreIdentity,
+  isHistoryIndexPendingStoreCurrent
+} from './codex-history-store-state'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { healPendingCodexAccountThreads } from '../index/codex-account-session-index-heal'
 import { resolveCodexStoreRolloutCandidatePaths } from '../index/codex-session-index-heal-filter'
@@ -19,8 +22,27 @@ const pendingRequests = new Map<string, HostHealRequest>()
 // Stores whose last heal stopped or failed with work left; a later launch retries them.
 const incompleteHeals = new Set<string>()
 
+export class CodexHistoryPassProgress {
+  private active = 0
+  private generation = 0
+
+  readonly isPaused = (): boolean => this.active > 0
+  readonly started = (): number => this.generation
+
+  async run<Result>(job: () => Promise<Result>): Promise<Result> {
+    this.active += 1
+    this.generation += 1
+    try {
+      return await job()
+    } finally {
+      this.active -= 1
+      resumeHostCodexIndexHeals()
+    }
+  }
+}
+
 export function hasIncompleteHostCodexIndexHeal(pendingDir: string): boolean {
-  return incompleteHeals.has(normalizeRuntimePathForComparison(pendingDir))
+  return incompleteHeals.has(historyStoreIdentity(pendingDir))
 }
 
 /** Stops background index work at quit; settled rows and markers are kept. */
@@ -114,7 +136,7 @@ export function requestHostCodexIndexHeal(
   storeHome: string,
   passes: { isPaused: () => boolean; started: () => number }
 ): void {
-  const key = normalizeRuntimePathForComparison(pendingDir)
+  const key = historyStoreIdentity(pendingDir)
   if (stopping) {
     return
   }
@@ -141,12 +163,19 @@ function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
   const { pendingDir, storeHome, passes } = request
   const { isPaused } = passes
   const startedAtRequest = passes.started()
-  const task = listCodexIndexPendingRollouts(pendingDir)
-    .then((rolloutNames) =>
-      healCodexIndexPendingRollouts({
+  const task = isHistoryIndexPendingStoreCurrent(pendingDir, storeHome)
+    .then(async (current) => {
+      if (!current) {
+        return false
+      }
+      const rolloutNames = await listCodexIndexPendingRollouts(pendingDir)
+      return healCodexIndexPendingRollouts({
         storeHome,
         rolloutNames,
         clear: async (names) => {
+          if (!(await isHistoryIndexPendingStoreCurrent(pendingDir, storeHome))) {
+            throw new Error('Codex history repair no longer owns its pending directory')
+          }
           for (const name of names) {
             await unlink(join(pendingDir, name)).catch((error: unknown) => {
               if (!isDefinitiveAbsence(error)) {
@@ -158,7 +187,7 @@ function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
         passStartedSince: () => passes.started() !== startedAtRequest,
         options: { shouldStop: isPaused }
       })
-    )
+    })
     .then((finished) => {
       if (finished) {
         incompleteHeals.delete(key)

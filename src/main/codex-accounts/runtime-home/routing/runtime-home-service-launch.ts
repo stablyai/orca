@@ -52,14 +52,13 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    return this.prepareForCodexLaunchInternal(target, launchEnv, options, false)
+    return this.prepareForCodexLaunchInternal(target, launchEnv, options)
   }
 
   private async prepareForCodexLaunchInternal(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
-    options?: CodexHomeLaunchOptions,
-    ensureHistoryPrepared = false
+    options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
     const assertStableHome = (): Promise<VerifiedStableHostLaunchHome | null> =>
       options?.assertHome
@@ -96,10 +95,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       isHistoryShared: () => isCodexHistorySharedAcrossAccounts(this.store.getSettings()),
       isPreparedForLaunch: (homePath, shared) =>
         this.accountHistoryPasses.isPreparedForLaunch(homePath, shared),
-      ensureHistoryPrepared:
-        (ensureHistoryPrepared || !sharedBefore) && !options?.assertHome
-          ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
-          : undefined,
+      ensureHistoryPrepared: !options?.assertHome
+        ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
+        : undefined,
       resolveSelfContainedHomeAsync: (account) =>
         this.resolveSelfContainedManagedHomeAsync(account),
       prepareManagedHome: (account, unavailable, deferConfigSync, assertHome, preResolved) =>
@@ -236,7 +234,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       })
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunchInternal(target, launchEnv, options, true)
+      return this.prepareForCodexLaunchInternal(target, launchEnv, options)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

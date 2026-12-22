@@ -166,17 +166,13 @@ it('accepts System Default without a stored file and through a link, fencing cha
   await expect(check(null)).rejects.toThrow()
 })
 
-it('allows an unsettled history link only on fresh starts and fences sharing changes', async () => {
-  const { a, desktop, store } = await fixture(true)
+it('refuses fresh and reused launches without replacing an unrelated history link', async () => {
+  const { a, desktop } = await fixture(true)
   const own = join(testState.fakeHomeDir, 'own')
   mkdirSync(own)
   symlinkSync(own, join(a, 'sessions'), 'junction')
-  let check!: (path: string | null) => Promise<void>
-  const onVerified = (verify: typeof check) => {
-    check = verify
-  }
-  const input = { launchEnv: {}, targetAccount: target(aId), onVerified }
-  expect(await desktop.prepareCodexStructuredLaunch(input)).toBe(a)
+  const input = { launchEnv: {}, targetAccount: target(aId) }
+  await expect(desktop.prepareCodexStructuredLaunch(input)).rejects.toThrow('selected store')
   expect(realpathSync(join(a, 'sessions'))).toBe(realpathSync(own))
   await expect(
     desktop.prepareCodexStructuredLaunch({
@@ -185,8 +181,6 @@ it('allows an unsettled history link only on fresh starts and fences sharing cha
       assertHome: () => {}
     })
   ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-  store.updateSettings({ codexShareHistoryAcrossAccounts: false })
-  await expect(check(a)).rejects.toThrow()
 })
 
 it('leaves a local edit pending when the attempt expires during hook admission', async () => {

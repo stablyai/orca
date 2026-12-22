@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { resolveHistoryStoreState } from './codex-history-store-state'
 import { isCodexAccountHistoryWorkStopping } from './codex-account-history-index'
 import { cleanUpCodexAccountCopies } from './codex-account-copies-cleanup'
 import { canFindOpenFiles } from '../../../filesystem/open-file-check'
@@ -36,7 +37,7 @@ export class CodexAccountCopiesCleanupRun {
       passRunning: () => boolean
       /** The homes the launch's census listed; read without touching the disk. */
       homes: () => string[]
-      moveOutcome: (accountHome: string) => CodexHistoryMoveOutcome | null
+      moveOutcome: (accountHome: string, storeHome: string) => CodexHistoryMoveOutcome | null
       markerPath: () => string
     }
   ) {}
@@ -80,7 +81,14 @@ export class CodexAccountCopiesCleanupRun {
       }
       return
     }
-    const homes = this.deps.homes().filter((home) => this.deps.moveOutcome(home) === 'moved')
+    const state = await resolveHistoryStoreState(getSystemCodexHomePath()).catch(() => null)
+    if (!state || this.deps.passRunning() || isCodexAccountHistoryWorkStopping()) {
+      return
+    }
+    const { storeHome } = state
+    const homes = this.deps
+      .homes()
+      .filter((home) => this.deps.moveOutcome(home, storeHome) === 'moved')
     // Where open files can't be told, no worker starts.
     if (homes.length === 0 || !canFindOpenFiles()) {
       return
@@ -93,8 +101,9 @@ export class CodexAccountCopiesCleanupRun {
     try {
       const tally = await cleanUpCodexAccountCopies({
         homes,
-        storeHome: getSystemCodexHomePath(),
-        moveOutcome: (home) => (this.worker === worker ? this.deps.moveOutcome(home) : null),
+        storeHome,
+        moveOutcome: (home) =>
+          this.worker === worker ? this.deps.moveOutcome(home, storeHome) : null,
         shouldStop: () => this.worker !== worker || isCodexAccountHistoryWorkStopping(),
         stopSignal: stopRun.signal,
         worker,

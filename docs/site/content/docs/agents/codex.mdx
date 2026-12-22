@@ -27,6 +27,8 @@ If a launch environment or supported shell startup file selects a different home
 
 When turning history sharing off after switching homes, Orca detaches links whose store ownership it can verify. If a previous sharing pass was interrupted before recording ownership, remaining history links keep the pass incomplete and block new managed launches with private history. Resuming a conversation pinned to a home with remaining history links is also refused while sharing is off. Return to the original home and finish detaching them. Previously shared transcripts remain in the original store.
 
+History index repair follows the resolved store, including when `CODEX_HOME` or `~/.codex` is a symlink. Retargeting that link does not transfer the previous store's transcripts. Older unscoped repair markers remain untouched when their store ownership cannot be verified.
+
 A managed account also refuses to launch after a home switch if Orca cannot read or install the new home's global instructions or rules, or verify ownership of an old copy. An interrupted resource transfer stays pending even when you return to the original home. Retry when the source and ownership records are readable. Orca preserves verified private edits and unrelated user links.
 
 For legacy copies of `AGENTS.md` without a recorded digest, Orca compares the copy with its original source. If the files differ, Orca cannot tell which one changed and pauses the switch. Back up both files, move the copy out of the managed account's home, then retry and reapply any private edits you want to keep.

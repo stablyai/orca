@@ -1,10 +1,10 @@
 import { realpath } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { createHash } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { codexHomeStateKey } from '../../configuration/homes/codex-home-state'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import type { CodexHistoryMoveOutcome } from '../../../telemetry/codex-history-move-telemetry'
 
 export const HISTORY_PASS_MOVE_OUTCOMES: Record<string, CodexHistoryMoveOutcome> = {
@@ -29,17 +29,30 @@ export type HistoryPassOptions = {
   beforePass?: () => Promise<void>
 }
 
+export function historyStoreIdentity(
+  home: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  return normalizeRuntimePathForLocalPlatform(home, platform)
+}
+
 export async function isSettledHistoryPassCurrent(
   accountHome: string,
   storeHome: string,
   shared: boolean,
-  settled: string | false | undefined
+  settled: () => string | false | undefined
 ): Promise<boolean> {
   if (!shared) {
-    return settled === false
+    return settled() === false
   }
   const target = await resolveHistoryPassTarget(accountHome, storeHome, true)
-  return !!target.indexPendingDir && settled === normalizeRuntimePathForComparison(target.storeHome)
+  return !!target.indexPendingDir && settled() === historyStoreIdentity(target.storeHome)
+}
+
+export async function assertHistoryLaunchReady(ready: Promise<boolean>): Promise<void> {
+  if (!(await ready)) {
+    throw new Error('Codex history must settle at the selected store before launching.')
+  }
 }
 
 export async function resolveHistoryPassTarget(
@@ -73,21 +86,26 @@ async function resolveStorePath(path: string): Promise<string> {
 }
 
 export async function resolveHistoryStoreState(storeHome: string) {
-  const fallback = join(homedir(), '.codex')
   const resolvedHome = await resolveStorePath(storeHome)
-  let key = storeHome === fallback ? '' : codexHomeStateKey(resolvedHome)
-  if (key) {
-    // The default home may be inaccessible even though the selected store works.
-    const defaultPath = await resolveStorePath(fallback).catch(() => null)
-    if (defaultPath && key === codexHomeStateKey(defaultPath)) {
-      key = ''
-    }
-  }
+  const key = codexHomeStateKey(resolvedHome)
   const dir = join(getOrcaUserDataPath(), 'codex-account-history')
   const suffix = key ? `-${key}` : ''
+  const pendingKey =
+    key || createHash('sha256').update(historyStoreIdentity(resolvedHome)).digest('hex')
   return {
     storeHome: resolvedHome,
     ledgerPath: join(dir, `import-ledger${suffix}.json`),
-    indexPendingDir: join(dir, `index-pending${suffix}`)
+    indexPendingDir: join(dir, `index-pending-${pendingKey}`)
   }
+}
+
+export async function isHistoryIndexPendingStoreCurrent(
+  pendingDir: string,
+  storeHome: string
+): Promise<boolean> {
+  const state = await resolveHistoryStoreState(storeHome)
+  return (
+    historyStoreIdentity(state.storeHome) === historyStoreIdentity(storeHome) &&
+    historyStoreIdentity(state.indexPendingDir) === historyStoreIdentity(pendingDir)
+  )
 }

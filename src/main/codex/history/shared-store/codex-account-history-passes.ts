@@ -1,5 +1,7 @@
 import {
   isSettledHistoryPassCurrent,
+  historyStoreIdentity,
+  assertHistoryLaunchReady,
   HISTORY_PASS_MOVE_OUTCOMES,
   resolveHistoryPassTarget,
   type HistoryPassOptions,
@@ -18,7 +20,7 @@ import {
   hasIncompleteHostCodexIndexHeal,
   isCodexAccountHistoryWorkStopping,
   requestHostCodexIndexHeal,
-  resumeHostCodexIndexHeals
+  CodexHistoryPassProgress
 } from './codex-account-history-index'
 import type {
   CodexHistoryImportRunner,
@@ -80,7 +82,7 @@ export class CodexAccountHistoryPasses {
   // disk): a pass starts the helper again only after the busy retry's interval.
   private readonly lockFolderFailedAt = new Map<string, number>()
   private readonly busyRetries = new Map<string, ReturnType<typeof setTimeout>>()
-  private activePasses = 0
+  private readonly passProgress = new CodexHistoryPassProgress()
   // Loaded on first importHistory call so profiles without an import folder skip the runner graph.
   private importsPromise: Promise<CodexHistoryImportRunner> | null = null
 
@@ -91,17 +93,7 @@ export class CodexAccountHistoryPasses {
           ({ CodexHistoryImportRunner }) =>
             new CodexHistoryImportRunner({
               // Only publishing pauses the index heal: a frozen import folder must not hold it.
-              publish: (job) =>
-                this.requests.enqueue('host', async () => {
-                  this.activePasses += 1
-                  this.startedPasses += 1
-                  try {
-                    return await job()
-                  } finally {
-                    this.activePasses -= 1
-                    resumeHostCodexIndexHeals()
-                  }
-                }),
+              publish: (job) => this.requests.enqueue('host', () => this.passProgress.run(job)),
               waitForLaunches: () => this.requests.whenNoLaunchWaiting('host'),
               requestIndexHeal: (storeHome, indexPendingDir) =>
                 requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
@@ -117,30 +109,24 @@ export class CodexAccountHistoryPasses {
     }
     return this.importsPromise
   }
-  private startedPasses = 0
   private readonly copiesCleanup = new CodexAccountCopiesCleanupRun({
-    passRunning: () => this.activePasses > 0,
+    passRunning: this.passProgress.isPaused,
     homes: () => this.listedSharedHomes,
-    moveOutcome: (home) =>
-      typeof this.settledThisRun.get(normalizeHome(home)) === 'string' &&
+    moveOutcome: (home, storeHome) =>
+      this.settledThisRun.get(normalizeHome(home)) === historyStoreIdentity(storeHome) &&
       !this.requests.has(normalizeHome(home))
         ? 'moved'
         : null,
     markerPath: () =>
       join(getOrcaUserDataPath(), 'codex-account-history', 'copies-cleanup-sent.json')
   })
-  private readonly passProgress = {
-    isPaused: (): boolean => this.activePasses > 0,
-    started: (): number => this.startedPasses
-  }
-
   async isPreparedForLaunch(accountHome: string, shared: boolean): Promise<boolean> {
     const key = normalizeHome(accountHome)
     const ready = await isSettledHistoryPassCurrent(
       accountHome,
       getSystemCodexHomePath(),
       shared,
-      this.settledThisRun.get(key)
+      () => this.settledThisRun.get(key)
     )
     return ready && !this.requests.has(key)
   }
@@ -151,44 +137,54 @@ export class CodexAccountHistoryPasses {
     if (shared && this.busyRetries.has(key) && !this.requests.has(key)) {
       // Found busy and nothing queued for it: its retry looks again within five minutes. A launch
       // doesn't pay for a probe (a PowerShell start on Windows) meanwhile.
-      return Promise.resolve()
+      return options.forLaunch
+        ? assertHistoryLaunchReady(this.isPreparedForLaunch(accountHome, shared))
+        : Promise.resolve()
     }
     // A launch's own pass goes ahead of background ones, never behind a queued one.
-    return this.requests.request(
-      { queue: 'host', home: key, shared, forLaunch: options.forLaunch ?? false },
-      async (forLaunch, beforePass) => {
-        if (options.stillWanted && !options.stillWanted()) {
-          return
-        }
-        const failedAt = this.lockFolderFailedAt.get(key)
-        if (shared && failedAt !== undefined && Date.now() - failedAt < BUSY_RETRY_MS) {
-          return
-        }
-        const target = await resolveHistoryPassTarget(accountHome, getSystemCodexHomePath(), shared)
-        const { storeHome, indexPendingDir } = target
-        const settled = shared ? normalizeHome(storeHome) : false
-        if (this.settledThisRun.get(key) === settled) {
-          // Moves are done; only index work a stopped or failed heal left behind is retried.
-          if (indexPendingDir && hasIncompleteHostCodexIndexHeal(indexPendingDir)) {
-            requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
+    return this.requests
+      .request(
+        { queue: 'host', home: key, shared, forLaunch: options.forLaunch ?? false },
+        async (forLaunch, beforePass) => {
+          if (options.stillWanted && !options.stillWanted()) {
+            return
           }
-          return
-        }
-        this.activePasses += 1
-        this.startedPasses += 1
-        try {
-          await this.runPass(key, target, { forLaunch, beforePass })
-        } finally {
-          this.activePasses -= 1
-          resumeHostCodexIndexHeals()
-          // A refused pass can also have paused an in-flight heal.
-          if (indexPendingDir) {
-            requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
+          const failedAt = this.lockFolderFailedAt.get(key)
+          if (shared && failedAt !== undefined && Date.now() - failedAt < BUSY_RETRY_MS) {
+            return
           }
-        }
-      },
-      options.beforePass
-    )
+          const target = await resolveHistoryPassTarget(
+            accountHome,
+            getSystemCodexHomePath(),
+            shared
+          )
+          const { storeHome, indexPendingDir } = target
+          const settled = shared ? historyStoreIdentity(storeHome) : false
+          if (this.settledThisRun.get(key) === settled) {
+            // Moves are done; only index work a stopped or failed heal left behind is retried.
+            if (indexPendingDir && hasIncompleteHostCodexIndexHeal(indexPendingDir)) {
+              requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
+            }
+            return
+          }
+          await this.passProgress.run(async () => {
+            try {
+              await this.runPass(key, target, { forLaunch, beforePass })
+            } finally {
+              // A refused pass can also have paused an in-flight heal.
+              if (indexPendingDir) {
+                requestHostCodexIndexHeal(indexPendingDir, storeHome, this.passProgress)
+              }
+            }
+          })
+        },
+        options.beforePass
+      )
+      .then(() =>
+        options.forLaunch
+          ? assertHistoryLaunchReady(this.isPreparedForLaunch(accountHome, shared))
+          : undefined
+      )
   }
 
   /** Every home's pass in the background; once all settle, the move report from this listing. */
@@ -307,7 +303,7 @@ export class CodexAccountHistoryPasses {
         onWarning
       })
       if (result === 'shared') {
-        this.settledThisRun.set(key, normalizeHome(storeHome))
+        this.settledThisRun.set(key, historyStoreIdentity(storeHome))
       }
       if (result === 'busy' || result === 'no-helper') {
         this.retryWhenIdle(key, accountHome)

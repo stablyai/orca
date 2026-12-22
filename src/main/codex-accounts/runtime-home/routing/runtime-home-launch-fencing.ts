@@ -170,6 +170,15 @@ export async function prepareHostManagedAccountLaunch(deps: {
         continue
       }
     }
+    if (
+      !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
+      deps.isHistoryShared() !== currentShared
+    ) {
+      if (options?.reusePreparedLaunch) {
+        throw launchAccountFencedError()
+      }
+      continue
+    }
     return deps.prepareManagedHome(
       account,
       options?.unavailableManagedHomePath,

@@ -13,11 +13,18 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as stateDb from '../index/codex-state-db-off-main'
 import {
+  historyStoreIdentity,
+  isSettledHistoryPassCurrent,
+  resolveHistoryStoreState
+} from './codex-history-store-state'
+import { homedir } from 'node:os'
+import {
   _internals,
   hasIncompleteHostCodexIndexHeal,
   requestHostCodexIndexHeal
 } from './codex-account-history-index'
 import { CodexAccountHistoryPasses } from './codex-account-history-passes'
+import { startCodexThreadLockProbe } from './codex-thread-writer-locks'
 
 afterEach(() => {
   _internals.reset()
@@ -27,7 +34,6 @@ afterEach(() => {
 
 it('resumes a paused index heal when the next history pass is refused', async () => {
   const root = await mkdtemp(join(tmpdir(), 'codex-history-pass-'))
-  const pending = join(root, 'codex-account-history', 'index-pending')
   const id = '0199a1b2-c3d4-7e5f-8a9b-000000000001'
   const marker = `rollout-2026-01-01T10-00-00-${id}.jsonl`
   const reading = Promise.withResolvers<void>()
@@ -35,6 +41,7 @@ it('resumes a paused index heal when the next history pass is refused', async ()
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  const pending = (await resolveHistoryStoreState(join(homedir(), '.codex'))).indexPendingDir
   const lookup = vi
     .spyOn(stateDb, 'readCodexStateDbIndexedThreadsOffMain')
     .mockImplementation(async () => {
@@ -109,7 +116,6 @@ it('reconciles settled shared accounts when the selected home alias resolves to 
 
 it('drains a paused store’s pending index repair after another store’s host pass becomes idle', async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-deferred-heal-')))
-  const pending = join(root, 'pending-first')
   const store = join(root, 'first')
   const id = '0199a1b2-c3d4-7e5f-8a9b-000000000002'
   const marker = `rollout-2026-01-01T10-00-00-${id}.jsonl`
@@ -117,6 +123,7 @@ it('drains a paused store’s pending index repair after another store’s host 
   const release = Promise.withResolvers<void>()
   vi.stubEnv('CODEX_HOME', join(root, 'second'))
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  const pending = (await resolveHistoryStoreState(store)).indexPendingDir
   const lookup = vi
     .spyOn(stateDb, 'readCodexStateDbIndexedThreadsOffMain')
     .mockImplementation(async (home) => {
@@ -124,7 +131,7 @@ it('drains a paused store’s pending index repair after another store’s host 
       return { kind: 'ok', indexedIds: [id] }
     })
   try {
-    await mkdir(pending)
+    await mkdir(pending, { recursive: true })
     await writeFile(join(pending, marker), '')
     const passes = new CodexAccountHistoryPasses({ sharedHomes: () => null, wslHomeCount: () => 0 })
     const pass = passes.run(join(root, 'account'), false, {
@@ -148,6 +155,113 @@ it('drains a paused store’s pending index repair after another store’s host 
     expect(hasIncompleteHostCodexIndexHeal(pending)).toBe(false)
   } finally {
     release.resolve()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('reads the current settlement only after resolving the selected store', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-settlement-')))
+  try {
+    const first = join(root, 'first')
+    const second = join(root, 'second')
+    await Promise.all([first, second].map((home) => mkdir(home)))
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    let settled = historyStoreIdentity(first)
+    const readiness = isSettledHistoryPassCurrent(join(root, 'account'), first, true, () => settled)
+    settled = historyStoreIdentity(second)
+    expect(await readiness).toBe(false)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('preserves byte-distinct Unicode store identities on Linux', () => {
+  expect(historyStoreIdentity('/home/café', 'linux')).not.toBe(
+    historyStoreIdentity('/home/café', 'linux')
+  )
+  expect(historyStoreIdentity('/home/café', 'darwin')).toBe(
+    historyStoreIdentity('/home/café', 'darwin')
+  )
+})
+
+it('never acknowledges successor-store markers through a legacy default pending directory', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-legacy-pending-')))
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const fallback = join(root, '.codex')
+  const legacy = join(root, 'data', 'codex-account-history', 'index-pending')
+  const marker = 'rollout-2026-01-01T10-00-00-0199a1b2-c3d4-7e5f-8a9b-000000000003.jsonl'
+  try {
+    vi.stubEnv('HOME', root)
+    vi.stubEnv('USERPROFILE', root)
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+    await Promise.all([first, second].map((home) => mkdir(home)))
+    await mkdir(legacy, { recursive: true })
+    await symlink(first, fallback, 'junction')
+    const targetA = await resolveHistoryStoreState(fallback)
+    await rm(fallback)
+    await symlink(second, fallback, 'junction')
+    const targetB = await resolveHistoryStoreState(fallback)
+    expect(targetA.indexPendingDir).not.toBe(targetB.indexPendingDir)
+    await mkdir(targetB.indexPendingDir, { recursive: true })
+    await writeFile(join(targetB.indexPendingDir, marker), '')
+    vi.spyOn(stateDb, 'readCodexStateDbIndexedThreadsOffMain').mockImplementation(async (home) => {
+      expect(home).toBe(targetB.storeHome)
+      return { kind: 'ok', indexedIds: ['0199a1b2-c3d4-7e5f-8a9b-000000000003'] }
+    })
+    await writeFile(join(legacy, marker), '')
+    let paused = true
+    const progress = { isPaused: () => paused, started: () => 1 }
+    requestHostCodexIndexHeal(legacy, targetA.storeHome, progress)
+    paused = false
+    requestHostCodexIndexHeal(targetB.indexPendingDir, targetB.storeHome, progress)
+    await vi.waitFor(async () => expect(await readdir(targetB.indexPendingDir)).toEqual([]))
+    expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true)
+    expect(await readdir(legacy)).toEqual([marker])
+    await rm(fallback)
+    await mkdir(fallback)
+    const directDefault = await resolveHistoryStoreState(fallback)
+    expect(directDefault.indexPendingDir).not.toBe(legacy)
+    requestHostCodexIndexHeal(legacy, directDefault.storeHome, progress)
+    await vi.waitFor(() => expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true))
+    expect(await readdir(legacy)).toEqual([marker])
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('refuses fresh shared launches while the previous store is busy after an alias retarget', async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'codex-history-busy-switch-')))
+  const first = join(root, 'first')
+  const second = join(root, 'second')
+  const alias = join(root, 'selected')
+  const account = join(root, 'account')
+  let held: Awaited<ReturnType<typeof startCodexThreadLockProbe>> = null
+  try {
+    await Promise.all([first, second, account].map((path) => mkdir(path)))
+    await symlink(first, alias, 'junction')
+    if (process.platform === 'win32') {
+      await writeFile(join(account, '.orca-managed-home'), 'account-1\n')
+    }
+    vi.stubEnv('CODEX_HOME', alias)
+    vi.stubEnv('ORCA_USER_DATA_PATH', root)
+    const passes = new CodexAccountHistoryPasses({
+      sharedHomes: () => [account],
+      wslHomeCount: () => 0
+    })
+    await passes.run(account, true, { forLaunch: true })
+    held = await startCodexThreadLockProbe([join(first, 'thread-writer-locks')], true)
+    expect(held?.answer).toBe('ready')
+    await rm(alias)
+    await symlink(second, alias, 'junction')
+    await expect(passes.run(account, true, { forLaunch: true })).rejects.toThrow('selected store')
+    expect(await realpath(join(account, 'sessions'))).toBe(join(first, 'sessions'))
+    expect(await passes.isPreparedForLaunch(account, true)).toBe(false)
+    await expect(passes.run(account, true, { forLaunch: true })).rejects.toThrow('selected store')
+  } finally {
+    if (held?.answer === 'ready') {
+      await held.release()
+    }
     await rm(root, { recursive: true, force: true })
   }
 })

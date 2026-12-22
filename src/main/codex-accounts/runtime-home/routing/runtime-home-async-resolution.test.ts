@@ -3,6 +3,7 @@ import {
   codexReplayAccountMatches
 } from '../../../codex/structured/launch/codex-structured-launch-account'
 import { CodexAccountRegistration } from '../../account-management/codex-account-registration'
+import { prepareHostManagedAccountLaunch } from './runtime-home-launch-fencing'
 import { codexAuthEpochForHome } from '../../../codex/structured/launch/codex-auth-epoch'
 import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
@@ -623,5 +624,53 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     const managedResult = service.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(launchEnv)
     expect(managedResult).toBeInstanceOf(Promise)
     await expect(managedResult).resolves.toBe(homeA)
+  })
+
+  it.each([false, true])('rechecks selection after history readiness (reuse=%s)', async (reuse) => {
+    const accountA = createCodexAccountRecord(
+      'A',
+      'a@synthetic.test',
+      'A',
+      join(testState.userDataDir, 'A')
+    )
+    const accountB = createCodexAccountRecord(
+      'B',
+      'b@synthetic.test',
+      'B',
+      join(testState.userDataDir, 'B')
+    )
+    let selected = accountA
+    let readied = 0
+    const prepared: string[] = []
+    const result = prepareHostManagedAccountLaunch({
+      options: { reusePreparedLaunch: reuse },
+      sharedBefore: true,
+      initialStableHome: null,
+      getSelfContainedAccount: () => selected,
+      isHistoryShared: () => true,
+      isPreparedForLaunch: async () => {
+        readied += 1
+        if (readied === (reuse ? 3 : 1)) {
+          selected = accountB
+        }
+        return true
+      },
+      ensureHistoryPrepared: async () => {},
+      resolveSelfContainedHomeAsync: async (account) => ({
+        kind: 'owned',
+        homePath: account.managedHomePath
+      }),
+      prepareManagedHome: async (account) => {
+        prepared.push(account.id)
+        return account.managedHomePath
+      }
+    })
+    if (reuse) {
+      await expect(result).rejects.toSatisfy(isLaunchAccountFenced)
+      expect(prepared).toEqual([])
+    } else {
+      expect(await result).toBe(accountB.managedHomePath)
+      expect(prepared).toEqual(['B'])
+    }
   })
 })
