@@ -73,3 +73,16 @@ it('keeps a window from acting on an ask cancelled while its claim is answered',
     expect(run).toHaveBeenCalledTimes(cancels ? 0 : 1)
   }
 })
+
+it('leaves an ask to another window when the first can no longer act on it', async () => {
+  const claimed: string[] = []
+  const windowOf = (name: string): ReturnType<typeof openModAsks> =>
+    openModAsks(async ({ action }) => {
+      claimed.push(`${name} ${action}`)
+      return { status: 'ok', claimId: 'claim' }
+    })
+  const run = async (): Promise<{ done: boolean }> => ({ done: true })
+  await windowOf('phone').answer('ask', run, { able: () => false })
+  await windowOf('desktop').answer('ask', run)
+  expect(claimed).toEqual(['desktop claim', 'desktop answer'])
+})

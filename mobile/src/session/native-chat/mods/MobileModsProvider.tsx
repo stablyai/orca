@@ -180,11 +180,13 @@ export function MobileModsProvider({
           ) {
             const pressed = event.reader !== null
             const asked = latest.current.draftKey
+            // Another chat's draft may stand in its place by now.
+            const stands = (): boolean =>
+              latest.current.source === source && latest.current.draftKey === asked
             void asks.answer(
               event.askId,
               () =>
-                // Another chat's draft may stand in its place by now.
-                latest.current.source === source && latest.current.draftKey === asked
+                stands()
                   ? answerMobileModAsk(
                       event.ask,
                       latest.current.draft,
@@ -192,7 +194,9 @@ export function MobileModsProvider({
                       pressed
                     )
                   : Promise.resolve({ done: false }),
-              pressed ? 0 : YIELD_MS
+              pressed
+                ? undefined
+                : { waitMs: YIELD_MS, able: () => stands() && latest.current.draft !== null }
             )
           }
           return

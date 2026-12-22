@@ -14,8 +14,8 @@ export type ModAsks = {
   answer: (
     askId: string,
     run: () => Promise<AgentSessionModAskAnswer>,
-    /** Lets another window claim it first. */
-    waitMs?: number
+    /** `waitMs` lets another window claim it first; `able`, asked then, leaves it to the others. */
+    yields?: { waitMs?: number; able?: () => boolean }
   ) => Promise<void>
   /** The host gave up on the ask. */
   ended: (askId: string) => void
@@ -29,13 +29,17 @@ export function openModAsks(
 ): ModAsks {
   const open = new Set<string>()
   return {
-    answer: async (askId, run, waitMs = 0) => {
+    answer: async (askId, run, { waitMs = 0, able } = {}) => {
       open.add(askId)
       if (waitMs > 0) {
         await new Promise((resolve) => setTimeout(resolve, waitMs))
         if (!open.has(askId)) {
           return
         }
+      }
+      if (able && !able()) {
+        open.delete(askId)
+        return
       }
       const sentAt = performance.now()
       const claim = await act({ action: 'claim', askId })
