@@ -53,9 +53,8 @@ function listing(count: number) {
     kill: () => true,
     stopAndWait: async () => true
   })
-  const ptysById = new Map(panes.map((p) => [p.pty.ptyId, p.pty]))
   Object.assign(runtime, {
-    ptysById,
+    ptysById: new Map(panes.map((p) => [p.pty.ptyId, p.pty])),
     paneOfPty: (pty: (typeof panes)[number]['pty']) => pty,
     getWorkspaceSessionForWorktree: () => session,
     resolveGitWorktreeSelector: async () => ({
@@ -68,13 +67,13 @@ function listing(count: number) {
   })
 
   reads = 0
-  return { runtime, panes, session, ptysById, reads: () => reads }
+  return { runtime, panes, session, reads: () => reads }
 }
 
 it.each(['disconnected', 'live elsewhere', 'replaced', 'disconnected during lookup'])(
   'excludes a pane that is %s from the move listing',
   async (condition) => {
-    const { runtime, panes, ptysById } = listing(2)
+    const { runtime, panes } = listing(2)
     const pane = panes[0]
     pane.pty.connected = condition !== 'disconnected'
     Object.assign(runtime, {
@@ -83,7 +82,7 @@ it.each(['disconnected', 'live elsewhere', 'replaced', 'disconnected during look
       ],
       checkHookAgentPresenceFn: async () => {
         if (condition === 'replaced') {
-          ptysById.set(pane.pty.ptyId, { ...pane.pty, incarnationId: 'replacement' })
+          pane.pty.incarnationId = 'replacement'
           return 'exited'
         }
         if (condition === 'disconnected during lookup') {
