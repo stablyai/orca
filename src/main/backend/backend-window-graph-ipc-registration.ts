@@ -16,7 +16,10 @@ import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
+import {
+  ensureBundledMobileWebBundleCheckedAsync,
+  warmBundledMobileWebBundle
+} from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import type { RuntimeRendererReloadFence } from '../runtime/session-graph/renderer-reload-fence'
 import { assertUniqueRuntimeGraphTabIds } from '../runtime/session-graph/runtime-graph-tab-ids'
 import { assertBrowserPageInventoryFrames } from '../runtime/session-tabs/inventory/mobile-session-inventory-base'
@@ -31,7 +34,7 @@ export function registerBackendWindowGraphIpcHandlers({
   readonly registrar: AgentHookIpcRegistrar
   readonly runtime: OrcaRuntimeService
 }): () => void {
-  void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
+  warmBundledMobileWebBundle()
   const senderDeltaEncoder = new WindowAgentSenderDeltaEncoder()
   const windows = new Map<number, 'attached' | 'closed'>()
   const activeReloadFences = new Map<
@@ -170,11 +173,12 @@ export function registerBackendWindowGraphIpcHandlers({
   })
 
   registrar.handle('runtime:getStatus', async (): Promise<RuntimeStatus> => {
+    warmBundledMobileWebBundle()
     await Promise.all([
       runtime.machineNameReady(),
-      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-      ensureBundledMobileWebBundleCheckedAsync()
+      warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
     ])
+    await ensureBundledMobileWebBundleCheckedAsync()
     return runtime.getStatus()
   })
 

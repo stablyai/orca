@@ -1,10 +1,14 @@
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  isBackendRuntimeControlInvokeChannel
+} from '../../../shared/backend/backend-control-lane'
+import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
   BACKEND_RENDERER_NOTIFY_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_UNAVAILABLE_CODE,
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
@@ -112,7 +116,9 @@ export function createBackendCoreIpcForwarder(
     lifetime.signal.addEventListener('abort', abortCall, { once: true })
     try {
       const result = await backend.callRuntimeControl(
-        BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+        isBackendRuntimeControlInvokeChannel(channel)
+          ? BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
+          : BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
         { channel, args, senderId: event.sender.id, ...(senderWindow && { senderWindow }) },
         controller.signal
       )
@@ -155,7 +161,7 @@ export function createBackendCoreIpcForwarder(
     }
     options.trackSender(event.sender)
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel,
         args,
         senderId: event.sender.id

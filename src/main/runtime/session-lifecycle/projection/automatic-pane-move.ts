@@ -29,6 +29,7 @@ export type AutomaticPaneMoveResult =
   | { moved: false; reason: string }
 
 type MoveOptions = {
+  selected?: boolean
   worker?: PaneRestartWorker
   target?: string | null
   deadline?: number
@@ -45,9 +46,13 @@ export const TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS = 90_000
 
 type Provider = AutomaticSwitchProvider
 export class AutomaticPaneMover {
-  private readonly holders = new AutomaticPaneHolderStore()
+  readonly holders = new AutomaticPaneHolderStore()
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
+
+  get phaseOf() {
+    return this.deps.phaseOf
+  }
 
   get paneRestartDispatchId() {
     return this.deps.paneRestartDispatchId
@@ -98,11 +103,12 @@ export class AutomaticPaneMover {
       if (options?.isCurrent && !options.isCurrent()) {
         return { moved: false, reason: 'superseded' }
       }
-      if (!this.deps.isSwitchingEnabled()) {
+      const enabled = () => options?.selected || this.deps.isSwitchingEnabled()
+      if (!enabled()) {
         this.holders.clear(provider)
         return { moved: false, reason: 'disabled' }
       }
-      if (!terminal.resumes || pane.cannotFollow) {
+      if (!terminal.resumes || pane.cannotFollow || (options?.selected && !pane.session?.id)) {
         return { moved: false, reason: 'cannot_follow' }
       }
       // A pinned workspace's pane restarts on its own account, so a switch never moves it.
@@ -129,7 +135,7 @@ export class AutomaticPaneMover {
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
       // The workspace may be pinned while the move waits, so its stop rechecks the pin.
       const canMoveNow = () =>
-        this.deps.isSwitchingEnabled() &&
+        enabled() &&
         terminal.resumes &&
         sameAccount() &&
         !workspaceRunsOwnAccount(provider, pane.pty) &&
@@ -137,7 +143,7 @@ export class AutomaticPaneMover {
         (deadline === undefined || now() < deadline) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
-        this.deps.continuesAfterUsageLimit?.() === true
+        options?.selected || this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {
@@ -158,7 +164,7 @@ export class AutomaticPaneMover {
               if (
                 (!worker?.dispatched && deadline !== undefined && now() >= deadline) ||
                 options?.canContinue?.() === false ||
-                !this.deps.isSwitchingEnabled() ||
+                !enabled() ||
                 !sameAccount()
               ) {
                 throw new Error('startup_followup_expired')
@@ -185,20 +191,7 @@ export class AutomaticPaneMover {
       if (!result.ok || result.keptOldAccount) {
         return { moved: false, reason: result.ok ? 'kept_old_account' : result.reason }
       }
-      const launchAccount = sameAccount() ? target : undefined
-      if (launchAccount !== undefined || provider === 'claude') {
-        terminal.noteRestarted?.(result.ptyId, launchAccount, {
-          previousPtyId: pane.pty.ptyId,
-          session: pane.session
-        })
-      }
-      this.holders.noteRestarted(
-        provider,
-        pane.pty.ptyId,
-        result.ptyId,
-        pane.paneKey,
-        pane.session?.id ?? null
-      )
+      this.noteRestarted(provider, terminal, pane, result.ptyId, sameAccount() ? target : undefined)
       return { moved: true, ptyId: result.ptyId, followupAccepted: result.followupAccepted }
     } catch (error) {
       console.warn('[runtime] could not move a terminal after automatic account switch', {
@@ -208,5 +201,27 @@ export class AutomaticPaneMover {
       })
       return { moved: false, reason: 'error' }
     }
+  }
+
+  noteRestarted(
+    provider: Provider,
+    terminal: AutomaticSwitchTerminalAdapter,
+    pane: AutomaticSwitchTerminalPane,
+    ptyId: string,
+    launchAccount: string | null | undefined
+  ) {
+    if (launchAccount !== undefined || provider === 'claude') {
+      terminal.noteRestarted?.(ptyId, launchAccount, {
+        previousPtyId: pane.pty.ptyId,
+        session: pane.session
+      })
+    }
+    this.holders.noteRestarted(
+      provider,
+      pane.pty.ptyId,
+      ptyId,
+      pane.paneKey,
+      pane.session?.id ?? null
+    )
   }
 }

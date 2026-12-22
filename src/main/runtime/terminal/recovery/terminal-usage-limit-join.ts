@@ -161,7 +161,8 @@ export async function continueLimitedTerminal(
   if (reason && !freshLimit) {
     return reason
   }
-  const root = automaticSwitchCutIdentity(`terminal:${paneKey}`, originalCut)
+  const originalId = onward?.originalId ?? `terminal:${paneKey}`
+  const root = automaticSwitchCutIdentity(originalId, originalCut)
   const ack =
     agy &&
     !!account &&
@@ -193,7 +194,8 @@ export async function continueLimitedTerminal(
     originalCut,
     outcome,
     deps.readHookRow(paneKey)?.stateStartedAt,
-    args.stateStartedAt()
+    args.stateStartedAt(),
+    originalId
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
   return outcome

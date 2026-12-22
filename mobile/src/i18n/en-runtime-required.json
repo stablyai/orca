@@ -692,6 +692,8 @@
       "workerCount_other": "{{count}} workers"
     },
     "lookAroundOff": {
+      "meta_one": "The last look failed",
+      "meta_other": "The last {{count}} looks failed",
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
       "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
     },
@@ -753,6 +755,8 @@
       "changes_other": "{{count}} changes"
     },
     "tidyUpOff": {
+      "meta_one": "The last tidy-up failed",
+      "meta_other": "The last {{count}} tidy-ups failed",
       "turnedOff_one": "Tidy-up turned off: the last {{count}} tidy-up failed. {{error}}",
       "turnedOff_other": "Tidy-up turned off: the last {{count}} tidy-ups failed. {{error}}"
     },

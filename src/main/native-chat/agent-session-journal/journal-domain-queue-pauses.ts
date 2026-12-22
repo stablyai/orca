@@ -2,6 +2,7 @@ import {
   orchestrationMailNotice,
   type AgentMessageSource
 } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type Database from '../../sqlite/sync-database'
 import type {
   JournalQueuePauseMarks,
@@ -12,6 +13,7 @@ import {
   createQueuePauseContext,
   failureHoldsMail,
   failedQueueTurnSequence,
+  roomPostWaits,
   type QueuePauseContext,
   type QueuePauseFacts
 } from './queued-messages/queued-message-pause'
@@ -21,6 +23,7 @@ import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
+import { hasPendingJournalSubmission } from './journal-sql-usage-limit-lookup'
 import {
   readJournalSqlTurnUsageLimit,
   readJournalSqlUsageLimitCut
@@ -133,6 +136,7 @@ export function readJournalDomainQueuePauseContext(
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
         ? failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn)
         : {}),
+      roomSeat: isBotGroupMemberSession(target.sessionId),
       reopenFloor
     },
     clearMembers
@@ -147,7 +151,9 @@ function failedTurnLimitFacts(
   turnItemId: string,
   commandTurn: boolean,
   releasedMailTurn?: string
-): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue'> & { released?: true } {
+): Pick<QueuePauseFacts, 'failedAtUsageLimit' | 'limitAwaitsContinue' | 'limitCarriesOn'> & {
+  released?: true
+} {
   const status = new JournalSqlStatusContext(
     new JournalSqlScope(db, target.sessionId, target.epoch)
   )
@@ -155,7 +161,8 @@ function failedTurnLimitFacts(
   if (!limit) {
     return { failedAtUsageLimit: false, limitAwaitsContinue: false }
   }
-  const cut = commandTurn ? readJournalSqlUsageLimitCut(status) : null
+  const seat = isBotGroupMemberSession(target.sessionId)
+  const cut = commandTurn || seat ? readJournalSqlUsageLimitCut(status) : null
   // A command may have hit a later limit than the request the host released.
   const released = commandTurn
     ? !!cut && cut.turnItemId === releasedMailTurn && cut.resetsAt === limit.resetsAt
@@ -163,6 +170,7 @@ function failedTurnLimitFacts(
   return {
     failedAtUsageLimit: true,
     limitAwaitsContinue: !released && (!commandTurn || !!cut),
+    limitCarriesOn: cut?.resetsAt !== undefined || (seat && hasPendingJournalSubmission(status, 0)),
     ...(released ? { released: true } : {})
   }
 }
@@ -266,4 +274,24 @@ export function journalFailureHoldsMail(
     [],
     mailNotice ? facts.releasedMailTurn : undefined
   ).pauses.some(failureHoldsMail)
+}
+
+/** Whether a group seat's new post waits behind an answer Orca is about to carry on. */
+export function journalRoomPostWaits(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+): boolean {
+  return (
+    isBotGroupMemberSession(target.sessionId) &&
+    roomPostWaits(
+      readJournalDomainQueuePauseContext(
+        db,
+        target,
+        facts.reopenFloor ?? null,
+        [],
+        facts.releasedMailTurn
+      )
+    )
+  )
 }

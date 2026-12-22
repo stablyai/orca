@@ -35,7 +35,8 @@ export async function streamExternalFileToRuntime(
     signal: args.signal,
     maxFileBytes: REMOTE_IMPORT_MAX_FILE_BYTES,
     limitLabel: 'per-file remote import limit',
-    writeSlice: (bytes, offset) => sendChunk(args, bytes.toString('base64'), offset > 0)
+    writeSlice: (bytes, offset, createMode) =>
+      sendChunk(args, bytes.toString('base64'), offset > 0, createMode)
   })
 }
 
@@ -52,7 +53,7 @@ export type ExternalFileSliceStreamArgs = {
   /** Fixed frame size and buffer ring for a windowed transfer. */
   frames?: { byteLength: number; window: number }
   /** Sends one slice; `offset` is in source bytes. An empty file sends one empty slice. */
-  writeSlice: (bytes: Buffer, offset: number) => Promise<void>
+  writeSlice: (bytes: Buffer, offset: number, createMode?: number) => Promise<void>
 }
 
 /** Recheck staged source identity while streaming; refuse changes before committing the temporary destination. */
@@ -97,9 +98,10 @@ export async function streamExternalFileSlices(
           `${formatByteCeiling(args.maxFileBytes)} ${args.limitLabel}`
       )
     }
+    const createMode = process.platform === 'win32' ? undefined : openedStat.mode & 0o777
     if (totalBytes === 0) {
       // Empty sources still need a temporary destination for commitUpload to rename.
-      await args.writeSlice(Buffer.alloc(0), 0)
+      await args.writeSlice(Buffer.alloc(0), 0, createMode)
     } else {
       const sliceBytes = args.frames?.byteLength ?? RUNTIME_UPLOAD_SLICE_BYTES
       const buffers = Array.from(
@@ -119,7 +121,11 @@ export async function streamExternalFileSlices(
           }
           read += bytesRead
         } while (args.frames && read < length)
-        await args.writeSlice(buffer.subarray(0, read), offset)
+        await args.writeSlice(
+          buffer.subarray(0, read),
+          offset,
+          offset === 0 ? createMode : undefined
+        )
         offset += read
       }
     }
@@ -162,7 +168,8 @@ function isSameFile(a: Stats, b: Stats): boolean {
 async function sendChunk(
   args: RuntimeUploadFileStreamArgs,
   contentBase64: string,
-  append: boolean
+  append: boolean,
+  createMode?: number
 ): Promise<void> {
   // Main now owns chunk dispatch; each slice must still honor a concurrent manual disconnect.
   if (isRuntimeEnvironmentManuallyDisconnected(args.environmentId)) {
@@ -176,6 +183,7 @@ async function sendChunk(
       relativePath: args.relativePath,
       contentBase64,
       append,
+      ...(createMode === undefined ? {} : { createMode }),
       expectedSshTargetId: args.expectedSshTargetId,
       expectedSshConnectionGeneration: args.expectedSshConnectionGeneration,
       expectedExecutionHostId: args.expectedExecutionHostId

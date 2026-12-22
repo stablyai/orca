@@ -1,3 +1,4 @@
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { EventEmitter } from 'node:events'
 import type {
@@ -126,7 +127,11 @@ export function skippedStatus(
 export const pluginAgents = ['opencode', 'opencode2', 'pi', 'omp'] as const
 type Agent = (typeof pluginAgents)[number]
 type Write = (report: (error: unknown) => void) => void | 'missing'
-export type PluginFiles = Partial<Record<Agent, { path: string; write: Write }>>
+type PluginFile = { path: string; write: Write }
+export type PluginFiles = Partial<Record<Agent, PluginFile>> & {
+  omp?: PluginFile & { fallback?: PluginFile }
+  probing?: Promise<ReadonlySet<TuiAgent>>
+}
 export const waitingPlugins = new Map<string, PluginFiles>()
 // A preflight may be cancelled or lose its id to another spawn.
 export type PluginPreparation = { files: PluginFiles; publish?: (id: string) => void }
@@ -149,11 +154,14 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
     let missing = false
     for (const [id, files] of waitingPlugins) {
       const target = files[agent]
-      if (!target || allowed?.(agent) === false) {
+      if (!target || (files.probing && agent !== 'omp') || allowed?.(agent) === false) {
         continue
       }
-      const { path, write } = target
-      if (!installed.has(path)) {
+      const fallback = agent === 'omp' ? files.omp?.fallback : undefined
+      for (const { path, write } of fallback ? [fallback, target] : [target]) {
+        if (installed.has(path)) {
+          continue
+        }
         installed.set(path, true)
         const report = (error: unknown) => {
           installed.set(path, false)
@@ -168,7 +176,7 @@ export function installPluginAgents(agents: readonly Agent[], allowed?: (agent: 
           report(error)
         }
       }
-      if (installed.get(path)) {
+      if (installed.get(target.path) && (!fallback || installed.get(fallback.path))) {
         delete files[agent]
         if (!Object.keys(files).length) {
           waitingPlugins.delete(id)
