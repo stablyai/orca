@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
@@ -165,6 +166,23 @@ function fixture(
   }
 }
 
+const closed: PRRefreshOutcome = {
+  kind: 'found',
+  fetchedAt: NEW_TIME,
+  pr: {
+    number: 12,
+    title: 'PR',
+    state: 'closed',
+    url: 'https://github.com/example/orca/pull/12',
+    updatedAt: '2026-01-01T00:00:00Z',
+    mergeable: 'MERGEABLE',
+    checksStatus: 'success',
+    checksFinal: true,
+    headSha: HEAD,
+    prRepo: { host: REPO.forgeHost, owner: REPO.owner, repo: REPO.repo }
+  }
+}
+
 it('keeps a verified watch registered during startup workspace resolution', async () => {
   const entered = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
@@ -186,4 +204,28 @@ it('keeps a verified watch registered during startup workspace resolution', asyn
   expect(watch.scheduled()).toBe('new')
   watch.setNow(OLD_TIME + 14 * DAY)
   expect(watch.isWatched()).toBe(true)
+})
+
+it('retains a verified watch when an older settled CI read completes', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    async afterWrite(op) {
+      if (op.kind === 'delete-moved') {
+        entered.resolve()
+        await release.promise
+      }
+    }
+  })
+  await watch.service.start()
+  const reading = watch.service['observe'](prWatchCandidate(workspace('old'), 12), closed)
+  await entered.promise
+  try {
+    await watch.settle()
+  } finally {
+    release.resolve()
+    await reading
+  }
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
 })

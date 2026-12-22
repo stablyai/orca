@@ -215,11 +215,6 @@ export class PRWatchService {
     }
   }
 
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
-    const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
-  }
-
   private async observe(
     candidate: reads.GitHubPRRefreshCandidate,
     outcome: reads.PRRefreshOutcome
@@ -239,8 +234,8 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    const active = this.activeCandidate(prKey)
-    if (!active) {
+    const active = this.chatWatches.get(prKey)
+    if (!active || active.lastActionAt + ACTION_WINDOW_MS <= this.now()) {
       return
     }
     await this.sweepGoneChats(false)
@@ -250,14 +245,14 @@ export class PRWatchService {
     const rollup = observedPRCheckRollup(outcome)
     if (rollup) {
       await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
-      if (this.stopped) {
-        return
-      }
+    }
+    if (this.stopped || this.chatWatches.get(prKey) !== active) {
+      return
     }
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped) {
+      : this.earlierHeads.scheduleMoved(prKey, active.candidate))
+    if (this.stopped || this.chatWatches.get(prKey) !== active) {
       return
     }
     if (prWatchSettled(pr)) {
@@ -267,7 +262,7 @@ export class PRWatchService {
     const plan = prWatchReadPlan(outcome)
     const nextDueAt = plan && prWatchPlanDueAt(plan)
     if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
+      refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
     }
   }
 
