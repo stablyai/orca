@@ -62,6 +62,7 @@ export type NativeChatComposerInput = Pick<
   /** One user paste transaction; ordinary history retains the replaced rich selection. */
   stagePastedText?: (token: string) => void
   /** One undo step; false, changing nothing, when a range would cut into a pill. */
+  captureRewrite?: () => { text: string; replace: (text: string) => boolean } | undefined
   applyTextEdit?: (edit: MarkdownTextEdit) => boolean
   /** True only for collapsed carets at the first/last visual line, including wraps. */
   isCaretOnVisualEdge?: (edge: 'start' | 'end') => boolean

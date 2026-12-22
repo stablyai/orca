@@ -191,6 +191,32 @@ export function promptLeafText(node: ProseMirrorNode): string {
 export const { promptText, promptTextOffset, promptTextPosition } =
   createPromptTextMapping(promptLeafText)
 
+/** Keep whitespace around the edit and never flatten a pill into a plugin's input. */
+export function plainPromptRange(doc: ProseMirrorNode, start = 0, end?: number) {
+  const draft = promptText(doc)
+  if (draft.trimStart().startsWith('/')) {
+    return
+  }
+  const range = draft.slice(start, end)
+  const text = range.trim()
+  if (!text) {
+    return
+  }
+  const from = start + range.length - range.trimStart().length
+  const to = from + text.length
+  let plain = true
+  doc.nodesBetween(
+    promptTextPosition(doc, from, 'before'),
+    promptTextPosition(doc, to, 'after'),
+    (node) => {
+      if (node.isInline && !node.isText && node.type.name !== 'hardBreak') {
+        plain = false
+      }
+    }
+  )
+  return plain ? { from, to, text } : undefined
+}
+
 /** promptTextPosition for ascending offsets, in one walk of the document. */
 function promptTextPositions(
   doc: ProseMirrorNode,
