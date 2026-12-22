@@ -8271,8 +8271,6 @@
     "items": {
       "chat": {
         "opensInItems": "S’ouvre dans Éléments",
-        "moreItems": "+{{count}} de plus",
-        "commentOn": "Sur",
         "marked": "A appliqué le statut « Terminé » à {{items}}",
         "canceled": "A annulé {{items}}",
         "added": "A ajouté {{items}}",
@@ -8291,7 +8289,6 @@
         "youMoved": "Vous avez fait passer {{items}} au statut « {{status}} »",
         "youChanged": "Vous avez modifié {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} modifications",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "A ajouté et fait passer {{items}} au statut « {{status}} »",
         "addedAndAsked": "A ajouté {{items}} et vous a posé une question à ce sujet",
         "addedAndDone": "A ajouté {{items}}, puis a appliqué le statut « Terminé »",

@@ -8678,8 +8678,6 @@
       "skillLimit": "Mesaj gönderilmedi. En fazla {{limit}} beceri dosyası seçip yeniden deneyin.",
       "chat": {
         "opensInItems": "Öğeler bölümünde açılır",
-        "moreItems": "+{{count}} daha",
-        "commentOn": "Açık",
         "marked": "Tamamlandı olarak işaretledi: {{items}}",
         "canceled": "İptal edilenler: {{items}}",
         "added": "Eklenenler: {{items}}",
@@ -8698,7 +8696,6 @@
         "youMoved": "{{status}} durumuna taşıdınız: {{items}}",
         "youChanged": "Değiştirdiniz: {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} değişiklik",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Şu öğeleri ekleyip {{status}} durumuna taşıdı: {{items}}",
         "addedAndAsked": "Şu öğeleri ekleyip size bunlarla ilgili soru sordu: {{items}}",
         "addedAndDone": "Şu öğeleri ekleyip tamamlandı olarak işaretledi: {{items}}",

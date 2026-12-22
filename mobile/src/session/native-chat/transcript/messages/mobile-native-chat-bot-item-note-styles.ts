@@ -1,79 +1,64 @@
-import {
-  chatMetaType,
-  TRANSCRIPT_GLYPH_SLOT,
-  TRANSCRIPT_TEXT_INDENT
-} from './mobile-native-chat-message-styles'
+import { StyleSheet } from 'react-native'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP } from './mobile-native-chat-activity-join'
+import {
+  CHAT_CARD_GAP,
+  CHAT_CARD_INSET,
+  CHAT_CARD_SLOT,
+  CHAT_CARD_TEXT,
+  chatCardEdge
+} from '../kit/mobile-native-chat-card-layout'
+import { chatMetaType, chatRowType } from './mobile-native-chat-message-styles'
 
-export function chipLook(fontScale: number) {
-  return {
-    minHeight: 20 * fontScale,
-    type: chatMetaType(fontScale)
-  }
+const GLYPH = 20
+
+export const BOT_ITEMS_CARD_GLYPH = GLYPH
+
+export function botItemsCardType(fontScale: number) {
+  return { title: chatRowType(fontScale), sub: chatMetaType(fontScale) }
 }
 
 export const mobileNativeChatBotItemNoteStyles = themedStyleSheet((colors) => ({
-  row: {
-    paddingHorizontal: spacing.lg,
-    gap: MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP
-  },
-  ask: { gap: spacing.sm, paddingVertical: spacing.xs },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: TRANSCRIPT_TEXT_INDENT - TRANSCRIPT_GLYPH_SLOT
-  },
-  icon: { width: TRANSCRIPT_GLYPH_SLOT, alignItems: 'center', justifyContent: 'center' },
-  lineColumn: { flex: 1, minWidth: 0, gap: spacing.xs },
-  // Multi-item horizontal lead: flexes beside the chips column so long leads wrap rather than squeeze chips.
-  flow: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  // Single-item sentence inside vertical lineColumn: no flex: 1 so Yoga computes wrapped height on native.
-  columnFlow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    columnGap: spacing.xs
-  },
-  flowChip: { flexDirection: 'row', alignItems: 'center', maxWidth: '100%', flexShrink: 1 },
-  beside: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs },
-  stacked: { flex: 1, minWidth: 0 },
-  lead: { flexShrink: 0 },
-  chips: { flex: 1, minWidth: 0, alignItems: 'flex-start', paddingVertical: 2.5, gap: 5 },
-  text: { color: colors.textSecondary, flexShrink: 1 },
-  ownerName: { color: colors.textPrimary, fontWeight: '500' },
-  more: { color: colors.textSecondary },
-  chip: {
+  row: { paddingHorizontal: spacing.lg },
+  card: { ...chatCardEdge(colors), overflow: 'hidden' },
+  item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    maxWidth: '100%',
-    flexShrink: 1,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.pill,
-    backgroundColor: colors.bgRaised
+    gap: CHAT_CARD_GAP,
+    padding: CHAT_CARD_INSET
   },
-  chipText: {
-    flexShrink: 1,
-    color: colors.textSecondary
+  ask: { alignItems: 'flex-start' },
+  rule: {
+    position: 'absolute',
+    top: 0,
+    left: CHAT_CARD_TEXT,
+    right: 0,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.borderSubtle
   },
-  commentColumn: { alignItems: 'flex-end', gap: spacing.xs },
-  commentImages: { width: '88%' },
-  comment: { gap: spacing.xs },
-  // With the lines' gap, the 12 pt a note row (4) and a message row (8) leave between them.
-  belowAnother: { marginTop: spacing.md - MOBILE_NATIVE_CHAT_ACTIVITY_ROW_GAP },
-  commentOn: {
+  glyph: { width: CHAT_CARD_SLOT, alignItems: 'center', justifyContent: 'center' },
+  words: { flex: 1, minWidth: 0 },
+  title: { color: colors.textPrimary, fontWeight: '500' },
+  sub: { color: colors.textSecondary },
+  chevron: { marginLeft: -spacing.xs },
+  more: { color: colors.textSecondary, flex: 1 },
+  reply: {
+    height: 32,
+    paddingHorizontal: 14,
+    borderRadius: radii.control,
+    backgroundColor: colors.cardPillFill,
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6
+    justifyContent: 'center'
+  },
+  replyLabel: { color: colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  quote: {
+    marginLeft: CHAT_CARD_TEXT,
+    marginRight: 12,
+    marginBottom: 10,
+    paddingLeft: 10,
+    gap: spacing.xs,
+    borderLeftWidth: 2,
+    borderLeftColor: colors.separator
   }
 }))

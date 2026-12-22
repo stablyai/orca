@@ -8568,8 +8568,6 @@
     "items": {
       "chat": {
         "opensInItems": "항목에서 열립니다",
-        "moreItems": "+{{count}}개 더",
-        "commentOn": "댓글 대상",
         "marked": "완료로 표시함: {{items}}",
         "canceled": "취소함: {{items}}",
         "added": "추가함: {{items}}",
@@ -8588,7 +8586,6 @@
         "youMoved": "내가 {{status}}(으)로 이동함: {{items}}",
         "youChanged": "내가 변경함: {{items}}",
         "changes": "{{from}} → {{to}} · 변경 {{count}}회",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "추가하고 {{status}}(으)로 이동함: {{items}}",
         "addedAndAsked": "추가하고 나에게 질문함: {{items}}",
         "addedAndDone": "추가하고 완료로 표시함: {{items}}",

@@ -25,7 +25,7 @@ vi.mock('react-native', () => ({
 vi.mock('lucide-react-native', () => ({
   CircleCheck: 'CircleCheck',
   CircleSlash: 'CircleSlash',
-  ListTodo: 'ListTodo',
+  ChevronRight: 'ChevronRight',
   MessageSquare: 'MessageSquare'
 }))
 vi.mock('react-native-svg', () => ({

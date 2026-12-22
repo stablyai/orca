@@ -8271,8 +8271,6 @@
     "items": {
       "chat": {
         "opensInItems": "Se abre en Elementos",
-        "moreItems": "+{{count}} más",
-        "commentOn": "En",
         "marked": "Marcó como «Hecho» {{items}}",
         "canceled": "Canceló {{items}}",
         "added": "Agregó {{items}}",
@@ -8291,7 +8289,6 @@
         "youMoved": "Moviste {{items}} a «{{status}}»",
         "youChanged": "Cambiaste {{items}}",
         "changes": "{{from}} → {{to}} · {{count}} cambios",
-        "chipLabel": "{{title}}, {{status}}",
         "addedAndMoved": "Agregó y movió {{items}} a «{{status}}»",
         "addedAndAsked": "Agregó {{items}} y te hizo una pregunta al respecto",
         "addedAndDone": "Agregó y marcó como «Hecho» {{items}}",
