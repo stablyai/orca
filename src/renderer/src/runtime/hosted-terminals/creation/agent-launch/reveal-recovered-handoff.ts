@@ -3,6 +3,8 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { activateWebRuntimeSessionTab } from '../../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { WebSessionIntentOwner } from '../../../web-session-tabs-sync/identity/web-session-intent-owner'
 import { useAppStore } from '@/store/index'
+import { buildFrameDrawnTabSelectionPatch } from '@/store/slices/tabs/frame-drawn-follow-selection'
+import { waitForMirroredTerminalTab } from '../../placement/web-runtime-terminal-placement-settlement'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { isServerFrameDrawnWorkspace } from '../../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import {
@@ -29,6 +31,8 @@ export async function revealRecoveredHandoff(
   const tabId = webTerminalMirroredTabId(terminal.tabId)
   const leafId = createdTerminalLeafId(terminal)
   const visibleTab = () => resolveWebSessionVisibleTabId(useAppStore.getState(), worktreeId)
+  const initialTab = visibleTab()
+  const initialWorkspace = useAppStore.getState().activeWorktreeId
   const activated = await activateWebRuntimeSessionTab({
     isCurrent: current,
     worktreeId,
@@ -36,13 +40,34 @@ export async function revealRecoveredHandoff(
     leafId,
     environmentId: owner.environmentId,
     expectedPairingRevision: owner.pairingRevision,
-    expectedCurrentLocalTabId: visibleTab()
+    expectedCurrentLocalTabId: initialTab
   })
   if (!activated) {
     return false
   }
-  // Caller-only activation need not publish a new snapshot. Retire only our own focus request.
-  if (!isServerFrameDrawnWorkspace(owner.environmentId, worktreeId)) {
+  if (isServerFrameDrawnWorkspace(owner.environmentId, worktreeId)) {
+    // Activation can finish before the layout frame draws the tab. Respect intervening navigation.
+    if (!current() || !(await waitForMirroredTerminalTab(worktreeId, tabId))) {
+      return false
+    }
+    const selected = visibleTab()
+    const workspace = useAppStore.getState().activeWorktreeId
+    if (
+      !current() ||
+      !isServerFrameDrawnWorkspace(owner.environmentId, worktreeId) ||
+      (workspace !== initialWorkspace && workspace !== worktreeId) ||
+      (selected !== initialTab && selected !== tabId)
+    ) {
+      return false
+    }
+    const state = useAppStore.getState()
+    const tab = state.unifiedTabsByWorktree[worktreeId]?.find((candidate) => candidate.id === tabId)
+    if (tab?.contentType !== 'terminal') {
+      return false
+    }
+    useAppStore.setState(buildFrameDrawnTabSelectionPatch(state, worktreeId, tab, leafId))
+  } else {
+    // Caller-only activation need not publish a new snapshot. Retire only our own focus request.
     const pending = peekWebSessionFocusIntent(owner, worktreeId)
     try {
       if (!current()) {
@@ -55,9 +80,6 @@ export async function revealRecoveredHandoff(
         isCurrent: current,
         errorMode: 'throw'
       })
-      if (visibleTab() !== tabId) {
-        return false
-      }
     } finally {
       if (
         pending &&
@@ -71,6 +93,7 @@ export async function revealRecoveredHandoff(
   }
   return (
     current() &&
+    visibleTab() === tabId &&
     activateAndRevealWorkspace(worktreeId, {
       executionHostId: toRuntimeExecutionHostId(owner.environmentId),
       providesInitialSurface: true

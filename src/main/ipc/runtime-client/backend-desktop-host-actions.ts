@@ -8,6 +8,7 @@ import type { BackendWindowHostAction } from '../../../shared/backend/backend-wi
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import {
@@ -90,6 +91,10 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    return null
+  }
+  if (parsed.op === 'profileSaveDelay') {
+    reportProfileStateSaveDelay(parsed.delayed)
     return null
   }
   await applySavedProxySettings(parsed)

@@ -193,7 +193,7 @@ export function clearWebSessionFocusIntentIfMatches(
 ): void {
   const key = focusIntentPartitionKey(owner, worktreeId)
   const pending = pendingFocusByOwnerAndWorktree.get(key)
-  if (isCurrent && isCurrent !== pending?.isCurrent) {
+  if (isCurrent !== pending?.isCurrent) {
     return
   }
   const intent = pending?.intent

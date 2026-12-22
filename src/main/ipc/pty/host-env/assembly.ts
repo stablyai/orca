@@ -168,10 +168,10 @@ export function buildPtyHostEnv(
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
     if (piAgentKind === 'pi' && isTuiAgentEnabled('pi', disabledTuiAgents)) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
-        waiting: locate('pi'),
+        waiting: opts.pendingPlugins || locate('pi'),
         materializeDefaultHome: explicitPiAgentKind === 'pi',
         includeStatusExtension: allowLocalHook?.('pi'),
-        cliOnPath: opts.agentsOnPath?.has('pi') === true
+        cliOnPath: opts.pendingPlugins || opts.agentsOnPath?.has('pi') === true
       })
       Object.assign(baseEnv, piEnv)
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)

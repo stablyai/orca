@@ -1,3 +1,4 @@
+import { paneIdentityKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -56,8 +57,16 @@ export class TerminalUsageLimit {
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
     const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop && !this.deps.readHookRow(change.paneKey)) {
-      previousStop.superseded = true
+    if (previousStop) {
+      const row = this.deps.readHookRow(change.paneKey)
+      if (
+        !row ||
+        (!previousStop.resolvedAccount &&
+          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
+      ) {
+        previousStop.superseded = true
+        previousStop.unhydrated = undefined
+      }
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
@@ -68,7 +77,7 @@ export class TerminalUsageLimit {
       this.deps.paneMover()?.clearHolderSnapshots()
     }
     if (isRestored) {
-      this.pendingOnwardByPane.delete(change.paneKey)
+      this.pendingOnwardByPane.delete(paneIdentityKey(change.paneKey))
     }
     if (!isTurnEnd && !isRestored) {
       return
@@ -204,10 +213,14 @@ export class TerminalUsageLimit {
       deadline,
       this.deps.now
     )
+    if (entry.superseded) {
+      return UNMOVED
+    }
     const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
-      entry.unhydrated = isRestored || resolved.timedOut || !resolved.warmReady ? true : undefined
+      entry.unhydrated =
+        isRestored || resolved.timedOut || !resolved.warmReady || !pane ? true : undefined
       entry.onward = entry.unhydrated ? pending : undefined
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
@@ -229,7 +242,10 @@ export class TerminalUsageLimit {
     }
     const agy = adapter.provider === 'antigravity'
     const session = pane.session?.id
-    if (agy && (!session || (row.providerSession && row.providerSession.id !== session))) {
+    if (
+      (agy && !session) ||
+      ((agy || isRestored) && session && row.providerSession && row.providerSession.id !== session)
+    ) {
       return UNMOVED
     }
     entry.resolvedAccount = true

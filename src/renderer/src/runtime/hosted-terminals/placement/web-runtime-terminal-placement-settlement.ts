@@ -88,7 +88,7 @@ function anchorUnifiedTabId(worktreeId: string, afterTabId: string): string {
 }
 
 /** The mirrored tab of a host terminal once it is drawn; null if it never is within timeout. */
-async function waitForMirroredTerminalTab(worktreeId: string, unifiedTabId: string) {
+export async function waitForMirroredTerminalTab(worktreeId: string, unifiedTabId: string) {
   const findTab = () =>
     (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(
       (tab) => tab.id === unifiedTabId

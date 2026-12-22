@@ -31102,6 +31102,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
       "mentionMissing": "이 봇은 더 이상 없으므로 이 메시지가 전달되지 않습니다",
@@ -31465,9 +31466,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}}에 연결할 수 없음",
-      "serverReconnectingTitle": "{{host}}에 다시 연결하는 중",
       "serverDownBody": "{{host}}에서 Orca가 실행 중인지 확인한 다음 다시 연결하세요.",
-      "serverReconnectingBody": "서버 연결이 끊어졌습니다. Orca가 자동으로 다시 시도하고 있습니다.",
       "serverReconnect": "다시 연결"
     },
     "templates": {
@@ -32852,7 +32851,7 @@
         "settingUp": "Slack 앱을 설정하는 중…",
         "create": "Slack 앱 만들기",
         "waiting": "Slack을 기다리는 중…",
-        "waitingDetail": "Slack에서 마무리하세요. 워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingDetail": "Slack에서 마무리하세요. Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아오세요.",
         "close": "닫기",
         "installAgain": "다시 설치",
         "uncertain": "Slack에 Orca가 사용할 수 없는 {{name}} 앱이 만들어졌을 수 있습니다. Slack 앱 설정에 그 앱이 있으면 삭제한 다음 다시 설정하세요.",
@@ -32865,7 +32864,7 @@
         "ready": "Slack 앱이 준비되었습니다. Slack에서 승인하면 완료됩니다.",
         "approve": "Slack에서 승인",
         "approveAsYourself": "내 계정으로 Slack에서 승인하세요. 다른 브라우저에서 승인하나요?",
-        "waitingAdmin": "워크스페이스에서 새 앱에 관리자 승인이 필요하면 관리자가 승인한 뒤 {{name}}이(가) 참여합니다. 관리자가 거부하면 다시 설치로 같은 앱을 다시 사용할 수 있습니다.",
+        "waitingAdmin": "Slack에서 먼저 관리자의 {{name}} 승인을 요구할 수 있습니다. 관리자가 승인하면 여기로 돌아와 마무리하세요.",
         "newLink": "새 링크 받기",
         "linkCopied": "링크를 복사했습니다",
         "copyLink": "링크 복사",
@@ -35504,10 +35503,10 @@
       "keep": "유지",
       "keepFailed": "앱 레일을 저장하지 못했습니다. 다시 시도하세요.",
       "keptTitle": "앱 레일과 활동 센터가 켜졌습니다",
-      "keptDescription": "설정 › 실험적에서 언제든지 변경하거나 끌 수 있습니다.",
+      "keptDescription": "설정에서 언제든지 변경하거나 끌 수 있습니다.",
       "openSettings": "설정 열기",
       "declinedTitle": "앱 레일이 꺼진 상태로 유지됩니다",
-      "declinedDescription": "앱 레일은 설정 › 실험적에서 언제든지 켤 수 있습니다."
+      "declinedDescription": "앱 레일은 설정 › 모양에서 언제든지 켤 수 있습니다."
     }
   },
   "chats": {
