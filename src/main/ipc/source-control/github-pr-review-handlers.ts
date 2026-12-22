@@ -44,24 +44,26 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         return false
       }
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      const ok = await setPRFileViewed({
-        repoPath: repo.path,
-        connectionId: getGitHubRepoConnectionId(repo),
-        localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
-        prRepo: args.prRepo ?? null,
-        pullRequestId: args.pullRequestId.trim(),
-        path: args.path,
-        viewed: Boolean(args.viewed),
-        ...(expectedGhAccount !== undefined ? { expectedGhAccount } : {})
-      })
-      // A window tells the others itself, once per click; one closed since then no longer can.
-      if (ok && event.sender.isDestroyed()) {
-        broadcastGitHubWorkItemMutation(
-          { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
-          event.sender.id
-        )
+      try {
+        return await setPRFileViewed({
+          repoPath: repo.path,
+          connectionId: getGitHubRepoConnectionId(repo),
+          localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
+          prRepo: args.prRepo ?? null,
+          pullRequestId: args.pullRequestId.trim(),
+          path: args.path,
+          viewed: Boolean(args.viewed),
+          ...(expectedGhAccount !== undefined ? { expectedGhAccount } : {})
+        })
+      } finally {
+        // A window tells the others itself, once per click; one closed since then no longer can.
+        if (event.sender.isDestroyed()) {
+          broadcastGitHubWorkItemMutation(
+            { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
+            event.sender.id
+          )
+        }
       }
-      return ok
     }
   )
 
