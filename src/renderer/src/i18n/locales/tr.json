@@ -21876,9 +21876,6 @@
           "92bac3217e": "Bir daha sorma"
         },
         "skip": {
-          "saved": "Bir sonraki sefer bu onayı atlayacağız.",
-          "savedDescription": "Bunu Ayarlar'dan değiştirebilirsiniz.",
-          "openSettings": "Ayarları Aç",
           "preference": {
             "0b0cb6e3f9": "Onay tercihi kaydedilemedi."
           }

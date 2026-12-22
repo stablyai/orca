@@ -21873,9 +21873,6 @@
           "92bac3217e": "Nicht erneut fragen"
         },
         "skip": {
-          "saved": "Diese Bestätigung wird beim nächsten Mal übersprungen.",
-          "savedDescription": "Dies lässt sich in den Einstellungen ändern.",
-          "openSettings": "Einstellungen öffnen",
           "preference": {
             "0b0cb6e3f9": "Die Bestätigungseinstellung konnte nicht gespeichert werden."
           }

@@ -21112,9 +21112,6 @@
           "92bac3217e": "No volver a preguntar"
         },
         "skip": {
-          "openSettings": "Abrir ajustes",
-          "saved": "Omitiremos esta confirmación la próxima vez.",
-          "savedDescription": "Puedes cambiar esto en Ajustes.",
           "preference": {
             "0b0cb6e3f9": "No se pudo guardar la preferencia de confirmación."
           }
