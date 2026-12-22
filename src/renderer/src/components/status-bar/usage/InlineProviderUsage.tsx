@@ -13,7 +13,6 @@ import {
   normalizeUsagePercentageDisplay,
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { usageBarClass } from './usage-health-tone'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
@@ -40,22 +39,16 @@ type InlineUsageWindow = {
 
 export function InlineUsageBars({
   limits,
-  isFetching
+  isFetching,
+  now
 }: {
   limits: ProviderRateLimits
   isFetching: boolean
+  now: number
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-  // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
-  const now = useResetCountdownClock([
-    limits.session?.resetsAt,
-    limits.weekly?.resetsAt,
-    limits.fableWeekly?.resetsAt,
-    // Monthly also when hidden: a spent month names its reset in blocked rows' hover text.
-    limits.monthly?.resetsAt
-  ])
   const usageWindows = [
     limits.session
       ? {

@@ -11,10 +11,7 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import {
-  usageResetTimes,
-  usageSummaryWithoutResetWindows
-} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetExpiryClock } from './useResetCountdownClock'
 import { ProviderPanel } from './provider-usage-panel'
@@ -43,9 +40,8 @@ function StandaloneProviderSegment({
   p: ProviderRateLimits
   display: UsagePercentageDisplay
 }): React.JSX.Element {
-  const now = useResetExpiryClock(usageResetTimes(p))
-  const current = usageSummaryWithoutResetWindows(p, now)
-  return <ProviderSegment p={current} hasResetWindows={current !== p} display={display} />
+  const expiryNow = useResetExpiryClock(usageResetTimes(p))
+  return <ProviderSegment p={p} expiryNow={expiryNow} display={display} />
 }
 
 export function ProviderDetailsMenu({

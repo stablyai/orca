@@ -15,6 +15,11 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import {
+  usageSummaryWithoutResetWindows,
+  withoutResetWindows
+} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   isGroupedUsagePool,
@@ -70,6 +75,15 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
     return -1
   }
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
+}
+
+/** Compact shows one number per provider; Detailed lists every limit that has not reset. */
+export function currentUsageForMode(
+  p: ProviderRateLimits,
+  mode: StatusBarUsageMode,
+  now: number
+): ProviderRateLimits {
+  return mode === 'compact' ? usageSummaryWithoutResetWindows(p, now) : withoutResetWindows(p, now)
 }
 
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */

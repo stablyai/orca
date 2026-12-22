@@ -1,4 +1,4 @@
-import React, { useId, useRef } from 'react'
+import React, { useId, useMemo, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -21,7 +21,7 @@ import {
 } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
-import { sortUsageRosterProviders } from './usage/usage-headline-sections'
+import { currentUsageForMode, sortUsageRosterProviders } from './usage/usage-headline-sections'
 import {
   usageResetTimes,
   usageSummaryWithoutResetWindows
@@ -36,6 +36,7 @@ import {
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarUsageMode } from '../../../../shared/status-bar/status-bar-usage-mode'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -76,20 +77,23 @@ export function StatusBarUsageArea({
   } = controller
   const now = useResetExpiryClock(observedProviders.flatMap(usageResetTimes))
   // Match the Usage popover's order so non-readings clip first.
-  const rosterProviders = sortUsageRosterProviders(
-    observedProviders.map((p) => usageSummaryWithoutResetWindows(p, now))
+  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
+  const rosterProviders = useMemo(
+    () =>
+      sortUsageRosterProviders(observedProviders, (p) => usageSummaryWithoutResetWindows(p, now)),
+    [observedProviders, now]
   )
-  // The projection keeps an unchanged reading's identity.
-  const hasResetWindows = (p: ProviderRateLimits) => !observedProviders.includes(p)
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
+  const showsPercentage = (p: ProviderRateLimits, mode: StatusBarUsageMode) =>
+    usageChipShowsPercentage(currentUsageForMode(p, mode, now), mode, t)
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
-    urgent: isUsageUrgent(p),
+    urgent: isUsageUrgent(usageSummaryWithoutResetWindows(p, now)),
     percentage: [
-      usageChipShowsPercentage(p, levelMode(0), t),
-      usageChipShowsPercentage(p, levelMode(1), t),
-      usageChipShowsPercentage(p, levelMode(2), t)
+      showsPercentage(p, levelMode(0)),
+      showsPercentage(p, levelMode(1)),
+      showsPercentage(p, levelMode(2))
     ]
   }))
   const usageLayout: UsageRowLayout = usageWidths
@@ -99,11 +103,11 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
+  const showUnitLabel = shownProviders.some((p) => showsPercentage(p, usageMode))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
-    .map((p) => getUsageChipDescription(p, t))
+    .map((p) => getUsageChipDescription(currentUsageForMode(p, usageMode, now), t))
     .filter(Boolean)
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
@@ -165,7 +169,7 @@ export function StatusBarUsageArea({
                     <ClippedRowProviderSegment
                       key={p.provider}
                       p={p}
-                      hasResetWindows={hasResetWindows(p)}
+                      expiryNow={now}
                       compact={usageCompact}
                       display={usagePercentageDisplay}
                       mode={usageMode}
@@ -175,7 +179,7 @@ export function StatusBarUsageArea({
                   ))}
                   {hiddenProviders.length > 0 ? (
                     <UsageOverflowChip
-                      hidden={hiddenProviders}
+                      hidden={hiddenProviders.map((p) => usageSummaryWithoutResetWindows(p, now))}
                       providerCount={rosterProviders.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
@@ -286,7 +290,7 @@ export function StatusBarUsageArea({
               >
                 <ProviderSegment
                   p={p}
-                  hasResetWindows={hasResetWindows(p)}
+                  expiryNow={now}
                   compact={level.compact}
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}

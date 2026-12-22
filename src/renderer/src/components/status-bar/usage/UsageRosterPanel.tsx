@@ -7,8 +7,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   usageResetTimes,
-  usageSummaryWithoutResetWindows,
-  withoutResetWindows
+  usageSummaryWithoutResetWindows
 } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { ProviderIcon } from './provider-usage-labels'
@@ -21,7 +20,12 @@ import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
 import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
+import {
+  currentUsageForMode,
+  shortUsageLabel,
+  sortUsageRosterProviders,
+  usedSections
+} from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
 import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
@@ -153,10 +157,14 @@ export function UsageRow({
         {!hasUsage ? (
           isCompact ? (
             <span className="ml-auto flex min-w-0 items-center justify-end gap-2">
+              {action}
               {statusContent}
             </span>
           ) : (
-            statusContent
+            <>
+              {statusContent}
+              {action ? <span className="ml-auto shrink-0">{action}</span> : null}
+            </>
           )
         ) : showDetails ? (
           <>
@@ -308,14 +316,13 @@ export function UsageRosterPanel({
       </div>
       <div className="border-t border-border/70" />
       {sorted.map((observed) => {
-        const p =
-          statusBarUsageMode === 'compact'
-            ? usageSummaryWithoutResetWindows(observed, now)
-            : withoutResetWindows(observed, now)
+        const p = currentUsageForMode(observed, statusBarUsageMode, now)
         const hasAnyWindow = hasUsageData(p)
         const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+        // Actions follow the raw reading: a passed reset changes the numbers, not what the row can do.
+        const hadAnyWindow = hasUsageData(observed)
         const showSignInAction =
-          actionsAvailable && state.kind === 'sign-in' && canSignIn(p.provider)
+          actionsAvailable && !hadAnyWindow && state.kind === 'sign-in' && canSignIn(p.provider)
         const noteId = state.note ? `${panelId}-note-${p.provider}` : undefined
         const providerRefreshing = isProviderRefreshing?.(p.provider) ?? false
         const showRowRefresh =
@@ -334,7 +341,7 @@ export function UsageRosterPanel({
             mode={statusBarUsageMode}
             onRefresh={showRowRefresh ? () => onRefreshProvider?.(p.provider) : undefined}
             isRefreshing={providerRefreshing}
-            action={action}
+            action={hadAnyWindow ? action : undefined}
           />
         )
         const rowNode = buildRow()

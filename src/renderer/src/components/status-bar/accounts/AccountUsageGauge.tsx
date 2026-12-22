@@ -116,7 +116,7 @@ export function AccountUsageGauge({
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
   if (showInlineBars) {
-    return <InlineUsageBars limits={limits} isFetching={isFetching} />
+    return <InlineUsageBars limits={limits} isFetching={isFetching} now={now} />
   }
   if (!headline) {
     if (usedSections(limits, t).length > 0) {
