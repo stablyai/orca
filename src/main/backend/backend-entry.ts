@@ -29,6 +29,7 @@ import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
+import { classifyBackendStartupError } from '../runtime/bun-aot-circuit-breaker'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -283,8 +284,9 @@ parent.on('message', (event) => {
     void startup.catch((error: unknown) => {
       const code = error instanceof Error && 'code' in error ? ` (${String(error.code)})` : ''
       const reason = error instanceof Error ? error.message : String(error)
+      const errorCode = classifyBackendStartupError(error, abort.signal.aborted)
       console.error(`[backend ${incarnation}] Startup failed: ${reason}${code}`)
-      parent!.postMessage({ type: 'failed', incarnation })
+      parent!.postMessage({ type: 'failed', incarnation, errorCode })
       void stop()
     })
     return
