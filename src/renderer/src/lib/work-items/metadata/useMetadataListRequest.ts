@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getFreshMetadata, loadMetadata, type MetadataRequestStore } from './metadata-request-cache'
 
 export type MetadataListState<T> = {
@@ -65,7 +66,7 @@ export function useMetadataListRequest<T>({
         setState((current) => ({
           ...current,
           loading: false,
-          error: error instanceof Error ? error.message : errorFallback
+          error: readIpcErrorDetail(error) ?? errorFallback
         }))
       })
   }, [cacheKey, errorFallback, store])

@@ -1,14 +1,19 @@
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { DeveloperPermissionStatus } from '../../shared/app-lifecycle/permissions/developer-permissions-types'
 
 type ReadProbe = (filePath: string) => Promise<void>
 
+const SYSTEM_TCC_DB_PATH = '/Library/Application Support/com.apple.TCC/TCC.db'
+
 async function readProbeByte(filePath: string): Promise<void> {
   const handle = await open(filePath, 'r')
   try {
-    await handle.read(Buffer.alloc(1), 0, 1, 0)
+    const { bytesRead } = await handle.read(Buffer.alloc(1), 0, 1, 0)
+    if (bytesRead < 1) {
+      throw new Error('Empty TCC probe target')
+    }
   } finally {
     await handle.close()
   }
@@ -20,18 +25,17 @@ function errorCode(error: unknown): string | undefined {
     : undefined
 }
 
-export const MACOS_SYSTEM_TCC_DB_PATH = '/Library/Application Support/com.apple.TCC/TCC.db'
-
 async function probeDatabasePath(
   databasePath: string,
-  readProbe: ReadProbe
+  readProbe: ReadProbe,
+  treatEaccesAsDenied: boolean
 ): Promise<{ status: DeveloperPermissionStatus; missing: boolean }> {
   try {
     await readProbe(databasePath)
     return { status: 'granted', missing: false }
   } catch (error) {
     const code = errorCode(error)
-    if (code === 'EACCES' || code === 'EPERM') {
+    if (code === 'EPERM' || (treatEaccesAsDenied && code === 'EACCES')) {
       return { status: 'denied', missing: false }
     }
     return { status: 'unknown', missing: code === 'ENOENT' || code === 'ENOTDIR' }
@@ -40,26 +44,28 @@ async function probeDatabasePath(
 
 export async function probeMacosFullDiskAccess({
   homeDirectory = homedir(),
-  systemDatabasePath = MACOS_SYSTEM_TCC_DB_PATH,
   readProbe = readProbeByte
 }: {
   homeDirectory?: string
-  systemDatabasePath?: string | null
   readProbe?: ReadProbe
 } = {}): Promise<DeveloperPermissionStatus> {
-  const userDatabasePath = join(
-    homeDirectory,
-    'Library',
-    'Application Support',
-    'com.apple.TCC',
-    'TCC.db'
-  )
-  const userResult = await probeDatabasePath(userDatabasePath, readProbe)
-  if (!userResult.missing || !systemDatabasePath || systemDatabasePath === userDatabasePath) {
-    return userResult.status
+  if (homeDirectory && isAbsolute(homeDirectory)) {
+    const userDatabasePath = join(
+      homeDirectory,
+      'Library',
+      'Application Support',
+      'com.apple.TCC',
+      'TCC.db'
+    )
+    if (resolve(userDatabasePath) !== resolve(SYSTEM_TCC_DB_PATH)) {
+      const userResult = await probeDatabasePath(userDatabasePath, readProbe, true)
+      if (!userResult.missing) {
+        return userResult.status
+      }
+    }
   }
-  // Fresh or per-user-empty macOS accounts lack ~/Library/.../TCC.db; fall back to the system TCC database.
-  return (await probeDatabasePath(systemDatabasePath, readProbe)).status
+  // Fresh macOS accounts (and macOS 27) may lack ~/Library/.../TCC.db; only EPERM proves TCC denial on the root-owned system DB.
+  return (await probeDatabasePath(SYSTEM_TCC_DB_PATH, readProbe, false)).status
 }
 
 export async function getMacosFullDiskAccessStatus(): Promise<DeveloperPermissionStatus> {

@@ -1,9 +1,16 @@
-import { useState } from 'react'
+import { useState, type Ref } from 'react'
 import { Presence } from 'radix-ui/internal'
 import { MENU_SURFACE_CLASS } from '@/components/ui/menu-surface'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  formatUiNarrowDuration,
+  formatUiNarrowRelativeTime,
+  getUiRelativeTimeFormatter
+} from '@/i18n/relative-time-format'
+import { useElementSize } from '@/hooks/use-element-size'
+import { useNow } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { getNativeChatMessageTimeFormatter } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-time'
 import type { NativeChatRailItem } from './native-chat-message-rail-items'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
 import { NativeChatRailSearch, type RailSearch } from './NativeChatRailSearch'
@@ -11,7 +18,7 @@ import { nativeChatRailRowDisplay, type NativeChatRailResult } from './native-ch
 
 const NEIGHBORS = 3
 const ROW = 6
-const HALF_FOCUS = 13
+const MAX_HALF_FOCUS = 12.5
 const INSET = 2
 const SEARCH_HEIGHT = 10
 const SEARCH_NEIGHBORS = 12
@@ -22,12 +29,12 @@ function searchRows(count: number): number {
 }
 
 function searchTop(total: number): string {
-  const height = SEARCH_HEIGHT + 2 * (INSET + HALF_FOCUS) + searchRows(total) * SEARCH_ROW
+  const height = SEARCH_HEIGHT + 2 * (INSET + MAX_HALF_FOCUS) + searchRows(total) * SEARCH_ROW
   return `max(0px, calc(50% - var(--spacing) * ${height / 2}))`
 }
 
 export function railSearchCenter(total: number, count: number): string {
-  const center = SEARCH_HEIGHT + INSET + HALF_FOCUS + (searchRows(count) * SEARCH_ROW) / 2
+  const center = SEARCH_HEIGHT + INSET + MAX_HALF_FOCUS + (searchRows(count) * SEARCH_ROW) / 2
   return `min(50%, calc(${searchTop(total)} + var(--spacing) * ${center}))`
 }
 
@@ -61,16 +68,19 @@ export function NativeChatRailPreview({
     ? Math.min(before, Math.max(SEARCH_NEIGHBORS / 2, count - after))
     : Math.min(before, NEIGHBORS)
   const below = search ? count - above : Math.min(after, NEIGHBORS)
-  const center = INSET + above * rowHeight + HALF_FOCUS
-  const tail = INSET + below * rowHeight + HALF_FOCUS
-  const height = center + tail + (search ? SEARCH_HEIGHT : 0)
+  const { ref: measure, size } = useElementSize<HTMLSpanElement>()
+  // Measure the text independently of the animated frame so wrapping never feeds back into its height.
+  const half = size?.height ? `${size.height / 2}px` : `calc(var(--spacing) * ${MAX_HALF_FOCUS})`
+  const extent = (rows: number): string =>
+    `calc(${half} + var(--spacing) * ${INSET + rows * rowHeight})`
+  const center = extent(above)
+  const tail = extent(below)
+  const height = `calc(${center} + ${tail} + var(--spacing) * ${search ? SEARCH_HEIGHT : 0})`
   // Keep the input still while filtering and clip the outer rows first in short panes.
   const top = search
     ? searchTop(search.positions.size)
-    : `clamp(0px, calc(50% + ${offset}px - var(--spacing) * ${center}), max(0px, 100% - var(--spacing) * ${height}))`
-  const anchor = search
-    ? `clamp(100% - var(--spacing) * ${tail}, 50%, var(--spacing) * ${center})`
-    : `var(--spacing) * ${center}`
+    : `clamp(0px, calc(50% + ${offset}px - ${center}), max(0px, 100% - ${height}))`
+  const anchor = search ? `clamp(100% - ${tail}, 50%, ${center})` : center
   return (
     <Presence.Presence present={open}>
       <div
@@ -87,7 +97,7 @@ export function NativeChatRailPreview({
             ? 'pointer-events-auto animate-in fade-in-0 motion-safe:slide-in-from-right-1'
             : 'pointer-events-none animate-out fade-out-0 motion-safe:slide-out-to-right-1'
         )}
-        style={{ top, height: `min(100%, var(--spacing) * ${height})` }}
+        style={{ top, height: `min(100%, ${height})` }}
         onPointerDown={(event) => {
           if (!(event.target instanceof HTMLInputElement)) {
             event.preventDefault()
@@ -122,14 +132,16 @@ export function NativeChatRailPreview({
           >
             {items.length ? (
               <div
-                className="absolute inset-x-1.5 motion-safe:transition-[top] motion-safe:duration-200 motion-safe:ease-out"
+                className="absolute inset-x-1.5 -translate-y-1/2 motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out"
                 style={{
-                  top: `clamp(min(50%, var(--spacing) * ${HALF_FOCUS}), ${anchor}, max(50%, 100% - var(--spacing) * ${HALF_FOCUS}))`
+                  top: `clamp(min(50%, ${half}), ${anchor}, max(50%, 100% - ${half}))`,
+                  height: `calc(2 * ${half})`
                 }}
               >
                 <PreviewReel
                   key={search?.query.trim() ?? ''}
                   search={search}
+                  measure={measure}
                   above={above}
                   below={below}
                   matches={matches}
@@ -151,6 +163,32 @@ export function NativeChatRailPreview({
   )
 }
 
+function PromptAge({ date }: { date: Date }): React.JSX.Element {
+  const locale = useIntlLocale()
+  const now = useNow(30_000)
+  return <time dateTime={date.toISOString()}>{promptAge(date.getTime(), now, locale)}</time>
+}
+
+function promptAge(timestamp: number, now: number, locale: string): string {
+  const minutes = Math.max(0, Math.floor((now - timestamp) / 60_000))
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor(minutes / 60) % 24
+  const parts = [
+    [days, 'day'],
+    [hours, 'hour'],
+    [minutes % 60, 'minute']
+  ] as const
+  const [first, second] = parts.filter(([value]) => value > 0)
+  if (!first) {
+    return getUiRelativeTimeFormatter(locale).format(0, 'second')
+  }
+  // Other locales may place the relative word before the duration.
+  if (second && /^en(-|$)/i.test(locale)) {
+    return `${formatUiNarrowDuration(first[0], first[1], locale)} ${formatUiNarrowRelativeTime(-second[0], second[1], locale)}`
+  }
+  return formatUiNarrowRelativeTime(-first[0], first[1], locale)
+}
+
 type Slide = { item: NativeChatRailItem; index: number; reply: string; position: number }
 const REEL_MOTION = 'motion-safe:transition-transform motion-safe:duration-150 motion-safe:ease-out'
 const TRAIL_SIZE = 8
@@ -160,6 +198,7 @@ function PreviewReel({
   items,
   index,
   search,
+  measure,
   above,
   below,
   reply,
@@ -169,6 +208,7 @@ function PreviewReel({
   items: readonly NativeChatRailItem[]
   index: number
   search: RailSearch | null
+  measure: Ref<HTMLSpanElement>
   above: number
   below: number
   reply: string
@@ -176,17 +216,9 @@ function PreviewReel({
   onPick: (item: NativeChatRailItem) => void
 }): React.JSX.Element {
   const panelId = search?.panelId
-  const messagePosition = (message: NativeChatRailItem): React.ReactNode => {
-    const original = search?.positions.get(message.id)
-    return search && original != null ? (
-      <span dir="ltr" className="ml-auto shrink-0 text-2xs tabular-nums text-muted-foreground">
-        {original + 1}/{search.positions.size}
-      </span>
-    ) : null
-  }
   const item = items[index]!
+  const date = item.timestamp == null ? null : new Date(item.timestamp)
   const t = useTranslate()
-  const locale = useIntlLocale()
   const [slides, setSlides] = useState<Slide[]>(() => [{ item, index, reply, position: 0 }])
   const current = slides.at(-1)!
   if (current.item.id !== item.id) {
@@ -233,7 +265,7 @@ function PreviewReel({
             key={direction}
             className={cn(
               'absolute inset-x-0 overflow-hidden',
-              upper ? 'bottom-13' : 'top-13',
+              upper ? 'bottom-full' : 'top-full',
               search
                 ? fade &&
                     (upper
@@ -281,51 +313,68 @@ function PreviewReel({
           </div>
         )
       })}
-      <button
-        type="button"
-        tabIndex={-1}
-        role={panelId ? 'option' : undefined}
-        id={panelId ? `${panelId}-option-${index}` : undefined}
-        aria-selected={panelId ? true : undefined}
-        aria-setsize={panelId ? items.length : undefined}
-        aria-posinset={panelId ? index + 1 : undefined}
-        onClick={() => onPick(item)}
-        className="absolute inset-x-0 h-26 -translate-y-1/2 cursor-pointer overflow-hidden rounded-md bg-accent/60 text-left text-foreground hover:bg-accent [mask-image:linear-gradient(to_bottom,transparent,var(--foreground)_10%,var(--foreground)_90%,transparent)]"
-      >
-        <span className={cn('absolute inset-0', REEL_MOTION)} style={{ transform }}>
-          {slides.map((slide) => {
-            const active = slide === current
-            const message = active ? item : slide.item
-            const excerpt = active ? reply : slide.reply
-            const date = message.timestamp === null ? null : new Date(message.timestamp)
-            const time =
-              date && Number.isFinite(date.getTime())
-                ? getNativeChatMessageTimeFormatter(locale).formatDated(date)
-                : null
-            return (
-              <span
-                key={slide.position}
-                aria-hidden={!active}
-                style={{ top: `${slide.position * 100}%` }}
-                className="absolute inset-x-0 flex h-full flex-col justify-center gap-1 px-3"
-              >
-                {(time || search) && (
-                  <span className="flex items-center gap-3 text-2xs text-muted-foreground tabular-nums">
-                    <span className="truncate">{time}</span>
-                    {messagePosition(message)}
+      <Tooltip delayDuration={450}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            tabIndex={-1}
+            role={panelId ? 'option' : undefined}
+            id={panelId ? `${panelId}-option-${index}` : undefined}
+            aria-selected={panelId ? true : undefined}
+            aria-setsize={panelId ? items.length : undefined}
+            aria-posinset={panelId ? index + 1 : undefined}
+            onClick={() => onPick(item)}
+            className="absolute inset-0 size-full cursor-pointer overflow-hidden rounded-md bg-accent/60 text-left text-foreground hover:bg-accent [mask-image:linear-gradient(to_bottom,transparent,var(--foreground)_10%,var(--foreground)_90%,transparent)]"
+          >
+            <span className={cn('absolute inset-0', REEL_MOTION)} style={{ transform }}>
+              {slides.map((slide) => {
+                const active = slide === current
+                const message = active ? item : slide.item
+                const excerpt = active ? reply : slide.reply
+                const original = search?.positions.get(message.id)
+                return (
+                  <span
+                    key={slide.position}
+                    aria-hidden={!active}
+                    style={{ top: `${slide.position * 100}%` }}
+                    className="absolute inset-x-0 flex h-full items-center overflow-hidden"
+                  >
+                    <span
+                      ref={active ? measure : undefined}
+                      className="flex w-full min-w-0 flex-col gap-1 p-3"
+                    >
+                      <span className="line-clamp-2 text-sm leading-snug font-medium">
+                        {label(message, active ? index : slide.index)}
+                      </span>
+                      {(excerpt || search) && (
+                        <span className="flex items-end gap-2 text-xs text-muted-foreground">
+                          <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">
+                            {excerpt}
+                          </span>
+                          {search && original != null && (
+                            <span dir="ltr" className="shrink-0 text-2xs tabular-nums">
+                              {original + 1}/{search.positions.size}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                )}
-                <span className="line-clamp-2 text-sm leading-snug font-medium">
-                  {label(message, active ? index : slide.index)}
-                </span>
-                {excerpt && (
-                  <span className="truncate text-xs text-muted-foreground">{excerpt}</span>
-                )}
-              </span>
-            )
-          })}
-        </span>
-      </button>
+                )
+              })}
+            </span>
+          </button>
+        </TooltipTrigger>
+        {date && Number.isFinite(date.getTime()) && (
+          <TooltipContent
+            side="left"
+            sideOffset={12}
+            className="max-w-[var(--radix-tooltip-content-available-width)]"
+          >
+            <PromptAge date={date} />
+          </TooltipContent>
+        )}
+      </Tooltip>
     </>
   )
 }

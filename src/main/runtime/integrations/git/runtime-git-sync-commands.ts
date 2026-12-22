@@ -14,7 +14,10 @@ import type {
   GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
+import {
+  assertRuntimeReadWslDistroRunning,
+  readRuntimeGitUnlessWslStopped
+} from './runtime-wsl-background-read-gate'
 import { prepareRuntimeRemoteSync, resolveRuntimePushTarget } from './runtime-git-push-target'
 import type {
   LocalBaseBranchSyncRequest,
@@ -168,7 +171,10 @@ export class RuntimeGitSyncCommands {
     }
     const { readLocalBaseBranchSyncStatus } =
       await import('../../../git/worktrees/creation/local-base-branch-sync-commands')
-    return readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+    // A follow-up poll after a lost Sync reply; the Sync itself was the act (E9).
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      readLocalBaseBranchSyncStatus(syncScope(target, call), localGitOptionsForTarget(target))
+    )
   }
 
   async undoRuntimeLocalBaseBranchSync(

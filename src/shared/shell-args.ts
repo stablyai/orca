@@ -1,6 +1,14 @@
+export class UnclosedShellQuoteError extends Error {
+  constructor() {
+    super('Command has an unclosed quote.')
+    this.name = 'UnclosedShellQuoteError'
+  }
+}
+
 /**
  * A command line's words, with single or double quotes keeping spaces in one word.
  * `\"` is a literal quote outside single quotes, and so is an unquoted `\'`; `\\` before such a quote is one backslash.
+ * Throws `UnclosedShellQuoteError` when a quote is left open.
  */
 export function parseShellArgs(input: string): string[] {
   const args: string[] = []
@@ -57,6 +65,9 @@ export function parseShellArgs(input: string): string[] {
       current += ch
       wordStarted = true
     }
+  }
+  if (inDouble || inSingle) {
+    throw new UnclosedShellQuoteError()
   }
   if (wordStarted) {
     args.push(current)

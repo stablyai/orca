@@ -4,7 +4,6 @@ import type { Dirent } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FilesystemPathFlavor } from '../../../../shared/file-access/filesystem-path-flavor'
-import { enrichMacosServerBrowsePermissionError } from './macos-browse-permission-error'
 
 function resolveServerBrowsePath(pathValue: string): string {
   const trimmed = pathValue.trim() || '~'
@@ -53,21 +52,11 @@ export class RuntimeServerEnvironmentCommands {
       return listWindowsDrives()
     }
     const dirPath = resolveServerBrowsePath(pathValue)
-    let dirStat
-    try {
-      dirStat = await stat(dirPath)
-    } catch (error) {
-      throw await enrichMacosServerBrowsePermissionError(error, dirPath)
-    }
+    const dirStat = await stat(dirPath)
     if (!dirStat.isDirectory()) {
       throw new Error(`${dirPath} is not a directory`)
     }
-    let entries: Dirent[]
-    try {
-      entries = await readdir(dirPath, { withFileTypes: true })
-    } catch (error) {
-      throw await enrichMacosServerBrowsePermissionError(error, dirPath)
-    }
+    const entries = await readdir(dirPath, { withFileTypes: true })
     const mapped = await Promise.all(
       entries
         .filter((entry) => entry.name !== '.' && entry.name !== '..')

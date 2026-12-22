@@ -235,3 +235,144 @@ it.skipIf(process.platform === 'win32')(
   },
   20_000
 )
+
+it.skipIf(process.platform === 'win32')(
+  'preserves a running background command on a same-account retry after notSignedIn, while still retiring after switching accounts',
+  async () => {
+    const { A, B, state, rig, child, record } = await openAccountMoveRig({
+      sweep: async () => true
+    })
+    try {
+      await rig.host.setSessionTabVisibility(S, true)
+      await eventually(() => expect(child()?.phase).toBe('ready'))
+
+      const firstRelay = relays()[0]!
+      const thread = activeProviderContext(record()).head!.handle.nativeId
+      let liveTerminals: { itemId: string; processId: string }[] = [
+        { itemId: 'cmd-1', processId: 'proc-1' }
+      ]
+      const terminatedProcessIds: string[] = []
+      firstRelay.respond = (method, params) => {
+        if (method === 'thread/backgroundTerminals/list') {
+          return { data: liveTerminals, nextCursor: null }
+        }
+        if (method === 'thread/backgroundTerminals/terminate') {
+          const processId = String(params.processId ?? '')
+          terminatedProcessIds.push(processId)
+          liveTerminals = liveTerminals.filter((t) => t.processId !== processId)
+          return { terminated: true }
+        }
+        return undefined
+      }
+
+      // Turn 1 starts a background command that outlives the turn.
+      const turn1Send = rig.send('start background command')
+      expect(await turn1Send.result).toMatchObject({ ok: true })
+      await eventually(() =>
+        expect(firstRelay.payloads).toContainEqual({
+          method: 'turn/start',
+          params: expect.objectContaining({ threadId: thread, clientUserMessageId: turn1Send.id })
+        })
+      )
+      const turn1Id = `turn-${firstRelay.requests.lastIndexOf('turn/start') + 1}`
+      emit(firstRelay, 'item/started', {
+        threadId: thread,
+        turnId: turn1Id,
+        item: {
+          type: 'commandExecution',
+          id: 'cmd-1',
+          status: 'inProgress',
+          source: 'unifiedExecStartup',
+          processId: 'proc-1',
+          command: 'sleep 999'
+        }
+      })
+      emit(firstRelay, 'turn/completed', {
+        threadId: thread,
+        turn: { id: turn1Id, status: 'completed', items: [] }
+      })
+      await eventually(() => {
+        expect(rig.host.collaboratorsForTests().clientDelivery.childWorkOpen(S, 'non-agent')).toBe(
+          true
+        )
+      })
+
+      // Turn 2 fails signed out while the background command is still running.
+      const turn2Send = rig.send('second turn')
+      expect(await turn2Send.result).toMatchObject({ ok: true })
+      await eventually(() =>
+        expect(firstRelay.payloads).toContainEqual({
+          method: 'turn/start',
+          params: expect.objectContaining({ threadId: thread, clientUserMessageId: turn2Send.id })
+        })
+      )
+      const turn2Id = `turn-${firstRelay.requests.lastIndexOf('turn/start') + 1}`
+      emit(firstRelay, 'error', {
+        threadId: thread,
+        turnId: turn2Id,
+        error: UNAUTHORIZED_ERROR,
+        willRetry: false
+      })
+      emit(firstRelay, 'turn/completed', {
+        threadId: thread,
+        turn: { id: turn2Id, status: 'failed', items: [], error: UNAUTHORIZED_ERROR }
+      })
+      await eventually(async () => {
+        const facts = await rig.journal().reads.outgrownChild({ fence: child()!.fence })
+        expect(facts.signedOut).toBe(true)
+        expect(rig.host.deps.adapter.launchAuthRetired?.(S)).toBe(true)
+      })
+
+      // Retrying on the same account must preserve the live background command and keep the child.
+      const sameAccountRetry = rig.send('retry on same account')
+      expect(await sameAccountRetry.result).toMatchObject({ ok: true })
+      await eventually(() =>
+        expect(firstRelay.payloads).toContainEqual({
+          method: 'turn/start',
+          params: expect.objectContaining({
+            threadId: thread,
+            clientUserMessageId: sameAccountRetry.id
+          })
+        })
+      )
+      expect(relays()).toHaveLength(1)
+      expect(terminatedProcessIds).toEqual([])
+      expect(firstRelay.requests).not.toContain('thread/backgroundTerminals/terminate')
+      expect(firstRelay.requests).not.toContain('thread/backgroundTerminals/clean')
+
+      // Complete the same-account retry turn (again signed out) so the chat has no active turn.
+      const turn3Id = `turn-${firstRelay.requests.lastIndexOf('turn/start') + 1}`
+      emit(firstRelay, 'error', {
+        threadId: thread,
+        turnId: turn3Id,
+        error: UNAUTHORIZED_ERROR,
+        willRetry: false
+      })
+      emit(firstRelay, 'turn/completed', {
+        threadId: thread,
+        turn: { id: turn3Id, status: 'failed', items: [], error: UNAUTHORIZED_ERROR }
+      })
+      await relayed.settleTurns()
+
+      // Switching to a different account and sending explicitly still retires past the command.
+      expect(state.home).toBe(A)
+      state.home = B
+      const switchedAccountSend = rig.send('continue on account B')
+      expect(await switchedAccountSend.result).toMatchObject({ ok: true })
+      await eventually(() => {
+        expect(relays()).toHaveLength(2)
+        expect(relays()[1]!.payloads).toContainEqual({
+          method: 'turn/start',
+          params: expect.objectContaining({
+            threadId: thread,
+            clientUserMessageId: switchedAccountSend.id
+          })
+        })
+      })
+      expect(terminatedProcessIds).toEqual(['proc-1'])
+    } finally {
+      await rig.dispose()
+    }
+  },
+  20_000
+)

@@ -50,6 +50,7 @@ import {
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { RuntimeClientSettingsController } from '../client/settings/runtime-client-settings'
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
+import type { AutomationChatSupport } from '../integrations/automations/runtime-automation-default-surface'
 import { RuntimeAutomationController } from '../integrations/automations/runtime-automation-controller'
 import { LazyRuntimeOrchestrationFederation } from '../orchestration/federation/lazy-runtime-orchestration-federation'
 import { configureRuntimeAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-session-sources-registry'
@@ -63,6 +64,7 @@ import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../shared/termin
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The constructor installs every checked canonical surface.
 export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessionHost {
+  abstract supportsAutomationChat(...args: Parameters<AutomationChatSupport>): Promise<boolean>
   declare protected readonly getLocalProviderFn: HostServices['getLocalProviderFn']
   declare readonly onPtyStopped: HostServices['onPtyStopped']
   declare protected readonly onTerminalAgentStatus: HostServices['onTerminalAgentStatus']
@@ -233,10 +235,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       },
       () => this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID
     )
-    this.automation = new RuntimeAutomationController(store, {
-      showRepo: (selector) => this.showRepo(selector),
-      showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
-    })
+    this.automation = new RuntimeAutomationController(store, this)
     this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
