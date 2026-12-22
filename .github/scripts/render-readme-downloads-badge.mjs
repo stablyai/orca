@@ -35,11 +35,14 @@ async function queryGitHub(query, variables) {
 
 // Why rules releases are excluded: every running app fetches them every few hours, so they
 // count fetches, not installs.
+function excludedRelease(release) {
+  return release.draft || isAgentStateRulesTag(release.tag_name ?? '')
+}
+
 export function countReleaseDownloads(releases) {
   let total = 0
   for (const release of releases) {
-    const tag = release.tag_name ?? ''
-    if (release.draft || isAgentStateRulesTag(tag)) {
+    if (excludedRelease(release)) {
       continue
     }
 
@@ -108,14 +111,19 @@ async function getTotalReleaseDownloads() {
   do {
     const data = await queryGitHub(releasesQuery, { owner, name, after })
     const { nodes, pageInfo, totalCount } = data.repository.releases
+    const releases = []
     for (const release of nodes) {
       if (seen.has(release.id)) {
         throw new Error(`Duplicate release: ${release.tag_name}`)
       }
       seen.add(release.id)
-      const assets = await getReleaseAssets(release)
-      total += countReleaseDownloads([{ ...release, assets }])
+      const assets =
+        release.releaseAssets.pageInfo.hasNextPage && !excludedRelease(release)
+          ? await getReleaseAssets(release)
+          : release.releaseAssets.nodes
+      releases.push({ ...release, assets })
     }
+    total += countReleaseDownloads(releases)
     after = nextCursor(pageInfo, after)
     if (!after && seen.size !== totalCount) {
       throw new Error(`Read ${seen.size} of ${totalCount} releases`)
