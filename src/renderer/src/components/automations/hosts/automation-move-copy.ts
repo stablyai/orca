@@ -28,9 +28,8 @@ function sameValue(a: unknown, b: unknown): boolean {
   const right = Object.entries(b).filter(([, value]) => value !== undefined)
   return (
     left.length === right.length &&
-    left.every(
-      ([key, value]) =>
-        Object.hasOwn(b, key) && sameValue(value, (b as Record<string, unknown>)[key])
+    left.every(([key, value]) =>
+      right.some(([otherKey, otherValue]) => key === otherKey && sameValue(value, otherValue))
     )
   )
 }

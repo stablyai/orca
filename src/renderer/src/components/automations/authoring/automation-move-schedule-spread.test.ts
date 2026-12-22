@@ -203,7 +203,7 @@ it('keeps the source when the destination copy cannot take the requested content
 })
 
 it('retires the source when an older destination omits the timing field for default spreading', async () => {
-  const destination = makeAutomation({ id: 'copy-1', dtstart: NOW })
+  const destination = makeAutomation({ id: 'copy-1' })
   delete destination.skipScheduleSpread
   const { result, methods } = await moveWithDestination(destination, false)
   expect(result.originalRemoved).toBe(true)
