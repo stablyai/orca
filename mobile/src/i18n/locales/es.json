@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Alma actualizada",
+      "bothUpdated": "Alma y memoria actualizadas",
+      "memoryUpdated": "Memoria actualizada"
+    },
     "tidyUp": {
       "tidiedMemory": "Memoria ordenada",
       "changes_one": "{{count}} cambio",
@@ -2533,6 +2538,9 @@
         "changes_other": "{{count}} cambios",
         "tidiedMemory": "Memoria ordenada",
         "changes_many": "{{count}} cambios"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Hora de restablecimiento desconocida."
       }
     },
     "hostOfflineBanner": {
@@ -8511,7 +8519,14 @@
         "unsnoozedMany": "Se canceló el aplazamiento de {{count}} elementos",
         "snoozedMany": "Se pospusieron {{count}} elementos hasta {{when}}"
       },
-      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo."
+      "commentTextLimit": "Un comentario admite hasta {{max}} caracteres. Acórtalo e inténtalo de nuevo.",
+      "commentWait": {
+        "working": "Trabajando en esto…",
+        "busy": "Terminando otra cosa…",
+        "compacting": "Compactando el chat…",
+        "starting": "Iniciando…",
+        "attention": "Te espera en el chat"
+      }
     },
     "needs": {
       "permission": "Se necesita permiso",
@@ -9571,6 +9586,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continúa a las {{time}}",
+      "reachedTitle": "Límite de uso alcanzado",
+      "resetsDetail": "Se restablece: {{time}}",
       "continues": "Continúa a las {{time}}",
       "hitLimit": "Límite alcanzado · se restablece a las {{time}}"
     },

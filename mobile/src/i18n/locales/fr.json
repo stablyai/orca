@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Âme mise à jour",
+      "bothUpdated": "Âme et mémoire mises à jour",
+      "memoryUpdated": "Mémoire mise à jour"
+    },
     "tidyUp": {
       "tidiedMemory": "Mémoire rangée",
       "changes_one": "{{count}} modification",
@@ -2533,6 +2538,9 @@
         "changes_other": "{{count}} modifications",
         "tidiedMemory": "Mémoire rangée",
         "changes_many": "{{count}} modifications"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Heure de réinitialisation inconnue."
       }
     },
     "hostOfflineBanner": {
@@ -8511,7 +8519,14 @@
         "unsnoozedMany": "Report annulé pour {{count}} éléments",
         "snoozedMany": "{{count}} éléments reportés jusqu’à {{when}}"
       },
-      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez."
+      "commentTextLimit": "Un commentaire peut contenir jusqu’à {{max}} caractères. Raccourcissez-le et réessayez.",
+      "commentWait": {
+        "working": "Travaille dessus…",
+        "busy": "Termine autre chose…",
+        "compacting": "Compacte le chat…",
+        "starting": "Démarre…",
+        "attention": "Vous attend dans le chat"
+      }
     },
     "needs": {
       "permission": "Autorisation requise",
@@ -9571,6 +9586,8 @@
     },
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
+      "reachedTitle": "Limite d'utilisation atteinte",
+      "resetsDetail": "Réinitialisation : {{time}}",
       "continues": "Reprend à {{time}}",
       "hitLimit": "Limite atteinte · réinitialisation à {{time}}"
     },

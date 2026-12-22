@@ -1,9 +1,15 @@
-import { useQueries, useQueryClient, type QueryObserverResult } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import {
+  useQueries,
+  useQueryClient,
+  type QueryClient,
+  type QueryObserverResult
+} from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo } from 'react'
 import { isBotItemSnoozed, type BotItem } from '../../../src/shared/bots/bot-items'
 import type { HomeBotRow } from '../home/bots/home-bot-rows'
 import { homeBotsQuery } from '../home/bots/home-bots-query'
 import { hostObserverOptions } from '../query/host-query'
+import type { HostQueryKey } from '../query/host-query-key'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { activityBotItemsQuery, type ActivityBotItemsInput } from './activity-bot-items-query'
 import {
@@ -27,6 +33,43 @@ const combineItems = (results: QueryObserverResult<readonly BotItem[]>[]) => ({
   ),
   failed: results.some((result) => result.isError)
 })
+
+function pruneObsoleteBotItemQueries(
+  queryClient: QueryClient,
+  botRows: readonly HomeBotRow[],
+  hostFilter: string | null
+): void {
+  const liveCounts = new Map<string, number>()
+  for (const row of botRows) {
+    if (row.kind === 'bot' && !row.offline) {
+      liveCounts.set(
+        `${row.pairedHostId}\n${row.executionHost}\n${row.bot.id}`,
+        row.itemsNeedingYou ?? 0
+      )
+    }
+  }
+  if (liveCounts.size === 0) {
+    return
+  }
+  queryClient.removeQueries({
+    queryKey: hostFilter === null ? ['orca'] : ['orca', hostFilter],
+    type: 'inactive',
+    predicate: ({ queryKey }) => {
+      if (queryKey[2] !== activityBotItemsQuery.family) {
+        return false
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activity.botItems queries are built by hostQueryKey with ActivityBotItemsInput.
+      const [, hostId, , target, input] = queryKey as HostQueryKey
+      const botId = typeof input.botId === 'string' ? input.botId : null
+      const count = typeof input.count === 'number' ? input.count : null
+      if (botId === null || count === null) {
+        return false
+      }
+      const currentCount = liveCounts.get(`${hostId}\n${target.exec}\n${botId}`)
+      return currentCount !== undefined && currentCount !== count
+    }
+  })
+}
 
 export type ActivityBotItemsOptions = {
   /** Cap on uncleared bots whose item lists are read; bots matching `alwaysRead` still read too. */
@@ -88,6 +131,12 @@ export function useActivityBotItems(
     loading,
     failed
   } = useQueries({ queries, combine: combineItems, subscribed })
+  // Drop cached lists for past counts so a recurring count (2 -> 3 -> 2) cannot serve stale items.
+  useEffect(() => {
+    if (subscribed) {
+      pruneObsoleteBotItemQueries(queryClient, botRows, hostFilter)
+    }
+  }, [subscribed, queryClient, botRows, hostFilter])
   const itemsByBot = useMemo(
     () => new Map(itemBots.map((bot, at) => [bot.key, results[at]])),
     [itemBots, results]

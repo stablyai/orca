@@ -62,6 +62,18 @@ export function getBrowserPasswordsSearchEntry(t?: Translate): SettingsSearchEnt
         t
       ),
       ...translateSearchKeyword(
+        'settings.browser.passwords.offerToSave',
+        'Offer to save passwords',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'settings.browser.passwords.fillReauth',
+        'Ask for Touch ID before filling',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
         'settings.browser.passwords.searchKeywords.touchId',
         'touch id',
         undefined,

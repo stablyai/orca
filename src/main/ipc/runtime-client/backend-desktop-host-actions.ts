@@ -1,4 +1,5 @@
 import { BrowserWindow, shell, webContents } from 'electron'
+import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -25,12 +26,13 @@ let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
 let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
-const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
+const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress'
+  'workspaceSpace:progress',
+  ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS
 ])
 
 export function setDesktopWindowHostActionHandler(
@@ -73,12 +75,6 @@ export async function handleDesktopHostAction(
 ): Promise<unknown> {
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
-  }
-  if (parsed.op === 'rewatchMountedPaths') {
-    const { rewatchLocalRootAfterRemount } =
-      await import('../filesystem/watchers/filesystem-watcher-local-subscription')
-    await Promise.all(parsed.paths.map(rewatchLocalRootAfterRemount))
-    return null
   }
   if (parsed.op === 'trash') {
     await shell.trashItem(parsed.path)
