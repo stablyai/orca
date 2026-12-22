@@ -8836,7 +8836,14 @@
         "heldTextLimit": "Yanıtların tek bir yorum olarak gider ve bir yorum en fazla {{max}} karakter alır. Bir yanıtı kısaltıp yeniden dene.",
         "sending": "Gönderiliyor…"
       },
-      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin."
+      "commentTextLimit": "Bir yorum en fazla {{max}} karakter olabilir. Kısaltıp yeniden deneyin.",
+      "commentWait": {
+        "working": "Bununla ilgileniyor…",
+        "busy": "Başka bir işi bitiriyor…",
+        "compacting": "Sohbeti sıkıştırıyor…",
+        "starting": "Başlatılıyor…",
+        "attention": "Sohbette sizi bekliyor"
+      }
     },
     "needs": {
       "access": "{{person}} erişim istedi",

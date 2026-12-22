@@ -8511,7 +8511,14 @@
         "unsnoozedMany": "Adiamento de {{count}} itens removido",
         "snoozedMany": "{{count}} itens adiados até {{when}}"
       },
-      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente."
+      "commentTextLimit": "Um comentário aceita até {{max}} caracteres. Encurte-o e tente novamente.",
+      "commentWait": {
+        "working": "Trabalhando nisso…",
+        "busy": "Terminando outra coisa…",
+        "compacting": "Compactando o chat…",
+        "starting": "Iniciando…",
+        "attention": "Aguardando você no chat"
+      }
     },
     "needs": {
       "permission": "Permissão necessária",
