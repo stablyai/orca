@@ -16,6 +16,7 @@ import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { ConnectorFailure } from '../connector-cloud/connector-cloud-request'
 import type { InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { ConnectorRuntimeKind } from '../connector-cloud/connector-machine'
+import { connectorRetryDelayMs } from '../connector-cloud/connector-outbox'
 import {
   isTeamFeatureBlocked,
   onTeamCapabilitiesInvalidated
@@ -27,7 +28,8 @@ import { phoneSignInOn } from './phone-sign-in-switch'
 
 // Between registers, unless the wake offer names its own; a phone is let in only within ten minutes of one.
 const REGISTER_INTERVAL_MS = 4 * 60_000
-const RETRY_BASE_MS = 60_000
+// The shared retry wait doubles from a second; six doublings in, it starts near a minute.
+const RETRY_DOUBLINGS = 6
 const RETRY_MAX_MS = 10 * 60_000
 // An answer that didn't reach the cloud goes again while its request lives (two minutes).
 const ANSWER_RETRY_MS = 10_000
@@ -118,10 +120,12 @@ export class PhoneAccountAccess {
   }
 
   private woke(event: InviteWakeEvent): void {
-    // An outage waits its turn, however often the socket comes back.
-    if (event !== 'closed' && this.failures === 0) {
-      const spread = event === 'opened' ? REOPENED_SPREAD_MS : 0
-      this.schedule((this.deps.random ?? Math.random)() * spread)
+    // After sleep the first try can beat the network, so a reopened socket excuses one failure. Past
+    // that an outage waits its turn, however often the socket comes back.
+    if (event === 'opened' && this.failures <= 1) {
+      this.schedule((this.deps.random ?? Math.random)() * REOPENED_SPREAD_MS)
+    } else if (event === 'shares-changed' && this.failures === 0) {
+      this.schedule(0)
     }
   }
 
@@ -198,29 +202,32 @@ export class PhoneAccountAccess {
         resendMs = Math.max(resendMs, await this.answer(request, removedSessionIds))
       }
     }
+    // Within a sixth either way, so computers that started together drift apart.
+    const jitter = 1 + ((this.deps.random ?? Math.random)() * 2 - 1) / 6
+    let nextMs = (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
     const listed = new Set(openRequests.map((request) => request.requestId))
     for (const [requestId, code] of this.codes) {
-      const mayBeInUse =
-        code.taken === 'unknown' && serverNow < code.expiresAt + UNKNOWN_CODE_GRACE_MS
-      if (!listed.has(requestId) && !mayBeInUse) {
+      const graceMs =
+        code.taken === 'unknown' ? code.expiresAt + UNKNOWN_CODE_GRACE_MS - serverNow : 0
+      if (graceMs > 0) {
+        nextMs = Math.min(nextMs, graceMs)
+      } else if (!listed.has(requestId)) {
         this.discardUnused(code)
         this.codes.delete(requestId)
       }
     }
-    // Within a sixth either way, so computers that started together drift apart.
-    const jitter = 1 + ((this.deps.random ?? Math.random)() * 2 - 1) / 6
-    return resendMs || (wake?.safetyPollMs ?? REGISTER_INTERVAL_MS) * jitter
+    return resendMs || nextMs
   }
 
   private failed(failure: ConnectorFailure): number {
-    // No such route: rolled back, or the switch is off there.
+    // No such route: rolled back, or the switch is off there. No reopened socket excuses that.
     if (failure.status === 404) {
-      this.failures = 1
+      this.failures = 2
       this.deps.cloud.invites.releaseComputers()
       return RETRY_MAX_MS
     }
-    const backoff = RETRY_BASE_MS * 2 ** this.failures++
-    return Math.min(RETRY_MAX_MS, Math.max(backoff, failure.retryAfterMs ?? 0))
+    const doublings = RETRY_DOUBLINGS + this.failures++
+    return connectorRetryDelayMs(doublings, failure, this.deps.random ?? Math.random, RETRY_MAX_MS)
   }
 
   private discardUnused({ deviceId, taken }: MadeCode): void {

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as z from 'zod'
 import {
   ComputerOpenAnswerSchema,
   ComputerRegisterRequestSchema,
@@ -34,6 +35,7 @@ const MINUTE_MS = 60_000
 const HOUR_MS = 60 * MINUTE_MS
 const WAKE_URL = 'wss://wake.test/v1/connector/wake'
 const THIS_COMPUTER = '/v1/computers/this'
+const SHARES = '/v1/test-shares'
 const RELAY_HOST_ID = 'relayHostId00001'
 const identity = {
   userId: 'ada',
@@ -70,6 +72,9 @@ let cloud: {
 
 const fetchImpl: typeof globalThis.fetch = async (input, init) => {
   const { pathname } = new URL(String(input))
+  if (pathname === SHARES) {
+    return Response.json({}, { headers: { 'x-orca-wake-url': WAKE_URL } })
+  }
   if (!pathname.startsWith('/v1/computers')) {
     return connectorCloud.fetch(input, init)
   }
@@ -337,7 +342,7 @@ describe('when a computer calls Orca Cloud', () => {
     cloud.online = false
     before = registers()
     await settle(HOUR_MS)
-    expect(registers() - before).toBeLessThanOrEqual(10)
+    expect(registers() - before).toBeLessThanOrEqual(11)
 
     publishSystemSuspend()
     await settle(10 * MINUTE_MS)
@@ -350,23 +355,62 @@ describe('when a computer calls Orca Cloud', () => {
     expect(error).not.toHaveBeenCalled()
   })
 
-  it('keeps its backoff however often the wake socket comes back', async () => {
+  it.each(['online', 'serves'] as const)(
+    'keeps its backoff with %s false, however often the wake socket comes back',
+    async (lost) => {
+      signIn()
+      access.start()
+      await settle()
+      wake.last?.accept()
+      await settle(MINUTE_MS)
+      // Sharing holds the same socket, so it stays when the computers route is gone.
+      await connector.invites.readShares(SHARES, z.object({}))
+      cloud[lost] = false
+      await settle(20 * MINUTE_MS)
+      const before = registers()
+      for (let flap = 0; flap < 20; flap++) {
+        wake.last?.end(1006)
+        await settle(MINUTE_MS)
+        wake.last?.accept()
+        await settle(MINUTE_MS)
+      }
+      expect(wake.dialed.length).toBeGreaterThan(15)
+      expect(registers() - before).toBeLessThanOrEqual(6)
+    }
+  )
+
+  it('is back soon after sleep when the network comes up just after its first try', async () => {
     signIn()
     access.start()
     await settle()
     wake.last?.accept()
     await settle(MINUTE_MS)
+    publishSystemSuspend()
     cloud.online = false
-    await settle(20 * MINUTE_MS)
+    wake.last?.end(1006)
+    await settle(10 * MINUTE_MS)
+    publishSystemResume()
+    await settle(5_000)
+    cloud.online = true
+    const before = cloud.registered.length
+    wake.last?.accept()
+    await settle(16_000)
+    expect(cloud.registered.length - before).toBe(1)
+  })
+
+  it('hears a reopened socket soon after the wall clock steps forward', async () => {
+    signIn()
+    access.start()
+    await settle()
+    wake.last?.accept()
+    await settle(MINUTE_MS)
+    vi.setSystemTime(Date.now() + HOUR_MS)
+    wake.last?.end(1006)
+    await settle(2_000)
     const before = registers()
-    for (let flap = 0; flap < 20; flap++) {
-      wake.last?.end(1006)
-      await settle(MINUTE_MS)
-      wake.last?.accept()
-      await settle(MINUTE_MS)
-    }
-    expect(wake.dialed.length).toBeGreaterThan(15)
-    expect(registers() - before).toBeLessThanOrEqual(5)
+    wake.last?.accept()
+    await settle(16_000)
+    expect(registers() - before).toBe(1)
   })
 
   it('hears a phone at once after the wall clock steps, or sleep ran past the next call', async () => {
@@ -468,6 +512,8 @@ describe('a phone that asks to open this computer', () => {
       expect(opened(0, phone.secretKey, 'open-2')).toBeNull()
       expect(JSON.stringify(cloud.answers)).not.toContain(code?.deviceToken)
 
+      // The next call no longer lists the request; the phone may not have connected yet.
+      await wakeUp()
       const registry = server.getDeviceRegistry()!
       expect(registry.validateToken(code!.deviceToken)?.name).toBe("Ada's iPhone")
       expect(code!.pairedDeviceId).not.toBe(qr!.pairedDeviceId)
@@ -572,7 +618,8 @@ describe('a phone that asks to open this computer', () => {
     await settle(2 * MINUTE_MS)
     await wakeUp()
     expect(works()).toBe(true)
-    await settle(7 * MINUTE_MS)
+    // The next call is due when that minute ends, not three minutes on.
+    await settle(MINUTE_MS)
     expect(rows()).toEqual([])
   })
 
