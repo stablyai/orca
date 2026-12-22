@@ -374,10 +374,12 @@ export function nativeChatMessagesShareTranscriptRow(
   if (typeof first.transcriptOffset === 'number' && typeof second.transcriptOffset === 'number') {
     return first.transcriptOffset === second.transcriptOffset
   }
+  // Messages decoded from one JSONL line share its source order.
   return (
-    first.role === 'reasoning' &&
-    second.role === 'assistant' &&
-    nativeChatSemanticRowId(first) === second.id
+    (first.transcriptOrder !== undefined && first.transcriptOrder === second.transcriptOrder) ||
+    (first.role === 'reasoning' &&
+      second.role === 'assistant' &&
+      nativeChatSemanticRowId(first) === second.id)
   )
 }
 

@@ -10,17 +10,26 @@ import {
 import { museOrderingMs } from '../../ai-vault/scanners/muse/session-scanner-muse-parser'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { arrayValue, asRecord } from '../../ai-vault/parsing/session-record-fields'
+import type { NativeChatDecodedLine } from './transcript-line-decoder-for-agent'
 import { extractString } from '../../../shared/text/trimmed-string'
 
-export function decodeMuseTranscriptLine(
-  line: string,
-  fallbackId: string
-): NativeChatMessage | null {
+export function decodeMuseTranscriptLine(line: string, fallbackId: string): NativeChatDecodedLine {
   const outer = parseJsonObject(line)
   if (outer && !asRecord(outer.payload) && Array.isArray(outer.children)) {
     return decodeFrameChildren(outer.children, fallbackId)
   }
-  const record = outer
+  return decodeRecord(outer, fallbackId)
+}
+
+// Frames never nest, so a child is decoded as a plain record.
+function decodeSingleMuseRecord(line: string, fallbackId: string): NativeChatMessage | null {
+  return decodeRecord(parseJsonObject(line), fallbackId)
+}
+
+function decodeRecord(
+  record: Record<string, unknown> | null,
+  fallbackId: string
+): NativeChatMessage | null {
   const payload = asRecord(record?.payload)
   if (!record || !payload) {
     return null
@@ -53,20 +62,15 @@ export function decodeMuseTranscriptLine(
   }
 }
 
-// A retained frame batches records; same-role children merge since decoders return one message per line.
-function decodeFrameChildren(children: unknown[], fallbackId: string): NativeChatMessage | null {
+// A retained frame batches records; each decodable child stays its own message with its own role.
+function decodeFrameChildren(children: unknown[], fallbackId: string): NativeChatDecodedLine {
   const decoded = children.flatMap((child, index) => {
     const raw = asRecord(child)?.record_json
     const message =
-      typeof raw === 'string' ? decodeMuseTranscriptLine(raw, `${fallbackId}:${index}`) : null
+      typeof raw === 'string' ? decodeSingleMuseRecord(raw, `${fallbackId}:${index}`) : null
     return message ? [message] : []
   })
-  const first = decoded[0]
-  if (!first) {
-    return null
-  }
-  const sameRole = decoded.filter((message) => message.role === first.role)
-  return { ...first, blocks: sameRole.flatMap((message) => message.blocks) }
+  return decoded.length <= 1 ? (decoded[0] ?? null) : decoded
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {

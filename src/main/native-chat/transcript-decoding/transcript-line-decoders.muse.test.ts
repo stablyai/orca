@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import { nativeChatDecodedMessages } from './transcript-line-decoder-for-agent'
 import { decodeMuseTranscriptLine } from './transcript-line-decoders-muse'
 
 // Muse Code 1.4.14 TUI session: approved bash, request_user_input, denied bash, Esc interrupt.
@@ -109,33 +110,42 @@ describe('decodeMuseTranscriptLine', () => {
       payload: { refill_blocks: [{ text: '  hi\n' }, { text: '   ' }] }
     })
     const frame = JSON.stringify({ retained_frame: 'x', children: [{ record_json: child }] })
-    const decoded = decodeMuseTranscriptLine(frame, 'fallback')
+    const [decoded] = nativeChatDecodedMessages(decodeMuseTranscriptLine(frame, 'fallback'))
     expect(decoded?.id).toBe('child-1')
     expect(decoded?.role).toBe('user')
     expect(decoded?.blocks).toEqual([{ type: 'text', text: '  hi\n' }])
   })
 
-  it('merges same-role children of one frame and reads frames lacking retained_frame', () => {
-    const assistant = (id: string, text: string) =>
+  it('emits one message per child so mixed roles in a frame are all preserved', () => {
+    const rec = (id: string, payload: object) =>
       JSON.stringify({
         id,
         recorded_at: 1793949171954000,
         payload_type: 'runtime.session',
-        payload: { kind: 'run', event: { kind: 'assistant_message_committed', text } }
+        payload
       })
+    const assistant = (id: string, text: string) =>
+      rec(id, { kind: 'run', event: { kind: 'assistant_message_committed', text } })
     const frame = JSON.stringify({
       children: [
         { record_json: assistant('a1', 'one') },
         { record_json: '{not json' },
+        {
+          record_json: JSON.stringify({
+            id: 'u1',
+            recorded_at: 1793949171954000,
+            payload_type: 'runtime.user_intent.accepted',
+            payload: { refill_blocks: [{ text: 'q' }] }
+          })
+        },
         { record_json: assistant('a2', 'two') }
       ]
     })
-    const decoded = decodeMuseTranscriptLine(frame, 'fallback')
-    expect(decoded?.id).toBe('a1')
-    expect(decoded?.role).toBe('assistant')
-    expect(decoded?.blocks).toEqual([
-      { type: 'text', text: 'one' },
-      { type: 'text', text: 'two' }
+    const decoded = nativeChatDecodedMessages(decodeMuseTranscriptLine(frame, 'fallback'))
+    expect(decoded.map((m) => [m.id, m.role])).toEqual([
+      ['a1', 'assistant'],
+      ['u1', 'user'],
+      ['a2', 'assistant']
     ])
   })
 

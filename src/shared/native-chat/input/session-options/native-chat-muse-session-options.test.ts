@@ -3,6 +3,7 @@ import { getAgentSessionOptionCatalog } from '../../../agent-session/options/age
 import { createStructuredAgentSessionOptionState } from '../../../agent-session/options/structured-agent-session-options'
 import { structuredAgentSessionOptionSnapshot } from '../../../agent-session/options/view/structured-agent-session-option-snapshot'
 import { canToggleNativeChat } from '../../native-chat-availability'
+import { createNativeChatSessionOptionRecord } from './native-chat-session-option-state'
 import {
   buildNativeChatSessionOptionSnapshot,
   withTrackedNativeChatModel
@@ -14,7 +15,7 @@ describe('Muse native chat options', () => {
     const snapshot = buildNativeChatSessionOptionSnapshot({
       catalog,
       models: [],
-      record: { agent: 'muse', valuesByModel: {} } as never,
+      record: createNativeChatSessionOptionRecord('muse'),
       mode: 'live',
       modelLabel: 'Model',
       liveTransport: 'agent-session'
@@ -36,7 +37,7 @@ describe('Muse native chat options', () => {
     const snapshot = buildNativeChatSessionOptionSnapshot({
       catalog: getAgentSessionOptionCatalog('omp')!,
       models: [],
-      record: { agent: 'omp', valuesByModel: {} } as never,
+      record: createNativeChatSessionOptionRecord('omp'),
       mode: 'live',
       modelLabel: 'Model',
       liveTransport: 'agent-session'
@@ -48,7 +49,7 @@ describe('Muse native chat options', () => {
     const catalog = getAgentSessionOptionCatalog('muse')!
     const models = withTrackedNativeChatModel(catalog, [], {
       agent: 'muse',
-      model: { value: 'm-1', source: 'reported' } as never
+      model: { value: 'm-1', source: 'reported' }
     })
     expect(models[0]?.options.map((option) => option.id)).toEqual(['effort'])
   })
@@ -57,7 +58,7 @@ describe('Muse native chat options', () => {
     const catalog = getAgentSessionOptionCatalog('cursor')!
     const models = withTrackedNativeChatModel(catalog, [], {
       agent: 'cursor',
-      model: { value: 'cursor-grok-4.6-high', source: 'reported' } as never
+      model: { value: 'cursor-grok-4.6-high', source: 'reported' }
     })
     expect(models[0]?.options.some((option) => option.apply.composedIntoModel)).toBe(false)
   })
