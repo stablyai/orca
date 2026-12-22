@@ -36078,6 +36078,11 @@
     "failedDiskFull": "你的磁碟已滿。",
     "failedNotFound": "Orca 在這台電腦上找不到 {{agent}}。",
     "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
-    "failedSave": "Orca 無法儲存你的設定。"
+    "failedSave": "Orca 無法儲存你的設定。",
+    "noticeTitle": "代理程式即時狀態已開啟",
+    "noticeBody": "Orca 已設定 CLI 掛鉤，讓你查看代理程式何時正在工作、等待你的輸入或已完成。",
+    "noticeSettingsLink": "設定 › 代理程式",
+    "turnOff": "關閉",
+    "gotIt": "知道了"
   }
 }

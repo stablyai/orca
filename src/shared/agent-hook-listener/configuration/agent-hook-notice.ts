@@ -12,8 +12,7 @@ export type AgentHookEdit = {
   retry?: 'saved' | 'unsaved'
 }
 
-/** `settled`: a switch to CLI or the main switch finished for these agents. */
-export type AgentHookNotice = { kind: 'settled'; failed: AgentHookInstallStatus[] } & Omit<
-  AgentHookEdit,
-  'retry'
->
+/** `on`: CLI hooks are live, at the first CLI hook or a global switch to CLI; `settled`: a switch to CLI or the main switch finished for these agents. */
+export type AgentHookNotice =
+  | { kind: 'on' }
+  | ({ kind: 'settled'; failed: AgentHookInstallStatus[] } & Omit<AgentHookEdit, 'retry'>)
