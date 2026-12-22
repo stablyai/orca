@@ -11,6 +11,7 @@ This folder holds the plan for making Quibo the outer layer that wraps Orca. The
 | ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | [ARCHITECTURE.md](./ARCHITECTURE.md)           | Final architecture diagrams, per-org profile scoping, Orca Bots wrapping, data ownership, adapter contract, least-privilege RBAC, upstream sync |
 | [PLAN.md](./PLAN.md)                           | Phases 0–5 and proposed tasks Q-400..Q-417 (shrunk Phases 2–3 by reusing Orca Bots & quota auto-switch)                                         |
+| [LH-TICKET-FLOWS.md](./LH-TICKET-FLOWS.md)     | How the Learning Heroes feature, bugfix and chore flows and their human gates map to Quibo workflow steps                                       |
 | [CLOUD-RELAY-SPIKE.md](./CLOUD-RELAY-SPIKE.md) | Decision (2026-12-22): no Orca Cloud at all; corrected connector table & Tailscale-only rule                                                    |
 | [SLACK-SOCKET-MODE.md](./SLACK-SOCKET-MODE.md) | Phase 2 design doc: `quibo-engine` Slack Socket Mode ingress with least-privilege RBAC                                                          |
 | [INSTALL-ORCAD.md](./INSTALL-ORCAD.md)         | macOS orcad build (incl. mobile web bundle), Node 24.22.3 requirement, and launchd bootstrap runbook                                            |
