@@ -11,7 +11,7 @@ import { readForkHydration } from './agent-session-fork-founding'
 
 import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { resolveInitialAgentSessionLaunchDirectory } from './structured-agent-session-attach-preparation'
 
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 
@@ -95,16 +95,14 @@ export async function foundConversation(
       )
     }
   }
-  // Pinned when the host named a folder (an adopted sub-folder conversation) or the workspace floats.
+  // Pinned when the host named a folder (adopted/forked chat), the workspace floats, or project agentCwd applies.
   const launchDirectory = prior
     ? undefined
-    : (options.hostLaunchDirectory ??
-      (isFloatingWorkspaceId(params.location.workspaceId)
-        ? await deps.resolveWorkspacePath?.(params.location.workspaceId)
-        : undefined))
-  if (!prior && isFloatingWorkspaceId(params.location.workspaceId) && !launchDirectory) {
-    throw new Error('floating_agent_session_launch_directory_unavailable')
-  }
+    : await resolveInitialAgentSessionLaunchDirectory(
+        deps,
+        params.location.workspaceId,
+        options.hostLaunchDirectory
+      )
   const request = reserveRequestFor({
     sessionId,
     params,

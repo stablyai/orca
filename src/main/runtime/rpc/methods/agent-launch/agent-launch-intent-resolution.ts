@@ -11,7 +11,6 @@ import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-l
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
-import { resolveAgentLaunchCwdForWorktree } from '../../../workspaces/task-folder/project-agent-cwd-lookup'
 
 import type { EarlyAgentLaunchTab } from './agent-launch-tab-publication'
 
@@ -43,26 +42,17 @@ async function agentLaunchIntent(
   /** The pane of a tab already shown for this launch; the spawn must land in it. */
   publishedPaneKey: string | undefined
 ): Promise<ResolvedAgentLaunchIntent> {
-  const target = await agentLaunchTarget(params, runtime)
-  const resolvedCwd =
-    target.kind === 'existing'
-      ? resolveAgentLaunchCwdForWorktree(runtime.requireStore?.(), {
-          worktreeId: target.worktree,
-          connectionId: target.connectionId,
-          requestedCwd: params.cwd
-        })
-      : params.cwd
   const paneKey = publishedPaneKey ?? params.paneKey
   return {
     agent: params.agent,
-    target,
+    target: await agentLaunchTarget(params, runtime),
     ...(params.prompt ? { prompt: params.prompt } : {}),
     ...(params.sessionOptions ? { sessionOptions: params.sessionOptions } : {}),
     ...(params.chatOptions ? { chatOptions: params.chatOptions } : {}),
     ...(params.reuseTerminal ? { reuseTerminal: params.reuseTerminal } : {}),
     // `null` means "no arguments" and must survive; only absence falls back to the settings default.
     ...(params.agentArgs !== undefined ? { agentArgs: params.agentArgs } : {}),
-    ...(resolvedCwd ? { cwd: resolvedCwd } : {}),
+    ...(params.cwd ? { cwd: params.cwd } : {}),
     ...(params.launchSource ? { launchSource: params.launchSource } : {}),
     ...(paneKey ? { paneKey } : {}),
     ...(params.sessionId ? { sessionId: params.sessionId } : {}),

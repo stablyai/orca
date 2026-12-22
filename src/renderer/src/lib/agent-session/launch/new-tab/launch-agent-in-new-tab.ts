@@ -103,7 +103,8 @@ function openAgentInNewTab(
     workspace: { kind: workspaceKindForWorktreeId(worktreeId), worktreeId },
     prompt: trimmedPrompt,
     promptDelivery: routePromptDelivery,
-    tuiCustomization: { cwd: initialCwd },
+    // Project agentCwd runs inside native chat via hostLaunchDirectory; only explicit caller cwd forces a terminal.
+    tuiCustomization: { cwd: requestedInitialCwd },
     ...(sessionOptions ? { launchOptions: sessionOptions } : {}),
     ...(args.chatSessionOptions !== undefined
       ? { chatLaunchOptions: args.chatSessionOptions }

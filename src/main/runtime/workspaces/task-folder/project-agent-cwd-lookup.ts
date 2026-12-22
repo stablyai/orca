@@ -2,6 +2,7 @@ import {
   getConnectionExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { resolveTaskFolderAgentLaunchCwd } from '../../../../shared/project/task-folder/project-agent-cwd'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import {
@@ -63,13 +64,7 @@ export function resolveAgentLaunchCwdForWorktree(
 ): string | undefined {
   const hostId = getConnectionExecutionHostId(args.connectionId)
   const meta =
-    store?.getWorktreeMetaForHost && args.worktreeId
-      ? readWorktreeMetaForHost(
-          { getWorktreeMetaForHost: store.getWorktreeMetaForHost },
-          args.worktreeId,
-          hostId
-        )
-      : undefined
+    store && args.worktreeId ? readWorktreeMetaForHost(store, args.worktreeId, hostId) : undefined
   const taskFolderRoot = args.taskFolderRoot ?? meta?.taskFolderRoot
   if (!taskFolderRoot) {
     return args.requestedCwd?.trim() || undefined
@@ -126,4 +121,31 @@ export async function resolveTerminalCreateOptionsWithAgentCwd<
   return plannedOpts.launchAgent && plannedOpts.cwd === opts.cwd
     ? withConfiguredAgentLaunchCwd(store, workspace, plannedOpts, createdWorktree)
     : plannedOpts
+}
+
+/** Return a multi-repo chat's initial pinned launch directory only when distinct from taskFolderRoot and present on disk. */
+export async function resolveExistingProjectAgentLaunchDirectory(
+  store: ProjectAgentCwdLookupStore | null | undefined,
+  args: {
+    worktreeId?: string
+    repoId?: string | null
+    projectId?: string | null
+    worktreePath?: string | null
+    taskFolderRoot?: string | null
+    connectionId?: string | null
+  },
+  directoryExists: (targetPath: string) => Promise<boolean>
+): Promise<string | undefined> {
+  if (!args.taskFolderRoot) {
+    return undefined
+  }
+  const candidate = resolveAgentLaunchCwdForWorktree(store, args)
+  if (
+    !candidate ||
+    normalizeRuntimePathForComparison(candidate) ===
+      normalizeRuntimePathForComparison(args.taskFolderRoot)
+  ) {
+    return undefined
+  }
+  return (await directoryExists(candidate)) ? candidate : undefined
 }

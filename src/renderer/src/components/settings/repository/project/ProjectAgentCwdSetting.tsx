@@ -90,11 +90,11 @@ export function ProjectAgentCwdSetting({
     } else {
       delete nextConfig.agentCwd
     }
-    const configPayload = Object.keys(nextConfig).length > 0 ? nextConfig : undefined
 
     setSaving(true)
     setErrorText(null)
-    void Promise.resolve(updateProject(project.id, { config: configPayload })).then(
+    // Send {} instead of undefined when clearing the last key so IPC/RPC validation keeps `config` in updates.
+    void Promise.resolve(updateProject(project.id, { config: nextConfig })).then(
       (result) => {
         setSaving(false)
         if (result === false) {
