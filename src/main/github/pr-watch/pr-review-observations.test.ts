@@ -77,6 +77,11 @@ it('preserves eligible posts when GitHub returns partial GraphQL data on a faile
           comments: page([post('first-page')], 'older'),
           reviews: page([]),
           reviewThreads: page([
+            {
+              id: 'failed-thread',
+              isResolved: false,
+              comments: { ...page([]), nodes: null }
+            },
             { id: 'open-thread', isResolved: false, comments: page([post('inline')], 'replies') }
           ])
         }

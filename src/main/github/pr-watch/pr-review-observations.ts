@@ -58,7 +58,11 @@ function connectionSchema<T extends z.ZodType>(node: T) {
 
 const postsSchema = lazyZodSchema(() => connectionSchema(postSchema))
 const threadSchema = lazyZodSchema(() =>
-  z.object({ id: z.string(), isResolved: z.boolean(), comments: postsSchema })
+  z.object({
+    id: z.string(),
+    isResolved: z.boolean(),
+    comments: postsSchema.optional().catch(undefined)
+  })
 )
 const sourcesSchema = lazyZodSchema(() =>
   z.object({
@@ -176,9 +180,14 @@ export async function readPRReviewObservations(
       if (!thread || thread.isResolved) {
         continue
       }
+      const { comments } = thread
+      if (!comments) {
+        errors.push(new Error('Incomplete GitHub review thread comments'))
+        continue
+      }
       let resolved = false
       await attempt(() =>
-        finishSource(thread.comments, async (cursor) => {
+        finishSource(comments, async (cursor) => {
           const { node } = await readPage(threadResponseSchema, THREAD_REPLIES_QUERY, {
             threadId: thread.id,
             cursor
@@ -191,7 +200,7 @@ export async function readPRReviewObservations(
         })
       )
       if (!resolved) {
-        await attempt(() => save(botPosts(thread.comments.nodes, 'inline comment')))
+        await attempt(() => save(botPosts(comments.nodes, 'inline comment')))
       }
     }
   }
