@@ -126,7 +126,10 @@ export class StructuredAgentSessionUsageLimitContinue {
       running: () => !this.disposed,
       cancelling: (id, cut) => this.cancelling.has(JSON.stringify([id, identity(cut)])),
       readCut: async (id) => {
-        const c = await this.cold.readForSweep(id, true)
+        // A sweep already in flight may have read the journal before this turn failed.
+        const c = deps.sessions.has(id)
+          ? await deps.readLoadedCut(id)
+          : await this.cold.readForSweep(id, true)
         return c === 'unreadable' ? null : this.activeCut(id, c)
       },
       onHold: (sessionId) => this.schedule.wakeForHold(sessionId)
