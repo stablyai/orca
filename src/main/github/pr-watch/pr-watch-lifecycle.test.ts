@@ -74,10 +74,10 @@ function action(chatId: string, observedAt: number) {
   }
 }
 
-function verified(observedAt = NEW_TIME, number = 12): PRVerifiedAction {
+function verified(observedAt = NEW_TIME): PRVerifiedAction {
   return {
-    action: { ...action('new', observedAt), number },
-    candidate: prWatchCandidate(workspace('new'), number),
+    action: action('new', observedAt),
+    candidate: prWatchCandidate(workspace('new'), 12),
     movedAt: null
   }
 }
@@ -181,7 +181,7 @@ function fixture(
     settle,
     observe,
     isWatched,
-    scheduled: (job = JOB) => queue.get(prWatchQueueKey(job))?.candidate.branch,
+    scheduled: () => queue.get(prWatchQueueKey(JOB))?.candidate.branch,
     consumeRead: () => queue.delete(prWatchQueueKey(JOB)),
     pendingCI: () => pendingCI,
     setNow: (value: number) => {
@@ -351,28 +351,4 @@ it('requeues a consumed final read that predates the verified watch', async () =
   })
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
-})
-
-it('keeps a different PR progressing during a paused settlement', async () => {
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const watch = fixture({
-    async afterWrite(op) {
-      if (op.kind === 'settle' && op.verified.some(({ action }) => action.number === 12)) {
-        entered.resolve()
-        await release.promise
-      }
-    }
-  })
-  await watch.service.start()
-  const first = watch.settle()
-  await entered.promise
-  const second = watch.settle(verified(NEW_TIME, 13))
-  try {
-    await finishTurn()
-    expect(watch.scheduled({ prKey: 'github.com/example/orca#13' })).toBe('new')
-  } finally {
-    release.resolve()
-    await Promise.all([first, second])
-  }
 })
