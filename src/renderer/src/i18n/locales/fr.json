@@ -892,7 +892,7 @@
         },
         "026624e2ec": "Afficher l'icône dans la barre de menus",
         "linuxTitle": "Afficher l’icône de la barre d’état",
-        "linuxDescription": "Garder Orca dans la zone de notification. Tant que l’icône est masquée, fermer la fenêtre réduit Orca."
+        "linuxDescription": "Garder Orca dans la zone de notification. Tant que l’icône est masquée, « Réduire dans la zone de notification à la fermeture » réduit simplement la fenêtre."
       },
       "chat": {
         "fontFamily": "Police",

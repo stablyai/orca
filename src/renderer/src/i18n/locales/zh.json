@@ -237,7 +237,7 @@
         },
         "026624e2ec": "显示菜单栏图标",
         "linuxTitle": "显示托盘图标",
-        "linuxDescription": "在系统托盘中保留 Orca。隐藏时，关闭窗口会将 Orca 最小化。"
+        "linuxDescription": "在系统托盘中保留 Orca。隐藏时，“关闭时最小化到托盘”会改为将窗口最小化。"
       },
       "chat": {
         "fontFamily": "字体",

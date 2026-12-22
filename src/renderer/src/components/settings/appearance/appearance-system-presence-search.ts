@@ -73,7 +73,7 @@ const getLinuxTrayIconEntryCatalog = createLocalizedCatalog((): SettingsSearchEn
     title: translate('settings.appearance.menuBarIcon.linuxTitle', 'Show tray icon'),
     description: translate(
       'settings.appearance.menuBarIcon.linuxDescription',
-      'Keep Orca in the system tray. While it is hidden, closing the window minimizes Orca.'
+      'Keep Orca in the system tray. While it is hidden, Minimize to tray on close minimizes the window instead.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.appearance.search.tray.tray', 'tray'),

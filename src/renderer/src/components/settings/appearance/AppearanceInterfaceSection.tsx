@@ -371,7 +371,7 @@ export function AppearanceInterfaceSection({
                 // With no tray icon, close falls back to minimize so the window stays reachable.
                 description={t(
                   'settings.appearance.menuBarIcon.linuxDescription',
-                  'Keep Orca in the system tray. While it is hidden, closing the window minimizes Orca.'
+                  'Keep Orca in the system tray. While it is hidden, Minimize to tray on close minimizes the window instead.'
                 )}
                 checked={settings.showMenuBarIcon !== false}
                 onChange={() =>

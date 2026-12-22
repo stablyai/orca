@@ -237,7 +237,7 @@
         },
         "026624e2ec": "Mostrar icono en la barra de menús",
         "linuxTitle": "Mostrar icono en la bandeja",
-        "linuxDescription": "Mantén Orca en la bandeja del sistema. Mientras esté oculto, cerrar la ventana minimiza Orca."
+        "linuxDescription": "Mantén Orca en la bandeja del sistema. Mientras esté oculto, «Minimizar a la bandeja al cerrar» minimiza la ventana en su lugar."
       },
       "chat": {
         "fontFamily": "Fuente",
