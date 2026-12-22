@@ -1,6 +1,7 @@
 import { stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
 import { resolveCommandOnLocalPath } from '../../../ipc/command-path/command-path-resolver'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import {
   resolveHiddenProbeCwdAsync,
   withHiddenProbeCwdRecovery
@@ -80,6 +81,7 @@ export function runGrokSubprocess(
       cwd = nextCwd ?? cwd
       return run({
         ...params,
+        env: { ...params.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
         cwd,
         maxOutputBytes: GROK_MAX_OUTPUT_BYTES,
         terminationBarrier: true,

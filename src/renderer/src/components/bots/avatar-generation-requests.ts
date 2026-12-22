@@ -62,8 +62,8 @@ function cancelRun(request: Request): void {
 export function setWaitingPicture(key: string, made: GeneratedAvatar | null): void {
   if (made) {
     waiting.set(key, made)
-  } else {
-    waiting.delete(key)
+  } else if (!waiting.delete(key)) {
+    return
   }
   notify()
 }
@@ -140,9 +140,7 @@ export function startAvatarRequest({
       owner.kind === 'bot'
         ? { kind: 'bot', ref: { hostId: owner.bot.hostId, id: owner.bot.id }, name: owner.bot.name }
         : owner,
-    eligible: true,
-    host,
-    anchor: null
+    host
   }
   requests.set(id, request)
   notify()

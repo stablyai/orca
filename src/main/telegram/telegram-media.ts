@@ -1,5 +1,8 @@
 // Telegram attachment adapter (20 MB Bot API limit) on the shared inbound pipeline, and reply.md upload.
-import { isConnectorFileId } from '../../shared/connectors/connector-file-line'
+import {
+  formatConnectorFileLines,
+  isConnectorFileId
+} from '../../shared/connectors/connector-file-line'
 import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import {
   formatInboundPromptWithAttachments,
@@ -7,7 +10,12 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
+import { formatTelegramMessageRef } from './telegram-action-refs'
+import {
+  telegramReplyAccount,
+  type TelegramConversationTarget,
+  type TelegramRoutedMessage
+} from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
@@ -25,7 +33,10 @@ export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
 
-export function listTelegramAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
+export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
+  (msg.album ?? [msg]).flatMap(listOwnAttachments)
+
+function listOwnAttachments(msg: TelegramMessage): TelegramAttachmentEntry[] {
   const out: TelegramAttachmentEntry[] = []
   if (msg.photo && msg.photo.length > 0) {
     const largest = msg.photo.reduce((best, cur) =>
@@ -132,7 +143,7 @@ export async function downloadTelegramFile(
 export async function prepareInboundTelegramText(
   client: TelegramBotApiClient,
   msg: TelegramMessage,
-  target: { chatId: number; kind: 'dm' | 'topic' | 'chain'; threadId?: number },
+  target: TelegramConversationTarget,
   parts: (string | undefined)[],
   claimNotices: () => Promise<boolean>,
   options?: {
@@ -141,9 +152,18 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
+  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const { telegramBotId, chatId } = target
+  const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(
     {
       listAttachments: listTelegramAttachments,
+      listMore: (more) =>
+        formatConnectorFileLines(
+          more.map((file) => ({ ...file, type: file.mimeType })),
+          ref,
+          'telegram'
+        ),
       async downloadAttachment(item, { maxBytes, signal }) {
         try {
           return await downloadTelegramFile(client, item.key, maxBytes, signal)
@@ -158,7 +178,6 @@ export async function prepareInboundTelegramText(
   if (options?.signal?.aborted) {
     return { text: '', images: [] }
   }
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
   // Claimed once per message, so a retried update does not post its skip notice again.
   if (resolved.notice && (await claimNotices())) {
     await client

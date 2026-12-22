@@ -1,3 +1,5 @@
+import { assertNamedCodexHome } from '../../trust/project-trust/codex-project-trust-home-guard'
+import type { NamedCodexHomeGuard } from '../../trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
 import { withHookPassEditGuard } from './codex-hook-pass-edit-guard'
 import {
@@ -27,13 +29,14 @@ export type CodexHookPassRequest =
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
+  guard?: NamedCodexHomeGuard
   /** The launch's owed config mirror, run first as the main thread used to. */
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
   observation: CapturedFileObservation | null
 }
 
-export type TransportedError = { name: string; message: string; code?: string }
+export type TransportedError = { name: string; message: string; code?: string; path?: string }
 
 export type CodexHookPassWorkerResult = {
   config?: { value: boolean } | { error: TransportedError }
@@ -48,7 +51,8 @@ const PASS_ATTEMPTS = 3
 export function toTransportedError(error: unknown): TransportedError {
   const value = error instanceof Error ? error : new Error(String(error))
   const code = 'code' in value && typeof value.code === 'string' ? value.code : undefined
-  return { name: value.name, message: value.message, ...(code ? { code } : {}) }
+  const path = 'path' in value && typeof value.path === 'string' ? value.path : undefined
+  return { name: value.name, message: value.message, code, path }
 }
 
 function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
@@ -69,6 +73,9 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
 }
 
 function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
+  if (request.guard) {
+    assertNamedCodexHome(request.guard)
+  }
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {
     try {
