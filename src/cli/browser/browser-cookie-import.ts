@@ -66,7 +66,13 @@ export function formatCookieSources(result: BrowserDetectProfilesResult): string
   return result.browsers
     .map((browser) => {
       const profiles = browser.profiles
-        .map((p) => (p.name === p.directory ? p.name : `${p.name} (${p.directory})`))
+        .map(({ name, directory }) =>
+          name === directory ||
+          (browser.family === 'firefox' &&
+            name.replace(/^\d+\. /u, '').startsWith(`${directory} · `))
+            ? name
+            : `${name} (${directory})`
+        )
         .join(', ')
       const heading = formatBrowser(browser)
       return profiles ? `${heading.padEnd(width)}${profiles}` : heading

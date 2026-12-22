@@ -260,24 +260,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
 
 export function firefoxImportProfiles(rows: { profile: BrowserProfile }[]): BrowserProfile[] {
-  const counts = new Map<string, number>()
-  const labels = rows.map(({ profile }) => firefoxDisplayLabel(profile.name))
-  const keys = labels.map(firefoxLabelKey)
-  for (const key of keys) {
-    counts.set(key, (counts.get(key) ?? 0) + 1)
-  }
-  const qualifiedName = (directory: string, i: number) => {
+  // Distinct Firefox names can look identical. Keep the source visible when there is a choice.
+  const profiles = rows.map(({ profile }, i) => {
+    const { directory } = profile
+    const name = firefoxDisplayLabel(profile.name)
     const folder = firefoxLabelKey(directory) ? firefoxDisplayLabel(directory) : String(i + 1)
-    return keys[i] ? `${folder} · ${labels[i]}` : folder
-  }
-  const profiles = rows.map(({ profile: { directory } }, i) => ({
-    name: keys[i] && counts.get(keys[i]) === 1 ? labels[i] : qualifiedName(directory, i),
-    directory
-  }))
-  // A registered name can itself equal a generated label.
+    const qualified = rows.length > 1 && name !== folder ? `${folder} · ${name}` : name
+    return { name: firefoxLabelKey(name) ? qualified : folder, directory }
+  })
   if (new Set(profiles.map(({ name }) => firefoxLabelKey(name))).size !== profiles.length) {
     profiles.forEach((profile, i) => {
-      profile.name = `${i + 1}. ${qualifiedName(profile.directory, i)}`
+      profile.name = `${i + 1}. ${profile.name}`
     })
   }
   return profiles

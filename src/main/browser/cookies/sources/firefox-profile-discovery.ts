@@ -176,13 +176,11 @@ export async function discoverFirefoxProfilesWithFs(
         applyName(scanned, profile.name)
         continue
       }
-      const prior = pending.get(lexicalKey)
+      const prior = pending.get(profile.folder)
       if (prior) {
-        if (prior.folder === profile.folder) {
-          prior.name ??= profile.name
-        }
+        prior.name ??= profile.name
       } else {
-        pending.set(lexicalKey, profile)
+        pending.set(profile.folder, profile)
       }
     }
   }
@@ -193,7 +191,16 @@ export async function discoverFirefoxProfilesWithFs(
 
   // Lazily index scanned root realpaths (once per root, never per child dir) and lowercase basenames for alias checks.
   const rootFoldersByBasenameLower = new Map<string, string[]>()
-  const stattedRootFolders = new Set<string>()
+  const indexed = new Set<DiscoveredFirefoxProfile>()
+  const indexInode = async (profile: DiscoveredFirefoxProfile) => {
+    if (!indexed.has(profile)) {
+      indexed.add(profile)
+      const inode = inodeKey(await fsApi.statPath(profile.folder))
+      if (inode) {
+        byInode.set(inode, profile)
+      }
+    }
+  }
   for (const batch of scannedRootBatches) {
     const realRoot = await fsApi.realpath(batch.profilesRoot)
     const rootForChildren = realRoot && realRoot !== batch.profilesRoot ? realRoot : null
@@ -231,6 +238,18 @@ export async function discoverFirefoxProfilesWithFs(
     }
   )
 
+  // A junction may resolve to a registered folder with different casing on Windows.
+  const directByTarget = new Map<string, FirefoxIniProfile>()
+  if (isWin32) {
+    for (const { profile, stat, realFolder } of probed) {
+      if (stat && firefoxProfileFolderKey(profile.folder) === firefoxProfileFolderKey(realFolder)) {
+        const key = inodeKey(stat) ?? realFolder
+        const first = directByTarget.get(key) ?? profile
+        first.name ??= profile.name
+        directByTarget.set(key, first)
+      }
+    }
+  }
   for (const entry of probed) {
     if (!entry.stat) {
       continue
@@ -244,21 +263,27 @@ export async function discoverFirefoxProfilesWithFs(
     if (existing) {
       // Windows can enable case-sensitive directories. A folded spelling alone cannot prove identity.
       if (
+        isWin32 &&
+        entryInode &&
+        existing.folder !== entry.realFolder &&
+        !byInode.has(entryInode)
+      ) {
+        await indexInode(existing)
+      }
+      if (
         !isWin32 ||
         existing.folder === entry.realFolder ||
-        (entryInode && byInode.get(entryInode) === existing) ||
-        (entryInode && entryInode === inodeKey(await fsApi.statPath(existing.folder)))
+        (entryInode && byInode.get(entryInode) === existing)
       ) {
         applyName(existing, entry.profile.name)
       }
       continue
     }
 
-    const direct = pending.get(realKey)
+    const direct =
+      directByTarget.get(entryInode ?? entry.realFolder) ?? pending.get(entry.realFolder)
     if (direct && direct !== entry.profile) {
-      if (direct.folder === entry.realFolder) {
-        direct.name ??= entry.profile.name
-      }
+      direct.name ??= entry.profile.name
       continue
     }
 
@@ -267,13 +292,9 @@ export async function discoverFirefoxProfilesWithFs(
       const candidates = rootFoldersByBasenameLower.get(basename(entry.realFolder).toLowerCase())
       if (candidates) {
         for (const candidate of candidates) {
-          if (!stattedRootFolders.has(candidate)) {
-            stattedRootFolders.add(candidate)
-            const candidateInode = inodeKey(await fsApi.statPath(candidate))
-            const scanned = byPath.get(firefoxProfileFolderKey(candidate))
-            if (candidateInode && scanned) {
-              byInode.set(candidateInode, scanned)
-            }
+          const scanned = byPath.get(firefoxProfileFolderKey(candidate))
+          if (scanned) {
+            await indexInode(scanned)
           }
         }
         const alias = byInode.get(entryInode)
@@ -293,6 +314,7 @@ export async function discoverFirefoxProfilesWithFs(
     applyName(added, name)
     byPath.set(realKey, added)
     if (entryInode) {
+      indexed.add(added)
       byInode.set(entryInode, added)
     }
     usedIds.add(id)
