@@ -1,4 +1,4 @@
-import { orderPRWatchOutcome } from './pr-watch-outcome-order'
+import { orderPRWatchOutcome, PRWatchSettlements } from './pr-watch-outcome-order'
 import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
 // The host's CI-line service: chats' verified PR actions start watches the pr-refresh queue reads;
 // each new final result on a head becomes one line in every chat that owned the PR when it landed.
@@ -39,6 +39,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
+  private readonly settlements = new PRWatchSettlements()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
@@ -159,13 +160,12 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
-    await this.deps.database.write({ kind: 'settle', row, indices, verified })
-    if (this.stopped) {
-      return
-    }
-    for (const { action, candidate } of verified) {
-      await this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
-    }
+    await this.settlements.settle(
+      verified,
+      () => this.deps.database.write({ kind: 'settle', row, indices, verified }),
+      ({ action, candidate }) =>
+        this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
+    )
   }
 
   private async watchChatPR(
@@ -261,7 +261,9 @@ export class PRWatchService {
         refresh.schedulePRWatchRead({ prKey }, retry.candidate, this.now() + CLOSE_RETRY_MS)
       }
     }
-    const obsolete = () => this.stopped || (closedAt && this.chatWatches.get(prKey) !== active)
+    const obsolete = () =>
+      this.stopped ||
+      (closedAt && (this.chatWatches.get(prKey) !== active || this.settlements.has(prKey)))
     if (obsolete() || !pr.headSha) {
       return
     }

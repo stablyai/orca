@@ -346,28 +346,36 @@ it.each([
   { scenario: 'cleanup crosses the watch deadline', mode: 'expiry' },
   { scenario: 'SQLite rejects the first close write after expiry', mode: 'expiry-failure' },
   { scenario: 'the host stops just after saving the close', mode: 'stop' },
-  { scenario: 'a newer watch settles during closure persistence', mode: 'renewal' }
+  { scenario: 'a newer watch settles during closure persistence', mode: 'renewal' },
+  {
+    scenario: 'a newer settlement commits before the host sees its acknowledgement',
+    mode: 'queued-renewal'
+  }
 ])('preserves accepted CI when $scenario', async ({ mode }) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
   const domain = await openWatchDatabase(root)
   const storage = prWatchStorage(domain)
   let stoppedAfterClose = false
+  let renewal: Promise<void> | undefined
+  const acknowledgeSettlement = Promise.withResolvers<void>()
+  const renews = mode === 'renewal' || mode === 'queued-renewal'
   const prKey = 'github.com/stablyai/orca#42'
   const movedHead = 'b'.repeat(40)
   const database: PRWatchStorage =
-    mode === 'stop' || mode === 'renewal'
+    mode === 'stop' || renews
       ? {
           ...storage,
           async write(operation) {
-            const result = await storage.write(operation)
+            const write = storage.write(operation)
             if (operation.kind === 'closed-unmerged') {
               if (mode === 'stop') {
+                await write
                 service.stop()
                 stoppedAfterClose = true
               } else {
                 const anchor = { itemId: 'renewed-action', revision: 1 }
                 const observedAt = eventAt + 1_000
-                await service['settleActions'](
+                renewal = service['settleActions'](
                   {
                     chatId: 'renewed',
                     anchor,
@@ -394,7 +402,18 @@ it.each([
                     }
                   ]
                 )
+                if (mode === 'renewal') {
+                  await renewal
+                }
               }
+            }
+            const result = await write
+            if (mode === 'queued-renewal' && operation.kind === 'settle') {
+              await acknowledgeSettlement.promise
+            }
+            if (mode === 'queued-renewal' && operation.kind === 'delete-moved') {
+              acknowledgeSettlement.resolve()
+              await renewal
             }
             return result
           }
@@ -551,12 +570,14 @@ it.each([
     }
     const retryAt = now + 60_000
     observe()
-    if (mode === 'renewal') {
+    if (renews) {
       await service['inOrder'](prKey, async () => {})
+      acknowledgeSettlement.resolve()
+      await renewal
       expect(refresh.schedule).toHaveBeenCalledTimes(1)
       expect(refresh.cancel).not.toHaveBeenCalled()
       expect(await database.read({ kind: 'heads', prKey })).toEqual([
-        expect.objectContaining({ headSha: movedHead })
+        expect.objectContaining({ headSha: movedHead, movedAt: eventAt + 1_000 })
       ])
       expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([
         { chat_id: 'origin' }
@@ -603,6 +624,7 @@ it.each([
       ]
     ])
   } finally {
+    acknowledgeSettlement.resolve()
     service.stop()
     db.close()
     await journal.close()
