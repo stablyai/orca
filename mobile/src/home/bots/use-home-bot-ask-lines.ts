@@ -1,35 +1,26 @@
 import { useCallback, useMemo } from 'react'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { feedAskRows, feedAskText } from '../feed-ask-rows'
-import { useFeedAsks } from '../use-feed-asks'
+import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
+import { botAskCount, feedAskRows, feedAskText } from '../feed-ask-rows'
+import type { useFeedAsks } from '../use-feed-asks'
 import { useOpenFeedAsk } from '../use-open-feed-ask'
 import type { HomeBotRow } from './home-bot-rows'
 import type { HomeBotAskLine } from './MobileHomeBotListRow'
 
 /** Each asking bot's line for the Bots tab, by row key, in Feed's words and with Feed's taps. */
 export function useHomeBotAskLines(input: {
-  agents: readonly AgentListRow[]
+  needsYou: Pick<ReturnType<typeof useFeedAsks>, 'asks'>
   rows: readonly HomeBotRow[]
-  clients: readonly { hostId: string; client: RpcClient }[]
-  active: boolean
   now: number
   onOpenBot: (row: HomeBotRow) => void
 }): {
   askLines: ReadonlyMap<string, HomeBotAskLine>
   askCount: number
-  askingBotIds: ReadonlySet<string>
 } {
   const t = useMobileTranslation()
-  const { rows, onOpenBot } = input
-  const { asks, askingBotIds } = useFeedAsks({
-    agents: input.agents,
-    bots: rows,
-    clients: input.clients,
-    active: input.active,
-    now: input.now
-  })
+  const { rows, now, onOpenBot } = input
+  const { asks } = input.needsYou
   // A bot's own chat asking: open the bot, whose home is that chat.
   const openChat = useCallback(
     (agent: AgentListRow) => {
@@ -43,18 +34,18 @@ export function useHomeBotAskLines(input: {
   const { openBotLine } = useOpenFeedAsk(openChat)
   const { askLines, askCount } = useMemo(() => {
     const lines = new Map<string, HomeBotAskLine>()
-    let count = 0
-    for (const line of feedAskRows(asks, rows)) {
+    const listed = feedAskRows(asks, rows)
+    for (const line of listed) {
       if (line.kind === 'bot') {
-        count += 1 + line.more
         lines.set(line.bot.key, {
           text: feedAskText(line.first, t),
           more: line.more,
+          age: formatTimeAgo(line.at, now, t),
           onPress: () => openBotLine(line)
         })
       }
     }
-    return { askLines: lines, askCount: count }
-  }, [asks, rows, t, openBotLine])
-  return { askLines, askCount, askingBotIds }
+    return { askLines: lines, askCount: botAskCount(listed) }
+  }, [asks, rows, now, t, openBotLine])
+  return { askLines, askCount }
 }

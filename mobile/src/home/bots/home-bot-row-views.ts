@@ -53,8 +53,8 @@ export type HomeRowBase = {
   age: string | null
   unread: boolean
   /** Its Needs you count (`mobileBotRowNeedsYou`), from the facts its computer's Bots list counts:
-   *  its asks, its workers', its items and the people asking. The Bots badge sums these, and they sort
-   *  it first. */
+   *  its asks, its workers', its items and the people asking. These
+   *  sort it first. */
   needsYou: number
   activityAt: number
   /** Kept from before its computer went offline: dimmed, and tapping it says so. */

@@ -3328,7 +3328,6 @@
       "nothingNeedsYou": "Ничего не ждёт вас",
       "moreInSessions": "Ещё {{count}} в «Сессиях»",
       "ask": {
-        "question": "Есть вопрос к вам",
         "plan": "План ждёт вашей проверки",
         "runProgram": "Хочет запустить {{program}}",
         "runCommand": "Хочет выполнить команду",

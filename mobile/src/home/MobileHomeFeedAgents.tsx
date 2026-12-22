@@ -97,8 +97,12 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       )
     }
     const { bot, first, more } = line
-    const text = askText(first)
-    const note = more > 0 ? `+${more}` : undefined
+    const ask = askText(first)
+    // An item or a request says who and what; a bot's chat, like any chat, leads with its name.
+    const chat = first.kind === 'agent'
+    const text = chat ? bot.title : ask
+    const count = more > 0 ? `+${more}` : null
+    const note = [chat ? ask : null, count].filter(Boolean).join(' · ') || undefined
     return (
       <MobileHomeFeedAskRow
         key={line.key}
@@ -112,7 +116,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
         text={text}
         note={note}
         age={age}
-        accessibilityLabel={[bot.title, text, note, age].filter(Boolean).join(', ')}
+        accessibilityLabel={[chat ? null : bot.title, text, note, age].filter(Boolean).join(', ')}
         // Several asks: the bot's Items list, where all of them are; one: straight to it.
         onPress={() => openBotLine(line)}
       />

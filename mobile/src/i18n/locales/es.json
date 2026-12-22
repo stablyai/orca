@@ -3249,7 +3249,6 @@
       "nothingNeedsYou": "Nada requiere tu atención",
       "moreInSessions": "{{count}} más en Sesiones",
       "ask": {
-        "question": "Tiene una pregunta para ti",
         "plan": "Plan listo para tu revisión",
         "runProgram": "Quiere ejecutar {{program}}",
         "runCommand": "Quiere ejecutar un comando",

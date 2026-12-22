@@ -3166,7 +3166,6 @@
       "nothingNeedsYou": "目前沒有需要你處理的事項",
       "moreInSessions": "「工作階段」中還有 {{count}} 個",
       "ask": {
-        "question": "有問題要問你",
         "plan": "計畫等待你審閱",
         "runProgram": "想執行 {{program}}",
         "runCommand": "想執行指令",

@@ -3166,7 +3166,6 @@
       "nothingNeedsYou": "確認が必要なものはありません",
       "moreInSessions": "セッションにあと {{count}} 件",
       "ask": {
-        "question": "質問があります",
         "plan": "プランの確認待ち",
         "runProgram": "{{program}} を実行しようとしています",
         "runCommand": "コマンドを実行しようとしています",

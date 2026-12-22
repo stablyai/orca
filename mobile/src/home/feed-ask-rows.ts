@@ -52,6 +52,11 @@ export function feedAskRows(asks: readonly FeedAsk[], bots: readonly HomeBotRow[
   return rows
 }
 
+/** The asks behind the bots' lines: the Bots tab's badge and its Needs you count. */
+export function botAskCount(rows: readonly FeedAskRow[]): number {
+  return rows.reduce((sum, row) => sum + (row.kind === 'bot' ? 1 + row.more : 0), 0)
+}
+
 /** What a waiting thing says, in one line: an item's question, a person's request, a chat's ask. */
 export function feedAskText(ask: FeedAsk, t: Translate): string {
   return ask.kind === 'agent'

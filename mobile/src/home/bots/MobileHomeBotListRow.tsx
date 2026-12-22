@@ -18,7 +18,13 @@ export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
 const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
 
 /** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
-export type HomeBotAskLine = { text: string; more: number; onPress: () => void }
+export type HomeBotAskLine = {
+  text: string
+  more: number
+  /** How long its newest ask has waited. */
+  age: string
+  onPress: () => void
+}
 
 /**
  * A bot or room in the Bots tab, shaped like the Sessions rows: its face with the Feed strip's state,
@@ -52,6 +58,7 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
       ? [row.hostLabel, said].filter(Boolean).join(' · ')
       : said)
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
+  const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
   return (
     <View style={styles.cell}>
@@ -64,7 +71,7 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
           row.title,
           line,
           more,
-          row.age,
+          age,
           state === 'new' ? t('bots.chats.unread', 'Unread') : null
         ]
           .filter(Boolean)
@@ -99,7 +106,7 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
             </Text>
             {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
-            {row.age ? <Text style={styles.age}>{row.age}</Text> : null}
+            {age ? <Text style={styles.age}>{age}</Text> : null}
           </View>
         </View>
       </Pressable>

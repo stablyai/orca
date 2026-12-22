@@ -3166,7 +3166,6 @@
       "nothingNeedsYou": "目前没有需要你处理的事项",
       "moreInSessions": "“会话”中还有 {{count}} 个",
       "ask": {
-        "question": "有问题要问你",
         "plan": "计划等待你审阅",
         "runProgram": "想运行 {{program}}",
         "runCommand": "想运行命令",

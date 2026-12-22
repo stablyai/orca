@@ -3170,7 +3170,6 @@
       "nothingNeedsYou": "Sizi bekleyen bir şey yok",
       "moreInSessions": "Oturumlar'da {{count}} tane daha",
       "ask": {
-        "question": "Size bir sorusu var",
         "plan": "Plan incelemenizi bekliyor",
         "runProgram": "{{program}} çalıştırmak istiyor",
         "runCommand": "Bir komut çalıştırmak istiyor",

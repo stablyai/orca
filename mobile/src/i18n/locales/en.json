@@ -1101,7 +1101,6 @@
       "nothingNeedsYou": "Nothing needs you",
       "moreInSessions": "{{count}} more in Sessions",
       "ask": {
-        "question": "Has a question for you",
         "plan": "Plan ready for your review",
         "runProgram": "Wants to run {{program}}",
         "runCommand": "Wants to run a command",

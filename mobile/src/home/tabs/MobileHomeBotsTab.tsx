@@ -162,11 +162,9 @@ export function MobileHomeBotsTab(props: {
     [listedRows, query, folders]
   )
   const { onOpenBot } = props
-  const { askLines, askCount, askingBotIds } = useHomeBotAskLines({
-    agents: data.activeAgents,
+  const { askLines, askCount } = useHomeBotAskLines({
+    needsYou: data.needsYou,
     rows,
-    clients: allClients,
-    active: props.active,
     now: data.agentList.now,
     onOpenBot
   })
@@ -341,7 +339,7 @@ export function MobileHomeBotsTab(props: {
             narrowed={narrowed}
             asks={askLines}
             askCount={askCount}
-            askingBotIds={askingBotIds}
+            askingBotIds={data.needsYou.askingBotIds}
             onOpen={onOpenBot}
           />
           <View style={styles.content}>

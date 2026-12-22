@@ -3170,7 +3170,6 @@
       "nothingNeedsYou": "Nichts benötigt dich",
       "moreInSessions": "{{count}} weitere unter Sitzungen",
       "ask": {
-        "question": "Hat eine Frage an dich",
         "plan": "Plan wartet auf deine Prüfung",
         "runProgram": "Möchte {{program}} ausführen",
         "runCommand": "Möchte einen Befehl ausführen",
