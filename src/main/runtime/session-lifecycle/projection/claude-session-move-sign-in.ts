@@ -25,6 +25,17 @@ export async function claudeSystemDefaultNeedsSignIn(
   )
 }
 
+/** What the host's selection refuses as well: a folder with no login, or with another account's. */
+export function claudeFolderNeedsSignIn(
+  host: Pick<ClaudeHostFolders, 'accounts'>,
+  accountId: string
+): boolean {
+  return (
+    host.accounts.some((account) => account.id === accountId && account.needsSignIn === true) ||
+    !getClaudeProfileRouter()?.accountLogin(accountId)
+  )
+}
+
 /** A pin that lost its login meanwhile. A folder whose account signed out would launch signed out
  *  and read as System default's organization; System default lost the account an earlier check
  *  found, unless another login stands in for it. */
@@ -44,6 +55,6 @@ export function claudePinLostSignIn(
   return (
     accountId !== null &&
     (claudeLaunchAccountId(host, accountId) !== accountId ||
-      !getClaudeProfileRouter()?.accountLogin(accountId))
+      claudeFolderNeedsSignIn(host, accountId))
   )
 }
