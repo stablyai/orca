@@ -115,6 +115,8 @@ declare module 'orca' {
     "events.subscribe": { params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }; result: { ok: true } }
     /** The font family, size, weight, line height, ligatures, word wrap and minimap Orca's file editor uses now, editor zoom included. `editor.typography.changed` reports each change after. */
     "editor.readTypography": { params: Record<string, never> | undefined; result: { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean } }
+    /** Reads whether the main window's right sidebar is open now. Returns `unavailable` without a desktop window or on a page without a right sidebar. */
+    "sidebar.readRight": { params: Record<string, never> | undefined; result: { open: boolean } }
   }
   /** Workspace and agent events `on(event)` delivers, with the read capability of their domain. */
   export type PluginEvents = {

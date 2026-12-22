@@ -69,6 +69,37 @@ describe('useBotPanelMemory', () => {
     vi.unstubAllGlobals()
   })
 
+  it('keeps plugin visibility changes out of bot preferences and workspace tab routing', () => {
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    const { setRightSidebarOpenFromPlugin, toggleRightSidebar } = useAppStore.getState()
+    act(() => {
+      expect(setRightSidebarOpenFromPlugin(false)).toBe(true)
+      expect(setRightSidebarOpenFromPlugin(false)).toBe(false)
+    })
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+
+    navigate('ws')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    navigate(BOT_HOME)
+    act(() => toggleRightSidebar())
+    act(() => {
+      setRightSidebarOpenFromPlugin(true)
+    })
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBe('["bot-1"]')
+
+    act(() => toggleRightSidebar())
+    act(() => useAppStore.getState().setRightSidebarTab('bot-connectors'))
+    act(() => {
+      setRightSidebarOpenFromPlugin(true)
+      useAppStore.setState({ activeWorktreeId: 'ws' })
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    navigate(BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+  })
+
   it('keeps a closed workspace sidebar closed after restarting on a bot page', () => {
     const persisted = makePersistedUI({ rightSidebarOpen: false })
     launch(persisted, 'ws')

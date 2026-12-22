@@ -186,6 +186,17 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     await renderer(services).openFile(workspaceId, path)
     return { opened: true as const }
   }),
+  'sidebar.readRight': bind(api['sidebar.readRight'], async (_params, { services }) => {
+    const { open } = await renderer(services).rightSidebar()
+    return { open }
+  }),
+  'sidebar.setRightOpen': bind(
+    api['sidebar.setRightOpen'],
+    async ({ open }, { services, scope }) => {
+      scope.assertActive()
+      return renderer(services).rightSidebar(open)
+    }
+  ),
   'commands.run': bind(api['commands.run'], async ({ action }, { pluginId, services, scope }) => {
     scope.assertActive()
     claimPluginReplacedActionRun(pluginId, action)

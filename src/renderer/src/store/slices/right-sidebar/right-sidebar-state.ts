@@ -20,6 +20,8 @@ export type RightSidebarState = {
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
+  /** A plugin changing visibility is neither a tab route nor a manual bot preference. */
+  rightSidebarPluginRequestId: number
   /** Whether the latest route asked Agents to focus its search box (keyboard activation of its tab). */
   rightSidebarRouteFocusesVaultSearch: boolean
   /** Set to ask the Agent Session Search panel to widen to all computers and focus its box. */
@@ -38,6 +40,7 @@ export type RightSidebarState = {
   activityBarPosition: ActivityBarPosition
   toggleRightSidebar: () => void
   setRightSidebarOpen: (open: boolean) => void
+  setRightSidebarOpenFromPlugin: (open: boolean) => boolean
   setRightSidebarWidth: (width: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
   showRightSidebarFiles: () => void
@@ -51,7 +54,7 @@ export type RightSidebarState = {
   setActivityBarPosition: (position: ActivityBarPosition) => void
 }
 
-export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightSidebarState {
+export function createRightSidebarState(set: EditorSet, get: EditorGet): RightSidebarState {
   return {
     rightSidebarOpen: false,
     rightSidebarOpenBeforeBots: null,
@@ -60,6 +63,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarTabBeforeBots: null,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
+    rightSidebarPluginRequestId: 0,
     rightSidebarRouteFocusesVaultSearch: false,
     aiVaultSearchFocusRequested: false,
     rightSidebarTabByWorktree: {},
@@ -74,6 +78,17 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     setActivityBarHidden: (activityBarHidden) => set({ activityBarHidden }),
     toggleRightSidebar: () => set((s) => ({ rightSidebarOpen: !s.rightSidebarOpen })),
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
+    setRightSidebarOpenFromPlugin: (open) => {
+      const state = get()
+      if (state.rightSidebarOpen === open) {
+        return false
+      }
+      set({
+        rightSidebarOpen: open,
+        rightSidebarPluginRequestId: state.rightSidebarPluginRequestId + 1
+      })
+      return true
+    },
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
     setRightSidebarTab: (tab, options) =>
       set((s) => ({

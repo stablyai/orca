@@ -43,6 +43,7 @@ export type BotPanelFrame = {
   open: boolean
   tab: ActiveRightSidebarTab
   routeRequestId: number
+  pluginRequestId: number
 }
 
 export type BotPanelStep = {
@@ -80,7 +81,9 @@ export function botPanelStep(
       : { open: wanted, beforeBots: before }
   }
   // The owner's own toggle is remembered; a reveal that opens the panel decides nothing for next time.
-  return current.open !== previous.open && current.routeRequestId === previous.routeRequestId
+  return current.open !== previous.open &&
+    current.routeRequestId === previous.routeRequestId &&
+    current.pluginRequestId === previous.pluginRequestId
     ? { remember: { botId: current.botId, closed: !current.open }, beforeBots }
     : { beforeBots }
 }
@@ -116,11 +119,12 @@ export function useBotPanelMemory(): void {
   const open = useAppStoreKey('rightSidebarOpen')
   const tab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
-  const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId })
+  const pluginRequestId = useAppStoreKey('rightSidebarPluginRequestId')
+  const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId, pluginRequestId })
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
-    const current = { botId, open, tab, routeRequestId }
+    const current = { botId, open, tab, routeRequestId, pluginRequestId }
     const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
       useAppStore.getState()
     const step = botPanelStep(last.current, current, beforeBots, readClosed())
@@ -143,5 +147,5 @@ export function useBotPanelMemory(): void {
         ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
       })
     }
-  }, [botId, open, tab, routeRequestId])
+  }, [botId, open, tab, routeRequestId, pluginRequestId])
 }

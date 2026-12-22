@@ -240,6 +240,17 @@ export async function handlePluginViewRequest(
         return await captureChrome(request)
       case 'open-file':
         return await openWorkspaceFile(request)
+      case 'read-right-sidebar':
+      case 'set-right-sidebar-open': {
+        const state = useAppStore.getState()
+        if (!canShowRightSidebarForView(state.activeView)) {
+          return fail(request.requestId, 'action_unavailable', 'This page has no right sidebar.')
+        }
+        const open = request.kind === 'read-right-sidebar' ? state.rightSidebarOpen : request.open
+        const changed =
+          request.kind === 'set-right-sidebar-open' && state.setRightSidebarOpenFromPlugin(open)
+        return { requestId: request.requestId, ok: true, rightSidebar: { open, changed } }
+      }
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':
