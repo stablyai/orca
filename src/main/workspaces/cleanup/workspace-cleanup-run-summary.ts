@@ -93,6 +93,7 @@ export function summarizeWorkspaceCleanupRun(args: {
   finishedAt: number
   rows: WorkspaceCleanupRunRow[]
   chatHistory?: WorkspaceCleanupRun['chatHistory']
+  appStorage?: WorkspaceCleanupRun['appStorage']
   error?: string
 }): WorkspaceCleanupRun {
   const rows = args.rows.filter(
@@ -117,7 +118,7 @@ export function summarizeWorkspaceCleanupRun(args: {
     startedAt: args.startedAt,
     finishedAt: args.finishedAt,
     counts,
-    freedBytes,
+    freedBytes: freedBytes + (args.appStorage?.freedBytes ?? 0),
     rows: rows
       .map((row, index) => ({ row, index }))
       .sort(
@@ -129,6 +130,7 @@ export function summarizeWorkspaceCleanupRun(args: {
       .slice(0, WORKSPACE_CLEANUP_REPORT_ROW_LIMIT)
       .map(({ row }) => row),
     ...(args.chatHistory ? { chatHistory: args.chatHistory } : {}),
+    ...(args.appStorage ? { appStorage: args.appStorage } : {}),
     ...(args.error ? { error: args.error } : {})
   }
 }

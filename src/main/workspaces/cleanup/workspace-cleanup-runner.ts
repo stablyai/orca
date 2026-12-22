@@ -6,18 +6,14 @@ import {
   type WorkspaceCleanupRepoOverride,
   type WorkspaceCleanupRules
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { errorMessage } from '../../../shared/errors/error-message'
 import type {
   WorkspaceCleanupApplyResult,
   WorkspaceCleanupPreview,
   WorkspaceCleanupReport,
   WorkspaceCleanupRun,
-  WorkspaceCleanupRunRow,
   WorkspaceCleanupRunTrigger
 } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
-import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import * as bo from '../../telemetry/bot-cleanup-outcomes'
-import { measureRemovalSizes } from './workspace-cleanup-removal-sizes'
 import { summarizeWorkspaceCleanupRun } from './workspace-cleanup-run-summary'
 import { readWorkspaceCleanupRunHistory } from './workspace-cleanup-run-history'
 import {
@@ -26,24 +22,21 @@ import {
   hasNewCleanupEntry,
   isWorkspaceCleanupRulesChangeEvent,
   listEnabledWorkspaceCleanupRules,
-  partitionDecidedWorkspaceCleanups,
   resolveWorkspaceCleanupPreviewInput,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
-import * as botAuto from './scan/workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { OldOrcaChats } from './chat-history/old-orca-chats'
+import { AppStorageSweepSchedule } from './app-storage/app-storage-sweep-schedule'
 import { runWithGitCause } from '../../observability/git-operation-cause'
-import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
-import { WorkspaceCleanupScanCancelledError } from './scan/workspace-cleanup-scan-primitives'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
 import {
-  filterScopedCleanupDecided,
   WorkspaceCleanupRunGate,
   type WorkspaceCleanupRuleApplyInput,
   type WorkspaceCleanupScopedSelection
 } from './workspace-cleanup-run-gate'
 import * as sched from './workspace-cleanup-run-schedule'
+import { runWorkspaceCleanupRemovalPass } from './workspace-cleanup-runner-pass'
 
 const RUNNER_GIT_CAUSE = { family: 'cleanup', reason: 'cleanup-runner', cache: 'uncached' } as const
 export type WorkspaceCleanupRunnerDeps = {
@@ -65,6 +58,7 @@ export class WorkspaceCleanupRunner {
   private readonly runGate: WorkspaceCleanupRunGate
   private readonly progress: WorkspaceCleanupProgress
   private readonly chatHistory: ChatHistorySweepSchedule
+  private readonly appStorage: AppStorageSweepSchedule
   private readonly recordRun: ReturnType<typeof createWorkspaceCleanupRunRecorder>
   private readonly trackBotCleanup = bo.createBotWorkspaceCleanupTracker()
 
@@ -72,6 +66,7 @@ export class WorkspaceCleanupRunner {
     this.runGate = new WorkspaceCleanupRunGate(deps.store, this.abort.signal)
     this.progress = new WorkspaceCleanupProgress(deps.historyDirectory, this.abort.signal)
     this.chatHistory = new ChatHistorySweepSchedule(deps.store, this.abort.signal)
+    this.appStorage = new AppStorageSweepSchedule(this.abort.signal)
     this.oldOrcaChats = new OldOrcaChats(deps.store, this.abort.signal, this.chatHistory)
     this.recordRun = createWorkspaceCleanupRunRecorder(deps.store, deps.historyDirectory)
   }
@@ -220,12 +215,7 @@ export class WorkspaceCleanupRunner {
   private evaluate(
     globalRules: WorkspaceCleanupRules,
     now: number,
-    options: {
-      readAutomationIndex?: () => botAuto.BotAutomationIndex
-      gitEvidenceReuse?: WorkspaceCleanupGitEvidencePass
-      repoOverride?: WorkspaceCleanupRepoOverride
-      onlyWorktreeIds?: ReadonlySet<string>
-    }
+    options: { repoOverride?: WorkspaceCleanupRepoOverride }
   ): Promise<DecidedCleanupWorkspace[]> {
     const { store, runtime, historyDirectory } = this.deps
     return runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
@@ -247,61 +237,27 @@ export class WorkspaceCleanupRunner {
     only?: WorkspaceCleanupScopedSelection
   ): Promise<WorkspaceCleanupRun> {
     const startedAt = Date.now()
-    const rows: WorkspaceCleanupRunRow[] = []
-    let error: string | undefined
-    let [trRem, trKept]: [{ reason: string }[], bo.BotCleanupKeptRow[]] = [[], []]
-    let trRes: bo.BotCleanupResultRow[] = []
-    const { store, runtime } = this.deps
-    let passRules = this.enabledRules
-    const passAutomationIndex = botAuto.createPassBotAutomationIndex(store, runtime)
-    try {
-      const pass = only ? undefined : await this.progress.beginPass(trigger, startedAt)
-      passRules = this.enabledRules
-      // With no rule on every workspace is kept unwatched, so skip the Git reads behind that verdict.
-      const decided =
-        only || passRules.size > 0
-          ? await this.evaluate(this.globalRules(), startedAt, {
-              readAutomationIndex: passAutomationIndex.read,
-              gitEvidenceReuse: pass,
-              onlyWorktreeIds: only?.ids
-            })
-          : []
-      const { keptRows, keptIds, removals } = partitionDecidedWorkspaceCleanups(
-        only ? filterScopedCleanupDecided(decided, only) : decided
-      )
-      ;[trRem, trKept] = [removals, keptRows]
-      rows.push(...keptRows)
-      pass?.commit(keptIds)
-      await measureRemovalSizes(removals, this.abort.signal)
-      // Nested checkouts first, so a parent's removal never sweeps a child it did not re-check.
-      removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
-      const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
-        removeWorkspacesForCleanup({
-          ...this.deps,
-          globalRules: () => this.globalRules(),
-          removals,
-          now: () => Date.now(),
-          readAutomationIndex: passAutomationIndex.read,
-          expectedBranches: only?.expectedBranches,
-          unattended: !only && trigger !== 'run-now' && trigger !== 'cli',
-          signal: this.abort.signal
-        })
-      )
-      for (const { ref, reason, outcome } of (trRes = removalResults)) {
-        rows.push({ ...ref, reason, ...outcome })
-      }
-    } catch (cause) {
-      if (!(cause instanceof WorkspaceCleanupScanCancelledError && this.abort.signal.aborted)) {
-        error = errorMessage(cause)
-      }
-    } finally {
-      passAutomationIndex.dispose()
-    }
+    const passRules = this.enabledRules
+    const { rows, error, trRem, trRes, trKept } = await runWorkspaceCleanupRemovalPass({
+      runtime: this.deps.runtime,
+      store: this.deps.store,
+      historyDirectory: this.deps.historyDirectory,
+      globalRules: () => this.globalRules(),
+      trigger,
+      startedAt,
+      hasEnabledRules: passRules.size > 0,
+      only,
+      beginPass: () => this.progress.beginPass(trigger, startedAt),
+      signal: this.abort.signal
+    })
     const stopped = this.abort.signal.aborted
-    const scope = () => bo.hasBotCleanupScope(store, passRules)
+    const scope = () => bo.hasBotCleanupScope(this.deps.store, passRules)
     this.trackBotCleanup(trigger, only, trRem, trRes, !!error, stopped, trKept, scope)
     // After removals, so this run's deleted workspaces are gone from disk; a rule failure doesn't block it.
     const sweep = stopped || only ? {} : await this.chatHistory.sweepIfDue(trigger, startedAt)
+    const appStorage = only
+      ? undefined
+      : await this.appStorage.sweepIfDue(trigger, startedAt, this.enabledRules.size > 0)
     const run = summarizeWorkspaceCleanupRun({
       id: randomUUID(),
       trigger,
@@ -309,6 +265,7 @@ export class WorkspaceCleanupRunner {
       finishedAt: Date.now(),
       rows,
       chatHistory: sweep.chatHistory,
+      appStorage,
       error: [error, sweep.error].filter(Boolean).join('\n') || undefined
     })
     if (!stopped || run.counts.removed > 0 || run.counts.archived > 0) {
