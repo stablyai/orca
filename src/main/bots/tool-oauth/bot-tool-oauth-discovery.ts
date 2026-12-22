@@ -198,14 +198,6 @@ export const takesClientMetadataDocument = (metadata: AuthorizationServerMetadat
   metadata.client_id_metadata_document_supported === true &&
   metadata.token_endpoint_auth_methods_supported?.includes('none') === true
 
-/**
- * Whether Orca signs in with its client ID metadata document: only where the server can't register
- * Orca. MCP (2025-11-25) prefers the document, but a server that registers Orca today keeps doing so
- * until the document is known to be served.
- */
-export const usesClientMetadataDocument = (metadata: AuthorizationServerMetadata): boolean =>
-  !metadata.registration_endpoint && takesClientMetadataDocument(metadata)
-
 /** Sorts an app's address into what it needs. Never registers, and never sends a credential. */
 export async function discoverBotToolAuth(
   url: string,

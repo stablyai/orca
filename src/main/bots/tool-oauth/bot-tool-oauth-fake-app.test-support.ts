@@ -26,7 +26,9 @@ export class FakeApp {
   rotate = true
   /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
   registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
-  /** Tokens revoked so far; each ends its own grant only (RFC 7009). */
+  /** The scope `/register` answers with for a client that names none. */
+  defaultScope = ''
+  /** Refresh tokens revoked so far; each ends its own grant only (RFC 7009). */
   revokedTokens = new Set<string>()
   /** Rejects an authorize request for any scope the client wasn't registered with. */
   bindScopes = false
@@ -125,6 +127,7 @@ export class FakeApp {
       json(201, {
         ...rest,
         ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
+        ...(!scope && this.defaultScope ? { scope: this.defaultScope } : {}),
         client_id: 'orca-client'
       })
     } else if (path === '/token') {

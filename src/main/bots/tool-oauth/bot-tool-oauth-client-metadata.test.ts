@@ -90,11 +90,6 @@ describe('signing in with Orca’s client ID metadata document', () => {
     await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
   }
 
-  const onlyDocument = (): void => {
-    delete app.metadata.registration_endpoint
-    app.metadata.client_id_metadata_document_supported = true
-  }
-
   const stored = () => readBotToolOAuth(key.folder, key.credentialId)
   const revoked = (): string[] =>
     app.hitsTo('/revoke').map((hit) => form(hit.body).get('token') ?? '')
@@ -135,33 +130,45 @@ describe('signing in with Orca’s client ID metadata document', () => {
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
   })
 
-  it('keeps registering where the server also takes its metadata document', async () => {
+  it('prefers the document where the server also registers, and keeps an older sign-in’s own client', async () => {
+    await signIn()
     app.metadata.client_id_metadata_document_supported = true
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-2',
+      grant: 1
+    })
+    expect(form(app.hitsTo('/token').at(-1)!.body).get('client_id')).toBe('orca-client')
+
     await signIn()
     await signIn()
     expect(app.hitsTo('/register')).toHaveLength(1)
-    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
-
-    // Registration gone: the document takes over, and the registration's sign-in ends.
-    delete app.metadata.registration_endpoint
-    await signIn()
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
     await settleBotToolRevocations()
+    // Only the registration's sign-in is ended: the last two are one client.
     expect(revoked()).toEqual(['refresh-2', 'access-2'])
-    expect(app.hitsTo('/revoke').map((hit) => form(hit.body).get('client_id'))).toEqual([
-      'orca-client',
-      'orca-client'
-    ])
-
-    // Registration back: Orca registers again rather than reuse the document's client id.
-    app.metadata.registration_endpoint = `${app.base}/register`
-    await signIn()
-    expect(app.hitsTo('/register')).toHaveLength(2)
-    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
   })
 
+  it.each([
+    ['not published', async () => new Response(null, { status: 404 })],
+    ['redirected', async () => Response.redirect('https://orca.dev/elsewhere.json', 308)],
+    ['another document', async () => Response.json({ client_id: 'https://orca.dev/other.json' })],
+    ['a web page', async () => new Response('<html></html>')],
+    ['down', async () => new Response(null, { status: 503 })],
+    ['unreachable', () => Promise.reject(new TypeError('fetch failed'))]
+  ] satisfies [string, () => Promise<Response>][])(
+    'registers instead when its document is %s',
+    async (_name, answer) => {
+      app.metadata.client_id_metadata_document_supported = true
+      published = answer
+      await signIn()
+      expect(app.hitsTo('/register')).toHaveLength(1)
+      expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+    }
+  )
+
   it('opens no page that can’t work at a server that only takes a document', async () => {
-    onlyDocument()
+    delete app.metadata.registration_endpoint
+    app.metadata.client_id_metadata_document_supported = true
     published = async () => new Response(null, { status: 404 })
     await expect(signIn()).rejects.toMatchObject({ code: 'unavailable' })
 
@@ -171,8 +178,19 @@ describe('signing in with Orca’s client ID metadata document', () => {
     expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
   })
 
+  it('registers on the next try when a sign-in with its document never finished', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    const refused = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    expect(new URL(refused.authorizationUrl).searchParams.get('client_id')).toBe(
+      CLIENT_METADATA_URL
+    )
+    refused.cancel()
+    await signIn()
+    expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+  })
+
   it('stays signed in when the server can’t read its document, and recovers by itself', async () => {
-    onlyDocument()
+    app.metadata.client_id_metadata_document_supported = true
     await signIn()
     app.tokenAnswer = async () => [401, { error: 'invalid_client' }]
     expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
@@ -188,7 +206,7 @@ describe('signing in with Orca’s client ID metadata document', () => {
   })
 
   it('leaves one sign-in alone when another with the same client starts or ends', async () => {
-    onlyDocument()
+    app.metadata.client_id_metadata_document_supported = true
     await signIn()
     const second = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
     await createBotToolSignIn(second, app.url)

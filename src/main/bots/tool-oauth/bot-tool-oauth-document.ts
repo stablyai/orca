@@ -1,10 +1,8 @@
 // Orca's client ID metadata document as this computer sees it, read before a sign-in names it.
-import type { AuthorizationServerMetadata } from '@modelcontextprotocol/sdk/shared/auth.js'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../../network/http-client'
-import { BotToolSignInError, ORCA_CLIENT_METADATA_URL, documentFetch } from './bot-tool-oauth'
-import { usesClientMetadataDocument } from './bot-tool-oauth-discovery'
+import { ORCA_CLIENT_METADATA_URL, documentFetch } from './bot-tool-oauth'
 
 const DOCUMENT_DEADLINE_MS = 5_000
 
@@ -20,7 +18,9 @@ const OrcaDocument = lazyZodSchema(() =>
  * `served`: a server that fetches it can read it. `missing`: the address answers with something
  * else, as before it is first published. `unknown`: no answer, or a server error.
  */
-async function orcaDocumentState(signal?: AbortSignal): Promise<'served' | 'missing' | 'unknown'> {
+export async function orcaDocumentState(
+  signal?: AbortSignal
+): Promise<'served' | 'missing' | 'unknown'> {
   const send =
     documentFetch() ?? ((url: string, init: RequestInit) => getMainHttpClient().fetch(url, init))
   try {
@@ -53,22 +53,4 @@ async function orcaDocumentState(signal?: AbortSignal): Promise<'served' | 'miss
     }
     return 'unknown'
   }
-}
-
-/**
- * Orca's document as the client, where it signs in with one. Throws `BotToolSignInError` when the
- * document is missing, which would only open a page that fails. No answer from here is no reason to
- * stop: the server may hold a copy.
- */
-export async function documentClient(
-  metadata: AuthorizationServerMetadata,
-  signal?: AbortSignal
-): Promise<{ client_id: string } | undefined> {
-  if (!usesClientMetadataDocument(metadata)) {
-    return undefined
-  }
-  if ((await orcaDocumentState(signal)) === 'missing') {
-    throw new BotToolSignInError('unavailable')
-  }
-  return { client_id: ORCA_CLIENT_METADATA_URL }
 }

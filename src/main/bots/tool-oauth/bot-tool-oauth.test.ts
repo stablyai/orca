@@ -47,7 +47,11 @@ beforeEach(async () => {
     describeProtectionGap: () => null
   })
   clock = 1_000_000
-  setBotToolOAuthDeps({ now: () => clock })
+  // Orca's document isn't published here, so every sign-in registers.
+  setBotToolOAuthDeps({
+    now: () => clock,
+    documentFetch: async () => new Response(null, { status: 404 })
+  })
   app = new FakeApp()
   await app.start()
   key = { folder: tempDir('bot-home-'), credentialId: 'cred-0001' }
@@ -148,6 +152,41 @@ describe('Orca signing in to a bot’s app', () => {
     expect(new URL(refused.authorizationUrl).searchParams.get('scope')).toBe('read offline_access')
     await refused.complete({ code: app.approve(refused.authorizationUrl), iss: app.base })
     expect(botToolSignInState(refusing)).toEqual({ state: 'signed-in', limited: false })
+  })
+
+  it('declares no scope at a server that takes metadata documents, and still asks for all of them', async () => {
+    app.metadata.client_id_metadata_document_supported = true
+    app.defaultScope = 'read'
+    for (let round = 0; round < 2; round += 1) {
+      const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+      expect(new URL(attempt.authorizationUrl).searchParams.get('scope')).toBe(
+        'read offline_access'
+      )
+      await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
+    }
+    // Registered once, with no scope, and that registration serves the next sign-in too.
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([undefined])
+  })
+
+  it('keeps a scoped registration for its own sign-in only once the server takes metadata documents', async () => {
+    await signIn()
+    app.metadata.client_id_metadata_document_supported = true
+
+    const abandoned = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
+    abandoned.cancel()
+    expect(app.hitsTo('/register').map((hit) => registration(hit.body).scope)).toEqual([
+      'read offline_access',
+      undefined
+    ])
+    expect(stored()?.record.client).toMatchObject({ scope: 'read offline_access' })
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-2',
+      grant: 1
+    })
+    expect(app.hitsTo('/register')).toHaveLength(2)
+
+    await signIn()
+    expect(stored()?.record.client).not.toHaveProperty('scope')
   })
 
   it('refuses a return from another issuer, a second use and an expired attempt', async () => {
