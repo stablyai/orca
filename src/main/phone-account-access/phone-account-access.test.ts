@@ -306,8 +306,11 @@ describe('when a computer calls Orca Cloud', () => {
     await settle(2 * HOUR_MS)
     signIn({ [ORCA_CLOUD_PHONE_SIGN_IN_FLAG]: false })
     await settle(2 * HOUR_MS)
+    // The name that builds without the pass check know.
+    signIn({ 'mobile.signIn': true })
+    await settle(2 * HOUR_MS)
     account = null
-    signIn()
+    signIn({ 'mobile.signInWithPass': true })
     await settle(2 * HOUR_MS)
     const headless = build('serve')
     account = 'ada'
