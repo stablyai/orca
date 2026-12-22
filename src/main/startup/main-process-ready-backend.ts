@@ -18,6 +18,10 @@ import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/
 import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
+import {
+  installBackendNativeSettingsEffects,
+  registerBackendUiChromeBridge
+} from '../ipc/runtime-client/backend-ui-chrome-bridge'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
@@ -175,6 +179,8 @@ export async function initializeBackendOwnedMainProcessReady(
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
+  const disposeUiChromeBridge = registerBackendUiChromeBridge({ coreIpcForwarder, nativeSettings })
+  const disposeNativeSettingsEffects = installBackendNativeSettingsEffects(nativeSettings)
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
   const disposeBackendNativeIpc = registerBackendNativeIpc({
     nativeSettings,
@@ -237,6 +243,8 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
+    disposeUiChromeBridge()
+    disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()
     disposeShutdownCheckpoint()

@@ -22,10 +22,7 @@ import type { ProviderSwitchedHook } from '../operations/structured-agent-sessio
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
-import type {
-  StructuredAgentSessionAdmitHostInput,
-  StructuredAgentSessionContinueInput
-} from '../delivery/structured-agent-session-input-admission'
+import type * as inputAdmission from '../delivery/structured-agent-session-input-admission'
 import type { StructuredAgentSessionStatusObserverOptions } from '../observations/structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
@@ -218,8 +215,8 @@ export type StructuredAgentSessionHostDeps = {
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
-  /** Batch path resolution sharing one workspace catalog/repo lookup across ids. */
-  resolveWorkspacePaths?: (ids: readonly string[]) => Promise<ReadonlyMap<string, string | null>>
+  /** Scoped incremental path resolver sharing one repo/folder/metadata lookup across calls. */
+  createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   /** Whether Orca no longer has the workspace a chat ran in; absent: never. */
   isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
@@ -291,6 +288,8 @@ export type StructuredAgentSessionHostDeps = {
   onUserClosedProvider?: (closed: { sessionId: string; fence: number }) => void
   /** A chat's provider switched on disk; failures are caught and logged so switching never breaks. */
   onProviderSwitched?: ProviderSwitchedHook
+  /** A /clear committed in the same session. Never awaited: bot writes can wait on work that closes chats. */
+  onContextCleared?: (record: AgentSessionRecord, clearedAt: number) => Promise<void>
   /** Derives an effective target pick for targetless independent turns (e.g. owner bot Home following a saved default change). */
   resolveDefaultTargetSelection?: (
     record: AgentSessionRecord
@@ -380,8 +379,8 @@ export type StructuredAgentSessionConversationNaming = {
 }
 
 export type AgentSessionHandoverContext = StructuredAgentSessionCommandHandoverContext & {
-  admitFreshInput?: StructuredAgentSessionAdmitHostInput
-  continueInput?: StructuredAgentSessionContinueInput
+  admitFreshInput?: inputAdmission.StructuredAgentSessionAdmitHostInput
+  continueInput?: inputAdmission.StructuredAgentSessionContinueInput
   acquireAborts?: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   deliveryOrder?: StructuredAgentSessionDeliveryOrder
   workChanged?: () => void

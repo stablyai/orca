@@ -49,6 +49,7 @@ export type TerminalCreateOptions = {
   onStartupPromptCarry?: (carried: boolean) => void
   /** Host-owned post-start delivery when a forced launch line cannot carry its prompt. */
   startupFollowup?: WorktreeStartupFollowup & {
+    workerBound?: Promise<boolean>
     assertBeforePromptWrite?: () => void
     onSettled?: (accepted: boolean) => void
   }
