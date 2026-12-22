@@ -9,10 +9,7 @@ import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-env
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
-import {
-  OPENCODE_MODEL_LISTING_ARGS,
-  parseOpenCodeModelListing
-} from '../../opencode/model-launch/opencode-model-catalog-listing'
+import { OPENCODE_MODEL_DISCOVERY } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
@@ -138,10 +135,7 @@ const OPENCODE_LAUNCH_SPEC = openCodeLaunchSpec({
   minimumVersions: OPENCODE_MINIMUM_VERSIONS,
   // 1.x lists via CLI; 2.x requires a disposable session.
   modelDiscovery: {
-    kind: 'command',
-    args: OPENCODE_MODEL_LISTING_ARGS,
-    parse: parseOpenCodeModelListing,
-    listingNamesConfiguredModel: false,
+    ...OPENCODE_MODEL_DISCOVERY,
     // 2.x and later reject `--verbose`, and their listings omit providers that report after startup.
     supportsVersion: (version) => compareAppVersions(version, '2.0.0') < 0,
     otherReleasesListInSession: true

@@ -5,7 +5,15 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
 
-export const OPENCODE_MODEL_LISTING_ARGS = ['models', '--verbose'] as const
+/** Model discovery shared by OpenCode 1.x, Kilo and MiMo Code. */
+export const OPENCODE_MODEL_DISCOVERY = {
+  kind: 'command',
+  args: ['models', '--verbose'],
+  parse: parseOpenCodeModelListing,
+  // Bun's process.exit() drops writes still queued behind a full stdout pipe.
+  exitsBeforeStdoutDrains: true,
+  listingNamesConfiguredModel: false
+} as const
 
 // The default sentinel means no variant override.
 export const OPENCODE_DEFAULT_VARIANT = 'default'

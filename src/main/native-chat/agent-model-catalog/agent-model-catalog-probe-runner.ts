@@ -14,6 +14,7 @@ import { providerStderrDetail } from '../../provider-process/provider-stderr-tai
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
+import { createListingStdoutFile, type ListingStdoutFile } from './file-buffered-listing-launch'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
 export const AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS = 15_000
@@ -51,6 +52,8 @@ function probeClosePolicy(supervised: boolean): ProviderProcessClosePolicy {
 export type AgentModelCatalogListingLaunch = ProviderProcessLaunch & {
   /** End stdin after the request; absent requests still receive immediate EOF. */
   stdin?: string
+  /** For CLIs that exit without draining a full stdout pipe; output is read only after exit. */
+  bufferStdoutInFile?: boolean
 }
 
 export type AgentModelCatalogRunnerOptions = {
@@ -72,14 +75,35 @@ export async function runAgentModelCatalogListing(
   launch: AgentModelCatalogListingLaunch,
   options: AgentModelCatalogRunnerOptions
 ): Promise<string> {
-  const attempt = await runAgentModelCatalogListingOnce(launch, options)
+  throwIfStopped(options.signal, launch.command)
+  const maxOutputBytes = options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
+  const stdoutFile = launch.bufferStdoutInFile
+    ? await createListingStdoutFile(maxOutputBytes, options.platform)
+    : null
+  try {
+    return await runListingWithRecoveredCwd(launch, { ...options, maxOutputBytes }, stdoutFile)
+  } finally {
+    await stdoutFile?.remove()
+  }
+}
+
+async function runListingWithRecoveredCwd(
+  launch: AgentModelCatalogListingLaunch,
+  options: AgentModelCatalogRunnerOptions & { maxOutputBytes: number },
+  stdoutFile: ListingStdoutFile | null
+): Promise<string> {
+  const attempt = await runAgentModelCatalogListingOnce(launch, options, stdoutFile)
   if (attempt.ok) {
     return attempt.output
   }
   if (!options.signal?.aborted && attempt.spawnError !== undefined) {
     const recoveredCwd = await recoverHiddenProbeCwd(launch.cwd, attempt.spawnError)
     if (recoveredCwd !== null) {
-      const retry = await runAgentModelCatalogListingOnce({ ...launch, cwd: recoveredCwd }, options)
+      const retry = await runAgentModelCatalogListingOnce(
+        { ...launch, cwd: recoveredCwd },
+        options,
+        stdoutFile
+      )
       if (retry.ok) {
         return retry.output
       }
@@ -91,12 +115,13 @@ export async function runAgentModelCatalogListing(
 
 async function runAgentModelCatalogListingOnce(
   launch: AgentModelCatalogListingLaunch,
-  options: AgentModelCatalogRunnerOptions
+  options: AgentModelCatalogRunnerOptions & { maxOutputBytes: number },
+  stdoutFile: ListingStdoutFile | null
 ): Promise<{ ok: true; output: string } | { ok: false; error: unknown; spawnError?: Error }> {
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
-  const managed = spawnManagedProviderProcess(launch, {
+  const managed = spawnManagedProviderProcess(stdoutFile?.redirect(launch) ?? launch, {
     site: options.site,
     // Request EOF completes input without requesting process shutdown.
     lifetime: 'one-shot',
@@ -107,14 +132,13 @@ async function runAgentModelCatalogListingOnce(
   })
   const progressDecoder = options.onOutput ? new StringDecoder('utf8') : undefined
   const { child } = managed
-  const output = createOutputSink(
-    options.maxOutputBytes ?? AGENT_MODEL_CATALOG_PROBE_MAX_OUTPUT_BYTES
-  )
+  const output = createOutputSink(options.maxOutputBytes)
   const stderrDetail = (): string => providerStderrDetail(managed.stderrTail())
   let timer: ReturnType<typeof setTimeout> | undefined
   let partialTimer: ReturnType<typeof setTimeout> | undefined
   let spawnError: Error | undefined
   let onAbort = (): void => {}
+  let stopWatchingFile: (() => void) | undefined
   try {
     const text = await new Promise<string>((resolve, reject) => {
       const fail = (
@@ -136,6 +160,12 @@ async function runAgentModelCatalogListingOnce(
       // Required replies already in hand outlive an optional reply that runs out of time or room.
       const failUnlessReady = (message: string, reason: AgentModelCatalogProbeFailure): void =>
         partialTimer === undefined ? fail(message, reason) : resolve(output.text())
+      const failOverflow = (): void =>
+        failUnlessReady(
+          `${launch.command} listed more than the model catalog reads`,
+          'output-overflow'
+        )
+      stopWatchingFile = stdoutFile?.watchOverflow(failOverflow)
       onAbort = () =>
         isAgentModelCatalogWorkTimeout(options.signal)
           ? failUnlessReady(`${launch.command} listing timed out`, 'timeout')
@@ -155,10 +185,7 @@ async function runAgentModelCatalogListingOnce(
       child.stdout.on('data', (chunk: Buffer | string) => {
         output.write(chunk)
         if (output.truncated()) {
-          failUnlessReady(
-            `${launch.command} listed more than the model catalog reads`,
-            'output-overflow'
-          )
+          failOverflow()
         } else {
           try {
             if (progressDecoder) {
@@ -189,7 +216,9 @@ async function runAgentModelCatalogListingOnce(
       })
       // close follows stdout drainage; exit may arrive before the final bytes.
       child.on('close', (code: number | null) => {
-        if (code === 0) {
+        if (code === 0 && stdoutFile) {
+          stdoutFile.read().then((text) => (text === null ? failOverflow() : resolve(text)), reject)
+        } else if (code === 0) {
           resolve(output.text())
         } else {
           const detail = stderrDetail()
@@ -217,6 +246,7 @@ async function runAgentModelCatalogListingOnce(
   } finally {
     clearTimeout(timer)
     clearTimeout(partialTimer)
+    stopWatchingFile?.()
     options.signal?.removeEventListener('abort', onAbort)
     await managed.close()
   }
