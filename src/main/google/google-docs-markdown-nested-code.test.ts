@@ -19,3 +19,9 @@ it('measures list indentation in columns when tabs and spaces mix', () => {
   ).toBe('Add the helper:\ndef f():\n    return 1')
   expect(markdownToDocText('- Run:\n  ```make\n\tgo build\n  ```').text).toBe('Run:\n  go build')
 })
+
+it('keeps a code tab that starts at the fence column', () => {
+  expect(
+    markdownToDocText('1. Run:\n   ```go\n   func main() {\n   \tfmt.Println(1)\n   }\n   ```').text
+  ).toBe('Run:\nfunc main() {\n\tfmt.Println(1)\n}')
+})
