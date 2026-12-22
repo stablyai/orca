@@ -21,9 +21,9 @@ import { getDefaultOmpUsageState, normalizeOmpUsageState } from './persisted-sta
 import {
   buildOmpUsageBreakdownRows,
   buildOmpUsageDailyPoints,
-  buildOmpUsageRecentSessions,
   buildOmpUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import type { OmpUsageDailyAggregate, OmpUsagePersistedState, OmpUsageSession } from './types'
 
 export class OmpUsageStore extends UsageProviderStoreLifecycle<
@@ -57,7 +57,7 @@ export class OmpUsageStore extends UsageProviderStoreLifecycle<
       daily: buildOmpUsageDailyPoints(daily),
       modelBreakdown: buildOmpUsageBreakdownRows('model', scope, daily, sessions),
       projectBreakdown: buildOmpUsageBreakdownRows('project', scope, daily, sessions),
-      recentSessions: buildOmpUsageRecentSessions(sessions, recentSessionLimit)
+      recentSessions: buildScopedUsageRecentSessions(scope, sessions, recentSessionLimit)
     }
   }
 
@@ -86,7 +86,7 @@ export class OmpUsageStore extends UsageProviderStoreLifecycle<
     limit = 10
   ): Promise<OmpUsageSessionRow[]> {
     await this.refresh(false)
-    return buildOmpUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private buildSummary(scope: OmpUsageScope, range: OmpUsageRange): OmpUsageSummary {

@@ -1,11 +1,11 @@
-import { highestUsageKey } from '../usage/rollups/highest-usage-key'
+import { highestUsageKey, highestUsageProjectLabel } from '../usage/rollups/highest-usage-key'
+import { countScopedBreakdownSessions } from '../usage/rollups/scoped-breakdown-session-counts'
 import type {
   OmpUsageBreakdownKind,
   OmpUsageBreakdownRow,
   OmpUsageDailyPoint,
   OmpUsageRange,
   OmpUsageScope,
-  OmpUsageSessionRow,
   OmpUsageSummary
 } from '../../shared/agent-usage/analytics/omp-usage-types'
 import { addOmpCost } from './omp-usage-cost'
@@ -53,7 +53,7 @@ export function buildOmpUsageSummary(
     unpricedEvents += row.unpricedEventCount
     const model = row.model ?? 'Unknown model'
     byModel.set(model, (byModel.get(model) ?? 0) + row.totalTokens)
-    byProject.set(row.projectLabel, (byProject.get(row.projectLabel) ?? 0) + row.totalTokens)
+    byProject.set(row.projectKey, (byProject.get(row.projectKey) ?? 0) + row.totalTokens)
   }
   return {
     scope,
@@ -64,7 +64,7 @@ export function buildOmpUsageSummary(
     estimatedCostUsd,
     unpricedEvents,
     topModel: highestUsageKey(byModel),
-    topProject: highestUsageKey(byProject),
+    topProject: highestUsageProjectLabel(byProject, filteredDaily),
     hasAnyOmpData: filteredSessions.length > 0 || filteredDaily.length > 0
   }
 }
@@ -105,47 +105,7 @@ export function buildOmpUsageBreakdownRows(
     rows.set(key, existing)
   }
 
-  for (const session of filteredSessions) {
-    const keys =
-      kind === 'model'
-        ? session.locationModelBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.modelKey)
-        : session.locationBreakdown
-            .filter((entry) => scope === 'all' || entry.worktreeId !== null)
-            .map((entry) => entry.locationKey)
-    for (const key of new Set(keys)) {
-      const row = rows.get(key)
-      if (row) {
-        row.sessions++
-      }
-    }
-  }
+  countScopedBreakdownSessions(rows, kind, scope, filteredSessions)
 
   return [...rows.values()].sort((left, right) => right.totalTokens - left.totalTokens)
-}
-
-export function buildOmpUsageRecentSessions(
-  filteredSessions: OmpUsageSession[],
-  limit = 10
-): OmpUsageSessionRow[] {
-  return filteredSessions.slice(0, limit).map((session) => ({
-    sessionId: session.sessionId,
-    lastActiveAt: session.lastTimestamp,
-    durationMinutes: Math.max(
-      0,
-      Math.round(
-        (new Date(session.lastTimestamp).getTime() - new Date(session.firstTimestamp).getTime()) /
-          60_000
-      )
-    ),
-    projectLabel: session.primaryProjectLabel,
-    model: session.primaryModel,
-    events: session.eventCount,
-    inputTokens: session.totalInputTokens,
-    cachedInputTokens: session.totalCachedInputTokens,
-    outputTokens: session.totalOutputTokens,
-    reasoningOutputTokens: session.totalReasoningOutputTokens,
-    totalTokens: session.totalTokens
-  }))
 }
