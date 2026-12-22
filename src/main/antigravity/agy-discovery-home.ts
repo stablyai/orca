@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './profiles/agy-file-storage'
 import { readAgyHostLogin } from './agy-login-copy'
 import { stagedNonGoogle } from './agy-non-google-auth'
 import { envSelectsAgyAdcAuth as adc, envValue } from './antigravity-chat-credential'
@@ -43,7 +44,7 @@ export const hostEnv = (env: Readonly<Record<string, string>>) =>
 export function forceFileStorage(env: Readonly<Record<string, string>>) {
   if (agyProfileRoutingEnabled() && !hosts.has(env)) {
     hosts.set(env, env[storage] ?? process.env[storage] ?? '')
-    Object.assign(env, { [storage]: '1' })
+    Object.assign(env, AGY_FILE_STORAGE)
   }
 }
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
