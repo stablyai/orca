@@ -18,6 +18,7 @@ import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { useSharedNow } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { MobileBotNeedsYouCount } from './MobileBotRowBadges'
+import { BOT_LANE } from './BotFace'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import { mobileBotRowNeedsYou } from './mobile-bot-row-line'
 
@@ -104,8 +105,7 @@ export function MobileBotsSectionHeader({
   return (
     <SectionHeader
       title={t('bots.section.title', 'Bots')}
-      count={count > 0 ? count : undefined}
-      disclosureBand
+      variant="prominent"
       titleAccessory={indicator}
       trailing={mark}
       action={action}
@@ -233,7 +233,7 @@ export function MobileBotsPausedHeader({
           <View style={styles.faces}>
             {facts.faces.map(({ id, avatar }, index) => (
               <View key={id} style={[styles.face, index > 0 && styles.faceOverlap]}>
-                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} />
+                <MobileBotAvatar avatar={avatar} size={PAUSED_FACE} circular />
               </View>
             ))}
           </View>
@@ -248,8 +248,8 @@ const PAUSED_FACE = 18
 const HEADER_ICON_SIZE = 16
 const SPINNER_SIZE = 14
 
-// Where a bot row's name starts: its padding, the 32 pt picture and its gap.
-const BOT_ROW_TEXT_INSET = spacing.lg + 32 + spacing.md
+// Where a bot row's name starts: its padding, its face's lane and the gap.
+const BOT_ROW_TEXT_INSET = spacing.lg + BOT_LANE + spacing.md
 const END_ACTION_SLOP = { top: 12, bottom: 12 }
 // A 44 pt target around the 18 pt header line that leaves the header's height alone.
 const ADD_TARGET = 44
@@ -306,6 +306,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   spacer: { flex: 1 },
   faces: { flexDirection: 'row' },
   // A ring in the list's colour keeps the overlapping faces apart.
-  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE / 4 + 2 },
+  face: { borderWidth: 2, borderColor: colors.bgBase, borderRadius: PAUSED_FACE },
   faceOverlap: { marginLeft: -6 }
 }))

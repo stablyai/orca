@@ -91,18 +91,33 @@ export function homeBotsNotice(
   if (empty && failures.length === reasons.length) {
     return { kind: 'failed', failures }
   }
-  // Down servers say so in one line together, which opens them to remove or look back at.
-  const offlineServers = reasons.flatMap((entry) => offlineServerOf(entry) ?? [])
-  const serversLine = cantReachLine(offlineServers, t)
-  const lines: BotsListEndLine[] = [
-    ...reasons
-      .filter(
-        (entry): entry is QuietReason =>
-          (entry.reason === 'off' || entry.reason === 'unreachable') && !offlineServerOf(entry)
+  const quiet = reasons.filter(
+    (entry): entry is QuietReason =>
+      (entry.reason === 'off' || entry.reason === 'unreachable') && !offlineServerOf(entry)
+  )
+  // Several out of reach say so once: Feed lists which.
+  const away = distinct(quiet.filter((entry) => entry.reason === 'unreachable'))
+  const lines: BotsListEndLine[] = quiet
+    .filter((entry) => away.length < 2 || entry.reason !== 'unreachable')
+    .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
+  if (away.length > 1) {
+    lines.push({
+      key: 'unreachable',
+      text: t(
+        'home.bots.cantReachMany',
+        'Can’t reach {{count}} computers. Their bots show when they’re back.',
+        { count: away.length }
       )
-      .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) })),
-    ...(serversLine ? [serversLine] : [])
-  ]
+    })
+  }
+  // Down servers say so in one line together, which opens them to remove or look back at.
+  const serversLine = cantReachLine(
+    reasons.flatMap((entry) => offlineServerOf(entry) ?? []),
+    t
+  )
+  if (serversLine) {
+    lines.push(serversLine)
+  }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
   return { kind: 'lines', lines, failures, updates }
 }

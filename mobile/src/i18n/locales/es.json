@@ -3176,14 +3176,8 @@
       "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
       "openComputerAccountsHint": "Abre las cuentas de este escritorio"
     },
-    "activeAgents": {
-      "heading": "Activos",
-      "nothingRunning": "Nada en ejecución",
-      "seeAll": "Ver todos los agentes"
-    },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
-      "seeAll": "Ver todos los bots",
       "offOneBody": "Para activarlos, abre Orca en {{host}} y ve a Ajustes › Bots › Activar bots.",
       "offServerBody": "Para activarlos, abre Orca en {{desktop}} y ve a Ajustes › Bots › Activar bots en {{host}}.",
       "offManyTitle": "Los bots están desactivados en tus equipos",
@@ -3205,10 +3199,6 @@
       "pairComputer": "Empareja un equipo para ver aquí sus bots.",
       "needsNewerOrca": "Los bots necesitan una versión más reciente.",
       "search": "Buscar bots",
-      "filterNeedsYou": "Solo los que te necesitan",
-      "filterPaused": "En pausa",
-      "filterPausedLabel": "Mostrar bots en pausa",
-      "clearSearchAndFilters": "Borrar búsqueda y filtros",
       "newGroupOn": "Nuevo grupo en",
       "new": "Nuevo bot o grupo",
       "loading": "Cargando bots…",
@@ -3218,7 +3208,10 @@
       "pairTitle": "Bots en tu teléfono",
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
-      "readFailed": "No se pudieron cargar los bots de {{host}}."
+      "readFailed": "No se pudieron cargar los bots de {{host}}.",
+      "invites": "Invitaciones",
+      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
+      "allBots": "Todos los bots"
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"
@@ -3259,6 +3252,24 @@
       "reorderExplainer": "Arrastra para reordenar. Los 3 primeros aparecen en la barra de pestañas.",
       "saveFailed": "No se pudo guardar el orden de las pestañas. Se restauró el orden anterior.",
       "resetOrder": "Restablecer"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nada requiere tu atención",
+      "moreInSessions": "{{count}} más en Sesiones",
+      "ask": {
+        "plan": "Plan listo para tu revisión",
+        "runProgram": "Quiere ejecutar {{program}}",
+        "runCommand": "Quiere ejecutar un comando",
+        "browser": "Quiere usar el navegador",
+        "editFile": "Quiere editar {{file}}",
+        "editFiles": "Quiere editar archivos",
+        "readFile": "Quiere leer {{file}}",
+        "lookThrough": "Quiere revisar archivos",
+        "webSearch": "Quiere buscar en la web",
+        "openSite": "Quiere abrir {{site}}",
+        "useTool": "Quiere usar {{tool}}"
+      },
+      "moreWaiting": "{{count}} más esperando"
     }
   },
   "hooks": {
