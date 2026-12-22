@@ -10,6 +10,7 @@ import {
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
+import { isAgentBrowserReply, markAgentBrowserReply } from './agent-browser-reply-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
@@ -102,7 +103,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
     this.reinitializeIfDaemonIdledOut(sessionName, session)
-    session.lastCommandAt = Date.now()
+    const startedAt = Date.now()
+    session.lastCommandAt = startedAt
 
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
@@ -116,6 +118,12 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     let stdout: string
     try {
       stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      session.answeredCommandAt = startedAt
+    } catch (error) {
+      if (isAgentBrowserReply(error)) {
+        session.answeredCommandAt = startedAt
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
@@ -124,11 +132,13 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
-      throw this.createCommandError(
-        sessionName,
-        translated.error.message,
-        translated.error.code,
-        session.webContentsId
+      throw markAgentBrowserReply(
+        this.createCommandError(
+          sessionName,
+          translated.error.message,
+          translated.error.code,
+          session.webContentsId
+        )
       )
     }
 

@@ -43,6 +43,11 @@ export const BROWSER_HANDLER_GROUPS: readonly HandlerGroup[] = [
     load: async () => (await import('./browser-capture.js')).BROWSER_CAPTURE_HANDLERS
   },
   {
+    name: 'browser-record',
+    keys: ORCA_BROWSER_CLI_COMMAND_KEYS['browser-record'],
+    load: async () => (await import('./browser-record.js')).BROWSER_RECORD_HANDLERS
+  },
+  {
     name: 'browser-env',
     keys: ORCA_BROWSER_CLI_COMMAND_KEYS['browser-env'],
     load: async () => (await import('./browser-env.js')).BROWSER_ENV_HANDLERS

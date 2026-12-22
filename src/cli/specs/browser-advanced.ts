@@ -103,6 +103,26 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
     allowedFlags: [...GLOBAL_FLAGS, 'worktree']
   },
   {
+    path: ['record', 'start'],
+    summary: 'Start recording the browser tab to a video file',
+    usage:
+      'orca record start --page <browserPageId> --path <file.webm|file.mp4> [--fps <1-60>] [--cursor] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'fps', 'cursor', 'worktree'],
+    booleanFlags: ['cursor'],
+    notes: [
+      'Needs ffmpeg on PATH on the machine running Orca. Records 30 fps unless --fps is given; --cursor draws the pointer.',
+      'Pass the same --page to record stop. While the take runs, Orca keeps that page session from closing when idle; Orca stops the take itself and saves it to --path an hour after the newest command that may have started one (record start or record restart, in a batch too, even if its reply never came back), or at the next idle check after Browser Use is turned off for the agent that started it, once any command already running on that page finishes. Orca does not confirm that save, and a take can be lost if the page session closes or stops answering first, so check the file. An older Orca host records only if its bundled agent-browser supports record, and does not keep the session open. Send record stop on its own: after a raw batch stops a take, Orca keeps the session open until that hour is up.',
+      'The file is written on the Orca host, so a remote caller must pass an absolute path on that host.',
+      "Not available for a page shown on a paired desktop, or from an SSH host using the desktop's browser."
+    ]
+  },
+  {
+    path: ['record', 'stop'],
+    summary: 'Stop recording the browser tab and save the video',
+    usage: 'orca record stop --page <browserPageId> [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'worktree']
+  },
+  {
     path: ['console'],
     summary: 'Show captured console log entries',
     usage: 'orca console [--limit <n>] [--worktree <selector>] [--json]',

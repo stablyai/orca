@@ -6,8 +6,45 @@ import type { AgentBrowserCleanupOptions } from './agent-browser-cleanup-options
 import { AGENT_BROWSER_CLEANUP_TIMEOUT_MS } from './agent-browser-cleanup-options'
 import { waitForAgentBrowserSessionExit } from './agent-browser-session-reset'
 import { runOutsideRemoteCliBrowserScope } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import { AgentBrowserRecordingKeepalive } from './agent-browser-recording-keepalive'
+import { captureBrowserUseAdmission } from './agent-browser-recording-admission'
+import { runWithoutExpectedPageUrl } from '../../cdp/input/browser-expected-page-url'
 
 export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawProcess {
+  protected readonly recordingKeepalive = new AgentBrowserRecordingKeepalive({
+    idleTimeoutMs: this.agentBrowserIdleTimeoutMs,
+    lastCommandAt: (sessionName) => {
+      const session = this.sessions.get(sessionName)
+      return session && (session.answeredCommandAt ?? session.lastCommandAt)
+    },
+    send: (sessionName, choose) => this.sendRecordingCommand(sessionName, choose),
+    captureAdmission: captureBrowserUseAdmission
+  })
+
+  protected abstract enqueueDesktopPageWork(
+    sessionName: string,
+    work: () => Promise<void>
+  ): Promise<unknown>
+
+  /** Sends the keepalive's chosen command in the page's turn; nothing when `choose` says the take is gone. */
+  private sendRecordingCommand(
+    sessionName: string,
+    choose: () => readonly string[] | null
+  ): Promise<unknown> {
+    // The timer inherits the starting command's --expect-url check, which no longer applies.
+    return this.enqueueDesktopPageWork(sessionName, () =>
+      runWithoutExpectedPageUrl(async () => {
+        const args = choose()
+        if (args) {
+          // A timeout here retries in the keepalive and doesn't count toward retiring the session.
+          await this.execAgentBrowser(sessionName, [...args], {
+            timeoutError: new BrowserError('browser_error', 'Recording keepalive timed out')
+          })
+        }
+      })
+    )
+  }
+
   async onTabClosed(webContentsId: number): Promise<void> {
     const browserPageId = this.resolveTabIdSafe(webContentsId)
     const owningWorktreeId = browserPageId
@@ -174,6 +211,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     sessionName: string,
     options: AgentBrowserCleanupOptions = { closeTimeoutMs: AGENT_BROWSER_CLEANUP_TIMEOUT_MS }
   ): Promise<void> {
+    // Closing the daemon ends any take in it.
+    this.recordingKeepalive.stop(sessionName)
     const pendingDestruction = this.pendingSessionDestruction.get(sessionName)
     if (pendingDestruction) {
       await pendingDestruction

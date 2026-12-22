@@ -34,6 +34,7 @@ import {
 } from './observation/agent-browser-log-entries'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport } from './commands/agent-browser-viewport'
+import { isAgentBrowserReply } from './helper-process/agent-browser-reply-error'
 
 export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async cookieGet(
@@ -288,9 +289,12 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
         try {
           const result = await this.execAgentBrowser(sessionName, args, { cliArgv: true })
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, result)
+          this.recordingKeepalive.noteCommand(sessionName, args, 'ok', result)
           return result
         } catch (error) {
           this.notePassthroughFrameScope(sessionName, target.webContentsId, args, undefined, true)
+          const answered = isAgentBrowserReply(error)
+          this.recordingKeepalive.noteCommand(sessionName, args, answered ? 'refused' : 'unsent')
           throw error
         }
       },

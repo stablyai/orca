@@ -279,6 +279,8 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  back                      Navigate back in browser history',
   '  reload                    Reload the active browser tab',
   '  screenshot                Capture viewport screenshot (--format png|jpeg)',
+  '  record start              Record the tab to a .webm or .mp4 --path',
+  '  record stop               Stop recording and save the video',
   '  eval                      Evaluate --expression JavaScript in the page context',
   '  wait                      Wait for page idle or --timeout ms',
   '  check                     Check a checkbox by --element/--selector'

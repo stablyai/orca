@@ -60,6 +60,12 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--extension-id <id>   Installed unpacked extension ID; also accepted positionally',
     path: '--path <folder>        Source folder of exactly one installed unpacked extension'
   },
+  'record start': {
+    page: '--page <id>            Required: the tab to record, from `orca tab list --json`',
+    path: '--path <file>          Video file to write, ending in .webm or .mp4',
+    fps: '--fps <1-60>           Capture rate (default 30)',
+    cursor: '--cursor               Draw the pointer in the video'
+  },
   'reference add': {
     url: '--url <url-or-jira-key> Full review/issue URL or Jira key; use positionals or repeated --url',
     'reference-site': '--reference-site <id> Jira site for bare keys; see orca jira connection'
