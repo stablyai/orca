@@ -102,16 +102,14 @@ export async function listLarkCandidatePeople(
   host: {
     stateStore: Pick<LarkHostService['stateStore'], 'listSeenPeople'>
     getRestClient: (appId: string) => DirectoryClient | null
-    listAppStates: () => Promise<readonly { appId: string; botId: string }[]>
   },
   appId: string,
+  ownApps: readonly { appId: string }[],
   query: string,
   now: number = Date.now()
 ): Promise<ConnectorLarkPeopleResult> {
   // Never offered: a bot can't ask itself, through this app or another of its own.
-  const apps = await host.listAppStates()
-  const botId = apps.find((app) => app.appId === appId)?.botId
-  const own = new Set(apps.flatMap((app) => (app.botId === botId ? [app.appId] : [])))
+  const own = new Set([appId, ...ownApps.map((app) => app.appId)])
   const byId = new Map<string, Omit<ConnectorLarkPerson, 'openId'>>()
   for (const seen of host.stateStore.listSeenPeople(appId)) {
     byId.set(seen.openId, { name: seen.name || seen.openId })
