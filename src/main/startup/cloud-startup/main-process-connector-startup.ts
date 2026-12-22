@@ -6,11 +6,13 @@ import { setSharedHosts } from '../../../shared/remote-runtime/pairing/shared-ho
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
+import { pairedRuntimeBrowserClientHostsAnyPage } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
 import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
+import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
 import {
   isMainProcessCloudFenced,
@@ -55,6 +57,12 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
         browserManager.setStandingDownloadClaim(resolver)
       ),
     getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
+    isRemoteHostedPage: (id) =>
+      remoteCliBrowserScopeWorkspaceId() !== undefined ||
+      (id !== undefined &&
+        pairedRuntimeBrowserClientHostsAnyPage(
+          getLoadedBrowserHub()?.browserManager.getOwningTabIdForPage(id) ?? id
+        )),
     keyStagingDir: join(userDataPath, 'google-setup-keys')
   })
   if (serve) {

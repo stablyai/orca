@@ -10,7 +10,8 @@ export class RuntimeRpcBotShareDevices extends RuntimeRpcMobileDevices {
   protected readonly teammatePhones = new AccountPhoneSessions<BotShareDevice>({
     phoneOf: (deviceId) => this.botShareDevices?.get(deviceId)?.accountPhone,
     closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
-    access: () => this.runtime.phoneAccess,
+    // Never the owner's phone list: it would email the owner of a phone that opened their computer.
+    access: () => null,
     check: (phone, token) => this.runtime.phoneAccess?.teammates.check(phone, token),
     devices: () => this.botShareDevices?.list() ?? [],
     revoke: (device) => {

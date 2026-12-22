@@ -14,7 +14,7 @@ import {
   larkConversationExternalId,
   parseLarkConversationExternalId
 } from './lark-message-text'
-import { larkMemberName } from './lark-identity-lookup'
+import { findLarkPersonName } from './lark-identity-lookup'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
 import { runSerializedByKey } from './lark-topic-turn'
@@ -193,10 +193,13 @@ export class LarkRouter {
               event: { ...event, senderOpenId: event.writtenFor.openId, senderType: 'user' },
               via: { userId: author.id, name: event.writtenFor.botName }
             }
-          : {
-              event,
-              senderName: author.fromBot ? larkMemberName(bot, app.appId, author.id) : undefined
-            }),
+          : { event }),
+        senderName:
+          findLarkPersonName(app.appId, event.writtenFor?.openId ?? author.id, {
+            app,
+            bots: [bot],
+            stateStore: this.deps.stateStore
+          }) ?? undefined,
         text: text ?? '',
         role: decision.role,
         isGroup,

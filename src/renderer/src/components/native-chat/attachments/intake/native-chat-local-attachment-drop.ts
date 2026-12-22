@@ -24,6 +24,7 @@ import {
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
 } from '../../drafts/native-chat-draft-scope'
+import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -96,8 +97,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
-    const refused: IntakeRefusalInput[] = []
-    const unreadable: string[] = []
+    const refused: Exclude<IntakeRefusalInput, { kind: 'old-host' }>[] = []
+    const failedNames: string[] = []
+    let imageDeadline: number | undefined
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -113,22 +115,43 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
         if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
           refused.push({ kind: 'permission-denied', name: basename(entry.path) })
-          unreadable.push(entry.path)
           chips.drop(entry.chipId)
           continue
         }
-        if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        const localImage =
+          !browserFile &&
+          owner.kind === 'local' &&
+          owner.structuredSessionId &&
+          isAgentInlineImagePath(entry.path)
+        if (
+          (localImage || owner.kind === 'runtime-session') &&
+          stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES
+        ) {
           refused.push({ kind: 'over-limit', name: basename(entry.path) })
           chips.drop(entry.chipId)
           releaseBrowserAttachmentFiles([entry.path])
           continue
         }
-        readable.push(entry)
+        if (localImage) {
+          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+          const remainingMs = Math.ceil(imageDeadline - performance.now())
+          const path =
+            remainingMs > 0
+              ? await window.api.fs.storeLocalChatImage(entry.path, remainingMs).catch(() => null)
+              : null
+          if (!path) {
+            failedNames.push(basename(entry.path))
+            chips.drop(entry.chipId)
+            continue
+          }
+          readable.push({ ...entry, path })
+        } else {
+          readable.push(entry)
+        }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err ?? '')
         const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
         refused.push({ kind, name: basename(entry.path) })
-        unreadable.push(entry.path)
         chips.drop(entry.chipId)
         releaseBrowserAttachmentFiles([entry.path])
       }
@@ -140,12 +163,16 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       setNotice(nativeChatAttachmentOwnerChangedNotice())
       return
     }
-    if (refused.length > 0 && draftScopeKey) {
-      addIntakeRefusals(draftScopeKey, refused)
+    if (draftScopeKey) {
+      if (refused.length > 0) {
+        addIntakeRefusals(draftScopeKey, refused)
+      }
+    } else {
+      refused.forEach(({ name }) => failedNames.push(name))
     }
     if (readable.length === 0) {
-      if (!draftScopeKey || refused.length === 0) {
-        setNotice(nativeChatAttachmentUnreadableNotice())
+      if (failedNames.length > 0) {
+        setNotice(nativeChatAttachFailedNotice(failedNames))
       }
       return
     }
@@ -190,8 +217,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
             }
-            if (unreadable.length > 0 && !draftScopeKey) {
-              const failedNames = unreadable.map((path) => basename(path))
+            if (failedNames.length > 0) {
               queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
             }
             return attached

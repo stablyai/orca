@@ -233,7 +233,7 @@ describe('Lark merge_forward', () => {
         sendJson(res, 200, { code: 0, tenant_access_token: 'tok_fwd', expire: 7200 })
         return
       }
-      if (req.url === '/open-apis/im/v1/messages/om_fwd_root?user_id_type=open_id') {
+      if (req.url === '/open-apis/im/v1/messages/om_fwd_root') {
         if (failGetMessage) {
           sendJson(res, 403, { code: 230027, msg: 'no permission' })
           return

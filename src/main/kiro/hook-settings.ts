@@ -14,8 +14,10 @@ import {
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
-import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import {
+  wrapWindowsBatchHookCommand,
+  wrapWindowsDirectCmdHookCommand
+} from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 
 const KIRO_SCRIPT_BASE = 'kiro-hook'
 
@@ -87,10 +89,11 @@ export function getKiroStandaloneManagedCommand(scriptPath: string): string {
   if (process.platform !== 'win32') {
     return getKiroRemoteStandaloneManagedCommand(scriptPath)
   }
-  return wrapWindowsGuardedBatchHookCommand(scriptPath, {
-    quoting: 'cmd-inline',
-    stdinMayStayOpen: true
-  })
+  // cmd.exe runs a bare .cmd path in-process, and the script exits on its own pane guard.
+  return (
+    wrapWindowsDirectCmdHookCommand(scriptPath) ??
+    `if defined ORCA_PANE_KEY ${wrapWindowsBatchHookCommand(scriptPath)}`
+  )
 }
 
 export function getKiroRemoteStandaloneManagedCommand(scriptPath: string): string {

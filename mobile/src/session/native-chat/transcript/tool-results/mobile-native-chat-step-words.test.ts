@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { nativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import {
   mobileNativeChatStepCommandDetail,
-  mobileNativeChatStepDescription,
   mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
 describe('mobileNativeChatStepCommandDetail', () => {
   it('preserves a short shell command hidden behind its description or tidied prefix', () => {
@@ -16,15 +14,14 @@ describe('mobileNativeChatStepCommandDetail', () => {
       input: describedInput,
       state: 'running'
     })
-    expect(describedLabel.commandDetail).toBeNull()
     const commandDetail = mobileNativeChatStepCommandDetail(describedLabel)
-    const description = mobileNativeChatStepDescription(describedInput)
+    expect(describedLabel).toMatchObject({ target: 'Check working tree', described: true })
     expect(commandDetail).toBe('git status')
     expect(
       mobileNativeChatStepHasHiddenCommand({
         commandDetail,
-        description,
-        target: description ?? describedLabel.target
+        description: describedLabel.target,
+        target: describedLabel.target
       })
     ).toBe(true)
 
@@ -38,7 +35,7 @@ describe('mobileNativeChatStepCommandDetail', () => {
       mobileNativeChatStepHasHiddenCommand({
         commandDetail: mobileNativeChatStepCommandDetail(tidiedLabel),
         description: null,
-        target: nativeChatTidyCommand(tidiedLabel.target)
+        target: tidiedLabel.target
       })
     ).toBe(true)
 
@@ -52,7 +49,7 @@ describe('mobileNativeChatStepCommandDetail', () => {
       mobileNativeChatStepHasHiddenCommand({
         commandDetail: mobileNativeChatStepCommandDetail(plainLabel),
         description: null,
-        target: nativeChatTidyCommand(plainLabel.target)
+        target: plainLabel.target
       })
     ).toBe(false)
   })
@@ -65,8 +62,6 @@ describe('mobileNativeChatStepCommandDetail', () => {
       input: { command: `bash -lc "${inner}"` },
       state: 'completed'
     })
-    expect(label.commandDetail).toBeNull()
-    expect(label.target).not.toBe(inner)
     expect(mobileNativeChatStepCommandDetail(label)).toBe(inner)
   })
 

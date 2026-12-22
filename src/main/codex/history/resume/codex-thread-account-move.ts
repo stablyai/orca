@@ -14,7 +14,7 @@ import {
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
-import { codexRolloutsMatch, prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
+import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
   const backup = join(
@@ -55,14 +55,15 @@ async function installRolloutIntoHome(
 
 type CodexThreadAccountMoveArgs = {
   threadId: string
+  /** Where the chat last ran; searched before every other known Codex home. */
   fromHome: string
-  lastHome?: string | null
   checkNamed?: () => Promise<void>
   toHome: string
 }
 
-async function threadRollouts(home: string, threadId: string): Promise<Map<string, string>> {
-  const paths = new Map<string, string>()
+async function threadRolloutSegmentIds(home: string, threadId: string): Promise<Set<string>> {
+  const wanted = threadId.toLowerCase()
+  const ids = new Set([wanted])
   const rollouts = listCodexSessionRolloutFilesIncrementally(
     join(home, 'sessions'),
     { batchSize: 256, yieldMs: 0 },
@@ -75,13 +76,11 @@ async function threadRollouts(home: string, threadId: string): Promise<Map<strin
   )
   for await (const filePath of rollouts) {
     const rollout = parseCodexRolloutThreadId(filePath)
-    if (rollout?.threadId === threadId) {
-      if (!paths.has(rollout.segmentId) || !filePath.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
-        paths.set(rollout.segmentId, filePath)
-      }
+    if (rollout?.threadId === wanted) {
+      ids.add(rollout.segmentId)
     }
   }
-  return paths
+  return ids
 }
 
 /** Codex resumes a thread only from a rollout in its own CODEX_HOME, and the background history
@@ -90,91 +89,9 @@ async function threadRollouts(home: string, threadId: string): Promise<Map<strin
 export async function moveCodexThreadIntoAccountHome(
   args: CodexThreadAccountMoveArgs
 ): Promise<void> {
-  const { threadId, lastHome, ...homes } = args
-  const first = threadId.toLowerCase()
-  if (
-    lastHome &&
-    lastHome !== homes.fromHome &&
-    lastHome !== homes.toHome &&
-    (await addLastAccountRollouts(first, lastHome, homes))
-  ) {
-    return
-  }
-  const paths = await threadRollouts(homes.fromHome, first)
-  for (const rolloutId of new Set([first, ...paths.keys()])) {
+  const { threadId, ...homes } = args
+  for (const rolloutId of await threadRolloutSegmentIds(homes.fromHome, threadId)) {
     await moveCodexRolloutIntoAccountHome({ ...homes, rolloutId })
-  }
-}
-
-async function newestMtime(rollouts: Map<string, string>): Promise<bigint> {
-  let newest = 0n
-  for (const path of rollouts.values()) {
-    const { mtimeNs } = await stat(path, { bigint: true })
-    newest = mtimeNs > newest ? mtimeNs : newest
-  }
-  return newest
-}
-
-async function addLastAccountRollouts(
-  first: string,
-  lastHome: string,
-  { fromHome, toHome, checkNamed }: Omit<CodexThreadAccountMoveArgs, 'threadId'>
-): Promise<boolean> {
-  let installedFirst = false
-  // A refused account must never trigger a retry from the original home.
-  let refused = false
-  const verify =
-    checkNamed &&
-    (async () => {
-      refused = true
-      await checkNamed()
-      refused = false
-    })
-  try {
-    const [source, target, original] = await Promise.all([
-      threadRollouts(lastHome, first),
-      threadRollouts(toHome, first),
-      threadRollouts(fromHome, first)
-    ])
-    const base = source.get(first)
-    // The last account may never have run a turn since the original account did.
-    if (!base || (await newestMtime(original)) > (await newestMtime(source))) {
-      return false
-    }
-    if (target.size) {
-      // Codex rejects a rewind chained to a different first file.
-      const existing = target.get(first)
-      if (!existing || !(await codexRolloutsMatch(base, existing))) {
-        return false
-      }
-      if ([...source.keys()].some((id) => !target.has(id))) {
-        for (const [id, path] of target) {
-          const other = source.get(id)
-          if (id !== first && other && !(await codexRolloutsMatch(other, path))) {
-            return false
-          }
-        }
-      }
-    } else {
-      await installRolloutIntoHome(await realpath(base), toHome, verify)
-      installedFirst = true
-    }
-    for (const [id, path] of source) {
-      if (id !== first && !target.has(id)) {
-        await installRolloutIntoHome(await realpath(path), toHome, verify)
-      }
-    }
-    return true
-  } catch (error) {
-    if (refused) {
-      throw error
-    }
-    console.warn(
-      '[codex-session-bridge] Could not read chat files from the last Codex account:',
-      error
-    )
-    // Never mix in the original account's branch after installing a new first file.
-    return installedFirst
   }
 }
 
