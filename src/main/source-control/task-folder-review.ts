@@ -6,6 +6,7 @@ import {
 } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { readWorktreeMetaForHost } from '../persistence/host-qualified-worktree-meta'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
+import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { getLocalProjectGhExecOptions } from '../workspaces/execution-host/project-runtime-git-options'
 import { guardWslUncPathAccess } from '../wsl/filesystem/wsl-unc-access-gate'
 import { readHostedReviewForBranch } from './hosted-review'
@@ -16,7 +17,7 @@ export async function readTaskFolderReview(
   worktreeId: string,
   args: Pick<
     HostedReviewForBranchArgs,
-    'repoPath' | 'branch' | 'force' | 'userRefresh' | 'reportReadOutcome'
+    'repoPath' | 'branch' | 'force' | 'userRefresh' | 'reportReadOutcome' | 'currentHeadOid'
   >
 ) {
   const meta = readWorktreeMetaForHost(store, worktreeId, LOCAL_EXECUTION_HOST_ID)
@@ -38,6 +39,22 @@ export async function readTaskFolderReview(
     store,
     repo ?? { ...owner, path: member.sourcePath, ghAccount: undefined }
   )
+  // The merged-review visibility rule compares the review head with the current HEAD. Read it
+  // from this task's member checkout, not the source repo's main checkout (usually on another
+  // branch). A status read must not wake a stopped WSL distro (E9); failures fall back to the
+  // old behavior of no explicit head.
+  let memberHeadOid: string | null = args.currentHeadOid?.trim() || null
+  if (memberHeadOid === null) {
+    try {
+      memberHeadOid = await guardWslUncPathAccess(
+        member.checkoutPath,
+        () => runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD']).catch(() => null),
+        { wslDistro: localGitExecOptions.wslDistro }
+      )
+    } catch {
+      memberHeadOid = null
+    }
+  }
   const read = await guardWslUncPathAccess(
     member.sourcePath,
     () =>
@@ -47,6 +64,7 @@ export async function readTaskFolderReview(
         branch: args.branch,
         force: args.force === true,
         userRefresh: args.userRefresh === true,
+        currentHeadOid: memberHeadOid,
         localGitExecOptions: { ...localGitExecOptions, admissionTier: 'status' }
       }),
     { wslDistro: localGitExecOptions.wslDistro }
