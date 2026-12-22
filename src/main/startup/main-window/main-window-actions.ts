@@ -298,12 +298,13 @@ export function getAppMenuQuitHandlers(): AppMenuQuitHandlers {
 
 // macOS waits for the saved rollout block so the launch's icon owner is decided once, correctly.
 export function syncTrayIconVisibility(showMenuBarIcon: boolean, onCreated?: () => void): void {
-  const ready = process.platform === 'linux' ? Promise.resolve() : loadCachedRolloutConfig()
-  void ready.then(() => {
-    const options = !state.isServeMode && !state.isQuitting && getSystemTrayOptions()
+  const linux = process.platform === 'linux'
+  void (linux ? Promise.resolve() : loadCachedRolloutConfig()).then(() => {
+    // A Linux serve runtime can still open a desktop window, which keeps its tray.
+    const options = (linux || !state.isServeMode) && !state.isQuitting && getSystemTrayOptions()
     const tray = options && setTrayIconVisible(showMenuBarIcon, { ...options, onCreated })
     // The macOS icon reports itself once shown.
-    if (tray && process.platform === 'linux') {
+    if (tray && linux) {
       onCreated?.()
     }
   })
