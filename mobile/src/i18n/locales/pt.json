@@ -462,7 +462,8 @@
       "removeFile": "Remover {{name}}",
       "uploadingImage": "Enviando imagem",
       "removeImage": "Remover imagem",
-      "uploadingFile": "Enviando {{name}}"
+      "uploadingFile": "Enviando {{name}}",
+      "imageNumber": "Imagem nº {{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Aguardando o terminal…"
@@ -470,7 +471,9 @@
     "diffCard": {
       "copyDiff": "Copiar diff",
       "diffGap": "Linhas não exibidas",
-      "diffTruncated": "Diff truncado"
+      "diffTruncated": "Diff truncado",
+      "linesAdded": "Linhas adicionadas",
+      "linesRemoved": "Linhas removidas"
     },
     "hostStatus": {
       "continuedOutside": "Continuou fora deste chat.",
@@ -3167,14 +3170,8 @@
       "addAccountsOnComputer": "Adicione contas em Configurações → Contas no desktop.",
       "openComputerAccountsHint": "Abre as contas deste desktop"
     },
-    "activeAgents": {
-      "heading": "Ativos",
-      "nothingRunning": "Nada em execução",
-      "seeAll": "Ver todos os agentes"
-    },
     "bots": {
       "noBotsTitle": "Ainda não há bots",
-      "seeAll": "Ver todos os bots",
       "offOneBody": "Para ativá-los, abra o Orca em {{host}} e vá em Configurações › Bots › Ativar bots.",
       "offServerBody": "Para ativá-los, abra o Orca em {{desktop}} e vá em Configurações › Bots › Ativar bots em {{host}}.",
       "offManyTitle": "Os bots estão desativados nos seus computadores",
@@ -3196,10 +3193,6 @@
       "pairComputer": "Pareie um computador para ver os bots dele aqui.",
       "needsNewerOrca": "Os bots precisam de uma versão mais recente.",
       "search": "Buscar bots",
-      "filterNeedsYou": "Só o que precisa de você",
-      "filterPaused": "Pausados",
-      "filterPausedLabel": "Mostrar bots pausados",
-      "clearSearchAndFilters": "Limpar busca e filtros",
       "newGroupOn": "Novo grupo em",
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
@@ -3209,7 +3202,10 @@
       "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
-      "readFailed": "Não foi possível carregar os bots de {{host}}."
+      "readFailed": "Não foi possível carregar os bots de {{host}}.",
+      "invites": "Convites",
+      "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
+      "allBots": "Todos os bots"
     },
     "bottomBar": {
       "newWorkspace": "Novo espaço de trabalho"
@@ -3256,6 +3252,24 @@
       "reorderExplainer": "Arraste para reordenar. Os 3 primeiros aparecem na barra de abas.",
       "saveFailed": "Não foi possível salvar a ordem das abas. A ordem anterior foi restaurada.",
       "resetOrder": "Redefinir"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nada precisa de você",
+      "moreInSessions": "Mais {{count}} em Sessões",
+      "ask": {
+        "plan": "Plano pronto para sua revisão",
+        "runProgram": "Quer executar {{program}}",
+        "runCommand": "Quer executar um comando",
+        "browser": "Quer usar o navegador",
+        "editFile": "Quer editar {{file}}",
+        "editFiles": "Quer editar arquivos",
+        "readFile": "Quer ler {{file}}",
+        "lookThrough": "Quer examinar arquivos",
+        "webSearch": "Quer pesquisar na web",
+        "openSite": "Quer abrir {{site}}",
+        "useTool": "Quer usar {{tool}}"
+      },
+      "moreWaiting": "Mais {{count}} aguardando"
     }
   },
   "hooks": {
@@ -8553,6 +8567,9 @@
       "confirmMaySkipApprovals": "Pode agir sem perguntar antes",
       "confirmApproveOne": "{{person}} pode aprovar as solicitações dele",
       "confirmApproveMany": "Eles podem aprovar as solicitações dele",
+      "confirmApproveOwnerOnly": "Só você pode aprovar as solicitações do bot",
+      "confirmApproveOnlyOne": "Só você e {{person}} podem aprovar as solicitações do bot",
+      "confirmApproveOnlyInvited": "Só você e as pessoas convidadas podem aprovar as solicitações do bot",
       "confirmGoogle": "Usar sua conta do Google",
       "confirmGitHub": "Comentar e fazer push no GitHub como você",
       "confirmLinear": "Atualizar issues do Linear como você",
@@ -9260,8 +9277,9 @@
       "groupAttachFailed": "Não foi possível anexar os arquivos. Envie novamente daqui a pouco.",
       "groupMentionAmbiguous": "Corrija a menção de bot ambígua antes de enviar.",
       "groupMentionUnavailable": "Corrija a menção de bot indisponível ou ambígua antes de enviar.",
-      "groupReplierNotMember": "Escolha um membro atual da sala em Respostas da sala.",
+      "groupReplierNotMember": "Primeiro, escolha um membro da sala em “Respostas:”.",
       "groupMailNeverStarted": "Esta mensagem nunca iniciou um turno.",
+      "groupRemoteCompact": "{{name}} é executado em {{host}}, então não dá para compactá-lo daqui.",
       "groupRemoteUnreachable": "Não foi possível alcançar {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Não foi possível alcançar {{host}}. {{detail}} Publique de novo para tentar outra vez.",
       "composioKeyCantCreateSessions": "Esta chave do Composio não consegue criar sessões. Ela precisa de {{permission}}.",
@@ -9692,7 +9710,7 @@
         "readyTitle": "Seu app do Slack está pronto",
         "prepare": "Continue para configurar o app do Slack deste bot e depois aprove-o no Slack.",
         "continue": "Continuar configuração",
-        "readyDetail": "Aprove-o no Slack para concluir. Se o seu workspace exigir que um administrador aprove novos apps, {{name}} entra quando o app for aprovado.",
+        "readyDetail": "Aprove-o no Slack para concluir. O Slack pode pedir que um administrador aprove {{name}} primeiro. Depois da aprovação, volte aqui e aprove-o de novo.",
         "approve": "Aprovar no Slack",
         "waiting": "Aguardando o Slack…",
         "newLink": "Gerar link novo",
