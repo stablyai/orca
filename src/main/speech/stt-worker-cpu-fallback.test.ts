@@ -32,164 +32,115 @@ function createFakeChild() {
   }
 }
 
-describe('STT empty-transcript GPU fallback', () => {
-  it('probes only the empty span on CPU and promotes CPU while persisting failure once that span decodes words', () => {
-    const children: { cpuOnly: boolean; child: ReturnType<typeof createFakeChild> }[] = []
-    let gpuFailed = false
-    const worker = spawnSttWorkerWithCpuFallback(
-      ({ cpuOnly }) => {
-        const child = createFakeChild()
-        children.push({ cpuOnly, child })
-        return child.process
-      },
-      {
-        allowGpu: () => !gpuFailed,
-        markGpuFailed: () => {
-          gpuFailed = true
-        }
+function createHarness() {
+  const children: { cpuOnly: boolean; child: ReturnType<typeof createFakeChild> }[] = []
+  const gpu = { failed: false }
+  const worker = spawnSttWorkerWithCpuFallback(
+    ({ cpuOnly }) => {
+      const child = createFakeChild()
+      children.push({ cpuOnly, child })
+      return child.process
+    },
+    {
+      allowGpu: () => !gpu.failed,
+      markGpuFailed: () => {
+        gpu.failed = true
       }
-    )
+    }
+  )
+  const events: unknown[] = []
+  worker.on('message', (event) => events.push(event))
+  worker.postMessage(INIT)
+  children[0].child.process.receiveMessage({ type: 'ready' })
+  const gpuSays = (message: unknown) => children[0].child.process.receiveMessage(message)
+  const cpuSays = (message: unknown) => children[1].child.process.receiveMessage(message)
+  return { worker, children, gpu, events, gpuSays, cpuSays }
+}
 
-    const events: unknown[] = []
-    worker.on('message', (event) => events.push(event))
+const emptySpeech = (samples: number) => ({
+  type: 'chunk',
+  streamId: 's1',
+  text: '',
+  samples,
+  speech: true
+})
 
+describe('STT empty-transcript GPU fallback', () => {
+  it('checks each empty speech span on CPU in speech order and promotes CPU once one decodes words', () => {
+    const { worker, children, gpu, events, gpuSays, cpuSays } = createHarness()
     const span1 = new Float32Array(16_000).fill(0.25)
     const span2 = new Float32Array(8_000).fill(0.5)
-    worker.postMessage(INIT)
-    children[0].child.process.receiveMessage({ type: 'ready' })
+    const span3 = new Float32Array(8_000).fill(0.75)
     worker.postMessage({ type: 'open', streamId: 's1', vocabulary: ['Orca'] })
-    worker.postMessage({ type: 'feed', streamId: 's1', samples: span1, sampleRate: 16_000 })
-    worker.postMessage({ type: 'feed', streamId: 's1', samples: span2, sampleRate: 16_000 })
+    for (const samples of [span1, span2, span3]) {
+      worker.postMessage({ type: 'feed', streamId: 's1', samples, sampleRate: 16_000 })
+    }
     worker.postMessage({ type: 'stop', streamId: 's1' })
 
-    // Vulkan finishes span1 with empty text while span2 is still queued.
-    children[0].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: '',
-      samples: 16_000,
-      speech: true
-    })
-    children[0].child.process.receiveMessage({ type: 'stopped', streamId: 's1' })
+    // The GPU answers span1 and span3 empty but decodes span2 before CPU has checked span1.
+    gpuSays(emptySpeech(16_000))
+    gpuSays({ type: 'chunk', streamId: 's1', text: 'middle words', samples: 24_000 })
+    gpuSays(emptySpeech(32_000))
+    gpuSays({ type: 'stopped', streamId: 's1' })
 
-    expect(children[0].child.killed).toBe(false)
     expect(children.map((entry) => entry.cpuOnly)).toEqual([false, true])
-    expect(gpuFailed).toBe(false)
-    expect(events).toEqual([{ type: 'ready' }])
     expect(children[1].child.sent).toEqual([
       INIT,
-      { type: 'open', streamId: 's1', vocabulary: ['Orca'] },
-      { type: 'feed', streamId: 's1', samples: span1, sampleRate: 16_000 },
-      { type: 'stop', streamId: 's1' }
+      { type: 'open', streamId: 'cpu-span:0:s1', vocabulary: ['Orca'] },
+      { type: 'feed', streamId: 'cpu-span:0:s1', samples: span1, sampleRate: 16_000 },
+      { type: 'stop', streamId: 'cpu-span:0:s1' },
+      { type: 'open', streamId: 'cpu-span:1:s1', vocabulary: ['Orca'] },
+      { type: 'feed', streamId: 'cpu-span:1:s1', samples: span3, sampleRate: 16_000 },
+      { type: 'stop', streamId: 'cpu-span:1:s1' }
     ])
+    expect(events).toEqual([{ type: 'ready' }])
 
-    // CPU probe decodes span1; worker promotes the CPU child and replays only span2.
-    children[1].child.process.receiveMessage({ type: 'ready' })
-    expect(gpuFailed).toBe(false)
-    children[1].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: 'hello world',
-      samples: 16_000,
-      speech: true
-    })
-    expect(gpuFailed).toBe(true)
-    expect(children[0].child.killed).toBe(false)
-    children[1].child.process.receiveMessage({ type: 'stopped', streamId: 's1' })
+    cpuSays({ type: 'ready' })
+    cpuSays({ type: 'chunk', streamId: 'cpu-span:0:s1', text: 'first words', samples: 16_000 })
+    expect(gpu.failed).toBe(false)
+    cpuSays({ type: 'stopped', streamId: 'cpu-span:0:s1' })
 
+    expect(gpu.failed).toBe(true)
     expect(children[0].child.killed).toBe(true)
+    cpuSays({ type: 'chunk', streamId: 'cpu-span:1:s1', text: 'last words', samples: 8_000 })
+    cpuSays({ type: 'stopped', streamId: 'cpu-span:1:s1' })
+
     expect(children[1].child.killed).toBe(false)
-    expect(children[1].child.sent.slice(4)).toEqual([
-      { type: 'open', streamId: 's1', vocabulary: ['Orca'] },
-      { type: 'feed', streamId: 's1', samples: span2, sampleRate: 16_000 },
-      { type: 'stop', streamId: 's1' }
-    ])
-
-    children[1].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: 'next phrase',
-      samples: 8_000,
-      speech: true
-    })
-    children[1].child.process.receiveMessage({ type: 'stopped', streamId: 's1' })
-
     expect(events).toEqual([
       { type: 'ready' },
-      { type: 'final', streamId: 's1', text: 'hello world' },
-      { type: 'final', streamId: 's1', text: 'next phrase' },
+      { type: 'final', streamId: 's1', text: 'first words' },
+      { type: 'final', streamId: 's1', text: 'middle words' },
+      { type: 'final', streamId: 's1', text: 'last words' },
       { type: 'stopped', streamId: 's1' }
     ])
   })
 
   it('keeps the GPU worker active and unflagged when a noise span precedes real speech', () => {
-    const children: { cpuOnly: boolean; child: ReturnType<typeof createFakeChild> }[] = []
-    let gpuFailed = false
-    const worker = spawnSttWorkerWithCpuFallback(
-      ({ cpuOnly }) => {
-        const child = createFakeChild()
-        children.push({ cpuOnly, child })
-        return child.process
-      },
-      {
-        allowGpu: () => !gpuFailed,
-        markGpuFailed: () => {
-          gpuFailed = true
-        }
-      }
-    )
-
-    const events: unknown[] = []
-    worker.on('message', (event) => events.push(event))
-
+    const { worker, children, gpu, events, gpuSays, cpuSays } = createHarness()
     const noise = new Float32Array(8_000).fill(0.1)
     const speech = new Float32Array(8_000).fill(0.8)
     const combined = new Float32Array(16_000)
     combined.set(noise, 0)
     combined.set(speech, 8_000)
-
-    worker.postMessage(INIT)
-    children[0].child.process.receiveMessage({ type: 'ready' })
     worker.postMessage({ type: 'open', streamId: 's1', vocabulary: [] })
     worker.postMessage({ type: 'feed', streamId: 's1', samples: combined, sampleRate: 16_000 })
     worker.postMessage({ type: 'stop', streamId: 's1' })
 
-    // Healthy GPU decodes the noise span [0, 8_000) as empty; only that slice is probed on CPU.
-    children[0].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: '',
-      samples: 8_000,
-      speech: true
-    })
-
-    expect(children.map((entry) => entry.cpuOnly)).toEqual([false, true])
+    // Healthy GPU decodes the noise span [0, 8_000) as empty; only that slice is checked on CPU.
+    gpuSays(emptySpeech(8_000))
     expect(children[1].child.sent).toEqual([
       INIT,
-      { type: 'open', streamId: 's1', vocabulary: [] },
-      { type: 'feed', streamId: 's1', samples: noise, sampleRate: 16_000 },
-      { type: 'stop', streamId: 's1' }
+      { type: 'open', streamId: 'cpu-span:0:s1', vocabulary: [] },
+      { type: 'feed', streamId: 'cpu-span:0:s1', samples: noise, sampleRate: 16_000 },
+      { type: 'stop', streamId: 'cpu-span:0:s1' }
     ])
 
-    // Healthy GPU decodes the following speech normally while CPU confirms the noise span is empty.
-    children[0].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: 'real words',
-      samples: 16_000,
-      speech: true
-    })
-    children[0].child.process.receiveMessage({ type: 'stopped', streamId: 's1' })
-    children[1].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: '',
-      samples: 8_000,
-      speech: true
-    })
-    children[1].child.process.receiveMessage({ type: 'stopped', streamId: 's1' })
+    gpuSays({ type: 'chunk', streamId: 's1', text: 'real words', samples: 16_000 })
+    gpuSays({ type: 'stopped', streamId: 's1' })
+    cpuSays({ type: 'chunk', streamId: 'cpu-span:0:s1', text: '', samples: 8_000 })
+    cpuSays({ type: 'stopped', streamId: 'cpu-span:0:s1' })
 
-    expect(gpuFailed).toBe(false)
+    expect(gpu.failed).toBe(false)
     expect(children[0].child.killed).toBe(false)
     expect(children[1].child.killed).toBe(true)
     expect(events).toEqual([
@@ -199,44 +150,73 @@ describe('STT empty-transcript GPU fallback', () => {
     ])
   })
 
-  it('skips probing for silence chunks and canceled streams', () => {
-    const children: { cpuOnly: boolean; child: ReturnType<typeof createFakeChild> }[] = []
-    const worker = spawnSttWorkerWithCpuFallback(
-      ({ cpuOnly }) => {
-        const child = createFakeChild()
-        children.push({ cpuOnly, child })
-        return child.process
-      },
-      { allowGpu: () => true, markGpuFailed: () => undefined }
-    )
+  it('answers a stop the GPU still owes, with the vocabulary, when promoting with no audio left', () => {
+    const { worker, children, events, gpuSays, cpuSays } = createHarness()
+    const span = new Float32Array(16_000).fill(0.25)
+    worker.postMessage({ type: 'open', streamId: 's1', vocabulary: ['Orca'] })
+    worker.postMessage({ type: 'feed', streamId: 's1', samples: span, sampleRate: 16_000 })
+    worker.postMessage({ type: 'stop', streamId: 's1' })
 
+    // The GPU's own stop is still queued behind other work when CPU confirms the span.
+    gpuSays(emptySpeech(16_000))
+    cpuSays({ type: 'chunk', streamId: 'cpu-span:0:s1', text: 'hello', samples: 16_000 })
+    cpuSays({ type: 'stopped', streamId: 'cpu-span:0:s1' })
+
+    expect(children[0].child.killed).toBe(true)
+    expect(children[1].child.sent.slice(4)).toEqual([
+      { type: 'open', streamId: 's1', vocabulary: ['Orca'] },
+      { type: 'stop', streamId: 's1' }
+    ])
+    cpuSays({ type: 'stopped', streamId: 's1' })
+    expect(events).toEqual([
+      { type: 'ready' },
+      { type: 'final', streamId: 's1', text: 'hello' },
+      { type: 'stopped', streamId: 's1' }
+    ])
+  })
+
+  it('keeps the GPU and its policy when the CPU check errors after posting text', () => {
+    const { worker, children, gpu, events, gpuSays, cpuSays } = createHarness()
+    worker.postMessage({ type: 'open', streamId: 's1', vocabulary: [] })
+    worker.postMessage({
+      type: 'feed',
+      streamId: 's1',
+      samples: new Float32Array(16_000),
+      sampleRate: 16_000
+    })
+    worker.postMessage({ type: 'stop', streamId: 's1' })
+    gpuSays(emptySpeech(16_000))
+    gpuSays({ type: 'stopped', streamId: 's1' })
+
+    cpuSays({ type: 'chunk', streamId: 'cpu-span:0:s1', text: 'maybe', samples: 16_000 })
+    cpuSays({ type: 'error', streamId: 'cpu-span:0:s1', error: 'decode failed' })
+
+    expect(gpu.failed).toBe(false)
+    expect(children[0].child.killed).toBe(false)
+    expect(children[1].child.killed).toBe(true)
+    expect(events).toEqual([
+      { type: 'ready' },
+      { type: 'final', streamId: 's1', text: 'maybe' },
+      { type: 'stopped', streamId: 's1' }
+    ])
+  })
+
+  it('skips checking silence chunks and canceled streams', () => {
+    const { worker, children, gpuSays } = createHarness()
     const samples = new Float32Array(8_000).fill(0.1)
-    worker.postMessage(INIT)
-    children[0].child.process.receiveMessage({ type: 'ready' })
     worker.postMessage({ type: 'open', streamId: 's1', vocabulary: [] })
     worker.postMessage({ type: 'feed', streamId: 's1', samples, sampleRate: 16_000 })
-    children[0].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 's1',
-      text: '',
-      samples: 8_000
-    })
+    gpuSays({ type: 'chunk', streamId: 's1', text: '', samples: 8_000 })
     expect(children).toHaveLength(1)
 
     worker.postMessage({ type: 'open', streamId: 'canceled', vocabulary: [] })
     worker.postMessage({ type: 'feed', streamId: 'canceled', samples, sampleRate: 16_000 })
     worker.postMessage({ type: 'discard', streamId: 'canceled' })
-    children[0].child.process.receiveMessage({
-      type: 'chunk',
-      streamId: 'canceled',
-      text: '',
-      samples: 8_000,
-      speech: true
-    })
+    gpuSays({ type: 'chunk', streamId: 'canceled', text: '', samples: 8_000, speech: true })
     expect(children).toHaveLength(1)
   })
 
-  it('flags returned speech only once VAD reaches minimum speech duration', async () => {
+  it('flags a returned phrase as speech only once VAD reaches minimum speech duration', async () => {
     let probs: number[] = []
     const vad = {
       streamFeed: async () => ({ probs, firstFrame: 0, segments: [] }),
@@ -247,14 +227,15 @@ describe('STT empty-transcript GPU fallback', () => {
     // A lone 32 ms click (< 250 ms minimum speech) flushed at stop is not confirmed speech.
     probs = [0.9]
     await segmenter.push(new Float32Array(512))
-    expect((await segmenter.flush()).length).toBe(1)
-    expect(segmenter.takeReturnedSpeech()).toBe(false)
+    const click = await segmenter.flush()
+    expect(click).toHaveLength(1)
+    expect(segmenter.isSpeech(click[0])).toBe(false)
 
     // Ten 32 ms speech frames (>= 250 ms) flushed at stop count as confirmed speech.
     probs = Array.from({ length: 10 }, () => 0.9)
     await segmenter.push(new Float32Array(5_120))
-    expect((await segmenter.flush()).length).toBe(1)
-    expect(segmenter.takeReturnedSpeech()).toBe(true)
-    expect(segmenter.takeReturnedSpeech()).toBe(false)
+    const phrase = await segmenter.flush()
+    expect(phrase).toHaveLength(1)
+    expect(segmenter.isSpeech(phrase[0])).toBe(true)
   })
 })

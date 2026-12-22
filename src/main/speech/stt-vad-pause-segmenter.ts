@@ -29,7 +29,7 @@ export class VadPauseSegmenter {
   private speechFrames = 0
   private silentFrames = 0
   private vadFailed = false
-  private returnedSpeech = false
+  private readonly speechPhrases = new WeakSet<Float32Array>()
 
   /** `cutsAtPauses` false: phrases end only at the decode bound and at stop, as without a detector. */
   constructor(
@@ -54,10 +54,9 @@ export class VadPauseSegmenter {
     return this.inSpeech && (this.vadFailed || this.speechFrames >= this.minSpeechFrames)
   }
 
-  takeReturnedSpeech(): boolean {
-    const detected = !this.vadFailed && this.returnedSpeech
-    this.returnedSpeech = false
-    return detected
+  /** A returned phrase that held at least the minimum speech, so an empty decode of it is suspect. */
+  isSpeech(phrase: Float32Array): boolean {
+    return this.speechPhrases.has(phrase)
   }
 
   /** Return the phrases that ended (or reached the decode bound) within these samples. */
@@ -88,7 +87,7 @@ export class VadPauseSegmenter {
     }
     const rest = this.inSpeech ? this.phrase.flush() : null
     if (rest && !this.vadFailed && this.speechFrames >= this.minSpeechFrames) {
-      this.returnedSpeech = true
+      this.speechPhrases.add(rest)
     }
     this.inSpeech = false
     this.preroll = []
@@ -100,7 +99,6 @@ export class VadPauseSegmenter {
   private stopSegmenting(error: unknown): Float32Array[] {
     console.warn('[speech] Silero VAD failed mid-dictation; text arrives at stop:', error)
     this.vadFailed = true
-    this.returnedSpeech = false
     this.inSpeech = true
     const ready: Float32Array[] = []
     for (const held of [...this.preroll, this.unscored]) {
@@ -138,8 +136,10 @@ export class VadPauseSegmenter {
       ready.push(...emitted)
       this.speechFrames += probability >= SPEECH_PROBABILITY ? 1 : 0
       this.silentFrames = probability < SILENCE_PROBABILITY ? this.silentFrames + 1 : 0
-      if (emitted.length > 0 && this.speechFrames >= this.minSpeechFrames) {
-        this.returnedSpeech = true
+      if (this.speechFrames >= this.minSpeechFrames) {
+        for (const chunk of emitted) {
+          this.speechPhrases.add(chunk)
+        }
       }
       if (
         this.silentFrames >= this.pauseFrames &&
@@ -150,7 +150,7 @@ export class VadPauseSegmenter {
         const rest = this.phrase.flush()
         if (rest) {
           ready.push(rest)
-          this.returnedSpeech = true
+          this.speechPhrases.add(rest)
         }
       }
     }

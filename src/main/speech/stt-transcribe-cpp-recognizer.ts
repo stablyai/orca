@@ -156,7 +156,6 @@ export async function createTranscribeCppRecognizer(
     chunks: Float32Array[],
     live: boolean
   ) => {
-    const chunksHaveSpeech = stream.segmenter.takeReturnedSpeech?.() === true
     if (canceled.has(streamId)) {
       return
     }
@@ -175,7 +174,7 @@ export async function createTranscribeCppRecognizer(
       undecoded -= chunk.length
       stream.span.audio.push(chunk)
       stream.span.samples += chunk.length
-      stream.span.speech ||= chunksHaveSpeech
+      stream.span.speech ||= stream.segmenter.isSpeech?.(chunk) === true
       if (!live) {
         continue
       }

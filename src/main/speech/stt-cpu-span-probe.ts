@@ -31,7 +31,7 @@ export function replayStreamBacklog(
   }
 }
 
-/** Removes decoded audio up to `decodedSamples`, optionally returning the exact removed slice. */
+/** Removes decoded audio up to `decodedSamples`, optionally returning a copy of exactly the removed slice. */
 export function consumeStreamBacklog(
   stream: StreamBacklog,
   decodedSamples: number,
@@ -43,17 +43,14 @@ export function consumeStreamBacklog(
     const end = stream.start + first.samples.length
     const taken = Math.min(first.samples.length, decodedSamples - stream.start)
     stream.seconds -= taken / first.sampleRate
+    // Copies, not views: transports that send the backing buffer then carry only this span.
+    if (collect) {
+      slice.push({ ...first, samples: first.samples.slice(0, taken) })
+    }
     if (end > decodedSamples) {
-      if (collect) {
-        // Slice (not subarray) so transports that read the backing buffer send only this span.
-        slice.push({ ...first, samples: first.samples.slice(0, taken) })
-      }
       stream.feeds[0] = { ...first, samples: first.samples.subarray(taken) }
       stream.start = decodedSamples
       return slice
-    }
-    if (collect) {
-      slice.push(first)
     }
     stream.feeds.shift()
     stream.start = end
@@ -61,107 +58,148 @@ export function consumeStreamBacklog(
   return slice
 }
 
-type ProbeMessage = {
-  type: 'chunk' | 'ready' | 'loading' | 'stopped' | 'discarded' | 'error' | 'partial' | 'final'
-  streamId?: string
-  text?: string
+const SPAN_CHECK_PREFIX = 'cpu-span:'
+
+/** Span checks run as their own streams on the CPU child; session stream ids never take this form. */
+export function isSpanCheckId(streamId: string | undefined): boolean {
+  return streamId?.startsWith(SPAN_CHECK_PREFIX) === true
 }
 
-export type CpuSpanProbeHandle = {
+export type SpanCheck = {
   readonly streamId: string
-  heldStopped: boolean
-  cancel(): void
+  readonly texts: string[]
+  /** The CPU finished this span without an error. */
+  ok: boolean
+  settled: boolean
 }
 
-/** Re-decodes a single empty GPU speech span on CPU so noise never disables a healthy GPU. */
-export function startCpuSpanProbe(params: {
-  spawn: (options: { cpuOnly: boolean }) => SttWorkerProcess
-  init: Extract<SttWorkerRequest, { type: 'init' }> | null
-  streamId: string
-  open: Open | null
-  spanFeeds: Feed[]
-  timeoutMs: number
-  onConfirmedText: (text: string) => void
-  onSettled: (probe: {
-    child: SttWorkerProcess
-    streamId: string
-    confirmedText: boolean
-    heldStopped: boolean
-    canceled: boolean
-    failed: boolean
-  }) => void
-}): CpuSpanProbeHandle {
-  const child = params.spawn({ cpuOnly: true })
-  let confirmedText = false
-  let canceled = false
-  let settled = false
+type CheckerMessage = { type: string; streamId?: string; text?: string }
 
-  const handle: CpuSpanProbeHandle = {
-    streamId: params.streamId,
-    heldStopped: false,
-    cancel() {
-      if (settled) {
-        return
+/**
+ * Re-decodes empty GPU speech spans on one CPU child, in the order they arrive, so noise never disables a
+ * healthy GPU. Each span is its own stream there, so text belongs to exactly the span that was sent.
+ */
+export class CpuSpanChecker {
+  readonly child: SttWorkerProcess
+  private readonly checks = new Map<string, SpanCheck>()
+  private nextId = 0
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private adopted = false
+  private closed = false
+
+  constructor(
+    private readonly params: {
+      spawn: (options: { cpuOnly: boolean }) => SttWorkerProcess
+      init: Extract<SttWorkerRequest, { type: 'init' }> | null
+      timeoutMs: number
+      onSettled: (check: SpanCheck) => void
+      /** The child errored, exited or stalled; every span still pending settled without a result. */
+      onFailed: () => void
+    }
+  ) {
+    this.child = params.spawn({ cpuOnly: true })
+    this.child.on('message', this.receive)
+    this.child.on('exit', this.fail)
+    if (params.init) {
+      this.child.postMessage(params.init)
+    }
+  }
+
+  get idle(): boolean {
+    return this.checks.size === 0
+  }
+
+  check(streamId: string, open: Open | null, feeds: Feed[]): SpanCheck {
+    const id = `${SPAN_CHECK_PREFIX}${this.nextId++}:${streamId}`
+    const check: SpanCheck = { streamId, texts: [], ok: false, settled: false }
+    this.checks.set(id, check)
+    this.child.postMessage({ type: 'open', streamId: id, vocabulary: open?.vocabulary ?? [] })
+    for (const feed of feeds) {
+      this.child.postMessage({ ...feed, streamId: id })
+    }
+    this.child.postMessage({ type: 'stop', streamId: id })
+    if (!this.timer && !this.adopted) {
+      this.timer = setTimeout(this.fail, this.params.timeoutMs)
+      this.timer.unref?.()
+    }
+    return check
+  }
+
+  /** A canceled dictation wants no text: its spans stop decoding and never release. */
+  cancel(streamId: string): void {
+    for (const [id, check] of this.checks) {
+      if (check.streamId === streamId) {
+        this.checks.delete(id)
+        this.child.postMessage({ type: 'discard', streamId: id })
       }
-      canceled = true
-      finish(false)
+    }
+    if (this.idle) {
+      this.clearTimer()
     }
   }
 
-  const finish = (failed: boolean): void => {
-    if (settled) {
-      return
-    }
-    settled = true
-    clearTimeout(timer)
-    child.off('message', onMessage)
-    child.off('exit', onExit)
-    params.onSettled({
-      child,
-      streamId: params.streamId,
-      confirmedText,
-      heldStopped: handle.heldStopped,
-      canceled,
-      failed
-    })
+  /** Hands the child over as the dictation worker; spans already sent still settle here. */
+  adopt(): SttWorkerProcess {
+    this.adopted = true
+    this.clearTimer()
+    return this.child
   }
 
-  const onMessage = (message: ProbeMessage): void => {
-    if (settled || canceled) {
+  /** Stops listening without settling anything, for teardown. */
+  close(): void {
+    this.closed = true
+    this.clearTimer()
+    this.checks.clear()
+    this.child.off('message', this.receive)
+    this.child.off('exit', this.fail)
+  }
+
+  /** Settles every pending span without a result, as when the child errored, exited or stalled. */
+  readonly fail = (): void => {
+    if (this.closed) {
       return
     }
-    if (message.type === 'loading') {
-      timer.refresh()
+    const pending = [...this.checks.values()]
+    this.close()
+    for (const check of pending) {
+      check.settled = true
+      this.params.onSettled(check)
+    }
+    this.params.onFailed()
+  }
+
+  private readonly receive = (message: CheckerMessage): void => {
+    if (this.closed) {
       return
     }
-    if (message.type === 'error') {
-      finish(true)
+    // Model loading reports each step, so a slow cold load isn't taken for a hung CPU.
+    this.timer?.refresh()
+    const id = message.streamId
+    const check = id === undefined ? undefined : this.checks.get(id)
+    if (message.type === 'error' && (check || id === undefined)) {
+      this.fail()
       return
     }
-    if (message.type === 'chunk' && message.streamId === params.streamId && message.text) {
-      confirmedText = true
-      params.onConfirmedText(message.text)
+    if (!check || id === undefined) {
       return
     }
-    if (message.type === 'stopped' && message.streamId === params.streamId) {
-      finish(false)
+    if (message.type === 'chunk' && message.text) {
+      check.texts.push(message.text)
+    } else if (message.type === 'stopped') {
+      this.checks.delete(id)
+      if (this.idle) {
+        this.clearTimer()
+      }
+      check.ok = true
+      check.settled = true
+      this.params.onSettled(check)
     }
   }
-  const onExit = (): void => finish(true)
 
-  child.on('message', onMessage)
-  child.on('exit', onExit)
-  const timer = setTimeout(() => finish(true), params.timeoutMs)
-  timer.unref?.()
-
-  if (params.init) {
-    child.postMessage(params.init)
+  private clearTimer(): void {
+    if (this.timer) {
+      clearTimeout(this.timer)
+      this.timer = null
+    }
   }
-  child.postMessage(params.open ?? { type: 'open', streamId: params.streamId, vocabulary: [] })
-  for (const feed of params.spanFeeds) {
-    child.postMessage(feed)
-  }
-  child.postMessage({ type: 'stop', streamId: params.streamId })
-
-  return handle
 }
