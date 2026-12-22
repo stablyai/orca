@@ -200,7 +200,11 @@ export async function readClaudeMirror(
 }
 
 function claudeMirrorIn(config: Record<string, unknown>, folder: string): Record<string, unknown> {
-  return record(record(record(config.projects)[toClaudeTrustKey(folder, style)]).mcpServers)
+  return Object.fromEntries(
+    claudeProjectEntries(config, folder).flatMap((project) =>
+      Object.entries(record(project.mcpServers))
+    )
+  )
 }
 
 const sameConfig = (saved: unknown, server: BotToolServer): boolean => {
