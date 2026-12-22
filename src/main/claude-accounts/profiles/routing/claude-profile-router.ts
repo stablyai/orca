@@ -1,4 +1,5 @@
 import { checkSavedAccounts, checkCopiedAddress } from '../setup/claude-profile-copied-address'
+import { sharedAddressCheck } from './claude-profile-address-checks'
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
@@ -105,24 +106,13 @@ export class ClaudeProfileRouter {
   }
 
   checkAddress(id: string): Promise<string> {
-    const existing = this.checks.get(id)
-    if (existing) {
-      return existing
-    }
-    const job = this.envReady
-      .then(() => {
+    return sharedAddressCheck(this.checks, id, () =>
+      this.envReady.then(() => {
         const { dataRoot, getSettings } = this.args
         const defaults = getSettings().agentDefaultEnv?.claude
         return checkCopiedAddress(this.describe(id), dataRoot, this.userHome, this.env, defaults)
       })
-      .catch(() => 'retry')
-    this.checks.set(id, job)
-    void job.then((status) => {
-      if (status !== 'done' && this.checks.get(id) === job) {
-        this.checks.delete(id)
-      }
-    })
-    return job
+    )
   }
 
   /** Registered from the start of an account's removal, so no pane publishes a live pointer then. */
