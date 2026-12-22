@@ -2206,6 +2206,12 @@ body[data-modal-overlay-open]
   box-shadow: inset calc(-1 * var(--shell-card-inset)) 0 0 var(--shell-frame);
 }
 
+/* Stacked, the frame has no right padding to fill: the workspace reaches the edge, and the shadow would show through it. */
+:root:is([data-window-material], [data-theme-background])
+  .app-shell-frame[data-shell-card][data-right-sidebar-stacked] {
+  box-shadow: none;
+}
+
 :root:is([data-window-material], [data-theme-background])
   [data-shell-card]
   [data-workspace-shell-content]:not([data-shell-card-page]),
