@@ -6,18 +6,21 @@ import { isRecord } from '../orcad-migration/orcad-migration-manifest-fields'
 
 export type BotProtectionStore = Record<string, true>
 
-/** The saved store without entries that aren't `true`; undefined when none are left. */
-export function readBotProtection(saved: unknown): BotProtectionStore | undefined {
-  if (!isRecord(saved)) {
+/** The saved store without entries that aren't `true`; undefined when none are left. `onDropped` runs
+ *  if anything was left out, so the caller can save the profile without it. */
+export function readBotProtection(
+  saved: unknown,
+  onDropped: () => void
+): BotProtectionStore | undefined {
+  if (saved === undefined) {
     return undefined
   }
-  const store: BotProtectionStore = {}
-  for (const [id, value] of Object.entries(saved)) {
-    if (value === true) {
-      store[id] = true
-    }
+  const entries = isRecord(saved) ? Object.entries(saved) : []
+  const kept = entries.filter((entry): entry is [string, true] => entry[1] === true)
+  if (kept.length === 0 || kept.length < entries.length) {
+    onDropped()
   }
-  return Object.keys(store).length > 0 ? store : undefined
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined
 }
 
 /** The loaded bot, protected again if an older build dropped the flag from its record. */

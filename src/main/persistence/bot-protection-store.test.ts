@@ -70,23 +70,24 @@ describe('bot protection across an older build', () => {
     expect(createStore().getBots()[0]!.protected).toBe(false)
   })
 
-  it('ignores malformed saved entries and drops them on the next save', async () => {
-    profileWith({
-      bots: [makeTestBot()],
-      botsProtected: { 'bot-1': 'true', 'bot-9': 1, 'bot-8': true }
-    })
-    const store = createStore()
-    expect(store.getBots()[0]!.protected).toBeUndefined()
-    store.saveBot(store.getBots()[0]!)
-    await store.flushAsync()
-    expect(readPersistedState().botsProtected).toEqual({ 'bot-8': true })
-  })
+  it.each([
+    ['entries', { 'bot-1': 'true', 'bot-9': 1, 'bot-8': true }, { 'bot-8': true }],
+    ['value', [true], undefined]
+  ])(
+    "drops malformed saved %s on the next save, even one that isn't about bots",
+    async (_, saved, kept) => {
+      // Saved once first, so no other migration makes the next load save.
+      profileWith({ bots: [makeTestBot(), makeTestBot({ id: '0', name: 'Zero', folder: 'zero' })] })
+      await createStore().flushAsync()
+      const settled = readPersistedState()
+      await closeTestStores()
+      writeDataFile({ ...settled, botsProtected: saved })
 
-  it('ignores a saved value that is not a map', async () => {
-    profileWith({ bots: [makeTestBot({ id: '0' })], botsProtected: [true] })
-    const store = createStore()
-    expect(store.getBots()[0]!.protected).toBeUndefined()
-    await store.flushAsync()
-    expect(readPersistedState().botsProtected).toBeUndefined()
-  })
+      const store = createStore()
+      expect(store.getBots().map((bot) => bot.protected)).toEqual([undefined, undefined])
+      store.updateUI({ sidebarWidth: 321 })
+      await store.flushPendingOrThrowAsync()
+      expect(readPersistedState().botsProtected).toEqual(kept)
+    }
+  )
 })

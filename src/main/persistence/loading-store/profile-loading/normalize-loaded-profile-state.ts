@@ -90,7 +90,7 @@ export function normalizeLoadedProfileState(
     markNeedsSave()
   }
   const botShares = sharesMove.store
-  const botsProtected = readBotProtection(parsed.botsProtected)
+  const botsProtected = readBotProtection(parsed.botsProtected, markNeedsSave)
   const allBots = (
     normalizedBots && parsedBotOrder
       ? orderBotsBySavedOrder(normalizedBots, parsedBotOrder)
