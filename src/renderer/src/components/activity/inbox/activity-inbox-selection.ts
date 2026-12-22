@@ -9,7 +9,7 @@ export type ActivityInboxSelection = {
   toggle: (key: string, range: boolean) => void
   set: (keys: Iterable<string>) => void
   clear: () => void
-  /** The pickable rows in list order; drops picks that left it (cleared, became a to-do, filtered out). */
+  /** The pickable rows in list order; drops picks and the range anchor when their rows leave. */
   setPickable: (keys: readonly string[]) => void
 }
 
@@ -60,6 +60,9 @@ export function createActivityInboxSelection(): ActivityInboxSelection {
     },
     setPickable: (keys) => {
       pickable = keys
+      if (anchor !== null && !keys.includes(anchor)) {
+        anchor = null
+      }
       if (picked.size === 0) {
         return
       }
