@@ -20,11 +20,12 @@ export {
   subscribeAntigravityChatSignIn
 } from './antigravity-chat-account'
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import * as signInFailure from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
+// Google's sign-in page stays usable about this long.
+const FLOW_DEADLINE_MS = 300_000
 const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
@@ -37,6 +38,7 @@ type Flow = {
   intent: accountTypes.AntigravityChatSignInIntent
   ended: AbortController
   done: Promise<void>
+  expiresAt: number
   link?: string
   hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
@@ -84,7 +86,8 @@ function publish(
     }
     return
   }
-  const flow = { ...next, flowId: current.id, owner: current.owner, intent: current.intent }
+  const { id: flowId, owner, intent, expiresAt } = current
+  const flow = { ...next, flowId, owner, intent, expiresAt }
   antigravityChatSignIn.set({ ...value, auth: auth ?? value.auth, flow })
   if (settled(next.phase)) {
     current.ended.abort()
@@ -118,23 +121,21 @@ export function startAntigravityChatSignIn(
     owner,
     intent,
     ended: new AbortController(),
-    done: Promise.resolve()
+    done: Promise.resolve(),
+    expiresAt: Date.now() + FLOW_DEADLINE_MS
   }
   active = current
   const { value } = antigravityChatSignIn.get()
   antigravityChatSignIn.set({
     ...value,
-    flow: { flowId: current.id, owner, intent, phase: 'starting' }
+    flow: { flowId: current.id, owner, intent, phase: 'starting', expiresAt: current.expiresAt }
   })
   current.done = runFlow(current, host)
   return { flowId: current.id, status: readAntigravityChatSignInStatus(owner) }
 }
 
 async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<void> {
-  const deadline = setTimeout(
-    () => publish(current, { phase: 'expired' }),
-    ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS
-  )
+  const deadline = setTimeout(() => publish(current, { phase: 'expired' }), FLOW_DEADLINE_MS)
   let signedIn = false
   try {
     const failure = await logIn(current, host)

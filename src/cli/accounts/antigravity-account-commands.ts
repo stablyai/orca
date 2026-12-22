@@ -1,7 +1,6 @@
 import { createInterface } from 'node:readline'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
-  ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS,
   type AntigravityAccountSelectResult,
   type AntigravityAccountState,
   type AntigravityAccountTarget,
@@ -115,7 +114,7 @@ export function antigravityAccounts(ctx: HandlerContext) {
   }
 }
 
-type AgySignIn = HostSignInFlow & { url?: string }
+type AgySignIn = HostSignInFlow & { url?: string; expiresAt?: number }
 // Wait answers with the host's status, Cancel with the flow alone.
 type AgyAnswer = AntigravityChatSignInStatus | AntigravityChatSignInState | null
 
@@ -139,6 +138,7 @@ function agySignIn(flowId: string, answer: AgyAnswer): AgySignIn {
     revision,
     phase: flow.phase,
     url: flow.url,
+    expiresAt: flow.expiresAt,
     ...(flow.error ? { error: `${flow.error}${verify}` } : {})
   }
 }
@@ -176,7 +176,6 @@ export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> 
     ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY,
     'Update or restart this Orca host to add Antigravity accounts from the terminal.'
   )
-  const deadline = new Date(Date.now() + ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS)
   // changeAccount saves agy's current login first and the new one after, as Settings' Add account does.
   const started = await ctx.client.call<AntigravityChatSignInStartResult>(
     'accounts.antigravityChatSignInStart',
@@ -193,12 +192,12 @@ export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> 
       cancel: 'accounts.antigravityChatSignInCancel'
     },
     interrupts: processInterrupts,
-    onWaiting: async ({ url }) => {
-      const until = deadline.toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        timeZoneName: 'short'
-      })
+    onWaiting: async ({ url, expiresAt }) => {
+      const time = { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' } as const
+      const expiry =
+        expiresAt === undefined
+          ? []
+          : [`The link works until ${new Date(expiresAt).toLocaleTimeString([], time)}.`]
       process.stderr.write(
         [
           'Open this link in a browser on any device and sign in to Google:',
@@ -206,7 +205,7 @@ export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> 
           `  ${url}`,
           '',
           'Then paste the code Google shows, or the address of the page you land on, here.',
-          `The link works for ${ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS / 60_000} minutes, until ${until}.`,
+          ...expiry,
           'Waiting… (Ctrl+C to cancel)',
           ''
         ].join('\n')

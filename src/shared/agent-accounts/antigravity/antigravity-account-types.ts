@@ -80,9 +80,6 @@ export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [
 
 export type AntigravityChatSignInIntent = 'signIn' | 'changeAccount'
 
-/** Google's sign-in page stays usable about this long; a chat sign-in then ends `expired`. */
-export const ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS = 300_000
-
 /** Where a chat sign-in flow on the execution host stands; `url` is the Google page to open. */
 export type AntigravityChatSignInState = {
   /** Null, with no `url`, for every client but the one that started the flow: only it can act. */
@@ -100,6 +97,9 @@ export type AntigravityChatSignInState = {
   verificationRequired?: true
   /** Short-lived Google verification challenge URL; only sent to the client that started the flow. */
   verificationUrl?: string
+  /** Epoch ms when the host ends the flow `expired`; only sent to the client that started it. Absent
+   *  from older hosts. */
+  expiresAt?: number
 }
 
 /** The server's latest answer on this host: a chat session started, or it asked to sign in.

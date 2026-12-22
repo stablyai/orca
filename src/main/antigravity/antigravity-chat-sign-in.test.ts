@@ -350,3 +350,28 @@ it('answers a wait whose client already left at once, without holding it open', 
   proc.emit('close', null, 'SIGTERM')
   await stopping
 })
+
+it('tells the starting client when the flow expires, the same when it rejoins later', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  vi.useFakeTimers()
+  try {
+    const owner = 'cli-owner'
+    const proc = fakeAgy()
+    agy.queue = [proc]
+    const host = { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() }
+    const started = startAntigravityChatSignIn(host, owner, 'changeAccount')
+    const expiresAt = started.status?.flow?.expiresAt ?? 0
+    expect(expiresAt).toBeGreaterThan(Date.now())
+    await vi.advanceTimersByTimeAsync(120_000)
+    const rejoined = startAntigravityChatSignIn(host, owner, 'changeAccount')
+    expect(rejoined.status?.flow?.expiresAt).toBe(expiresAt)
+
+    await vi.advanceTimersByTimeAsync(expiresAt - Date.now() - 1)
+    expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('starting')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('expired')
+    proc.emit('close', null, 'SIGTERM')
+  } finally {
+    vi.useRealTimers()
+  }
+})
