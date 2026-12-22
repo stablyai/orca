@@ -300,6 +300,37 @@ export const needsYouMixed = mixed(220, true)
 export const needsYouMixedWide = mixed(320, true)
 export const needsYouExpanded = mixed(240, false)
 
+const manyBots = Array.from({ length: 1200 }, (_, i) => makeTestBot({ id: `many-${i}` }))
+const fourDigit = (width: number) =>
+  defineFixture({
+    width,
+    setup: () => stubBots(manyBots),
+    render: () => (
+      <div className="bg-worktree-sidebar p-1">
+        <BotFolderRow
+          row={{
+            kind: 'folder',
+            id: 'four-digit',
+            folder: { ...folders[0]!, folded: true },
+            members: manyBots.map((bot) => ({
+              id: bot.id,
+              kind: 'bot' as const,
+              bot,
+              home: makeFolderWorkspace({ id: `home-${bot.id}` })
+            }))
+          }}
+          permissions={new Set(manyBots.map(botRefKey))}
+          onReview={noop}
+          dragging={false}
+          filtered={false}
+        />
+      </div>
+    )
+  })
+
+export const needsYouFourDigit = fourDigit(220)
+export const needsYouFourDigitWide = fourDigit(320)
+
 let reviewed = 0
 let bubbled = 0
 export const needsYouRouting = defineFixture({

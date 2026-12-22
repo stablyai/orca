@@ -10,7 +10,6 @@ import {
   ArrowDown,
   ArrowUp,
   ChevronDown,
-  CircleHelp,
   Ellipsis,
   Palette,
   Pencil,
@@ -138,10 +137,11 @@ function FoldedLine({
       return
     }
     const update = (): void => {
-      const needed = Math.ceil(measure.getBoundingClientRect().width) + TOTAL_GAP
+      // Sub-pixel tolerance: an exact fit must still show the total.
+      const needed = measure.getBoundingClientRect().width + TOTAL_GAP
       const room = line.clientWidth - (pillRef.current?.offsetWidth ?? 0)
       setShowsTotal((shown) => {
-        const fits = needed + 1 <= room
+        const fits = needed <= room + 0.5
         return fits === shown ? shown : fits
       })
     }
@@ -165,8 +165,6 @@ function FoldedLine({
     count === 1
       ? t('bots.folders.one', '1 needs you')
       : t('bots.folders.many', '{{count}} need you', { count })
-  // Four-digit counts outgrow the narrowest pill; the number and its name stay, the words go.
-  const compact = count >= 1000
   const pill = (
     <button
       ref={pillRef}
@@ -178,14 +176,7 @@ function FoldedLine({
         onReview(waiting())
       }}
     >
-      {compact ? (
-        <>
-          <CircleHelp className="mr-1 size-2.5" />
-          <span className="tabular-nums">{count}</span>
-        </>
-      ) : (
-        attention
-      )}
+      {attention}
     </button>
   )
   return (
@@ -286,7 +277,7 @@ export function BotFolderRow({
                 </button>
                 {/* The slot stays at rest, so revealing the menu never moves the line below. */}
                 <div
-                  className="flex w-6 shrink-0 justify-end opacity-0 pointer-events-none group-hover/folder:pointer-events-auto group-hover/folder:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 has-[[data-state=open]]:pointer-events-auto has-[[data-state=open]]:opacity-100"
+                  className="flex w-6 shrink-0 justify-end can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover/folder:pointer-events-auto can-hover:group-hover/folder:opacity-100 can-hover:group-focus-within/folder:pointer-events-auto can-hover:group-focus-within/folder:opacity-100 can-hover:has-[[data-state=open]]:pointer-events-auto can-hover:has-[[data-state=open]]:opacity-100"
                   onClick={(event) => event.stopPropagation()}
                   onPointerDown={(event) => event.stopPropagation()}
                 >
