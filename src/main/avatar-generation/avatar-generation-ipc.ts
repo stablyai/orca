@@ -56,7 +56,7 @@ export function registerAvatarGenerationHandlers(
     (await import('./antigravity-avatar-sign-in')).antigravityAvatarSignIn(env)
   // Windows share a check still running; its answer is never kept.
   let pickerSignIn: ReturnType<typeof antigravitySignIn> | null = null
-  let signedOutRuns = 0
+  let signOutsSeen = 0
   const capability = (allowSignedOutRefresh = false): Promise<AvatarGenerationCapability> => {
     const age = cached ? Date.now() - cached.at : Infinity
     if (
@@ -114,7 +114,7 @@ export function registerAvatarGenerationHandlers(
       runs.get(requestId)?.abort()
       const controller = new AbortController()
       runs.set(requestId, controller)
-      const signedOutBefore = signedOutRuns
+      const signOutsBefore = signOutsSeen
       const releaseOwner = abortWhenOwnerDocumentEnds(event.sender, controller)
       // The picker offers only agents the probe found; a stale pick is refused, not swapped.
       const found = (await capability().catch(() => null))?.agents.find(
@@ -145,8 +145,11 @@ export function registerAvatarGenerationHandlers(
           if (controller.signal.aborted) {
             return { ok: false, error: 'canceled', agent }
           }
-          // A run that ended signed out since this was asked knows better than the check.
-          if (signIn === 'signed-out' || signedOutRuns !== signedOutBefore) {
+          if (signIn === 'signed-out') {
+            signOutsSeen += 1
+          }
+          // One seen by another check or run since this was asked counts too, whatever this check says.
+          if (signOutsSeen !== signOutsBefore) {
             return { ok: false, error: 'signed-out', agent }
           }
         }
@@ -165,7 +168,7 @@ export function registerAvatarGenerationHandlers(
         }
         if (outcome.error === 'signed-out') {
           cached = null
-          signedOutRuns += agent === 'antigravity' ? 1 : 0
+          signOutsSeen += agent === 'antigravity' ? 1 : 0
         }
         return { ok: false, error: outcome.error, agent }
       } finally {

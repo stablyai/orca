@@ -93,4 +93,23 @@ describe.skipIf(process.platform === 'win32')('Generate with Antigravity', () =>
     expect(await second).toEqual({ ok: false, error: 'signed-out', agent: 'antigravity' })
     expect(run).toHaveBeenCalledTimes(1)
   })
+
+  it('starts no run for an older request whose check times out after a newer one read signed out', async () => {
+    let answer: (presence: 'locked') => void = () => {}
+    const check = vi
+      .spyOn(agyCredentials, 'agyCredentialPresence')
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockResolvedValueOnce('absent')
+    const run = vi
+      .spyOn(imageRun, 'runAvatarImageAgent')
+      .mockResolvedValue({ ok: false, error: 'no-image' })
+    const { generate } = register()
+    const older = generate('a')
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(1), { timeout: 10_000 })
+    expect(await generate('b')).toMatchObject({ error: 'signed-out' })
+    answer('locked')
+
+    expect(await older).toEqual({ ok: false, error: 'signed-out', agent: 'antigravity' })
+    expect(run).not.toHaveBeenCalled()
+  })
 })
