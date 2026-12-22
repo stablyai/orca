@@ -134,9 +134,10 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
         boundaryCaptured = true
       }
       let segmentEnd = bytesRead
-      for (let index = bytesRead - 1; index >= 0 && newestFirst.length <= limit; index--) {
-        if (buffer[index] !== 0x0a) {
-          continue
+      while (segmentEnd > 0 && newestFirst.length <= limit) {
+        const index = buffer.lastIndexOf(0x0a, segmentEnd - 1)
+        if (index === -1) {
+          break
         }
         retainPart(buffer.subarray(index + 1, segmentEnd))
         if (!lineOversized) {
