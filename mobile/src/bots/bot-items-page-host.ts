@@ -162,7 +162,7 @@ const ITEM_ONLY_COVER_MS = 8000
 export function useCoverUntilBotItemsPage(pageKey: string, requested: boolean) {
   const [coverBot, setCoverBot] = useState(requested)
   const itemInFront = useBotItemsPageInFront(coverBot ? pageKey : null)
-  if (coverBot && itemInFront) {
+  if (coverBot && (itemInFront || !requested)) {
     setCoverBot(false)
   }
   useEffect(() => {

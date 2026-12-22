@@ -21,8 +21,8 @@ export type MobileSessionRouteParams = {
   expectedPeerFingerprint?: string
   /** Opens in place of the host's list, so Back returns to the opener. */
   standalone?: boolean
-  /** Opens only to show its bot item or access request; Back from it returns to the opener. */
-  itemOnly?: boolean
+  /** Back returns to the opener. Chat links can dock, Activity always pushes. */
+  itemOnly?: boolean | 'chat'
 }
 
 /** The session screen's shell route pathname, which the page's screen at that route also names. */
@@ -56,7 +56,7 @@ export function mobileSessionRouteTarget({
       ...(executionHost ? { executionHost } : {}),
       ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),
       ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
-      ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {})
+      ...(itemOnly ? { [ITEM_ONLY_PARAM]: itemOnly === 'chat' ? 'chat' : '1' } : {})
     }
   }
 }

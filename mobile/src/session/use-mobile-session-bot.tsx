@@ -110,7 +110,7 @@ export function useMobileSessionBot(
   const pageKey = botItemsPageKey(hostId ?? '', worktreeId, executionHost, botItemsPageSlot)
   const published = useBotItemsPagePublished(pageKey)
   const waiting = useRef<{ key: string; open: BotPanelOpen; restored?: boolean } | null>(null)
-  const opener = useRef({
+  const currentOpener = {
     pageKey,
     botItemsPageSlot,
     refreshRouteBot,
@@ -118,17 +118,10 @@ export function useMobileSessionBot(
     setActivePanel,
     handlePanelTap,
     published
-  })
+  }
+  const opener = useRef(currentOpener)
   useEffect(() => {
-    opener.current = {
-      pageKey,
-      botItemsPageSlot,
-      refreshRouteBot,
-      canDockPanel,
-      setActivePanel,
-      handlePanelTap,
-      published
-    }
+    opener.current = currentOpener
   })
   // Drop any queued open from a previous workspace so it never fires after switching workspaces.
   useEffect(() => {
@@ -141,8 +134,8 @@ export function useMobileSessionBot(
       const now = opener.current
       now.refreshRouteBot?.()
       // A direct Activity open needs its own Back destination at every width.
-      const only = 'only' in open && open.only
-      if (now.canDockPanel && !only) {
+      const activity = 'only' in open && open.only && !('item' in open && open.fromChat)
+      if (now.canDockPanel && !activity) {
         setBotPanel(open)
         now.setActivePanel('items')
       } else if (now.published) {
@@ -152,7 +145,7 @@ export function useMobileSessionBot(
         now.handlePanelTap('items', {
           at: botItemsPageOpenParam(open, now.botItemsPageSlot),
           ...(options?.restored ? { [BOT_ITEMS_RESTORED_PARAM]: '1' } : {}),
-          ...(only ? { [ITEM_ONLY_PARAM]: '1' } : {})
+          ...(activity ? { [ITEM_ONLY_PARAM]: '1' } : {})
         })
       } else {
         waiting.current = { key: now.pageKey, open, restored: options?.restored }
@@ -199,7 +192,7 @@ export function useMobileSessionBot(
         return
       }
       if (!target.opensFirst) {
-        openBotPanel({ item: target.uid })
+        openBotPanel({ item: target.uid, fromChat: true })
         return
       }
       openMobileSession({
@@ -207,7 +200,8 @@ export function useMobileSessionBot(
         executionHost,
         worktreeId: botHomeWorktreeId(target.opensFirst),
         name: target.opensFirst.name,
-        paneKey: botItemPaneKey(target.uid)
+        paneKey: botItemPaneKey(target.uid),
+        itemOnly: 'chat'
       })
     },
     [
@@ -233,7 +227,9 @@ export function useMobileSessionBot(
   }, [pageKey, published, canDockPanel, openBotPanelWithOptions])
   const paneRequest = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
   // Later notifications can reuse this session after an item opens its chat.
-  const [initial] = useState(() => (itemOnly ? { paneRequest, accessId: access?.requestId } : null))
+  const [initial] = useState(() =>
+    itemOnly ? { paneRequest, accessId: access?.requestId, fromChat: scope.itemFromChat } : null
+  )
   const directAccess = useRef(initial?.accessId)
   const accessId = access && itemsOnPhone ? access.requestId : null
   useEffect(() => {
@@ -250,11 +246,13 @@ export function useMobileSessionBot(
     if (!itemsOnPhone || openedPaneRequest.current === paneRequest) {
       return
     }
-    const itemUid = botItemUidOfPaneKey(paneRequest?.value)
-    if (itemUid) {
+    const item = botItemUidOfPaneKey(paneRequest?.value)
+    if (item) {
       openedPaneRequest.current = paneRequest
       openBotPanel(
-        initial?.paneRequest === paneRequest ? { item: itemUid, only: true } : { item: itemUid }
+        initial?.paneRequest === paneRequest
+          ? { item, only: true, fromChat: initial.fromChat }
+          : { item }
       )
     } else if (paneRequest?.value === BOT_ITEMS_OPEN_PANE_KEY) {
       openedPaneRequest.current = paneRequest
@@ -263,7 +261,8 @@ export function useMobileSessionBot(
   }, [paneRequest, itemsOnPhone, initial, openBotPanel, openBotPanelWithOptions])
   const coverBot = useCoverUntilBotItemsPage(
     pageKey,
-    Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
+    activePanel !== 'items' &&
+      Boolean(initial?.accessId || botItemUidOfPaneKey(initial?.paneRequest?.value))
   )
   const now = useNow(60_000, routeBot !== null)
 

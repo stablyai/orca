@@ -1,7 +1,6 @@
 // The bot's Items page: the desktop's right panel as a page over the bot's session (or docked beside it),
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
-// settings, and an item, an access request or an automation opens as a page pushed over it, with Back
-// returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
+// settings. An item can open from the list, a chat or Activity. Back returns to its opener.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Animated as ScrollAnimated, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -99,9 +98,11 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
-  const direct = 'only' in props.open && props.open.only
+  const direct =
+    !props.docked &&
+    (('only' in props.open && props.open.only) || ('item' in props.open && props.open.fromChat))
   const listShown = props.shown && !direct
-  const pager = useBotPanelPager(props.open, props.onClose)
+  const pager = useBotPanelPager(direct ? props.onClose : undefined)
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -377,6 +378,7 @@ export function MobileBotPanel(props: {
         online={props.online}
         hostName={props.hostName}
         onBack={pager.close}
+        backLabel={direct ? t('common.back', 'Back') : undefined}
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}
         onOpenWorker={openWorker}

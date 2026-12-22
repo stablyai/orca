@@ -5,8 +5,8 @@ import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 
 export type BotPanelOpen =
   | { tab: 'items' }
-  /** `only`: opened from outside the bot (Activity), so leaving the page leaves the bot too. */
-  | { item: string; only?: true }
+  /** A pushed chat link skips the list. `only` also skips a bot opened just for this item. */
+  | { item: string; only?: true; fromChat?: boolean }
   | { access: string; only?: true }
   /** Settings, on one of its pages. */
   | { settings: BotSettingsTarget }
@@ -15,9 +15,9 @@ export type BotPanelOpen =
 type LandingPage = 'access' | 'settings' | `item:${string}` | `automation:${string}`
 
 /** The panel's pager; opened only for one page, that page's Back leaves the panel, with no list to go back to. */
-export function useBotPanelPager(open: BotPanelOpen, onClose: () => void) {
+export function useBotPanelPager(onClose?: () => void) {
   const pages = useOptionPager<LandingPage>()
-  return 'only' in open && open.only ? { ...pages, close: onClose } : pages
+  return onClose ? { ...pages, close: onClose } : pages
 }
 
 /** Each open lands where it was asked: the list, or a page pushed over it. The first is already sliding
