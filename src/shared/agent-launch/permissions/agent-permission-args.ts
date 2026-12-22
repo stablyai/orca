@@ -94,6 +94,7 @@ const CODEX_VALUES = [
 const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   codex: CODEX_VALUES,
   antigravity: ['-mode'],
+  gemini: ['--approval-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS
 }

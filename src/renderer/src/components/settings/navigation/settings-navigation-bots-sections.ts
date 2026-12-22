@@ -8,7 +8,10 @@ import {
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import {
+  botsSearchKeywords,
+  getWorkspaceCleanupSettingsSearchParts
+} from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
@@ -29,6 +32,7 @@ export function buildBotsPageSettingsSections({
         'Your AI teammate with a name, memory and automations.'
       ),
       icon: BotIcon,
+      searchKeywords: botsSearchKeywords(),
       searchEntries: [
         {
           title: translate('settings.bots.title', 'Bots'),
@@ -39,7 +43,8 @@ export function buildBotsPageSettingsSections({
           description: translate(
             'settings.bots.queueFollowUpsDescription',
             'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
-          )
+          ),
+          keywords: botsSearchKeywords()
         },
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],

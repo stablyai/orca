@@ -3,23 +3,11 @@ import { Platform } from 'react-native'
 import { OrcaWatchConnectivity } from '../../modules/orca-watch-connectivity/src'
 import { mobileSessionRouteTarget } from '../session/mobile-session-route'
 import { loadHostCatalog } from '../host-catalog/host-store'
-import type { ConnectionState } from '../transport/connection/connection-state'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { useOpenNotificationRoute } from '../notifications/navigation/use-open-notification-route'
-import type { WatchHost } from './watch-contract'
-import { watchGatewayEnabled } from './watch-gateway-availability'
+import { watchGatewayEnabled, watchHostConnection } from './watch-gateway-availability'
 import { setWatchPromptResponseHandler } from './watch-prompt-actions'
 import { startWatchGateway, type WatchLiveHost } from './watch-gateway-live'
-
-function watchConnection(state: ConnectionState): WatchHost['connection'] {
-  if (state === 'connected') {
-    return 'connected'
-  }
-  if (state === 'disconnected' || state === 'auth-failed') {
-    return 'offline'
-  }
-  return 'connecting'
-}
 
 function plainSnapshot(snapshot: unknown): Record<string, unknown> {
   const parsed: unknown = JSON.parse(JSON.stringify(snapshot))
@@ -52,7 +40,7 @@ export function WatchGatewayHost() {
         ? {
             hostId: host.id,
             name: host.name,
-            connection: watchConnection(entry.state),
+            connection: watchHostConnection(entry),
             client: entry.client
           }
         : {

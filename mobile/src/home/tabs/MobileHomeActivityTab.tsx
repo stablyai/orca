@@ -21,6 +21,7 @@ import {
   ACTIVITY_UNREAD_TOGGLE_HEIGHT,
   MobileActivityUnreadToggle
 } from '../../activity/MobileActivityUnreadToggle'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
@@ -52,6 +53,8 @@ export function MobileHomeActivityTab(props: {
   /** Home is on screen and this tab is showing: only then does the list follow its reads and are
    *  bots' items read. */
   active: boolean
+  pickedHost: string | null
+  onPickHost: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -59,9 +62,8 @@ export function MobileHomeActivityTab(props: {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openBotHome = useOpenBotHome({ standalone: true })
-  const { data, agentHandlers } = props
+  const { data, agentHandlers, pickedHost, onPickHost } = props
   const hosts = data.sortedHosts
-  const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -178,10 +180,23 @@ export function MobileHomeActivityTab(props: {
 
   const pullToRefresh = () => {
     setRefreshing(true)
-    void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
+    void Promise.all([data.refreshAgents(hostFilter), refetchItems()]).finally(() =>
+      setRefreshing(false)
+    )
   }
 
-  const nameDesktop = hosts.length > 1 && hostFilter === null
+  // Named only when the list really spans computers.
+  const nameDesktop = useMemo(
+    () =>
+      new Set(
+        entries.map((entry) =>
+          entry.kind === 'agent'
+            ? `${entry.row.hostId}/${entry.row.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID}`
+            : `${entry.bot.pairedHostId}/${entry.bot.executionHost}`
+        )
+      ).size > 1,
+    [entries]
+  )
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (
@@ -260,7 +275,7 @@ export function MobileHomeActivityTab(props: {
     pickerTitle: t('agents.filterSheet.computer', 'Computer'),
     options: computerOptions,
     selected: hostFilter ?? ALL_COMPUTERS,
-    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
+    onPick: (value) => onPickHost(value === ALL_COMPUTERS ? null : value),
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: label
     })
