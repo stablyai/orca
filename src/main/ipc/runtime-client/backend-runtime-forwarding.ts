@@ -54,7 +54,8 @@ type ActiveStream = {
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  isQuitting?: () => boolean
 ): BackendRuntimeForwarder {
   const disconnectedMessage = backendRoleMessages('runtime').disconnected
   let catalogConnected: boolean | undefined
@@ -208,7 +209,7 @@ export function createBackendRuntimeForwarder(
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op !== 'send') {
-          return handleDesktopHostAction(parsed, onJiraGrants)
+          return handleDesktopHostAction(parsed, onJiraGrants, isQuitting)
         }
         routeBackendHostSend(parsed, {
           broadcastToWindows,

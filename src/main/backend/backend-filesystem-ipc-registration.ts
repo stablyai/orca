@@ -3,7 +3,9 @@ import {
   FILE_WATCH_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
 } from '../../shared/backend/backend-filesystem-ipc-channels'
-import type { Store } from '../persistence/loading-store/store'
+import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
+import { registerFilesystemGitHandlersOn } from '../ipc/filesystem/source-control/filesystem-git-ipc-registration'
 import { disposeWatcherProcessAndWait } from '../ipc/filesystem/watcher-process/parcel-watcher-process'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import {
@@ -12,17 +14,35 @@ import {
   type FilesystemIpcRegistrar
 } from '../ipc/filesystem/watchers/filesystem-watcher-ipc-registration'
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
+import { setWslRendererReaskDelegate } from '../ipc/preflight/wsl-renderer-reask-deferrals'
+import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
 
-/** Registers backend-owned root and file watches plus worktree removal hook and shutdown cleanup. */
-export function registerBackendFilesystemIpcHandlers(options: {
+export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-}): () => Promise<void> {
-  const { registrar, store } = options
+  runtime?: Pick<OrcaRuntimeService, 'getCommitMessageAgentEnvironmentResolvers'>
+  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+}
+
+/** Registers backend-owned root/file watches and Git handlers plus main-owned WSL re-ask delegation and cleanup. */
+export function registerBackendFilesystemIpcHandlers(
+  options: RegisterBackendFilesystemIpcOptions
+): () => Promise<void> {
+  const { registrar, store, runtime, callHost } = options
   let disposed = false
   let shutdown: Promise<void> | undefined
+
+  // Main owns the single WSL re-ask wait list so restarts never drop it and focus/visibility match default mode.
+  setWslRendererReaskDelegate((distro, key) => {
+    if (!disposed && callHost) {
+      return callHost({ op: 'wslDistroReask', distro, key }).then(() => {})
+    }
+    return undefined
+  })
 
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   clearFilesystemChannels(registrar, FILESYSTEM_WATCHER_CHANNELS)
@@ -37,11 +57,27 @@ export function registerBackendFilesystemIpcHandlers(options: {
     }
   })
 
+  const context = createFilesystemHandlerContext(
+    store,
+    runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
+    createSenderScopedRequestCancellations(),
+    createSenderScopedRequestCancellations()
+  )
+  registerFilesystemGitHandlersOn(context, registrar, (channels, load) =>
+    registerLazyBackendIpcGroup(registrar, channels, async (ipc) => {
+      await load(ipc)
+      if (disposed) {
+        throw new Error('Backend filesystem IPC handlers disposed while loading git handlers')
+      }
+    })
+  )
+
   return () => {
     if (shutdown) {
       return shutdown
     }
     disposed = true
+    setWslRendererReaskDelegate(null)
     clearFilesystemChannels(registrar, BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)
     setWorktreeWatcherRemoval(null)
     // Terminate the shared watcher helper alongside root/file teardown so a stuck helper

@@ -239,7 +239,7 @@ it('routes folder and file change pushes over real ports only to watching window
   const fixture = await createRealPortBackend('backend-fs-two-win-')
   try {
     expect(fixture.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-    for (const laterPr of ['fs:readFile', 'fs:writeFile', 'git:status', 'notebook:start']) {
+    for (const laterPr of ['fs:readFile', 'fs:writeFile', 'notebook:start']) {
       expect(fixture.registered.has(laterPr)).toBe(false)
     }
 

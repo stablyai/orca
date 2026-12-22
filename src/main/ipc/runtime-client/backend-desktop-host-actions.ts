@@ -1,4 +1,4 @@
-import { BrowserWindow, shell, webContents } from 'electron'
+import { app, BrowserWindow, shell, webContents } from 'electron'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   isCatalogBroadcast,
@@ -12,6 +12,12 @@ import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-render
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
+import {
+  broadcastWhenRegisteredWslDistroRuns,
+  pruneUnwantedReasks
+} from '../preflight/wsl-renderer-reask-deferrals'
+import { disposeWslDeferredRunningRecheck } from '../../wsl/discovery/wsl-deferred-running-recheck'
+import { hasWslDistroWorkDeferred } from '../../wsl/discovery/wsl-distro-deferred-work'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -69,12 +75,54 @@ export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: strin
   }
 }
 
+/** Re-checks stopped WSL distros on any window focus in backend mode, matching default mode. */
+export function installBackendWslFocusRecheck(isQuitting: () => boolean): () => void {
+  let focusRecheck: (() => Promise<void>) | undefined
+  let loading: Promise<() => Promise<void>> | undefined
+  const onFocus = (): void => {
+    if (isQuitting() || !hasWslDistroWorkDeferred(['renderer-reask:'])) {
+      return
+    }
+    if (focusRecheck) {
+      void focusRecheck().catch(() => {})
+      return
+    }
+    loading ??= import('../../wsl/host-lifecycle/wsl-stopped-distro-recheck')
+      .then(({ createWslFocusRecheck, recheckStoppedWslDistros }) => {
+        focusRecheck = createWslFocusRecheck(recheckStoppedWslDistros, {
+          pruneReadWaits: pruneUnwantedReasks
+        })
+        return focusRecheck
+      })
+      .finally(() => {
+        loading = undefined
+      })
+    void loading.then((run) => (!isQuitting() ? run() : undefined)).catch(() => {})
+  }
+  app.on('browser-window-focus', onFocus)
+  return () => {
+    app.off('browser-window-focus', onFocus)
+    disposeWslDeferredRunningRecheck()
+  }
+}
+
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
+  isQuitting?: () => boolean
 ): Promise<unknown> {
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
+  }
+  if (parsed.op === 'wslDistroReask') {
+    if (isQuitting?.()) {
+      return null
+    }
+    await broadcastWhenRegisteredWslDistroRuns(parsed.distro, parsed.key)
+    if (isQuitting?.()) {
+      disposeWslDeferredRunningRecheck()
+    }
+    return null
   }
   if (parsed.op === 'trash') {
     await shell.trashItem(parsed.path)
