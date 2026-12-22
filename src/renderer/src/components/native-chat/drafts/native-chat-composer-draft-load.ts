@@ -1,7 +1,14 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 import {
+  forgetPaneDraftMove,
+  pendingPaneDraftMoves,
+  resetPaneDraftMovesForTests
+} from './native-chat-pane-draft-moves'
+import {
+  deferredRemovals,
   dirtyScopes,
   isNativeChatSetupDraft,
   installNativeChatDraftRecord,
@@ -58,7 +65,6 @@ export type LoadBookkeeping = {
 const RETRY_DELAYS_MS = [1_000, 5_000, 30_000]
 
 let hydration: Promise<void> | null = null
-let loadFinished: PromiseWithResolvers<void> | undefined
 let failedLoads = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -102,22 +108,37 @@ function applyLoaded(
   for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal)) {
     dirtyScopes.add(scopeKey)
   }
+  const moves = pendingPaneDraftMoves()
   for (const [scopeKey, appends] of load.appendsBeforeLoad) {
     // Appended with nothing saved before: an empty draft is what the load would have read.
-    if (!drafts.has(scopeKey) && appends.some((entry) => !entry.committed)) {
+    if (
+      !drafts.has(scopeKey) &&
+      appends.some(
+        (entry) => !entry.committed || (moves.has(scopeKey) && entry.sequence > readAtSequence)
+      )
+    ) {
       drafts.set(scopeKey, { text: '', images: [], savedAt: 0 })
     }
   }
+  const moved = new Map<string, StoredNativeChatComposerDraft>()
   for (const [scopeKey, stored] of drafts) {
     if (load.editedBeforeLoad.has(scopeKey)) {
       continue
     }
-    if (!stored || load.deletionsBeforeLoad.some((matches) => matches(scopeKey, stored))) {
+    const destination = moves.get(scopeKey)
+    if (
+      !stored ||
+      load.deletionsBeforeLoad.some((matches) => matches(destination ?? scopeKey, stored))
+    ) {
       // An unreadable record, a journaled removal, or one deleted here while loading.
       dirtyScopes.add(scopeKey)
       continue
     }
     const { draft, changed, position } = withAppends(scopeKey, stored, readAtSequence)
+    if (destination) {
+      moved.set(scopeKey, draft)
+      continue
+    }
     noteRestoredNativeChatDraft(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
@@ -130,6 +151,28 @@ function applyLoaded(
     }
     notifyScope(scopeKey)
   }
+  // Restore the destination first so a late read preserves edits and attachments made there.
+  for (const [from, to] of moves) {
+    const draft = moved.get(from)
+    if (!draft) {
+      if (!drafts.has(from)) {
+        forgetPaneDraftMove(from)
+      }
+      continue
+    }
+    const current = records.get(to)
+    const savedAt = nextSavedAt()
+    const merged = current
+      ? { ...draft, ...current, ...withNativeChatComposerDraftAddition(current, draft), savedAt }
+      : { ...draft, savedAt }
+    deferredRemovals.set(from, { destinationScope: to, savedAt })
+    dirtyScopes.add(from)
+    dirtyScopes.add(to)
+    noteRestoredNativeChatDraft(to, merged)
+    reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
+    installNativeChatDraftRecord(to, merged)
+    notifyScope(to)
+  }
   finishLoading()
   flushNativeChatComposerDrafts()
 }
@@ -139,8 +182,6 @@ function finishLoading(): void {
   load.editedBeforeLoad.clear()
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
-  loadFinished?.resolve()
-  loadFinished = undefined
 }
 
 function retryLater(error: unknown): void {
@@ -177,16 +218,6 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
   return hydration
 }
 
-/** Unlike startup, pane moves must wait in order across all attempts to read saved drafts. */
-export function waitForNativeChatDraftLoadAttempts(): Promise<void> {
-  if (load.hydrated) {
-    return Promise.resolve()
-  }
-  const pending = (loadFinished ??= Promise.withResolvers<void>())
-  void hydrateNativeChatComposerDrafts()
-  return pending.promise
-}
-
 /** Startup waits this long at most; a load still running fills its drafts in when it lands. */
 export async function waitForNativeChatComposerDrafts(timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -205,6 +236,6 @@ export function resetNativeChatComposerDraftLoadForTests(): void {
     retryTimer = null
   }
   hydration = null
-  loadFinished = undefined
+  resetPaneDraftMovesForTests()
   failedLoads = 0
 }

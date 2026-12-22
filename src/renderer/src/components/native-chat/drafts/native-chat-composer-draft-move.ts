@@ -3,10 +3,14 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { waitForNativeChatDraftLoadAttempts } from './native-chat-composer-draft-load'
+import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
+import { rememberPaneDraftMove } from './native-chat-pane-draft-moves'
 import {
   deferredRemovals,
+  installNativeChatDraftRecord,
   load,
+  notifyScope,
+  reconcileRestoredImageChecks,
   records,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
@@ -19,6 +23,7 @@ import {
   nativeChatPendingAttachmentSnapshot
 } from '../attachments/chips/native-chat-pending-attachment-cache'
 import {
+  clearNativeChatReplyTarget,
   readNativeChatReplyTarget,
   setNativeChatReplyTarget
 } from '../composer/reply/native-chat-reply-target'
@@ -46,7 +51,11 @@ export function canMoveNativeChatPaneDraft(scope: string, showingChat: boolean):
   )
 }
 
-function movePendingText(from: string, to: string): void {
+function movePendingInput(from: string, to: string): void {
+  moveNativeChatStagedFiles(from, to)
+  if (nativeChatPendingAttachmentSnapshot(from).length) {
+    moveNativeChatPendingAttachments(from, to)
+  }
   moveDictationDraft(from, to)
   for (const operation of nativeChatPastedTextOperations.values()) {
     if (operation.scopeKey === from) {
@@ -56,16 +65,27 @@ function movePendingText(from: string, to: string): void {
 }
 
 export function moveNativeChatPaneDraft(from: string, to: string): void {
-  if (!load.hydrated) {
-    void waitForNativeChatDraftLoadAttempts().then(() => moveNativeChatPaneDraft(from, to))
+  if (from === to) {
     return
+  }
+  const awaitingDraft = !load.hydrated || load.gaveUp
+  rememberPaneDraftMove(from, to, awaitingDraft)
+  if (awaitingDraft) {
+    void hydrateNativeChatComposerDrafts()
   }
   const reply = readNativeChatReplyTarget(from)
   if (reply) {
     setNativeChatReplyTarget(to, reply)
-  } else if (!hasDraftOrAttachments(from)) {
-    // An ordinary shell has no draft to delete or persist.
-    movePendingText(from, to)
+    clearNativeChatReplyTarget(from, reply.id)
+  }
+  if (!records.has(from) || (!load.hydrated && !load.editedBeforeLoad.has(from))) {
+    movePendingInput(from, to)
+    // Early appends replay over the unread source. Retire its partial view without deleting it.
+    if (records.has(from)) {
+      installNativeChatDraftRecord(from)
+      reconcileRestoredImageChecks(from, [])
+      notifyScope(from)
+    }
     return
   }
   moveNativeChatComposerDraft(from, to, records.get(from)?.owner)
@@ -82,9 +102,7 @@ export function moveNativeChatComposerDraft(
     return
   }
   const source = readNativeChatComposerDraft(sourceScope)
-  moveNativeChatStagedFiles(sourceScope, destinationScope)
-  moveNativeChatPendingAttachments(sourceScope, destinationScope)
-  movePendingText(sourceScope, destinationScope)
+  movePendingInput(sourceScope, destinationScope)
   if (source.text !== '' || source.images.length > 0) {
     const durable = appendToNativeChatComposerDraft(destinationScope, source, owner, position)
     const destination = records.get(destinationScope)

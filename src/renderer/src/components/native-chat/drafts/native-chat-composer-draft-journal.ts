@@ -1,6 +1,7 @@
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
+import { forgetPaneDraftMove } from './native-chat-pane-draft-moves'
 import {
   withNativeChatComposerDraftAddition,
   type NativeChatComposerDraftAddition
@@ -188,7 +189,14 @@ export function journalNativeChatComposerDraftAddition(
 }
 
 /** Any window’s newer confirmed write prunes older entries so replay cannot resurrect sent or replaced drafts. */
-export function pruneNativeChatComposerDraftJournal(scopeKey: string, confirmedAt: number): void {
+export function pruneNativeChatComposerDraftJournal(
+  scopeKey: string,
+  confirmedAt: number,
+  removed = false
+): void {
+  if (removed) {
+    forgetPaneDraftMove(scopeKey)
+  }
   try {
     if (localStorage.getItem(JOURNAL_KEY) === null) {
       return

@@ -93,7 +93,7 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
       notifyScope(scopeKey)
     }
   }
-  pruneNativeChatComposerDraftJournal(scopeKey, change.at)
+  pruneNativeChatComposerDraftJournal(scopeKey, change.at, change.draft === null)
   channel?.postMessage({ scopeKey })
   completeDeferredRemovals(scopeKey, change.at)
 }
