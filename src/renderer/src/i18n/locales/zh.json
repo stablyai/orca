@@ -1098,7 +1098,8 @@
         "automation": "删除自动化",
         "title": "操作确认",
         "running": "关闭运行中的聊天或终端",
-        "chat": "删除聊天"
+        "chat": "删除聊天",
+        "phone": "移除手机"
       },
       "pages": {
         "folder": "工作区文件夹",

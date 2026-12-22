@@ -3073,7 +3073,8 @@
         "automation": "Excluir uma automação",
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
-        "chat": "Excluir um chat"
+        "chat": "Excluir um chat",
+        "phone": "Remover um celular"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",

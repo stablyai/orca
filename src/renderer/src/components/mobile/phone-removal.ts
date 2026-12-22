@@ -1,10 +1,23 @@
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { useAppStore } from '@/store'
 import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '../dismiss/confirmation/confirmation-skip-preference'
 import type { PairedMobileDevice } from './paired-mobile-devices'
 
-/** Asks before a phone is removed. One signed in to Orca is signed out everywhere. */
+function skipPhoneRemovalConfirm(): void {
+  const { updateSettingsOrThrow, openSettingsPage, openSettingsTarget } = useAppStore.getState()
+  persistConfirmationSkipPreference({
+    updates: { skipRemovePhoneConfirm: true },
+    settingsSectionId: 'general-skip-remove-phone-confirm',
+    updateSettings: updateSettingsOrThrow,
+    openSettingsPage,
+    openSettingsTarget
+  })
+}
+
+/** Asks before a phone is removed. One signed in to Orca is signed out everywhere, so it always asks. */
 export function useConfirmPhoneRemoval(): (
   devices: readonly PairedMobileDevice[],
   deviceId: string
@@ -17,6 +30,9 @@ export function useConfirmPhoneRemoval(): (
       const phone = devices.find((device) => device.deviceId === deviceId)
       if (!phone || asking.current) {
         return !phone
+      }
+      if (!phone.signedIn && useAppStore.getState().settings?.skipRemovePhoneConfirm) {
+        return true
       }
       asking.current = true
       return await confirm({
@@ -33,7 +49,8 @@ export function useConfirmPhoneRemoval(): (
               'It can’t connect until you pair it again.'
             ),
         confirmLabel: translate('auto.components.mobile.phoneRemoval.remove', 'Remove'),
-        confirmVariant: 'destructive'
+        confirmVariant: 'destructive',
+        dontAskAgain: phone.signedIn ? undefined : { onConfirmed: skipPhoneRemovalConfirm }
       }).finally(() => {
         asking.current = false
       })

@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react'
 import { Button } from '../../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
 import { LegacyEncryptionNotice } from '../../legacy-encryption-notice'
@@ -69,21 +70,27 @@ export function MobilePairedDevicesSection({
                     </div>
                   ) : null}
                 </div>
-                <Button
-                  variant="ghost-destructive"
-                  size="sm"
-                  onClick={() => onRevokeDevice(device.deviceId)}
-                  aria-label={t(
-                    'auto.components.mobile.MobileHero.34f878d04f',
-                    'Remove {{value0}}',
-                    {
-                      value0: device.name
-                    }
-                  )}
-                >
-                  <Trash2 className="size-3.5" />
-                  {t('auto.components.mobile.phoneRemoval.remove', 'Remove')}
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant="ghost-destructive"
+                      size="sm"
+                      onClick={() => onRevokeDevice(device.deviceId)}
+                      aria-label={t(
+                        'auto.components.mobile.MobileHero.34f878d04f',
+                        'Remove {{value0}}',
+                        {
+                          value0: device.name
+                        }
+                      )}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {t('auto.components.mobile.phoneRemoval.remove', 'Remove')}
+                  </TooltipContent>
+                </Tooltip>
               </div>
             ))}
           </SettingsGroupScrollRows>

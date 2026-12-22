@@ -2830,7 +2830,8 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天"
+        "chat": "刪除聊天",
+        "phone": "移除手機"
       },
       "pages": {
         "folder": "工作區資料夾",

@@ -1838,7 +1838,8 @@
         "automation": "Löschen einer Automatisierung",
         "title": "Bestätigungen",
         "running": "Schließen eines laufenden Chats oder Terminals",
-        "chat": "Löschen eines Chats"
+        "chat": "Löschen eines Chats",
+        "phone": "Entfernen eines Smartphones"
       },
       "pages": {
         "folder": "Arbeitsbereichsordner",

@@ -2243,7 +2243,8 @@
         "automationHelp": "Çalıştırma geçmişi de silinir.",
         "artifact": "Bir artifact'i silme",
         "artifactHelp": "Herkese açık bağlantıya sahip olan herkes erişimini kaybeder.",
-        "chat": "Sohbet silme"
+        "chat": "Sohbet silme",
+        "phone": "Bir telefonu kaldırma"
       },
       "pages": {
         "folder": "Çalışma alanı klasörü",

@@ -2213,7 +2213,8 @@
         "automation": "Suppression d'une automatisation",
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
-        "chat": "Suppression d'un chat"
+        "chat": "Suppression d'un chat",
+        "phone": "Retrait d'un téléphone"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",

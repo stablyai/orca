@@ -1928,7 +1928,8 @@
         "automation": "Deleting an automation",
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
-        "chat": "Deleting a chat"
+        "chat": "Deleting a chat",
+        "phone": "Removing a phone"
       },
       "pages": {
         "folder": "Workspace folder",

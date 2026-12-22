@@ -1561,7 +1561,8 @@
         "automation": "Eliminar una automatización",
         "title": "Confirmaciones",
         "running": "Cerrar un chat o terminal en ejecución",
-        "chat": "Eliminar un chat"
+        "chat": "Eliminar un chat",
+        "phone": "Quitar un teléfono"
       },
       "pages": {
         "folder": "Carpeta del espacio de trabajo",
