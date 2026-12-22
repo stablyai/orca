@@ -1,9 +1,6 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import {
-  LocalConnectorAdmission,
-  localConnectorContextItem,
-  localSenderRole
-} from '../local-connectors/admission'
+import { LocalConnectorAdmission, localConnectorContextItem } from '../local-connectors/admission'
+import { localSenderRole } from '../local-connectors/sender-role'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
