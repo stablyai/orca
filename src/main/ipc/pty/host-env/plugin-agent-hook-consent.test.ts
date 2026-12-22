@@ -167,7 +167,9 @@ describe('local plugin selection', () => {
       ...selected(),
       agentStatusHooksEnabled: false,
       agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true },
-      agentCmdOverrides: Object.fromEntries(pluginAgents.map((agent) => [agent, process.execPath]))
+      agentCmdOverrides: Object.fromEntries(
+        pluginAgents.map((agent) => [agent, `"${process.execPath}"`])
+      )
     }
   }
 

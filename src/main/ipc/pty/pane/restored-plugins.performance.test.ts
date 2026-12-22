@@ -44,8 +44,10 @@ it.each([30, 300])(
     const settings = getDefaultSettings(home)
     settings.agentStatusHooksEnabled = true
     settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['opencode'] }
-    settings.agentCmdOverrides = { opencode: process.execPath }
-    await detectBareShellPluginAgentsOnPath(settings)
+    settings.agentCmdOverrides = { opencode: `"${process.execPath}"` }
+    await vi.waitFor(async () => {
+      expect(await detectBareShellPluginAgentsOnPath(settings)).toContain('opencode')
+    })
     const provider = new LocalPtyProvider()
     vi.spyOn(provider, 'spawn').mockImplementation(async ({ sessionId }) => ({
       id: sessionId!,
