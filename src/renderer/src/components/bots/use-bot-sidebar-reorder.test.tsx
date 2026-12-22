@@ -7,7 +7,10 @@ import { setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '../sidebar/worktree-list/drag/project-group-header-drop'
 import type { FolderLayout } from './bot-sidebar-folders'
@@ -426,6 +429,62 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
       ]
     })
     expect(clearSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['the list shows the move', true],
+    ['main refuses', false]
+  ])('keeps dropped bots out of the list until %s', async (_name, ok) => {
+    const answer = Promise.withResolvers<unknown>()
+    const { call } = window.api.runtime
+    vi.spyOn(window.api.runtime, 'call').mockImplementation((req) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the claim reply is only passed through.
+      req.method === 'window.claim' ? (answer.promise as ReturnType<typeof call>) : call(req)
+    )
+    const { view } = mountList()
+    const send = (target: EventTarget, type: string, clientX: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId: 4,
+            pointerType: 'mouse',
+            clientX,
+            clientY: 100
+          })
+        )
+      })
+    await send(view.getByTestId('row-bot-1'), 'pointerdown', 100)
+    await send(window, 'pointermove', 1300)
+    await send(window, 'pointerup', 1300)
+    expect(view.queryByTestId('row-bot-2')).toBeNull()
+
+    await act(async () =>
+      answer.resolve({
+        ok: true,
+        result: ok ? { ok, windowKey: 'win-2' } : { ok, code: 'unavailable' }
+      })
+    )
+    if (ok) {
+      const identity = (id: string) =>
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(id))
+      // Main's reply can come before the ownership update.
+      expect(view.queryByTestId('row-bot-2')).toBeNull()
+      await act(async () =>
+        setWindowOwnershipSnapshot(
+          {
+            claims: [],
+            ownerByWorkspace: {
+              [identity('fw-bot-1')]: 'win-2',
+              [identity('fw-bot-2')]: 'win-2'
+            }
+          },
+          { hydrated: true }
+        )
+      )
+    }
+    expect(view.queryByTestId('row-bot-2')).not.toBeNull()
   })
 
   it('reorders at the slot it left when the pointer comes back from outside the window', async () => {

@@ -145,6 +145,25 @@ describe('dropOutsideWindow', () => {
     window.api = { ownership: { dropTarget } } as unknown as typeof window.api
   }
 
+  it('stops waiting for an answer that never comes', async () => {
+    vi.useFakeTimers()
+    try {
+      installViewportAndDropTarget(async () => null)
+      const settled = vi.fn()
+      const drop = dropOutsideWindow(
+        makePointerEvent({ clientX: -120, clientY: 300 }),
+        () => new Promise<never>(() => {})
+      )
+      void Promise.resolve(drop).then(settled)
+      await vi.advanceTimersByTimeAsync(11_000)
+      expect(settled).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(settled).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('does not detach on an inside release (including re-entry before release) or touch input', () => {
     const dropTarget = vi.fn(async () => null)
     const move = vi.fn()

@@ -99,7 +99,7 @@ export function useWorktreeDragRuntime(args: {
     setWorktreeLift(null)
   }, [setWorktreeLift])
 
-  /** Cards on their way to another window have left this list: nothing is held for them any more. */
+  /** A new drag needs the list as it is, so an earlier drop still being answered lets go of it. */
   const settleWindowDrop = useCallback(() => {
     if (windowDropRef.current) {
       settleCards()

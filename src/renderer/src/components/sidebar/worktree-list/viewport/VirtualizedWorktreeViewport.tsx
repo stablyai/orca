@@ -19,6 +19,7 @@ import { useVirtualRowMeasurementSync } from './use-row-measurement'
 import { useVisiblePrRefreshReporting } from './use-visible-review-refresh'
 import { useWorkspaceStatusRowDrag } from '../drag/use-status-row-drag'
 import { useWorktreeDragRuntime } from '../drag/use-runtime'
+import { WORKTREE_ROW_DRAG_INITIAL_STATE } from '../drag/row-state'
 import { useWorktreeDragSession } from '../drag/use-session'
 import { useWorktreeDocumentDrop } from '../drag/use-document-drop'
 import { useWorktreeLineageDropCommit } from '../drag/use-lineage-drop-commit'
@@ -291,19 +292,17 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     return () => scrollElement.removeAttribute('aria-activedescendant')
   }, [activeDescendant, scrollElement])
 
-  const draggingWorktreeId = runtime.worktreeDragState.draggingWorktreeId
+  // Once the dragged card has left the list, the rows close up as for any card that goes.
+  const grabbedId = runtime.worktreeDragState.draggingWorktreeId
+  const worktreeDragState =
+    grabbedId === null || projection.occurrencesByIdentity.has(grabbedId)
+      ? runtime.worktreeDragState
+      : WORKTREE_ROW_DRAG_INITIAL_STATE
+  const draggingWorktreeId = worktreeDragState.draggingWorktreeId
   const hiddenDragRanges = useDraggedSubtreeRanges(projection, draggingWorktreeId)
-  const draggedCardLeft =
-    draggingWorktreeId !== null && !projection.occurrencesByIdentity.has(draggingWorktreeId)
-  const { settleWindowDrop } = runtime
-  useLayoutEffect(() => {
-    if (draggedCardLeft) {
-      settleWindowDrop()
-    }
-  }, [draggedCardLeft, settleWindowDrop])
   const rowContext = buildWorktreeVirtualRowContext({
     dragUnitsByRow:
-      runtime.worktreeDragState.previewOffsetsByWorktreeId.size > 0
+      worktreeDragState.previewOffsetsByWorktreeId.size > 0
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
@@ -321,7 +320,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     newCardStyleV2,
     projectGroups,
     session,
-    runtime,
+    runtime: { ...runtime, worktreeDragState },
     primaryActive,
     reveal,
     statusDrag,
@@ -346,7 +345,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
       >
         {renderWorktreeSidebarDropIndicators({
           headerDrag,
-          worktreeDragState: runtime.worktreeDragState
+          worktreeDragState
         })}
         {renderWorktreeVirtualRows(rowContext, virtualItems, t)}
       </div>

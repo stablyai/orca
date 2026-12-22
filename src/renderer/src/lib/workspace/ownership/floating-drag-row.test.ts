@@ -163,6 +163,19 @@ describe('floating drag row', () => {
     expect([drag.pageRow(), drag.main.sent.length]).toEqual([true, sent])
   })
 
+  it('stays where it was let go until the drop is answered', async () => {
+    const drag = startDrag()
+    drag.move(60)
+    await drag.painted()
+    drag.frame()
+    const drop = Promise.withResolvers<void>()
+    drag.row.close(drop.promise)
+    await Promise.resolve()
+    expect(drag.main.visible).toBe(true)
+    drop.resolve()
+    await vi.waitFor(() => expect(drag.main.visible).toBe(false))
+  })
+
   it('uncovers the title when nesting starts under a still pointer', async () => {
     const drag = startDrag()
     drag.move(79)
