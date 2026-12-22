@@ -97,6 +97,7 @@ export async function discoverFirefoxProfilesWithFs(
   const folders: DiscoveredFirefoxProfile[] = []
   const usedIds = new Set<string>()
   const seenLexical = new Set<string>()
+  const scannedProfiles = new Map<string, DiscoveredFirefoxProfile>()
   const seenRealPaths = new Set<string>()
   const seenInodes = new Set<string>()
   const seenRootInodes = new Set<string>()
@@ -166,7 +167,9 @@ export async function discoverFirefoxProfilesWithFs(
           }
           seenLexical.add(lexicalKey)
           usedIds.add(id)
-          folders.push({ name: firefoxProfileDisplayName(dir), directory: id, folder })
+          const profile = { name: firefoxProfileDisplayName(dir), directory: id, folder }
+          scannedProfiles.set(lexicalKey, profile)
+          folders.push(profile)
         }
       }
     }
@@ -187,6 +190,14 @@ export async function discoverFirefoxProfilesWithFs(
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
       if (seenLexical.has(lexicalKey)) {
+        const scanned = scannedProfiles.get(lexicalKey)
+        if (scanned) {
+          // Keep the folder-derived label when the parser falls back to the full basename.
+          if (profile.name !== basename(profile.folder)) {
+            scanned.name = profile.name
+          }
+          scannedProfiles.delete(lexicalKey)
+        }
         continue
       }
       // Mark attempted immediately so repeated missing or duplicate entries in profiles.ini are probed once.

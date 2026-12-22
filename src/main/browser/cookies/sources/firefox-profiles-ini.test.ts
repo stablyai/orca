@@ -184,6 +184,32 @@ describe('parseFirefoxProfilesIni', () => {
 })
 
 describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
+  it('uses the registered Firefox profile name when the scanned folder retains its old name', async () => {
+    const profilesRoot = firefoxPrimaryProfilesRoot()
+    createProfileDir(join(profilesRoot, 'abc.default-release'))
+    createProfileDir(join(profilesRoot, 'xyz.dev'))
+    const relativePrefix = process.platform === 'linux' ? '' : 'Profiles/'
+    writeIni(
+      firefoxIniDir(),
+      [
+        '[Profile0]',
+        'Name=Work',
+        'IsRelative=1',
+        `Path=${relativePrefix}abc.default-release`,
+        'Default=1',
+        '[Profile1]',
+        'IsRelative=1',
+        `Path=${relativePrefix}xyz.dev`
+      ].join('\n')
+    )
+
+    const detected = await detectFirefox()
+    expect(detected?.profiles).toEqual([
+      { name: 'Work', directory: 'abc.default-release' },
+      { name: 'dev', directory: 'xyz.dev' }
+    ])
+  })
+
   it('discovers a custom-folder profile even when the default Profiles directory is absent', async () => {
     const custom = createProfileDir(join(sandbox, 'Custom Firefox', 'Work'))
     writeIni(
