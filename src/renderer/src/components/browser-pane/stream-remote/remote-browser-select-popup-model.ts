@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 
 // Why: a <select>'s option list is a browser widget outside the page's compositor surface, so
@@ -6,11 +7,143 @@ import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 
 const MAX_SELECT_POPUP_OPTIONS = 2_000
 const MAX_SELECT_POPUP_LABEL_LENGTH = 500
+const MAX_SELECT_POPUP_NAME_NODES = 256
+const MAX_SELECT_POPUP_NAME_DEPTH = 32
 // The read leaves the opened <select> here so the choice acts on that element, not on whatever has focus.
 const OPENED_SELECT_KEY = `Symbol.for('orca.remote-browser-opened-select')`
 // Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
 const CLIP_SELECT_LABEL = `
-  const clipLabel = (label) => label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH} - (label.length > ${MAX_SELECT_POPUP_LABEL_LENGTH} && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) >= 0xd800 && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) <= 0xdbff ? 1 : 0));`
+  const sliceSafe = (text, limit) => text.slice(0, limit - (text.length > limit && text.charCodeAt(limit - 1) >= 0xd800 && text.charCodeAt(limit - 1) <= 0xdbff ? 1 : 0));
+  const clipLabel = (label) => sliceSafe(label, ${MAX_SELECT_POPUP_LABEL_LENGTH});`
+
+// Computes the select's accessible name per AccName (aria-labelledby, aria-label, <label>, title),
+// bounded in nodes/depth/chars and excluding the select's own <option> text when wrapped in <label>.
+const READ_SELECT_ACCESSIBLE_NAME = `
+  const readSelectAccessibleName = (select) => {
+    const maxRaw = ${MAX_SELECT_POPUP_LABEL_LENGTH} * 8;
+    const boundRaw = (value) => (value.length > maxRaw ? sliceSafe(value, maxRaw) : value);
+    const normalize = (value) => boundRaw(value.trimStart()).replace(/\\s+/g, ' ').trim();
+    const view = (select.ownerDocument && select.ownerDocument.defaultView) || window;
+    const isHidden = (node) => {
+      if (node.hidden || node.getAttribute('aria-hidden') === 'true') { return true; }
+      const style = view.getComputedStyle(node);
+      return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse';
+    };
+    const maxChars = ${MAX_SELECT_POPUP_LABEL_LENGTH} * 2;
+    let visitedNodes = 0;
+    let totalChars = 0;
+    const hasHiddenAncestor = (node) => {
+      for (let cur = node.parentElement, depth = 0; cur && depth < ${MAX_SELECT_POPUP_NAME_DEPTH} && visitedNodes < ${MAX_SELECT_POPUP_NAME_NODES}; cur = cur.parentElement, depth++) {
+        visitedNodes += 1;
+        if (cur.hidden || view.getComputedStyle(cur).display === 'none') { return true; }
+      }
+      return false;
+    };
+    const readNodeText = (rootNode, allowHiddenRoot) => {
+      if (!rootNode || rootNode.nodeType !== 1) { return ''; }
+      const rootHidden = isHidden(rootNode);
+      if (!allowHiddenRoot && (rootHidden || hasHiddenAncestor(rootNode))) { return ''; }
+      const parts = [];
+      const push = (text, countChars) => {
+        if (!text) { return; }
+        parts.push(text);
+        if (countChars) { totalChars += text.length; }
+      };
+      const walk = (node, depth, isRoot) => {
+        if (!node || depth > ${MAX_SELECT_POPUP_NAME_DEPTH} || visitedNodes >= ${MAX_SELECT_POPUP_NAME_NODES} || totalChars > maxChars) { return; }
+        visitedNodes += 1;
+        if (node.nodeType === 3) {
+          const raw = node.nodeValue || '';
+          const trimmed = raw.trimStart();
+          const bounded = (trimmed.length < raw.length ? ' ' : '') + boundRaw(trimmed);
+          const text = bounded.replace(/\\s+/g, ' ');
+          push(text, trimmed.length > 0);
+          return;
+        }
+        if (node.nodeType !== 1) { return; }
+        if (node === select) {
+          push(' ', false);
+          return;
+        }
+        const tag = (node.tagName || '').toUpperCase();
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') { return; }
+        if (tag === 'BR') {
+          push(' ', false);
+          return;
+        }
+        let isBlock = false;
+        if (!isRoot) {
+          if (!rootHidden && (node.hidden || node.getAttribute('aria-hidden') === 'true')) { return; }
+          const style = view.getComputedStyle(node);
+          if (!rootHidden && (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse')) { return; }
+          isBlock = Boolean(style.display) && !style.display.startsWith('inline') && style.display !== 'contents';
+        }
+        if (isBlock) { push(' ', false); }
+        const ariaLabel = normalize(node.getAttribute('aria-label') || '');
+        if (ariaLabel) {
+          push(' ' + ariaLabel + ' ', true);
+        } else if (tag === 'IMG' || tag === 'AREA' || (tag === 'INPUT' && node.type === 'image')) {
+          const alt = normalize(node.getAttribute('alt') || '');
+          if (alt) { push(' ' + alt + ' ', true); }
+        } else {
+          const children = tag === 'SLOT' && typeof node.assignedNodes === 'function'
+            ? node.assignedNodes({ flatten: true })
+            : node.childNodes;
+          for (let i = 0; i < children.length && visitedNodes < ${MAX_SELECT_POPUP_NAME_NODES} && totalChars <= maxChars; i++) {
+            walk(children[i], depth + 1, false);
+          }
+        }
+        if (isBlock) { push(' ', false); }
+      };
+      walk(rootNode, 0, true);
+      return normalize(parts.join(''));
+    };
+    const readLabels = () => {
+      if (!select.labels || !select.labels.length) { return ''; }
+      const labelParts = [];
+      for (const labelEl of select.labels) {
+        if (visitedNodes >= ${MAX_SELECT_POPUP_NAME_NODES} || totalChars > maxChars) { break; }
+        visitedNodes += 1;
+        const part = readNodeText(labelEl, false);
+        if (part) { labelParts.push(part); }
+      }
+      return normalize(labelParts.join(' '));
+    };
+    const root = typeof select.getRootNode === 'function' ? select.getRootNode() : select.ownerDocument;
+    const byId = (id) => (root && typeof root.getElementById === 'function' ? root.getElementById(id) : null);
+    const labelledByAttr = normalize(select.getAttribute('aria-labelledby') || '');
+    const labelledByEls = Array.isArray(select.ariaLabelledByElements) && select.ariaLabelledByElements.length
+      ? select.ariaLabelledByElements
+      : (labelledByAttr ? labelledByAttr.split(' ').slice(0, ${MAX_SELECT_POPUP_NAME_NODES}).map(byId) : null);
+    if (labelledByEls) {
+      visitedNodes = 0;
+      totalChars = 0;
+      const labelledParts = [];
+      for (const target of labelledByEls) {
+        if (visitedNodes >= ${MAX_SELECT_POPUP_NAME_NODES} || totalChars > maxChars) { break; }
+        visitedNodes += 1;
+        if (!target || target.nodeType !== 1) { continue; }
+        let part = '';
+        if (target === select) {
+          part = normalize(select.getAttribute('aria-label') || '') || readLabels();
+          totalChars += part.length;
+        } else {
+          part = readNodeText(target, true);
+        }
+        if (part) { labelledParts.push(part); }
+      }
+      const fromLabelledBy = normalize(labelledParts.join(' '));
+      if (fromLabelledBy) { return clipLabel(fromLabelledBy).trim(); }
+    }
+    const fromAriaLabel = normalize(select.getAttribute('aria-label') || '');
+    if (fromAriaLabel) { return clipLabel(fromAriaLabel).trim(); }
+    visitedNodes = 0;
+    totalChars = 0;
+    const fromLabels = readLabels();
+    if (fromLabels) { return clipLabel(fromLabels).trim(); }
+    const fromTitle = normalize(select.getAttribute('title') || '');
+    return fromTitle ? clipLabel(fromTitle).trim() : '';
+  };`
 
 // Walks to the focused element through shadow roots and same-origin frames, adding each frame's
 // content offset so the rect is in top-level viewport CSS pixels.
@@ -53,13 +186,15 @@ export function readRemoteSelectListOpenedResult(result: unknown): RemoteSelectL
 }
 
 /** Reads the open <select> list the last press or key opened, and closes the host's invisible copy. */
-export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}
+export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}${READ_SELECT_ACCESSIBLE_NAME}
   if (!nativeListOpen) { return JSON.stringify({ selectFocused: Boolean(select), popup: null }); }
   window[${OPENED_SELECT_KEY}] = new WeakRef(select);
   // Why: the host's list would stay open unseen and take a later click; blurring closes it.
   select.blur();
   select.focus({ preventScroll: true });
   const rect = select.getBoundingClientRect();
+  let label = '';
+  try { label = readSelectAccessibleName(select); } catch { label = ''; }
   const hiddenGroups = new Map();
   const isHiddenGroup = (group) => {
     if (!hiddenGroups.has(group)) { hiddenGroups.set(group, group.hidden || getComputedStyle(group).display === 'none'); }
@@ -78,6 +213,7 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
     selectFocused: true,
     popup: {
       rect: { x: offsetX + rect.left, y: offsetY + rect.top, width: rect.width, height: rect.height },
+      ...(label ? { label } : {}),
       selectedIndex: select.selectedIndex,
       optionCount: select.options.length,
       options
@@ -115,6 +251,14 @@ const RemoteSelectPopupResult = z.object({
     width: z.number(),
     height: z.number()
   }),
+  label: z
+    .string()
+    .transform(
+      (value) =>
+        sliceAtCodeUnitLimit(value.trim(), MAX_SELECT_POPUP_LABEL_LENGTH).trim() || undefined
+    )
+    .optional()
+    .catch(undefined),
   selectedIndex: z.number().int(),
   optionCount: z.number().int().nonnegative(),
   options: z.array(

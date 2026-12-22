@@ -1,0 +1,90 @@
+// @vitest-environment happy-dom
+
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  REMOTE_OPEN_SELECT_POPUP_EXPRESSION,
+  readRemoteSelectPopupResult
+} from './remote-browser-select-popup-model'
+
+afterEach(() => {
+  document.body.innerHTML = ''
+})
+
+function readOpenSelectLabel(select: HTMLSelectElement): string | undefined {
+  Object.defineProperty(select, 'matches', { value: () => true, configurable: true })
+  for (const option of select.options) {
+    Object.defineProperty(option, 'label', { value: option.textContent ?? '', configurable: true })
+  }
+  select.focus()
+  const raw: unknown = new Function(`return ${REMOTE_OPEN_SELECT_POPUP_EXPRESSION}`)()
+  if (typeof raw !== 'string') {
+    throw new Error('expected REMOTE_OPEN_SELECT_POPUP_EXPRESSION to return JSON')
+  }
+  return readRemoteSelectPopupResult({ result: raw })?.popup?.label
+}
+
+function getSelect(root: ParentNode, id: string): HTMLSelectElement {
+  const el = root.querySelector(`#${id}`)
+  if (!(el instanceof HTMLSelectElement)) {
+    throw new Error(`missing select #${id}`)
+  }
+  return el
+}
+
+describe('remote browser select popup accessible name', () => {
+  it('excludes wrapped select option text and hidden descendants from <label>', () => {
+    document.body.innerHTML =
+      '<label>Window <span aria-hidden="true">*</span><span style="display:none">err</span><b>size</b> <select id="s"><option>Small</option><option>Large</option></select></label>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
+  })
+
+  it('resolves aria-labelledby in ID order, including hidden targets, shadow roots, and self-references', () => {
+    document.body.innerHTML =
+      '<span id="b" hidden>size</span><span id="a" style="visibility:hidden"><span>Window</span></span><select id="s" aria-labelledby="a b" aria-label="ignored"><option>A</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
+
+    document.body.innerHTML =
+      '<span id="p">Window</span><label for="s">size</label><select id="s" aria-labelledby="p s"><option>Small</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Window size')
+
+    document.body.innerHTML = '<div id="host"></div>'
+    const host = document.getElementById('host')!
+    const shadow = host.attachShadow({ mode: 'open' })
+    shadow.innerHTML =
+      '<span id="lbl">Shadow theme</span><select id="s" aria-labelledby="lbl"><option>Dark</option></select>'
+    expect(readOpenSelectLabel(getSelect(shadow, 's'))).toBe('Shadow theme')
+  })
+
+  it('falls through blank or unresolved candidates to aria-label, <label>, then title, and omits unnamed labels', () => {
+    document.body.innerHTML =
+      '<select id="s" aria-labelledby="missing1 missing2" aria-label="   " title="  Sort  order "><option>A</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Sort order')
+
+    document.body.innerHTML =
+      '<div style="display:none"><label for="s">Hidden</label></div><select id="s" title="Visible fallback"><option>A</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('Visible fallback')
+
+    document.body.innerHTML = '<select id="s"><option>Small</option></select>'
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBeUndefined()
+  })
+
+  it('caps oversized names on both page and renderer sides without splitting a UTF-16 surrogate pair', () => {
+    const oversized = `${'a'.repeat(499)}🚀tail`
+    document.body.innerHTML = `<select id="s" aria-label="${oversized}"><option>A</option></select>`
+    expect(readOpenSelectLabel(getSelect(document, 's'))).toBe('a'.repeat(499))
+
+    const forged = readRemoteSelectPopupResult({
+      result: JSON.stringify({
+        selectFocused: true,
+        popup: {
+          rect: { x: 0, y: 0, width: 100, height: 24 },
+          label: `  ${oversized}  `,
+          selectedIndex: 0,
+          optionCount: 1,
+          options: [{ label: 'Small', disabled: false, hidden: false, group: null }]
+        }
+      })
+    })
+    expect(forged?.popup?.label).toBe('a'.repeat(499))
+  })
+})
