@@ -22,7 +22,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
-import { listTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -163,6 +163,10 @@ export class TelegramRouter {
       if (rawText === '/start') {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
+      // An album can hold more files than one request takes; the rest are fetched from here.
+      if (msg.album) {
+        this.deps.recentContext.pushMessage(botId, threadId, msg, author)
+      }
       const target: TelegramConversationTarget = threadId
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId }
         : { telegramBotId: botId, chatId: msg.chat.id, kind: 'dm' }
@@ -195,17 +199,9 @@ export class TelegramRouter {
         ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
-    const attachments = listTelegramAttachments(msg)
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
-      this.deps.recentContext.push(botId, msg.chat.id, topicId, {
-        messageId: msg.message_id,
-        senderId: author.id,
-        senderName: author.name,
-        text: rawText,
-        attachments,
-        timestampSec: msg.date
-      })
+      this.deps.recentContext.pushMessage(botId, topicId, msg, author)
     }
     const reply = getRealReply(msg)
     const bound =
@@ -214,7 +210,7 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    const hasMedia = attachments.length > 0
+    const hasMedia = hasTelegramAttachments(msg)
     if (
       !rawText &&
       !hasMedia &&

@@ -1,7 +1,10 @@
 // Telegram sends each album item as its own update; this folds them back into one message.
 import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
 
-/** Telegram returns a single update when asked again from the same offset within 500 ms. */
+/**
+ * Rests on Telegram's server: asked again from the same offset within 500 ms, it returns one update
+ * however many wait. Any shorter and an album looks whole after its first item, and the rest are split off.
+ */
 export const ALBUM_POLL_MS = 600
 
 /** How many items each album still arriving had; one more poll without a new item makes it whole. */
@@ -10,8 +13,7 @@ export type TelegramAlbumWaits = Map<string, number>
 const albumKey = (msg: TelegramMessage | undefined): string | null =>
   msg?.media_group_id ? `${msg.chat.id}:${msg.media_group_id}` : null
 
-function foldAlbum(items: TelegramMessage[]): TelegramMessage {
-  const album = [...items].sort((a, b) => a.message_id - b.message_id)
+function foldAlbum(album: TelegramMessage[]): TelegramMessage {
   const captions = album.flatMap((m) => m.caption?.trim() || [])
   const reply = album.find((m) => m.reply_to_message)?.reply_to_message
   return {

@@ -8,6 +8,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import { handleTelegramRead } from './telegram-action-read-download'
 import type { TelegramMessage } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
@@ -25,6 +26,11 @@ const IN_TOPIC = { chat: FORUM, is_topic_message: true, message_thread_id: 77 }
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
 
 describe('telegram albums', () => {
+  const scout = makeTestBot({
+    id: 'bot-scout',
+    name: 'Scout',
+    telegramBots: [{ telegramBotId: BOT_ID, botUsername: 'scout_bot' }]
+  })
   let dir: string
   let fake: FakeTelegramServer
   let hosts: TelegramHostService[]
@@ -61,10 +67,9 @@ describe('telegram albums', () => {
   }
 
   async function startHost(): Promise<TelegramHostService> {
-    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
     const host = new TelegramHostService({
       userDataPath: dir,
-      getBots: () => [bot],
+      getBots: () => [scout],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge only calls the members stubbed above.
       seam: () => seamStub as unknown as ExternalConversationSeam,
       host: () => ({}),
@@ -156,6 +161,8 @@ describe('telegram albums', () => {
     [...prompt.matchAll(/: photo-(\d+)/g)].map((m) => Number(m[1]))
   const calls = (method: string) =>
     fake.recordedCalls.filter((c) => c.method === method).map((c) => c.body)
+  const notices = () =>
+    calls('sendMessage').flatMap((c) => (c.text === 'Working on it…' ? [] : [c.text]))
   const deliveries = (count: number) =>
     vi.waitFor(() => expect(delivered).toHaveLength(count), { timeout: 5_000 })
   const polled = (messageId: number) =>
@@ -313,15 +320,53 @@ describe('telegram albums', () => {
     expect(filesIn(delivered[0]!.prompt)).toEqual([first, second])
   })
 
-  it('applies the file count and size limits to the album as a whole, with one notice', async () => {
-    const ids = [sendItem('a', { chat: DM }), sendItem('a', { chat: DM }, 25 * 1024 * 1024)]
-    ids.push(...[1, 2, 3].map(() => sendItem('a', { chat: DM })))
+  it.each<[string, Partial<TelegramMessage>, string]>([
+    ['a direct message', { chat: DM }, '5001'],
+    ['a group', { caption: '@scout_bot sort these' }, '-700'],
+    ['a topic', { ...IN_TOPIC, caption: '@scout_bot sort these' }, '-100500:77']
+  ])(
+    'attaches four of seven files in %s and lists the rest, ready to download',
+    async (_place, place, chat) => {
+      const ids = [sendItem('a', place)]
+      ids.push(...[1, 2, 3, 4, 5, 6].map(() => sendItem('a', { ...place, caption: undefined })))
+      await deliveries(1)
+      const { prompt } = delivered[0]!
+      const ref = `telegram:${BOT_ID}:${chat}:${ids[0]}`
+      expect(prompt.match(/saved at/g)).toHaveLength(4)
+      expect(prompt.split('\n').slice(-3)).toEqual(
+        ids
+          .slice(4)
+          .map(
+            (id) =>
+              `[image a_${id - 100}: photo-${id}.jpg, image/jpeg; \`orca telegram read ${ref} --download a_${id - 100}\` saves it]`
+          )
+      )
+      expect(notices()).toEqual([])
+      const context = {
+        bot: scout,
+        runtime: {},
+        wakingTarget: null,
+        signal: new AbortController().signal
+      }
+      const last = `a_${ids[6]! - 100}`
+      expect(await handleTelegramRead(hosts[0]!, ref, { download: last }, context)).toMatchObject({
+        ok: true,
+        result: { download: { id: last, name: `photo-${ids[6]}.png` } }
+      })
+    }
+  )
+
+  it('reports a file over the size limit, attached or listed, and nothing about the count', async () => {
+    const big = 25 * 1024 * 1024
+    const ids = [sendItem('a', { chat: DM }), sendItem('a', { chat: DM }, big)]
+    ids.push(...[1, 2, 3].map(() => sendItem('a', { chat: DM })), sendItem('a', { chat: DM }, big))
     await deliveries(1)
-    expect(filesIn(delivered[0]!.prompt)).toEqual(ids.slice(0, 4))
-    expect(delivered[0]!.prompt).toContain(`photo-${ids[1]}.jpg (image/jpeg, 26214400 bytes), not`)
-    const notices = calls('sendMessage').filter((c) => c.text !== 'Working on it…')
-    expect(notices.map((c) => c.text)).toEqual([
-      expect.stringMatching(/Only the first 4 attachments[^\n]*\nSkipped photo-111\.jpg/)
+    const { prompt } = delivered[0]!
+    expect(prompt).toContain(`photo-${ids[1]}.jpg (image/jpeg, 26214400 bytes), not attached`)
+    expect(prompt).toContain(`photo-${ids[5]}.jpg (image/jpeg, 26214400 bytes), not attached`)
+    expect(prompt.match(/--download \w+/g)).toEqual([`--download a_${ids[4]! - 100}`])
+    expect(notices()).toEqual([
+      'Skipped photo-111.jpg (over the 20 MB limit).\nSkipped photo-115.jpg (over the 20 MB limit).'
     ])
   })
 })
