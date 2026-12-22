@@ -54,6 +54,7 @@ export function BotItemOtherMentions({
   const { picker, mentions } = useBotItemCommentPickers({
     bot,
     scopeKey,
+    // Other accepts bot mentions. Files belong in the comment box via Shift+Enter.
     worktreeId: undefined,
     draft: other,
     caret,
@@ -106,6 +107,9 @@ export function BotItemOtherMentions({
           return false
         }
         event.preventDefault()
+        if (!mentions.listed.loading) {
+          picker.dismiss(autocomplete.triggerKey)
+        }
         return true
       }
       event.preventDefault()
@@ -135,6 +139,9 @@ export function BotItemOtherMentions({
     hoverMention: picker.navigateSuggestion,
     keyDown,
     recordCaret: (text, at) => {
+      if (text !== other) {
+        setActiveSuggestion(0)
+      }
       setCaret(at)
       picker.handleDraftOrCaretChange(text, at)
     },

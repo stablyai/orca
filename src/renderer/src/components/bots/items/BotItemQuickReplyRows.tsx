@@ -36,7 +36,7 @@ export function BotItemQuickReplyRows(props: BotItemQuickReplyRowsProps): React.
     // A field its owner keeps is cleared by that owner once the answer is taken.
     clearOtherOnSubmit: onOtherChange === undefined
   }
-  if (!bot) {
+  if (!bot || props.quickReplies.length === 0) {
     return <BotItemQuickReplyRowsInner {...inner} />
   }
   const scopeKey = mentionScopeKey ?? `bot-item-other:${bot.id}:${props.question}`
