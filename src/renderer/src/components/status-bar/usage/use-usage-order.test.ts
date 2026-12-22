@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, renderHook } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { moveUsageProviderFirst, resetUsageOrder, useUsageOrder } from './use-usage-order'
 
 const key = 'orca.statusBar.usageOrder'
@@ -30,4 +30,19 @@ it('applies a move to the latest saved order before the storage event arrives', 
   localStorage.removeItem(key)
   moveUsageProviderFirst('codex', visible)
   expect(localStorage.getItem(key)).toBe('["codex","claude","gemini"]')
+})
+
+it('keeps a move in this session when the storage write fails', () => {
+  const saved = '["claude","codex"]'
+  localStorage.setItem(key, saved)
+  const write = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
+    throw new Error('quota exceeded')
+  })
+  try {
+    moveUsageProviderFirst('codex', ['claude', 'codex'])
+    expect(renderHook(useUsageOrder).result.current).toEqual(['codex', 'claude'])
+    expect(localStorage.getItem(key)).toBe(saved)
+  } finally {
+    write.mockRestore()
+  }
 })
