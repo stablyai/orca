@@ -25,6 +25,7 @@ import {
   type MediaRequest
 } from './jira-issue-media'
 import { asRecord, asString, fetchPagedRecords, type JiraRecord } from './jira-record-pages'
+import { jiraBodyDocument } from './rendered-html-adf'
 
 function mapComment(raw: JiraRecord, adfOptions?: AdfToMarkdownOptions): JiraComment {
   return {
@@ -123,6 +124,12 @@ export async function getIssueComments(
       })
       return `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}/comment?${params.toString()}`
     })
+    comments = await Promise.all(
+      comments.map(async (comment) => ({
+        ...comment,
+        body: await jiraBodyDocument(comment.body, comment.renderedBody, entry.site.siteUrl)
+      }))
+    )
     mediaRequest = await collectCommentMediaRequest(entry, key, comments, mediaFormat)
   } catch (error) {
     if (isAuthError(error)) {
