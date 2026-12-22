@@ -23,7 +23,7 @@ fails the same way, so report it instead.
 Never retry, replace or restart work the user cancelled, such as a Task with
 result `cancelled`, unless the user asks for it again; Orca does not refuse it.
 
-A worker started without `--model` or `--terminal` may retry itself on the
+A worker started without `--on`, `--model` or `--terminal` may retry itself on the
 next agent in its fallback list when its agent hits a usage limit or waits on
 a sign-in. With no `--fallback-agent` the list is the host's shared Fallback
 agents setting; `--fallback-agent a,b` replaces it for that worker and
