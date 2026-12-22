@@ -18,8 +18,8 @@ export function MobileLinkActionSheet(props: {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
   const [visible, setVisible] = useState(true)
-  // Two presses can arrive before the closing render commits.
-  const closing = useRef(false)
+  // Back, drags and backdrop taps animate before onClose runs.
+  const phase = useRef<'open' | 'dismissing' | 'closed'>('open')
   const [copied, setCopied] = useState(false)
   const actions: ActionSheetAction[] = []
   if (openInOrca) {
@@ -27,7 +27,7 @@ export function MobileLinkActionSheet(props: {
       id: 'openInOrca',
       label: t('session.linkActionSheet.openInOrca', 'Open in Orca browser'),
       icon: Globe,
-      onPress: () => !closing.current && openInOrca(url)
+      onPress: () => phase.current === 'open' && openInOrca(url)
     })
   }
   actions.push(
@@ -36,7 +36,7 @@ export function MobileLinkActionSheet(props: {
       id: 'openInBrowser',
       label: t('session.linkActionSheet.openInBrowser', 'Open in system browser'),
       icon: ExternalLink,
-      onPress: () => !closing.current && openExternalLink(url)
+      onPress: () => phase.current === 'open' && openExternalLink(url)
     },
     {
       id: 'copyLink',
@@ -58,8 +58,13 @@ export function MobileLinkActionSheet(props: {
       title={url}
       actions={actions}
       onClose={() => {
-        closing.current = true
+        phase.current = 'closed'
         setVisible(false)
+      }}
+      onDismissChange={(dismissing) => {
+        if (phase.current !== 'closed') {
+          phase.current = dismissing ? 'dismissing' : 'open'
+        }
       }}
       onAfterClose={onClose}
     />

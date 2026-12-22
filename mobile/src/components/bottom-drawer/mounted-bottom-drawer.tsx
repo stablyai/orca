@@ -44,6 +44,8 @@ const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
 export type MountedBottomDrawerProps = {
   visible: boolean
   onClose: () => void
+  /** A user dismissal starts or a drag interrupts the slide out. */
+  onDismissChange?: (dismissing: boolean) => void
   onHidden: () => void
   children: ReactNode
   dragContentToDismiss?: boolean
@@ -65,6 +67,7 @@ export type MountedBottomDrawerProps = {
 export function MountedBottomDrawer({
   visible,
   onClose,
+  onDismissChange,
   onHidden,
   children,
   dragContentToDismiss = true,
@@ -194,8 +197,9 @@ export function MountedBottomDrawer({
       return
     }
     Keyboard.dismiss()
+    onDismissChange?.(true)
     hideDrawer(motion, onClose)
-  }, [dismissible, onClose, motion, visible])
+  }, [dismissible, onClose, onDismissChange, motion, visible])
 
   // Top interactive sheet claims native/shell Back so Android closes drawer rather than screen; pinned-under sheet never owns key.
   useBackClaim(
@@ -209,7 +213,16 @@ export function MountedBottomDrawer({
   useBottomDrawerModalHostBackClaim(visible && interactive ? dismiss : null)
 
   const { scrollHandler, scrollGesture, handlePanGesture, contentPanGesture } = useBottomDrawerDrag(
-    { ...motion, sheetHeight, screenHeight, scrollOffsetY, onDismiss: onClose, dismissible }
+    {
+      ...motion,
+      sheetHeight,
+      screenHeight,
+      scrollOffsetY,
+      onDismiss: onClose,
+      onDismissChange,
+      // A gesture in progress must not cancel the committed hide and strand its Modal.
+      dismissible: visible && dismissible
+    }
   )
 
   const drawerStyle = useAnimatedStyle(() => {

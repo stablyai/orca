@@ -101,9 +101,10 @@ export function useDrawerDrag(
     extent: SharedValue<number>
     screenExtent: number
     onDismiss: () => void
+    onDismissChange?: (dismissing: boolean) => void
   }
 ) {
-  const { progress, fade, extent, screenExtent, reducedMotion, onDismiss } = args
+  const { progress, fade, extent, screenExtent, reducedMotion, onDismiss, onDismissChange } = args
   const dragging = useSharedValue(false)
   const dragStartOffset = useSharedValue(0)
 
@@ -118,6 +119,10 @@ export function useDrawerDrag(
       const travel = bottomDrawerTravel(extent.value, screenExtent)
       if (!dragging.value) {
         cancelAnimation(progress)
+        // A second drag takes over a slide out. Under Reduce Motion the fade still finishes.
+        if (!reducedMotion && onDismissChange) {
+          runOnJS(onDismissChange)(false)
+        }
         dragStartOffset.value = bottomDrawerOffset(progress.value, travel) - translation
         dragging.value = true
       }
@@ -130,6 +135,10 @@ export function useDrawerDrag(
       if (reducedMotion) {
         progress.value = 1
         return
+      }
+      // Back can start dismissal while a drag is already active.
+      if (onDismissChange) {
+        runOnJS(onDismissChange)(false)
       }
       const travel = bottomDrawerTravel(extent.value, screenExtent)
       progress.value = withSpring(1, {
@@ -149,6 +158,9 @@ export function useDrawerDrag(
       if (!shouldDismissBottomDrawer(offset, velocity, extent.value)) {
         settle(velocity)
         return
+      }
+      if (onDismissChange) {
+        runOnJS(onDismissChange)(true)
       }
       if (reducedMotion) {
         fadeTo(fade, 0, REDUCED_MOTION_DISMISS_FADE_MS, onDismiss)
@@ -172,7 +184,17 @@ export function useDrawerDrag(
     }
 
     return { begin, follow, settle, release, dragging }
-  }, [progress, fade, extent, screenExtent, reducedMotion, onDismiss, dragging, dragStartOffset])
+  }, [
+    progress,
+    fade,
+    extent,
+    screenExtent,
+    reducedMotion,
+    onDismiss,
+    onDismissChange,
+    dragging,
+    dragStartOffset
+  ])
 }
 
 /** The bottom sheet's grabber and content drags, over its scrollable content. */
@@ -182,6 +204,7 @@ export function useBottomDrawerDrag(
     screenHeight: number
     scrollOffsetY: SharedValue<number>
     onDismiss: () => void
+    onDismissChange?: (dismissing: boolean) => void
     /** False leaves the sheet in place under every drag, e.g. while it is busy. */
     dismissible?: boolean
   }
