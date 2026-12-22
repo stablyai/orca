@@ -9,6 +9,10 @@ import type { OrchestrationDb } from '../orchestration-db'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 
+const MISSED_DEADLINE_AFTER_MS = 10_000
+/** Long enough for a restored window to say which worker it shows. */
+const MISSED_DEADLINE_GRACE_MS = 30_000
+
 const RELEASABLE_STATES_SQL = WORKER_RELEASABLE_STATES.map((state) => `'${state}'`).join(', ')
 
 // The owner Dispatch, local or a paired host's attachment, finished in a state Orca may close.
@@ -113,6 +117,40 @@ export function restartWorkerTerminalAutoRelease(
   if (changes > 0) {
     this.workerTerminalAutoReleaseListener?.()
   }
+}
+
+/** Someone reads this finished worker, so its running countdown starts over; false when none runs. */
+export function holdWorkerTerminalAutoRelease(
+  this: OrchestrationDb,
+  paneKey: string,
+  nowMs = Date.now()
+): boolean {
+  const { changes } = this.db
+    .prepare(
+      `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
+        WHERE pane_key = ? AND ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}`
+    )
+    .run(toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS), paneKey)
+  if (changes > 0) {
+    this.workerTerminalAutoReleaseListener?.()
+  }
+  return changes > 0
+}
+
+/** Deadlines that passed while the computer slept or Orca was shut: nobody could hold them, so they wait a little more. */
+export function postponeMissedWorkerTerminalAutoReleases(
+  this: OrchestrationDb,
+  nowMs: number
+): void {
+  this.db
+    .prepare(
+      `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
+        WHERE ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL} AND auto_release_at < ?`
+    )
+    .run(
+      toSqliteUtcTimestamp(nowMs + MISSED_DEADLINE_GRACE_MS),
+      toSqliteUtcTimestamp(nowMs - MISSED_DEADLINE_AFTER_MS)
+    )
 }
 
 /** The automatic counterpart of a release request: it never overrides retention, keep or transfer.
@@ -255,6 +293,8 @@ export type WorkerTerminalAutoReleaseMethods = {
   armWorkerTerminalAutoReleaseStatement: typeof armWorkerTerminalAutoReleaseStatement
   suspendWorkerTerminalAutoRelease: typeof suspendWorkerTerminalAutoRelease
   restartWorkerTerminalAutoRelease: typeof restartWorkerTerminalAutoRelease
+  holdWorkerTerminalAutoRelease: typeof holdWorkerTerminalAutoRelease
+  postponeMissedWorkerTerminalAutoReleases: typeof postponeMissedWorkerTerminalAutoReleases
   deferWorkerTerminalAutoRelease: typeof deferWorkerTerminalAutoRelease
   claimDueWorkerTerminalAutoReleases: typeof claimDueWorkerTerminalAutoReleases
   admitWorkerChatReleaseClose: typeof admitWorkerChatReleaseClose
@@ -269,6 +309,8 @@ export function attachWorkerTerminalAutoRelease(ctor: { prototype: object }): vo
     armWorkerTerminalAutoReleaseStatement,
     suspendWorkerTerminalAutoRelease,
     restartWorkerTerminalAutoRelease,
+    holdWorkerTerminalAutoRelease,
+    postponeMissedWorkerTerminalAutoReleases,
     deferWorkerTerminalAutoRelease,
     claimDueWorkerTerminalAutoReleases,
     admitWorkerChatReleaseClose,

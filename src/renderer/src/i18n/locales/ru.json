@@ -27772,6 +27772,7 @@
         "bannerFinished": "Завершён · закроется через {{countdown}}",
         "bannerFinishedShort": "Закроется через {{countdown}}",
         "bannerFinishedStatus": "Воркер завершён · скоро закроется",
+        "bannerHeld": "Готово · закроется через {{minutes}} мин после ухода",
         "boundRunning": "Закроется вместе с: {{worker}}",
         "boundFinished": "{{worker}} завершён · Закроется через {{countdown}}",
         "boundFinishedShort": "{{worker}} · закроется через {{countdown}}",

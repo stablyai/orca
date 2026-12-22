@@ -25678,6 +25678,7 @@
         "bannerFinished": "완료 · {{countdown}} 후 닫힘",
         "bannerFinishedShort": "{{countdown}} 후 닫힘",
         "bannerFinishedStatus": "워커 완료 · 곧 닫힘",
+        "bannerHeld": "완료 · 나간 후 {{minutes}}분 뒤에 닫힘",
         "boundRunning": "{{worker}}와(과) 함께 닫힘",
         "boundFinished": "{{worker}} 완료 · {{countdown}} 후 닫힘",
         "boundFinishedShort": "{{worker}} · {{countdown}} 후 닫힘",

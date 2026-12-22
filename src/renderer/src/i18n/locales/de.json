@@ -26757,6 +26757,7 @@
         "bannerFinished": "Abgeschlossen · schließt in {{countdown}}",
         "bannerFinishedShort": "Schließt in {{countdown}}",
         "bannerFinishedStatus": "Worker abgeschlossen · schließt bald",
+        "bannerHeld": "Fertig · schließt {{minutes}} Min. nachdem du gehst",
         "boundRunning": "Schließt mit {{worker}}",
         "boundFinished": "{{worker}} abgeschlossen · Schließt in {{countdown}}",
         "boundFinishedShort": "{{worker}} · schließt in {{countdown}}",

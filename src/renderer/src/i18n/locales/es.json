@@ -26137,6 +26137,7 @@
         "bannerFinished": "Finalizado · se cierra en {{countdown}}",
         "bannerFinishedShort": "Cierra en {{countdown}}",
         "bannerFinishedStatus": "Trabajador finalizado · se cerrará pronto",
+        "bannerHeld": "Terminado · se cierra {{minutes}} min después de que salgas",
         "boundRunning": "Se cierra con {{worker}}",
         "boundFinished": "{{worker}} finalizó · Se cierra en {{countdown}}",
         "boundFinishedShort": "{{worker}} · cierra en {{countdown}}",

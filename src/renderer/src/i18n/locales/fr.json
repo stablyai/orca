@@ -26793,6 +26793,7 @@
         "bannerFinished": "Terminé · fermeture dans {{countdown}}",
         "bannerFinishedShort": "Ferme dans {{countdown}}",
         "bannerFinishedStatus": "Worker terminé · fermeture prochaine",
+        "bannerHeld": "Terminé · se ferme {{minutes}} min après votre départ",
         "boundRunning": "Se ferme avec {{worker}}",
         "boundFinished": "{{worker}} terminé · Fermeture dans {{countdown}}",
         "boundFinishedShort": "{{worker}} · ferme dans {{countdown}}",

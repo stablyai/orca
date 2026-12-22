@@ -25676,6 +25676,7 @@
         "bannerFinished": "已完成 · {{countdown}}后关闭",
         "bannerFinishedShort": "{{countdown}}后关闭",
         "bannerFinishedStatus": "工作智能体已完成 · 即将关闭",
+        "bannerHeld": "已完成 · 离开 {{minutes}} 分钟后关闭",
         "boundRunning": "随 {{worker}} 一同关闭",
         "boundFinished": "{{worker}} 已完成 · {{countdown}}后关闭",
         "boundFinishedShort": "{{worker}} · {{countdown}}后关闭",

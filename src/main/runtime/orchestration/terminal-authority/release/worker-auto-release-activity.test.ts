@@ -153,6 +153,36 @@ describe('WorkerAutoReleaseActivity', () => {
     }
   })
 
+  it('holds a countdown while the worker is read, and spares one nobody could hold', () => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      const pane = 'tab-a:11111111-1111-4111-8111-111111111111'
+      const resource = seedOwnedWorkerResource(db, {
+        dispatchId: 'ctx-read-1',
+        paneKey: pane,
+        terminalHandle: 'term-read-1'
+      })
+      const deadline = () => db.getWorkerTerminalResource(resource.id)?.auto_release_at
+      expect(db.holdWorkerTerminalAutoRelease(pane, 1_000_000)).toBe(false)
+      db.armWorkerTerminalAutoReleaseStatement('ctx-read-1', 1_000_000)
+      expect(deadline()).toBe('1970-01-01 00:18:40')
+      expect(db.holdWorkerTerminalAutoRelease(pane, 1_100_000)).toBe(true)
+      expect(deadline()).toBe('1970-01-01 00:20:20')
+
+      // On time it stays due; after a sleep it waits for a window to say what it shows.
+      db.postponeMissedWorkerTerminalAutoReleases(1_221_000)
+      expect(deadline()).toBe('1970-01-01 00:20:20')
+      db.postponeMissedWorkerTerminalAutoReleases(9_000_000)
+      expect(deadline()).toBe('1970-01-01 02:30:30')
+
+      // A worker the user keeps open has no countdown to restart.
+      db.keepWorkerTerminalOpen(pane)
+      expect(db.holdWorkerTerminalAutoRelease(pane, 9_000_000)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
   it('invalidates the armed-pane cache before synchronous worker status listeners run', () => {
     const db = new OrchestrationDb(':memory:')
     try {

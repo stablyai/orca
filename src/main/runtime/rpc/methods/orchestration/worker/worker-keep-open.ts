@@ -80,8 +80,18 @@ export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: OrchestrationWorkerSubjectParams,
-    // Older clients still report viewing; answered like typing, without `pending`, so they stop retrying.
-    handler: () => ({ changed: 0 })
+    // Closing a chat while someone reads it would put another one on their screen.
+    handler: (params, { runtime }) => {
+      const paneKey = resolveWorkerPaneKey(runtime, params)
+      if (!paneKey) {
+        return { changed: 0 }
+      }
+      const db = runtime.getOrchestrationDb()
+      const state = paneAutoCloseState(db, runtime, paneKey)
+      const worker = state && !state.kept ? (state.boundTo?.paneKey ?? paneKey) : null
+      const held = worker !== null && db.holdWorkerTerminalAutoRelease(worker)
+      return { changed: Number(held), held }
+    }
   })
 ]
 
