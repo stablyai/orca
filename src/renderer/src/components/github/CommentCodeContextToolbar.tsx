@@ -14,7 +14,7 @@ export function CommentCodeContextRange({
   context
 }: {
   path: string
-  context: PrCommentCodeContext
+  context: Pick<PrCommentCodeContext, 'commentFrom' | 'commentTo' | 'from' | 'to'>
 }): React.JSX.Element {
   const t = useTranslate()
   const { commentFrom, commentTo, from, to } = context
