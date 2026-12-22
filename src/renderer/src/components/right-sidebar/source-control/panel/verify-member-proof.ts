@@ -1,8 +1,10 @@
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type {
   GitStatusEntry,
+  GitStatusResult,
   GitUpstreamStatus
 } from '../../../../../../shared/git/status/git-status-types'
+import { translate } from '@/i18n/i18n'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -74,6 +76,18 @@ export function reviewedPushLease(upstream: GitUpstreamStatus | undefined) {
   return { upstreamName: upstream.upstreamName, upstreamOid: upstream.upstreamOid }
 }
 
+export function requireCompleteMemberIndex(status: GitStatusResult): void {
+  // The staged supplement has its own cap. The host token can cover more files than the panel shows.
+  if (status.didHitLimit) {
+    throw new SyncRequiresReviewError(
+      translate(
+        'auto.components.right.sidebar.SourceControl.incompleteTaskIndex',
+        'Source Control can’t show all changes. Reduce the change set and refresh before committing.'
+      )
+    )
+  }
+}
+
 // Pin the proof before reading the index. A later edit must fail the host's token check.
 export async function verifyMemberProof(
   proof: MemberProof,
@@ -81,7 +95,9 @@ export async function verifyMemberProof(
   head: string | null,
   branchName: string,
   entries: GitStatusEntry[],
-  push?: { upstream: GitUpstreamStatus | undefined }
+  action:
+    | { kind: 'commit' }
+    | { kind: 'commit_push' | 'push'; upstream: GitUpstreamStatus | undefined }
 ): Promise<void> {
   if (proof.needsRefresh) {
     proof.token = await proof.refresh()
@@ -94,15 +110,18 @@ export async function verifyMemberProof(
     includeLineStats: false,
     includeUpstreamStatus: false
   })
+  if (action.kind !== 'push') {
+    requireCompleteMemberIndex(status)
+  }
   if (
     status.readError ||
     (status.head ?? null) !== head ||
     status.branch !== (branchName ? `refs/heads/${branchName}` : undefined) ||
     !unchangedReview(entries, status.entries) ||
-    (push &&
+    (action.kind !== 'commit' &&
       (!branchName ||
         !unchangedUpstream(
-          push.upstream,
+          action.upstream,
           await getRuntimeGitUpstreamStatus(context, target.pushTarget)
         )))
   ) {

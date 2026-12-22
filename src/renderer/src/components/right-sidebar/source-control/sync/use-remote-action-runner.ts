@@ -137,6 +137,7 @@ export function useSourceControlRemoteActionRunner({
                   const proof = options?.memberProof ?? memberReview.capture?.()
                   if (proof && !options?.target && !options?.memberProof) {
                     await verifyMemberProof(proof, target, head, branchName, entries, {
+                      kind: 'push',
                       upstream: displayedUpstream
                     })
                   }

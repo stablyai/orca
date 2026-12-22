@@ -4,9 +4,9 @@ import { createCreatePrIntentRunSnapshot } from './create-pr-intent-run-snapshot
 
 type PrepInput = Parameters<typeof runCreatePrIntentBranchPrep>[0]
 
-it('rejects a replaced staged blob across a task fast-forward before auto-staging another file', async () => {
+function taskReviewSnapshot(didHitLimit = false) {
   let first = true
-  const snapshot = createCreatePrIntentRunSnapshot({
+  return createCreatePrIntentRunSnapshot({
     initialHead: 'old',
     initialEntries: [
       { area: 'staged', status: 'modified', path: 'a', indexOid: 'a1' },
@@ -31,6 +31,7 @@ it('rejects a replaced staged blob across a task fast-forward before auto-stagin
       first = false
       return {
         status: {
+          didHitLimit,
           head: before ? 'old' : 'new',
           branch: 'refs/heads/topic',
           conflictOperation: 'unknown' as const,
@@ -48,6 +49,14 @@ it('rejects a replaced staged blob across a task fast-forward before auto-stagin
       }
     }
   })
+}
+
+it('refuses a truncated task index even when every visible entry matches the review', async () => {
+  await expect(taskReviewSnapshot(true).refreshIntentSnapshot()).rejects.toThrow()
+})
+
+it('rejects a replaced staged blob across a task fast-forward before auto-staging another file', async () => {
+  const snapshot = taskReviewSnapshot()
   await expect(snapshot.refreshIntentSnapshot()).resolves.toBe(true)
   await expect(snapshot.refreshIntentSnapshot('fast-forward')).rejects.toThrow(/changed/)
 })

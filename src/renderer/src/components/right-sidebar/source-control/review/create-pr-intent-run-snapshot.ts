@@ -1,4 +1,9 @@
-import { unchangedIndex, unchangedReview, unchangedUpstream } from '../panel/verify-member-proof'
+import {
+  requireCompleteMemberIndex,
+  unchangedIndex,
+  unchangedReview,
+  unchangedUpstream
+} from '../panel/verify-member-proof'
 import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -84,6 +89,9 @@ export function createCreatePrIntentRunSnapshot({
     }
     if (abortIfStale()) {
       return false
+    }
+    if (memberProof) {
+      requireCompleteMemberIndex(refreshed.status)
     }
     if (
       firstReview &&

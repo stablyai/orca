@@ -109,7 +109,9 @@ export function useSourceControlCommitAction({
                 head,
                 branchName,
                 entries,
-                options?.memberProof ? { upstream: displayedUpstream } : undefined
+                options?.memberProof
+                  ? { kind: 'commit_push', upstream: displayedUpstream }
+                  : { kind: 'commit' }
               )
             }
             const commitResult = member

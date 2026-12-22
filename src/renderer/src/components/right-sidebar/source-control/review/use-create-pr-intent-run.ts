@@ -1,3 +1,4 @@
+import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { useCallback } from 'react'
 import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
@@ -172,10 +173,13 @@ export function useSourceControlCreatePrIntentRun({
             if (!snapshot.abortIfStale()) {
               setNotice({
                 tone: 'destructive',
-                message: translate(
-                  'auto.components.right.sidebar.SourceControl.d7492cafce',
-                  'Could not refresh Source Control. Retry Create PR.'
-                )
+                message:
+                  error instanceof SyncRequiresReviewError
+                    ? error.message
+                    : translate(
+                        'auto.components.right.sidebar.SourceControl.d7492cafce',
+                        'Could not refresh Source Control. Retry Create PR.'
+                      )
               })
             }
           }
