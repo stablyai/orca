@@ -106,10 +106,15 @@ jobs:
       qualification: ${{ steps.scope.outputs.qualification || steps.graph.outputs.qualification }}
       native_compatibility: ${{ steps.scope.outputs.native_compatibility || steps.graph.outputs.native_compatibility }}
       runners: ${{ steps.scope.outputs.runners || steps.graph.outputs.runners }}
+    env:
+      ORCA_SCOPE_PATHS: |
+        .github/actions/install-node-dependencies
+        config/scripts/node-server/qualification
     steps:
       - uses: actions/checkout@v6
         with:
           fetch-depth: 2
+          sparse-checkout: ${{ github.event_name == 'pull_request' && !github.event.repository.private && env.ORCA_SCOPE_PATHS || '' }}
           persist-credentials: false
       - name: Detect headless-server build and test inputs
         id: scope
@@ -143,6 +148,10 @@ jobs:
             echo 'should_run=true' >> "$GITHUB_OUTPUT"
           fi
 
+      # The first pass only needs the two trees. Tracing imports needs the full working copy.
+      - name: Complete checkout for the headless import graph
+        if: steps.scope.outputs.graph_required == 'true' && github.event_name == 'pull_request' && !github.event.repository.private
+        run: bash .github/actions/install-node-dependencies/complete-checkout.sh
       - uses: ./.github/actions/prepare-headless-compiler
         id: compiler
         if: steps.scope.outputs.graph_required == 'true'
@@ -189,6 +198,19 @@ jobs:
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
       JOBS: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'max' || '' }}
+      ORCA_SERVER_INSTALL_PATHS: &server_install_paths |
+        .github/actions
+        config
+        native
+        src/packages
+        src/shared
+      ORCA_INTEL_SERVER_PATHS: |
+        /*
+        !/mobile/
+        !/src/renderer/*
+        /src/renderer/src/
+        !/src/renderer/src/*
+        /src/renderer/src/i18n/
     steps:
       - name: Parallelize Windows checkout
         if: (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && runner.os == 'Windows'
@@ -197,6 +219,25 @@ jobs:
           git config --global checkout.workers 0
           # These fresh native builds do not need MSBuild's incremental file tracking.
           echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+      # Use a private directory so dependency setup can build native modules independently.
+      - name: Prepare Windows addon headers during checkout
+        id: early-headers
+        if: inputs.build_template && matrix.os == 'windows-2022'
+        background: true
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $node = Get-ChildItem "$env:RUNNER_TOOL_CACHE\node\24.*\x64\node.exe" |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if ($null -eq $node) { exit 0 }
+          $gyp = Join-Path $node.DirectoryName 'node_modules\npm\node_modules\node-gyp\bin\node-gyp.js'
+          if (!(Test-Path $gyp)) { exit 0 }
+          $headers = Join-Path $env:RUNNER_TEMP 'addon-headers'
+          & $node.FullName $gyp install --ensure "--devdir=$headers"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "npm_package_config_node_gyp_devdir=$headers" >> $env:GITHUB_ENV
       - name: Parallelize Intel Mac checkout
         if: matrix.os == 'macos-15-intel'
         run: git config --global checkout.workers 0
@@ -211,14 +252,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/mobile/
-            !/src/renderer/*
-            /src/renderer/src/
-            !/src/renderer/src/*
-            /src/renderer/src/i18n/
+          sparse-checkout-cone-mode: ${{ !github.event.repository.private }}
+          sparse-checkout: ${{ github.event.repository.private && env.ORCA_INTEL_SERVER_PATHS || env.ORCA_SERVER_INSTALL_PATHS }}
+      - name: Complete Intel Mac server checkout
+        id: intel-source
+        if: matrix.os == 'macos-15-intel' && !github.event.repository.private
+        background: true
+        shell: bash
+        run: git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS"
       # The launcher needs only Rust, Node built-ins and checked-in files.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         id: windows-cli
@@ -282,7 +323,8 @@ jobs:
           node "$RUNNER_TEMP/bun-orcad-source/config/scripts/build-orcad-bun.mjs" --out-dir "$RUNNER_TEMP/bun-orcad"
           echo "slot=$RUNNER_TEMP/bun-orcad" >> "$GITHUB_OUTPUT"
           echo "executable=$(command -v bun)" >> "$GITHUB_OUTPUT"
-      # The prebuild has its own pinned --nodedir. Warm the host headers for the later Windows addons.
+      - wait: [early-headers, intel-source]
+      # The selected Node or node-gyp can be newer than the runner image. Check before building.
       - name: Prepare Windows addon headers
         id: windows-headers
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/orcad-distribution/prebuilds/orcad-prebuild-node-gyp.mjs') != ''
@@ -291,6 +333,12 @@ jobs:
         shell: bash
         run: node node_modules/node-gyp/bin/node-gyp.js install --ensure
       # Linux release slots come from the floor and Alpine lanes; this slot serves local tests.
+      # The verified JS bundle needs neither the native slot nor the mobile export.
+      - name: Build and verify server JavaScript
+        id: orcad-javascript
+        if: hashFiles('config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs') != ''
+        background: true
+        run: node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs javascript
       - uses: ./.github/actions/prepare-orcad-prebuilds
         id: orcad-prebuild
         with:
@@ -299,6 +347,26 @@ jobs:
             (github.event_name == 'pull_request' ||
             (github.ref == 'refs/heads/main' && contains(fromJSON('["push","schedule","workflow_dispatch"]'), github.event_name))))) }}
           restore-windows-cache: ${{ !inputs.disable_cache && (inputs.reuse_windows_prebuild_cache || github.event_name == 'pull_request' || github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+      - wait: windows-headers
+      # Build during the mobile wait. The last build leaves its architecture in node_modules for host checks.
+      - name: Build the Windows process-table addons for the desktop template
+        id: windows-process-table
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022'
+        shell: bash
+        run: |
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=arm64
+          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64
+          node -e "
+          const { assertWindowsProcessTreeCreationTime } = require(require('node:fs').existsSync('./config/scripts/native-build/windows/windows-process-tree-creation-time.cjs') ? './config/scripts/native-build/windows/windows-process-tree-creation-time.cjs' : './config/scripts/windows-process-tree-creation-time.cjs')
+          const addon = require('./.build/windows-process-tree/x64/windows-process-tree.node')
+          assertWindowsProcessTreeCreationTime({ module: addon })
+          const own = addon.getProcessCreationTime(process.pid)
+          const started = Date.now() - process.uptime() * 1000
+          if (typeof own !== 'number' || Math.abs(own - started) > 5000) throw new Error('creation time ' + own + ' vs ' + started)
+          if (addon.getProcessCreationTime(0x7ffffff0) !== undefined) throw new Error('a missing PID must read undefined')
+          console.log('creation time ok:', own)
+          "
       # A rerun can still see the previous artifact while the producer is replacing it.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
@@ -382,8 +450,15 @@ jobs:
       - name: Write placeholder mobile web bundle for non-qualification tests
         if: needs.changes.outputs.qualification == 'false' && !inputs.build_template
         run: node config/scripts/build/mobile-web-app/write-placeholder-mobile-web-bundle.mjs
-      - wait: [windows-cli, windows-headers]
-      - run: pnpm build:orcad
+      - wait: [windows-cli, orcad-javascript, windows-process-table]
+      - name: Assemble and verify server package
+        shell: bash
+        run: |
+          if [[ "${{ steps.orcad-javascript.outcome }}" == success ]]; then
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-for-qualification.mjs assemble
+          else
+            pnpm build:orcad
+          fi
         env:
           ORCA_REUSE_PREPARED_WINDOWS_SECURITY: ${{ !inputs.disable_cache && runner.os == 'Windows' && steps.dependencies.outcome == 'success' }}
       - wait: bun-orcad
@@ -408,7 +483,6 @@ jobs:
         env:
           ORCA_BUN_ORCAD_SLOT: ${{ steps.bun-orcad.outputs.slot }}
           BUN_EXECUTABLE: ${{ steps.bun-orcad.outputs.executable }}
-      # Keep MSBuild invocations sequential on four-core Windows runners.
       - wait: windows-security
       - name: Save cached Bun orcad for the cross-runtime tests
         if: >-
@@ -423,26 +497,16 @@ jobs:
       - name: Build the host-target desktop server template
         if: runner.os == 'Linux' && (needs.changes.outputs.qualification != 'false' || inputs.build_template)
         run: node "$(if [ -f config/scripts/orcad-distribution/template/build-orcad-template.mjs ]; then printf %s config/scripts/orcad-distribution/template/build-orcad-template.mjs; else printf %s config/scripts/build-orcad-template.mjs; fi)" --targets linux-${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}-glibc
-      # Only a Windows runner compiles it; arm64 cross-compiles here.
-      # Before the Node 18 check below: the build script imports TypeScript, which Node 18 cannot load.
-      # orcad's instance lock and stop proof read a PID's creation time through it; the x64 binary this
-      # runner loads must answer it, and answer nothing for a missing PID rather than a stale time.
-      - name: Build the Windows process-table addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022'
+      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
+      - name: Build the Windows registry addons for the desktop template
+        id: windows-registry
+        background: true
+        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
         shell: bash
         run: |
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=x64
-          node "$(if [ -f config/scripts/native-build/windows/build-windows-process-tree-addon.mjs ]; then printf %s config/scripts/native-build/windows/build-windows-process-tree-addon.mjs; else printf %s config/scripts/build-windows-process-tree-addon.mjs; fi)" --arch=arm64
-          node -e "
-          const { assertWindowsProcessTreeCreationTime } = require(require('node:fs').existsSync('./config/scripts/native-build/windows/windows-process-tree-creation-time.cjs') ? './config/scripts/native-build/windows/windows-process-tree-creation-time.cjs' : './config/scripts/windows-process-tree-creation-time.cjs')
-          const addon = require('./.build/windows-process-tree/x64/windows-process-tree.node')
-          assertWindowsProcessTreeCreationTime({ module: addon })
-          const own = addon.getProcessCreationTime(process.pid)
-          const started = Date.now() - process.uptime() * 1000
-          if (typeof own !== 'number' || Math.abs(own - started) > 5000) throw new Error('creation time ' + own + ' vs ' + started)
-          if (addon.getProcessCreationTime(0x7ffffff0) !== undefined) throw new Error('a missing PID must read undefined')
-          console.log('creation time ok:', own)
-          "
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
+          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
+          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
       - name: Keep the Windows process-table addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022'
         uses: actions/upload-artifact@v7
@@ -471,14 +535,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           overwrite: true
-      # orcad's registry readers (WSL install check, managed policy, PATH) need it; slots ship no node_modules/@orca.
-      - name: Build the Windows registry addons for the desktop template
-        if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
-        shell: bash
-        run: |
-          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=x64
-          node config/scripts/native-build/windows/build-windows-registry-addon.mjs --arch=arm64
-          node -e "const a = require('./.build/windows-registry/x64/windows-registry.node'); if (a.contractVersion !== 2 || typeof a.getKey !== 'function') process.exit(1)"
+      - wait: windows-registry
       - name: Keep the Windows registry addons for the desktop template
         if: inputs.build_template && matrix.os == 'windows-2022' && hashFiles('config/scripts/native-build/windows/build-windows-registry-addon.mjs') != ''
         uses: actions/upload-artifact@v7
@@ -956,12 +1013,29 @@ jobs:
       actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      ORCA_TEMPLATE_INSTALL_PATHS: *server_install_paths
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+          sparse-checkout: ${{ !github.event.repository.private && env.ORCA_TEMPLATE_INSTALL_PATHS || '' }}
+      - name: Complete template checkout
+        id: template-source
+        if: ${{ !github.event.repository.private }}
+        background: true
+        shell: bash
+        run: |
+          # Older source tags can predate the helper.
+          if [[ -f .github/actions/install-node-dependencies/complete-checkout.sh ]]; then
+            bash .github/actions/install-node-dependencies/complete-checkout.sh
+          else
+            git sparse-checkout disable
+          fi
       - uses: ./.github/actions/install-node-dependencies
+        id: template-dependencies
+        background: true
       - name: Collect every lane's slot
         uses: actions/download-artifact@v8
         with:
@@ -989,6 +1063,7 @@ jobs:
         with:
           name: orcad-windows-registry
           path: .build/windows-registry
+      - wait: [template-source, template-dependencies]
       - name: Merge the lanes and gate the full slot matrix
         shell: bash
         run: |

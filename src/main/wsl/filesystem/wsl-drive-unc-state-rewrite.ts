@@ -149,7 +149,8 @@ function collectRewriteRoots(
   const roots = [
     ...saved.repos
       .filter((repo) => repoIds.has(repo.id) && isLocalRepo(repo))
-      .flatMap(wslMoveRepoPaths),
+      // Forgotten checkouts are not scope, but converting keeps them hidden under the new spelling.
+      .flatMap((repo) => [...wslMoveRepoPaths(repo), ...(repo.forgottenWorktreePaths ?? [])]),
     ...saved.folderWorkspaces
       .filter(
         (folder) => folderWorkspaceIds.has(folder.id) && isLocalFolderWorkspace(saved, folder)

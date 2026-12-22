@@ -206,6 +206,7 @@ export function DiffCommentPopover({
           className="orca-diff-comment-popover-textarea"
           placeholder={placeholder}
           value={body}
+          readOnly={submitting}
           onChange={(e) => {
             setBody(e.target.value)
             autoResize(e.currentTarget)
@@ -213,6 +214,9 @@ export function DiffCommentPopover({
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault()
+              if (submitting) {
+                return
+              }
               onCancel()
               return
             }
@@ -229,7 +233,7 @@ export function DiffCommentPopover({
         />
         {field.hint}
         <div className="orca-diff-comment-popover-footer">
-          <Button variant="ghost" size="sm" onClick={onCancel}>
+          <Button variant="ghost" size="sm" onClick={onCancel} disabled={submitting}>
             {t('auto.components.diff.comments.DiffCommentPopover.2b3ce6d394', 'Cancel')}
           </Button>
           <Button size="sm" onClick={handleSubmit} disabled={submitting || !field.canSubmit}>

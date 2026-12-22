@@ -14,6 +14,7 @@ import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
 import { withoutPiShellToolChildren } from './pi-shell-tool-children'
 import {
+  collectWindowsForegroundCommandLines,
   queryWindowsPaneProcessInventory,
   type WindowsProcessCandidate,
   type WindowsProcessRow
@@ -33,6 +34,8 @@ export type AgentForegroundResolutionOptions = {
   anchorProcessId?: number
   /** The cached agent name the anchor pid is supposed to prove. */
   anchorProcessName?: string
+  /** Opt-in: include bounded kernel command line for the resolved foreground anchor. */
+  includeCommandLines?: boolean
 }
 
 export type WindowsAgentForegroundResolution = {
@@ -42,6 +45,8 @@ export type WindowsAgentForegroundResolution = {
   processId?: number
   /** The anchor's creation time, so a later check can tell it from a process that reused its pid. */
   processCreationTimeMs?: number
+  /** Observed kernel command lines of console-attached candidates matching the foreground identity. */
+  commandLines?: readonly string[]
   /** True when the scan proves `anchorProcessId` no longer holds the cached agent: a non-agent reused it, or it left an exited root's console. */
   anchorPidForeign?: boolean
 }
@@ -132,10 +137,15 @@ export async function resolveWindowsAgentForegroundProcessWithAvailability(
     identity.processId === undefined
       ? undefined
       : candidates.find((candidate) => candidate.pid === identity.processId)?.creationTimeMs
+  const commandLines =
+    options.includeCommandLines === true
+      ? collectWindowsForegroundCommandLines(filteredCandidates, identity)
+      : undefined
   return {
     available: true,
     ...identity,
     ...(processCreationTimeMs !== undefined ? { processCreationTimeMs } : {}),
+    ...(commandLines ? { commandLines } : {}),
     ...(anchorPidForeign ? { anchorPidForeign: true } : {})
   }
 }

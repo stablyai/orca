@@ -72,12 +72,13 @@ export async function assertCliCanSetUpFolder(
         setup.projectId === projectId &&
         hostFilterMatchesHostId(host, setup.hostId) &&
         setup.setupState === 'ready' &&
+        setup.repoId !== '' &&
         normalizeRuntimePathForComparison(setup.path) === pathKey
     )
   if (!ownSetup) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'Use the Orca app to link folders across hosts. The CLI cannot verify the source folder.'
+      'This project has no folder set up at that path on this host. Run `orca project setups` with the same --project and --host to see its folders. To link a folder project to another host, use the Orca app.'
     )
   }
 }
