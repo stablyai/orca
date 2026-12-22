@@ -4,7 +4,6 @@ import type { Dirent } from 'node:fs'
 import {
   lstat,
   lutimes,
-  writeFile,
   readlink,
   readdir,
   rename,
@@ -30,7 +29,6 @@ import {
 } from './appimage-stable-launcher'
 
 const EXTRACTION_STAGING_PREFIX = '.extract-'
-const PROVIDER_SPAWN_MARKER = '.provider-spawn'
 const ACTIVE_EXTRACTION_PREFIX = '.active-'
 export const APPIMAGE_EXTRACTION_TIMEOUT_MS = 300_000
 // Cross-process extractors are bounded at five minutes; retain a second window before cleanup.
@@ -49,13 +47,14 @@ export function getAppImageActiveExtractionPath(rootPath: string): string {
 
 // A desktop may exit after handing the daemon a path but before its wrapper starts.
 export async function keepAppImageForProviderSpawn(rootPath: string): Promise<void> {
-  const marker = join(rootPath, PROVIDER_SPAWN_MARKER)
+  const now = new Date()
   try {
-    await writeFile(marker, '', { flag: 'wx', mode: 0o600 })
-  } catch {
-    // A read-only cache still beats a mount that will disappear when the window closes.
-    const now = new Date()
-    await lutimes(marker, now, now).catch(() => {})
+    await lutimes(rootPath, now, now)
+  } catch (error) {
+    // A read-only mount also prevents pruning the verified copy.
+    if (!(error instanceof Error && 'code' in error && error.code === 'EROFS')) {
+      throw error
+    }
   }
 }
 
@@ -179,8 +178,7 @@ async function pruneNamespace(
     }
     if (
       (await inspectAppImageGenerationLeases(cacheRootPath, entryPath)).status === 'exited' &&
-      (!isAppImageCacheKey(entry.name) ||
-        (await isOlderThanGrace(join(entryPath, PROVIDER_SPAWN_MARKER))))
+      (!isAppImageCacheKey(entry.name) || (await isOlderThanGrace(entryPath)))
     ) {
       candidates.push(entryPath)
     }
@@ -207,7 +205,7 @@ async function pruneNamespace(
 async function isOlderThanGrace(candidatePath: string): Promise<boolean> {
   try {
     return Date.now() - (await lstat(candidatePath)).mtimeMs >= STALE_EXTRACTION_GRACE_MS
-  } catch {
-    return true
+  } catch (error) {
+    return error instanceof Error && 'code' in error && error.code === 'ENOENT'
   }
 }
