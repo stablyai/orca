@@ -345,6 +345,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             members={members}
             needsYou={merged.needsYou}
             working={merged.working}
+            countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
             filter={

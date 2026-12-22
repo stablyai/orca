@@ -12,10 +12,12 @@ import {
   type ResolvedWorkspaceCleanupPolicy
 } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import { evaluateWorkspaceCleanup } from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+import { canQueueWorkspaceCleanupCandidate } from '../../../shared/workspace-cleanup/workspace-cleanup'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
+import { invalidateDetectedWorktreeScanCache } from '../worktrees/listing/detected-worktree-scan-cache'
 import { executeWorktreeRemoval } from '../worktrees/removal/execute-worktree-removal'
 import type { WorktreeIpcContext } from '../worktrees/worktree-ipc-context'
 import { scanWorkspaceCleanup } from './workspace-cleanup-scan'
@@ -103,6 +105,60 @@ afterEach(async () => {
       .map((dir) => chmod(dir, 0o755).catch(noop))
   )
   await removeTree(scratchDir)
+})
+
+it('keeps a clean locked checkout out of manual and automatic cleanup until unlocked', async () => {
+  const repo = makeRepo(join(scratchDir, 'repo'))
+  await initRepo(repo.path)
+  const path = join(scratchDir, 'topic')
+  await addWt(repo.path, path, 'topic')
+  const store = createScanStore(repo)
+  const topic = (await listWorktreesStrict(repo.path)).find(
+    (wt) => wt.branch === 'refs/heads/topic'
+  )!
+  const policy: ResolvedWorkspaceCleanupPolicy = {
+    source: 'global',
+    inactiveActionSupported: true,
+    rules: {
+      ...getDefaultWorkspaceCleanupRules(),
+      inactive: { enabled: true, afterDays: 30, action: 'delete' }
+    }
+  }
+  const scan = async (command: 'lock' | 'unlock') => {
+    await git(['worktree', command, path], repo.path)
+    invalidateDetectedWorktreeScanCache(repo.id)
+    const { candidates, scannedAt } = await scanWorkspaceCleanup(store, {
+      worktreeIds: [`${repo.id}::${topic.path}`]
+    })
+    const [candidate] = candidates
+    expect(candidate.git.clean).toBe(true)
+    return [
+      canQueueWorkspaceCleanupCandidate(candidate),
+      evaluateWorkspaceCleanup(candidate, policy, scannedAt)
+    ]
+  }
+  expect(await scan('lock')).toEqual([
+    false,
+    { action: 'keep', cause: 'locked-by-git', reason: 'inactive' }
+  ])
+  expect(await scan('unlock')).toEqual([true, { action: 'delete', reason: 'inactive' }])
+})
+
+it('keeps a missing checkout deletable by hand when only a died worktree add locks it', async () => {
+  const repo = makeRepo(join(scratchDir, 'repo'))
+  await initRepo(repo.path)
+  const path = join(scratchDir, 'died')
+  await addWt(repo.path, path, 'died', '--lock', '--reason', 'initializing')
+  const died = (await listWorktreesStrict(repo.path)).find((wt) => wt.branch === 'refs/heads/died')!
+  const scan = async () => {
+    const { candidates } = await scanWorkspaceCleanup(createScanStore(repo), {
+      worktreeIds: [`${repo.id}::${died.path}`]
+    })
+    return [candidates[0].blockers, canQueueWorkspaceCleanupCandidate(candidates[0])]
+  }
+  expect(await scan()).toEqual([['locked-by-git'], false])
+  await rmDir(path)
+  expect(await scan()).toEqual([['git-status-error'], true])
 })
 
 describe('workspace cleanup scan and guarded unregistration for missing prunable worktrees', () => {
@@ -214,7 +270,7 @@ describe('workspace cleanup scan and guarded unregistration for missing prunable
       { action: 'keep', cause: 'pinned' },
       { action: 'keep', cause: 'active-workspace', reason: 'merged' },
       { action: 'keep', cause: 'unpushed-commits', reason: 'inactive' },
-      { action: 'keep', cause: 'git-unknown', reason: 'inactive' },
+      { action: 'keep', cause: 'locked-by-git', reason: 'inactive' },
       { action: 'keep', cause: 'git-unknown', reason: 'inactive' }
     ])
     expect(
