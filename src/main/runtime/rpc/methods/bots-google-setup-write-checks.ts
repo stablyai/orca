@@ -22,13 +22,18 @@ import {
   type GoogleSetupChange
 } from '../../../google/google-setup-runs'
 import { rewriteGoogleSetupWaitingCard } from '../../../google/google-setup-chat-cards'
+import { requireSetupPageInAgentWorkspace } from '../../../google/google-setup-page-binding'
+import type { GoogleSetupWrite } from '../../../../shared/rpc-contract/google-setup-params'
+import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../core'
+import { sameBotHome } from '../../../../shared/bots/bot-home-of'
 import {
   callerSetupHome,
   joinRunningGoogleSetup,
   OUTSIDE_AGENT_CHAT,
   requireSetupCaller,
+  SETUP_HOME_NOT_YOURS,
   setupChatOf
 } from './bots-setup-home'
 
@@ -156,19 +161,63 @@ export async function refuseUnfinishedDone(run: GoogleSetupRun | null): Promise<
   }
 }
 
+/** Runs pre-write refusals, page-workspace ownership check, and run-unchanged verification. */
+export async function checkGoogleSetupWrite(
+  context: RpcContext,
+  botId: string,
+  actor: GoogleSetupActor,
+  params: { change: z.infer<typeof GoogleSetupWrite>['change']; callerSessionId?: string }
+): Promise<GoogleSetupChange> {
+  const checked = actor === 'bot' ? googleSetupRuns().get(botId) : null
+  if (actor === 'bot') {
+    await ownerCardOnRefusal(context.runtime, botId, async () => {
+      if (params.change.action === 'done') {
+        await refuseUnfinishedDone(checked)
+      }
+      await refuseClientDoneWithoutKey(botId, checked, params.change)
+    })
+  }
+  let startHome: ReturnType<typeof callerSetupHome> | undefined
+  if (params.change.action === 'start') {
+    startHome = callerSetupHome(context, botId, params.callerSessionId)
+    if (!startHome) {
+      throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
+    }
+    const running = googleSetupRuns().get(botId)
+    if (running?.state === 'running' && running.home && !sameBotHome(running.home, startHome)) {
+      throw new InvalidArgumentError(SETUP_HOME_NOT_YOURS)
+    }
+  } else {
+    await requireSetupCaller(context, 'google', botId)
+  }
+  await requireSetupPageInAgentWorkspace(context.runtime, botId, params.change, {
+    signal: context.signal,
+    setupHome:
+      params.change.action === 'start' ? startHome : (googleSetupRuns().get(botId)?.home ?? null)
+  })
+  if (actor === 'bot') {
+    requireUnchangedRun(botId, checked)
+  }
+  return startedIn(context, botId, params, startHome)
+}
+
 /** A start, stamped with the caller's Home (an agent's, the chat it ran from: from outside its chats
  *  it's refused, as its cards would have no Home). A person's other change only on a run in theirs. */
 export async function startedIn(
   context: RpcContext,
   botId: string,
-  params: { change: GoogleSetupChange; callerSessionId?: string }
+  params: { change: GoogleSetupChange; callerSessionId?: string },
+  precomputedHome?: ReturnType<typeof callerSetupHome>
 ): Promise<GoogleSetupChange> {
   const { change } = params
   if (change.action !== 'start') {
     await requireSetupCaller(context, 'google', botId)
     return change
   }
-  const home = callerSetupHome(context, botId, params.callerSessionId)
+  const home =
+    precomputedHome !== undefined
+      ? precomputedHome
+      : callerSetupHome(context, botId, params.callerSessionId)
   if (!home) {
     throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
   }
