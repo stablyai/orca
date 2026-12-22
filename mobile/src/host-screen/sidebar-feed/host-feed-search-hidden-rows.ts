@@ -17,19 +17,8 @@ import {
   type MobileViewState
 } from '../../worktree/workspace-list/workspace-view-settings'
 
-export type HostFeedSearchHiddenRows = {
-  /** Fed to the row plan as forced rows, so a search lists matches the filters hide. */
-  forcedIdentities: readonly string[] | undefined
-  /** The same identities; their rows get the Hidden tag. */
-  filterHiddenIdentities: ReadonlySet<string>
-}
-
-const NONE: HostFeedSearchHiddenRows = {
-  forcedIdentities: undefined,
-  filterHiddenIdentities: new Set()
-}
-
-/** Search matches only the filters hide, by the rule the legacy list and desktop Cmd+J use. */
+/** Search matches only the filters hide, by the rule the legacy list and desktop Cmd+J use; fed to
+ *  the row plan as forced rows, which decides which of them the filters really hide. */
 export function findHostFeedSearchHiddenRows(args: {
   rows: Worktree[]
   view: MobileViewState
@@ -38,9 +27,9 @@ export function findHostFeedSearchHiddenRows(args: {
   hiddenProjects: HiddenProjects
   /** Rows the Bots section lists instead of their project; never forced into Projects. */
   botListedIdentities: ReadonlySet<string>
-}): HostFeedSearchHiddenRows {
+}): readonly string[] | undefined {
   if (!args.search.trim()) {
-    return NONE
+    return undefined
   }
   const { rows, filterHiddenIdentities } = filterWorktreesForSearch(
     args.rows,
@@ -55,7 +44,7 @@ export function findHostFeedSearchHiddenRows(args: {
       continue
     }
     const hostId = resolveWorktreeHostId(row, args.repoHostIdByRepoId)
-    // A local feed row may keep a hostless identity (`|id`); force and tag both spellings.
+    // A local feed row may keep a hostless identity (`|id`); force both spellings.
     const spellings = [composeWorktreeHostIdentity(hostId, row.worktreeId)]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       spellings.push(composeWorktreeHostIdentity(undefined, row.worktreeId))
@@ -64,18 +53,16 @@ export function findHostFeedSearchHiddenRows(args: {
       spellings.forEach((identity) => identities.add(identity))
     }
   }
-  return identities.size > 0
-    ? { forcedIdentities: [...identities], filterHiddenIdentities: identities }
-    : NONE
+  return identities.size > 0 ? [...identities] : undefined
 }
 
-/** The host screen's search: filter-hidden matches for the feed-built row plan. */
+/** The host screen's search: filter-hidden matches to force into the feed-built row plan. */
 export function useSearchHiddenRows(
   rows: Worktree[],
   state: Pick<HostScreenState, 'view' | 'search' | 'repoHostIdByRepoId'>,
   catalog: { repos: readonly Repo[] },
   botListedIdentities: ReadonlySet<string>
-): HostFeedSearchHiddenRows {
+): readonly string[] | undefined {
   const { view, search, repoHostIdByRepoId } = state
   return useMemo(
     () =>

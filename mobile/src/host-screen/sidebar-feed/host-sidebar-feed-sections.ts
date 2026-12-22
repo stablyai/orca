@@ -9,7 +9,10 @@ import type { HostSectionRow } from '../../../../src/shared/sidebar-list/hosts/h
 import type { GroupHeaderRow } from '../../../../src/shared/sidebar-list/row-types'
 import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeHostIdentity
+} from '../../../../src/shared/worktree/host-qualified-identity'
 import type {
   Section,
   SectionRepo,
@@ -45,7 +48,7 @@ export type HostFeedListSources = {
   hostContextOf: WorktreeHostContextOf
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>
   search: string
-  /** Search matches the filters hide, listed by the plan as forced rows; tagged Hidden. */
+  /** The plan's forced rows the filters hid; tagged Hidden. */
   filterHiddenIdentities?: ReadonlySet<string>
   projectGroups?: readonly ProjectGroup[]
   repos?: readonly SectionRepo[]
@@ -212,9 +215,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
             lineageChildCount: row.lineageChildCount,
             lineageCollapsed: row.lineageCollapsed === true,
             isLastLineageChild: row.isLastLineageChild,
-            ...(sources.filterHiddenIdentities?.has(
-              composeWorktreeHostIdentity(hostId, row.worktree.id)
-            )
+            ...(sources.filterHiddenIdentities?.has(getWorktreeHostIdentity(row.worktree))
               ? { filterHidden: true as const }
               : {}),
             ...(row.lineageGroupKey ? { lineageGroupKey: row.lineageGroupKey } : {}),

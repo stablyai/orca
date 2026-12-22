@@ -186,7 +186,7 @@ function useFeedHostListSections({
       }),
     [state.view, projectOrderBy, domains, hostPlatform, isSearching]
   )
-  const searchHidden = useSearchHiddenRows(displayWorktrees, state, catalog, botListedIdentities)
+  const searchForced = useSearchHiddenRows(displayWorktrees, state, catalog, botListedIdentities)
   const built = useMemo(
     // The phone keeps nesting by an older server's edges without instance ids, as it always has.
     () =>
@@ -194,10 +194,10 @@ function useFeedHostListSections({
         ? buildSidebarFeedRows(domains, catalog, view, {
             acceptLegacyLineage: true,
             botListedWorktreeIdentities: botListedIdentities,
-            forcedVisibleWorktreeIdentities: searchHidden.forcedIdentities
+            forcedVisibleWorktreeIdentities: searchForced
           })
         : null,
-    [domains, catalog, view, botListedIdentities, searchHidden]
+    [domains, catalog, view, botListedIdentities, searchForced]
   )
   // Fall back only after an unreadable feed; before the first read, wait or retain the installed feed to avoid flashing a different list shape.
   const preFeed = feed?.kind === 'reopen'
@@ -213,7 +213,7 @@ function useFeedHostListSections({
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
             search: state.search,
-            filterHiddenIdentities: searchHidden.filterHiddenIdentities,
+            filterHiddenIdentities: built.filterHiddenIdentities,
             projectGroups: catalog.projectGroups,
             repos: catalog.repos
           })
@@ -230,7 +230,6 @@ function useFeedHostListSections({
           : NO_SECTIONS,
     [
       built,
-      searchHidden,
       preFeed,
       catalog.projectGroups,
       catalog.repos,
