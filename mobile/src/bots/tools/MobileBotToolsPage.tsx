@@ -113,7 +113,8 @@ export function MobileBotToolsPage(props: {
   bot: ToolsBot
   hostName: string
   online: boolean
-  onBack: () => void
+  /** Where the header's Back goes, and its name. */
+  onBack: { label: string; onPress: () => void }
   showToast: (message: string, durationMs?: number) => void
   /** The route's reads: the host's notices read the tools again (a lost sign-in found). */
   reads?: number
@@ -128,7 +129,7 @@ export function MobileBotToolsPage(props: {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [adding, setAdding] = useState(false)
   useBackClaim(() => {
-    props.onBack()
+    props.onBack.onPress()
     return true
   })
   const agent = botAgentLabel(props.bot.agent)
@@ -212,10 +213,7 @@ export function MobileBotToolsPage(props: {
     const showHostMcp = hostMcp !== undefined && mcpServersRelayed
     return (
       <>
-        <SheetHeader
-          title={t('bots.tools.title', 'Tools')}
-          onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-        />
+        <SheetHeader title={t('bots.tools.title', 'Tools')} onBack={props.onBack} />
         {banner}
         {showHostMcp ? (
           <SettingsSection first separatorInset={LIST_LEADING_INSET}>

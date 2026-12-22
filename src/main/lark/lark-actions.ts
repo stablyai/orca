@@ -59,7 +59,7 @@ async function findLarkCandidates(
   let incomplete = false
   for (const app of targetApps) {
     const suffix = multi ? ` (${appDisplayName(app)})` : ''
-    const dir = await listLarkCandidatePeople(host, app.appId, query)
+    const dir = await listLarkCandidatePeople(host, app.appId, apps, query)
     if (!dir.complete) {
       incomplete = true
     }

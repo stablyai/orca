@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
@@ -256,6 +257,101 @@ describe('DSH full-access permission boundary (#73094)', () => {
     expect(acpPermissionModeRequiresAcquisition(fullSession, 'ask')).toBe(true)
   })
 })
+
+describe('DSH saved session permissions (#76733)', () => {
+  it.each([
+    { saved: ['workspace-write', 'ask'], full: true, runs: ['workspace-write', 'ask'], kept: true },
+    {
+      saved: ['workspace-write', 'never'],
+      full: true,
+      runs: ['workspace-write', 'ask'],
+      kept: true
+    },
+    { saved: ['read-only', null], full: true, runs: ['read-only', 'ask'], kept: true },
+    { saved: ['danger-full-access', 'ask'], full: true, runs: ['danger-full-access', 'ask'] },
+    { saved: [null, 'ask'], full: true, runs: ['danger-full-access', 'ask'] },
+    { saved: ['danger-full-access', 'never'], full: true, runs: ['danger-full-access', 'never'] },
+    { saved: [null, null], full: true, runs: ['danger-full-access', 'never'] },
+    { saved: ['danger-full-access', 'never'], full: false, runs: ['workspace-write', 'ask'] },
+    { saved: [null, null], full: false, runs: ['workspace-write', 'ask'] }
+  ])(
+    'opens $saved with full access $full as $runs and logs no grant',
+    async ({ saved, full, runs, kept }) => {
+      const opened = await openSavedDshSession(saved, full)
+      expect(opened.running()).toEqual(runs)
+      expect(opened.appended).not.toContain('danger-full-access')
+      expect(opened.appended).not.toContain('never')
+      expect(await opened.reopenNotice()).toBe(kept ? 'dsh-sandbox-kept' : null)
+    }
+  )
+
+  it('reopens with the saved sandbox even if the notice folder disappeared', async () => {
+    const opened = await openSavedDshSession(['workspace-write', 'never'], true, {
+      removeLaunchFolder: true
+    })
+    expect(opened.running()).toEqual(['workspace-write', 'ask'])
+    expect(await opened.reopenNotice()).toBeNull()
+  })
+
+  it('refuses an Ask session whose elevated settings cannot be revoked', async () => {
+    await expect(
+      openSavedDshSession(['danger-full-access', 'never'], false, { revocable: false })
+    ).rejects.toThrow('DSH cannot apply this permission')
+  })
+})
+
+/** Runs the generated DSH plugin against DSH's own rule: last logged value, else the launch default. */
+async function openSavedDshSession(
+  [savedSandbox, savedApproval]: (string | null)[],
+  fullAccess: boolean,
+  { revocable = true, removeLaunchFolder = false } = {}
+) {
+  const dir = tempDir('dsh-plugin-')
+  const unused = async (): Promise<string> => {
+    throw new Error('DSH writes only to its own folder')
+  }
+  const launch = await DSH_LAUNCH_SPEC.instructions?.launch({
+    text: '',
+    fullAccess,
+    file: unused,
+    folder: unused,
+    emptyFolder: async () => dir,
+    env: {},
+    cwd: dir,
+    version: null
+  })
+  const logged = { sandbox: savedSandbox ?? undefined, approval: savedApproval ?? undefined }
+  const appended: string[] = []
+  const session = {
+    header: {},
+    append: (type: string, data: { mode?: string; policy?: string }) => {
+      appended.push(data.mode ?? data.policy ?? type)
+      if (revocable) {
+        logged.sandbox = data.mode ?? logged.sandbox
+        logged.approval = data.policy ?? logged.approval
+      }
+    }
+  }
+  const sandbox = () => logged.sandbox ?? (fullAccess ? 'danger-full-access' : 'workspace-write')
+  const policy = fullAccess ? 'never' : 'ask'
+  const created: ((event: { agent: { session: typeof session } }) => void)[] = []
+  const plugin = await import(pathToFileURL(join(dir, 'orca-instructions.mjs')).href)
+  plugin.apply({
+    sandboxPolicy: { resolve: () => ({ mode: sandbox() }), overrideOf: () => logged.sandbox },
+    approval: { config: { policy }, overrideOf: () => logged.approval },
+    on: (_event: string, listener: (typeof created)[number]) => created.push(listener),
+    provide: () => undefined
+  })
+  if (removeLaunchFolder) {
+    await launch?.release?.()
+  }
+  created.forEach((listener) => listener({ agent: { session } }))
+  return {
+    appended,
+    running: () => [sandbox(), logged.approval ?? policy],
+    reopenNotice: async () => (await launch?.reopenNotice?.()) ?? null
+  }
+}
 
 function resolveDshLaunch(input: {
   root: string

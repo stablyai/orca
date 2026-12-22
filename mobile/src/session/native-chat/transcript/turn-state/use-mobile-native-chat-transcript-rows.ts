@@ -1,9 +1,16 @@
 import { useMemo } from 'react'
+import { mobileNativeChatArrivesAfterTurn } from './mobile-native-chat-bot-turn-edges'
 import {
   mobileNativeChatOutlivesTurn,
+  mobileNativeChatRunsInBackground,
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
+import {
+  mobileNativeChatTurnLineSides,
+  type MobileNativeChatTurnBars,
+  type MobileNativeChatTurnLineSide
+} from './mobile-native-chat-turn-line-sides'
 import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 import { mobileNativeChatStartRowTurnKeys } from './mobile-native-chat-start-row-turn-keys'
 import {
@@ -16,7 +23,8 @@ import {
   NATIVE_CHAT_EMPTY_TURN_FOLD,
   nativeChatTurnFold,
   nativeChatTurnFoldRow,
-  type NativeChatTurnFold
+  type NativeChatTurnFold,
+  type NativeChatTurnFoldRow
 } from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
 import {
   nativeChatRowRendersProse,
@@ -40,6 +48,16 @@ export type MobileNativeChatWorkRuns = {
   joined: ReadonlySet<number>
 }
 
+function mobileNativeChatFoldRow(
+  message: NativeChatMessage,
+  turnKey: string | undefined,
+  receipts: TranscriptRows['receipts'],
+  botAnswers: boolean
+): NativeChatTurnFoldRow {
+  const row = nativeChatTurnFoldRow(message, turnKey, receipts?.get(message.id), botAnswers)
+  return { ...row, outlivesTurn: mobileNativeChatOutlivesTurn(message, row.outlivesTurn) }
+}
+
 function mobileNativeChatTurnFold({
   rows,
   turnKeys,
@@ -53,15 +71,9 @@ function mobileNativeChatTurnFold({
   botAnswers: boolean
 }): NativeChatTurnFold {
   const fold = nativeChatTurnFold({
-    rows: rows.map((message, index) => {
-      const row = nativeChatTurnFoldRow(
-        message,
-        turnKeys[index],
-        receipts?.get(message.id),
-        botAnswers
-      )
-      return { ...row, outlivesTurn: mobileNativeChatOutlivesTurn(message, row.outlivesTurn) }
-    }),
+    rows: rows.map((message, index) =>
+      mobileNativeChatFoldRow(message, turnKeys[index], receipts, botAnswers)
+    ),
     settledTurnKeys,
     expandedTurnKeys
   })
@@ -114,48 +126,6 @@ function mobileNativeChatWorkRuns({
   return { heads, joined }
 }
 
-export type MobileNativeChatTurnBars = {
-  bars: ReadonlyMap<string, { index: number; above: boolean }>
-  quiet: { ids: ReadonlySet<string>; turns: ReadonlySet<string> } | null
-  active: NativeChatTurnStatus | null
-  activeTurnKey: string | null | undefined
-}
-
-const UNFINISHED_VERDICTS: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
-
-/** A turn's line draws while the turn runs; once settled, only when it hides steps to open or the turn
- *  failed or was stopped. A plain answer keeps no "Worked for" line. */
-function mobileNativeChatTurnLineDraws(
-  status: NativeChatTurnStatus | null | undefined,
-  foldable: boolean
-): status is NativeChatTurnStatus {
-  return (
-    status != null &&
-    (status.workedSeconds == null ||
-      foldable ||
-      (status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)))
-  )
-}
-
-/** The rows that draw their turn's bar, and on which side: a turn whose line draws and isn't quiet. */
-function mobileNativeChatBarSides(
-  turnBars: MobileNativeChatTurnBars,
-  completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
-  foldable: ReadonlySet<string>
-): Map<number, 'above' | 'below'> {
-  const sides = new Map<number, 'above' | 'below'>()
-  for (const [turnKey, bar] of turnBars.bars) {
-    const status = turnKey === turnBars.activeTurnKey ? turnBars.active : completedByTurn[turnKey]
-    if (
-      mobileNativeChatTurnLineDraws(status, foldable.has(turnKey)) &&
-      !turnBars.quiet?.turns.has(turnKey)
-    ) {
-      sides.set(bar.index, bar.above ? 'above' : 'below')
-    }
-  }
-  return sides
-}
-
 const NO_TURN_BARS: MobileNativeChatTurnBars = {
   bars: new Map(),
   quiet: null,
@@ -200,7 +170,7 @@ export function useMobileNativeChatTranscriptRows({
   /** The gap above each drawn row, from its neighbour past rows this projection hides. */
   rowGaps: MobileNativeChatRowGaps
   /** The rows that draw their turn's line, and on which side of the row. */
-  turnLines: ReadonlyMap<number, 'above' | 'below'>
+  turnLines: ReadonlyMap<number, MobileNativeChatTurnLineSide>
   /** What each turn did, for its folded line. */
   turnSummaries: ReadonlyMap<string, MobileNativeChatTurnSummary>
 } {
@@ -261,13 +231,36 @@ export function useMobileNativeChatTranscriptRows({
   const turnLines = useMemo(
     () =>
       enabled
-        ? mobileNativeChatBarSides(
-            { bars, quiet, active, activeTurnKey },
+        ? mobileNativeChatTurnLineSides({
+            turnBars: { bars, quiet, active, activeTurnKey },
             completedByTurn,
-            fold.foldableTurnKeys
-          )
-        : new Map<number, 'above' | 'below'>(),
-    [active, activeTurnKey, bars, completedByTurn, enabled, fold, quiet]
+            fold,
+            expandedTurnKeys,
+            turnKeys: workTurnKeys,
+            foldRowAt: (index) =>
+              mobileNativeChatFoldRow(rows[index]!, workTurnKeys[index], receipts, botAnswers),
+            ownedAt: (index) => turnKeys[index] !== undefined,
+            worksAt: (index) => mobileNativeChatRunsInBackground(rows[index]!),
+            drawsAt: (index) => !undrawnRows.has(index) && rows[index]!.id !== liveReasoningId
+          })
+        : new Map<number, MobileNativeChatTurnLineSide>(),
+    [
+      active,
+      activeTurnKey,
+      bars,
+      botAnswers,
+      completedByTurn,
+      enabled,
+      expandedTurnKeys,
+      fold,
+      liveReasoningId,
+      quiet,
+      receipts,
+      rows,
+      turnKeys,
+      undrawnRows,
+      workTurnKeys
+    ]
   )
   const rowGaps = useMemo(() => {
     return mobileNativeChatRowGaps(
@@ -290,9 +283,11 @@ export function useMobileNativeChatTranscriptRows({
           liveReasoning: message.id === liveReasoningId
         }
       },
-      // Only your message opens a turn with a break: a worker's report that wakes the agent is a step
-      // in the work, spaced like the rows around it.
-      (index) => turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined
+      // Your message opens a turn with a break: a worker's report that wakes the agent is a step in the
+      // work, spaced like the rows around it. So does an update that came after a finished turn.
+      (index) =>
+        (turnKeys[index] === rows[index]!.id && rows[index]!.from === undefined) ||
+        mobileNativeChatArrivesAfterTurn(rows, turnKeys, index)
     )
   }, [
     fold,

@@ -14,6 +14,7 @@ import {
 import { soulDescription } from '../../../shared/bot-soul'
 import type { BotToolServer } from '../../../shared/bot-tools'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../shared/bot-types'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   botPackageResults,
@@ -56,6 +57,8 @@ export type BotShareable = {
 
 /** `.orca/bot-tools.json`, as the tools file module names it. */
 const BOT_TOOLS_FILE_SEGMENTS = relative('home', botToolsPath('home')).split(sep)
+
+const SHARE_SOUL_MISSING = "SOUL.md is missing or is a link; Orca shares only the bot's own files."
 
 /** An HTTP tool's address without its sign-in part, query or fragment; the path stays. */
 function shareableToolUrl(url: string): string {
@@ -254,7 +257,13 @@ export async function readBotShareable(
 ): Promise<BotShareable> {
   const leftOut: BotShareable['leftOut'] = []
   const homePath = input.home ?? botHomeFolder(input.bot)
-  const home: Home = { path: homePath, real: await realpath(homePath) }
+  // Why: a missing home has no SOUL.md either; other filesystem failures keep runtime_error.
+  const homeReal = await realpath(homePath).catch((error: unknown) => {
+    throw errnoCodeOrUnknown(error) === 'ENOENT'
+      ? new InvalidArgumentError(SHARE_SOUL_MISSING)
+      : error
+  })
+  const home: Home = { path: homePath, real: homeReal }
   const skillProjects = localSkillProjects(input.bot.skillProjects ?? [], input.repos ?? []).map(
     (repo) => ({
       name: repo.displayName.trim() || basename(repo.path).trim() || repo.id,
@@ -263,9 +272,7 @@ export async function readBotShareable(
   )
   const soulPath = await ownPath(home, 'SOUL.md')
   if (soulPath === null || soulPath === 'linked') {
-    throw new InvalidArgumentError(
-      "SOUL.md is missing or is a link; Orca shares only the bot's own files."
-    )
+    throw new InvalidArgumentError(SHARE_SOUL_MISSING)
   }
   const soul = await readFile(soulPath.own, 'utf8')
   const automationParts = readAutomations(input.bot, input.automations, leftOut)
