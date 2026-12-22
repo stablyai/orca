@@ -34,7 +34,7 @@ import { useBotTemplateCategoryLabel } from './mobile-bot-template-labels'
 
 const AVATAR_SIZE = 32
 
-export type BotTemplatePick = { proposal: BotProposal; origin: string } | { blank: true }
+export type BotTemplatePick = { proposal: BotProposal } | { blank: true }
 
 export function MobileBotTemplatesSheet(props: {
   visible: boolean
@@ -70,9 +70,6 @@ export function MobileBotTemplatesSheet(props: {
     props.onPick({
       proposal: templateProposal(template, {
         name: botTemplateBotName(template, props.botNames, t)
-      }),
-      origin: t('bots.templates.originTemplateNamed', 'From the {{template}} template', {
-        template: botTemplateWord(template, 'name', t)
       })
     })
   }
@@ -122,6 +119,7 @@ export function MobileBotTemplatesSheet(props: {
             <ListGroup separatorInset={LIST_ROW_PADDING + AVATAR_SIZE + spacing.md}>
               {group.templates.map((template) => (
                 <ListRow
+                  emphasis="content"
                   key={template.id}
                   leading={
                     <MobileBotAvatar
@@ -130,7 +128,9 @@ export function MobileBotTemplatesSheet(props: {
                     />
                   }
                   title={botTemplateWord(template, 'name', t)}
+                  wrapTitle
                   subtitle={botTemplateWord(template, 'line', t)}
+                  subtitleLines={0}
                   navigates
                   onPress={() => {
                     // The search field stays mounted under the page, so its keyboard would cover the detail.
@@ -142,8 +142,9 @@ export function MobileBotTemplatesSheet(props: {
             </ListGroup>
           </View>
         ))}
-        <ListGroup>
+        <ListGroup style={styles.blank}>
           <ListRow
+            emphasis="content"
             title={t('bots.templates.blank', 'Blank bot')}
             subtitle={t('bots.templates.blankLine', 'Tell it what it’s for in its first chat.')}
             leading={<Plus size={18} color={colors.textMuted} />}
@@ -185,5 +186,6 @@ export function MobileBotTemplatesSheet(props: {
 const stylesSheet = themedStyleSheet(() => ({
   page: { flex: 1 },
   pills: { flexGrow: 0, marginTop: spacing.xs },
-  pillRow: { gap: spacing.sm }
+  pillRow: { gap: spacing.sm },
+  blank: { marginTop: spacing.lg }
 }))

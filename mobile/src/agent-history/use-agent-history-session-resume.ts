@@ -17,7 +17,7 @@ import {
   prepareMobileAiVaultSessionResume
 } from './ai-vault-resume-preparation'
 import { hostViewModeForNewAgentTab } from '../storage/session-view-preferences'
-import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../platform/haptics/haptics'
 import type * as AiVault from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -80,6 +80,7 @@ export function useAgentHistorySessionResume({
       resumeLaunchInFlightRef.current = true
       setResumingSessionId(session.id)
       setResumeMessage(null)
+      triggerSelection()
       try {
         if (
           await openMobileAgentHistoryChat({
@@ -88,7 +89,6 @@ export function useAgentHistorySessionResume({
             hostId,
             assertCurrentOwner,
             opened: (href) => {
-              triggerSuccess()
               router.replace(href)
             },
             failed: (reason, workspaceKind) => {
@@ -160,7 +160,6 @@ export function useAgentHistorySessionResume({
           assertCurrentOwner
         )
         resumeMutationRegistryRef.current.releaseOnSuccess(session.id)
-        triggerSuccess()
         // The host accepted the resume; a cutover now only stops navigation.
         try {
           assertCurrentOwner()

@@ -2,7 +2,10 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalWorkerLaunchPreference } from './orchestration-worker-start-params'
-import { CrossStoreParentRefSchema } from '../workspaces/cross-store-parent-params'
+import {
+  CrossStoreParentRefSchema,
+  WorkspaceBotOwnerSchema
+} from '../workspaces/cross-store-parent-params'
 
 export const FederationAttachStartParams = lazyZodSchema(() =>
   z.object({
@@ -33,7 +36,9 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
      * advertising worktree.lineage.crossMachine. The new worktree nests under it. */
     crossStoreParent: CrossStoreParentRefSchema.optional(),
     /** Orchestration picked the parent; omitted by older coordinators, whose children record `cli`. */
-    crossStoreParentInferredFrom: z.literal('orchestration-context').optional()
+    crossStoreParentInferredFrom: z.literal('orchestration-context').optional(),
+    /** The bot owning the worker's workspace on the coordinator's store; older hosts strip it. */
+    botOwner: WorkspaceBotOwnerSchema.optional()
   })
 )
 

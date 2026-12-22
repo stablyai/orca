@@ -12,7 +12,11 @@ import {
 } from '../../../shared/git/refs/repo-search-limits'
 import type { RepoSearchRefSelectorForm } from '../../git/refs/resolution/legacy-ref-selectors'
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  isLocalGitRuntimeRouterInstalled,
+  WslGitSkippedError
+} from '../../git/command-runner/host-routing/local-git-runtime-route'
 
 type RuntimeRepositoryRefQueryDependencies = {
   resolveRepo: (selector: string) => Promise<Repo>
@@ -82,19 +86,46 @@ export class RuntimeRepositoryRefQueries {
       return { defaultBaseRef: null, remoteCount: 0 }
     }
     // A client's Settings pane must not start this host's stopped distro over `\\wsl.localhost` (E9).
-    const blocked = await blockedWslDistroForPath(repo.path)
+    const blocked = await blockedWslGitForPath(repo.path)
+    if (blocked?.state === 'offline') {
+      // An offline bridge project (slice 10): unknown for good this run, so nothing re-asks.
+      return { defaultBaseRef: null, remoteCount: 0 }
+    }
     if (blocked) {
       // Optional, so older clients read plain unknown; newer ones re-ask while it is set.
       return { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: blocked.distro }
     }
-    const [{ getDefaultBaseRefAsync: getBaseRefDefault }, { getRemoteCount }] = await Promise.all([
-      import('../../git/refs/resolution/repo-default-base-ref'),
-      import('../../git/remotes/repo-remote-queries')
-    ])
-    const [defaultBaseRef, remoteCount] = await Promise.all([
-      getBaseRefDefault(repo.path),
-      getRemoteCount(repo.path)
-    ])
-    return { defaultBaseRef, remoteCount }
+    const [{ gitExecOptions, readDefaultBaseRefWithLocalGit }, { snapshotRemoteNames }] =
+      await Promise.all([
+        import('../../git/refs/resolution/repo-default-base-ref'),
+        import('../../git/refs/snapshot/branch-ref-snapshot')
+      ])
+    // Opening a picker is no user act: the router's distro check backs the gate above.
+    const git = isLocalGitRuntimeRouterInstalled() ? { admissionTier: 'background' as const } : {}
+    // A refused read is unknown, never "no default" or "no remotes".
+    const rethrowSkip = (error: unknown): void => {
+      if (error instanceof WslGitSkippedError) {
+        throw error
+      }
+    }
+    try {
+      const [defaultBaseRef, remoteNames] = await Promise.all([
+        readDefaultBaseRefWithLocalGit(gitExecOptions(repo.path, git)).catch((error) => {
+          rethrowSkip(error)
+          return null
+        }),
+        snapshotRemoteNames(repo.path, git).catch((error: unknown): string[] => {
+          rethrowSkip(error)
+          console.warn('[getRemoteCount] git remote failed', { path: repo.path, err: error })
+          return []
+        })
+      ])
+      return { defaultBaseRef, remoteCount: remoteNames.length }
+    } catch (error) {
+      if (error instanceof WslGitSkippedError) {
+        return { defaultBaseRef: null, remoteCount: 0, refusedWslDistro: error.distro }
+      }
+      throw error
+    }
   }
 }

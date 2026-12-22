@@ -28,9 +28,7 @@ export function botWorkerWorkspaceStatus(
 export type BotWorkspaceLiveCounts = { permission: number; working: number; failed: number }
 
 /** What a folded bot row shows: how many of its workspaces need you, are working, or failed. */
-export function countLiveBotWorkspaces(
-  statuses: readonly WorktreeStatus[]
-): BotWorkspaceLiveCounts {
+export function countLiveBotWorkspaces(statuses: Iterable<WorktreeStatus>): BotWorkspaceLiveCounts {
   const counts: BotWorkspaceLiveCounts = { permission: 0, working: 0, failed: 0 }
   for (const status of statuses) {
     if (status === 'permission') {

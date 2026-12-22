@@ -18,10 +18,12 @@ export function acpStartWarningRows(
   providerSessionId: string
 ): ProviderTimelineEvent[] {
   // Include warning rows missed by earlier failed starts.
-  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces.key] : [])]
+  const lost = [...(resume?.lossKeys ?? []), ...(takeover?.replaces ? [takeover.replaces] : [])]
   const agentName = acpAgentName(spec.agent)
   return [
-    ...lost.flatMap((key) => acpSessionNotRestoredRow(key, providerSessionId, agentName)),
+    ...lost.flatMap(({ key, reason }) =>
+      acpSessionNotRestoredRow(key, providerSessionId, agentName, reason)
+    ),
     ...outdatedAgentRows(spec.dialect, initialized.agentInfo?.version, providerSessionId)
   ]
 }

@@ -29,6 +29,7 @@ import {
   withNativeChatSideChatCommands
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import type { Translate } from '../../../../i18n/mobile-i18n'
+import { localizeMobileStructuredSlashCommands } from './mobile-structured-slash-command-descriptions'
 
 // Why: the menu is a plain ScrollView right above a streaming transcript, so it mounts a bounded
 // number of rows; typing narrows the rest.
@@ -37,13 +38,14 @@ export const MENU_ROWS_PER_GROUP = 10
 export type MobileComposerStructuredCatalog = {
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   reported: readonly AgentSessionSlashCommand[] | undefined
-  conversationCommands: readonly AgentSessionConversationCommand[]
+  /** Undefined until the host reports which conversation commands it runs. */
+  conversationCommands: readonly AgentSessionConversationCommand[] | undefined
   compactInstructions?: boolean
   /** `/mcp` opens the chat's MCP tray. */
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -75,23 +77,32 @@ export function mobileComposerCatalog({
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
   }
   const reported = structured?.reported
+  const classified = nativeChatPickerCommands(
+    agent,
+    structured
+      ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+          compactInstructions: structured.compactInstructions,
+          interactionModeSupported,
+          mcpPanel: structured.mcpPanel
+        })
+      : getAgentAnsweredNativeChatCommands(agent),
+    discovery.skills
+  )
   const commands = structured
     ? withMobileOrcaCommands(
-        structuredSessionSlashCommands(
-          agent,
+        localizeMobileStructuredSlashCommands(
+          classified,
+          t,
           structured.conversationCommands,
-          reported,
-          structured.compactInstructions,
-          interactionModeSupported,
-          structured.mcpPanel
+          agent
         ),
         structured,
         t
       )
-    : getAgentAnsweredNativeChatCommands(agent)
+    : classified
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }
@@ -110,7 +121,7 @@ function withMobileOrcaCommands(
       ? {
           usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),

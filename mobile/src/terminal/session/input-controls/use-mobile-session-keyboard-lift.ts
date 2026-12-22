@@ -16,10 +16,10 @@ export function useMobileSessionKeyboardLift(dockBottomInset: number): number {
   return hostOs() === 'ios' ? Math.max(0, keyboardHeight - dockBottomInset) : keyboardHeight
 }
 
-// The content row also lifts the active terminal by what the keyboard hides and the toast above the dock.
+// The content row also lifts the active terminal by what the keyboard hides, and the toast above the dock.
 // The phone dock's open keys hide the terminal's bottom the same way, so they count with the keyboard.
 export function useMobileSessionContentKeyboardLift(controller: MobileSessionController) {
-  const { activeHandle, terminalKeyboardMetrics, toastOpacityRef, toastRise } = controller
+  const { activeHandle, terminalKeyboardMetrics } = controller
   const keyboardLift =
     useMobileSessionKeyboardLift(controller.dockBottomInset) +
     useContext(MobileSessionDockOverlapContext)
@@ -33,9 +33,5 @@ export function useMobileSessionContentKeyboardLift(controller: MobileSessionCon
       controller.terminalFrameRef.current?.height ??
       0
   })
-  const toastAnimatedStyle = {
-    opacity: toastOpacityRef.current,
-    transform: [{ translateY: -keyboardLift }, { translateY: toastRise }]
-  }
-  return { keyboardLift, activeTerminalKeyboardLift, toastAnimatedStyle }
+  return { keyboardLift, activeTerminalKeyboardLift }
 }

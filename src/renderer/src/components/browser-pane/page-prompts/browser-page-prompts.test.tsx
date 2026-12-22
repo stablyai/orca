@@ -390,4 +390,31 @@ describe('BrowserPagePrompts', () => {
     await waitFor(() => expect(respondPagePrompt).toHaveBeenCalledTimes(1))
     expect(hasHeldWorktreeBrowserPrompt('wt-late')).toBe(false)
   })
+
+  it('shows a standalone popup prompt immediately without holding behind a hidden opener tab', async () => {
+    seedBrowserWorktree({
+      worktreeId: 'wt-hidden',
+      workspaceId: 'ws-hidden',
+      pageId: 'hidden',
+      groupId: 'g-hidden',
+      focusedGroupId: 'g-hidden'
+    })
+    showPage('hidden', false)
+    const { confirm, respondPagePrompt, sendRequest } = mountPromptHarness()
+
+    sendRequest({
+      requestId: 'request-popup',
+      kind: 'site-permission',
+      details: { origin: 'https://popup.example', permissions: ['notifications'] }
+    })
+
+    await waitFor(() => expect(respondPagePrompt).toHaveBeenCalledTimes(1))
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(hasHeldBrowserPagePrompt('hidden')).toBe(false)
+    expect(hasHeldWorktreeBrowserPrompt('wt-hidden')).toBe(false)
+    expect(respondPagePrompt).toHaveBeenCalledWith({
+      requestId: 'request-popup',
+      answer: 'allow'
+    })
+  })
 })

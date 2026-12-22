@@ -1,13 +1,11 @@
-import {
-  appendFileSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  unlinkSync,
-  writeFileSync
-} from 'node:fs'
 import { join } from 'node:path'
+import {
+  appendSidecarFile,
+  readSidecarFile,
+  replaceSidecarFile,
+  sidecarStats,
+  unlinkSidecarFile
+} from './codex-account-copies-sidecar'
 
 /** What later launches may skip or go straight to, by home-relative name; only ever a hint. */
 const KEPT_COPIES_FILE = '.orca-history-copies-kept.json'
@@ -38,8 +36,8 @@ export function readKeptCopies(accountHome: string): KeptRecord {
   // Combined limit across record and additions: two large files together would exhaust the worker heap.
   const notesTooLarge = sizeOf(recordPath) + sizeOf(addedPath) > MAX_NOTES_BYTES
   if (notesTooLarge) {
-    rmSync(recordPath, { force: true })
-    rmSync(addedPath, { force: true })
+    unlinkSidecarFile(recordPath)
+    unlinkSidecarFile(addedPath)
   }
   const record = notesTooLarge ? { differs: {}, oversized: [] } : readRecord(recordPath)
   try {
@@ -84,12 +82,8 @@ export function readKeptCopies(accountHome: string): KeptRecord {
 export function addKeptCopies(accountHome: string, noted: KeptCopies): void {
   const lines = Object.entries(noted).map((entry) => `${JSON.stringify(entry)}\n`)
   if (lines.length > 0) {
-    try {
-      // From a fresh line: a torn earlier append can't swallow the first of these.
-      appendFileSync(join(accountHome, ADDED_FILE), `\n${lines.join('')}`)
-    } catch {
-      // Only a hint: those copies are compared again.
-    }
+    // From a fresh line: a torn earlier append can't swallow the first of these.
+    appendSidecarFile(join(accountHome, ADDED_FILE), `\n${lines.join('')}`)
   }
 }
 
@@ -103,8 +97,8 @@ export function foldKeptCopies(accountHome: string): void {
   const record = sizeOf(recordPath)
   const added = sizeOf(addedPath)
   if (record + added > MAX_NOTES_BYTES) {
-    rmSync(recordPath, { force: true })
-    rmSync(addedPath, { force: true })
+    unlinkSidecarFile(recordPath)
+    unlinkSidecarFile(addedPath)
     return
   }
   if (added > 0 && added >= record) {
@@ -114,19 +108,12 @@ export function foldKeptCopies(accountHome: string): void {
 
 // Only a hint: one too large to be real is removed unread, so later notes start afresh.
 function readNotes(path: string): string {
-  if (sizeOf(path) > MAX_NOTES_BYTES) {
-    rmSync(path, { force: true })
-    return ''
-  }
-  return readFileSync(path, 'utf8')
+  return readSidecarFile(path, MAX_NOTES_BYTES) ?? ''
 }
 
 function sizeOf(path: string): number {
-  try {
-    return statSync(path).size
-  } catch {
-    return 0
-  }
+  const stats = sidecarStats(path)
+  return stats ? Number(stats.size) : 0
 }
 
 function readRecord(recordPath: string): KeptRecord {
@@ -158,30 +145,16 @@ function readRecord(recordPath: string): KeptRecord {
 /** Writes the differing notes (folding in the added ones); oversized names have their own file. */
 export function writeKeptCopies(accountHome: string, record: KeptRecord): void {
   if (
-    replaceKeptFile(join(accountHome, KEPT_COPIES_FILE), { version: 2, differs: record.differs })
+    replaceSidecarFile(
+      join(accountHome, KEPT_COPIES_FILE),
+      `${JSON.stringify({ version: 2, differs: record.differs })}\n`
+    )
   ) {
     // The record just written was read with the added notes in it.
-    rmSync(join(accountHome, ADDED_FILE), { force: true })
+    unlinkSidecarFile(join(accountHome, ADDED_FILE))
   }
 }
 
 export function writeOversizedCopies(accountHome: string, names: string[]): void {
-  replaceKeptFile(join(accountHome, OVERSIZED_FILE), names)
-}
-
-// Only ever a hint: every copy it names is checked in full before anything is done to it.
-function replaceKeptFile(target: string, value: unknown): boolean {
-  const staged = `${target}.${process.pid}.tmp`
-  try {
-    writeFileSync(staged, `${JSON.stringify(value)}\n`)
-    renameSync(staged, target)
-    return true
-  } catch {
-    try {
-      unlinkSync(staged)
-    } catch {
-      // Nothing staged.
-    }
-    return false
-  }
+  replaceSidecarFile(join(accountHome, OVERSIZED_FILE), `${JSON.stringify(names)}\n`)
 }

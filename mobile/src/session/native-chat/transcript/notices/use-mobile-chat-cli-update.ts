@@ -5,6 +5,7 @@ import {
 } from '../../../../../../src/shared/agent-launch/installation/agent-cli-update'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
 import { runHostAgentCliUpdate } from '../../../../host-screen/identity/updates/host-agent-cli-updates'
+import { triggerError } from '../../../../platform/haptics/haptics'
 import { useWorkspaceOnPairedHost } from '../../../../navigation/workspace-execution-host'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
@@ -34,8 +35,12 @@ export function useMobileChatCliUpdate(input: {
         hostId,
         online,
         ready: supported && !statusPending,
-        run: (agent: AgentCliUpdateAgent) =>
-          client ? runHostAgentCliUpdate(hostId, client, agent) : Promise.resolve()
+        run: async (agent: AgentCliUpdateAgent) => {
+          // The update no longer buzzes on its own; the card that started it does.
+          if (client && (await runHostAgentCliUpdate(hostId, client, agent))) {
+            triggerError()
+          }
+        }
       }
     }
     return { kind: 'terminal' as const, online }

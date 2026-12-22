@@ -1,19 +1,22 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { AutomationRunStatus } from '../../../../../shared/automations/history/automation-run'
+import type {
+  AutomationRun,
+  AutomationRunStatus
+} from '../../../../../shared/automations/history/automation-run'
 import { formatAutomationDateTime } from '../automation-page-parts'
 import { formatAutomationCost } from './automation-usage-model'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
+import { automationRunOccurrenceLabel } from './automation-run-occurrences'
 import type { AutomationRunWorkspaceDisplay } from './automation-run-workspace-display'
 
 // Run | Result | Workspace | Spend — shared by an automation's history and the Runs page.
-export const AUTOMATION_RUN_TABLE_GRID_CLASS =
-  'grid w-full grid-cols-[minmax(9rem,1fr)_minmax(6rem,8.5rem)_minmax(8rem,1.2fr)_minmax(4rem,5rem)] gap-3'
+export const AUTOMATION_RUN_TABLE_GRID_CLASS = `grid ${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[minmax(9rem,1fr)_minmax(6rem,8.5rem)_minmax(8rem,1.2fr)_minmax(4rem,5rem)] gap-3`
 // The Runs page adds the automation after the run.
-export const AUTOMATION_RUNS_DASHBOARD_GRID_CLASS =
-  'grid w-full grid-cols-[minmax(8rem,.8fr)_minmax(10rem,1.2fr)_minmax(6rem,8.5rem)_minmax(8rem,1fr)_minmax(4rem,5rem)] gap-3'
+export const AUTOMATION_RUNS_DASHBOARD_GRID_CLASS = `grid ${LIST_TABLE_SPAN_TRACKS_CLASS} grid-cols-[minmax(8rem,.8fr)_minmax(10rem,1.2fr)_minmax(6rem,8.5rem)_minmax(8rem,1fr)_minmax(4rem,5rem)] gap-3`
 
 export function AutomationRunTableHeaderCells({
   withAutomation = false
@@ -38,17 +41,18 @@ export function AutomationRunTableHeaderCells({
   )
 }
 
+// Row-size estimates add this for folded runs, which render the occurrence line.
+export const AUTOMATION_RUN_OCCURRENCE_LINE_PX = 20
+
 export function AutomationRunIdentityCell({
-  run,
-  extra
+  run
 }: {
-  run: { runNumber?: number; scheduledFor: number }
-  /** A further line, such as folded occurrences. */
-  extra?: React.ReactNode
+  run: Pick<AutomationRun, 'runNumber' | 'scheduledFor' | 'occurrenceCount' | 'lastOccurrenceAt'>
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const hasNumber = typeof run.runNumber === 'number'
+  const occurrenceLabel = automationRunOccurrenceLabel(run, t, intlLocale)
   return (
     <div className="min-w-0">
       <div className="truncate font-medium">{formatAutomationRunLabel(run, t, intlLocale)}</div>
@@ -57,7 +61,15 @@ export function AutomationRunIdentityCell({
           {formatAutomationDateTime(run.scheduledFor, t, intlLocale)}
         </div>
       ) : null}
-      {extra}
+      {/* The row's own date is the first occurrence; only this line says it recurred. */}
+      {occurrenceLabel ? (
+        <div
+          data-testid="automation-run-occurrences"
+          className="mt-1 truncate text-xs text-foreground"
+        >
+          {occurrenceLabel}
+        </div>
+      ) : null}
     </div>
   )
 }

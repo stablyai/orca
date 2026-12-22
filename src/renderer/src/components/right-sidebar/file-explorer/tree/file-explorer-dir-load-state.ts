@@ -53,3 +53,16 @@ export function withPendingFileExplorerDirCacheEntries(
   }
   return next
 }
+
+/** The dir's entry without its last read error; the same object when it has none. */
+export function withoutFileExplorerDirError(
+  prev: Record<string, DirCache>,
+  dirPath: string
+): Record<string, DirCache> {
+  const entry = prev[dirPath]
+  if (entry?.error === undefined) {
+    return prev
+  }
+  const { error: _error, ...rest } = entry
+  return { ...prev, [dirPath]: rest }
+}

@@ -1,4 +1,5 @@
 import { translate } from '../i18n/mobile-i18n'
+import { recordTerminalInputHistory } from '../terminal/history/terminal-input-history'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import {
   useCallback,
@@ -12,7 +13,7 @@ import {
 import { useMobileDictation } from '../hooks/use-mobile-dictation'
 import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { triggerError } from '../platform/haptics/haptics'
+import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
@@ -145,6 +146,8 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       if (!current) {
         return
       }
+      // Kept wherever the words land, even if they end up only on the clipboard.
+      recordTerminalInputHistory(text, 'dictation')
       const starting = screenFor(screensRef.current, current, true)
       if (starting?.shown() && starting.insert(text)) {
         return
@@ -243,6 +246,8 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
 
   const start = useCallback(
     async (next: MobileDictationOwner) => {
+      // On the press, the same frame as the mic: recording begins (a refusal buzzes again as an error).
+      triggerEdgeBump()
       ownerRef.current = next
       setOwner(next)
       try {

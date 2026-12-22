@@ -1,3 +1,4 @@
+import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import {
   closeStructuredAgentSessionChild,
   type StructuredAgentSessionCloseOptions
@@ -43,7 +44,9 @@ import {
   structuredWorkerProcessIncarnation,
   type StructuredWorkerIdentity
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
-import { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
+import type { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
+import { createStructuredAgentSessionForWorktreeLazily } from '../../structured-sessions/creation/structured-agent-session-create-lazy'
 
 // The worker's handle, keyed by its root session: a reused worker outlives the Dispatch that created it.
 // Its mail waits on journal edges only while mail is parked, through that mail's own watch.
@@ -116,6 +119,20 @@ async function seedListedAntigravityFamily(
   }
 }
 
+/** Whom a new worker chat acts for, stamped before it is founded, once its host can tell it is new. */
+async function stampWorkerChat(
+  runtime: OrcaRuntimeService,
+  worktreeId: string,
+  sessionId: string,
+  dispatchId: string
+): Promise<void> {
+  const dispatch = runtime.getOrchestrationDb().getDispatchContextById(dispatchId)
+  if (dispatch) {
+    await runtime.ensureStructuredAgentSessionHost()
+    stampWorkerChatActsFor(runtime, worktreeId, sessionId, dispatch.starter_person ?? 'owner')
+  }
+}
+
 export async function createStructuredWorkerSession(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
@@ -123,6 +140,7 @@ export async function createStructuredWorkerSession(args: {
   dispatchId: string
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
+  person: NewChatTabPerson
 }): Promise<{
   identity: StructuredWorkerIdentity
   host: StructuredAgentSessionHost
@@ -145,7 +163,8 @@ export async function createStructuredWorkerSession(args: {
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
   try {
-    created = await createStructuredAgentSessionForWorktree({
+    await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
       ensureHost: async () => {
         await args.runtime.ensureStructuredAgentSessionHost()
@@ -161,6 +180,7 @@ export async function createStructuredWorkerSession(args: {
       },
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
+      person: args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -290,8 +310,9 @@ export function preambleDispatchState(
     return submission.dispatchState
   }
   if (submission?.dispatchState === 'rejected') {
+    const fact = readAgentSessionFailureFact(submission.rejection)
     // Name the failure detail unless the reason already quotes it.
-    const detail = agentSessionFailureDetailText(readAgentSessionFailureFact(submission.rejection))
+    const detail = agentSessionFailureDetailText(fact)
     const quoted = detail ? quotedProviderDetail(detail) : ''
     const detailClause =
       quoted && !submission.reason?.includes(quoted) ? ` Details: ${quoted}.` : ''
@@ -300,7 +321,14 @@ export function preambleDispatchState(
       'dispatch_preamble_undelivered',
       `The dispatch preamble was not delivered${
         submission.rejection ? ` (${submission.rejection.kind})` : ''
-      }: ${reasonClause(submission.reason)}.${detailClause}`
+      }: ${reasonClause(submission.reason)}.${detailClause}`,
+      fact
+        ? {
+            failureKind: fact.kind,
+            ...(fact.agentUpdate ? { agentUpdate: fact.agentUpdate } : {}),
+            ...(detail ? { failureDetail: detail } : {})
+          }
+        : undefined
     )
   }
   // Only accepted proves delivery; adapter/transport unknown requires an outcome_unknown receipt that tells the coordinator to inspect.

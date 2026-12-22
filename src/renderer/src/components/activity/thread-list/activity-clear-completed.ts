@@ -28,13 +28,14 @@ export function planClearCompletedActivity(
   state: {
     activityClearedAtByPaneKey: Record<string, number>
   },
-  now: number = Date.now()
+  now: number = Date.now(),
+  isClearable: (thread: AgentPaneThread) => boolean = isClearableActivityThread
 ): ClearCompletedActivityPlan {
   const cutoffPatch: Record<string, number | null> = {}
   const restorePatch: Record<string, number | null> = {}
   let clearedThreadCount = 0
   for (const thread of threads) {
-    if (!isClearableActivityThread(thread)) {
+    if (!isClearable(thread)) {
       continue
     }
     clearedThreadCount += 1
@@ -48,9 +49,9 @@ export function planClearCompletedActivity(
 }
 
 /** Clear one completed thread immediately; bulk clearing owns the undo toast. */
-export function clearActivityThread(thread: AgentPaneThread): boolean {
+export function clearActivityThread(thread: AgentPaneThread, now?: number): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity([thread], state)
+  const plan = planClearCompletedActivity([thread], state, now)
   if (plan.clearedThreadCount === 0) {
     return false
   }

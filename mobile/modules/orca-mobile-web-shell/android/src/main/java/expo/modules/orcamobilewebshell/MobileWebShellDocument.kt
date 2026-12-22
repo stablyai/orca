@@ -95,7 +95,7 @@ internal class MobileWebShellDocument(private val context: Context) {
     blocker = null
     val fence = mobileWebShellNetworkFence(context)
     if (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT) {
-      blocker = installMobileWebShellNetworkApiBlocker(view, origin)
+      blocker = installMobileWebShellNetworkApiBlocker(view)
     }
     if (fence == MobileWebShellNetworkFence.UNAVAILABLE ||
       (fence == MobileWebShellNetworkFence.DOCUMENT_START_SCRIPT && blocker == null)
@@ -163,7 +163,7 @@ internal class MobileWebShellDocument(private val context: Context) {
         isStringMessage,
         loadState.hasCommittedDocument
       ) && json != null &&
-      bridgeGate.accepts(json.toByteArray(Charsets.UTF_8).size)
+      bridgeGate.accepts(utf8ByteLength(json))
     ) {
       replyProxy = proxy
       sink?.documentBridgeMessage(json)
@@ -173,11 +173,38 @@ internal class MobileWebShellDocument(private val context: Context) {
   /** Throw so a host chunking bug rejects rather than leaving its request unsettled. */
   fun postBridgeMessage(json: String) {
     val proxy = replyProxy ?: throw MobileWebShellBridgeUnavailableException()
-    val byteCount = json.toByteArray(Charsets.UTF_8).size
+    val byteCount = utf8ByteLength(json)
     if (!acceptsMobileWebShellBridgeByteCount(byteCount)) {
       throw MobileWebShellBridgeMessageTooLargeException(byteCount)
     }
     proxy.postMessage(json)
+  }
+
+  /** Counts UTF-8 bytes without allocating a temporary ByteArray copy on the UI thread per frame. */
+  private fun utf8ByteLength(value: String): Int {
+    var bytes = 0
+    var index = 0
+    val len = value.length
+    while (index < len) {
+      val code = value[index].code
+      if (code < 0x80) {
+        bytes += 1
+      } else if (code < 0x800) {
+        bytes += 2
+      } else if (code in 0xd800..0xdbff && index + 1 < len) {
+        val next = value[index + 1].code
+        if (next in 0xdc00..0xdfff) {
+          bytes += 4
+          index += 1
+        } else {
+          bytes += 3
+        }
+      } else {
+        bytes += 3
+      }
+      index += 1
+    }
+    return bytes
   }
 
   /** A frame from the shell itself, to the frame that spoke. */

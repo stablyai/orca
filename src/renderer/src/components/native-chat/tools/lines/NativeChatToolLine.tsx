@@ -1,5 +1,4 @@
 import { useMemo } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -27,6 +26,7 @@ import {
 } from '../../../../../../shared/native-chat/tools/native-chat-diff'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../../messages/events/native-chat-timeline-row'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 
 const TARGET_CLASS =
@@ -52,7 +52,7 @@ function ToolLineDetail({
       ? diffFromText(block.output)
       : null
   return (
-    <div className="ml-6 space-y-1.5 py-1">
+    <div className="ml-5 space-y-1.5 py-1">
       {results.length > 0 ? <NativeChatSearchResults results={results} /> : null}
       {diff ? <NativeChatDiffView lines={diff} /> : null}
       {!diff && fullCommand ? (
@@ -116,7 +116,7 @@ export function NativeChatToolLine({
         type="button"
         onClick={() => hasDetail && setExpanded(!expanded)}
         className={cn(
-          'group/tool-line flex min-h-6.5 w-full items-center gap-2 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          'group/tool-line group/timeline-row flex min-h-6.5 w-full items-center gap-1.5 rounded-md text-left font-sans text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
           hasDetail ? 'cursor-pointer' : 'cursor-default'
         )}
         aria-expanded={hasDetail ? expanded : undefined}
@@ -130,45 +130,44 @@ export function NativeChatToolLine({
           />
         ) : (
           /* Translated result labels identify no tool category; reserve an empty slot for alignment. */
-          <span aria-hidden className="size-4 shrink-0" />
+          <span aria-hidden className="size-3.5 shrink-0" />
         )}
-        {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
-        {commandAlone ? (
-          // The run's header already says these ran; the row is the command itself.
-          <span className="sr-only">{label?.verb} </span>
-        ) : (
-          <span
-            className={cn(
-              'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
-              label?.verb ? 'shrink-0' : 'min-w-0 truncate'
-            )}
-          >
-            {label?.verb ??
-              (isCall ? <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} /> : name)}
-          </span>
-        )}
-        {label?.filePath ? (
-          <NativeChatToolFileTarget
-            path={label.filePath}
-            label={label.target}
-            className={TARGET_CLASS}
-          />
-        ) : (label?.target ?? resultPreview) ? (
-          <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
-            {label?.target ?? resultPreview}
-          </span>
-        ) : null}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
-          {isCall ? <NativeChatCommandMetadata block={block} /> : null}
-          {hasDetail ? (
-            <ChevronRight
+        <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+          {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
+          {commandAlone ? (
+            // The run's header already says these ran; the row is the command itself.
+            <span className="sr-only">{label?.verb} </span>
+          ) : (
+            <span
               className={cn(
-                'size-3.5 shrink-0 text-chat-foreground-faint transition-transform motion-reduce:transition-none',
-                expanded && 'rotate-90'
+                'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
+                label?.verb ? 'shrink-0' : 'min-w-0 truncate'
               )}
+            >
+              {label?.verb ??
+                (isCall ? (
+                  <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} />
+                ) : (
+                  name
+                ))}
+            </span>
+          )}
+          {label?.filePath ? (
+            <NativeChatToolFileTarget
+              path={label.filePath}
+              label={label.target}
+              className={TARGET_CLASS}
             />
+          ) : (label?.target ?? resultPreview) ? (
+            <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
+              {label?.target ?? resultPreview}
+            </span>
           ) : null}
+          {isCall ? <NativeChatCommandMetadata block={block} /> : null}
         </span>
+        {hasDetail ? (
+          <NativeChatTimelineRightSlot kind="chevron" open={expanded} className="ms-0 size-3.5" />
+        ) : null}
       </button>
       {hasDetail ? (
         <NativeChatExpandable open={expanded}>

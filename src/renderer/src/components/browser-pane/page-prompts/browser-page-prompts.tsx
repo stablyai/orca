@@ -105,6 +105,8 @@ function askWithHandlers(
   signal: AbortSignal
 ): Promise<unknown> {
   switch (request.kind) {
+    case 'cookie-import':
+      return handlers['cookie-import'].ask(confirm, request.details, signal)
     case 'external-app':
       return handlers['external-app'].ask(confirm, request.details, signal)
     case 'http-auth':
@@ -206,7 +208,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
   }
 
   const syncWatchers = (): void => {
-    if (pending.size > 0 && !stopWatchers) {
+    if (pendingByPageId.size > 0 && !stopWatchers) {
       const stopActivity = onBrowserGuestActivity((pageId) => {
         const entries = pendingByPageId.get(pageId)
         if (!entries) {
@@ -251,7 +253,7 @@ function subscribeBrowserPagePrompts(confirm: ConfirmationDialogContextValue): (
         stopActivity()
         stopStore()
       }
-    } else if (pending.size === 0 && stopWatchers) {
+    } else if (pendingByPageId.size === 0 && stopWatchers) {
       stopWatchers()
       stopWatchers = null
     }

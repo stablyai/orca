@@ -1,43 +1,23 @@
-import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import type { RolloutConfig } from '../../updater/rollout/rollout-flags'
 import {
-  latestRolloutConfig,
-  loadCachedRolloutConfig,
-  onRolloutConfigReceived,
-  resolveRolloutFlag,
-  type RolloutConfig
-} from '../../updater/rollout/rollout-flags'
+  journalRolloutFlagForLaunch,
+  loadJournalRolloutConfig,
+  watchJournalRolloutFlag
+} from './journal-rollout-flag'
 
-/** Before a writer starts, so the saved kill switch applies from the launch's first write. */
+const FLAG = 'journal-stored-output-writes'
+
 export function loadJournalStoredOutputRollout(): Promise<void> {
-  return hasAppEnvironment() ? loadCachedRolloutConfig() : Promise.resolve()
+  return loadJournalRolloutConfig()
 }
 
-/**
- * Compressed tool-output writes for this launch: on unless the rollout block turned them off. Only
- * the desktop receives that block, so a remote host's store follows its build default.
- */
-export function journalStoredOutputWritesForLaunch(config = latestRolloutConfig()): boolean {
-  if (!hasAppEnvironment()) {
-    return true
-  }
-  return resolveRolloutFlag('journal-stored-output-writes', {
-    config,
-    appVersion: getAppEnvironment().getVersion(),
-    installId: null
-  })
+export function journalStoredOutputWritesForLaunch(config?: RolloutConfig): boolean {
+  return journalRolloutFlagForLaunch(FLAG, config)
 }
 
-/** A block received while running moves a running writer too; reads work either way. */
 export function watchJournalStoredOutputRollout(
   initial: boolean,
   apply: (enabled: boolean) => void
 ): () => void {
-  let current = initial
-  return onRolloutConfigReceived((config: RolloutConfig) => {
-    const next = journalStoredOutputWritesForLaunch(config)
-    if (next !== current) {
-      current = next
-      apply(next)
-    }
-  })
+  return watchJournalRolloutFlag(FLAG, initial, apply)
 }

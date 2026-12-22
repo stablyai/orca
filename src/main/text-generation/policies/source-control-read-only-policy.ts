@@ -5,6 +5,12 @@ import {
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import {
+  HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG,
+  HAS_ANTIGRAVITY_MODE_FLAG,
+  HAS_ANTIGRAVITY_SETTINGS_FLAG,
+  prepareAntigravityTextTaskPolicy
+} from './source-control-antigravity-policy'
 import { prepareKimiTextTaskPolicy } from './source-control-kimi-policy'
 import { z } from 'zod'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
@@ -123,11 +129,33 @@ export function prepareSourceControlReadOnlyPlan(input: {
   async function prepare(): Promise<CommitMessagePlan<GenerationArgument>> {
     const { plan, target, signal } = input
     const naming = input.operation === 'conversation-name'
+    const toolFree = plan.toolFree === true || input.operation === 'dictation-cleanup'
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan
       }
       throw new Error('The agent cannot apply the text task tool policy')
+    }
+    if (input.agentId === 'antigravity') {
+      const help = await probe([...(plan.policyProbeArgs ?? []), '--help'])
+      const helpTexts = [help.stdout, help.stderr]
+      if (!helpTexts.some((text) => HAS_ANTIGRAVITY_SETTINGS_FLAG.test(text))) {
+        if (naming && !toolFree) {
+          return plan
+        }
+        throw new Error('The agent cannot apply session-only text task settings')
+      }
+      return prepareAntigravityTextTaskPolicy(
+        plan,
+        (file) => recipeFile(file, target, signal, plan.env),
+        {
+          toolFree,
+          supportsMode: helpTexts.some((text) => HAS_ANTIGRAVITY_MODE_FLAG.test(text)),
+          supportsDisableSlashCommands: helpTexts.some((text) =>
+            HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG.test(text)
+          )
+        }
+      )
     }
     if (input.agentId === 'kimi') {
       const selected = findOptionOccurrence(

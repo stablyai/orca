@@ -1,12 +1,21 @@
+import type { IMessageCard } from '../connector-imessage-contract'
 // A bot's connectors as one list: each Slack workspace, Linear workspace and GitHub org it is in,
 // Google, Webhooks, the apps it signed in to through Composio, and the apps it has as tools. The
 // desktop and the phone both list these rows, each from what its own reads say of every service.
 import {
+  botDiscordServers,
+  botLarkApps,
+  botLarkServiceName,
   botLinearWorkspaces,
   botMembersFrom,
   botSlackApps,
+  botTelegramBots,
+  botTelegramHandle,
   type Bot,
-  type BotLinear
+  type BotDiscordServer,
+  type BotLarkApp,
+  type BotLinear,
+  type BotTelegramLink
 } from '../bot-types'
 import type { BotOwnTool, BotToolProblem } from '../bot-tools'
 import { COMPOSIO_SESSION_MCP_URL, type ComposioConnection } from '../composio/composio-apps'
@@ -50,6 +59,10 @@ type UntitledEntry<Connection, Tool extends AppTool> = { key: string; needsOwner
       /** Its app is installed but needs Slack's update, not a sign-in. */ updateNeeded?: true
     }
   | { kind: 'linear'; linear: BotLinear }
+  | { kind: 'discord'; discord: BotDiscordServer }
+  | { kind: 'imessage'; imessage: IMessageCard }
+  | { kind: 'telegram'; telegram: BotTelegramLink }
+  | { kind: 'lark'; lark: BotLarkApp }
   | {
       kind: 'github'
       /** None: GitHub as a whole, until it is linked and installed. */ installation?: ConnectorGitHubInstallation
@@ -77,6 +90,9 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
     updateNeeded: boolean
   }
   linearNeedsOwner: (workspace: BotLinear) => boolean
+  discordNeedsOwner?: (server: BotDiscordServer) => boolean
+  telegramNeedsOwner?: (tg: BotTelegramLink) => boolean
+  larkNeedsOwner?: (app: BotLarkApp) => boolean
   github: {
     /** The orgs Orca is installed in where the host is linked; none until read. */
     installations: readonly ConnectorGitHubInstallation[]
@@ -101,12 +117,26 @@ export type BotConnectorFacts<Connection extends ComposioSignIn, Tool extends Ap
 
 type ConnectorBot = Pick<
   Bot,
-  'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'members' | 'github' | 'google'
+  | 'slack'
+  | 'slackApps'
+  | 'linear'
+  | 'linearWorkspaces'
+  | 'discordServers'
+  | 'telegramBots'
+  | 'larkApps'
+  | 'members'
+  | 'github'
+  | 'google'
 >
 
 /** URL servers other than Composio's own, which is drawn as its apps. */
 export function isBotAppTool(tool: AppTool): boolean {
   return isBotUrlTool(tool) && !COMPOSIO_SESSION_MCP_URL.test(tool.detail)
+}
+
+/** A tool's connector entry key, which follows its name. */
+export function botToolAppEntryKey(name: string): string {
+  return `app:${name}`
 }
 
 /** Saved values go through Orca's relay, so neither Orca nor its agent's CLI signs in. */
@@ -184,6 +214,43 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       { service: 'Linear', place: workspace.workspaceName }
     )
   }
+  for (const server of botDiscordServers(bot)) {
+    add(
+      {
+        kind: 'discord',
+        key: `discord:${server.guildId}`,
+        discord: server,
+        needsOwner: facts.discordNeedsOwner?.(server) ?? false
+      },
+      { service: 'Discord', place: server.guildName }
+    )
+  }
+  for (const tg of botTelegramBots(bot)) {
+    add(
+      {
+        kind: 'telegram',
+        key: `telegram:${tg.telegramBotId}`,
+        telegram: tg,
+        needsOwner: facts.telegramNeedsOwner?.(tg) ?? false
+      },
+      { service: 'Telegram', place: botTelegramHandle(tg) }
+    )
+  }
+  for (const app of botLarkApps(bot)) {
+    add(
+      {
+        kind: 'lark',
+        key: `lark:${app.appId}`,
+        lark: app,
+        needsOwner: facts.larkNeedsOwner?.(app) ?? false
+      },
+      {
+        service: botLarkServiceName(app),
+        place: app.tenantName ?? null,
+        hints: [app.botName, app.appId]
+      }
+    )
+  }
   if (bot.github) {
     const removed = bot.github.removedInstallationIds ?? []
     const orgs = facts.github.installations.filter(
@@ -253,7 +320,12 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
   }
   for (const app of facts.tools ? botToolAppsOf(facts.tools.own, facts.tools.problems) : []) {
     add(
-      { kind: 'app', key: `app:${app.tool.name}`, ...app, needsOwner: botToolAppNeedsOwner(app) },
+      {
+        kind: 'app',
+        key: botToolAppEntryKey(app.tool.name),
+        ...app,
+        needsOwner: botToolAppNeedsOwner(app)
+      },
       {
         service: app.app?.name ?? botToolTitle(app.tool.name),
         hints: [botToolSubtitle(app.tool)]

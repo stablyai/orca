@@ -5,6 +5,7 @@ import type {
   TerminalTab
 } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type {
+  PaneLaunchStatus,
   PaneResumeOutcome,
   PaneStartStatus
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -56,6 +57,8 @@ export type TerminalState = {
   terminalPaneStartsByPaneKey: Record<string, TerminalPaneStart>
   /** Unsaved main-published agent resume outcome scoped to the named terminal. */
   terminalPaneResumeOutcomesByPaneKey: Record<string, TerminalPaneResumeOutcome>
+  /** Unsaved main-published launch status of a window tab's agent, scoped to the named terminal. */
+  terminalPaneLaunchStatusesByPaneKey: Record<string, TerminalPaneLaunchStatus>
   /** Local-only parked scrollback by tab/leaf; never upload, read via resolveLeafScrollbackBuffers (WorkspaceSessionState.localOnlyScrollbackByTabId). */
   localOnlyScrollbackByTabId: Record<string, Record<string, string>>
   recentQuickCommandIdByGroup: Record<string, string>
@@ -85,6 +88,8 @@ export type TerminalState = {
       agentArgsOverride?: string | null
       draftPrompt?: string
       sessionOptions?: Record<string, SessionOptionValue>
+      /** Options `command` applies, for paired phones only. */
+      launchSessionOptions?: Record<string, SessionOptionValue>
       initialAgentStatus?: {
         agent: TuiAgent
         prompt: string
@@ -153,8 +158,10 @@ export type TerminalSlice = TerminalState & TerminalActions & PairedTerminalTabC
 export type TerminalStoreSet = Parameters<StateCreator<AppState, [], [], AppState>>[0]
 export type TerminalStoreGet = Parameters<StateCreator<AppState, [], [], AppState>>[1]
 
-export type TerminalPaneStart = { status: PaneStartStatus; reason?: string }
+export type TerminalPaneStart = { status: PaneStartStatus; reason?: string; exitCode?: number }
 /** `ptyGeneration` tells two starts under one terminal id apart (a daemon session id is reused). */
+export type TerminalPaneLaunchStatus = { ptyId: string; status: PaneLaunchStatus }
+
 export type TerminalPaneResumeOutcome = {
   ptyId: string
   ptyGeneration?: number

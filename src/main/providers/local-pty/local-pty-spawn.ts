@@ -1,3 +1,8 @@
+import { isHostStoppingOrShuttingDown } from '../../startup/quit/host-shutdown-state'
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../../daemon/providers/lifecycle/daemon-restart-state'
 import { randomUUID } from 'node:crypto'
 import { noteTerminalRuntimeReleaseUser } from '../../node-runtime/managed-runtime-release-users'
 import { win32 as pathWin32 } from 'node:path'
@@ -25,6 +30,7 @@ import {
   reattachLocalPty,
   reserveLocalPtySpawn
 } from './local-pty-spawn-state'
+import { loadHeadlessEmulator } from '../../daemon/emulation/headless-emulator-loader'
 import { loadLocalPtyRuntimeSpawn } from './local-pty-runtime-spawn'
 import { destroyPtyProcess } from './local-pty-termination'
 import { updateHistoryEnvForFallback } from '../../pty/history/terminal-history'
@@ -35,37 +41,53 @@ export async function spawnLocalPty(
   args: PtySpawnOptions,
   getOptions: () => LocalPtyProviderOptions
 ): Promise<PtySpawnResult> {
-  const reattachId = normalizeLocalCallerSessionId(args.sessionId, args.attachOnly === true)
-  if (reattachId) {
-    const pendingShutdown = ptyShutdownOperations.get(reattachId)
-    if (pendingShutdown) {
-      await pendingShutdown.promise
-    }
-    const existing = reattachLocalPty(reattachId, args.cols, args.rows)
-    if (existing) {
-      return existing
-    }
+  if (isHostStoppingOrShuttingDown()) {
+    throw new Error('Local terminal startup canceled')
   }
-  if (args.attachOnly) {
+  if (isDaemonRestartInFlight()) {
+    throw new LocalPtyProviderChangedError()
+  }
+  const reattachId = normalizeLocalCallerSessionId(args.sessionId, args.attachOnly === true)
+  if (args.attachOnly && !reattachId) {
     throw new SessionNotFoundError(args.sessionId ?? '')
   }
-  const jcodeRuntimeDir = args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
-  if (jcodeRuntimeDir) {
-    try {
-      await mkdir(jcodeRuntimeDir, { recursive: true })
-    } catch {
-      // Runtime-dir failure must not block ordinary shells; let jcode choose its own default.
-      delete args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
-    }
-  }
   const id = allocatePtyId(reattachId ?? undefined, args.worktreeId)
+  // Reserve before any await so daemon restart/uninstall cancellation sees and drains every in-flight local spawn.
   return runCancelableLocalPtySpawn(id, async (throwIfCanceled, cancellation) => {
+    if (reattachId) {
+      const pendingShutdown = ptyShutdownOperations.get(reattachId)
+      if (pendingShutdown) {
+        await pendingShutdown.promise
+        throwIfCanceled()
+      }
+      const existing = reattachLocalPty(reattachId, args.cols, args.rows)
+      if (existing) {
+        return existing
+      }
+    }
+    if (args.attachOnly) {
+      throw new SessionNotFoundError(args.sessionId ?? '')
+    }
+    throwIfCanceled()
+    const emulatorReady = loadHeadlessEmulator()
+    // Preflight can fail or be canceled before the native launch awaits this promise.
+    void emulatorReady.catch(() => {})
+    const jcodeRuntimeDir = args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
+    if (jcodeRuntimeDir) {
+      try {
+        await mkdir(jcodeRuntimeDir, { recursive: true })
+      } catch {
+        // Runtime-dir failure must not block ordinary shells; let jcode choose its own default.
+        delete args.env?.[JCODE_RUNTIME_DIR_ENV_KEY]
+      }
+      throwIfCanceled()
+    }
     const incarnationId = randomUUID()
     let plan = createLocalPtyLaunchPlan(args, getOptions)
     if (plan instanceof DeferredLocalPtyLaunchPlan) {
-      const available = await plan.availability
+      const resolved = await plan.pending
       throwIfCanceled()
-      plan = plan.finish(available)
+      plan = plan.finish(resolved)
     }
     throwIfCanceled()
     // Daemon-off (the daemon failed to start) a restore spawns here: same E9 hold as the daemon's.
@@ -100,7 +122,11 @@ export async function spawnLocalPty(
     })
 
     const fallbackHistory = historyResult?.historyDir ? historyResult : undefined
-    const [spawn] = await Promise.all([loadLocalPtyRuntimeSpawn(), prepareMacosTccLoginShell()])
+    const [spawn] = await Promise.all([
+      loadLocalPtyRuntimeSpawn(),
+      prepareMacosTccLoginShell(),
+      emulatorReady
+    ])
     return reserveLocalPtySpawn(id, async () => {
       const checkCanceled = (): void => {
         throwIfCanceled()

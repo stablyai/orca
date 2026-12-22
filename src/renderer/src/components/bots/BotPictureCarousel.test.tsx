@@ -19,7 +19,10 @@ const FACES: BotPictureFace[] = KEYS.map((key) => ({
   fallback: ''
 }))
 
-function carousel(index: number): React.JSX.Element {
+function carousel(
+  index: number,
+  handlers: { onPick?: () => void; onIndexChange?: (index: number) => void } = {}
+): React.JSX.Element {
   return (
     <TooltipProvider>
       <BotPictureCarousel
@@ -27,7 +30,8 @@ function carousel(index: number): React.JSX.Element {
         index={index}
         dropping={false}
         description=""
-        onIndexChange={() => {}}
+        onIndexChange={handlers.onIndexChange ?? (() => {})}
+        onPick={handlers.onPick}
       />
     </TooltipProvider>
   )
@@ -68,5 +72,22 @@ describe('BotPictureCarousel outfits while sliding', () => {
     rerender(carousel(2))
 
     expect(dressed('a')).toBe(false)
+  })
+})
+
+describe('BotPictureCarousel pick', () => {
+  it('picks on a click or Enter on the current face, and only browses from a neighbour', () => {
+    const onPick = vi.fn()
+    const onIndexChange = vi.fn()
+    render(carousel(1, { onPick, onIndexChange }))
+    fireEvent.click(document.querySelector('[data-face="c"]')!)
+    expect(onPick).not.toHaveBeenCalled()
+    expect(onIndexChange).toHaveBeenCalledWith(2)
+
+    fireEvent.click(document.querySelector('[data-face="b"]')!)
+    fireEvent.keyDown(document.querySelector('[aria-roledescription="carousel"]')!, {
+      key: 'Enter'
+    })
+    expect(onPick).toHaveBeenCalledTimes(2)
   })
 })

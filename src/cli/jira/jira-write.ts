@@ -11,6 +11,7 @@ import { readCommandBody } from '../arguments/command-body-input'
 import {
   getOptionalJsonFlag,
   getOptionalStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
@@ -74,9 +75,11 @@ async function applyUpdate(context: HandlerContext, updates: JiraIssueUpdate): P
 
 function requiredLabels(context: HandlerContext): string[] {
   const labels = [
-    ...new Set(getRepeatedStringFlag(context.flags, 'label').map((value) => value.trim()))
+    ...new Set(
+      getPresentNonBlankRepeatedStringFlag(context.flags, 'label').map((value) => value.trim())
+    )
   ]
-  if (!labels.length || labels.some((label) => !label || /\s/.test(label))) {
+  if (!labels.length || labels.some((label) => /\s/.test(label))) {
     throw new RuntimeClientError(
       'invalid_argument',
       '--label is required and each label must be nonempty without whitespace.'
@@ -151,7 +154,6 @@ async function create(context: HandlerContext): Promise<void> {
       'Project, issue type and title cannot be blank.'
     )
   }
-  const description = await readJiraBody(context, false)
   const fieldsJson = getOptionalJsonFlag(context.flags, 'fields-json')
   let customFields: Record<string, unknown> | undefined
   if (fieldsJson !== undefined) {
@@ -168,6 +170,7 @@ async function create(context: HandlerContext): Promise<void> {
       )
     }
   }
+  const description = await readJiraBody(context, false)
   const userFieldKeys = getRepeatedStringFlag(context.flags, 'user-field')
   const target = await resolveJiraTarget(context)
   const { result: projects } = await context.client.call<JiraProject[]>('jira.listProjects', {

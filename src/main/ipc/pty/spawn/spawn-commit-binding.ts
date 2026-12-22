@@ -1,3 +1,4 @@
+import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { PersistPtyBindingArgs } from '../../../persistence/loading-store/terminal-bindings/pty-binding-persistence'
 import { createTerminalSessionStateSaveFailureMessage } from '../../../../shared/workspace-session/terminal-session-state-save-failure'
@@ -32,9 +33,14 @@ export async function savePtySpawnPaneBinding(
   connectionId: string | null | undefined
 ): Promise<void> {
   const replaced = state.replacedPaneOwner
+  // The swap has always used `local` for host panes (SSH too); only a teammate's pane moves.
+  const swapHostId = personWorkspacePartition(binding.worktreeId) ?? undefined
   try {
     const persisted = replaced
-      ? await store.persistPtyBinding(swapReplacedPaneBinding(store, binding, replaced))
+      ? await store.persistPtyBinding(
+          swapReplacedPaneBinding(store, binding, replaced, swapHostId),
+          swapHostId
+        )
       : await persistFreshPaneBinding(store, binding, connectionId, absentOwner)
     if (persisted === false) {
       throw new Error(refusal)

@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { Pressable, View } from 'react-native'
 import { Check, ChevronLeft, ChevronRight, MessageSquare, Plus, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -9,6 +9,7 @@ import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { canMarkMobileDiffReviewItemViewed } from './MobileDiffReviewFileSummary'
 import type { LineRange } from './MobileDiffReviewLines'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 
 type Props = {
   busyAction: string | null
@@ -59,7 +60,6 @@ export function MobileDiffReviewFooter({
           disabled: false,
           onPress: onMarkViewed
         }
-  const PrimaryIcon = primary.icon
   if (selection) {
     const label =
       selection.startLine === selection.line
@@ -85,17 +85,13 @@ export function MobileDiffReviewFooter({
           >
             <X size={20} color={colors.textPrimary} strokeWidth={2.2} />
           </Pressable>
-          <Pressable
-            style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonPressed]}
-            onPress={() => onComment(selection)}
-            accessibilityRole="button"
-            accessibilityLabel={label}
-          >
-            <MessageSquare size={17} color={colors.bgBase} strokeWidth={2.2} />
-            <Text style={styles.primaryButtonText} numberOfLines={1}>
-              {label}
-            </Text>
-          </Pressable>
+          <View style={styles.footerPrimary}>
+            <SheetPrimaryButton
+              label={label}
+              icon={MessageSquare}
+              onPress={() => onComment(selection)}
+            />
+          </View>
         </View>
       </View>
     )
@@ -111,29 +107,16 @@ export function MobileDiffReviewFooter({
         >
           <ChevronLeft size={20} color={colors.textPrimary} strokeWidth={2.2} />
         </Pressable>
-        <Pressable
-          style={({ pressed }) => [
-            styles.primaryButton,
-            primary.disabled && styles.buttonDisabled,
-            pressed && styles.buttonPressed
-          ]}
-          disabled={primary.disabled}
-          onPress={primary.onPress}
-          accessibilityRole="button"
-          accessibilityLabel={primary.label}
-          accessibilityState={{ disabled: primary.disabled, busy }}
-        >
-          {busy && stages ? (
-            <ActivityIndicator size="small" color={colors.bgBase} />
-          ) : (
-            <>
-              <PrimaryIcon size={17} color={colors.bgBase} strokeWidth={2.2} />
-              <Text style={styles.primaryButtonText} numberOfLines={1}>
-                {primary.label}
-              </Text>
-            </>
-          )}
-        </Pressable>
+        <View style={styles.footerPrimary}>
+          <SheetPrimaryButton
+            label={primary.label}
+            icon={primary.icon}
+            // Staging spins in place; any other busy action only holds the button still.
+            busy={busy && stages}
+            disabled={primary.disabled && !(busy && stages)}
+            onPress={primary.onPress}
+          />
+        </View>
         <Pressable
           style={({ pressed }) => [styles.navButton, pressed && styles.buttonPressed]}
           onPress={() => onMoveFile('next')}

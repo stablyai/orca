@@ -1,155 +1,153 @@
-// Load only the workspaces a pane admission or withdrawal can read: its own, those holding an id it names, and every workspace the Loader ties to them.
+// Load only the workspaces a layout command can read: its own, those holding an id it names, and every workspace tied to them.
 
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import {
-  loadWorkspaceLayoutWithoutReport,
-  workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
 import { resolveWorktreeId } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-records'
 import {
   leafShareRef,
-  loadedShareRefs,
   rowShareRef,
-  sliceWorkspaceSession,
-  storedShareRefs,
   worktreeShareRef
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
+import {
+  buildFreshSessionRefsForSession,
+  groupShareRef,
+  loadTiedSlice,
+  pageShareRef,
+  tabShareRef,
+  tieWorkspaces,
+  tieWorkspacesWithRefs,
+  type TiedWorkspaces
+} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-ties'
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
 } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { SessionRefsIndex } from '../../../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { verifyCachedSessionRefsIndex } from './sliced-command-load-oracle'
 
-/** Past this many tied workspaces a whole load is as cheap and simpler to trust. */
-const MAX_SLICED_WORKSPACES = 64
-
-/** The workspace a pane command targets and the tab, pane and group ids it names. */
+/** The workspace(s) a command targets and the tab, pane, group, and browser page ids it names. */
 export type PaneCommandIds = {
   workspace: string
-  tabId: string
+  extraWorkspaces?: readonly string[]
+  tabIds: readonly (string | undefined)[]
   leafIds: readonly (string | undefined)[]
-  groupId?: string
+  groupIds?: readonly (string | undefined)[]
+  pageIds?: readonly (string | undefined)[]
 }
 
-const tabShareRef = (tabId: string): string => `tab:${tabId}`
-const groupShareRef = (groupId: string): string => `group:${groupId}`
+const named = (ids: readonly (string | undefined)[] | undefined): string[] =>
+  (ids ?? []).filter((id) => id !== undefined)
 
-/** Loader refs plus the tab and group ids commands check across workspaces. */
-function workspaceRefs(session: WorkspaceSessionState, key: string): Set<string> | null {
-  const stored = storedShareRefs(session, key)
-  if (!stored) {
-    return null
-  }
-  for (const tab of session.unifiedTabs?.[key] ?? []) {
-    stored.refs.add(tabShareRef(tab.id))
-    stored.refs.add(tabShareRef(tab.entityId))
-  }
-  for (const group of session.tabGroups?.[key] ?? []) {
-    stored.refs.add(groupShareRef(group.id))
-  }
-  return stored.refs
-}
-
-function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
+export function commandRefs(session: WorkspaceSessionState, ids: PaneCommandIds): string[] {
+  const tabIds = named(ids.tabIds)
+  const workspaces = [ids.workspace, ...(ids.extraWorkspaces ?? [])]
   const refs = [
-    worktreeShareRef(resolveWorktreeId({ session, key: ids.workspace })),
-    tabShareRef(ids.tabId),
-    rowShareRef(ids.tabId),
-    ...ids.leafIds.flatMap((leafId) => (leafId ? [leafShareRef(leafId)] : [])),
-    ...(ids.groupId ? [groupShareRef(ids.groupId)] : [])
+    ...workspaces.map((key) => worktreeShareRef(resolveWorktreeId({ session, key }))),
+    ...tabIds.flatMap((tabId) => [tabShareRef(tabId), rowShareRef(tabId)]),
+    ...named(ids.leafIds).map(leafShareRef),
+    ...named(ids.groupIds).map(groupShareRef),
+    ...named(ids.pageIds).map(pageShareRef)
   ]
-  // Main refuses to recreate a tab whose closed record sits in another workspace.
-  const closed = session.closedTerminalTabTombstonesByTabId?.[ids.tabId]
-  if (closed) {
-    refs.push(worktreeShareRef(closed.worktreeId))
+  for (const tabId of tabIds) {
+    // Main refuses to recreate a tab whose closed record sits in another workspace.
+    const closed = session.closedTerminalTabTombstonesByTabId?.[tabId]
+    if (closed) {
+      refs.push(worktreeShareRef(closed.worktreeId))
+    }
   }
   return refs
 }
 
+function finishTiedPaneSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  tied: TiedWorkspaces | null,
+  context: WorkspaceLayoutLoadContext
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
+  if (!tied) {
+    return null
+  }
+  if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
+    verifyCachedSessionRefsIndex(
+      session,
+      tied.refs,
+      () => buildFreshSessionRefsForSession(session),
+      tied.orderedKeys
+    )
+  }
+  const sliced = loadTiedSlice(hostId, session, tied, context)
+  return sliced ? { ...sliced, tied: tied.tied } : null
+}
+
+/** The sliced load for a batch of command targets, or null whenever only a whole-partition load is exact. */
+export function loadBatchCommandSlice(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  items: readonly PaneCommandIds[],
+  context: WorkspaceLayoutLoadContext
+): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
+  const workspaces = [
+    ...new Set(items.flatMap((item) => [item.workspace, ...(item.extraWorkspaces ?? [])]))
+  ]
+  const refs = items.flatMap((item) => commandRefs(session, item))
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspaces([session], workspaces, refs, hostId),
+    context
+  )
+}
+
+/** The sliced load using a caller-owned `SessionRefsIndex` (checked by the cache oracle in test/e2e). */
+export function loadPaneCommandSliceWithRefs(
+  hostId: WorkspaceSessionPartitionId,
+  session: WorkspaceSessionState,
+  ids: PaneCommandIds,
+  refs: SessionRefsIndex,
+  resolveOrderedKeys: (() => readonly string[]) | null,
+  context: WorkspaceLayoutLoadContext
+): {
+  loaded: LoadedWorkspaceLayout
+  slice: WorkspaceSessionState
+  tied: ReadonlySet<string>
+} | null {
+  return finishTiedPaneSlice(
+    hostId,
+    session,
+    tieWorkspacesWithRefs(refs, resolveOrderedKeys, [ids.workspace], commandRefs(session, ids)),
+    context
+  )
+}
+
 /** The sliced load, or null whenever only a whole-partition load is exact. */
 export function loadPaneCommandSlice(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds,
   context: WorkspaceLayoutLoadContext
 ): { loaded: LoadedWorkspaceLayout; slice: WorkspaceSessionState } | null {
-  const legacy = session.terminalSurfaceTombstonesByPaneKey
-  if (legacy && Object.keys(legacy).length > 0) {
-    return null
-  }
-  const order = workspaceKeys(session)
-  const refs = new ReverseIndexedMap<string, ReadonlySet<string>, string>((value) => value)
-  for (const key of order) {
-    const held = workspaceRefs(session, key)
-    // A row saved before pane layouts takes its pane id from partition-wide records.
-    if (!held) {
-      return null
-    }
-    refs.set(key, held)
-  }
-  const tied = new Set<string>()
-  const queue = commandRefs(session, ids)
-  const seen = new Set(queue)
-  const visit = (key: string): boolean => {
-    if (tied.has(key)) {
-      return true
-    }
-    if (tied.size === MAX_SLICED_WORKSPACES) {
-      return false
-    }
-    tied.add(key)
-    for (const ref of refs.get(key)!) {
-      if (!seen.has(ref)) {
-        seen.add(ref)
-        queue.push(ref)
-      }
-    }
-    return true
-  }
-  if (refs.has(ids.workspace) && !visit(ids.workspace)) {
-    return null
-  }
-  for (let ref = queue.pop(); ref !== undefined; ref = queue.pop()) {
-    for (const key of refs.keysFor(ref)) {
-      if (!visit(key)) {
-        return null
-      }
-    }
-  }
-  const keys = order.filter((key) => tied.has(key))
-  const worktreeIds = new Set(
-    [...seen].flatMap((ref) => (ref.startsWith('worktree:') ? [ref.slice('worktree:'.length)] : []))
-  )
-  const slice = sliceWorkspaceSession(session, keys, worktreeIds)
-  const loaded = loadWorkspaceLayoutWithoutReport(hostId, slice, context)
-  for (const key of keys) {
-    const workspace = loaded.layout.workspaces[key]
-    if (!workspace) {
-      return null
-    }
-    // A reminted pane id or newly resolved worktree id can tie a workspace the slice left out.
-    for (const ref of loadedShareRefs(workspace)) {
-      for (const sharer of refs.keysFor(ref)) {
-        if (!tied.has(sharer)) {
-          return null
-        }
-      }
-    }
-  }
-  return { loaded, slice }
+  return loadBatchCommandSlice(hostId, session, [ids], context)
 }
 
 /** The sliced load when exact, with the slice it loaded; else the whole partition's. */
 export function loadPaneCommandLayout(
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   session: WorkspaceSessionState,
   ids: PaneCommandIds
 ): { loaded: LoadedWorkspaceLayout; slice?: WorkspaceSessionState } {
-  return (
-    loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext()) ?? {
-      loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
-    }
-  )
+  const sliced = loadPaneCommandSlice(hostId, session, ids, nameBasedLoadContext())
+  if (sliced) {
+    return sliced
+  }
+  recordLayoutFallback('pane_admission.slice_fallback')
+  return {
+    loaded: loadWorkspaceLayoutWithoutReport(hostId, session, nameBasedLoadContext())
+  }
 }

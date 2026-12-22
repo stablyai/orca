@@ -3,11 +3,12 @@ import { Gauge, Lightbulb } from 'lucide-react-native'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { WorktreeStatus } from '../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
+import { CountBadge } from '../components/feedback/CountBadge'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { MobileBotAvatarSource } from './host-bot-row-facts'
-import { MobileBotItemStatusIcon } from './items/MobileBotItemStatusIcon'
 import { MobileBotAvatar } from './MobileBotAvatar'
 
 /** A bot's 32 pt picture with its status at the corner, or the amber gauge on a usage limit. */
@@ -55,13 +56,13 @@ export function MobileBotRowStatus({
   ) : null
 }
 
-/** A bot's items that need you: an orange dot and the count, in the Up next count's muted style. */
+/** What needs you, as one badge wherever it's counted: rows, the folded Bots header, the Items tab. */
 export function MobileBotNeedsYouCount({ count }: { count: number }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View
-      style={styles.upNext}
+      style={styles.needsYou}
       accessible
       accessibilityRole="image"
       accessibilityLabel={t('bots.items.needYouCount', '{{count}} items need you', {
@@ -69,8 +70,7 @@ export function MobileBotNeedsYouCount({ count }: { count: number }) {
         defaultValue_one: '{{count}} item needs you'
       })}
     >
-      <MobileBotItemStatusIcon status="needs_you" size={6} />
-      <Text style={styles.count}>{count}</Text>
+      <CountBadge count={count} />
     </View>
   )
 }
@@ -102,6 +102,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase,
     padding: 1
   },
-  count: { fontSize: 13, color: colors.textMuted },
-  upNext: { flexDirection: 'row', alignItems: 'center', gap: 2 }
+  count: { ...type.meta, color: colors.textMuted },
+  upNext: { flexDirection: 'row', alignItems: 'center', gap: spacing.xxs },
+  needsYou: { flexDirection: 'row' }
 }))

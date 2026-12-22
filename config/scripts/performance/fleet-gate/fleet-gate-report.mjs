@@ -15,7 +15,28 @@ export const METRICS = [
   { key: 'mainHeapMb', label: 'main heap MB', rel: 0.15, abs: 50 },
   { key: 'rendererHeapMb', label: 'renderer heap MB', rel: 0.15, abs: 100 },
   // Idle-window gate: combined main and backend idle CPU must stay within base +0.5%.
-  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', rel: 0, abs: 0.5, scenarios: ['idle'] }
+  { key: 'mainBackendCpuPct', label: 'main+backend CPU %', rel: 0, abs: 0.5, scenarios: ['idle'] },
+  {
+    key: 'typingEchoP99Ms',
+    label: 'typing echo p99 ms',
+    rel: 0.5,
+    abs: 10,
+    scenarios: ['combined-load']
+  },
+  {
+    key: 'rendererBusyPct',
+    label: 'renderer busy %',
+    rel: 0.25,
+    abs: 5,
+    scenarios: ['combined-load']
+  },
+  {
+    key: 'framesOver50',
+    label: 'frames >50ms',
+    rel: 0.5,
+    abs: 3,
+    scenarios: ['combined-load']
+  }
 ]
 
 // An idle fleet has no reason to talk: above these NEW fails unless OLD (main) is already above them.
@@ -25,6 +46,10 @@ const round = (value) => (value >= 100 ? Math.round(value) : Math.round(value * 
 
 export function windowMetrics(main, renderer, windowMs) {
   const seconds = windowMs / 1_000
+  const rendererBusyPct =
+    typeof renderer.taskDurationSec === 'number' && seconds > 0
+      ? (renderer.taskDurationSec / seconds) * 100
+      : Number.NaN
   return {
     outPerSec: main.out.n / seconds,
     inPerSec: main.in.n / seconds,
@@ -37,7 +62,10 @@ export function windowMetrics(main, renderer, windowMs) {
     stallMaxMs: main.stallMaxMs,
     mainHeapMb: main.heapUsedMb,
     rendererHeapMb: renderer.heapUsedMb,
-    mainBackendCpuPct: main.mainBackendCpuPct
+    mainBackendCpuPct: main.mainBackendCpuPct,
+    typingEchoP99Ms: renderer.typingEchoP99Ms ?? Number.NaN,
+    rendererBusyPct,
+    framesOver50: typeof renderer.framesOver50 === 'number' ? renderer.framesOver50 : Number.NaN
   }
 }
 
@@ -172,7 +200,8 @@ export function burstRows(bursts) {
 /** result is PASS, FAIL, or INCOMPLETE when a requested workload or probe didn't run (never a silent PASS). */
 export function formatTable({ rows, header, notes, incomplete = [] }) {
   const lines = [header]
-  const widths = [10, 22, 10, 10]
+  const scenarioWidth = Math.max(10, ...rows.map((row) => String(row.scenario).length + 2))
+  const widths = [scenarioWidth, 22, 10, 10]
   const pad = (text, width) => String(text).padEnd(width)
   lines.push(
     `${pad('scenario', widths[0])}${pad('metric', widths[1])}${pad('OLD', widths[2])}${pad('NEW', widths[3])}verdict`

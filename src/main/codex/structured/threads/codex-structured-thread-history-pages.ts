@@ -1,5 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CODEX_RESTORE_MAX_OPERATIONS } from '../journal/codex-structured-journal-translation-restore'
 import {
@@ -16,7 +17,11 @@ function turnId(turn: Record<string, unknown>): string {
   return id
 }
 
+const PAGE_SIZE = 100
+const LIST_TURNS = 'thread/turns/list'
+
 type MissingPage = {
+  limit: number
   cursor: string | null
   ids: string[]
   selected: Set<string>
@@ -33,14 +38,15 @@ export type CodexHistoryRead = {
 async function readPage(
   input: CodexHistoryRead,
   cursor: string | null,
-  itemsView: 'summary' | 'full'
+  itemsView: 'summary' | 'full',
+  limit: number
 ) {
   input.check()
   const page = readCodexJournalRecord(
     await waitForPromiseWithSignal(
       input.connection.request(
-        'thread/turns/list',
-        { threadId: input.threadId, cursor, sortDirection: 'desc', limit: 100, itemsView },
+        LIST_TURNS,
+        { threadId: input.threadId, cursor, sortDirection: 'desc', limit, itemsView },
         { timeoutMs: Math.max(1, input.deadline - Date.now()) }
       ),
       input.signal
@@ -56,9 +62,36 @@ async function readPage(
   const turns = page.data.map(readCodexJournalRecord)
   const ids = turns.map(turnId)
   return {
+    limit,
     turns,
     ids,
     next: typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : null
+  }
+}
+
+function smallerLimit(error: unknown, limit: number): number {
+  if (
+    !(error instanceof CodexAppServerFrameSizeError) ||
+    error.method !== LIST_TURNS ||
+    limit <= 1
+  ) {
+    throw error
+  }
+  return Math.floor(limit / 2)
+}
+
+async function readForwardPage(
+  input: CodexHistoryRead,
+  cursor: string | null,
+  itemsView: 'summary' | 'full',
+  limit: number
+) {
+  for (;;) {
+    try {
+      return await readPage(input, cursor, itemsView, limit)
+    } catch (error) {
+      limit = smallerLimit(error, limit)
+    }
   }
 }
 
@@ -93,7 +126,9 @@ export function codexTurnStarts(turns: readonly Record<string, unknown>[]): Map<
 /** Known identities exclude themselves, never the older gaps behind them. */
 export async function discoverCodexHistory(
   input: CodexHistoryRead,
-  anchor: CodexHistoryJournalView
+  anchor: CodexHistoryJournalView,
+  /** Helper catch-up stops once it reaches inherited parent turns (`anchor.covered`). */
+  helper = false
 ) {
   if (anchor.unresolvedOrigin) {
     throw new Error('no-legacy-origin')
@@ -104,6 +139,7 @@ export async function discoverCodexHistory(
   const starts = new Map<string, number>()
   const cursors = new Set<string | null>()
   let cursor: string | null = null
+  let limit = PAGE_SIZE
   let count = 0
   let knownNewer = false
   do {
@@ -111,8 +147,10 @@ export async function discoverCodexHistory(
       throw new Error('invalid-cursor')
     }
     cursors.add(cursor)
-    const page = await readPage(input, cursor, 'summary')
+    const page = await readForwardPage(input, cursor, 'summary', limit)
+    limit = page.limit
     const selected = new Set<string>()
+    let hitCovered = false
     for (const turn of page.turns) {
       const id = turnId(turn)
       if (seen.has(id)) {
@@ -121,6 +159,10 @@ export async function discoverCodexHistory(
       seen.add(id)
       if (typeof turn.startedAt === 'number') {
         starts.set(id, turn.startedAt)
+      }
+      if (helper && anchor.covered?.has(id)) {
+        hitCovered = true
+        continue
       }
       const missingAnswer =
         !anchor.assistants?.has(id) &&
@@ -142,7 +184,10 @@ export async function discoverCodexHistory(
       }
     }
     if (selected.size) {
-      pages.push({ cursor, ids: page.ids, selected, next: page.next })
+      pages.push({ cursor, limit, ids: page.ids, selected, next: page.next })
+    }
+    if (hitCovered) {
+      break
     }
     cursor = page.next
     await setImmediate()
@@ -164,8 +209,31 @@ export async function* loadCodexHistory(
   /** Of each page, only the turns discovery selected are restored; the rest go here. */
   skipped?: (turn: Record<string, unknown>) => void
 ) {
-  for (const descriptor of pages.toReversed()) {
-    const page = await readPage(input, descriptor.cursor, 'full')
+  const pending = [...pages]
+  while (pending.length) {
+    const descriptor = pending.pop()!
+    let page
+    try {
+      page = await readPage(input, descriptor.cursor, 'full', descriptor.limit)
+    } catch (error) {
+      // Only the server can give us a cursor for the older half. Restore it first as usual.
+      const split = smallerLimit(error, descriptor.ids.length)
+      const newer = await readPage(input, descriptor.cursor, 'summary', split)
+      if (
+        !newer.next ||
+        newer.next === descriptor.cursor ||
+        newer.next === descriptor.next ||
+        JSON.stringify(newer.ids) !== JSON.stringify(descriptor.ids.slice(0, split))
+      ) {
+        throw new Error('changed-page')
+      }
+      const older = descriptor.ids.slice(split)
+      pending.push(
+        { ...descriptor, limit: split, ids: newer.ids, next: newer.next },
+        { ...descriptor, limit: older.length, ids: older, cursor: newer.next }
+      )
+      continue
+    }
     if (
       page.next !== descriptor.next ||
       JSON.stringify(page.ids) !== JSON.stringify(descriptor.ids)
@@ -196,13 +264,15 @@ export async function* loadCodexHistory(
 export async function* loadCodexReceiptHistory(input: CodexHistoryRead) {
   const cursors = new Set<string | null>()
   let cursor: string | null = null
+  let limit = PAGE_SIZE
   let count = 0
   do {
     if (cursors.has(cursor)) {
       throw new Error('invalid-cursor')
     }
     cursors.add(cursor)
-    const page = await readPage(input, cursor, 'full')
+    const page = await readForwardPage(input, cursor, 'full', limit)
+    limit = page.limit
     for (const turn of page.turns) {
       input.check()
       if (++count > CODEX_RESTORE_MAX_OPERATIONS) {

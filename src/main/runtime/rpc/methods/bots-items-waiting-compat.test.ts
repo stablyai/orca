@@ -3,6 +3,7 @@ import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../shared/bot-runtime-cap
 import { makeTestBotItem } from '../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent, BotItemStatus } from '../../../../shared/bots/bot-items'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { WEB_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/web-runtime-client-capabilities'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../../../ipc/runtime-client/desktop-renderer-runtime-capabilities'
 import { BotItemsStore } from '../../../bots/bot-items-store'
 import type { RpcContext } from '../core'
@@ -42,13 +43,19 @@ describe('Waiting for a client that predates it', () => {
     expect(botItemStatusesForClient(['working'], current)).toEqual(['working'])
   })
 
-  it('is read by this desktop, the paired desktop and the phone', () => {
+  it('is read by this desktop, the paired desktop, Orca Web and the phone', () => {
     const desktop = {
       clientKind: 'runtime' as const,
       clientCapabilities: [...DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES]
     }
     expect(botItemsForClient([item], desktop)[0]!.status).toBe('waiting')
     expect(botItemEventsForClient([moved], desktop)[0]!.data).toMatchObject({ to: 'waiting' })
+    const web = {
+      clientKind: 'runtime' as const,
+      clientCapabilities: [...WEB_RUNTIME_CLIENT_CAPABILITIES]
+    }
+    expect(botItemsForClient([item], web)[0]!.status).toBe('waiting')
+    expect(botItemEventsForClient([moved], web)[0]!.data).toMatchObject({ to: 'waiting' })
     expect(remoteRuntimeClientCapabilities()).toContain(BOTS_ITEM_WAITING_CAPABILITY)
   })
 
@@ -71,6 +78,7 @@ describe('Waiting for a client that predates it', () => {
       botItems: {
         store: () => ({ get: async (id: string) => store.get(id) }),
         changed: () => {},
+        numbers: { saw: () => {} },
         views: async (records: readonly { status: BotItemStatus }[]) =>
           records.map((record) => makeTestBotItem(1, { status: record.status })),
         sendOwedMail: async () => {}

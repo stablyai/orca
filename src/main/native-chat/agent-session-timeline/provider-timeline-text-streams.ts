@@ -19,9 +19,12 @@ import type {
   ProviderTimelineTextItem
 } from './provider-timeline-event'
 import {
+  createProviderTimelineStream,
+  noteProviderTimelineQueued,
   providerTimelineLiveText,
   providerTimelineHasLiveText,
   providerTimelineCloseSaves,
+  providerTimelineFlushSaves,
   providerTimelineTextResolution,
   type ProviderTimelineStream
 } from './provider-timeline-text-stream'
@@ -104,7 +107,7 @@ export class ProviderTimelineTextStreams {
     const thread = input.join?.thread ?? null
     const named = 'id' in input.item
     const key = 'id' in input.item ? providerKey(input.item.id) : rows.minted('s', input.serial)
-    return {
+    return createProviderTimelineStream({
       id: `s${input.serial}`,
       key: this.key(input.item, input.join),
       row: rows.item('item', key, thread),
@@ -112,14 +115,8 @@ export class ProviderTimelineTextStreams {
       scopeItemIds: providerTimelineScopeItemIds(this.deps.context, input.join),
       named,
       channel: input.channel,
-      producer: input.producer,
-      committed: null,
-      queuedLength: 0,
-      savedAt: 0,
-      pending: 0,
-      closing: false,
-      stoppedIn: null
-    }
+      producer: input.producer
+    })
   }
 
   continues(
@@ -146,15 +143,20 @@ export class ProviderTimelineTextStreams {
     })
   }
 
-  /** Flush preceding text before the event’s own writes. */
-  planFlush(plan: ProviderTimelinePlan, except?: ProviderTimelineStream): void {
+  /** Flush preceding text before the event’s own writes; closing streams fold any appended tail. */
+  planFlush(
+    plan: ProviderTimelinePlan,
+    except?: ProviderTimelineStream,
+    closing?: (stream: ProviderTimelineStream) => boolean
+  ): void {
     for (const stream of this.byId.values()) {
-      if (stream.closing) {
+      if (stream.closing || stream === except) {
         continue
       }
       const snapshot = this.coalescer.snapshot(stream.id)
-      if (snapshot && stream !== except && snapshot.text.length !== stream.queuedLength) {
-        this.planText(plan, stream, snapshot.text)
+      const final = closing?.(stream) === true
+      if (snapshot && providerTimelineFlushSaves(stream, snapshot.text.length, final)) {
+        this.planText(plan, stream, snapshot.text, false, final)
       }
     }
   }
@@ -307,10 +309,7 @@ export class ProviderTimelineTextStreams {
         }
       }
     )
-    plan.onAdmitted(() => {
-      stream.queuedLength = text.length
-      stream.pending += 1
-    })
+    plan.onAdmitted(() => noteProviderTimelineQueued(stream, text.length, final))
     plan.onPublished(() => {
       this.deps.sink.publishLiveText?.()
     })

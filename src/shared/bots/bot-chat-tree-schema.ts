@@ -37,6 +37,10 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   slack: true,
   linear: true,
   github: true,
+  discord: true,
+  telegram: true,
+  lark: true,
+  imessage: true,
   automation: true,
   side: true
 })
@@ -46,6 +50,9 @@ const LIVE = hostUnionArms<BotChatTreeChat['live']>({
   'needs-you': true,
   idle: true
 })
+
+const whoseSchema = () =>
+  z.union([z.literal('owner'), z.looseObject({ accountId: z.string(), name: z.string() })])
 
 const workerSchema = lazyZodSchema(() =>
   z.looseObject({
@@ -61,10 +68,12 @@ const workerSchema = lazyZodSchema(() =>
     paneKey: salvagedOptional('paneKey', z.string()),
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
+    idle: salvagedOptional('idle', z.literal(true)),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
-    summary: salvagedOptional('summary', z.string())
+    summary: salvagedOptional('summary', z.string()),
+    whose: salvagedOptional('whose', whoseSchema())
   })
 )
 
@@ -93,6 +102,8 @@ const chatSchema = lazyZodSchema(() =>
       })
     ),
     preview: salvagedOptional('preview', z.string()),
+    person: salvagedOptional('person', z.looseObject({ accountId: z.string(), name: z.string() })),
+    workPeople: salvagedOptional('workPeople', z.array(whoseSchema())),
     running: salvagingArray(workerSchema),
     runningTotal: z.number(),
     finished: salvagingArray(workerSchema),
@@ -103,7 +114,11 @@ const chatSchema = lazyZodSchema(() =>
 
 export const BotChatTreeReadSchema: z.ZodType<BotChatTreeRead, unknown> = z.looseObject({
   chats: salvagingArray(chatSchema),
-  workspaceChats: salvagingRecord(z.string(), z.string())
+  workspaceChats: salvagingRecord(z.string(), z.string()),
+  workspaceChatsByHost: salvagedOptional(
+    'workspaceChatsByHost',
+    salvagingRecord(z.string(), z.string())
+  )
 })
 
 /** `bots.chats.search`'s answer; a newer host's chat shape drops a row, not the answer. */

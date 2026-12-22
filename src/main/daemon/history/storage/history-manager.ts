@@ -19,7 +19,7 @@ import {
 import { TerminalHistorySessionWriter } from './terminal-history-session-writer'
 import {
   newTerminalHistoryMeta,
-  stampTerminalHistoryResizeModel,
+  stampTerminalHistoryResizeModelAsync,
   readTerminalHistoryMetaFromDir,
   updateTerminalHistoryMeta,
   writeTerminalHistoryMeta,
@@ -242,7 +242,7 @@ export class HistoryManager {
       const resizeModel = this.hostingResizeModel()
       // The fresh log is recorded against the daemon hosting the session now; unknown keeps the stamp.
       if (checkpoint.result === 'committed' && resizeModel !== undefined) {
-        stampTerminalHistoryResizeModel(writer.dir, resizeModel)
+        await stampTerminalHistoryResizeModelAsync(writer.dir, resizeModel)
       }
       if (checkpoint.result === 'retryable') {
         this.onWriteError?.(sessionId, checkpoint.error)

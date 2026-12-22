@@ -21,4 +21,46 @@ describe('shared Codex server turn waits', () => {
     // Only the one live wait re-checked; the 288 expired ones are gone.
     expect(checks).toBe(1)
   })
+
+  it('wakes per-thread turn completion waiters in O(N) across N and 10N concurrent threads with zero leaked keys', async () => {
+    const measure = async (count: number) => {
+      const turns = new CodexSharedServerTurns()
+      let checks = 0
+      const waits: Promise<boolean>[] = []
+      for (let i = 0; i < count; i += 1) {
+        const threadId = `thread-${i}`
+        const turnId = `turn-${i}`
+        turns.noteStarted(threadId, turnId)
+        waits.push(
+          turns.waitUntil(
+            () => {
+              checks += 1
+              return turns.runningOn(threadId) !== turnId
+            },
+            60_000,
+            threadId
+          )
+        )
+      }
+      for (let i = 0; i < count; i += 1) {
+        turns.observe('turn/completed', { threadId: `thread-${i}`, turn: { id: `turn-${i}` } })
+      }
+      const results = await Promise.all(waits)
+      expect(results.every(Boolean)).toBe(true)
+      // A subsequent completion wave must trigger zero extra checks (no leaked waiters).
+      const afterSettle = checks
+      for (let i = 0; i < count; i += 1) {
+        turns.observe('turn/completed', { threadId: `thread-${i}`, turn: { id: `late-${i}` } })
+      }
+      expect(checks).toBe(afterSettle)
+      return checks
+    }
+
+    const small = await measure(100)
+    const large = await measure(1_000)
+    // Each thread checks once on registration and once on its own completion (2N, never N(N+1)/2).
+    expect(small).toBe(200)
+    expect(large).toBe(2_000)
+    expect(large / small).toBe(10)
+  })
 })

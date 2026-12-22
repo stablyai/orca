@@ -80,6 +80,7 @@ export function AppShellLeftColumn({
         key="left-column"
         // Rail pages' ⌘F treats focus left here (rail, list, left titlebar) as page focus.
         data-app-left-column=""
+        data-sidebar-tinted={layout.sidebarOpen && layout.leftSidebarStyle ? '' : undefined}
         className={
           railOn
             ? 'relative flex min-h-0 shrink-0 flex-row'
@@ -110,7 +111,8 @@ export function AppShellLeftColumn({
                         ? ' w-0 overflow-hidden'
                         : ' w-0'
                   }`
-                : 'flex min-h-0 flex-1'
+                : // The list fills the column, which grows past the saved width when the header needs more room.
+                  'flex min-h-0 flex-1 *:grow'
             }
           >
             {list}

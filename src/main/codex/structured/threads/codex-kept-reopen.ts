@@ -1,19 +1,27 @@
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
-import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
-import { openKeptCodexState, type KeptCodexSnapshot } from './codex-kept-snapshot'
+import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import {
-  readKeptCodexHelperTurns,
-  rebuildKeptCodexHelpers,
-  type CodexHelperCatchUp
-} from './codex-kept-helper-rebuild'
+  agentJournalItemKey,
+  parseAgentJournalItemKey
+} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { digestPayload } from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
+import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { codexTerminalRowIdentity } from '../journal/codex-frame-row-write'
+import { codexMcpElicitationRelayFence } from '../prompts/codex-prompt-registry-bounds'
+import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
+import { readBounded } from './codex-kept-loaded-threads'
+import { seedKeptTurn } from './codex-kept-turn-seeding'
+import { rebuildKeptCodexHelpers, type CodexHelperCatchUp } from './codex-kept-helper-rebuild'
 import {
   keptCodexCommandOutputs,
   settleKeptCodexHelperTurns,
   seedCarriedKeptCodexCommands,
   seedKeptCodexCommandOutput,
-  type KeptCodexSpawn
+  type KeptCodexSpawn,
+  type KeptCodexTurn
 } from './codex-kept-turn-ordinals'
 
 /** What the chat's own catch-up saw of its helpers, for their rebuild. */
@@ -43,6 +51,7 @@ export async function reopenKeptCodexState(input: {
     reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody' | 'visitItems'>
   } | null
   timeoutMs: number
+  signal?: AbortSignal
   /** Present for a run rebuilt from Codex: its helpers are rebuilt too. */
   helpers?: {
     leads: KeptCodexHelperLeads
@@ -57,7 +66,16 @@ export async function reopenKeptCodexState(input: {
     chatKey: input.sessionId,
     helpersLater: helpers !== undefined
   })
-  if (!helpers) {
+  if (input.connection.relay?.relayId && input.journal && !input.signal?.aborted) {
+    await healLegacyKeptCodexMcpElicitations({
+      relayId: input.connection.relay.relayId,
+      journal: input.journal,
+      translator: input.translator,
+      ...(input.signal ? { signal: input.signal } : {}),
+      onError: (error) => input.onError(input.threadId, error)
+    })
+  }
+  if (!helpers || input.signal?.aborted) {
     return kept
   }
   // Read before the import rewrites rows: live output continues what was saved, as on a replay.
@@ -81,6 +99,8 @@ export async function reopenKeptCodexState(input: {
     ...(helpers.leads.turnStarts ? { primaryTurnStarts: helpers.leads.turnStarts } : {}),
     ...(helpers.executions ? { executions: helpers.executions } : {}),
     catchUp: helpers.catchUp,
+    timeoutMs: input.timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
   })
   const read = new Set(kept.turns.map(({ threadId }) => threadId))
@@ -89,6 +109,7 @@ export async function reopenKeptCodexState(input: {
     translator: input.translator,
     threadIds: rebuilt.filter((threadId) => !read.has(threadId)),
     timeoutMs: input.timeoutMs,
+    ...(input.signal ? { signal: input.signal } : {}),
     onError: input.onError
   })
   // Seeded from the rows the rebuild just repaired, so live output continues what Codex had.
@@ -112,6 +133,15 @@ export async function reopenKeptCodexState(input: {
         : []
   )
   const settled = helpers.leads.settled
+  const missingPrimaryFailures: KeptCodexTurn[] = []
+  for (const turn of all) {
+    if (turn.threadId === input.threadId && turn.status === 'failed' && turn.error != null) {
+      const key = agentJournalItemKey(codexTerminalRowIdentity(turn.threadId, turn.turnId))
+      if (!(await input.journal?.reads.itemBody(key).catch(() => null))) {
+        missingPrimaryFailures.push(turn)
+      }
+    }
+  }
   return {
     ...kept,
     turns: all.map((turn) =>
@@ -120,8 +150,22 @@ export async function reopenKeptCodexState(input: {
     spawns,
     ...(open ? { open } : {}),
     // Last, after restate: the tracker has seen each such helper working, so this end closes it.
-    settleUnrebuilt: () =>
+    settleUnrebuilt: () => {
       settleKeptCodexHelperTurns(input.translator, input.sessionId, input.threadId, settle)
+      for (const { threadId, turnId, completedAt, error } of missingPrimaryFailures) {
+        input.translator.handle({
+          type: 'notification',
+          sessionId: input.sessionId,
+          threadId,
+          method: 'error',
+          ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+          params: { threadId, turnId, error, willRetry: false }
+        })
+      }
+      if (missingPrimaryFailures.length > 0) {
+        input.translator.flush()
+      }
+    }
   }
 }
 
@@ -139,4 +183,118 @@ async function stillRunning(
     }
   }
   return kept
+}
+
+const HELPER_TURN_CONCURRENCY = 4
+const HELPER_TURN_BUDGET_MS = 10_000
+
+/** Latest-turn reads of rebuilt helpers the snapshot didn't follow, a few at once. */
+async function readKeptCodexHelperTurns(input: {
+  connection: Pick<CodexAppServerConnection, 'request'>
+  translator: Pick<
+    CodexJournalTranslator,
+    'seedKeptTurns' | 'seedTurnOrdinals' | 'seedRunningItems'
+  >
+  threadIds: readonly string[]
+  timeoutMs: number
+  signal?: AbortSignal
+  onError: (threadId: string, error: unknown) => void
+}): Promise<KeptCodexTurn[]> {
+  if (input.signal?.aborted) {
+    return []
+  }
+  const deadline = Date.now() + HELPER_TURN_BUDGET_MS
+  const reads = await readBounded(
+    input.threadIds,
+    HELPER_TURN_CONCURRENCY,
+    deadline,
+    (threadId, ms) =>
+      readKeptThread({
+        connection: input.connection,
+        translator: input.translator,
+        threadId,
+        primary: false,
+        source: null,
+        timeoutMs: Math.min(input.timeoutMs, ms),
+        onError: input.onError
+      }),
+    input.signal
+  )
+  return reads.flatMap((read) => {
+    if (!read?.turn) {
+      return []
+    }
+    seedKeptTurn(input.translator, read.turn)
+    return [read.turn]
+  })
+}
+
+const CODEX_PROMPT_PREFIX = 'codex-prompt:'
+const MCP_ELICITATION_MARKER = ':mcp-elicitation:'
+
+function legacyMcpElicitationIdentity(
+  key: string,
+  body: AgentJournalItemBody,
+  currentFence: string
+): AgentJournalItemIdentity | null {
+  if (
+    (body.kind !== 'approval' && body.kind !== 'question') ||
+    body.resolution.state !== 'pending'
+  ) {
+    return null
+  }
+  const identity = parseAgentJournalItemKey(key)
+  if (identity?.provider !== 'orca' || !identity.clientMessageId.startsWith(CODEX_PROMPT_PREFIX)) {
+    return null
+  }
+  const markerAt = identity.clientMessageId.indexOf(
+    MCP_ELICITATION_MARKER,
+    CODEX_PROMPT_PREFIX.length
+  )
+  if (markerAt === -1) {
+    return null
+  }
+  const tail = identity.clientMessageId.slice(markerAt + MCP_ELICITATION_MARKER.length)
+  return tail.startsWith(`${currentFence}:`) ? null : identity
+}
+
+/** Tombstone orphaned pending MCP elicitations from other fences before replay opens the live card. */
+export async function healLegacyKeptCodexMcpElicitations(input: {
+  relayId: string
+  journal: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'visitItems'> }
+  translator: Pick<CodexJournalTranslator, 'tombstonePrompts'>
+  signal?: AbortSignal
+  onError?: (error: unknown) => void
+}): Promise<number> {
+  const currentFence = codexMcpElicitationRelayFence(input.relayId)
+  const stale: AgentJournalItemIdentity[] = []
+  try {
+    await input.journal.reads.visitItems(
+      { kinds: ['approval', 'question'], ...(input.signal ? { signal: input.signal } : {}) },
+      (key, _sequence, body) => {
+        const identity = legacyMcpElicitationIdentity(key, body, currentFence)
+        if (identity) {
+          stale.push(identity)
+        }
+      }
+    )
+  } catch (error) {
+    if (!input.signal?.aborted) {
+      input.onError?.(error)
+    }
+    return 0
+  }
+  if (stale.length === 0 || input.signal?.aborted) {
+    return 0
+  }
+  const digest = digestPayload(stale.map(agentJournalItemKey).sort().join('\n')).slice(0, 16)
+  const admission = input.translator.tombstonePrompts(
+    `heal-legacy-mcp-elicitations:${encodeURIComponent(input.relayId)}:${digest}`,
+    stale
+  )
+  if (!admission.accepted) {
+    input.onError?.(new Error(`tombstoning legacy MCP elicitations rejected: ${admission.reason}`))
+    return 0
+  }
+  return stale.length
 }

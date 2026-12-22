@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,18 +11,15 @@ import {
 import { openJournalDomainDatabase } from './database/journal-domain-database'
 import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
-
-const switches = vi.hoisted(() => ({ writes: true }))
-vi.mock('./journal-text-tail-writes', () => ({
-  get JOURNAL_TEXT_TAIL_WRITES() {
-    return switches.writes
-  }
-}))
+import { setJournalTextTailWrites } from './journal-text-tail-writes'
+import { createProviderTimelineAssembler } from '../agent-session-timeline/provider-timeline-assembler'
+import type { ProviderTimelineSink } from '../agent-session-timeline/provider-timeline-plan'
+import type { JournalWriterStep } from './writing/journal-writer-step'
 
 const ITEM = 'orca:assistant'
 const dirs: string[] = []
 afterEach(() => {
-  switches.writes = true
+  setJournalTextTailWrites(true)
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -160,7 +157,7 @@ it('a crash keeps every save; the next open folds it, even with writes off, and 
   expect(tailRows(db)).toBe(5)
   db.close()
 
-  switches.writes = false
+  setJournalTextTailWrites(false)
   const opened = openJournalDomainDatabase(path)
   expect(tailRows(opened.db)).toBe(0)
   expect(folded(opened.db)).toBe(text)
@@ -185,6 +182,48 @@ it('a crash keeps every save; the next open folds it, even with writes off, and 
   opened.db.prepare(`DELETE FROM journal_items WHERE item_id=?`).run(ITEM)
   expect(tailRows(opened.db)).toBe(0)
   opened.db.close()
+})
+
+it('returns to complete payload writes when text-tail writes turn off mid-stream', async () => {
+  const db = new Database(store())
+  const { commit } = messageFixture(db)
+  const first = 'before '.repeat(100)
+  const streamed = `${first}tail `
+  await commit(message(first))
+  await commit(message(streamed))
+  expect(tailRows(db)).toBe(1)
+
+  setJournalTextTailWrites(false)
+  const complete = `${streamed}after`
+  await commit(message(complete))
+
+  expect(tailRows(db)).toBe(0)
+  expect(folded(db)).toBe(complete)
+  expect(readText(db).detail).toEqual([{ type: 'text', text: complete }])
+  db.close()
+})
+
+it('reads the same streamed text whether it was appended or written in the payload', async () => {
+  const streamed = 'same text '.repeat(100)
+  const finished = `${streamed}after`
+
+  const appended = new Database(store())
+  const appendedCommit = messageFixture(appended).commit
+  await appendedCommit(message(streamed))
+  await appendedCommit(message(finished))
+  expect(tailRows(appended)).toBe(1)
+  const appendedText = readText(appended)
+
+  setJournalTextTailWrites(false)
+  const rewritten = new Database(store())
+  const rewrittenCommit = messageFixture(rewritten).commit
+  await rewrittenCommit(message(streamed))
+  await rewrittenCommit(message(finished))
+  expect(tailRows(rewritten)).toBe(0)
+
+  expect(readText(rewritten)).toEqual(appendedText)
+  appended.close()
+  rewritten.close()
 })
 
 it('a save that ends inside a character is never the base of an append', async () => {
@@ -233,5 +272,308 @@ it('opens a store whose tail table predates later columns, and keeps streaming i
   }
   expect(tailRows(db)).toBeGreaterThan(0)
   expect(readText(db).detail).toEqual([{ type: 'text', text }])
+  db.close()
+})
+
+function assemblerFixture(db: Database.Database) {
+  const { commitCommands } = messageFixture(db)
+  let writes = 0
+  let stepCount = 0
+  const queued: (() => Promise<void>)[] = []
+  let running: Promise<void> = Promise.resolve()
+  let paused = false
+  const pump = () => {
+    if (paused) {
+      return
+    }
+    while (queued.length > 0) {
+      const next = queued.shift()!
+      running = running.then(next)
+    }
+  }
+  const sink: ProviderTimelineSink = {
+    tryAppendTransition(transition) {
+      const steps: JournalWriterStep[] = []
+      for (const step of transition.steps) {
+        if (step.kind === 'item') {
+          steps.push({
+            kind: 'resolved-item',
+            resolution: step.resolution,
+            options: { fence: 1, ...step.options },
+            reservedBytes: step.reservedBytes
+          })
+        }
+      }
+      if (steps.length > 0) {
+        writes += 1
+        stepCount += steps.length
+        const savedAt = 100 + writes
+        queued.push(async () => {
+          const result = await commitCommands(
+            [{ target, operation: { kind: 'steps', steps } }],
+            savedAt
+          )
+          const outcome = result.outcomes[0]
+          const committed = outcome?.committed ? outcome.value : undefined
+          const outcomes = steps.map(() => ({ kind: 'committed' as const, wrote: true }))
+          transition.onResolved?.(outcomes, {
+            outcomes,
+            ...(committed?.cursor ? { cursor: committed.cursor } : {})
+          })
+          transition.onPublished?.()
+        })
+      } else {
+        queued.push(async () => {
+          transition.onPublished?.()
+        })
+      }
+      pump()
+      return { accepted: true }
+    }
+  }
+  const assembler = createProviderTimelineAssembler({
+    sink,
+    sessionId: target.sessionId,
+    agent: 'codex',
+    generation: 'g1',
+    namespace: 'codex'
+  })
+  return {
+    assembler,
+    pause: () => {
+      paused = true
+    },
+    resume: () => {
+      paused = false
+      pump()
+    },
+    drain: async () => {
+      pump()
+      await running
+    },
+    counts: () => ({ writes, steps: stepCount })
+  }
+}
+
+it('folds tails when anonymous or thread-scoped streams end implicitly', async () => {
+  const db = new Database(store())
+  const { assembler, drain } = assemblerFixture(db)
+  const first = 'hello '.repeat(100)
+  const second = 'more tail'
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { stream: 'main' },
+    text: first
+  })
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { stream: 'main' },
+    text: second
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(1)
+
+  // Switching channel on an anonymous stream finishes the assistant item and must fold its tail.
+  const reasoning = 'thinking '.repeat(80)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'reasoning',
+    item: { stream: 'main' },
+    text: reasoning
+  })
+  await drain()
+  expect(tailRows(db)).toBe(0)
+  const stored = db
+    .prepare(
+      `SELECT json_extract(payload_json,'$.body.blocks[0].text') AS text FROM journal_items
+       WHERE message_role='assistant'`
+    )
+    .get()!
+  expect(stored.text).toBe(`${first}${second}`)
+
+  // A thread-scoped stream still open at session.ended must also fold its tail.
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'reasoning',
+    item: { stream: 'main' },
+    text: ' extra'
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(1)
+  assembler.apply({ type: 'session.ended', verdict: { state: 'interrupted' } })
+  await drain()
+  expect(tailRows(db)).toBe(0)
+  const reasoningRow = db
+    .prepare(
+      `SELECT json_extract(payload_json,'$.body.blocks[0].text') AS text FROM journal_items
+       WHERE message_role='reasoning'`
+    )
+    .get()!
+  expect(reasoningRow.text).toBe(`${reasoning} extra`)
+  db.close()
+})
+
+it('skips redundant close saves with text-tail writes off, while still folding pre-existing tails', async () => {
+  setJournalTextTailWrites(false)
+  const offDb = new Database(store())
+  const off = assemblerFixture(offDb)
+  const body = 'alpha '.repeat(100)
+  off.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm1' },
+    text: body
+  })
+  off.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm1' },
+    text: 'beta'
+  })
+  off.assembler.flush()
+  await off.drain()
+  const beforeClose = off.counts().writes
+  off.assembler.apply({ type: 'text.close', item: { id: 'm1' } })
+  await off.drain()
+  expect(off.counts().writes).toBe(beforeClose)
+  expect(tailRows(offDb)).toBe(0)
+  offDb.close()
+
+  // Turning writes off mid-stream still folds a stream that already wrote a tail, not later streams.
+  setJournalTextTailWrites(true)
+  const midDb = new Database(store())
+  const mid = assemblerFixture(midDb)
+  mid.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm2' },
+    text: body
+  })
+  mid.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm2' },
+    text: 'tail'
+  })
+  mid.assembler.flush()
+  await mid.drain()
+  expect(tailRows(midDb)).toBe(1)
+
+  setJournalTextTailWrites(false)
+  mid.assembler.apply({ type: 'text.close', item: { id: 'm2' } })
+  await mid.drain()
+  expect(tailRows(midDb)).toBe(0)
+
+  mid.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm3' },
+    text: body
+  })
+  mid.assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm3' },
+    text: 'done'
+  })
+  mid.assembler.flush()
+  await mid.drain()
+  const beforeSecondClose = mid.counts().writes
+  mid.assembler.apply({ type: 'text.close', item: { id: 'm3' } })
+  await mid.drain()
+  expect(mid.counts().writes).toBe(beforeSecondClose)
+  midDb.close()
+})
+
+it('never appends a tail for a queued save admitted while disabled, even when closed before re-enable', async () => {
+  setJournalTextTailWrites(false)
+  const db = new Database(store())
+  const { assembler, pause, resume, drain } = assemblerFixture(db)
+  const base = 'alpha '.repeat(100)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-race' },
+    text: base
+  })
+  await drain()
+
+  // Admit the second save and close while disabled, then re-enable before the writer drains it.
+  pause()
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-race' },
+    text: 'tail'
+  })
+  assembler.flush()
+  assembler.apply({ type: 'text.close', item: { id: 'm-race' } })
+  setJournalTextTailWrites(true)
+  resume()
+  await drain()
+
+  expect(tailRows(db)).toBe(0)
+  const row = db
+    .prepare(
+      `SELECT json_extract(payload_json,'$.body.blocks[0].text') AS text FROM journal_items
+       WHERE message_role='assistant'`
+    )
+    .get()!
+  expect(row.text).toBe(`${base}tail`)
+  db.close()
+})
+
+it('skips a redundant close save after a mid-stream on-to-off flip folds the tail', async () => {
+  setJournalTextTailWrites(true)
+  const db = new Database(store())
+  const { assembler, drain, counts } = assemblerFixture(db)
+  const base = 'alpha '.repeat(100)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: base
+  })
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: 'tail'
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(1)
+
+  setJournalTextTailWrites(false)
+  assembler.apply({
+    type: 'text.delta',
+    channel: 'assistant',
+    item: { id: 'm-flip' },
+    text: 'after'
+  })
+  assembler.flush()
+  await drain()
+  expect(tailRows(db)).toBe(0)
+
+  const beforeClose = counts().writes
+  const revisionBeforeClose = Number(
+    db.prepare(`SELECT revision FROM journal_items WHERE message_role='assistant'`).get()!.revision
+  )
+  assembler.apply({ type: 'text.close', item: { id: 'm-flip' } })
+  await drain()
+
+  expect(counts().writes).toBe(beforeClose)
+  const row = db
+    .prepare(
+      `SELECT revision, json_extract(payload_json,'$.body.blocks[0].text') AS text
+       FROM journal_items WHERE message_role='assistant'`
+    )
+    .get()!
+  expect(Number(row.revision)).toBe(revisionBeforeClose)
+  expect(row.text).toBe(`${base}tailafter`)
   db.close()
 })

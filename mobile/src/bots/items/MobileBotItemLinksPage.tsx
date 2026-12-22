@@ -16,7 +16,7 @@ import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { LIST_LEADING_INSET } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   botItemLinkSearchWords,
@@ -158,16 +158,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   emptyList: { flexGrow: 0, flexShrink: 1, marginBottom: spacing.lg },
   empty: {
-    fontSize: typography.bodySize,
-    color: colors.textMuted,
+    ...type.emptyBody,
+    color: colors.textSecondary,
     textAlign: 'center',
     paddingVertical: spacing.xl
   },
   separator: {
     height: StyleSheet.hairlineWidth,
-    backgroundColor: colors.borderSubtle,
+    backgroundColor: colors.separator,
     marginLeft: LIST_LEADING_INSET
   },
-  count: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+  count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }
 }))

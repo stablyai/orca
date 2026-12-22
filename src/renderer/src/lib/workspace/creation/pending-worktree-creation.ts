@@ -102,7 +102,11 @@ export type WorktreeCreationRequest = {
     launchToken?: string
     legacy: (
       prompt?: string,
-      delivery?: 'draft' | 'auto-submit'
+      delivery?: 'draft' | 'auto-submit',
+      overrides?: {
+        agent?: TuiAgent | null
+        launchInputs?: WorktreeCreationRequest['launchInputs']
+      }
     ) => {
       startupPlan: AgentStartupPlan | null
       backendStartup: WorktreeStartupLaunch | undefined
@@ -114,6 +118,8 @@ export type WorktreeCreationRequest = {
   linkedLinearIssueOrganizationUrlKey?: string | null
   branchNameOverride?: string
   branchIntent?: CreateWorktreeArgs['branchIntent']
+  memberBaseBranches?: Record<string, string>
+  selectedGitMemberIds?: string[]
   /** Parent picked in the composer's Advanced drawer. Sidebar nesting only, no git effect. */
   parentWorktreeId?: string
   workspaceStatus?: WorkspaceStatus
@@ -150,6 +156,18 @@ export type PendingVmEnvironmentCheck = {
   checks?: readonly EnvironmentDoctorCheck[]
 }
 
+export type PendingQueuedChatMessage = {
+  id: string
+  text: string
+  attachments?: readonly NativeChatComposerDraftImage[]
+  skills?: readonly AgentJournalSkillRef[]
+}
+
+export type PendingCreationChatLaunchPick = {
+  agent: TuiAgent
+  options?: Readonly<Record<string, string>>
+}
+
 /** Session-only creation status drives sidebar/panel and vanishes on reload; completed worktrees reconcile normally. request owns display fields and retry intent so they cannot drift. */
 export type PendingWorktreeCreation = {
   creationId: string
@@ -163,6 +181,8 @@ export type PendingWorktreeCreation = {
   // Instant folder creates retain the initiating surface; explicit opens and retries reveal progress.
   loaderVisible: boolean
   error?: string
+  /** What the user can do about `error`, shown under it in the creation panel. */
+  errorHelp?: string
   provisioningLog?: string
   /** VM creates: the provisioned VM's environment checks, run before the workspace is created. */
   environmentCheck?: PendingVmEnvironmentCheck
@@ -174,6 +194,10 @@ export type PendingWorktreeCreation = {
   heldChatMessage?: string
   heldChatAttachments?: readonly NativeChatComposerDraftImage[]
   heldChatSkills?: readonly AgentJournalSkillRef[]
+  /** Messages sent after the first while still pending; the opened chat takes them in order. */
+  queuedChatMessages?: readonly PendingQueuedChatMessage[]
+  /** In-memory harness override chosen while the worktree is being created. */
+  chatLaunchPick?: PendingCreationChatLaunchPick
   /** The launch owns the captured input until its replacement surface is published. */
   chatInputHandedOff?: boolean
   /** When the worktree was ready and the chat's agent began starting. */
@@ -217,13 +241,30 @@ export function withPendingChatInput(
   return { ...rest, quickPrompt: held ?? '', promptDelivery: 'auto-submit' }
 }
 
+/** Effective agent for a pending native chat creation, following any pre-launch harness pick. */
+export function pendingCreationChatAgent(
+  entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
+): TuiAgent | null {
+  return entry?.chatLaunchPick?.agent ?? entry?.request.agent ?? null
+}
+
+/** Effective chat session options for a pending native chat creation. */
+export function pendingCreationChatOptions(
+  entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
+): Readonly<Record<string, string>> | undefined {
+  return entry?.chatLaunchPick
+    ? entry.chatLaunchPick.options
+    : (entry?.request.launchInputs?.chatSessionOptions ??
+        entry?.request.launchInputs?.sessionOptions)
+}
+
 /** True when this creation ends in a native chat, so its pending surface is the chat itself. */
 export function pendingCreationOpensNativeChat(
-  entry: Pick<PendingWorktreeCreation, 'phase' | 'request'>
+  entry: Pick<PendingWorktreeCreation, 'phase' | 'request' | 'chatLaunchPick'>
 ): boolean {
   return (
     entry.request.agentLaunchRoute === 'structured-native-chat' &&
-    entry.request.agent !== null &&
+    pendingCreationChatAgent(entry) !== null &&
     entry.phase !== 'provisioning-vm' &&
     !entry.request.ephemeralVmRecipe
   )

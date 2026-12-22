@@ -6,8 +6,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { AutomationService } from '../automations/automation-service'
+import { createBotAutomationDispatcher } from '../automations/bot-automation-launch'
+import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../shared/automations/history/automation-run'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { WAIT_EXPIRY_MS } from '../../shared/automation-once'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import { BOT_ITEM_LIMITS } from '../../shared/bots/bot-items'
+import { makeTestBot } from './bot.test-fixture'
 import { englishTranslate } from '../../shared/i18n/english-translate'
 import { sayAutomationRunEnglish } from '../../shared/automations/automation-run-row-copy'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
@@ -63,6 +68,7 @@ describe('a linked automation ending', () => {
     items.dispose()
     await closeTestStores()
     vi.useRealTimers()
+    vi.restoreAllMocks()
     rmSync(testState.dir, { recursive: true, force: true })
   })
 
@@ -211,12 +217,158 @@ describe('a linked automation ending', () => {
     expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
   })
 
-  it('records a wait that expired unrun', async () => {
-    watch(undefined)
-    vi.setSystemTime(Date.now() + 31 * 24 * HOUR)
-    await tick()
-    expect(store.listAutomations()).toEqual([])
-    expect(lines().at(-1)).toBe('Wait on PR #48061 expired without waking')
+  it('wakes a bot wait with no deadline once at 7-day expiry instead of expiring silently', async () => {
+    const bot = makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1' })
+    const home: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'Bot',
+      folderPath: '/bot-home',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    vi.spyOn(store, 'getBots').mockReturnValue([bot])
+    vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([home])
+    const sent: string[] = []
+    const send = { sessionId: AGENT.chatId, clientMessageId: 'm1', fingerprint: 'f1' }
+    const botDispatcher = createBotAutomationDispatcher(
+      {
+        startConversation: async () => send,
+        sendToBotChat: async (_bot, _chatId, text) => {
+          sent.push(text)
+          return send
+        },
+        sendToSession: async () => send,
+        release: async () => undefined,
+        sendToChat: async () => send,
+        homeOf: () => 'owner'
+      },
+      {
+        watch: async () => ({
+          next: async () => ({ outcome: 'success', message: 'Checked.' }),
+          dispose: () => undefined
+        }),
+        deliver: async () => ({ status: 'completed', outputSnapshot: null }),
+        couldNotStart: () => undefined
+      }
+    )
+
+    const automation = watch(undefined)
+    vi.setSystemTime(automation.createdAt + WAIT_EXPIRY_MS + HOUR)
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      },
+      botDispatcher
+    })
+    service.once = waitEndEffects(runtime(), async () => undefined)
+    service.start()
+    try {
+      await vi.waitFor(() => {
+        expect(sent).toHaveLength(1)
+        expect(store.listAutomationRuns(automation.id)[0]?.status).toBe('completed')
+      })
+      expect(sent[0]).toContain('Read the PR fresh.')
+      expect(sent[0]).toContain('nothing you were waiting for came within 7 days')
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
+      expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('retries an expired bot wait through real persistence once a paused bot resumes', async () => {
+    let paused = true
+    const home: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'Bot',
+      folderPath: '/bot-home',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    vi.spyOn(store, 'getBots').mockImplementation(() => [
+      makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1', paused })
+    ])
+    vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([home])
+    const sent: string[] = []
+    const send = { sessionId: AGENT.chatId, clientMessageId: 'm1', fingerprint: 'f1' }
+    const botDispatcher = createBotAutomationDispatcher(
+      {
+        startConversation: async () => send,
+        sendToBotChat: async (_bot, _chatId, text) => {
+          sent.push(text)
+          return send
+        },
+        sendToSession: async () => send,
+        release: async () => undefined,
+        sendToChat: async () => send,
+        homeOf: () => 'owner'
+      },
+      {
+        watch: async () => ({
+          next: async () => ({ outcome: 'success', message: 'Checked.' }),
+          dispose: () => undefined
+        }),
+        deliver: async () => ({ status: 'completed', outputSnapshot: null }),
+        couldNotStart: () => undefined
+      }
+    )
+
+    const automation = watch(undefined)
+    vi.setSystemTime(automation.createdAt + WAIT_EXPIRY_MS + HOUR)
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      },
+      botDispatcher
+    })
+    service.once = waitEndEffects(runtime(), async () => undefined)
+    service.start()
+    try {
+      await vi.waitFor(() =>
+        expect(store.listAutomationRuns(automation.id)).toMatchObject([
+          { status: 'skipped_unavailable', trigger: 'scheduled' }
+        ])
+      )
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(store.listAutomationRuns(automation.id)).toHaveLength(1)
+      expect(sent).toHaveLength(0)
+
+      paused = false
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => {
+        expect(sent).toHaveLength(1)
+        expect(
+          store.listAutomationRuns(automation.id).some((run) => run.status === 'completed')
+        ).toBe(true)
+      })
+      expect(sent[0]).toContain('nothing you were waiting for came within 7 days')
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
+      expect(lines().at(-1)).toBe('Wait on PR #48061 woke at its deadline · item-chat')
+    } finally {
+      service.stop()
+    }
   })
 
   it('records `automations remove` of a wait still waiting as cancelled, with no chat', async () => {
@@ -462,5 +614,149 @@ describe('a linked automation ending', () => {
       'set wait on PR #48061',
       'Wait on PR #48061 woke when CI finished · item-chat'
     ])
+  })
+
+  function botService(
+    botDispatcher: NonNullable<ConstructorParameters<typeof AutomationService>[1]>['botDispatcher']
+  ) {
+    const bot = makeTestBot({ id: AGENT.botId, folderWorkspaceId: 'f1' })
+    const home: FolderWorkspace = {
+      id: 'f1',
+      projectGroupId: 'g1',
+      name: 'Bot',
+      folderPath: '/bot-home',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    vi.spyOn(store, 'getBots').mockReturnValue([bot])
+    vi.spyOn(store, 'getFolderWorkspaces').mockReturnValue([home])
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        launch: vi.fn(async () => ({ workspaceId: 'wt-1', terminalSessionId: 'tab-1' })),
+        available: () => true
+      },
+      botDispatcher
+    })
+    service.once = waitEndEffects(runtime(), async () => undefined)
+    return service
+  }
+
+  it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
+    const automation = watch(Date.now() + 2 * HOUR)
+    const eventAt = Date.now()
+    const run = store.createAutomationRun(automation, eventAt, 'event', {
+      triggerId: automation.on![0]!.id,
+      source: 'github',
+      event: 'ci_finished',
+      key: 'ci-retry-1',
+      subject: PR,
+      occurredAt: eventAt
+    })
+    store.updateAutomationRun({
+      runId: run.id,
+      status: 'dispatch_failed',
+      sessionKind: 'chat',
+      chatSessionId: 'item-chat',
+      launchedAt: eventAt,
+      notStarted: true,
+      retryableStartFailure: true,
+      error: "Orca can't reach this chat's agent"
+    })
+    // Record an intervening skipped_unavailable retry with the same event key; next retry must still create a fresh pending row.
+    const skip = store.createAutomationRun(automation, eventAt, 'event', run.event)
+    store.updateAutomationRun({ runId: skip.id, status: 'skipped_unavailable', error: 'Paused' })
+
+    const dispatches: string[] = []
+    const service = botService(async ({ run: dispatched }) => {
+      dispatches.push(dispatched.id)
+      return {
+        sessionKind: 'chat',
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({ status: 'completed', outputSnapshot: null })
+      }
+    })
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      expect(store.listAutomations().map((e) => e.id)).toEqual([automation.id])
+      expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
+      expect(dispatches).toEqual([])
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => {
+        expect(dispatches).toHaveLength(1)
+        expect(
+          store.listAutomationRuns(automation.id).some((entry) => entry.status === 'completed')
+        ).toBe(true)
+      })
+
+      await vi.advanceTimersByTimeAsync(TICK_MS)
+      await vi.waitFor(() => expect(store.listAutomations()).toEqual([]))
+      expect(lines()).toEqual([
+        'set wait on PR #48061',
+        'Wait on PR #48061 woke when CI finished · item-chat'
+      ])
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('retires a one-time wait after 5 transient start failures with no zombie row and no false wake', async () => {
+    watch(Date.now() + TICK_MS)
+    let attempts = 0
+    const service = botService(async () => {
+      attempts += 1
+      return {
+        sessionKind: 'chat' as const,
+        chatSessionId: 'item-chat',
+        workspaceId: 'f1',
+        terminalSessionId: null,
+        completion: Promise.resolve({
+          status: 'dispatch_failed' as const,
+          notStarted: true as const,
+          retryableStartFailure: true as const,
+          error: "Orca can't reach this chat's agent"
+        })
+      }
+    })
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * HOUR)
+      await vi.waitFor(() => {
+        expect(attempts).toBe(5)
+        expect(store.listAutomations()).toEqual([])
+      })
+      expect(items.events(uid, 0, 50).filter((e) => e.kind === 'wait_ended')).toEqual([])
+      expect(lines()).toEqual(['set wait on PR #48061'])
+
+      // A cancelled run must ignore late retryableStartFailure flags so it never re-schedules.
+      const cancelledWait = watch(Date.now() + 2 * HOUR)
+      const cancelledRun = store.createAutomationRun(cancelledWait, Date.now(), 'scheduled')
+      store.updateAutomationRun({
+        runId: cancelledRun.id,
+        status: 'dispatch_failed',
+        error: AUTOMATION_RUN_CANCELLED_ERROR
+      })
+      const afterLate = store.updateAutomationRun({
+        runId: cancelledRun.id,
+        status: 'dispatch_failed',
+        notStarted: true,
+        retryableStartFailure: true,
+        error: "Orca can't reach this chat's agent"
+      })
+      expect(afterLate.retryableStartFailure).toBeUndefined()
+      expect(afterLate.notStarted).toBeUndefined()
+    } finally {
+      service.stop()
+    }
   })
 })

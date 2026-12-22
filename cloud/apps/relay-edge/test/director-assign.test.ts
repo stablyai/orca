@@ -112,6 +112,21 @@ describe('HostRelay as the director', () => {
     expect(invites()).toBe(0)
   })
 
+  it('with take-back on, legacy writes are refused and cannot undo a take-back', async () => {
+    const { relay } = setup({ DIRECTOR_TAKE_BACK: '1' })
+    await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 3 }, Date.now() - TAKE_BACK_AFTER_MS)
+    expect(await relay.directorAssign(ask())).toEqual({ outcome: 'assigned', cellUrl: EDGE_URL, assignmentEpoch: 4 })
+    // A legacy evacuation or fence worker still running: its export and its push away are refused.
+    expect(await relay.adminExport(null)).toEqual({ outcome: 'director_owned' })
+    expect(await relay.adminDrain(null)).toEqual({ outcome: 'director_owned' })
+    expect(await relay.adminAssign({ userId: USER, relayHostId: HOST, cellId: 'us-c2', assignmentEpoch: 9 }, null)).toEqual({ outcome: 'director_owned' })
+    expect(relay['store'].frozen()).toBe(false)
+    expect(await relay['store'].verifyAssignment(USER, HOST, 4)).toBe(true)
+    // Off: the legacy director's writes apply as today.
+    const off = setup()
+    expect(await off.relay.adminAssign({ userId: USER, relayHostId: HOST, cellId: 'us-c2', assignmentEpoch: 9 }, null)).toMatchObject({ outcome: 'applied' })
+  })
+
   it('with take-back on, a row that changed recently stays the legacy director\'s', async () => {
     const { relay } = setup({ DIRECTOR_TAKE_BACK: '1' })
     await relay['store'].applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'us-c1', assignmentEpoch: 3 })

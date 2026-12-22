@@ -14,6 +14,7 @@ export type SystemSshResolvedConfig = Pick<
   | 'identityAgent'
   | 'identitiesOnly'
   | 'forwardAgent'
+  | 'forwardAgentSocket'
   | 'proxyCommand'
   | 'proxyJump'
   | 'proxyUseFdpass'
@@ -55,6 +56,7 @@ export function getControlSocketPath(
       proxyCommand: target.proxyCommand || '',
       jumpHost: target.jumpHost || '',
       identityFile: target.identityFile || '',
+      identityFileNone: target.identityFileNone || false,
       identityAgent: target.identityAgent || '',
       identitiesOnly: target.identitiesOnly || false
     },
@@ -118,6 +120,7 @@ function normalizeResolvedConfig(
     identityAgent: resolvedConfig.identityAgent || '',
     identitiesOnly: resolvedConfig.identitiesOnly || false,
     forwardAgent: resolvedConfig.forwardAgent || false,
+    forwardAgentSocket: resolvedConfig.forwardAgentSocket || '',
     proxyCommand: resolvedConfig.proxyCommand || '',
     proxyJump: resolvedConfig.proxyJump || '',
     proxyUseFdpass: resolvedConfig.proxyUseFdpass || false,

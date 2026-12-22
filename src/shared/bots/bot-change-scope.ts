@@ -22,8 +22,7 @@ export const BOT_CHANGE_KINDS = [
 
 export type BotChangeKind = (typeof BOT_CHANGE_KINDS)[number]
 
-/** Every bot's Needs you items that aren't stale, as the host counted them at `at` (its clock, so a
- *  later count wins); the next counted one goes stale in `staleInMs`. */
+/** Visible Needs you counts as of the host's `at`. `staleInMs` tells clients when to refresh them. */
 export type BotNeedsYouCounts = {
   counts: Readonly<Record<string, number>>
   at: number
@@ -89,6 +88,16 @@ export const BOT_WORK_KINDS: readonly BotChangeKind[] = [
 
 /** Every view of one bot: its work, and its tools and sign-ins. */
 export const BOT_VIEW_KINDS: readonly BotChangeKind[] = [...BOT_WORK_KINDS, 'settings']
+
+export const BOT_CATALOG_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
+export const BOT_PURPOSES_CHANGE_KINDS: readonly BotChangeKind[] = ['bot', 'settings']
+
+export const doesBotNoticeAffectCatalog = (scope: BotChangeScope | undefined): boolean =>
+  botChangeConcerns(scope, { kinds: BOT_CATALOG_CHANGE_KINDS })
+
+export const doesBotNoticeAffectPurposes = (
+  scope: Pick<BotChangeScope, 'kinds'> | undefined
+): boolean => !scope?.kinds || scope.kinds.some((k) => BOT_PURPOSES_CHANGE_KINDS.includes(k))
 
 /** Whether a notice can change what the reader shows. A kind this build does not know counts, so a
  *  newer host's notice never goes unread. */

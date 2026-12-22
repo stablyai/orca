@@ -1,6 +1,7 @@
 import type { IBufferCell, IBufferLine, Terminal } from '@xterm/headless'
 import {
   getClippedTerminalLineColumns,
+  isWideGlyphWrapPadding,
   translateClippedTerminalLine,
   type TerminalGridReadOptions
 } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
@@ -70,14 +71,18 @@ export function readHeadlessTerminalRows(
   const rows: HeadlessTerminalRow[] = []
   for (let row = start; row < end; row += 1) {
     const line = buffer.getLine(row)
+    const nextLine = buffer.getLine(row + 1)
     const text = line?.translateToString(true) ?? ''
     rows.push({
       text,
       metadata: {
         wrapped: line?.isWrapped ?? false,
-        trailingSpaces: buffer.getLine(row + 1)?.isWrapped
-          ? (line?.translateToString(false).length ?? text.length) - text.length
-          : 0
+        trailingSpaces:
+          line && nextLine?.isWrapped
+            ? line.translateToString(false).length -
+              text.length -
+              Number(isWideGlyphWrapPadding(line, nextLine, line.length))
+            : 0
       }
     })
   }
@@ -105,16 +110,35 @@ function readHeadlessTerminalGridRows(terminal: Terminal): HeadlessTerminalRow[]
   const rows: HeadlessTerminalRow[] = []
   for (let row = start; row < end; row += 1) {
     const line = buffer.getLine(row)
+    const nextLine = buffer.getLine(row + 1)
     const text = translateGridLine(line, true)
     rows.push({
       text,
       metadata: {
         wrapped: line?.isWrapped ?? false,
-        trailingSpaces: buffer.getLine(row + 1)?.isWrapped
-          ? translateGridLine(line, false).length - text.length
-          : 0
+        trailingSpaces:
+          line && nextLine?.isWrapped
+            ? translateGridLine(line, false).length -
+              text.length -
+              // A row wider than the grid had its wrap padding cell clipped away already.
+              Number(
+                line.length <= terminal.cols && isWideGlyphWrapPadding(line, nextLine, line.length)
+              )
+            : 0
       }
     })
   }
   return rows
+}
+
+/** Ctrl+L is safe at an empty PSReadLine prompt; PowerShell’s continuation prompt (>>) is excluded. */
+export function isHeadlessCursorOnEmptyPromptLine(terminal: Terminal): boolean {
+  const buffer = terminal.buffer.active
+  const line = buffer.getLine(buffer.baseY + buffer.cursorY)
+  if (!line) {
+    return false
+  }
+  const upToCursor = line.translateToString(true, 0, buffer.cursorX).trimEnd()
+  const fullLine = line.translateToString(true).trimEnd()
+  return fullLine === upToCursor && upToCursor.endsWith('>') && !upToCursor.endsWith('>>')
 }

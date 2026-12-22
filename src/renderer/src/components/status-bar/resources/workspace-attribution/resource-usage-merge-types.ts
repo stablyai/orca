@@ -33,6 +33,8 @@ export type UnifiedSessionRow = {
   hasLocalSamples: boolean
   /** Sampled on a paired server; this client cannot end it. */
   readOnly?: true
+  /** A teammate's terminal on this machine, named for its End confirm. */
+  teammateName?: string
 }
 
 export type UnifiedWorktreeRow = {
@@ -46,8 +48,6 @@ export type UnifiedWorktreeRow = {
   hasLocalSamples: boolean
   /** Execution-host metadata drives the remote chip; missing samples do not. */
   isRemote: boolean
-  /** Paired server that sampled this row; absent for this machine and SSH rows. */
-  hostLabel?: string
   sessions: UnifiedSessionRow[]
   /** The paired machine that sampled this row; its chats open there. */
   runtimeHostId?: string
@@ -56,6 +56,8 @@ export type UnifiedWorktreeRow = {
   /** Chat agents the sampling machine attributed to this workspace; absent when it has none. */
   chats?: readonly ChatAgentMemory[]
   browsers: BrowserWorkspace[]
+  /** A teammate's group on this machine rather than a workspace: avatar and name, no navigation. */
+  teammate?: { name: string }
 }
 
 export type UnifiedProjectGroup = {
@@ -95,6 +97,5 @@ export type MergeContext = {
 
 export type RuntimeHostResourceSample = {
   hostId: `runtime:${string}`
-  hostLabel: string
   worktrees: readonly WorktreeMemory[]
 }

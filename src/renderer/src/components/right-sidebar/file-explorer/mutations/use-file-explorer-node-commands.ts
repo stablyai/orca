@@ -1,7 +1,6 @@
 import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store/index'
 import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import {
@@ -17,7 +16,9 @@ import { useFileDuplicate } from './useFileDuplicate'
 import { useFileAddToIgnore } from './useFileAddToIgnore'
 import type { IgnoreFileEntry } from './file-explorer-ignore-file'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import { appStoreActions } from '@/store/actions'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -42,6 +43,7 @@ type UseFileExplorerNodeCommandsParams = {
   handleClick: (node: TreeNode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
+  onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   pathOwner: LocalPathOpenOwner
 }
 
@@ -76,11 +78,12 @@ export function useFileExplorerNodeCommands({
   handleClick,
   toggleDir,
   scrollToIndex,
+  onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
-  const collapseDirSubtree = useAppStore((s) => s.collapseDirSubtree)
-  const openModal = useAppStore((s) => s.openModal)
-  const showRightSidebarSearch = useAppStore((s) => s.showRightSidebarSearch)
+  const collapseDirSubtree = appStoreActions.collapseDirSubtree
+  const openModal = appStoreActions.openModal
+  const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
 
   const selectedNodes = useMemo(
     () => rowProjection.getRowsByPaths(selectedPaths),
@@ -109,15 +112,16 @@ export function useFileExplorerNodeCommands({
     requestDelete,
     requestDeleteAll,
     scrollToIndex,
+    onOpenSearch,
     activeWorktreeId,
     pathOwner
   })
 
-  // Delete the multi-selection only when the context-menu target belongs to it.
+  // Like the Delete key, skip rows behind an outside folder link; main refuses their writes.
   const handleContextMenuDelete = useCallback(
     (node: TreeNode) => {
       if (selectedPaths.has(node.path) && selectedNodes.length > 1) {
-        requestDeleteAll(selectedNodes)
+        requestDeleteAll(selectedNodes.filter((selected) => !selected.outsideProject))
       } else {
         requestDelete(node)
       }
@@ -154,14 +158,14 @@ export function useFileExplorerNodeCommands({
   )
   const handleFindInFolder = useCallback(
     (node: TreeNode) => {
-      if (!activeWorktreeId || !node.isDirectory) {
+      if (!activeWorktreeId || !worktreePath || !node.isDirectory) {
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
       })
     },
-    [activeWorktreeId, showRightSidebarSearch]
+    [activeWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

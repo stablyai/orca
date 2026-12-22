@@ -1,16 +1,28 @@
-import { agentJournalSubmissionKey } from '../agent-session/journal/agent-session-journal-item-key'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalSnapshot
-} from '../agent-session/journal/agent-session-journal-types'
-import { structuredAgentTurnAnchors } from '../native-chat/transcript/turns/native-chat-turn-membership'
+import type { AgentJournalRenderItem } from '../agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurnOutcome } from '../agent-session/lifecycle/records/agent-session-turn-record'
+import { structuredAgentSessionTurnReply } from '../agent-session/requests/structured-agent-session-turn-reply'
+import { sliceTailAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { remoteMemberKey } from './bot-group-mentions'
 import { remoteAnswerLines, remoteMemberAsked } from './bot-group-remote-context'
 import type { BotGroup, BotGroupMember, BotGroupMessage } from './bot-group-schema'
 
 export {
+  botGroupLatestOperation,
+  botGroupOrcaContinue,
+  botGroupOperationAdmitted,
+  botGroupSendOperation,
+  botGroupTurnItems,
+  botGroupTurnOperation,
+  createBotGroupJournalIndexer,
+  type BotGroupLiveReader,
+  indexBotGroupJournal,
+  type BotGroupJournalLookup
+} from './bot-group-journal'
+
+export {
   BotGroupCreate,
   BotGroupRead,
+  BotGroupTurnRows,
   BotGroupUpdate,
   BotGroupReorder,
   BotGroupSend,
@@ -19,6 +31,16 @@ export {
   BotGroupRenameThread,
   BotGroupDelete
 } from './bot-group-command-schemas'
+
+export {
+  readBotGroupDisplayTurn,
+  botGroupSavedTurnNoReplyKind,
+  botGroupSavedTurnStatus,
+  botGroupTurnEndFields,
+  botGroupTurnHasSavedEnd,
+  type BotGroupSavedTurnNoReplyKind,
+  type BotGroupSavedTurnStatus
+} from './bot-group-turn-end'
 
 export {
   BotGroupReplyMode,
@@ -109,123 +131,21 @@ export function isBotGroupMemberSession(sessionId: string | null | undefined): s
   return sessionId?.startsWith('bot-group-member-') === true
 }
 
+/** A group thread room's id, as opposed to the group's original room id. */
+export function isBotGroupThreadId(roomId: string | null | undefined): roomId is string {
+  return roomId?.startsWith('bot-group-thread-') === true
+}
+
+/** The group room seat an automation's bot target runs in, if it runs in one. */
+export function botGroupRoomSeatOfTarget(
+  target: { runsIn: string; chat?: { sessionId: string } } | undefined
+): string | undefined {
+  const seat = target?.runsIn === 'chat' ? target.chat?.sessionId : undefined
+  return isBotGroupMemberSession(seat) ? seat : undefined
+}
+
 /** A remote member's id in mentions and reply audiences: bot ids are unique only per computer. */
 export const botGroupRemoteKey = remoteMemberKey
-
-type GroupJournal = {
-  items: readonly AgentJournalRenderItem[]
-  submissions: AgentJournalSnapshot['submissions']
-}
-
-/** The submission a group operation (its queued or client message id) handed to the session. */
-function submissionOf(snapshot: GroupJournal, operationId: string) {
-  // A queued card sent again keeps its id; its latest attempt is the one that counts.
-  return snapshot.submissions.findLast(
-    (submission) =>
-      submission.clientMessageId === operationId || submission.queuedMessageId === operationId
-  )
-}
-
-/** Native chat's own turn attribution, read per group operation: the operation's turn rows plus
- *  the workers it started. */
-export function indexBotGroupJournal(snapshot: GroupJournal) {
-  const openedBy = new Map(
-    [...structuredAgentTurnAnchors(snapshot.items, snapshot.submissions)].map(([turn, anchor]) => [
-      anchor,
-      turn
-    ])
-  )
-  const items = new Map(snapshot.items.map((item) => [item.itemId, item]))
-  const byTurn = new Map<string, AgentJournalRenderItem[]>()
-  const workers = new Map<string, AgentJournalRenderItem>()
-  for (const item of snapshot.items) {
-    if (item.body.kind === 'agent-start') {
-      workers.set(item.body.dispatchId, item)
-    }
-    const turnId =
-      item.body.kind === 'turn'
-        ? item.itemId
-        : item.turnScope?.kind === 'turn'
-          ? item.turnScope.turnItemId
-          : null
-    if (turnId) {
-      const rows = byTurn.get(turnId) ?? []
-      rows.push(item)
-      byTurn.set(turnId, rows)
-    }
-  }
-  return (
-    operationId: string,
-    workerDispatchIds: readonly string[] = []
-  ): AgentJournalRenderItem[] => {
-    const submission = submissionOf(snapshot, operationId)
-    const keys = [
-      agentJournalSubmissionKey(submission?.clientMessageId ?? operationId),
-      submission?.providerItemId ?? ''
-    ]
-    const prompt = keys.map((key) => items.get(key)).find((item) => item !== undefined)
-    const turnId =
-      prompt?.turnScope?.kind === 'turn'
-        ? prompt.turnScope.turnItemId
-        : (keys.map((key) => openedBy.get(key)).find((turn) => turn !== undefined) ??
-          submission?.answeredInTurn?.turnItemId)
-    return turnId
-      ? [...(byTurn.get(turnId) ?? []), ...workerDispatchIds.flatMap((id) => workers.get(id) ?? [])]
-      : []
-  }
-}
-
-/** The group operation whose message opened this turn, if one did. */
-export function botGroupTurnOperation(snapshot: GroupJournal, turnItemId: string): string | null {
-  const anchor = structuredAgentTurnAnchors(snapshot.items, snapshot.submissions).get(turnItemId)
-  const submission = snapshot.submissions.find(
-    (submission) =>
-      submission.answeredInTurn?.turnItemId === turnItemId ||
-      (anchor !== undefined &&
-        (submission.providerItemId === anchor ||
-          agentJournalSubmissionKey(submission.clientMessageId) === anchor))
-  )
-  return submission ? (submission.queuedMessageId ?? submission.clientMessageId) : null
-}
-
-/** The session took this operation in, so a turn with no loaded rows is older than the window,
- *  not still queued or refused. */
-export function botGroupOperationAdmitted(snapshot: GroupJournal, operationId: string): boolean {
-  return submissionOf(snapshot, operationId)?.dispatchState === 'accepted'
-}
-
-export function createBotGroupJournalIndexer() {
-  const retained = new Map<string, AgentJournalRenderItem[]>()
-  return (snapshot: GroupJournal, operationIds: readonly string[]) => {
-    const allowed = new Set(operationIds)
-    for (const id of retained.keys()) {
-      if (!allowed.has(id)) {
-        retained.delete(id)
-      }
-    }
-    const read = indexBotGroupJournal(snapshot)
-    return (operationId: string, workers: readonly string[] = []) => {
-      const next = read(operationId, workers)
-      const previous = retained.get(operationId)
-      if (
-        previous?.length === next.length &&
-        next.every((item, index) => item === previous[index])
-      ) {
-        return previous
-      }
-      retained.set(operationId, next)
-      return next
-    }
-  }
-}
-
-export function botGroupTurnItems(
-  snapshot: GroupJournal,
-  operationId: string,
-  workerDispatchIds: readonly string[] = []
-): AgentJournalRenderItem[] {
-  return indexBotGroupJournal(snapshot)(operationId, workerDispatchIds)
-}
 
 export function botGroupCompletedText(items: readonly AgentJournalRenderItem[]): string | null {
   return botGroupCompletedReply(items)?.text ?? null
@@ -240,15 +160,12 @@ export function botGroupCompletedReply(
   if (turn?.body.kind !== 'turn' || turn.body.state !== 'completed') {
     return null
   }
+  if (turn.body.outcome !== undefined && readAgentJournalTurnOutcome(turn.body) !== 'success') {
+    return null
+  }
   const completedAt = turn.body.completedAt
-  const full = items
-    .flatMap((item) =>
-      item.body.kind === 'message' && item.body.role === 'assistant'
-        ? item.body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
-        : []
-    )
-    .join('\n')
-  return full ? { text: full.slice(-16_000), full, completedAt } : null
+  const { botProse: full } = structuredAgentSessionTurnReply(items, turn.itemId)
+  return full ? { text: sliceTailAtCodeUnitLimit(full, 16_000), full, completedAt } : null
 }
 
 /** What a member has not seen: posts and replies since it was last asked (all, if new), newest kept
@@ -256,14 +173,19 @@ export function botGroupCompletedReply(
 export function botGroupContext(
   messages: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
-  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string }
+  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
+  neverReached?: ReadonlySet<string>
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
   const seen = messages.findLastIndex((message) =>
     local
       ? message.turns.some(
-          (turn) => turn.sessionId === local.sessionId && !turn.mailbox && !turn.error
+          (turn) =>
+            turn.sessionId === local.sessionId &&
+            !turn.mailbox &&
+            !turn.error &&
+            !neverReached?.has(turn.operationId)
         )
       : remoteMemberAsked(message, remoteKey)
   )
@@ -296,12 +218,25 @@ export const BOT_GROUP_CONTEXT_MAX = 24_000
 /** Room history lines serialized under the context budget: the oldest go first, never the last
  *  `kept` (lines a turn must see, such as the reply that handed it the turn). */
 export function fitBotGroupContext(lines: readonly unknown[], kept = 0): string {
+  // Try the whole history and one trim before encoding individual lines.
   let start = 0
-  while (
-    start < lines.length - kept &&
-    JSON.stringify(lines.slice(start)).length > BOT_GROUP_CONTEXT_MAX
-  ) {
-    start += 1
+  while (start < 2) {
+    const context = JSON.stringify(lines.slice(start))
+    if (context.length <= BOT_GROUP_CONTEXT_MAX || start >= lines.length - kept) {
+      return context
+    }
+    start++
   }
-  return JSON.stringify(lines.slice(start))
+  const tail: string[] = []
+  // Count the opening bracket, then each line and its comma or closing bracket.
+  let length = 1
+  for (let index = lines.length - 1; index >= start; index--) {
+    const encoded = JSON.stringify(lines[index]) ?? 'null'
+    length += encoded.length + 1
+    if (length > BOT_GROUP_CONTEXT_MAX && index < lines.length - kept) {
+      break
+    }
+    tail.push(encoded)
+  }
+  return `[${tail.toReversed().join(',')}]`
 }

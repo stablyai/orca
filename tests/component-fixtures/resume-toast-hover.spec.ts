@@ -144,6 +144,36 @@ for (const theme of ['dark', 'light'] as const) {
       expect(Math.abs(toaster - container)).toBeLessThanOrEqual(TOLERANCE)
     })
 
+    // Sonner sizes its own toast rows to the window at max-width:600px and to --width above it; the
+    // unstyled report must follow both, or its edges sit inside the standard toast stacked behind it.
+    for (const width of [560, 600, 601, 800]) {
+      test(`the report shares both edges with a standard toast at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 420 })
+        await openScene(page, 'stacked', theme)
+        // Collapsed, the toast behind is scaled down on purpose; hover so both sit at full size.
+        const card = await page.locator(REPORT).boundingBox()
+        expect(card).not.toBeNull()
+        await page.mouse.move(card!.x + card!.width / 2, card!.y + card!.height / 2)
+        await expectStackExpanded(page, true)
+        await page.waitForTimeout(TRANSITION_MS)
+        const edges = await page.evaluate((selector) => {
+          const report = document.querySelector(selector)
+          const other = [...document.querySelectorAll('[data-sonner-toast]')].find(
+            (toast) => !toast.contains(report)
+          )
+          const box = (element: Element | null | undefined) => {
+            const rect = element?.getBoundingClientRect()
+            return rect ? { left: rect.left, right: rect.right } : null
+          }
+          return { report: box(report), other: box(other) }
+        }, REPORT)
+        expect(edges.report).not.toBeNull()
+        expect(edges.other).not.toBeNull()
+        expect(Math.abs(edges.report!.left - edges.other!.left)).toBeLessThanOrEqual(TOLERANCE)
+        expect(Math.abs(edges.report!.right - edges.other!.right)).toBeLessThanOrEqual(TOLERANCE)
+      })
+    }
+
     test('hovering the report alone leaves it in place through expand and leave', async ({
       page
     }) => {
