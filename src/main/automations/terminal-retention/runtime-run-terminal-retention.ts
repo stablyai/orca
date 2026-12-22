@@ -1,5 +1,8 @@
 import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import {
+  isFinalAutomationRunStatus,
+  type AutomationRun
+} from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationService } from '../automation-service'
@@ -27,11 +30,16 @@ export function runOwnHandle(runtime: RunOwnHandleRuntime, run: AutomationRun): 
     : null
 }
 
-/** Close the run's pane; true only once its PTY stopped or a durable kill will stop it, so a PTY
- *  still live or unverifiable stays tracked and the next sweep stops it again. */
-async function closeRunPane(runtime: OrcaRuntimeService, handle: string): Promise<boolean> {
+/** Close the run's pane; true only once its PTY stopped or, for a run with its result, a durable
+ *  kill will stop it. Otherwise it stays tracked and the next sweep stops it again; an unfinished
+ *  run's result stays its observer's until the exit is proven. */
+async function closeRunPane(
+  runtime: OrcaRuntimeService,
+  handle: string,
+  finished = true
+): Promise<boolean> {
   const close = await runtime.closeTerminal(handle)
-  return close.ptyStopVerdict === undefined || close.pendingKillRecorded === true
+  return close.ptyStopVerdict === undefined || (finished && close.pendingKillRecorded === true)
 }
 
 export function createRuntimeRunTerminalRetention(
@@ -140,7 +148,9 @@ export function createRuntimeRunTerminalRetention(
         return (await sleepRunPty(run, unchanged)) && 'slept'
       }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      return (await closeRunPane(runtime, handle)) && 'closed'
+      return (
+        (await closeRunPane(runtime, handle, isFinalAutomationRunStatus(run.status))) && 'closed'
+      )
     },
     recordRunSession: (run, session, closed, keepPane) =>
       recordRunSession(service, run, session, closed, keepPane),

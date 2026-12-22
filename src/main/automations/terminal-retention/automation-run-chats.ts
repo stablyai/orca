@@ -87,10 +87,11 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
   const work = getStructuredAgentSessionHost()?.publishedWork(live)
   // Without a published state a saved idle or waiting timer stands, as for a terminal run.
   const saved = run.session?.phase === 'idle' || run.session?.phase === 'waiting'
-  const phase = work?.working
-    ? 'working'
-    : work?.actionablePrompts.length
-      ? 'waiting'
+  // A running turn stopped at a prompt waits for you, as the shared status shows it.
+  const phase = work?.actionablePrompts.length
+    ? 'waiting'
+    : work?.working
+      ? 'working'
       : work || (!saved && isFinalAutomationRunStatus(run.status))
         ? 'idle'
         : null
@@ -98,7 +99,8 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
   const latest = work?.latestTurn
   const since =
     phase === 'idle' && latest
-      ? (latest.turn.completedAt ?? latest.observedAt)
+      ? // Without an end time the timer starts when first seen idle, never at the turn's start.
+        (latest.turn.completedAt ?? null)
       : phase === 'waiting' && work
         ? Math.min(...work.actionablePrompts.map((prompt) => prompt.observedAt))
         : null
