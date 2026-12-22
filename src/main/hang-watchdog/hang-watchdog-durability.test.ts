@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { rename } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { readAvailableHangDetectionMarker } from './hang-detection-marker'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as hangMarker from './hang-detection-marker'
 import { collectHangMachineSnapshot } from './hang-incident-snapshot'
 import { hangObservationUnresponsiveMs } from './hang-observation-schema'
 import { asHangObservations, latestHangMarker } from './hang-observations'
@@ -13,9 +13,21 @@ import { runWatchdog } from './main-thread-hang-watchdog-entry'
 import { findUnrecoveredStall } from './unrecovered-stall-selection'
 
 const dirs: string[] = []
+const stores: ReturnType<typeof hangMarker.createHangObservationStore>[] = []
 
-afterEach(() => {
+beforeEach(() => {
+  const createStore = hangMarker.createHangObservationStore
+  vi.spyOn(hangMarker, 'createHangObservationStore').mockImplementation((...args) => {
+    const store = createStore(...args)
+    stores.push(store)
+    return store
+  })
+})
+
+afterEach(async () => {
   vi.useRealTimers()
+  // Shutdown records the open stall; cleanup must not race that write.
+  await Promise.all(stores.splice(0).map((store) => store.waitSettled(5_000)))
   vi.restoreAllMocks()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -69,7 +81,8 @@ function createWriteTracker(markerPath: string) {
     get count(): number {
       return count
     },
-    readObservations: () => asHangObservations(readAvailableHangDetectionMarker(markerPath))
+    readObservations: () =>
+      asHangObservations(hangMarker.readAvailableHangDetectionMarker(markerPath))
   }
 }
 
@@ -256,7 +269,7 @@ describe('hang watchdog sleep vs starvation across linux, darwin, and win32', ()
       await vi.advanceTimersByTimeAsync(5_000)
       await vi.advanceTimersByTimeAsync(250)
       expect(captureCount).toBe(0)
-      expect(readAvailableHangDetectionMarker(markerPath)).toBeNull()
+      expect(hangMarker.readAvailableHangDetectionMarker(markerPath)).toBeNull()
     } finally {
       send({ type: 'shutdown' })
     }
