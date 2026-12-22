@@ -103,10 +103,10 @@ export class MobileBrowserTunnelClient {
     return {
       write: (bytes) => this.write(state, bytes),
       written: (bytes) => {
-        if (bytes > 0 && state.id !== null && this.streams.get(state.id) === state) {
-          this.send(
+        if (bytes > 0) {
+          this.sendOn(
+            state,
             BrowserNetworkTunnelOpcode.WindowUpdate,
-            state.id,
             encodeBrowserNetworkTunnelWindowUpdate(bytes)
           )
         }
@@ -177,11 +177,11 @@ export class MobileBrowserTunnelClient {
     const id = this.nextStreamId++
     state.id = id
     this.streams.set(id, state)
-    if (
-      !this.send(BrowserNetworkTunnelOpcode.Open, id, encodeBrowserNetworkTunnelOpen(state.target))
-    ) {
-      this.drop(state, 'tunnel_send_failed')
-    }
+    this.sendOn(
+      state,
+      BrowserNetworkTunnelOpcode.Open,
+      encodeBrowserNetworkTunnelOpen(state.target)
+    )
   }
 
   private handleFrame(bytes: Uint8Array): void {
@@ -202,12 +202,15 @@ export class MobileBrowserTunnelClient {
   private handleStreamFrame(state: StreamState, frame: BrowserNetworkTunnelFrame): void {
     switch (frame.opcode) {
       case BrowserNetworkTunnelOpcode.Opened:
-        this.send(
-          BrowserNetworkTunnelOpcode.WindowUpdate,
-          frame.streamId,
-          encodeBrowserNetworkTunnelWindowUpdate(RECEIVE_WINDOW_BYTES)
-        )
-        state.sink.opened()
+        if (
+          this.sendOn(
+            state,
+            BrowserNetworkTunnelOpcode.WindowUpdate,
+            encodeBrowserNetworkTunnelWindowUpdate(RECEIVE_WINDOW_BYTES)
+          )
+        ) {
+          state.sink.opened()
+        }
         return
       case BrowserNetworkTunnelOpcode.WindowUpdate:
         state.sendCredit += decodeBrowserNetworkTunnelWindowUpdate(frame.payload) ?? 0
@@ -247,8 +250,7 @@ export class MobileBrowserTunnelClient {
         state.sendCredit,
         BROWSER_NETWORK_TUNNEL_MAX_DATA_BYTES
       )
-      if (!this.send(BrowserNetworkTunnelOpcode.Data, state.id, head.subarray(0, size))) {
-        this.drop(state, 'tunnel_send_failed')
+      if (!this.sendOn(state, BrowserNetworkTunnelOpcode.Data, head.subarray(0, size))) {
         return
       }
       state.sendCredit -= size
@@ -265,7 +267,7 @@ export class MobileBrowserTunnelClient {
     }
     if (state.endRequested && state.pending.length === 0 && !state.halfCloseSent) {
       state.halfCloseSent = true
-      this.send(BrowserNetworkTunnelOpcode.HalfClose, state.id)
+      this.sendOn(state, BrowserNetworkTunnelOpcode.HalfClose)
     }
   }
 
@@ -277,6 +279,22 @@ export class MobileBrowserTunnelClient {
       this.streams.delete(state.id)
       this.send(BrowserNetworkTunnelOpcode.Close, state.id)
     }
+  }
+
+  // A lost frame would stall the stream for good (credit never returns), so a stream whose frame fails ends.
+  private sendOn(
+    state: StreamState,
+    opcode: BrowserNetworkTunnelOpcode,
+    payload?: Uint8Array
+  ): boolean {
+    if (state.id === null || this.streams.get(state.id) !== state) {
+      return false
+    }
+    if (this.send(opcode, state.id, payload)) {
+      return true
+    }
+    this.drop(state, 'tunnel_send_failed')
+    return false
   }
 
   private drop(state: StreamState, reason?: string): void {

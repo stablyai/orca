@@ -14,6 +14,7 @@ type Props = {
   hostId: string
   worktreeId: string
   initialUrl: string
+  browserPageId?: string | null
   // Read from the browser settings when absent; a tab set to stream that asks to be drawn goes through the host.
   initialNetwork?: MobileLocalBrowserNetwork
   initialViewMode: MobileBrowserViewMode
@@ -39,6 +40,7 @@ export function MobileLocalBrowser({
   hostId,
   worktreeId,
   initialUrl,
+  browserPageId,
   initialNetwork,
   initialViewMode,
   tunnel,
@@ -102,6 +104,7 @@ export function MobileLocalBrowser({
       proxyKey={ready.proxyKey}
       storeId={ready.storeId}
       initialUrl={resumeUrl}
+      browserPageId={browserPageId}
       viewMode={viewMode}
       onViewModeChange={(next) => {
         if (next === viewMode) {

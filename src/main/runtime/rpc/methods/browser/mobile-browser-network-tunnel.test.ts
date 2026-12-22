@@ -13,7 +13,10 @@ import {
 import { browserNetworkExecutionHostKey } from '../../../../../shared/browser/client-hosting/browser-network-execution-host'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../dispatcher'
-import { MOBILE_BROWSER_TUNNEL_METHODS } from './mobile-browser-network-tunnel'
+import {
+  createMobileBrowserTunnelMethods,
+  MOBILE_BROWSER_TUNNEL_METHODS
+} from './mobile-browser-network-tunnel'
 
 const NATIVE_HOST_KEY = browserNetworkExecutionHostKey({
   kind: 'native',
@@ -70,12 +73,10 @@ type PhoneSocket = {
 
 function connectPhone(
   hostRuntime: OrcaRuntimeService,
-  clientKind: 'mobile' | 'runtime' = 'mobile'
+  clientKind: 'mobile' | 'runtime' = 'mobile',
+  methods = MOBILE_BROWSER_TUNNEL_METHODS
 ) {
-  const dispatcher = new RpcDispatcher({
-    runtime: hostRuntime,
-    methods: MOBILE_BROWSER_TUNNEL_METHODS
-  })
+  const dispatcher = new RpcDispatcher({ runtime: hostRuntime, methods })
   const abort = new AbortController()
   let deliver: ((bytes: Uint8Array) => void) | null = null
   const phone: PhoneSocket = {
@@ -187,6 +188,41 @@ describe('network.mobileBrowserTunnel RPC', () => {
       const error = frameWith(phone, BrowserNetworkTunnelOpcode.Error)
       expect(error && new TextDecoder().decode(error.payload)).toBe('destination_connect_failed')
     })
+
+    phone.close()
+    await phone.done
+  })
+
+  it('keeps metadata addresses off remote workspace routes', async () => {
+    const sshHostKey = browserNetworkExecutionHostKey({
+      kind: 'ssh',
+      targetId: 'target-a',
+      providerEpoch: 'epoch-a',
+      connectionGeneration: 1
+    })
+    const connect = vi.fn(() => {
+      throw new Error('dialed')
+    })
+    const methods = createMobileBrowserTunnelMethods(undefined, async () => ({
+      key: sshHostKey,
+      connect,
+      isValid: () => true,
+      close: () => {}
+    }))
+    const phone = connectPhone(
+      runtime({ status: 'resolved', executionHostKey: sshHostKey }),
+      'mobile',
+      methods
+    )
+    await vi.waitFor(() => expect(phone.generation()).toBeGreaterThan(0))
+
+    phone.send({
+      opcode: BrowserNetworkTunnelOpcode.Open,
+      streamId: 1,
+      payload: encodeBrowserNetworkTunnelOpen({ host: '169.254.169.254', port: 80 })
+    })
+    await vi.waitFor(() => expect(frameWith(phone, BrowserNetworkTunnelOpcode.Error)).toBeDefined())
+    expect(connect).not.toHaveBeenCalled()
 
     phone.close()
     await phone.done

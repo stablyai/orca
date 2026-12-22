@@ -36,13 +36,25 @@ type Tab = {
 
 type Placed = Tab & {
   id: string
+  // Each accepted show, so a replacement in the same worktree never keeps the last one's page.
+  instance: number
   frame: BridgeBrowserViewFrame
   // Bumped when full screen hands a page back, so the placed view reopens it.
   generation: number
   end: (ending: BridgeBrowserViewEnding, left?: Pick<Tab, 'viewMode' | 'url'>) => void
 }
 
-type FullScreen = Tab & { fromPlaced: boolean }
+// Each open is its own request, so a new one never shows the last one's failure.
+type FullScreen = Tab & { fromPlaced: boolean; request: number }
+
+let lastFullScreenRequest = 0
+let lastPlacement = 0
+
+function openedFullScreen(tab: Tab, fromPlaced: boolean): FullScreen {
+  return { ...tab, fromPlaced, request: ++lastFullScreenRequest }
+}
+
+const NO_TUNNEL = { status: 'unavailable' } as const
 
 function settingNetwork(drawing: MobileBrowserDrawing): MobileLocalBrowserNetwork {
   return drawing === 'phone' ? 'phone' : 'host'
@@ -82,6 +94,8 @@ export function useNativeLocalBrowser(
   const startingUrl = useRef<string | null>(null)
   // The placed tab's page, layout and network as the user changes them.
   const live = useRef<Tab | null>(null)
+  // Bumped when the page document changes, so a request it started does not land on the next one.
+  const session = useRef(0)
   const [pageOrigin, setPageOrigin] = useState({ x: 0, y: 0 })
   const [toast, setToast] = useState<string | null>(null)
   const dismissToast = useCallback(() => setToast(null), [])
@@ -104,6 +118,8 @@ export function useNativeLocalBrowser(
   // A new page document starts with nothing drawn over it.
   useEffect(() => {
     return () => {
+      session.current += 1
+      wanted.current = null
       endPlaced('hidden')
       setFullScreen(null)
     }
@@ -122,14 +138,22 @@ export function useNativeLocalBrowser(
     async (params: unknown) => {
       const parsed = browserLocalParamsSchema.parse(params)
       requireLocal()
+      const started = session.current
       const network = settingNetwork(await loadBrowserDrawing())
-      setFullScreen({
-        worktreeId: parsed.worktreeId,
-        url: parsed.url,
-        viewMode: parsed.viewMode ?? 'mobile',
-        network,
-        fromPlaced: false
-      })
+      if (session.current !== started) {
+        return {}
+      }
+      setFullScreen(
+        openedFullScreen(
+          {
+            worktreeId: parsed.worktreeId,
+            url: parsed.url,
+            viewMode: parsed.viewMode ?? 'mobile',
+            network
+          },
+          false
+        )
+      )
       return {}
     },
     [requireLocal]
@@ -173,8 +197,9 @@ export function useNativeLocalBrowser(
       wanted.current = parsed.id
       startingFrame.current = null
       startingUrl.current = null
+      const started = session.current
       const drawing = await loadBrowserDrawing()
-      if (wanted.current !== parsed.id) {
+      if (wanted.current !== parsed.id || session.current !== started) {
         return { ended: 'hidden' }
       }
       if (!parsed.network && drawing === 'stream') {
@@ -192,13 +217,14 @@ export function useNativeLocalBrowser(
         place({
           ...tab,
           id: parsed.id,
+          instance: ++lastPlacement,
           frame: startingFrame.current ?? parsed.frame,
           generation: 0,
           end: (ended, left) =>
             resolve({ ended, ...(left ? { viewMode: left.viewMode, url: left.url } : {}) })
         })
         if (parsed.fullScreen) {
-          setFullScreen({ ...tab, fromPlaced: true })
+          setFullScreen(openedFullScreen(tab, true))
         }
       })
     },
@@ -223,14 +249,18 @@ export function useNativeLocalBrowser(
       onPageLayout(event)
     }
 
-  // One tunnel serves the placed view and full screen: the host holds one per connection.
+  // One tunnel serves the placed view and full screen: the host holds one per connection, and a web view's proxy
+  // applies to every view on its host's store. Only the view on screen holds it.
   const tunnelWorktreeId = fullScreen?.worktreeId ?? placed?.worktreeId ?? ''
   const sharesTunnel = placed !== null && placed.worktreeId === tunnelWorktreeId
   const tunnel = useMobileBrowserLocalTunnel(
     client,
     hostId,
     tunnelWorktreeId,
-    fullScreen?.network === 'host' || (sharesTunnel && placed.network === 'host')
+    fullScreen
+      ? fullScreen.network === 'host' ||
+          (sharesTunnel && !fullScreen.fromPlaced && placed.network === 'host')
+      : sharesTunnel && placed.network === 'host'
   )
 
   if (!client) {
@@ -261,14 +291,14 @@ export function useNativeLocalBrowser(
           ]}
         >
           <MobileLocalBrowser
-            key={`${placed.worktreeId}:${placed.generation}`}
+            key={`${placed.instance}:${placed.generation}`}
             client={client}
             hostId={hostId}
             worktreeId={placed.worktreeId}
             initialUrl={placed.url}
             initialNetwork={placed.network}
             initialViewMode={placed.viewMode}
-            tunnel={sharesTunnel ? tunnel : undefined}
+            tunnel={sharesTunnel ? tunnel : fullScreen ? NO_TUNNEL : undefined}
             onViewModeChange={(viewMode) => updateLive({ viewMode })}
             onNetworkChange={(network) => {
               updateLive({ network })
@@ -280,7 +310,7 @@ export function useNativeLocalBrowser(
             onUrlChange={(url) => updateLive({ url })}
             fullScreen={{
               active: false,
-              onToggle: () => setFullScreen({ ...(live.current ?? placed), fromPlaced: true })
+              onToggle: () => setFullScreen(openedFullScreen(live.current ?? placed, true))
             }}
             pending={null}
             onStreamFromHost={() => endPlaced('streamed')}
@@ -292,6 +322,7 @@ export function useNativeLocalBrowser(
       )}
       {fullScreen && (
         <MobileLocalBrowserFullScreen
+          key={fullScreen.request}
           client={client}
           hostId={hostId}
           worktreeId={fullScreen.worktreeId}

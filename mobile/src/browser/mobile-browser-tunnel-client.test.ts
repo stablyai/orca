@@ -19,6 +19,7 @@ function harness(onClosed?: () => void) {
   let deliver: (frame: Uint8Array) => void = () => {}
   let emit: (event: MobileBrowserTunnelEvent) => void = () => {}
   const unsubscribe = vi.fn()
+  let sendOk = true
   const client = new MobileBrowserTunnelClient({
     channel: {
       send: (bytes) => {
@@ -26,7 +27,7 @@ function harness(onClosed?: () => void) {
         if (frame) {
           sent.push(frame)
         }
-        return true
+        return sendOk
       },
       onFrame: (listener) => {
         deliver = listener
@@ -44,6 +45,9 @@ function harness(onClosed?: () => void) {
     client,
     sent,
     unsubscribe,
+    failSends: () => {
+      sendOk = false
+    },
     ready: (next: number) => {
       generation = next
       emit({ type: 'ready', tunnelGeneration: next, subscriptionId: `tunnel-${next}` })
@@ -164,6 +168,19 @@ describe('MobileBrowserTunnelClient', () => {
     expect(opened.write(new Uint8Array(128 * KIB))).toBe(false)
     expect(stream.closed).toHaveBeenCalledWith('send_buffer_full')
     expect(tunnel.sentOf(BrowserNetworkTunnelOpcode.Close)).toHaveLength(1)
+  })
+
+  it('ends a stream whose frame could not be sent, since its credit would never return', () => {
+    const tunnel = harness()
+    const stream = sink()
+    const handle = tunnel.client.open({ host: 'example.test', port: 443 }, stream)
+    tunnel.ready(1)
+    const [open] = tunnel.sentOf(BrowserNetworkTunnelOpcode.Open)
+    tunnel.host(BrowserNetworkTunnelOpcode.Opened, open!.streamId)
+
+    tunnel.failSends()
+    handle.written(KIB)
+    expect(stream.closed).toHaveBeenCalledWith('tunnel_send_failed')
   })
 
   it('answers host pings', () => {

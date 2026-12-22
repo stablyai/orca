@@ -138,6 +138,7 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
         hostId={hostId}
         worktreeId={worktreeId}
         initialUrl={resume.url}
+        browserPageId={tab.browserPageId}
         initialNetwork={mode}
         tunnel={tunnel}
         onNetworkChange={choose}

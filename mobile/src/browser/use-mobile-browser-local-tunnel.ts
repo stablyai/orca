@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   MOBILE_BROWSER_TUNNEL_METHOD,
   type MobileBrowserTunnelEvent
@@ -68,8 +68,14 @@ export function useMobileBrowserLocalTunnel(
   enabled: boolean
 ): MobileBrowserLocalTunnel {
   const [state, setState] = useState<MobileBrowserLocalTunnel>({ status: 'starting' })
-  const [busyRetries, setBusyRetries] = useState(0)
+  // Bounded per activation: a pane that connected, or a new host, workspace or switch, starts a fresh budget.
+  const busyRetries = useRef(0)
+  const [retryAttempt, setRetryAttempt] = useState(0)
   const supported = enabled && canRenderBrowserLocally(client)
+
+  useEffect(() => {
+    busyRetries.current = 0
+  }, [client, hostId, workspaceId, supported])
 
   useEffect(() => {
     const channel = client?.browserTunnel
@@ -91,12 +97,18 @@ export function useMobileBrowserLocalTunnel(
           if (
             event?.type === 'error' &&
             event.message === TUNNEL_BUSY &&
-            busyRetries < TUNNEL_BUSY_RETRIES
+            busyRetries.current < TUNNEL_BUSY_RETRIES
           ) {
-            retry ??= setTimeout(() => setBusyRetries((count) => count + 1), TUNNEL_BUSY_RETRY_MS)
+            retry ??= setTimeout(() => {
+              busyRetries.current += 1
+              setRetryAttempt((attempt) => attempt + 1)
+            }, TUNNEL_BUSY_RETRY_MS)
           } else if (event?.type === 'error') {
             setState({ status: 'failed', message: event.message })
           } else if (event) {
+            if (event.type === 'ready') {
+              busyRetries.current = 0
+            }
             onEvent(event)
           }
         }),
@@ -135,7 +147,7 @@ export function useMobileBrowserLocalTunnel(
       tunnel.close()
       void native.stopProxy(proxyKey)
     }
-  }, [client, hostId, workspaceId, supported, busyRetries])
+  }, [client, hostId, workspaceId, supported, retryAttempt])
 
   return state
 }

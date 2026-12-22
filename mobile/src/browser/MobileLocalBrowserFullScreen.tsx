@@ -50,6 +50,7 @@ export function MobileLocalBrowserFullScreen({
   useEffect(() => setCurrentUrl(url), [url])
   const close = (): void => onClose(currentUrl)
   const dismissToast = useCallback(() => setToast(null), [])
+  const closeHint = t('browser.localPane.leaveFullScreen', 'Leave full screen')
   return (
     <MobileBrowserFullScreenFrame onRequestClose={close}>
       {failure === null ? (
@@ -66,7 +67,12 @@ export function MobileLocalBrowserFullScreen({
           onNetworkChange={onNetworkChange}
           fullScreen={{ active: true, onToggle: close }}
           pending={
-            <Text style={styles.status} onPress={close}>
+            <Text
+              style={styles.status}
+              onPress={close}
+              accessibilityRole="button"
+              accessibilityHint={closeHint}
+            >
               {t('browser.shellLocal.starting', 'Connecting through the host…')}
             </Text>
           }
@@ -79,7 +85,12 @@ export function MobileLocalBrowserFullScreen({
           onToast={setToast}
         />
       ) : (
-        <Text style={styles.status} onPress={close}>
+        <Text
+          style={styles.status}
+          onPress={close}
+          accessibilityRole="button"
+          accessibilityHint={closeHint}
+        >
           {t('browser.shellLocal.failed', 'Could not draw the page here: {{reason}}', {
             reason: failure
           })}
