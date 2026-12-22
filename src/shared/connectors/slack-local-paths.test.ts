@@ -408,6 +408,12 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths(text)).toBe(text)
   })
 
+  it('keeps approximate prices and strikethrough that start with ~', () => {
+    const text = 'Costs ~$20/month, ~€15/user/month, ~20 seats; ~~src/a/b.ts~~ is old.'
+    expect(redactLocalPaths(text)).toBe(text)
+    expect(redactLocalPaths('see ~/notes/plan.md')).toBe('see plan.md')
+  })
+
   it('still reduces a home path that non-ASCII text touches', () => {
     expect(redactLocalPaths('파일은 ~/notes/plan.md에 있습니다')).toBe('파일은 plan.md에 있습니다')
     expect(redactLocalPaths('경로는~/notes/plan.md')).toBe('경로는plan.md')
