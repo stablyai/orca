@@ -67,13 +67,16 @@ export function fallbackModelRefusal(agent: string, model: string): string | und
 
 /** Whether `model` (on `agent`) offers `effort`, as a bot's launch keeps only offered efforts. */
 export function fallbackEffortOffered(agent: string, model: string, effort: string): boolean {
+  const catalog = catalogOf(agent)
+  // An agent with no catalog here (a worker's configured alias) is checked once it resolves.
+  if (!catalog) {
+    return true
+  }
   if (optionsModelOffers(optionCatalogAgent(agent), model, { effort }).effort === effort) {
     return true
   }
   // An unlisted model also launches with the catalog's launch-only efforts (OpenCode's variants).
-  const catalog = catalogOf(agent)
   return (
-    !!catalog &&
     !findCatalogModel(catalog, model) &&
     catalog.unknownModelLaunchOnlyEfforts?.includes(effort) === true
   )

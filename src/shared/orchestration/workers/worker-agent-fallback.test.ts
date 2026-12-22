@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   decideWorkerAgentFallback,
+  normalizeWorkerFallbackEntries,
   parseWorkerFallbackAgents,
   resolveWorkerFallbackAgents,
   workerFallbackTrigger
@@ -30,6 +31,10 @@ describe('parseWorkerFallbackAgents', () => {
     expect(parseWorkerFallbackAgents(['claude:haiku@high'])).toMatchObject({
       error: expect.stringContaining('does not offer effort')
     })
+    // A configured alias has no catalog until it resolves, so its effort is checked then.
+    const alias = { agent: 'MyClaude', model: 'opus', effort: 'high' }
+    expect(parseWorkerFallbackAgents(['MyClaude:opus@high'])).toEqual({ entries: [alias] })
+    expect(normalizeWorkerFallbackEntries({ agent: 'codex' }, [alias])).toEqual([alias])
   })
 })
 
