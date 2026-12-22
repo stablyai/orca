@@ -6,6 +6,7 @@ import {
   PanelsTopLeft,
   PanelRightClose,
   Pencil,
+  SquareArrowOutUpRight,
   X
 } from 'lucide-react'
 import {
@@ -15,7 +16,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { ClearPaneTitleMenuItem } from '@/components/terminal-pane/titles/ClearPaneTitleMenuItem'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatContextMenuActions } from './use-native-chat-context-menu'
+import type { NativeChatContextMenuActions } from './native-chat-context-menu-actions'
 
 export function NativeChatPaneMenuItems({
   actions,
@@ -54,6 +55,15 @@ export function NativeChatPaneMenuItems({
           {actions.isPaneExpanded
             ? t('auto.components.terminal.pane.TerminalContextMenu.df766809e0', 'Collapse Pane')
             : t('auto.components.terminal.pane.TerminalContextMenu.925f49f210', 'Expand Pane')}
+        </DropdownMenuItem>
+      ) : null}
+      {actions.canMovePaneToNewTab ? (
+        <DropdownMenuItem onSelect={actions.onMovePaneToNewTab}>
+          <SquareArrowOutUpRight />
+          {t(
+            'components.terminalPane.TerminalContextMenu.movePaneToNewTab',
+            'Move Pane to New Tab'
+          )}
         </DropdownMenuItem>
       ) : null}
       <DropdownMenuSeparator />

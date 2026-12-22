@@ -7,6 +7,7 @@ import type { TerminalLeafMoveRequest } from '../../../../../../shared/workspace
 import { commitTerminalSurfaceClose } from '@/store/terminals/retirement/terminal-surface-close-intent'
 import type { PaneCwdEntry } from '../split/resolve-split-cwd'
 import { detachTerminalLayoutLeaf } from './terminal-layout-leaf-detach'
+import { getCachedUnifiedTerminalTabForWorktree } from '../../controller/tab-state/terminal-unified-tab-lookup'
 import { moveLeafThroughLayoutOwner } from './terminal-pane-detach-layout-owner'
 import {
   isWebTerminalSurfaceTabId,
@@ -81,6 +82,33 @@ function moveCreatedTabToIndex(args: {
     recordInteraction: false,
     layoutOwnerHandled: args.mainPlaced
   })
+}
+
+/** The tab-strip slot directly after the source terminal tab, in the source tab's group. */
+export function resolveTerminalPaneDetachSlotAfterSource(args: {
+  groupsByWorktree: AppState['groupsByWorktree']
+  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree']
+  sourceTabId: string
+  worktreeId: string
+}): { groupId: string; index: number } | null {
+  const sourceTab = getCachedUnifiedTerminalTabForWorktree(
+    args.unifiedTabsByWorktree,
+    args.worktreeId,
+    args.sourceTabId
+  )
+  const group = sourceTab
+    ? args.groupsByWorktree[args.worktreeId]?.find(
+        (candidate) => candidate.id === sourceTab.groupId
+      )
+    : undefined
+  if (!sourceTab || !group) {
+    return null
+  }
+  const sourceIndex = group.tabOrder.indexOf(sourceTab.id)
+  return {
+    groupId: group.id,
+    index: sourceIndex === -1 ? group.tabOrder.length : sourceIndex + 1
+  }
 }
 
 function reportMoveFailed(): void {

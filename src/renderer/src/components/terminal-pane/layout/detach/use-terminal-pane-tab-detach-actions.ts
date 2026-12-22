@@ -1,14 +1,18 @@
 import { useCallback } from 'react'
 import type { PaneExternalDropTarget } from '@/lib/pane-manager/pane-manager-types'
 import { useAppStore } from '../../../../store/index'
-import { detachTerminalPaneToTab, type TerminalPaneNewTabTarget } from './terminal-pane-tab-detach'
+import {
+  detachTerminalPaneToTab,
+  resolveTerminalPaneDetachSlotAfterSource,
+  type TerminalPaneNewTabTarget
+} from './terminal-pane-tab-detach'
 import {
   isTerminalTabStripDropTarget,
   resolveTerminalTabStripDropTarget
 } from './terminal-tab-strip-drop-target'
 import type { TerminalPaneBindingController } from '../ownership/use-terminal-pane-layout-bindings'
 
-/** Moving a pane out to a new tab: by dragging it onto a tab strip, or for another client. */
+/** Moving a pane out to a new tab: by dragging it onto a tab strip, from its menu, or for another client. */
 export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingController) {
   const { managerRef, paneCwdRef, paneTransportsRef, persistLayoutSnapshot, tabId, worktreeId } =
     controller
@@ -70,6 +74,28 @@ export function useTerminalPaneTabDetachActions(controller: TerminalPaneBindingC
     },
     [detachPaneToNewTab]
   )
+  const handleMovePaneToNewTab = useCallback(
+    (paneId: number): void => {
+      const { groupsByWorktree, unifiedTabsByWorktree } = useAppStore.getState()
+      const slot = resolveTerminalPaneDetachSlotAfterSource({
+        groupsByWorktree,
+        unifiedTabsByWorktree,
+        sourceTabId: tabId,
+        worktreeId
+      })
+      if (slot) {
+        void detachPaneToNewTab(paneId, slot).catch((error) =>
+          console.warn('[terminal-pane-detach] move failed', error)
+        )
+      }
+    },
+    [detachPaneToNewTab, tabId, worktreeId]
+  )
 
-  return { resolveExternalPaneDropTarget, handleExternalPaneDrop, detachPaneToNewTab }
+  return {
+    resolveExternalPaneDropTarget,
+    handleExternalPaneDrop,
+    detachPaneToNewTab,
+    handleMovePaneToNewTab
+  }
 }
