@@ -4,7 +4,7 @@ import { directProviderSpawnAdmission } from '../../../provider-relay/provider-r
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { asReattachHistory } from '../../history/acp-reattach-history'
 import type { AcpSessionLaneSlot } from '../acp-session-lane-slot'
-import { acpClientInfo } from '../../launch/acp-client-info'
+import { acpConnectionProtocolOptions } from '../../launch/acp-client-info'
 import { acpSpawnWindowKey, withAcpSpawnWindow } from '../../launch/acp-launch-gate'
 import {
   acpLaunchConnect,
@@ -129,7 +129,7 @@ export async function spawnAcpStructuredConnection(input: {
         const fullAccess = launchPermission.permission === 'full-access'
         const connectionOptions = {
           ...(relayed ? { relayed } : {}),
-          clientInfo: acpClientInfo(spec),
+          ...acpConnectionProtocolOptions(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
           clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
           promptBusy: spec.dialect.promptBusy,

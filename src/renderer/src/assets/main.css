@@ -286,6 +286,12 @@
   inherits: false;
 }
 
+/* Why: only the card's own shadow reads it; don't restyle every mounted pane on a sidebar toggle. */
+@property --shell-card-left-tint {
+  syntax: '*';
+  inherits: false;
+}
+
 /* Why: non-inherited and keyed on .app-layout, so a modal toggle restyles only its direct children, not the whole app. */
 @property --app-layout-modal-blur {
   syntax: '*';
@@ -1036,12 +1042,12 @@ body[data-modal-overlay-open]
 [data-sonner-toaster][data-sonner-theme]
   [data-sonner-toast][data-styled='true']
   [data-close-button] {
-  /* Pin to the top-left corner and match NoticeCloseButton contrast in both themes. */
-  left: 0;
-  right: unset;
+  /* Pin to the top-right corner and match NoticeCloseButton contrast in both themes. */
+  left: unset;
+  right: 0;
   width: 24px;
   height: 24px;
-  transform: translate(-42%, -42%);
+  transform: translate(42%, -42%);
   color: var(--notice-description);
   background: var(--notice-surface);
   border-color: var(--notice-border);
@@ -1888,7 +1894,7 @@ body[data-modal-overlay-open]
 }
 
 /* Non-workspace pages sit below a 36px .titlebar, so keep the top hairline visible there. */
-[data-shell-card] .titlebar + * > [data-workspace-shell-content] {
+[data-shell-card] .titlebar + * [data-workspace-shell-content] {
   border-top: 1px solid var(--sidebar-border);
   border-radius: var(--shell-card-radius);
 }
@@ -2150,6 +2156,58 @@ body[data-modal-overlay-open]
   [data-shell-card]
   [data-workspace-shell-content][data-shell-card-below-header]:not([data-shell-card-page])::before {
   background-color: transparent;
+}
+
+/* Fill the card's margins and rounded corners, up to [data-shell-card-slot]'s clip: one shadow, so a translucent
+   frame paints once. A tinted left sidebar's color covers the left corners beside it. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content]:not([data-shell-card-settings]) {
+  box-shadow:
+    calc(-2 * var(--shell-card-radius)) 0 0 0 var(--shell-card-left-tint, transparent),
+    0 0 0 calc(var(--shell-card-radius) + var(--shell-card-inset)) var(--shell-frame);
+}
+
+/* Sideways only: the header row above paints its own frame fill. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content][data-shell-card-below-header]::before {
+  box-shadow:
+    calc(-2 * var(--shell-card-radius)) 0 0 0 var(--shell-frame),
+    calc(2 * var(--shell-card-radius)) 0 0 0 var(--shell-frame);
+}
+
+/* Draw the hairline over the panes, as below-header cards do: a translucent border on an unfilled card shows the
+   bare backdrop. */
+:root:is([data-window-material], [data-theme-background])
+  [data-shell-card]
+  [data-workspace-shell-content]:not([data-shell-card-below-header], [data-shell-card-settings]) {
+  border: none;
+  border-radius: var(--shell-card-radius);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    border: 1px solid var(--sidebar-border);
+    border-top: none;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+
+  .titlebar + * &::after {
+    border-top: 1px solid var(--sidebar-border);
+  }
+
+  &[data-shell-card-right-connected] {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+
+    &::after {
+      border-right: none;
+    }
+  }
 }
 
 :root:is([data-window-material], [data-theme-background])
@@ -3838,6 +3896,19 @@ html.native-shell body > .status-bar-change-notice-card {
 .worktree-agent-send-target-button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 50%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-worktree-virtual-row]:not([data-row-offscreen]) {
+    [data-worktree-card-surface] {
+      transition-property: opacity, padding-top, padding-bottom;
+    }
+
+    .worktree-card-content:not(:has([data-card-expanding])) {
+      height: var(--worktree-card-content-height, auto);
+      transition: height 200ms var(--default-transition-timing-function);
+    }
+  }
 }
 
 /* Why: the virtualized card row is height-measured; animate the grid track

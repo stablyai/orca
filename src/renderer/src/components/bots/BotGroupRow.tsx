@@ -106,7 +106,11 @@ export function BotGroupRow({
           return
         }
         void openBotGroup(group)
-          .then(onOpen)
+          .then((roomId) => {
+            if (roomId !== null) {
+              onOpen()
+            }
+          })
           .catch((error: unknown) => toast.error(botErrorText(error)))
       }}
       onRename={async (name) => {

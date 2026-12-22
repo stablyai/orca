@@ -59,7 +59,7 @@ export function MobileNativeChatComposerSendSlot({
   const guardStop = useMobileStopAfterSendGuard(sending, draftScopeKey)
   const dictationFailed = useMobileNativeChatDictationFailed()
   const showsStop = mobileNativeChatComposerShowsStop({
-    canStop: stop !== null,
+    canStop: stop !== null && !micLive,
     sendBlocked: sendDisabled,
     canSend,
     sending,
