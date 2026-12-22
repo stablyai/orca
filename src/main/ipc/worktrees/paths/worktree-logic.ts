@@ -1,25 +1,15 @@
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
-import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   isWindowsAbsolutePathLike,
   resolveRuntimePath
 } from '../../../../shared/file-access/cross-platform-path'
-import {
-  isWslUncPath,
-  resolveWslRepoWorktreeBasePath
-} from '../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getWslHome, getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../shared/execution-host/host-setting-overrides'
-
-type WorktreeBasePathRepo = Pick<
-  Repo,
-  'path' | 'worktreeBasePath' | 'executionHostId' | 'connectionId'
->
+import { getEffectiveWorktreeBasePath, type WorktreeBasePathRepo } from './repo-worktree-location'
 
 export {
   getWorktreeNameGitPlatform,
@@ -212,18 +202,6 @@ export function getWorktreeCreationLayout(
   }
 }
 
-export function hasRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): boolean {
-  return getRepoWorktreeBasePath(repo) !== undefined
-}
-
-/** A per-project location or a host Workspace Directory is an explicit root, not the client default. */
-export function hasConfiguredWorktreeLocation(
-  repo: WorktreeBasePathRepo,
-  settings: WorktreePathSettings
-): boolean {
-  return Boolean(getRepoWorktreeBasePath(repo) || getHostDefaultWorktreeLocation(repo, settings))
-}
-
 function getRuntimePathOps(
   repoPath: string,
   workspaceDir: string
@@ -242,30 +220,6 @@ function resolveWorkspaceDirForRepo(repoPath: string, workspaceDir: string): str
 
 function isWorkspaceDirRelativeToRepo(repoPath: string, workspaceDir: string): boolean {
   return !getRuntimePathOps(repoPath, workspaceDir).isAbsolute(workspaceDir)
-}
-
-function getHostDefaultWorktreeLocation(
-  repo: WorktreeBasePathRepo,
-  settings: WorktreePathSettings
-): string | undefined {
-  return getHostSettingOverride(settings, getRepoExecutionHostId(repo), 'defaultWorktreeLocation')
-}
-
-function getEffectiveWorktreeBasePath(
-  repo: WorktreeBasePathRepo,
-  settings: WorktreePathSettings
-): string {
-  const basePath = getRepoWorktreeBasePath(repo)
-  if (basePath !== undefined) {
-    return resolveWslRepoWorktreeBasePath(repo.path, basePath)
-  }
-  // Per-host Workspace Directory outranks the client default. A remote host cannot reuse a desktop path.
-  return getHostDefaultWorktreeLocation(repo, settings) ?? settings.workspaceDir
-}
-
-function getRepoWorktreeBasePath(repo: Pick<Repo, 'worktreeBasePath'>): string | undefined {
-  const trimmed = repo.worktreeBasePath?.trim()
-  return trimmed || undefined
 }
 
 /** Prefer WSL filesystem for WSL-owned repos or Windows-drive repos executed by WSL Git, avoiding slow 9p stats. */

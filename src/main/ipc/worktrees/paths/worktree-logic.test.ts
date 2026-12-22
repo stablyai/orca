@@ -4,9 +4,9 @@ import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visi
 import {
   getRetiredNameRegistryForRepo,
   getRemoteRetirementNamespaceKey,
-  getRemoteRetirementNamespaceKeysToRead,
   retireGeneratedWorktreeName
 } from '../../../workspaces/removal/retirement/worktree-name-retirement'
+import { getRemoteRetirementNamespaceKeysToRead } from '../../../workspaces/removal/retirement/remote-retirement-namespace-reads'
 import type { WorktreePathSettings } from './worktree-path-settings'
 import {
   getWorktreeNameGitPlatform,

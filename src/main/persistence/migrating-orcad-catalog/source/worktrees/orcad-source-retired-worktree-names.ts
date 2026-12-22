@@ -9,10 +9,8 @@ import {
   mergeRetiredNameRegistries,
   type RetiredNameRegistry
 } from '../../../../../shared/worktree/naming/retired-name-registry'
-import {
-  getRemoteRetirementNamespaceKey,
-  getRemoteRetirementNamespaceKeysToRead
-} from '../../../../workspaces/removal/retirement/worktree-name-retirement'
+import { getRemoteRetirementNamespaceKey } from '../../../../workspaces/removal/retirement/worktree-name-retirement'
+import { getRemoteRetirementNamespaceKeysToRead } from '../../../../workspaces/removal/retirement/remote-retirement-namespace-reads'
 import {
   swapRetirementNamespaceHost,
   retirementHostIdentity

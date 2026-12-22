@@ -1,11 +1,9 @@
 import {
   getRepoExecutionHostId,
-  getRepoRoutingConnectionId,
   isRuntimeOwnedSshTargetId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import { getHostSettingOverride } from '../../../../shared/execution-host/host-setting-overrides'
 import {
   EMPTY_RETIRED_NAME_REGISTRY,
   isEmptyRetiredNameRegistry,
@@ -13,19 +11,22 @@ import {
   type RetiredNameRegistry
 } from '../../../../shared/worktree/naming/retired-name-registry'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   computeRemoteWorktreePath,
   computeWorktreePathAsync,
-  getWorktreePathSettings,
-  hasConfiguredWorktreeLocation
+  getWorktreePathSettings
 } from '../../../ipc/worktrees/paths/worktree-logic'
+import { hasConfiguredWorktreeLocation } from '../../../ipc/worktrees/paths/repo-worktree-location'
+import {
+  getRemoteRetirementNamespaceKeysToRead,
+  RETIREMENT_PROBE_NAME,
+  type RetirementPathSettings
+} from './remote-retirement-namespace-reads'
 import { worktreePathComparisonKey } from '../../catalog/worktree-path-comparison-key'
 import {
   retirementHostIdentity,
   retirementNamespaceKey,
-  retirementNamespaceKeysToRead,
   type SshTargetLookup
 } from './worktree-retirement-namespace'
 import { discoverRetiredWorktreeNames } from './worktree-retirement-discovery'
@@ -36,8 +37,6 @@ import { wslHomeUnlessStopped } from '../../../wsl/discovery/wsl-home-unless-sto
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getWorktreeMirrorDistro } from '../../execution-host/project-runtime-git-options'
 import type { ProjectRuntimeResolutionStore } from '../../execution-host/local-project-runtime-resolution'
-
-const RETIREMENT_PROBE_NAME = 'orca-retirement-probe'
 
 type WslHomeRead = (distro: string) => Promise<string | null>
 
@@ -66,13 +65,6 @@ export function hasRetiredNameRegistryStore<
     typeof store.mergeRetiredWorktreeNames === 'function'
   )
 }
-type RetirementPathSettings = Pick<
-  GlobalSettings,
-  'nestWorkspaces' | 'workspaceDir' | 'hostSettingOverrides'
-> & {
-  wslMirrorDistro?: string
-}
-
 function withMirrorDistro(
   store: RetirementRuntimeStore,
   repo: Repo,
@@ -121,40 +113,6 @@ export function getRemoteRetirementNamespaceKey(
     useConfiguredAbsolutePath: hasConfiguredWorktreeLocation(repo, settings)
   })
   return retirementNamespaceKey(retirementHostIdentity(repo, lookupSshTarget), probePath)
-}
-
-/** Read the pre-host-directory sibling namespace during upgrade; new writes use only the canonical path. */
-export function getRemoteRetirementNamespaceKeysToRead(
-  repo: Repo,
-  namespaceKey: string,
-  settings: RetirementPathSettings,
-  lookupSshTarget?: SshTargetLookup
-): string[] {
-  const keys = retirementNamespaceKeysToRead(repo, namespaceKey, lookupSshTarget)
-  if (
-    !getRepoRoutingConnectionId(repo) ||
-    repo.worktreeBasePath?.trim() ||
-    getHostSettingOverride(settings, getRepoExecutionHostId(repo), 'defaultWorktreeLocation') ===
-      undefined
-  ) {
-    return keys
-  }
-
-  // Before host Workspace Directory support, remote probes used the client default and fell back
-  // to a sibling of the repo. Retain those tombstones while reading the new host-scoped namespace.
-  const previousProbePath = computeRemoteWorktreePath(RETIREMENT_PROBE_NAME, repo.path, settings, {
-    useConfiguredAbsolutePath: false
-  })
-  const previousNamespaceKey = retirementNamespaceKey(
-    retirementHostIdentity(repo, lookupSshTarget),
-    previousProbePath
-  )
-  for (const key of retirementNamespaceKeysToRead(repo, previousNamespaceKey, lookupSshTarget)) {
-    if (!keys.includes(key)) {
-      keys.push(key)
-    }
-  }
-  return keys
 }
 
 const COLLISION_KEY_CACHE_MAX = 512
