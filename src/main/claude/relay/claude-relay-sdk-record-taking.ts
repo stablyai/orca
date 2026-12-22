@@ -8,13 +8,17 @@ const UUID_KEY = '"uuid":"'
 const TAKEN_ON_READ = [
   '{"type":"control_response"',
   '{"type":"control_request"',
+  '{"type":"control_cancel_request"',
   '{"type":"keep_alive"',
   '{"type":"transcript_mirror"'
 ]
 /** Marks a held line that counts as taken as soon as every line before it is. */
 const TAKEN_ON_REACH = ''
+// The SDK yields user frames in order. Their tool_use_result can put another uuid after the envelope's.
+const USER_FRAME = { id: null }
+type FrameKey = string | null | { id: string | null }
 
-/** The message's own id: its last unescaped `"uuid":"` key, which the CLI writes after the body. */
+/** The CLI writes the id after the body for the remaining message types. */
 function lineUuid(line: string): string | null {
   const at = line.lastIndexOf(UUID_KEY)
   if (at === -1) {
@@ -37,7 +41,7 @@ function lineUuid(line: string): string | null {
 
 /**
  * The SDK reads a relayed agent's lines as they come and queues their messages while Orca's reader
- * waits, so acks follow the messages Orca handled, matched by id. A line the SDK keeps to itself
+ * waits, so acks follow the messages Orca handled. A line the SDK keeps to itself
  * counts once every line before it does, so an idle chat's answers can't pile up; a line whose id
  * can't be read counts once a later message is handled.
  */
@@ -50,7 +54,7 @@ export function claudeRelaySdkRecordTaking(records: ProviderRelayRecordTaking): 
   records.claim()
   const decoder = new StringDecoder('utf8')
   let partial = ''
-  let ids: (string | null)[] = []
+  let ids: FrameKey[] = []
   let head = 0
   const compact = (): void => {
     if (head > 1_024 && head * 2 > ids.length) {
@@ -73,22 +77,37 @@ export function claudeRelaySdkRecordTaking(records: ProviderRelayRecordTaking): 
       )
       partial = parts.pop() ?? ''
       for (const part of parts) {
-        if (part.length === 0) {
+        if (!/\S/.test(part)) {
           continue
         }
-        if (!TAKEN_ON_READ.some((prefix) => part.startsWith(prefix))) {
-          ids.push(lineUuid(part))
-        } else {
+        if (part.startsWith('{"type":"user"')) {
+          ids.push(USER_FRAME)
+        } else if (!part.startsWith('{"type":"')) {
+          // Unknown field order: keep the id, but never skip a possible user frame for a later one.
+          ids.push({ id: lineUuid(part) })
+        } else if (TAKEN_ON_READ.some((prefix) => part.startsWith(prefix))) {
           ids.push(TAKEN_ON_REACH)
           // The relay counts a line only after handing it on, which reaches this read first.
           queueMicrotask(takeReached)
+        } else {
+          ids.push(lineUuid(part))
         }
       }
     },
     handled: (message) => {
-      const id = typeof message.uuid === 'string' ? message.uuid : null
-      const at = id === null || id === TAKEN_ON_REACH ? -1 : ids.indexOf(id, head)
-      if (at === -1) {
+      const id = typeof message.uuid === 'string' && message.uuid ? message.uuid : undefined
+      const user = message.type === 'user'
+      if (!id && !user) {
+        return
+      }
+      let at = head
+      for (; at < ids.length; at++) {
+        const key = ids[at]
+        if (key && (typeof key === 'string' ? key === id : user || key.id === id)) {
+          break
+        }
+      }
+      if (at === ids.length) {
         return
       }
       while (head <= at) {
