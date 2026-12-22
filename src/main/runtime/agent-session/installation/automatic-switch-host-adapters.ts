@@ -45,6 +45,7 @@ import {
   type CodexAutomaticTerminalRuntime
 } from '../../session-lifecycle/projection/codex-automatic-terminal-adapter'
 import { runAdvanceBlockedCodexSelectionForResume } from '../../../codex/history/resume/codex-resume-account-eligibility'
+import { installHostAccountRecovery } from './host-account-recovery-wiring'
 
 export type HostAutomaticSwitchAdapterDeps = {
   settings: () => AccountSwitchSettings
@@ -56,6 +57,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider
   ) => ReturnType<RuntimeAccountController['hostAccountSelection']>
   usageRateLimits: () => RateLimitService | null
+  onRateLimits?: Set<(service: RateLimitService) => void>
   hasRecoveredAfter?: (provider: OrderedAccountProvider, key: string, since: number) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
@@ -285,6 +287,7 @@ export function createHostAutomaticSwitchAdapters(
       void adapter.hopAfterSignOut(id).catch(() => {})
     }
   })
+  installHostAccountRecovery(deps)
   return new Map<AutomaticSwitchProvider, AutomaticSwitchAdapter>([
     ...[
       managedAdapter('claude', 'Claude'),

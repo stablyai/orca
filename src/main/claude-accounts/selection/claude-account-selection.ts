@@ -3,17 +3,14 @@ import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
-import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
 import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
-import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
   getClaudeSelectionTargetForAccount,
   getClaudeWslSelectionKey,
@@ -36,46 +33,22 @@ import {
   resolveObservedClaudeFolderSummary,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
+import type {
+  ClaudeAccountRuntime,
+  ClaudeAccountSettings,
+  ClaudeAccountStore,
+  ClaudeAccountUsage
+} from './claude-account-selection-types'
+
+export type {
+  ClaudeAccountRuntime,
+  ClaudeAccountSettings,
+  ClaudeAccountStore,
+  ClaudeAccountUsage
+} from './claude-account-selection-types'
 
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
-
-export type ClaudeAccountSettings = Pick<
-  GlobalSettings,
-  | 'claudeManagedAccounts'
-  | 'activeClaudeManagedAccountId'
-  | 'activeClaudeManagedAccountIdsByRuntime'
-  | 'managedAccountDisplayNames'
-  | 'automaticAccountSwitchFloors'
->
-
-export type ClaudeAccountStore = {
-  getSettings: () => ClaudeAccountSettings
-  updateSettings: (
-    patch: Partial<ClaudeAccountSettings>,
-    options?: { notifyListeners?: boolean }
-  ) => unknown
-}
-
-export type ClaudeAccountRuntime = Pick<
-  ClaudeRuntimeAuthService,
-  'syncForCurrentSelection' | 'publishAll' | 'removeAccountFolder' | 'prepareAccountFolder'
-> & {
-  router: Pick<
-    ClaudeRuntimeAuthService['router'],
-    | 'accountHome'
-    | 'userConfigDir'
-    | 'systemDefaultHome'
-    | 'copiedLoginIntoSystemDefault'
-    | 'coveredBySystemDefault'
-  >
-}
-
-export type ClaudeAccountUsage = Pick<
-  RateLimitService,
-  'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
-> &
-  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
@@ -220,9 +193,11 @@ export class ClaudeAccountSelection {
   async select(
     accountId: string | null,
     target?: ClaudeAccountSelectionTarget,
-    beforeCommit?: () => void
+    beforeCommit?: (covered?: boolean) => void,
+    options?: { preserveExistingChats?: boolean }
   ): Promise<ClaudeRateLimitAccountsState> {
     let effectiveTarget = target
+    let selectedCovered = false
     if (accountId !== null) {
       const account = this.requireAccount(accountId)
       const accountTarget = getClaudeSelectionTargetForAccount(account)
@@ -240,9 +215,10 @@ export class ClaudeAccountSelection {
       if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
+      selectedCovered = runsOnSystemDefault === true
       effectiveTarget = accountTarget
     }
-    beforeCommit?.()
+    beforeCommit?.(selectedCovered)
     const previous = this.store.getSettings()
     const outgoingAccountId = getSelectedClaudeAccountIdForTarget(previous, effectiveTarget)
     const nextSelection = setSelectedClaudeAccountIdForTarget(
@@ -250,12 +226,17 @@ export class ClaudeAccountSelection {
       accountId,
       effectiveTarget
     )
-    await this.applySelection(previous, effectiveTarget, {
-      activeClaudeManagedAccountId:
-        effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
-      activeClaudeManagedAccountIdsByRuntime: nextSelection
-    })
-    this.selectionApplied('moved')
+    await this.applySelection(
+      previous,
+      effectiveTarget,
+      {
+        activeClaudeManagedAccountId:
+          effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
+        activeClaudeManagedAccountIdsByRuntime: nextSelection
+      },
+      options
+    )
+    this.selectionApplied(options?.preserveExistingChats === true ? 'preserved' : 'moved')
     this.refreshUsage(
       outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
       effectiveTarget,
