@@ -1,3 +1,4 @@
+import { sameMailPreview } from '../../../../shared/agent-session/lifecycle/records/agent-mail-preview'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import { agentSessionBackgroundTasksEqual } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
@@ -33,6 +34,7 @@ export function structuredStatusSummariesEqual(
       a.updatedAt === b.updatedAt ||
       (a.statusStartedAt !== undefined && !isIdleHeldOpenByChildWork(b))) &&
     a.latestPrompt === b.latestPrompt &&
+    sameMailPreview(a.mailPreview, b.mailPreview) &&
     a.model === b.model &&
     a.fallbackModel === b.fallbackModel &&
     a.steering === b.steering &&

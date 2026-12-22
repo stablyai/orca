@@ -50,6 +50,7 @@ export function savedStructuredAgentSessionStatus(
     agent: record.provider,
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
+    ...(turn?.mailPreview ? { mailPreview: turn.mailPreview } : {}),
     runtimePermission: null,
     ...(reply ? { lastAssistantMessage: reply } : {}),
     ...(outcome ? { turnOutcome: outcome } : {}),
@@ -71,7 +72,7 @@ export function savedStructuredAgentSessionStatus(
 }
 
 function savedTurnEdge(turn: AgentSessionLastTurn | undefined): string | null {
-  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at]) : null
+  return turn ? JSON.stringify([turn.state, turn.outcome, turn.at, turn.mailPreview]) : null
 }
 
 /** Only turn edges write; streamed prose and synthetic startup rows never reach this observer.
@@ -101,6 +102,7 @@ export class StructuredAgentSessionSavedStatus {
             state,
             at,
             ...(outcome ? { outcome } : {}),
+            ...(summary.mailPreview ? { mailPreview: summary.mailPreview } : {}),
             prompt: sliceAtCodeUnitLimit(summary.latestPrompt, AGENT_SESSION_TURN_PREVIEW_CHARS),
             ...(summary.lastAssistantMessage
               ? {

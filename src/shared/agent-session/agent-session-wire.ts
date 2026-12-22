@@ -1,3 +1,4 @@
+import type { AgentSessionPromptPreview } from './lifecycle/records/agent-mail-preview'
 import type { StructuredAgentSessionBotRequest } from './requests/structured-agent-session-bot-request'
 import type { AgentSessionForkNaming } from './conversation-naming/agent-session-fork-name'
 import type { AgentSessionContextUsage } from './conversation-context/agent-session-context-usage'
@@ -212,7 +213,7 @@ export type AgentSessionAwaitedQuestion = { itemId: string; text: string }
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
-export type AgentSessionStatusSummary = {
+export type AgentSessionStatusSummary = AgentSessionPromptPreview & {
   usageLimitContinue?: AgentSessionUsageLimitContinue
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string
@@ -232,7 +233,6 @@ export type AgentSessionStatusSummary = {
   }
   /** Display only: the held usage-limit turn another saved account may take over. Never saved; older hosts omit it. */
   usageLimitSwitch?: { turnItemId: string }
-  latestPrompt: string
   /** Provider model in force for the next turn; absent until the host has read the options. */
   model?: string
   /** Legacy host execution report; clients use the saved model for option invalidation. */

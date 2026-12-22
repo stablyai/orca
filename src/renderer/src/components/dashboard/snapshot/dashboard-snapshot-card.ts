@@ -1,4 +1,3 @@
-import { dashboardSenderName } from './dashboard-mail-preview'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { interactivePromptLabel } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
@@ -124,9 +123,7 @@ export function buildDashboardSnapshotCard(args: {
     hasReview: context ? context.hasReview || context.review !== undefined : undefined,
     review: context?.review,
     subagents: subagents,
-    lastMessageSender: isTitleDerived
-      ? undefined
-      : boundedLabelOrUndefined(dashboardSenderName(state, row)),
+    mailPreview: isTitleDerived ? undefined : row.entry.mailPreview,
     lastUserMessage: isTitleDerived ? undefined : nonEmpty(row.entry.prompt),
     lastAgentMessage: isTitleDerived ? undefined : nonEmpty(row.entry.lastAssistantMessage),
     startedAt: row.startedAt,

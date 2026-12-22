@@ -1,3 +1,4 @@
+import { sameMailPreview } from '../../../../../shared/agent-session/lifecycle/records/agent-mail-preview'
 import { memo } from 'react'
 import {
   ChevronRight,
@@ -91,7 +92,7 @@ function sameCard(a: DashboardCard, b: DashboardCard): boolean {
     a.verdict === b.verdict &&
     a.task === b.task &&
     a.lastUserMessage === b.lastUserMessage &&
-    a.lastMessageSender === b.lastMessageSender &&
+    sameMailPreview(a.mailPreview, b.mailPreview) &&
     a.lastAgentMessage === b.lastAgentMessage &&
     a.repoId === b.repoId &&
     a.worktreeId === b.worktreeId &&

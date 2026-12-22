@@ -123,6 +123,7 @@ export function readJournalSqlStatusState(
     summary: {
       status,
       latestPrompt: requests.latestPrompt,
+      ...(requests.mailPreview ? { mailPreview: requests.mailPreview } : {}),
       ...(requests.botLatestRequest !== undefined
         ? { botLatestRequest: requests.botLatestRequest }
         : {}),

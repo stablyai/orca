@@ -1,3 +1,4 @@
+import type { AgentMailPreview } from '../../agent-session/lifecycle/records/agent-mail-preview'
 import type { agentVerdictDisplayMark } from '../lifecycle/agent-main-agent-verdict'
 import type { AgentType, AgentWorkingMode } from '../contracts/agent-status-types'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -96,7 +97,7 @@ export type DashboardCard = {
   verdict?: DashboardCardVerdict
   task: string
   lastUserMessage?: string
-  lastMessageSender?: string
+  mailPreview?: AgentMailPreview
   lastAgentMessage?: string
   /** Routing target for click-to-focus. leafId is null when unresolved. */
   repoId: string

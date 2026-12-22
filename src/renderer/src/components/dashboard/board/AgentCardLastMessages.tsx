@@ -7,7 +7,6 @@ import { formatAgentTypeLabel } from '../../../../../shared/agent-status/present
 import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { mailPreview } from '../snapshot/dashboard-mail-preview'
 
 export function hasAgentCardLastMessages(card: DashboardCard): boolean {
   return Boolean(card.lastUserMessage || card.lastAgentMessage)
@@ -24,10 +23,10 @@ export function AgentCardLastMessages({
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const mail = mailPreview(card.lastUserMessage)
+  const mail = card.mailPreview
   const sender = mail
-    ? (card.lastMessageSender ??
-      systemSenderDisplayLabel(mail.address, t) ??
+    ? (systemSenderDisplayLabel(mail.address, t) ??
+      mail.name ??
       senderAddressName(mail.address) ??
       unnamedSenderLabel(t))
     : t('dashboardPopout.card.you', 'You')
@@ -40,8 +39,11 @@ export function AgentCardLastMessages({
             clamp ? 'line-clamp-1' : 'whitespace-pre-wrap break-words'
           )}
         >
-          <span className="font-medium text-foreground/45">{sender}</span>{' '}
-          {clamp && mail ? mail.subject : card.lastUserMessage}
+          <span className="font-medium text-foreground/45">
+            {sender}
+            {mail && mail.count > 1 ? ` +${mail.count - 1}` : ''}
+          </span>{' '}
+          {clamp && mail?.subject ? mail.subject : card.lastUserMessage}
         </div>
       ) : null}
       {card.lastAgentMessage ? (

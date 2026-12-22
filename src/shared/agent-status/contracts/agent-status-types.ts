@@ -1,3 +1,4 @@
+import type { AgentMailPreview } from '../../agent-session/lifecycle/records/agent-mail-preview'
 import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
@@ -70,6 +71,7 @@ export type AgentStatusEntry = {
   workingMode?: AgentWorkingMode
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
+  mailPreview?: AgentMailPreview
   /** Timestamp (ms) of the last status update. */
   updatedAt: number
   /** Original evidence clock; delivery updatedAt restamps reconnect replays. Local/older-host rows omit this and use updatedAt for freshness. */

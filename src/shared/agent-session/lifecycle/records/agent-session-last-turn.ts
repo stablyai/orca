@@ -1,3 +1,4 @@
+import { type AgentMailPreview, isAgentMailPreview } from './agent-mail-preview'
 import {
   isAgentTurnOutcome,
   type AgentTurnOutcome
@@ -8,6 +9,7 @@ export type AgentSessionLastTurn = {
   outcome?: AgentTurnOutcome
   at: number
   prompt?: string
+  mailPreview?: AgentMailPreview
   reply?: string
 }
 
@@ -27,6 +29,9 @@ export function isAgentSessionLastTurn(value: unknown): value is AgentSessionLas
     value.at >= 0 &&
     (!('outcome' in value) || value.outcome === undefined || isAgentTurnOutcome(value.outcome)) &&
     (!('prompt' in value) || isPreview(value.prompt)) &&
+    (!('mailPreview' in value) ||
+      value.mailPreview === undefined ||
+      isAgentMailPreview(value.mailPreview)) &&
     (!('reply' in value) || isPreview(value.reply))
   )
 }

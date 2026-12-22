@@ -67,9 +67,8 @@ export function patchDashboardSnapshotFromAgentStatus(
   const nextCard: DashboardCard = {
     ...card,
     ...(event.agentType ? { agentType: event.agentType } : {}),
-    ...(event.prompt ? { task: event.prompt, lastUserMessage: event.prompt } : {}),
-    ...(event.prompt && event.prompt !== card.lastUserMessage
-      ? { lastMessageSender: undefined }
+    ...(event.prompt
+      ? { task: event.prompt, lastUserMessage: event.prompt, mailPreview: undefined }
       : {}),
     ...(event.lastAssistantMessage !== undefined
       ? { lastAgentMessage: event.lastAssistantMessage || undefined }

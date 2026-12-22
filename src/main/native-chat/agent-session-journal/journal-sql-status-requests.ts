@@ -1,7 +1,7 @@
+import { structuredPromptPreview } from '../../../shared/agent-session/requests/agent-mail-preview'
 import {
   hasStructuredAgentSessionRequest,
   latestStructuredAgentSessionAssistantMessage,
-  latestStructuredAgentSessionPrompt,
   structuredAgentSessionRequestFromItem,
   type StructuredAgentSessionLatestRequest
 } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
@@ -11,8 +11,7 @@ import {
 } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
-  normalizeOptionalField,
-  normalizePromptField
+  normalizeOptionalField
 } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
 import { stripQuietBotMarker } from '../../../shared/bot-quiet-result'
 import {
@@ -30,9 +29,8 @@ import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+export type JournalRequestStatus = ReturnType<typeof structuredPromptPreview> & {
   hasRequest: boolean
-  latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
@@ -201,7 +199,7 @@ export function readJournalSqlRequestStatus(
   )
   return {
     hasRequest: true,
-    latestPrompt: normalizePromptField(prompt ? latestStructuredAgentSessionPrompt([prompt]) : ''),
+    ...structuredPromptPreview(prompt ? [prompt] : []),
     ...(botSession
       ? { botLatestRequest: structuredAgentSessionBotRequest(newestUsers(firstPrompt)) }
       : {}),
