@@ -24,7 +24,7 @@ import {
   type AgentBrowserPassthroughCaller
 } from './protocol/agent-browser-passthrough-paths'
 import {
-  forgetUnroutedPatterns,
+  updateRoutesFromExec,
   interceptPatterns,
   toInterceptList
 } from './protocol/agent-browser-intercept'
@@ -153,9 +153,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   ): Promise<BrowserInterceptEnableResult> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const session = this.requireLiveSession(sessionName)
-      const routes = await interceptPatterns(patterns)
+      const { patterns: routes, unique } = await interceptPatterns(patterns)
       this.requireLiveSession(sessionName, session)
-      await this.syncRoutes(sessionName, routes)
+      await this.syncRoutes(sessionName, unique)
       return { enabled: true, patterns: routes }
     })
   }
@@ -283,7 +283,7 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
           if (routes) {
             const check = () => this.requireLiveSession(sessionName, session)
             const active = check().activeInterceptPatterns
-            const keep = await forgetUnroutedPatterns(args, result, routes, active, check)
+            const keep = await updateRoutesFromExec(args, result, routes, active, check)
             if (keep) {
               this.replaceRoutes(sessionName, session, keep.enabled, keep.active)
             }

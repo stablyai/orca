@@ -1,7 +1,7 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
 import { agentBrowserBatchInput } from '../protocol/agent-browser-batch-command'
-import { routeInterceptPatterns } from '../protocol/agent-browser-intercept'
+import { applyInterceptPatterns } from '../protocol/agent-browser-intercept'
 import type { SessionState } from './agent-browser-session-state'
 import { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
 import { BrowserError } from '../../browser-error'
@@ -47,42 +47,66 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     return session?.activeCapture === true || this.pageInterceptPatterns.has(sessionName)
   }
 
-  protected async syncRoutes(name: string, routes?: string[], signal?: AbortSignal): Promise<void> {
+  protected async syncRoutes(
+    name: string,
+    routes?: Set<string>,
+    signal?: AbortSignal
+  ): Promise<void> {
     const session = this.requireLiveSession(name)
     const assertCurrent = () => this.requireLiveSession(name, session)
     const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
-    const latest = routes && enabled.size ? new Set<string>() : undefined
-    await routeInterceptPatterns(
+    const run = (commands: string[][]): Promise<unknown> => {
+      assertCurrent()
+      throwIfSignalAborted(signal)
+      return this.execAgentBrowser(name, ['batch', '--bail'], {
+        cliArgv: true,
+        signal,
+        skipInterceptRestore: true,
+        stdinText: agentBrowserBatchInput(...commands)
+      }).catch((error: unknown) => {
+        // A lost cleanup reply leaves only this batch uncertain. Keep every route saved.
+        if (commands[0]?.[1] === 'unroute') {
+          for (const [, , pattern] of commands) {
+            session.activeInterceptPatterns.delete(pattern)
+          }
+        }
+        throw error
+      })
+    }
+    const commandError = (message: string) =>
+      this.createCommandError(name, message, classifyErrorCode(message))
+    await applyInterceptPatterns(
+      'route',
       routes ?? enabled,
-      (commands) => {
-        assertCurrent()
-        throwIfSignalAborted(signal)
-        return this.execAgentBrowser(name, ['batch', '--bail'], {
-          cliArgv: true,
-          signal,
-          skipInterceptRestore: true,
-          stdinText: agentBrowserBatchInput(...commands)
-        })
-      },
-      (message) => this.createCommandError(name, message, classifyErrorCode(message)),
+      run,
+      commandError,
       (pattern) => {
         assertCurrent().activeInterceptPatterns.add(pattern)
-        latest?.add(pattern)
         enabled.add(pattern)
         this.pageInterceptPatterns.set(name, enabled)
       },
-      routes ? undefined : session.activeInterceptPatterns
+      session.activeInterceptPatterns
     )
+    if (routes && enabled.size > routes.size) {
+      await applyInterceptPatterns(
+        'unroute',
+        enabled,
+        run,
+        commandError,
+        (pattern) => assertCurrent().activeInterceptPatterns.delete(pattern),
+        routes
+      )
+    }
     // A partial replay can cross the idle deadline after skipping previously installed globs.
-    if (assertCurrent().activeInterceptPatterns.size < (latest ?? enabled).size) {
+    if (assertCurrent().activeInterceptPatterns.size < (routes ?? enabled).size) {
       throw this.createCommandError(
         name,
         'The browser helper restarted while installing routes. Retry the command or run orca intercept disable.',
         'browser_error'
       )
     }
-    if (latest) {
-      this.replaceRoutes(name, session, latest)
+    if (routes) {
+      this.pageInterceptPatterns.set(name, routes)
     }
   }
 
@@ -90,7 +114,7 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     name: string,
     session: SessionState,
     keep: Set<string>,
-    active = keep
+    active = new Set<string>()
   ): void {
     // Publish the whole replacement at once so a guest swap never sees a partially pruned set.
     this.requireLiveSession(name, session).activeInterceptPatterns = active
@@ -193,7 +217,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         wc,
         () => this.browserManager.holdPaintForCapture(webContentsId),
         () => this.browserManager.guardUserFocusForAgentInput(webContentsId),
-        (input) => this.browserManager.showAgentPointer(wc, input)
+        (input) => this.browserManager.showAgentPointer(wc, input),
+        () => this.forgetHelperState(sessionName, proxy)
       )
       const cdpEndpoint = await proxy.start()
 
@@ -203,7 +228,6 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
         consecutiveTimeouts: 0,
         activeInterceptPatterns: new Set(),
         activeCapture: false,
-        lastCommandAt: Date.now(),
         webContentsId,
         activeProcess: null
       })

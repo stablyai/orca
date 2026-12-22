@@ -9,41 +9,49 @@ import {
 } from '../observation/agent-browser-passthrough-frame-scope'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
-export async function interceptPatterns(patterns: unknown): Promise<string[]> {
+export async function interceptPatterns(
+  patterns: unknown
+): Promise<{ patterns: string[]; unique: Set<string> }> {
   const routes: string[] = Array.isArray(patterns) && patterns.length ? patterns : ['**/*']
+  const unique = new Set<string>()
   // Validate all operands before the first route is installed.
   for (let i = 0; i < routes.length; i += 1024) {
     if (i) {
       await setImmediate()
     }
-    assertAgentBrowserOperands('Intercept patterns', routes.slice(i, i + 1024))
+    const chunk = routes.slice(i, i + 1024)
+    assertAgentBrowserOperands('Intercept patterns', chunk)
+    for (const pattern of chunk) {
+      unique.add(pattern)
+    }
   }
-  return routes
+  return { patterns: routes, unique }
 }
 
 // Bound the helper's input without launching a new process per glob.
 const ROUTES_PER_BATCH = 128
 
-export async function routeInterceptPatterns(
+export async function applyInterceptPatterns(
+  action: 'route' | 'unroute',
   patterns: Iterable<string>,
   run: (commands: string[][]) => Promise<unknown>,
   commandError: (message: string) => Error,
-  onRouted?: (pattern: string) => void,
+  onConfirmed?: (pattern: string) => void,
   installed?: ReadonlySet<string>
 ): Promise<void> {
   const batch: string[] = []
   const flush = async (): Promise<void> => {
-    const steps = await run(batch.map((pattern) => ['network', 'route', pattern]))
+    const steps = await run(batch.map((pattern) => ['network', action, pattern]))
     for (const [index, pattern] of batch.entries()) {
       const step: unknown = Array.isArray(steps) ? steps[index] : undefined
       if (!isRecord(step) || step.success !== true) {
         throw commandError(
           isRecord(step) && typeof step.error === 'string'
             ? step.error
-            : 'Could not route request pattern.'
+            : `Could not ${action} request pattern.`
         )
       }
-      onRouted?.(pattern)
+      onConfirmed?.(pattern)
     }
     batch.length = 0
   }
@@ -65,16 +73,12 @@ export async function routeInterceptPatterns(
   }
 }
 
-// Inspection and route repair must still work if a saved route can no longer be installed.
-export async function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
-  const isRecoveryStep = (tokens: readonly string[]) =>
-    tokens[0] === 'console' ||
-    tokens[0] === 'errors' ||
-    tokens[0] === 'get' ||
-    tokens[0] === 'is' ||
-    (tokens[0] === 'network' && ['requests', 'request', 'route', 'unroute'].includes(tokens[1]))
+async function visitSteps(
+  args: readonly string[],
+  visit: (tokens: readonly string[]) => boolean
+): Promise<boolean> {
   if (args[0] !== 'batch') {
-    return isRecoveryStep(args)
+    return visit(args)
   }
   for (let i = 1; i < args.length; i++) {
     if (i % 1024 === 0) {
@@ -85,20 +89,59 @@ export async function isInterceptRecovery(args: readonly string[]): Promise<bool
       continue
     }
     const tokens = parseBatchStepTokens(step)
-    if (tokens.length && !isRecoveryStep(tokens)) {
+    if (tokens.length && !visit(tokens)) {
       return false
     }
   }
   return true
 }
 
-export async function forgetUnroutedPatterns(
+// Inspection and route repair must still work if a saved route can no longer be installed.
+export function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
+  return visitSteps(
+    args,
+    (tokens) =>
+      tokens[0] === 'console' ||
+      tokens[0] === 'errors' ||
+      tokens[0] === 'snapshot' ||
+      tokens[0] === 'get' ||
+      tokens[0] === 'is' ||
+      (tokens[0] === 'network' && ['requests', 'request', 'route', 'unroute'].includes(tokens[1]))
+  )
+}
+
+// A lost reply can hide a successful unroute. Keep the saved patterns for replay.
+export async function forgetUnconfirmedUnroutes(
+  args: readonly string[],
+  active: Set<string>
+): Promise<void> {
+  if (!active.size) {
+    return
+  }
+  await visitSteps(args, ([verb, action, pattern]) => {
+    if (verb === 'network' && action === 'unroute') {
+      if (pattern === undefined) {
+        active.clear()
+      } else {
+        active.delete(pattern)
+      }
+    }
+    return active.size > 0
+  })
+}
+
+export async function updateRoutesFromExec(
   args: readonly string[],
   result: unknown,
   enabled: Set<string>,
   active: Set<string>,
   assertCurrent: () => void
 ): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
+  if (args.length === 3 && args[0] === 'network' && args[1] === 'route' && enabled.has(args[2])) {
+    active.add(args[2])
+    return
+  }
+  let cleared = false
   const removed = new Set<string>()
   const reinstalled = new Set<string>()
   if (args[0] === 'network' && args[1] === 'unroute') {
@@ -139,9 +182,11 @@ export async function forgetUnroutedPatterns(
       }
       if (action === 'route' && command.length === 3 && pattern && enabled.has(pattern)) {
         reinstalled.add(pattern)
+        active.add(pattern)
       } else if (action === 'unroute') {
         if (pattern === undefined) {
-          return { enabled: reinstalled }
+          cleared = true
+          break
         }
         if (enabled.has(pattern) && !reinstalled.has(pattern)) {
           removed.add(pattern)
@@ -150,7 +195,7 @@ export async function forgetUnroutedPatterns(
     }
   }
   // Do not yield with a half-pruned page. A guest swap can replay the saved routes at any yield.
-  if (removed.size <= 1024) {
+  if (!cleared && removed.size <= 1024) {
     for (const pattern of removed) {
       enabled.delete(pattern)
       active.delete(pattern)
@@ -165,7 +210,7 @@ export async function forgetUnroutedPatterns(
       await setImmediate()
       assertCurrent()
     }
-    if (!removed.has(pattern)) {
+    if (!removed.has(pattern) && (!cleared || reinstalled.has(pattern))) {
       keep.add(pattern)
       if (active.has(pattern)) {
         installed.add(pattern)

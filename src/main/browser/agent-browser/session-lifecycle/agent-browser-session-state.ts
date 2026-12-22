@@ -9,8 +9,6 @@ export type SessionState = {
   // Only routes confirmed by the current helper.
   activeInterceptPatterns: Set<string>
   activeCapture: boolean
-  // Detect idle daemon retirement from the gap between commands.
-  lastCommandAt: number
   // Revalidate after queue delay, when the tab may have disappeared.
   webContentsId: number
   activeProcess: ChildProcess | null

@@ -39,8 +39,6 @@ export abstract class AgentBrowserBridgeState {
   // Startup spawns await it; agent commands come long after it lands.
   protected readonly agentBrowserConfigReady: Promise<void>
   protected readonly ownsAgentBrowserSocketDirectory: boolean
-  // Null disables idle-replacement detection when daemon lifetime is unbounded.
-  protected readonly agentBrowserIdleTimeoutMs: number | null
   // Enabled routes belong to the page and outlive any one guest or helper.
   protected readonly pageInterceptPatterns = new Map<string, Set<string>>()
   protected readonly pendingSessionCreation = new Map<string, Promise<void>>()
@@ -67,8 +65,6 @@ export abstract class AgentBrowserBridgeState {
       userDataPath
     ).catch(() => {})
     this.ownsAgentBrowserSocketDirectory = processEnvironment.ownsSocketDirectory
-    const idleTimeoutMs = Number(this.agentBrowserEnv.AGENT_BROWSER_IDLE_TIMEOUT_MS)
-    this.agentBrowserIdleTimeoutMs = idleTimeoutMs > 0 ? idleTimeoutMs : null
   }
 
   protected recordRefPage(browserPageId: string): void {
@@ -196,12 +192,13 @@ export abstract class AgentBrowserBridgeState {
       .find((popup) => popup.webContentsId === webContentsId)
   }
 
-  // The daemon exits after this much idle time, taking its routes and delta baseline.
-  protected isDaemonIdledOut(session: SessionState): boolean {
-    return (
-      this.agentBrowserIdleTimeoutMs !== null &&
-      Date.now() - session.lastCommandAt >= this.agentBrowserIdleTimeoutMs
-    )
+  // The socket can turn over between dispatch and reply, even during a single batch.
+  protected forgetHelperState(name: string, proxy: SessionState['proxy']): void {
+    const session = this.sessions.get(name)
+    if (session?.proxy === proxy) {
+      session.activeInterceptPatterns.clear()
+      session.hasDeltaBaseline = false
+    }
   }
 
   protected getWebContents(webContentsId: number): Electron.WebContents | null {

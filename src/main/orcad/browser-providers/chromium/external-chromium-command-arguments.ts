@@ -6,7 +6,7 @@ import {
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import {
   interceptPatterns,
-  routeInterceptPatterns,
+  applyInterceptPatterns,
   toInterceptList
 } from '../../../browser/agent-browser/protocol/agent-browser-intercept'
 import { agentBrowserError } from './external-chromium-browser-session'
@@ -22,9 +22,10 @@ export async function enableExternalChromiumIntercept(
   session: PageInputSession,
   params: Record<string, unknown>
 ): Promise<{ enabled: true; patterns: string[] }> {
-  const patterns = await interceptPatterns(params.patterns)
-  await routeInterceptPatterns(
-    patterns,
+  const { patterns, unique } = await interceptPatterns(params.patterns)
+  await applyInterceptPatterns(
+    'route',
+    unique,
     (commands) => session.runSteps(commands, { bail: true }),
     agentBrowserError
   )

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { isInterceptRecovery } from '../protocol/agent-browser-intercept'
+import { forgetUnconfirmedUnroutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
@@ -42,7 +42,7 @@ const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 
 export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
   protected abstract syncRoutes(
     name: string,
-    routes?: string[],
+    routes?: Set<string>,
     signal?: AbortSignal
   ): Promise<void>
 
@@ -72,16 +72,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return inFlightUrl === null ? [wc.getURL()] : [wc.getURL(), inFlightUrl]
   }
 
-  /** Idle retirement loses daemon routes and the delta baseline; restore routes when its replacement connects. */
-  protected reinitializeIfDaemonIdledOut(session: SessionState): void {
-    if (!this.isDaemonIdledOut(session)) {
-      return
-    }
-    // A confirmed enable shares its set with the page until the helper needs a fresh restore.
-    session.activeInterceptPatterns = new Set()
-    session.hasDeltaBaseline = false
-  }
-
   protected assertCommandAdmission(): void {
     if (this.shutdownStarted) {
       throw new BrowserError('browser_owner_unavailable', 'Browser runtime is shutting down')
@@ -106,7 +96,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
   ): Promise<unknown> {
     const session = this.requireLiveSession(sessionName)
 
-    this.reinitializeIfDaemonIdledOut(session)
     const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
     if (!execOptions?.skipInterceptRestore && session.activeInterceptPatterns.size < savedCount) {
       const recovery = await isInterceptRecovery(commandArgs)
@@ -126,7 +115,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     // Recheck revocation before each helper spawn within a command.
     assertRemoteCliBrowserAccess(session.webContentsId)
     assertExpectedPageUrlForStep()
-    session.lastCommandAt = Date.now()
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
@@ -142,6 +130,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
       translated = translateResult(stdout, execOptions)
     } catch (error) {
+      await forgetUnconfirmedUnroutes(commandArgs, session.activeInterceptPatterns)
       if (await unconfirmedOfflineWrite(commandArgs, error)) {
         session.offline = 'unknown'
       }

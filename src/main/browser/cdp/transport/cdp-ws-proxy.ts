@@ -44,7 +44,8 @@ export class CdpWsProxy {
     private readonly webContents: WebContents,
     holdPaint: CapturePaintHold,
     guardFocus: AgentInputFocusGuard = async () => () => {},
-    showAgentPointer: ShowAgentPointer = async () => {}
+    showAgentPointer: ShowAgentPointer = async () => {},
+    private readonly onClientGone?: () => void
   ) {
     this.discovery = new CdpTargetDiscovery(webContents, this.responder, this.sessions, () =>
       this.getEndpoint()
@@ -177,10 +178,6 @@ export class CdpWsProxy {
     }
   }
 
-  getPort(): number {
-    return this.port
-  }
-
   getEndpoint(): string {
     return `ws://127.0.0.1:${this.port}/${this.token}`
   }
@@ -203,6 +200,7 @@ export class CdpWsProxy {
     this.domFocusReplay.clear()
     this.pageCapture.clear()
     this.sessions.clear()
+    this.onClientGone?.()
   }
 
   private handleClientMessage(client: WebSocket, raw: string): void {

@@ -28,7 +28,6 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
       if (session.webContentsId !== target.webContentsId) {
         throw this.createPageUnavailableError(sessionName)
       }
-      this.reinitializeIfDaemonIdledOut(session)
       if (session.activeInterceptPatterns.size < saved.size) {
         throwIfSignalAborted(signal)
         await this.syncRoutes(sessionName, undefined, signal)
@@ -84,10 +83,7 @@ export abstract class AgentBrowserBridgeActionEffects extends AgentBrowserBridge
       },
       httpStatus: () => this.browserManager.getBrowserPageHttpStatus(browserPageId),
       authNoticeProfile: () => this.resolveAuthNoticeProfile(browserPageId),
-      hasDeltaBaseline: () => {
-        const session = this.sessions.get(sessionName)
-        return session?.hasDeltaBaseline === true && !this.isDaemonIdledOut(session)
-      },
+      hasDeltaBaseline: () => this.sessions.get(sessionName)?.hasDeltaBaseline === true,
       forgetDeltaBaseline: () => this.forgetDeltaBaseline(sessionName),
       snapshotDelta: () =>
         runPageRead(browserPageId, async () => {
