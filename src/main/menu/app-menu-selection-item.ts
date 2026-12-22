@@ -1,4 +1,4 @@
-import { BrowserWindow, Menu, webContents } from 'electron'
+import { BrowserWindow, Menu, shell, webContents } from 'electron'
 import { clipboardCopyOrder } from '../window/clipboard/clipboard-copy-order'
 import { isNativeBrowserPopupWindow } from '../browser/guest-lifecycle/popups/presentation/native-browser-popup-windows'
 
@@ -32,7 +32,9 @@ export function createAppMenuSelectionItem({
         const nativeTarget = resolveNativeEditTarget(focusedWindow)
         if (nativeTarget) {
           if (action === 'copy') {
-            void clipboardCopyOrder.copyNative(nativeTarget)
+            if (!clipboardCopyOrder.copyNative(nativeTarget)) {
+              shell.beep()
+            }
           } else {
             nativeTarget.selectAll()
           }

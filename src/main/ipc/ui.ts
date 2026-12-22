@@ -1,4 +1,4 @@
-import { ipcMain, type WebContents } from 'electron'
+import { ipcMain, shell, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
@@ -205,7 +205,7 @@ export function registerUIHandlers(
   })
 
   ipcMain.removeHandler('ui:performNativeSelectionAction')
-  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown) => {
+  ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown, mode?: unknown) => {
     try {
       if (
         (action !== 'copy' && action !== 'select-all') ||
@@ -219,7 +219,14 @@ export function registerUIHandlers(
         return false
       }
       if (action === 'copy') {
-        return clipboardCopyOrder.copyNative(window.webContents)
+        const result = clipboardCopyOrder.copyNative(
+          window.webContents,
+          mode === 'native-only' ? undefined : event.sender
+        )
+        if (result === false && mode === 'native-only') {
+          shell.beep()
+        }
+        return result
       }
       window.webContents.selectAll()
       return true

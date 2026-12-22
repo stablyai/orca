@@ -57,8 +57,11 @@ export type UiWindowApi = {
   writeSelectionClipboardText: (text: string) => Promise<void>
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
-  /** Reports native action dispatch, not clipboard delivery. */
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
+  /** A numeric result reserves the original order for an already captured selection. */
+  performNativeSelectionAction: (
+    action: 'copy' | 'select-all',
+    mode?: 'native-only'
+  ) => Promise<boolean | number>
   writeClipboardFile: (
     args:
       | {

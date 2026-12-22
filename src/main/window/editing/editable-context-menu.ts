@@ -1,4 +1,4 @@
-import { Menu, webContents as electronWebContents } from 'electron'
+import { Menu, shell, webContents as electronWebContents } from 'electron'
 import { clipboardCopyOrder } from '../clipboard/clipboard-copy-order'
 import {
   richMarkdownContextMenuCommandChannel,
@@ -47,10 +47,9 @@ function editableCopyItem(): Electron.MenuItemConstructorOptions {
         clipboardCopyOrder.published()
       } else {
         const focused = electronWebContents.getFocusedWebContents()
-        if (!focused) {
-          return
+        if (focused && !clipboardCopyOrder.copyNative(focused)) {
+          shell.beep()
         }
-        void clipboardCopyOrder.copyNative(focused)
       }
     }
   }

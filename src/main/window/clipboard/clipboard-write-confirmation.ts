@@ -1,6 +1,7 @@
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import { publishClipboardText, reserveClipboardCopy } from './clipboard-text-publisher'
 import { MessageChannelMain } from 'electron'
+import { clipboardCopyOrder } from './clipboard-copy-order'
 
 // One outstanding Explorer lookup per renderer. Only main issues publication order.
 const tickets = new WeakMap<Electron.WebContents, number>()
@@ -23,10 +24,14 @@ export async function publishRendererClipboardText(
   if (typeof id !== 'string' || id.length !== 36) {
     throw new Error('Invalid clipboard request id')
   }
-  if (ticket === undefined || tickets.get(event.sender) !== ticket) {
+  if (ticket === undefined) {
     return
   }
-  tickets.delete(event.sender)
+  if (tickets.get(event.sender) === ticket) {
+    tickets.delete(event.sender)
+  } else if (!clipboardCopyOrder.takeSelection(event.sender, ticket)) {
+    return
+  }
   const frame = event.senderFrame
   const lifetime = abortWhenRendererGone(event.sender)
   try {

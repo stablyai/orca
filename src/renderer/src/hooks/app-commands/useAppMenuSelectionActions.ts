@@ -8,7 +8,7 @@ export function useAppMenuSelectionActions(): void {
   useEffect(() => {
     return window.api.ui.onAppMenuSelectionAction((action: AppMenuSelectionAction) => {
       if (!dispatchAppMenuSelectionAction(action)) {
-        window.api.ui.performNativeSelectionAction(action)
+        void window.api.ui.performNativeSelectionAction(action, 'native-only')
       }
     })
   }, [])

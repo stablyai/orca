@@ -377,7 +377,7 @@ it('rechecks the current text after an unavailable expiry read', async () => {
   expect(writes).toEqual(['secret', ''])
 })
 
-it('keeps native Copy when a Wayland clear has started but not yet claimed the selection', async () => {
+it('keeps the captured selection in order without replaying Copy after a Wayland clear', async () => {
   const order = createClipboardCopyOrder()
   const started = Promise.withResolvers<void>()
   const claim = Promise.withResolvers<void>()
@@ -402,13 +402,30 @@ it('keeps native Copy when a Wayland clear has started but not yet claimed the s
   )
   const clear = publisher.clearIfMatches(async () => true)
   await started.promise
-  const copy = order.copyNative({
-    focusedFrame: { detached: false },
-    isDestroyed: () => false,
-    isFocused: () => true,
-    copy: () => writes.push('native')
-  })
+  const sender = { id: 1 }
+  const other = { id: 2 }
+  const target = { copy: () => writes.push('live selection') }
+  expect(order.copyNative(target)).toBe(false)
+  const first = order.copyNative(target, sender)
+  const latest = order.copyNative(target, sender)
+  const newer = order.copyNative(target, other)
   claim.resolve()
-  await Promise.all([clear, copy])
-  expect(writes).toEqual(['', 'native'])
+  await clear
+  if (typeof first !== 'number' || typeof latest !== 'number' || typeof newer !== 'number') {
+    throw new Error('Expected reserved copies')
+  }
+  expect(order.takeSelection(sender, first)).toBe(false)
+  expect(order.takeSelection(other, latest)).toBe(false)
+  expect(order.takeSelection(other, newer)).toBe(true)
+  expect(order.takeSelection(other, newer)).toBe(false)
+  expect(order.takeSelection(sender, latest)).toBe(true)
+  const commit = (ticket: number, senderId: number, text: string) =>
+    publisher.publishText(text, 'ordinary', async () => true, {
+      ticket,
+      senderId,
+      signal: new AbortController().signal
+    })
+  await commit(newer, other.id, 'newer')
+  await commit(latest, sender.id, 'older')
+  expect(writes).toEqual(['', 'newer'])
 })

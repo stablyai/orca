@@ -181,7 +181,7 @@ export function createClipboardPublisher(
           if (signal?.aborted || superseded(request)) {
             return
           }
-          await write(request, safeText, kind, program)
+          await order.runExclusive(() => write(request, safeText, kind, program))
           published(request)
         })
         return
@@ -250,9 +250,8 @@ export function createClipboardPublisher(
           if (!match) {
             return
           }
-          // A Wayland helper can claim the selection after dispatch. Hold native Copy until
-          // it settles. External clipboard owners cannot participate in this ordering.
-          return await order.runCleanup(() => write(undefined, safeText, kind, program))
+          // A Wayland claim can follow dispatch. External clipboard owners remain independent.
+          return await order.runExclusive(() => write(undefined, safeText, kind, program))
         }
         await write(request, safeText, kind, program)
         if (request !== undefined) {
