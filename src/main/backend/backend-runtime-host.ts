@@ -71,6 +71,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
@@ -132,6 +133,10 @@ export async function startDesktopBackendRuntimeHost(args: {
         }
         await prepareBackendFirstRunEducation(store, config)
       },
+      onPersistenceSaveDelayChanged: (delayed) => {
+        profileSaveDelayed = delayed
+        void notifyHost({ op: 'profileSaveDelay', delayed })
+      },
       runQuitHandlers,
       onProgress: progress,
       exposeRuntime(runtime, store, services) {
@@ -151,6 +156,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const store = activatedStore
+  // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
+  void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))

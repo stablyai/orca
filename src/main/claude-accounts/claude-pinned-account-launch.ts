@@ -1,15 +1,15 @@
-import { access, lstat } from 'node:fs/promises'
 import { CLAUDE_INJECTED_CONFIG_DIR_ENV } from '../../shared/agent-accounts/claude/claude-profile-routing'
-import { claudeProfileSetupFailed } from './profiles/routing/claude-profile-launch-errors'
-import { claudeProfileMarkerPath, describeClaudeProfile } from './profiles/claude-profile-paths'
+import { describeClaudeProfile } from './profiles/claude-profile-paths'
 import type { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
-const PINNED_REFRESH_WAIT_MS = 5_000
-
 type PinnedLaunchRouter = Pick<
   ClaudeProfileRouter,
-  'accountLogin' | 'coveredBySystemDefault' | 'envReady' | 'prepareAccount' | 'systemDefaultHome'
+  | 'accountLogin'
+  | 'coveredBySystemDefault'
+  | 'envReady'
+  | 'prepareManagedLaunch'
+  | 'systemDefaultHome'
 >
 
 /**
@@ -41,30 +41,7 @@ export async function prepareClaudePinnedAccountLaunch(
     executionHostId: 'local',
     runtime: 'host'
   })
-  const [homePresent, markerPresent] = await Promise.all([
-    lstat(profile.home).then(
-      (info) => info.isDirectory(),
-      () => false
-    ),
-    access(claudeProfileMarkerPath(profile)).then(
-      () => true,
-      () => false
-    )
-  ])
-  if (!homePresent || !markerPresent) {
-    await router.prepareAccount(accountId).catch(() => {
-      throw claudeProfileSetupFailed()
-    })
-  } else {
-    // Why: setup re-filters shared settings, so a profile prepared under older rules must refresh like the selected one.
-    const refresh = router.prepareAccount(accountId).catch((error: unknown) => {
-      console.warn('[claude-profile] Pinned account refresh failed:', error)
-    })
-    await Promise.race([
-      refresh,
-      new Promise((resolve) => setTimeout(resolve, PINNED_REFRESH_WAIT_MS).unref())
-    ])
-  }
+  await router.prepareManagedLaunch(profile)
   return {
     ...pinned,
     configDir: profile.home,

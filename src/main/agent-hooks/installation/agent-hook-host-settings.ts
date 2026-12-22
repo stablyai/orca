@@ -1,3 +1,4 @@
+import * as hooks from './managed-agent-hook-status-report'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
 import type { HookServerStartOptions } from '../server/server-types'
@@ -64,8 +65,34 @@ export function localAgentHookFilter(
 }
 
 export type PtyHookSelection = {
+  pendingPlugins?: boolean
+  awaitingHookDecision?: boolean
   allowLocalHook?: (agent: TuiAgent) => boolean
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
+}
+
+let pluginInstallPending = false
+
+export async function catchUpPlugins(
+  files: hooks.PluginFiles | undefined,
+  getSettings: () => GlobalSettings | undefined
+) {
+  const current = () => localAgentHookFilter(getSettings())
+  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+    return
+  }
+  pluginInstallPending = true
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  // A terminal published after this pass reads the map needs its own pass.
+  pluginInstallPending = false
+  const agents = hooks.pluginAgents.filter((a) => current()?.(a))
+  if (agents.length) {
+    const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
+    await installManagedAgentHooks(getSettings(), {
+      agents,
+      shouldContinue: (a) => current()?.(a) === true
+    })
+  }
 }
 
 export function ptyHookSettings(
@@ -76,16 +103,61 @@ export function ptyHookSettings(
   const settings = agentHookHostSettings(initial, isWsl)
   const held = pendingAgentHookBirthProof() !== null
   const controlled = held || initial?.agentHookAdmission?.version === 3
+  const record = initial?.agentHookAdmission
+  const awaitingHookDecision =
+    !isWsl &&
+    (held ||
+      (record?.version === 3 &&
+        (record.phase === 'waiting' ||
+          record.autoOff === true ||
+          (initial?.agentStatusHooksEnabled !== false && record.selectedHookIds !== undefined))))
+  const preparation = hooks.preparingPlugins.getStore()
+  const track = controlled && !isWsl && !process.argv.includes('--serve')
+  if (preparation && (awaitingHookDecision || track) && getSettings) {
+    preparation.publish = async (id) => {
+      const { files } = preparation
+      if (!Object.keys(files).length) {
+        return
+      }
+      hooks.waitingPlugins.set(id, files)
+      if (files.probing) {
+        // OMP already has an Orca-owned fallback independent of PATH.
+        void catchUpPlugins({ omp: files.omp }, getSettings).catch(() => {})
+        const found = await files.probing
+        if (hooks.waitingPlugins.get(id) !== files) {
+          return
+        }
+        delete files.probing
+        for (const agent of ['opencode', 'opencode2', 'pi'] as const) {
+          if (!found.has(agent) || initial?.disabledTuiAgents?.includes(agent)) {
+            delete files[agent]
+          }
+        }
+        if (files.opencode) {
+          delete files.opencode2
+        }
+        if (!Object.keys(files).length) {
+          hooks.waitingPlugins.delete(id)
+          return
+        }
+      }
+      void catchUpPlugins(files, getSettings).catch(() => {})
+    }
+  }
   const enabled = isAgentStatusHooksEnabled(settings)
   const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {
     settings,
-    enabled,
-    claudeEnabled,
+    pluginFiles: track && getSettings ? preparation?.files : undefined,
+    awaitingHookDecision,
+    enabled: enabled || awaitingHookDecision,
+    claudeEnabled: claudeEnabled || awaitingHookDecision,
     options() {
       const current = controlled ? (getSettings?.() ?? initial) : initial
       const allow = localAgentHookFilter(current)
       return {
+        pendingPlugins: !!preparation?.files.probing,
+        awaitingHookDecision,
         agentStatusHooksEnabled:
           enabled &&
           (!controlled || isAgentStatusHooksEnabled(agentHookHostSettings(current, isWsl))),
@@ -190,7 +262,7 @@ export function suppressDeniedDaemonExtensions(
     ['omp', 'ORCA_OMP_STATUS_EXTENSION'],
     ['prime-agent', 'ORCA_PRIME_AGENT_STATUS_EXTENSION']
   ] as const) {
-    if (!allow(agent)) {
+    if (!allow(agent) && !(agent === 'omp' && env[key])) {
       delete env[key]
       envToDelete.push(key)
     }

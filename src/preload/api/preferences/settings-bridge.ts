@@ -74,8 +74,8 @@ export const agentCliAutoUpdateApi = {
   getState: (): Promise<AgentCliAutoUpdateState> =>
     ipcRenderer.invoke('agentCliAutoUpdate:getState'),
   evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
-  claimPrompt: (): Promise<{ claimed: boolean }> =>
-    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt'),
+  answerCard: (mode: 'auto' | 'remind'): Promise<{ saved: boolean }> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:answerCard', mode),
   onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
       callback(state)
