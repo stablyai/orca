@@ -3,7 +3,12 @@ import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/conf
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { paneKeyPtyId, ptyPaneKey, rememberPaneKeyForPty } from '../../ipc/pty/pane/key-state'
+import {
+  paneKeyPtyId,
+  ptyPaneKey,
+  reattachedPtys,
+  rememberPaneKeyForPty
+} from '../../ipc/pty/pane/key-state'
 import { AgentHookServer } from '../server/agent-hook-server'
 import {
   buildBody,
@@ -91,6 +96,7 @@ afterEach(() => {
   wslLocalPtyPresence.noteExited('pty-wsl')
   paneKeyPtyId.clear()
   ptyPaneKey.clear()
+  reattachedPtys.clear()
 })
 
 it('shows the notice once, to the pane owner, on the first local CLI hook', async () => {
@@ -354,4 +360,15 @@ it('backs off a failing first launch save instead of retrying it on every hook',
   await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
   vi.useRealTimers()
   vi.restoreAllMocks()
+})
+
+it('reserves the notice for a fresh pane after a reattach', async () => {
+  const store = profile(awaiting())
+  await startServer(store.settings)
+  rememberPaneKeyForPty('restored', FRESH_PANE, true)
+  firstLocalCliHookListener(store.settings)?.(FRESH_PANE)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  expect(store.calls.writes).toBe(0)
+  await postHookEvent(server, sessionStart(PANE))
+  await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
 })
