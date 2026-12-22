@@ -193,6 +193,24 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('sync of approvals, money, machines,
     expect(await both('SELECT id FROM approvals')).toEqual([[{ id: 'first' }], [{ id: 'first' }]])
   })
 
+  it('carries who may decide to central, also when a request gets stricter later', async () => {
+    const rule = 'SELECT approver, claim_number AS claim FROM approvals'
+    await ask(local, 'a', 'deploy')
+    await sync()
+    await local.db.query(`UPDATE approvals SET approver = 'owner', claim_number = 2`)
+    await sync()
+    const strict = [{ approver: 'owner', claim: 2 }]
+    expect(await both(rule)).toEqual([strict, strict])
+
+    await local.db.query(
+      `INSERT INTO approvals (id, ticket_id, step, approver, claim_number)
+       VALUES ('b', $1, 'merge', 'owner', 3)`,
+      [ticketId]
+    )
+    await sync()
+    expect(await rows(central, `${rule} WHERE id = 'b'`)).toEqual([{ approver: 'owner', claim: 3 }])
+  })
+
   it('keeps the budget that reached central first', async () => {
     await limit(central, 10)
     await sync()

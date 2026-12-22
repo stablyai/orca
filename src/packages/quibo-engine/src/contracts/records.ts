@@ -116,7 +116,18 @@ export type RunnerRule =
   | { kind: 'any' }
   | { kind: 'machine'; machineId: Id }
 
-export type WorkflowStep = { name: string; needsApproval: boolean }
+export const STEP_KINDS = ['agent', 'person'] as const
+export type StepKind = (typeof STEP_KINDS)[number]
+
+export type WorkflowStep = {
+  name: string
+  needsApproval: boolean
+  /** 'person' waits for the owner and never starts an agent. Without a kind it is an agent's. */
+  kind?: StepKind
+  role?: string
+  /** The role pack's prompt, copied here so any machine can run the step. */
+  instructions?: string
+}
 
 export type Workflow = {
   name: string

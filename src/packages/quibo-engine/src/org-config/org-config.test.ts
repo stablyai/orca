@@ -11,6 +11,10 @@ async function layer(workflow: string): Promise<string> {
   dirs.push(root)
   await mkdir(join(root, 'workflows'))
   await writeFile(join(root, 'workflows', 'feature.yaml'), workflow)
+  await mkdir(join(root, 'roles'))
+  for (const role of ['owner', 'specer', 'worker', 'reviewer']) {
+    await writeFile(join(root, 'roles', `${role}.yaml`), `role: ${role}\n`)
+  }
   return root
 }
 
@@ -51,5 +55,39 @@ steps:
     await expect(loadMergedConfig({ org: await layer(org), personal })).rejects.toThrow(
       /cannot drop the human-ok gate/
     )
+  })
+
+  const flow = (...steps: string[]) => `name: feature\nsteps:\n${steps.join('')}`
+  const spec = '  - { id: spec, kind: agent, role: specer }\n'
+  const ok = '  - { id: ok, kind: person }\n'
+  const build = '  - { id: build, role: worker }\n'
+  const review = '  - { id: review, role: reviewer }\n'
+  const merge = '  - { id: merge, kind: person, role: owner }\n'
+  const owned = flow(spec, ok, build, merge)
+
+  it.each([
+    ['drops a person step', [spec, build, merge], /cannot drop the person step ok/],
+    [
+      'makes it an agent step',
+      [spec, '  - { id: ok, role: worker, gate: true }\n', build, merge],
+      /cannot turn the person step ok into an agent step/
+    ],
+    ['moves work ahead of it', [spec, build, ok, merge], /cannot move build ahead of .* ok/],
+    ['approves work before it is done', [spec, ok, merge, build], /merge ahead of build/]
+  ])('rejects a layer that %s', async (_label, steps, message) => {
+    const personal = await layer(flow(...steps))
+    await expect(loadMergedConfig({ org: await layer(owned), personal })).rejects.toThrow(message)
+  })
+
+  it('lets a layer add a reviewer between person steps', async () => {
+    const personal = await layer(flow(spec, ok, build, review, merge))
+    const merged = await loadMergedConfig({ org: await layer(owned), personal })
+    expect(merged.workflows[0].steps.map((step) => step.id)).toEqual([
+      'spec',
+      'ok',
+      'build',
+      'review',
+      'merge'
+    ])
   })
 })

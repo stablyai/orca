@@ -114,11 +114,13 @@ flowchart TB
   P --> M["Merged config used by a run"]
 ```
 
-Personal can **add** but never **remove** an org gate; the loader rejects a merge that drops one. Example: Rafael's personal workflow variant with 4 reviewers (UI/UX, code quality, security, tests).
+Personal can **add** but never **remove** an org gate; the loader rejects a merge that drops or [weakens](#workflow-steps) one. Example: Rafael's personal workflow variant with 4 reviewers (UI/UX, code quality, security, tests).
 
 ## Role packs
 
 Each role gets: prompt, skills, knowledge, model, tools, environment. The org provides defaults; a repo or a person can add to them.
+
+**Applied today:** only the `prompt`, which goes into the agent's instructions with the role's name. `skills`, `knowledge`, `model`, `tools` and `environment` are read and merged but not applied to a workflow step ([triage](TRIAGE.md) does use its role's `model`).
 
 | Role     | Org default pack                            |
 | -------- | ------------------------------------------- |
@@ -127,9 +129,34 @@ Each role gets: prompt, skills, knowledge, model, tools, environment. The org pr
 | Tester   | testing knowledge, Demo environment         |
 | Reviewer | review checklist, any extra reviewers       |
 
+## Workflow steps
+
+```yaml
+name: feature
+steps:
+  - { id: spec, kind: agent, role: specer }
+  - { id: approve-spec, kind: person }
+  - { id: implementation, kind: agent, role: worker }
+  - { id: merge, kind: person }
+```
+
+| `kind`   | What the engine does                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------ |
+| `agent`  | Starts an agent with the prompt of the step's `role`                                                   |
+| `person` | Waits for the owner and never starts an agent. Approved: the next step, or done. Rejected: needs-owner |
+| (none)   | An agent step. With `gate: true`, any member approves first and then the agent starts                  |
+
+- Any other kind is rejected when the config loads. So is an agent step whose `role` has no file in `roles/`.
+- Only the owner role can approve or reject a `person` step. The rule is stored with the request, so editing the workflow later does not change who may answer. If the edit removes the step or makes it an agent step, a restarted ticket goes to needs-owner instead of passing it.
+- A restart while a ticket waits at a `person` step resumes there. Reopening the ticket starts a new run, which asks again.
+- A later layer may add steps. It may not drop a `person` step, make it an agent step, or move an agent step from one side of it to the other.
+
 ## Router
 
 Ticket type and size pick a workflow. Workflows are configurable per org, with personal variants.
+
+- The type is `bugfix`, `feature` or `chore`. A `Type:` line in the ticket sets it; without one the words decide between bugfix and feature.
+- `chore` is never guessed, and a rule applies to it only when its `types` list it. Without a chore workflow the ticket is held.
 
 ```mermaid
 flowchart LR

@@ -14,6 +14,8 @@ const STOPS: Partial<Record<TicketStatus, string>> = {
   'needs-owner': 'It needs its owner before it can run again.'
 }
 
+const OWNER_HINT = 'Only the owner can answer, with: approve <ticket>'
+
 export function describeEvent(event: TicketEvent): string {
   return `${event.createdAt}  ${event.author.kind}  ${event.type}  ${JSON.stringify(event.data)}`
 }
@@ -31,15 +33,17 @@ export async function followTicket(engine: EngineConnection, ticketId: Id): Prom
     }
     const hint = STOPS[ticket.status]
     // Once answered it stays needs-approval until the dispatcher picks the answer up.
-    const resuming =
-      ticket.status === 'needs-approval' &&
-      !(await engine.call('approvals', 'list', ticketId)).some(
-        (item) => item.decision === 'pending'
-      )
+    const pending =
+      ticket.status === 'needs-approval'
+        ? (await engine.call('approvals', 'list', ticketId)).filter(
+            (item) => item.decision === 'pending'
+          )
+        : []
+    const resuming = ticket.status === 'needs-approval' && pending.length === 0
     if (hint !== undefined && !resuming) {
       print(`#${ticket.number}`, ticket.status, ticket.reason ?? '')
       if (hint) {
-        print(hint)
+        print(pending.some((item) => item.approver === 'owner') ? OWNER_HINT : hint)
       }
       return ticket.status === 'done' ? 0 : 1
     }

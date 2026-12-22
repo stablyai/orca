@@ -133,7 +133,7 @@ erDiagram
 | Event              | unique id, ticket, author, type, data, time, central number                                                      |
 | Claim              | ticket, machine, lease id, claim number, expires at                                                              |
 | Machine            | id, owner, name, kind (computer or cloud), run agents on/off, last seen, Quibo version, access token             |
-| Workflow           | name, steps, runner rule, required secret names                                                                  |
+| Workflow           | name, steps (each with an optional kind, role and instructions), runner rule, required secret names              |
 | Budget             | scope, tiers, spent                                                                                              |
 | Spend              | ticket, machine, amount, time                                                                                    |
 | Session usage      | ticket, claim, step, machine, runner, agent session, model, tokens, cost in USD, times                           |
@@ -252,7 +252,7 @@ The **claim number** goes up with every new claim. The central database refuses 
 | Lost or stolen device | Revoke its token and database login centrally, remove it from Tailscale and rotate the secrets it held                                   |
 | Launch and watch      | A direct-only machine launches onto its owner's runners or a cloud runner. Watching a session works only between your own machines       |
 | Cloud runner          | Company API keys only, limited by budgets and tiers (Q-084, Q-127). One container per agent, holding only what that ticket needs         |
-| Approvals             | Only a person can approve. Agents cannot                                                                                                 |
+| Approvals             | Only a person can approve. Agents cannot. A [person step](ARCHITECTURE-ORG-LAYERS.md#workflow-steps) takes the owner role                |
 | Leaving an org        | Access is removed centrally. Data already copied to that computer cannot be taken back, so shared secrets are rotated                    |
 
 An invite (`quibo-engine member invite`) is a single-use, expiring code for one member's database login, stored hashed. Gap: the Tailscale identity is not checked, so whoever holds the code and can reach the database may redeem it.

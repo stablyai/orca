@@ -134,7 +134,7 @@ For the desktop app (not tested for this guide), open the Quibo factory plugin s
 
 ### Approvals and Run agents
 
-Only a person can approve or reject work and change machines. Your computer's token counts as a person while **Run agents** is off. Turn it on and agents can read that token, so keep a second one somewhere agents cannot reach:
+Only a person can approve or reject work and change machines. A workflow's [person steps](ARCHITECTURE-ORG-LAYERS.md#workflow-steps) also need the owner role. Your computer's token counts as a person while **Run agents** is off. Turn it on and agents can read that token, so keep a second one somewhere agents cannot reach:
 
 ```sh
 quibo-engine machine add laptop

@@ -61,6 +61,53 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('approvals', () => {
     expect(await context.claims.holds(machine, claim)).toBe(true)
   })
 
+  it('lets only the owner role decide what was asked of the owner', async () => {
+    const approvals = createApprovalService(context)
+    await context.claims.claim(machine, 't', 'a')
+    const members = (['admin', 'member'] as const).map((role): Actor => ({ ...person, role }))
+    const open = await approvals.request(engine, 't', 'review')
+    await expect(approvals.decide(members[1], open.id, 'approved')).resolves.toMatchObject({
+      decision: 'approved'
+    })
+
+    const { id } = await approvals.request(engine, 't', 'merge', 'owner')
+    for (const actor of members) {
+      for (const decision of ['approved', 'rejected'] as const) {
+        await expect(approvals.decide(actor, id, decision)).rejects.toMatchObject({
+          code: 'forbidden',
+          message: 'Only the owner can approve or reject merge'
+        })
+      }
+    }
+    for (const actor of [agent, machine, engine]) {
+      await expect(approvals.decide(actor, id, 'approved')).rejects.toMatchObject({
+        code: 'forbidden'
+      })
+    }
+    await expect(approvals.decide(person, id, 'approved')).resolves.toMatchObject({
+      decision: 'approved'
+    })
+  })
+
+  it('never leaves a person step with a request someone else made', async () => {
+    const approvals = createApprovalService(context)
+    await context.claims.claim(machine, 't', 'a')
+    const early = await approvals.request(agent, 't', 'merge')
+    expect(await approvals.request(engine, 't', 'merge', 'owner')).toMatchObject({
+      id: early.id,
+      approver: 'owner'
+    })
+
+    await temp.db.query(
+      `INSERT INTO workflows (name, steps)
+       VALUES ('flow', '[{"name":"deploy","needsApproval":true,"kind":"person"}]')`
+    )
+    await temp.db.query(`UPDATE tickets SET workflow_name = 'flow'`)
+    await expect(approvals.request(agent, 't', 'deploy')).rejects.toMatchObject({
+      code: 'forbidden'
+    })
+  })
+
   it('spends a one-time machine allowance once', async () => {
     const approvals = createApprovalService(context)
     await expect(approvals.allowMachineOnce(agent, 't', 'b')).rejects.toMatchObject({

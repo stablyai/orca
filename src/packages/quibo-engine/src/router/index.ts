@@ -1,4 +1,4 @@
-export const TICKET_TYPES = ['bugfix', 'feature'] as const
+export const TICKET_TYPES = ['bugfix', 'feature', 'chore'] as const
 export type TicketType = (typeof TICKET_TYPES)[number]
 
 export const TICKET_SIZES = ['small', 'medium', 'large'] as const
@@ -13,7 +13,7 @@ export type WorkflowRegistry = {
 
 export type RouteRule = {
   layer: RouterLayer
-  /** Omitted or empty matches every type. */
+  /** Omitted or empty matches every type except chore, which a rule must name. */
   types?: readonly TicketType[]
   /** Omitted or empty matches every size, including tickets with no size. */
   sizes?: readonly TicketSize[]
@@ -40,14 +40,15 @@ export type RouteDecision =
 
 export const DEFAULT_WORKFLOWS: Readonly<Record<TicketType, string>> = {
   bugfix: 'bugfix',
-  feature: 'feature'
+  feature: 'feature',
+  chore: 'chore'
 }
 
 // Personal may add variants ahead of org rules; it never removes the org fallback below them.
 const LAYER_PRIORITY: Record<RouterLayer, number> = { personal: 0, repo: 1, org: 2 }
 
 const matches = (rule: RouteRule, input: RouteInput): boolean =>
-  (!rule.types?.length || rule.types.includes(input.type)) &&
+  (rule.types?.length ? rule.types.includes(input.type) : input.type !== 'chore') &&
   (!rule.sizes?.length || (input.size !== undefined && rule.sizes.includes(input.size)))
 
 /** Pure: same input, config and registry always give the same decision. */

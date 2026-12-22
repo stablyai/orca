@@ -66,7 +66,9 @@ const SHELL_RULE =
 
 export function promptFor({ ticket, project, step }: RunRequest): string {
   const commit = project.repo ? '\n\nCommit your work on the current branch. Do not push.' : ''
-  return `Step: ${step.name}\n\n${ticket.title}\n\n${ticket.body}${commit}\n\n${SHELL_RULE}`.replaceAll(
+  const role = step.role ? `Role: ${step.role}\n\n` : ''
+  const instructions = step.instructions ? `${step.instructions.trim()}\n\nTicket:\n\n` : ''
+  return `Step: ${step.name}\n\n${role}${instructions}${ticket.title}\n\n${ticket.body}${commit}\n\n${SHELL_RULE}`.replaceAll(
     '\0',
     ''
   )

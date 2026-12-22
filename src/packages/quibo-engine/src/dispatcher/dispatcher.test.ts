@@ -113,6 +113,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
     const org = await mkdtemp(join(tmpdir(), 'dispatcher-org-'))
     try {
       await mkdir(join(org, 'workflows'))
+      await mkdir(join(org, 'roles'))
+      await writeFile(join(org, 'roles', 'worker.yaml'), 'role: worker\n')
       await writeFile(
         join(org, 'workflows', 'bugfix.yaml'),
         'name: bugfix\nsteps:\n  - { id: fix, role: worker }\n'
@@ -327,7 +329,8 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('dispatcher', () => {
         decision: 'pending',
         requestedAt: NOW.toISOString(),
         decidedBy: null,
-        decidedAt: null
+        approver: null,
+        claimNumber: null
       })
     }
     const ticket = await createTicket(status === 'needs-approval' ? 'gated' : undefined)

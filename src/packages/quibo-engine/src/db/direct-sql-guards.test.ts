@@ -26,9 +26,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('direct SQL with a member login', ()
     context.members = createMemberService(context)
     await temp.db.query(
       `INSERT INTO members (id, name, role) VALUES ('owner', 'O', 'owner'),
-       ('member', 'M', 'member'), ('runner', 'R', 'cloud-runner')`
+       ('member', 'M', 'member'), ('admin', 'A', 'admin'), ('runner', 'R', 'cloud-runner')`
     )
-    for (const id of ['member', 'runner']) {
+    for (const id of ['member', 'admin', 'runner']) {
       const { login, password } = await context.members.createLogin(owner, id)
       logins.push(login)
       const url = new URL(temp.dsn)
@@ -54,6 +54,9 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('direct SQL with a member login', ()
       `INSERT INTO approvals (id, ticket_id, step, decision, decided_by, decided_by_kind)
        VALUES ('done', 'mine', 'plan', 'rejected', 'owner', 'person'),
               ('open', 'mine', 'review', 'pending', NULL, NULL)`
+    )
+    await temp.db.query(
+      `INSERT INTO approvals (id, ticket_id, step, approver) VALUES ('gate', 'mine', 'merge', 'owner')`
     )
   })
 
@@ -128,6 +131,17 @@ describe.skipIf(!process.env[TEST_DSN_ENV])('direct SQL with a member login', ()
       member.query(`UPDATE approvals SET ${decide}, ticket_id = 'hidden' WHERE id = 'open'`)
     ).rejects.toMatchObject(REFUSED)
     await member.query(`UPDATE approvals SET ${decide} WHERE id = 'open'`)
+  })
+
+  it('lets no member or admin login decide for the owner or drop that rule', async () => {
+    for (const id of ['member', 'admin']) {
+      const decide = `decision = 'approved', decided_by = '${id}', decided_by_kind = 'person'`
+      for (const change of [decide, `${decide}, approver = NULL`, 'approver = NULL']) {
+        await expect(
+          members[id].query(`UPDATE approvals SET ${change} WHERE id = 'gate'`)
+        ).rejects.toMatchObject(REFUSED)
+      }
+    }
   })
 
   it('refuses spend that would poison a budget', async () => {

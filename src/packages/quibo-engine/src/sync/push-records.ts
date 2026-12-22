@@ -71,9 +71,17 @@ async function approval(tx: Queryable, before: Row | null, after: Row): Promise<
   if (!before) {
     // Always asked as pending; a second pending request for the same step is dropped.
     await tx.query(
-      `INSERT INTO approvals (id, ticket_id, step, requested_at)
-       SELECT id, ticket_id, step, requested_at FROM ${record('approvals')}
+      `INSERT INTO approvals (id, ticket_id, step, requested_at, approver, claim_number)
+       SELECT id, ticket_id, step, requested_at, approver, claim_number FROM ${record('approvals')}
        ON CONFLICT DO NOTHING`,
+      [JSON.stringify(after)]
+    )
+  } else if (after.decision === 'pending') {
+    // A later run took the request over; its rule only ever gets stricter.
+    await tx.query(
+      `UPDATE approvals t SET approver = coalesce(t.approver, x.approver),
+         claim_number = greatest(t.claim_number, x.claim_number)
+       FROM ${record('approvals')} x WHERE t.id = x.id AND t.decision = 'pending'`,
       [JSON.stringify(after)]
     )
   }

@@ -1,6 +1,17 @@
 import { z } from 'zod'
-import { EngineError, type Actor, type EngineContext, type Ticket } from '../contracts'
-import { loadMergedConfig, workflowRegistry } from '../org-config'
+import {
+  EngineError,
+  type Actor,
+  type EngineContext,
+  type Ticket,
+  type WorkflowStep
+} from '../contracts'
+import {
+  loadMergedConfig,
+  workflowRegistry,
+  type ConfigLayer,
+  type WorkflowDefinition
+} from '../org-config'
 import {
   routeTicket,
   TICKET_SIZES,
@@ -22,14 +33,18 @@ export const routingSchema = z.strictObject({
         .array(
           z.strictObject({
             layer: z.enum(['personal', 'repo', 'org']),
-            types: z.array(z.enum(['bugfix', 'feature'])).optional(),
+            types: z.array(z.enum(TICKET_TYPES)).optional(),
             sizes: z.array(z.enum(['small', 'medium', 'large'])).optional(),
             workflow: z.string()
           })
         )
         .default([]),
       defaults: z
-        .strictObject({ bugfix: z.string().optional(), feature: z.string().optional() })
+        .strictObject({
+          bugfix: z.string().optional(),
+          feature: z.string().optional(),
+          chore: z.string().optional()
+        })
         .optional()
     })
     .default({ rules: [] })
@@ -48,7 +63,7 @@ const field = <T extends string>(
   return allowed.find((item) => item === value)
 }
 
-/** Tickets carry no type or size columns: an explicit `Type:`/`Size:` line wins, else type comes from the author's words. */
+/** Tickets carry no type or size columns: an explicit `Type:`/`Size:` line wins, else type comes from the author's words. Those never mean chore. */
 export function ticketRoute(ticket: Pick<Ticket, 'title' | 'body'>): RouteInput {
   const text = `${ticket.title}\n${ticket.body}`
   const type: TicketType =
@@ -58,6 +73,23 @@ export function ticketRoute(ticket: Pick<Ticket, 'title' | 'body'>): RouteInput 
 }
 
 export type Routed = { kind: 'routed'; ticket: Ticket } | { kind: 'held'; reason: string }
+
+function storedStep(
+  { id, kind, role, gate }: WorkflowDefinition['steps'][number],
+  rolePacks: ConfigLayer['rolePacks']
+): WorkflowStep {
+  if (kind === 'person') {
+    return { name: id, needsApproval: true, kind, role: 'owner' }
+  }
+  const instructions = rolePacks.find((pack) => pack.role === role)?.prompt
+  return {
+    name: id,
+    needsApproval: gate,
+    ...(kind ? { kind } : {}),
+    ...(role ? { role } : {}),
+    ...(instructions ? { instructions } : {})
+  }
+}
 
 /** Loads the org config into the workflow store, then gives a workflowless ticket its workflow. */
 async function route(
@@ -70,7 +102,7 @@ async function route(
   for (const workflow of config.workflows) {
     await context.workflows.save(actor, {
       name: workflow.name,
-      steps: workflow.steps.map((step) => ({ name: step.id, needsApproval: step.gate })),
+      steps: workflow.steps.map((step) => storedStep(step, config.rolePacks)),
       runner: { kind: 'any' },
       requiredSecrets: []
     })

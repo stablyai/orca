@@ -1,11 +1,13 @@
 import { z } from 'zod'
 import {
   EngineError,
+  STEP_KINDS,
   type Actor,
   type EngineContext,
   type Id,
   type Queryable,
   type RunnerRule,
+  type StepKind,
   type Workflow,
   type WorkflowService
 } from '../contracts'
@@ -20,9 +22,31 @@ const runnerRuleSchema = z.discriminatedUnion('kind', [
 
 const nameSchema = z.string().trim().min(1)
 
+const stepSchema = z
+  .strictObject({
+    name: nameSchema,
+    needsApproval: z.boolean(),
+    kind: z.enum(STEP_KINDS).optional(),
+    role: nameSchema.optional(),
+    instructions: z.string().optional()
+  })
+  .refine((step) => step.kind !== 'person' || !step.role || step.role === 'owner', {
+    message: 'A person step is decided by the owner'
+  })
+  .transform((step) => (step.kind === 'person' ? { ...step, needsApproval: true } : step))
+
+/** Approvals are found by step name, so a person step must be the only one with its name. */
+export const sharedPersonStep = (steps: { name: string; kind?: StepKind }[]): string | undefined =>
+  steps.find(
+    (step) =>
+      step.kind === 'person' && steps.some((other) => other !== step && other.name === step.name)
+  )?.name
+
 const workflowSchema = z.object({
   name: nameSchema,
-  steps: z.array(z.strictObject({ name: nameSchema, needsApproval: z.boolean() })),
+  steps: z.array(stepSchema).refine((steps) => !sharedPersonStep(steps), {
+    message: 'A person step needs a name no other step has'
+  }),
   runner: runnerRuleSchema,
   requiredSecrets: z.array(nameSchema).transform((names) => [...new Set(names)]),
   disabled: z.boolean().optional()

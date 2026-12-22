@@ -1,5 +1,6 @@
 import type {
   Actor,
+  Approval,
   Claim,
   EngineContext,
   Id,
@@ -71,30 +72,84 @@ async function sweptClaim(
     : null
 }
 
+export type ResumePoint = {
+  startAt: number
+  adopted: RunSession | null
+  /** The first step's approval was asked before this claim, by the run this one continues. */
+  resuming: boolean
+  /** Why the run cannot go on: its workflow no longer has the person step it waits at. */
+  lostGate?: string
+}
+
 /** Where a run picks up, with the agent already working there; null when that agent is gone. */
 export async function resumePoint(
   context: EngineContext,
   run: ClaimedRun,
   requestFor: (ticket: Ticket, step: WorkflowStep) => RunRequest
-): Promise<{ startAt: number; adopted: RunSession | null } | null> {
+): Promise<ResumePoint | null> {
   if (run.readopt) {
     // The latest step with an agent is where the earlier run stopped.
     for (let index = run.steps.length - 1; index >= 0; index--) {
       const adopted = await context.runner.adopt?.(requestFor(run.ticket, run.steps[index]))
       if (adopted) {
-        return { startAt: index, adopted }
+        return { startAt: index, adopted, resuming: false }
       }
     }
     return null
   }
   // A ticket left waiting for approval picks up at that step, not from the start.
   if (run.ticket.status !== 'needs-approval') {
-    return { startAt: 0, adopted: null }
+    return { startAt: 0, adopted: null, resuming: false }
   }
   const asked = await context.approvals.list(run.actor, run.ticket.id)
+  const isPersonal =
+    run.steps.some((step) => step.kind === 'person') || asked.some(({ approver }) => approver)
+  if (isPersonal) {
+    return personResumePoint(context, run, asked)
+  }
   const names = new Set(asked.map((approval) => approval.step))
   const index = run.steps
     .map((step) => step.needsApproval && names.has(step.name))
     .lastIndexOf(true)
-  return { startAt: Math.max(index, 0), adopted: null }
+  return { startAt: Math.max(index, 0), adopted: null, resuming: true }
 }
+
+async function personResumePoint(
+  context: EngineContext,
+  { actor, ticket, steps }: ClaimedRun,
+  asked: Approval[]
+): Promise<ResumePoint> {
+  const fresh = { startAt: 0, adopted: null, resuming: false }
+  // Someone else moving the ticket to needs-approval must not bring an earlier run's approval back.
+  let pausedBy: Actor['kind'] | undefined
+  for (const { type, author, data } of await context.tickets.history(actor, ticket.id)) {
+    const engineAsked = type === 'approval.requested' && author.kind === 'engine'
+    if (engineAsked || setsNeedsApproval(type, data)) {
+      pausedBy = author.kind
+    }
+  }
+  if (pausedBy !== 'engine') {
+    return fresh
+  }
+  // Within one claim steps only go forward, so its last asked step is where the run waited.
+  const claims = asked.map(({ claimNumber }) => claimNumber ?? 0)
+  const current = asked.filter(({ claimNumber }) => (claimNumber ?? 0) === Math.max(...claims))
+  const lost = current.find(
+    ({ approver, step }) =>
+      approver && !steps.some(({ name, kind }) => name === step && kind === 'person')
+  )
+  if (lost) {
+    const lostGate = `The ticket waits for the owner at ${lost.step}, but its workflow no longer has that step`
+    return { ...fresh, lostGate }
+  }
+  const names = new Set(current.map(({ step }) => step))
+  const index = steps.map((step) => step.needsApproval && names.has(step.name)).lastIndexOf(true)
+  return index === -1 ? fresh : { startAt: index, adopted: null, resuming: true }
+}
+
+const setsNeedsApproval = (type: string, { changes }: Record<string, unknown>): boolean =>
+  type === 'ticket.updated' &&
+  typeof changes === 'object' &&
+  changes !== null &&
+  'status' in changes &&
+  changes.status === 'needs-approval'

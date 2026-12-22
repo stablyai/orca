@@ -19,6 +19,7 @@ import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
 import { explainError, outputOf, reasonLine, stopReport, unexplained } from './stop-report'
 import { awaitApproval } from './await-approval'
+import { cleanUp, releaseClaim } from './clean-up'
 import { followAgent } from './await-answer'
 import type { ClaimedRun } from './claimed-run'
 import { startAgent } from './left-waits'
@@ -61,11 +62,6 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     budgetStop = await budgetRefusal()
     if (budgetStop && session) {
       await context.runner.stop(session)
-    }
-  }
-  const ignoreLost = (error: unknown) => {
-    if (!(error instanceof EngineError && error.code === 'claim-lost')) {
-      throw error
     }
   }
   // After a long outage the lease has run out, but it stays ours until someone else claims.
@@ -160,13 +156,18 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       return
     }
     const { startAt } = point
+    if (point.lostGate) {
+      await finish('needs-owner', point.lostGate)
+      return
+    }
     let { adopted } = point
     for (const [index, step] of run.steps.entries()) {
       if (index < startAt) {
         continue
       }
-      if (step.needsApproval && !adopted) {
-        const resuming = index === startAt && ticket.status === 'needs-approval'
+      const isPersonStep = step.kind === 'person'
+      if ((step.needsApproval || isPersonStep) && !adopted) {
+        const resuming = index === startAt && point.resuming
         const verdict = await awaitApproval(
           context,
           run,
@@ -188,7 +189,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
           return
         }
         // An approval decided after the lease ran out also leaves the ticket open.
-        shown = false
+        shown = isPersonStep
+      }
+      if (isPersonStep) {
+        continue
       }
       const usedUp = adopted ? null : await online(budgetRefusal)
       if (usedUp) {
@@ -282,11 +286,8 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     // Another machine's ticket now: keep our workspace, its work was never accepted.
     const accepted = await finish('done', '')
     sent()
-    if (accepted && session) {
-      // The ticket is done whatever happens here; the reconciler retries and flags kept work.
-      await context.runner
-        .cleanup(session)
-        .catch((error) => console.error(`[dispatcher] cleanup of ${ticket.number} failed`, error))
+    if (accepted) {
+      await cleanUp(context, ticket, session)
     }
   } catch (error) {
     console.error(`[dispatcher] ticket ${ticket.number} failed`, error)
@@ -316,13 +317,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     run.reportStarted()
     await flagDroppedResult(context, actor, claim, 'result', !waitOver && (claimLost || dropped))
     if (!claimLost && !keepClaim) {
-      // Renewed first: only a live claim can be released.
-      await online(() =>
-        context.claims
-          .renew(actor, claim)
-          .then(() => context.claims.release(actor, claim))
-          .catch(ignoreLost)
-      )
+      await online(() => releaseClaim(context, actor, claim))
     }
     if (escalation && !claimLost) {
       context.triage?.escalate(escalation, ticket.workflowName)
