@@ -278,7 +278,8 @@ export function openWorkspaceLayoutFrameSync(
     () => streamOpen && scheduleFlush()
   )
 
-  const stopDraftRecovery = recoverLatePaneDrafts(cacheStore, shown, () => live && streamOpen)
+  const liveStore = () => live && streamOpen && store.getState()
+  const stopDraftRecovery = recoverLatePaneDrafts(cacheStore, shown, liveStore)
   let stopWorkspaceReader = (): void => {}
   return {
     start: () => {

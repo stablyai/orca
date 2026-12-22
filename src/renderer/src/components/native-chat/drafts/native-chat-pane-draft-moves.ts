@@ -136,7 +136,12 @@ function readRecovery(): Recoveries {
         continue
       }
       rememberCheckpoint(scope, key)
-      candidates.set(scope, { worktreeId, ptyId })
+      const waiting = typeof other?.awaitingHost === 'string'
+      candidates.set(scope, {
+        worktreeId,
+        ptyId,
+        ...(waiting ? { executionHostId: other.awaitingHost, awaitingBinding: true } : {})
+      })
       if (
         isPaneScope(other) &&
         !candidates.has(other) &&
@@ -160,7 +165,7 @@ export function preparePaneDraftMove(
   from: string,
   worktreeId: string,
   ptyId: string | null,
-  other?: string
+  other?: string | { awaitingHost: string }
 ): ((outcome?: 'unconfirmed') => void) | undefined {
   if (!ptyId) {
     return
@@ -241,9 +246,10 @@ export function confirmDraftRemovals(
         continue
       }
       dirtyScopes.delete(source)
+      const replayId = replayedPaneEdits.get(source)?.id
       replayedPaneEdits.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, retired.sourceAt)
+      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, replayId)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {

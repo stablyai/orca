@@ -4,6 +4,7 @@ import {
   capturedPaneEdits,
   hasPendingPaneEdit,
   paneWrites,
+  rememberPaneEdit,
   type PendingPaneEdit,
   type ReplayedPaneEdit
 } from './native-chat-pane-draft-edits'
@@ -27,10 +28,14 @@ import {
 } from './native-chat-composer-draft-storage'
 
 // The next queued edit is relative to what the user saw before the previous transaction settled.
-const written = new WeakMap<
-  CopiedPaneDraft['origin'] | ReplayedPaneEdit,
-  { scope: string; input: Draft | null; at: number | undefined }
->()
+type WriteKey = CopiedPaneDraft['origin'] | ReplayedPaneEdit
+type Revision = { scope: string; input: Draft | null; at: number | undefined }
+const written = new WeakMap<WriteKey, Revision>()
+const pendingWrites = new WeakMap<WriteKey, Revision>()
+
+function latestRevision(key: WriteKey) {
+  return pendingWrites.get(key) ?? written.get(key)
+}
 
 function latestDraft(stored: Draft | null, local?: PendingPaneEdit): Draft | null {
   return hasPendingPaneEdit(local)
@@ -53,7 +58,7 @@ function resolveTransfer(
   if (!last) {
     return input
   }
-  const previous = written.get(last.origin)
+  const previous = latestRevision(last.origin)
   const stored =
     previous && previous.scope !== scope
       ? parseStoredNativeChatComposerDraft(sources.get(previous.scope))
@@ -97,41 +102,72 @@ export async function writeMovedPaneDraft(
     await Promise.all(earlier)
   }
   let result = input
-  await nativeChatComposerDraftStorage().update(
-    scope,
-    (stored, sources) => {
-      const current = parseStoredNativeChatComposerDraft(stored)
-      if (retire) {
-        result = resolveTransfer(scope, input, current, sources, retire)
-      } else if (replay) {
-        const previous = written.get(replay)
-        const before = previous && previous.at === current?.savedAt ? previous.input : replay.before
-        result = rebasePaneDraft(before, input, current)
+  const transferId = change.transfer?.id ?? replay?.id
+  const keys = new Set<WriteKey>(replay ? [replay] : [])
+  for (const copy of retire?.values() ?? []) {
+    keys.add(copy.origin)
+  }
+  const revision: Revision = { scope, input, at: undefined }
+  try {
+    await nativeChatComposerDraftStorage().update(
+      scope,
+      (stored, sources) => {
+        const current = parseStoredNativeChatComposerDraft(stored)
+        if (retire) {
+          result = resolveTransfer(scope, input, current, sources, retire)
+        } else if (replay) {
+          const previous = latestRevision(replay)
+          const before =
+            previous && previous.at === current?.savedAt ? previous.input : replay.before
+          result =
+            replay.id && current?.paneTransferId === replay.id && change.at === replay.at
+              ? current
+              : rebasePaneDraft(before, input, current)
+        }
+        if (result && (result !== input || (current && current.savedAt >= result.savedAt))) {
+          result = {
+            ...result,
+            savedAt: nextSavedAt(Math.max(result.savedAt, current?.savedAt ?? 0))
+          }
+        }
+        revision.at = result?.savedAt
+        for (const key of keys) {
+          pendingWrites.set(key, revision)
+        }
+        // A rebase can advance savedAt before a crash interrupts the journal acknowledgement.
+        return result && transferId ? { ...result, paneTransferId: transferId } : result
+      },
+      retire?.keys()
+    )
+    for (const key of keys) {
+      written.set(key, revision)
+    }
+  } finally {
+    for (const key of keys) {
+      if (pendingWrites.get(key) === revision) {
+        pendingWrites.delete(key)
       }
-      if (result && result !== input) {
-        result = { ...result, savedAt: nextSavedAt(result.savedAt) }
-      }
-      const revision = { scope, input, at: result?.savedAt }
-      if (replay) {
-        written.set(replay, revision)
-      }
-      for (const copy of retire?.values() ?? []) {
-        written.set(copy.origin, revision)
-      }
-      // A rebase can advance savedAt before a crash interrupts the journal acknowledgement.
-      return result && change.transfer ? { ...result, paneTransferId: change.transfer.id } : result
-    },
-    retire?.keys()
-  )
-  if (result === input || unconfirmed.get(scope) !== change) {
+    }
+  }
+  if (unconfirmed.get(scope) !== change) {
     return
   }
   const current = records.get(scope)
+  if (result === input) {
+    if (transferId && current && result && !dirtyScopes.has(scope)) {
+      installNativeChatDraftRecord(scope, { ...current, paneTransferId: transferId })
+    }
+    return
+  }
   if (deferredRemovals.has(scope) || (!current && input && !dirtyScopes.has(scope))) {
     return
   }
-  const next = dirtyScopes.has(scope) ? rebasePaneDraft(input, current ?? null, result) : result
+  const updated = dirtyScopes.has(scope) ? rebasePaneDraft(input, current ?? null, result) : result
+  const next = updated && transferId ? { ...updated, paneTransferId: transferId } : updated
   if (next) {
+    if (dirtyScopes.has(scope)) {
+      rememberPaneEdit(scope, next, result ?? undefined)
+    }
     noteRestoredNativeChatDraft(scope, next)
   }
   reconcileRestoredImageChecks(scope, next?.images ?? [], current?.images ?? [])

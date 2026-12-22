@@ -187,6 +187,7 @@ export function updateNativeChatComposerDraft(
       ? current.images
       : [...images],
     savedAt: nextSavedAt(),
+    ...(current.paneTransferId ? { paneTransferId: current.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })

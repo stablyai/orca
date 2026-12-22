@@ -90,10 +90,24 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
   refuseWrites: boolean
 } {
   const drafts = new Map<string, StoredNativeChatComposerDraft>()
+  const receipts = new Map<string, string>()
+  const remove = (key: string) => {
+    drafts.delete(key)
+    receipts.delete(key)
+  }
   const storage = {
     drafts,
     refuseWrites: false,
-    loadAll: async () => new Map(drafts),
+    loadAll: async () => {
+      const loaded = new Map(drafts)
+      for (const [scope, paneTransferId] of receipts) {
+        const draft = loaded.get(scope)
+        if (draft) {
+          loaded.set(scope, { paneTransferId, ...draft })
+        }
+      }
+      return loaded
+    },
     read: async (scopeKey: string) => drafts.get(scopeKey),
     write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
       if (storage.refuseWrites) {
@@ -104,7 +118,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     },
     remove: (scopeKeys: readonly string[]) => {
       for (const scopeKey of scopeKeys) {
-        drafts.delete(scopeKey)
+        remove(scopeKey)
       }
       return Promise.resolve()
     },
@@ -125,12 +139,15 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       }
       const next = apply(drafts.get(scopeKey), sources)
       for (const key of sources.keys()) {
-        drafts.delete(key)
+        remove(key)
       }
       if (next) {
         drafts.set(scopeKey, next)
+        if (next.paneTransferId) {
+          receipts.set(scopeKey, next.paneTransferId)
+        }
       } else {
-        drafts.delete(scopeKey)
+        remove(scopeKey)
       }
       return Promise.resolve()
     }

@@ -14,7 +14,7 @@ import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 
 type Edit = { scope: string; before: Draft | null; draft: Draft; fallback?: Draft | null }
 export type PaneTransfer = {
-  id?: string
+  id: string
   from: string[]
   shown: Draft
   edits?: Edit[]
@@ -61,6 +61,9 @@ export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | u
   }
   const id =
     'id' in raw && typeof raw.id === 'string' && isStablePaneId(raw.id) ? raw.id : undefined
+  if (!id) {
+    return
+  }
   const cleared =
     'cleared' in raw && raw.cleared && typeof raw.cleared === 'object'
       ? Object.fromEntries(Object.entries(raw.cleared).filter(([, at]) => typeof at === 'number'))
@@ -85,7 +88,7 @@ export function paneTransferToJournal(
   submitted: Map<string, number>
 ): PaneTransfer | 'unchanged' | undefined {
   const { draft, at, retire } = change
-  if (!retire) {
+  if (!retire || !change.transfer) {
     return
   }
   const edits: Edit[] = []
@@ -114,10 +117,10 @@ export function paneTransferToJournal(
     return 'unchanged'
   }
   const shown = savedForm(last.installed) ?? { text: '', images: [], savedAt: at }
-  const move = { id: change.transfer?.id, from: [...retire.keys()], shown }
+  const move = { id: change.transfer.id, from: [...retire.keys()], shown }
   if (draft) {
     const previous: Record<string, Draft> = {}
-    for (let prior = change.transfer?.previous; prior; prior = prior.transfer?.previous) {
+    for (let prior = change.transfer.previous; prior; prior = prior.transfer?.previous) {
       if (prior.transfer && prior.draft) {
         previous[prior.transfer.id] = prior.draft
       }
@@ -155,7 +158,7 @@ export function replayClearedPaneDrafts(
     if (!next) {
       removedAt.set(scope, at)
     }
-    replayedPaneEdits.set(scope, { before, at })
+    replayedPaneEdits.set(scope, { before, at, id: transfer.id })
     drafts.set(scope, next)
     changed.add(scope)
   }
@@ -164,23 +167,22 @@ export function replayClearedPaneDrafts(
 /** A queued edit can outlive its predecessor's commit but precede its acknowledgement. */
 export function restorePaneTransfer(
   destination: string,
-  at: number,
   transfer: PaneTransfer,
   drafts: Map<string, Draft | null>,
   changed: Set<string>
 ): Draft | undefined {
   const target = drafts.get(destination)
   const id = target?.paneTransferId
-  if (transfer.id ? transfer.id === id : transfer.edits?.length && target?.savedAt === at) {
+  if (
+    transfer.id === id ||
+    transfer.from.some((key) => drafts.get(key)?.paneTransferId === transfer.id)
+  ) {
     return
   }
   if (id && transfer.previous && Object.hasOwn(transfer.previous, id)) {
     return transfer.previous[id]
   }
   const moved = target && !transfer.from.some((key) => drafts.get(key))
-  if (moved && target.savedAt > at) {
-    return
-  }
   for (const edit of transfer.edits ?? []) {
     const { before, draft, fallback } = edit
     const scope = moved && !transfer.hadDestination ? destination : edit.scope
@@ -188,7 +190,7 @@ export function restorePaneTransfer(
     const base = fallback !== undefined && original?.savedAt !== before?.savedAt ? fallback : before
     const result = rebasePaneDraft(base, draft, original)
     if (!replayedPaneEdits.has(scope)) {
-      replayedPaneEdits.set(scope, { before: original, at: draft.savedAt })
+      replayedPaneEdits.set(scope, { before: original, at: draft.savedAt, id: transfer.id })
     }
     drafts.set(scope, result)
     changed.add(scope)

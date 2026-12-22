@@ -3,7 +3,8 @@ import {
   forgetPaneDraftMove,
   onPaneDraftsLoaded,
   pendingPaneDraftMoves,
-  pendingPaneDraftRecoveries
+  pendingPaneDraftRecoveries,
+  preparePaneDraftMove
 } from '@/components/native-chat/drafts/native-chat-pane-draft-moves'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
@@ -18,11 +19,12 @@ import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-
 export function recoverLatePaneDrafts(
   cache: { readonly current: WorkspaceLayoutCache },
   shown: ReadonlySet<string>,
-  live: () => boolean
+  liveStore: () => false | AppState
 ): () => void {
   return onPaneDraftsLoaded(() => {
-    if (live() && shown.size) {
-      recoverFramePaneDrafts(cache.current, shown)
+    const state = liveStore()
+    if (state && shown.size) {
+      recoverFramePaneDrafts(cache.current, shown, state.transferAgentPaneAuthority)
     }
   })
 }
@@ -132,6 +134,10 @@ export function followFramePaneMoves(
         if (isTerminalLeafMoveRequest(move)) {
           const { from, to } = terminalLeafMovePaneKeys(move)
           if (!ptyId) {
+            // The follower may quit between the topology and binding frames.
+            preparePaneDraftMove(from, worktreeId, source.ptyId, {
+              awaitingHost: tab.executionHostId
+            })
             pendingPaneDraftRecoveries().set(from, {
               worktreeId,
               ptyId: source.ptyId,

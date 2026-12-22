@@ -14,6 +14,14 @@ const DATABASE_NAME = 'orca-native-chat-composer-drafts'
 const DATABASE_VERSION = 1
 const DRAFTS = 'drafts'
 
+// Older renderers skip array keys but can rewrite a draft without its transfer ID.
+const RECEIPT = 'pane-transfer'
+
+function removeDraft(drafts: IDBObjectStore, scope: string): void {
+  drafts.delete(scope)
+  drafts.delete([RECEIPT, scope])
+}
+
 export function createIndexedDbNativeChatComposerDraftStorage(
   factory: IDBFactory
 ): NativeChatComposerDraftStorage {
@@ -48,9 +56,15 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       ])
       const loaded = new Map<string, unknown>()
       if (Array.isArray(keys) && Array.isArray(values)) {
+        // IndexedDB orders strings before arrays.
         keys.forEach((key, index) => {
           if (typeof key === 'string') {
             loaded.set(key, values[index])
+          } else if (Array.isArray(key) && key[0] === RECEIPT && typeof key[1] === 'string') {
+            const draft = loaded.get(key[1])
+            if (draft && typeof draft === 'object') {
+              loaded.set(key[1], { paneTransferId: values[index], ...draft })
+            }
           }
         })
       }
@@ -67,7 +81,7 @@ export function createIndexedDbNativeChatComposerDraftStorage(
     remove: (scopeKeys) =>
       change((drafts) => {
         for (const scopeKey of scopeKeys) {
-          drafts.delete(scopeKey)
+          removeDraft(drafts, scopeKey)
         }
       }),
     update: async (scopeKey, apply, retire) => {
@@ -88,11 +102,14 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           const next = apply(read.result, sources)
           if (next) {
             drafts.put(next, scopeKey)
+            if (next.paneTransferId) {
+              drafts.put(next.paneTransferId, [RECEIPT, scopeKey])
+            }
           } else {
-            drafts.delete(scopeKey)
+            removeDraft(drafts, scopeKey)
           }
           for (const key of sources.keys()) {
-            drafts.delete(key)
+            removeDraft(drafts, key)
           }
           transaction.commit?.()
         } catch (error) {
