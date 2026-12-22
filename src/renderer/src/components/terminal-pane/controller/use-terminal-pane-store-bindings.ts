@@ -8,6 +8,7 @@ import { isWindowsUserAgent } from '../../../app-shell/platform/user-agent-platf
 import { useTerminalPaneStoreActions } from './use-terminal-pane-store-actions'
 import type { TerminalPaneChatController } from '../chat/use-terminal-pane-chat-state'
 import { shouldUseQuiboShell } from '../../quibo-shell/quibo-shell-mode'
+import { resolveQuiboTerminalPaneSettings } from '../../quibo-shell/quibo-terminal-pane-settings'
 
 export function useTerminalPaneStoreBindings(controller: TerminalPaneChatController) {
   const { expectedLayoutLeafIds, isVisible, measureWhileHidden, restoredLayout, tabId } = controller
@@ -30,12 +31,8 @@ export function useTerminalPaneStoreBindings(controller: TerminalPaneChatControl
     expectedLayoutLeafIds.length > 0 ? expectedLayoutLeafIds.join(' ') : undefined
   const initialLayoutRef = useRef(restoredLayout)
   const storeSettings = useAppStoreKey('settings')
-  // Why: the Quibo shell paints dark only, so a light terminal would sit in it as a white block.
   const settings = useMemo(
-    () =>
-      storeSettings && storeSettings.theme !== 'dark' && shouldUseQuiboShell(false)
-        ? { ...storeSettings, theme: 'dark' as const }
-        : storeSettings,
+    () => resolveQuiboTerminalPaneSettings(storeSettings, shouldUseQuiboShell(false)),
     [storeSettings]
   )
   const requestLinkRoutingPreference = useLinkRoutingPreferenceDialog()
