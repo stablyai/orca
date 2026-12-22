@@ -34,6 +34,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       const recorded = this.paneOfPty(live)
       if (
         !isLocalLivePty(live) ||
+        (live.incarnationId ?? null) !== (pty.incarnationId ?? null) ||
         isRemoteRuntimePtyId(pty.ptyId) ||
         !recorded.tabId ||
         recorded.paneKey !== paneKey
