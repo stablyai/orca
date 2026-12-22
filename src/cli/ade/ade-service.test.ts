@@ -33,4 +33,17 @@ describe('Persistant ADE service unit', () => {
     )
     expect(rendered.content).not.toContain(' serve --supervise')
   })
+
+  it('enables pairing only when explicitly requested', () => {
+    const rendered = renderAdeSystemdUnit({
+      homeDir: '/home/alice',
+      systemdUnitDir: '/home/alice/.config/systemd/user',
+      command: '/home/alice/.persistant-ade/runtime/runtimes/node-a/bin/node',
+      entry: '/home/alice/.persistant-ade/runtime/orcad/orcad.js',
+      pairing: true,
+      pairingAddress: '127.0.0.1'
+    })
+    expect(rendered.content).toContain('--pairing-address 127.0.0.1')
+    expect(rendered.content).not.toContain('--no-pairing')
+  })
 })

@@ -19,6 +19,8 @@ export type AdeServiceInput = AdeProfileInput & {
   memoryMax?: string
   cpuQuota?: string
   tasksMax?: number
+  pairing?: boolean
+  pairingAddress?: string
 }
 
 export async function stageAdeRuntime(
@@ -75,12 +77,17 @@ export function renderAdeSystemdUnit(input: AdeServiceInput): {
     )
   }
   const unitPath = `${input.systemdUnitDir}/${profile.serviceName}`
+  const pairingArgs = input.pairing
+    ? input.pairingAddress
+      ? ['--pairing-address', input.pairingAddress]
+      : []
+    : ['--no-pairing']
   const args = input.entry
     ? [
         input.command,
         input.entry,
         '--json',
-        '--no-pairing',
+        ...pairingArgs,
         '--port',
         String(profile.port),
         '--bind',
@@ -90,7 +97,7 @@ export function renderAdeSystemdUnit(input: AdeServiceInput): {
         input.command,
         'serve',
         '--supervise',
-        '--no-pairing',
+        ...pairingArgs,
         '--port',
         String(profile.port),
         '--bind',
@@ -109,7 +116,9 @@ export async function installAdeService(
   await mkdir(rendered.profile.rootDir, { recursive: true, mode: 0o700 })
   await writeFile(rendered.unitPath, rendered.content, { mode: 0o600 })
   await run('systemctl', ['--user', 'daemon-reload'])
-  await run('systemctl', ['--user', 'enable', '--now', rendered.profile.serviceName])
+  // `enable --now` leaves an already-running unit on its old command line after a render update.
+  await run('systemctl', ['--user', 'enable', rendered.profile.serviceName])
+  await run('systemctl', ['--user', 'restart', rendered.profile.serviceName])
   return { unitPath: rendered.unitPath, serviceName: rendered.profile.serviceName }
 }
 

@@ -19,7 +19,9 @@ const ADE_FLAGS = [
   'grant-desktop-control',
   'rotate',
   'device-id',
-  'shell'
+  'shell',
+  'pairing',
+  'pairing-address'
 ]
 
 export const ADE_COMMAND_SPECS: CommandSpec[] = [
@@ -85,7 +87,7 @@ export const ADE_COMMAND_SPECS: CommandSpec[] = [
     path: ['ade', 'service', 'render'],
     summary: 'Render the Persistant ADE systemd user service without installing it',
     usage:
-      'orca ade service render [--command <path>] [--runtime-entry <orcad.js>] [--unit-dir <dir>] [--json]',
+      'orca ade service render [--command <path>] [--runtime-entry <orcad.js>] [--pairing] [--pairing-address <host>] [--unit-dir <dir>] [--json]',
     allowedFlags: ADE_FLAGS,
     notes: [
       'The generated service has an independent data root, pairing identity, provider home, port and resource limits.'
@@ -95,10 +97,11 @@ export const ADE_COMMAND_SPECS: CommandSpec[] = [
     path: ['ade', 'service', 'install'],
     summary: 'Install and start the isolated Persistant ADE systemd user service',
     usage:
-      'orca ade service install [--command <path>] [--runtime-entry <orcad.js>] [--unit-dir <dir>] [--dry-run] [--json]',
+      'orca ade service install [--command <path>] [--runtime-entry <orcad.js>] [--pairing] [--pairing-address <host>] [--unit-dir <dir>] [--dry-run] [--json]',
     allowedFlags: ADE_FLAGS,
     notes: [
-      'Installation is explicit. Until this command is run, no server files or services change.'
+      'Installation is explicit. Until this command is run, no server files or services change.',
+      'Pairing is disabled by default. Add --pairing only when a client or phone must connect.'
     ]
   },
   {

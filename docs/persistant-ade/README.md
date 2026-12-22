@@ -55,6 +55,8 @@ orca ade runtime stage \
 orca ade service install \
   --command /home/ec2-user/.persistant-ade/runtime/runtimes/<hash>/bin/node \
   --runtime-entry /home/ec2-user/.persistant-ade/runtime/orcad/orcad.js \
+  --pairing \
+  --pairing-address 127.0.0.1 \
   --port 6810 \
   --bind 127.0.0.1
 ```

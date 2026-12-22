@@ -51,7 +51,14 @@ function renderFromFlags(flags: ReadonlyMap<string, string | boolean>) {
   const entry = optionalString(flags.get('runtime-entry'))
   const systemdUnitDir =
     optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
-  return renderAdeSystemdUnit({ ...profile, command, entry, systemdUnitDir })
+  return renderAdeSystemdUnit({
+    ...profile,
+    command,
+    entry,
+    systemdUnitDir,
+    pairing: flags.get('pairing') === true,
+    pairingAddress: optionalString(flags.get('pairing-address'))
+  })
 }
 
 async function delegatePairing(
@@ -166,6 +173,8 @@ export const ADE_HANDLERS: Record<string, CommandHandler> = {
       ...rendered.profile,
       command: optionalString(flags.get('command')) ?? 'orca',
       entry: optionalString(flags.get('runtime-entry')),
+      pairing: flags.get('pairing') === true,
+      pairingAddress: optionalString(flags.get('pairing-address')),
       systemdUnitDir:
         optionalString(flags.get('unit-dir')) ?? join(homedir(), '.config/systemd/user')
     })
