@@ -91,6 +91,12 @@ export const getGeneralWorkspaceSearchDescriptors = createLocalizedCatalog(() =>
       ...translateSearchKeyword('auto.components.settings.general.search.8fb00fcd05', 'launcher'),
       ...translateSearchKeyword('auto.components.settings.general.search.0cb3d94f00', 'cursor'),
       ...translateSearchKeyword('auto.components.settings.general.search.ebf8f056b5', 'zed'),
+      ...translateSearchKeyword('settings.general.openInMenu.keyword.click', 'left click'),
+      ...translateSearchKeyword(
+        'settings.general.openInMenu.keyword.defaultEditor',
+        'default editor'
+      ),
+      ...translateSearchKeyword('settings.general.openInMenu.keyword.neovim', 'neovim'),
       ...translateSearchKeyword('settings.general.openInMenu.keyword.windsurf', 'windsurf'),
       ...translateSearchKeyword('settings.general.openInMenu.keyword.devin', 'devin'),
       ...translateSearchKeyword(

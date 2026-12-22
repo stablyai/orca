@@ -37,7 +37,6 @@ import type {
   FloatingTerminalTriggerLocation,
   JiraIssueKeyCasing,
   LeftSidebarAppearanceMode,
-  OpenInApplication,
   SourceControlGroupOrder,
   SourceControlViewMode,
   TaskViewPresetId
@@ -224,8 +223,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatSessionOptions?: PersistedNativeChatSessionOptions
   /** Legacy client permission control and host-support marker; kept valid for old peers. */
   nativeChatPermissionMode?: AgentChatPermissionMode
-  /** Extra launcher rows for the worktree "Open in" submenu. VS Code is always shown first. */
-  openInApplications?: OpenInApplication[]
   /** Deprecated: migration/backward-compat only. Use PersistedUIState.rightSidebarOpen. */
   rightSidebarOpenByDefault: boolean
   followSymlinkedDirectories?: boolean

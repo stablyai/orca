@@ -794,6 +794,9 @@
     "general": {
       "openInMenu": {
         "keyword": {
+          "click": "左クリック",
+          "defaultEditor": "既定のエディター",
+          "neovim": "neovim",
           "windsurf": "windsurf",
           "devin": "devin",
           "devinDesktop": "devin desktop",
@@ -2372,6 +2375,9 @@
       }
     },
     "openIn": {
+      "leftClick": "ファイルエクスプローラーでの左クリック",
+      "leftClickHelp": "シングルクリックでファイルを開くアプリを選択します。",
+      "builtIn": "Orca エディター",
       "labelRequired": "このアプリを保存するには、メニューのラベルを入力してください。",
       "commandRequired": "このアプリを保存するには、ターミナルコマンドを入力してください。"
     }
