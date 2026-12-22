@@ -136,6 +136,10 @@ export function rankUpdatesForStatusDrop(args: {
     const existing = currentRank(args.rankByWorktreeId, id)
     const floor = nextRetainedRank(orderedIds, index + 1, writable, args.rankByWorktreeId, previous)
     if (existing !== null && existing < previous && (floor === null || existing > floor)) {
+      // Why: a dragged card may only hold a sortOrder rank, which a later sort save can overwrite.
+      if (dragged.has(id)) {
+        bounded.set(id, { manualOrder: existing })
+      }
       previous = existing
       placedWritable = true
       continue
