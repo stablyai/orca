@@ -97,52 +97,51 @@ type HooksOnDisk = {
 /** Reads every row's hooks on disk while the list is open, and again whenever they may have changed. */
 function useHooksOnDisk(ids: string): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
-  const latestReread = useRef<HooksOnDisk['reread']>(async () => {})
+  const refresh = useRef<(() => void) | null>(null)
+  const reading = useRef<Promise<void> | null>(null)
   useEffect(() => {
     let live = true
     let started = 0
     let shown = 0
-    let reading: Promise<void> | null = null
     const load = async (): Promise<void> => {
       started += 1
       const ticket = started
       const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)
-      if (!live) {
-        // The agent list changed meanwhile, so wait for the read that covers it.
-        return latestReread.current === reread ? undefined : latestReread.current()
-      }
       // An older read never replaces a newer one.
-      if (ticket > shown) {
+      if (live && ticket > shown) {
         shown = ticket
         setPresent((current) =>
           rows ? new Map(rows.map((row) => [row.agent, row.present])) : (current ?? new Map())
         )
       }
     }
-    const refresh = (): void => {
-      const read = load().finally(() => {
-        reading = reading === read ? null : reading
+    const read = (): void => {
+      const next = load().finally(() => {
+        reading.current = reading.current === next ? null : reading.current
       })
-      reading = read
+      reading.current = next
     }
-    // A settled click joins the read its own hook change already started.
-    const reread = async (): Promise<void> => {
-      if (live && !reading) {
-        refresh()
-      }
-      await reading
-    }
-    latestReread.current = reread
-    window.addEventListener('focus', refresh)
-    const unsubscribe = window.api.settings.onAgentHooksChanged?.(refresh)
-    refresh()
+    refresh.current = read
+    window.addEventListener('focus', read)
+    const unsubscribe = window.api.settings.onAgentHooksChanged?.(read)
+    read()
     return () => {
       live = false
-      window.removeEventListener('focus', refresh)
+      refresh.current = null
+      window.removeEventListener('focus', read)
       unsubscribe?.()
     }
   }, [ids])
-  return { present, reread: () => latestReread.current() }
+  const reread = async (): Promise<void> => {
+    if (!reading.current) {
+      refresh.current?.()
+    }
+    // A click joins the read its own change started, and any newer one that replaces it.
+    while (reading.current) {
+      await reading.current
+    }
+  }
+  return { present, reread }
 }
 
 function AgentHookRows({
