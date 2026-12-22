@@ -213,26 +213,27 @@ export function codexStructuredLaunchPart(
     if (basis.start?.current() === false) {
       throw new Error('Codex launch superseded')
     }
-    const lastHome = requireLegacyAgentSessionAccountHome(
-      record.launchedAccount?.accountHome ?? recordHome
-    )
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      !agentSessionAccountHomesEqual(accountHome, lastHome)
-    ) {
-      if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
+    const previous = record.launchedAccount?.accountHome
+    const lastHome = previous ? requireLegacyAgentSessionAccountHome(previous) : recordHome
+    const changed = !agentSessionAccountHomesEqual(accountHome, lastHome)
+    const moved = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && (changed || moved)) {
+      if (await waitForConfirmedCodexThreadUnload(resumeThreadId)) {
+        await moveCodexThreadIntoAccountHome({
+          threadId: resumeThreadId,
+          fromHome: changed ? lastHome.path : recordHome.path,
+          toHome: accountHome.path,
+          fillOnly: !changed || !previous,
+          current: () => basis.start?.current() !== false
+        })
+      } else if (moved) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
+      } else {
+        console.warn('[codex-account-move] Unconfirmed unload, keeping existing history')
       }
       if (basis.start?.current() === false) {
         throw new Error('Codex launch superseded')
       }
-      await moveCodexThreadIntoAccountHome({
-        threadId: resumeThreadId,
-        fromHome: lastHome.path,
-        toHome: accountHome.path
-      })
     }
     const linkedSkills = await basis.linkedSkills()
     const developerInstructions = await basis.instructions(

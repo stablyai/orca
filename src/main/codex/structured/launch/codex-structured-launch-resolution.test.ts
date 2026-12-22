@@ -226,106 +226,92 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.ephemeral).toBeUndefined()
   })
 
-  it('transfers latest history from launchedAccount on A -> C -> A and A -> B -> C', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'codex-account-return-'))
-    roots.push(root)
-    state.homeDir = join(root, 'home')
-    vi.stubEnv('HOME', state.homeDir)
-    vi.stubEnv('USERPROFILE', state.homeDir)
-    vi.stubEnv('CODEX_HOME', '')
-    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-    const [homeA, homeB, homeC, repo] = ['a', 'b', 'c', 'repo'].map((d) => join(root, d))
-    const thread = '01a1873b-dd61-7641-926c-60dddd810887'
-    const baseName = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
-    const segName = `rollout-2026-12-17T09-00-00-${thread}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fb.jsonl`
-    const at = (home: string, name = baseName) => join(home, 'sessions', '2026', '10', '29', name)
-    const write = (home: string, text: string, name = baseName) => {
-      mkdirSync(dirname(at(home, name)), { recursive: true })
-      writeFileSync(at(home, name), text)
-    }
-    const handle = (id: string) => codexProviderHandle(id)
-    const run = (id: string, launchedPath: string | undefined, targetPath: string) => {
-      const h = handle(id)
-      const record = {
-        ...agentSessionRecordFixture(),
-        provider: 'codex',
-        providerHandleChain: [
-          {
-            linkId: 'link-1',
-            handle: h,
-            origin: 'created' as const,
-            mintedAtFence: 1,
-            observedAt: 1
-          }
-        ],
-        accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, homeA),
-        ...(launchedPath
-          ? {
-              launchedAccount: {
-                fence: 2,
-                accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, launchedPath)
-              }
-            }
-          : {})
+  it.each(['return', 'refill', 'unproved'])(
+    'resumes a moved chat with separate history (%s)',
+    async (mode) => {
+      const root = mkdtempSync(join(tmpdir(), 'codex-account-return-'))
+      roots.push(root)
+      state.homeDir = join(root, 'home')
+      vi.stubEnv('HOME', state.homeDir)
+      vi.stubEnv('USERPROFILE', state.homeDir)
+      vi.stubEnv('CODEX_HOME', '')
+      vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+      const [homeA, homeB, homeC] = ['a', 'b', 'c'].map((d) => join(root, d))
+      const thread = '01a1873b-dd61-7641-926c-60dddd810887'
+      const baseName = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
+      const at = (home: string) => join(home, 'sessions', '2026', '10', '29', baseName)
+      const write = (home: string, text: string) => {
+        mkdirSync(dirname(at(home)), { recursive: true })
+        writeFileSync(at(home), text)
       }
-      return codexStructuredLaunchPart({
-        resolveLaunchArgs: () => [],
-        savedSession: { hasProviderTurn: async () => true },
-        resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
-        prepareLaunchAccountHome: async () =>
-          agentSessionAccountHome(CODEX_STRUCTURED_AGENT, targetPath)
-      })(
-        {
-          record,
-          launchDirectory: async () => repo,
-          baseEnvironment: async () => ({}),
-          launchEnv: () => ({}),
-          environment: async () => ({}),
-          visuals: async () => null,
-          instructions: async () => null,
-          toolServers: async () => SessionMcpTools.none,
-          linkedSkills: async () => NO_LINKED_SKILLS,
-          ownSkills: async () => [],
-          linkedSkillsRefused: () => {},
-          commandSettings: () => ({}),
-          readOnly: null,
-          toolFree: false
-        },
-        {
-          sessionId: record.sessionId,
-          workspaceId: record.location.workspaceId,
-          hostId: record.location.executionHostId,
-          agent: 'codex',
-          providerHandle: h
+      const home = (path: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path)
+      const h = codexProviderHandle(thread)
+      const base = agentSessionRecordFixture()
+      const run = (launchedPath: string | undefined, targetPath: string) => {
+        const record = {
+          ...base,
+          provider: 'codex',
+          providerHandleChain: [{ ...base.providerHandleChain[0], handle: h }],
+          accountHome: home(homeA),
+          ...(launchedPath
+            ? { launchedAccount: { fence: 2, accountHome: home(launchedPath) } }
+            : {})
         }
-      )
+        return codexStructuredLaunchPart({
+          resolveLaunchArgs: () => [],
+          savedSession: { hasProviderTurn: async () => true },
+          resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
+          prepareLaunchAccountHome: async () => home(targetPath)
+        })(
+          {
+            record,
+            launchDirectory: async () => root,
+            baseEnvironment: async () => ({}),
+            launchEnv: () => ({}),
+            environment: async () => ({}),
+            visuals: async () => null,
+            instructions: async () => null,
+            toolServers: async () => SessionMcpTools.none,
+            linkedSkills: async () => NO_LINKED_SKILLS,
+            ownSkills: async () => [],
+            linkedSkillsRefused: () => {},
+            commandSettings: () => ({}),
+            readOnly: null,
+            toolFree: false
+          },
+          {
+            sessionId: record.sessionId,
+            workspaceId: record.location.workspaceId,
+            hostId: record.location.executionHostId,
+            agent: 'codex',
+            providerHandle: h
+          }
+        )
+      }
+
+      if (mode === 'refill') {
+        write(join(state.homeDir, '.codex'), 'shared\n')
+        await run(homeB, homeB)
+        expect(readFileSync(at(homeB), 'utf8')).toBe('shared\n')
+        return
+      }
+      if (mode === 'unproved') {
+        write(homeB, 'one\n')
+        mkdirSync(join(homeB, 'thread-writer-locks'))
+        write(homeA, 'one\nunproved\n')
+        await run(undefined, homeB)
+        expect(readFileSync(at(homeB), 'utf8')).toBe('one\n')
+        await run(homeB, homeB)
+        expect(readFileSync(at(homeB), 'utf8')).toBe('one\n')
+        return
+      }
+      write(homeA, 'one\n')
+      write(homeB, 'one\ntwo\n')
+      await run(homeB, homeC)
+      expect(readFileSync(at(homeC), 'utf8')).toBe('one\ntwo\n')
+      mkdirSync(join(homeA, 'thread-writer-locks'))
+      await run(homeC, homeA)
+      expect(readFileSync(at(homeA), 'utf8')).toBe('one\ntwo\n')
     }
-
-    // A -> C -> A: A holds stale copy, C holds newer turns and a continuation segment.
-    write(homeA, 'turn-1\n')
-    write(homeC, 'turn-1\nturn-2-on-c\n')
-    write(homeC, 'segment-on-c\n', segName)
-    await run(thread, homeC, homeA)
-    expect(readFileSync(at(homeA), 'utf8')).toBe('turn-1\nturn-2-on-c\n')
-    expect(readFileSync(at(homeA, segName), 'utf8')).toBe('segment-on-c\n')
-
-    // A -> B -> C: B holds latest turns written after leaving A; C receives B's history, not A's.
-    const thread2 = '01a1873b-dd61-7641-926c-60dddd810888'
-    const base2 = `rollout-2026-10-29T16-06-51-${thread2}.jsonl`
-    const seg2 = `rollout-2026-12-17T09-00-00-${thread2}_01a23f6f-9eb9-7cc3-b286-eeb08a45e5fc.jsonl`
-    write(homeA, 'turn-1\n', base2)
-    write(homeB, 'turn-1\nturn-2-on-b\n', base2)
-    write(homeB, 'segment-on-b\n', seg2)
-    const homeD = join(root, 'd')
-    await run(thread2, homeB, homeD)
-    expect(readFileSync(at(homeD, base2), 'utf8')).toBe('turn-1\nturn-2-on-b\n')
-    expect(readFileSync(at(homeD, seg2), 'utf8')).toBe('segment-on-b\n')
-
-    // Unchanged account (staying on B, or unmoved on A) performs no transfer even if A diverges.
-    write(homeA, 'diverged-on-a\n', base2)
-    await expect(run(thread2, homeB, homeB)).resolves.toBeDefined()
-    await expect(run(thread2, undefined, homeA)).resolves.toBeDefined()
-    expect(readFileSync(at(homeB, base2), 'utf8')).toBe('turn-1\nturn-2-on-b\n')
-    expect(readFileSync(at(homeA, base2), 'utf8')).toBe('diverged-on-a\n')
-  })
+  )
 })

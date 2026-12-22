@@ -17,8 +17,7 @@ import {
 } from '../rollouts/codex-session-ledger-stream'
 import {
   AtomicNoReplaceUnsupportedError,
-  copyCodexRolloutWithoutOverwrite,
-  replaceCodexRolloutAtomically
+  copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
 import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
@@ -142,7 +141,7 @@ export async function prepareCodexAccountRestartResume(args: {
   transcriptPath: string
   targetHome: string
   systemCodexHomePath: string
-  replaceExisting?: boolean
+  assertCurrent?: () => void
 }): Promise<string> {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
@@ -171,7 +170,7 @@ export async function prepareCodexAccountRestartResume(args: {
     args.transcriptPath,
     targetPath,
     paths.auditLogPath,
-    args.replaceExisting
+    args.assertCurrent
   )
   return args.targetHome
 }
@@ -223,7 +222,7 @@ async function materializeLegacyRollout(
   sourcePath: string,
   targetPath: string,
   auditLogPath: string,
-  replaceExisting = false
+  assertCurrent?: () => void
 ): Promise<void> {
   const sourceStat = await lstat(sourcePath)
   if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) {
@@ -232,7 +231,7 @@ async function materializeLegacyRollout(
   // A cleanup deleting every name of this rollout would miss one installed meanwhile.
   if (
     (await linkCodexRolloutUnlessHeld(sourcePath, () =>
-      installRollout(sourcePath, targetPath, replaceExisting)
+      installRollout(sourcePath, targetPath, assertCurrent)
     )) === 'held'
   ) {
     throw new Error('This rollout is being deleted with its workspace.')
@@ -261,21 +260,23 @@ async function materializeLegacyRollout(
 async function installRollout(
   sourcePath: string,
   targetPath: string,
-  replaceExisting = false
+  assertCurrent?: () => void
 ): Promise<void> {
   await mkdir(dirname(targetPath), { recursive: true })
-  if (replaceExisting) {
-    await replaceCodexRolloutAtomically(sourcePath, targetPath)
-    return
-  }
+  assertCurrent?.()
   try {
     await link(sourcePath, targetPath)
   } catch (linkError) {
+    assertCurrent?.()
     if (isExistsError(linkError)) {
       await assertMatchingExistingTarget(sourcePath, targetPath)
     } else {
       try {
-        const outcome = await copyCodexRolloutWithoutOverwrite(sourcePath, targetPath)
+        const outcome = await copyCodexRolloutWithoutOverwrite(
+          sourcePath,
+          targetPath,
+          assertCurrent
+        )
         if (outcome === 'existing') {
           await assertMatchingExistingTarget(sourcePath, targetPath)
         }
