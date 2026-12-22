@@ -59,12 +59,21 @@ export function setupGuestShortcutForwarding(args: {
     getFloatingWorkspaceShortcutsActive?.() === true
   let ctrlTabSwitching = false
   const doubleTapDetector = new ModifierDoubleTapDetector()
-  const resetDoubleTapDetector = (): void => doubleTapDetector.reset()
+  let focusGeneration = 0
+  const handleGuestBlur = (): void => {
+    focusGeneration += 1
+    doubleTapDetector.reset()
+  }
+  // Why: the check is async, so a guest that lost focus or its binding meanwhile must not open Orca UI.
+  const hasEditableFocus = async (): Promise<boolean> => {
+    const generation = focusGeneration
+    return (await guestHasEditableFocus(guest)) || generation !== focusGeneration
+  }
 
   const makeForwardContext = (browserTabId: string): GuestShortcutForwardContext => ({
     browserTabId,
     resolveRenderer,
-    hasEditableFocus: () => guestHasEditableFocus(guest),
+    hasEditableFocus,
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
@@ -194,12 +203,13 @@ export function setupGuestShortcutForwarding(args: {
 
   guest.on('before-input-event', handler)
   guest.on('zoom-changed', zoomCommandHandler)
-  guest.on('blur', resetDoubleTapDetector)
+  guest.on('blur', handleGuestBlur)
   return () => {
+    focusGeneration += 1
     try {
       guest.off('before-input-event', handler)
       guest.off('zoom-changed', zoomCommandHandler)
-      guest.off('blur', resetDoubleTapDetector)
+      guest.off('blur', handleGuestBlur)
     } catch {
       // The guest may already be destroyed.
     }

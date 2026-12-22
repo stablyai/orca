@@ -80,12 +80,16 @@ describe('forwardGuestShortcutInput send notes shortcut', () => {
 })
 
 describe('setupGuestShortcutForwarding send notes shortcut', () => {
-  function setup(bindings: string[], executeJavaScript: (script: string) => Promise<unknown>) {
-    const guest = Object.assign(new EventEmitter(), { executeJavaScript: vi.fn(executeJavaScript) })
+  function setup(bindings: string[], runScript: (script: string) => Promise<unknown>) {
+    const guest = Object.assign(new EventEmitter(), {
+      executeJavaScriptInIsolatedWorld: vi.fn((_world: number, [source]: { code: string }[]) =>
+        runScript(source.code)
+      )
+    })
     const send = vi.fn()
     const dispose = setupGuestShortcutForwarding({
       browserTabId: 'page-1',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only event registration and executeJavaScript() are used on the guest WebContents.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only event registration and executeJavaScriptInIsolatedWorld() are used on the guest WebContents.
       guest: guest as unknown as Electron.WebContents,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
       resolveRenderer: () => ({ focus: () => {}, send }) as unknown as Electron.WebContents,
@@ -124,6 +128,27 @@ describe('setupGuestShortcutForwarding send notes shortcut', () => {
     }
   )
 
+  it.each(['blur', 'dispose'] as const)(
+    'drops a pending shortcut after the guest gets a %s',
+    async (end) => {
+      let resolveFocus = (_editable: boolean): void => {}
+      const { guest, send, dispose } = setup(
+        ['Mod+Alt+Shift+9'],
+        () => new Promise((resolve) => (resolveFocus = resolve))
+      )
+      guest.emit('before-input-event', { preventDefault: vi.fn() }, notesInput)
+      if (end === 'blur') {
+        guest.emit('blur')
+      } else {
+        dispose()
+      }
+      resolveFocus(false)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(send).not.toHaveBeenCalled()
+      dispose()
+    }
+  )
+
   it('leaves the key with the page when the focus check fails', async () => {
     const { guest, send, dispose } = setup(['Mod+Alt+Shift+9'], () =>
       Promise.reject(new Error('guest destroyed'))
@@ -131,7 +156,7 @@ describe('setupGuestShortcutForwarding send notes shortcut', () => {
     const preventDefault = vi.fn()
     guest.emit('before-input-event', { preventDefault }, notesInput)
     expect(preventDefault).not.toHaveBeenCalled()
-    expect(guest.executeJavaScript).toHaveBeenCalledOnce()
+    expect(guest.executeJavaScriptInIsolatedWorld).toHaveBeenCalledOnce()
     await new Promise((resolve) => setImmediate(resolve))
     expect(send).not.toHaveBeenCalled()
     dispose()

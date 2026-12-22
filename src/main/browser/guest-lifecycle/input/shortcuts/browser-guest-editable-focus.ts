@@ -1,3 +1,6 @@
+// Why: page code can override the DOM reads in its own world and hide an editable field.
+const EDITABLE_FOCUS_WORLD_ID = 1_216
+
 // A closed shadow root exposes only its host. Keep ambiguous focus with the guest.
 const GUEST_EDITABLE_FOCUS_EXPRESSION = `(() => {
   let active = document.activeElement
@@ -15,7 +18,11 @@ const GUEST_EDITABLE_FOCUS_EXPRESSION = `(() => {
 /** A failed check counts as editable so the page keeps its key without an Orca action. */
 export async function guestHasEditableFocus(guest: Electron.WebContents): Promise<boolean> {
   try {
-    return (await guest.executeJavaScript(GUEST_EDITABLE_FOCUS_EXPRESSION)) !== false
+    const editable: unknown = await guest.executeJavaScriptInIsolatedWorld(
+      EDITABLE_FOCUS_WORLD_ID,
+      [{ code: GUEST_EDITABLE_FOCUS_EXPRESSION }]
+    )
+    return editable !== false
   } catch {
     return true
   }
