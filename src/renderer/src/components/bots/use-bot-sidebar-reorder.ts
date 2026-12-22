@@ -175,7 +175,14 @@ export function useBotSidebarReorder(
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    onCommitProjectGroupTabOrder: canReorder && !folderDrag ? commitOrder : () => {},
+    onCommitProjectGroupTabOrder:
+      canReorder && !folderDrag
+        ? (updates) => {
+            for (const { groupId, tabOrder } of updates) {
+              commitOrder(groupId, tabOrder)
+            }
+          }
+        : () => {},
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
