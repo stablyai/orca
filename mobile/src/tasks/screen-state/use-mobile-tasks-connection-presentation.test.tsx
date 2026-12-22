@@ -668,4 +668,111 @@ describe('useMobileTasksConnectionPresentation ready-source rendering', () => {
     expect(listStateKind(harness.current())).toBeNull()
     expect(mobileTasksListShowsError(harness.current())).toBe(false)
   })
+
+  it('hides stale pages after pagination on filter switch and settles cleanly after an empty loading switch', () => {
+    const ghClosed1 = githubIssue(11, 'closed')
+    const ghClosed2 = githubIssue(12, 'closed')
+    const ghOpen = githubIssue(13, 'open')
+    const page1 = [[ghClosed1]]
+    const twoPages = [[ghClosed1], [ghClosed2]]
+    const openPages = [[ghOpen]]
+
+    // Start empty and loading on Open, switch to Closed before anything lands, then settle Closed.
+    const harness = mountPresentation({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [],
+      githubPages: [],
+      loading: true,
+      taskListSettled: false,
+      streamsSettled: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [],
+      githubPages: [],
+      loading: true,
+      taskListSettled: false,
+      streamsSettled: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1],
+      githubPages: page1,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghClosed1.key])
+
+    // Load page 2 on Closed, then switch to Open: page 2's rows must not leak on Frame 1.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    expect(harness.current().displayedEntries).toEqual([])
+    expect(harness.current().loading).toBe(true)
+    expect(harness.current().githubCanShowPagination).toBe(false)
+
+    // Switching straight back to Closed before Open settles restores both pages immediately.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'closed',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true,
+      githubCanShowPagination: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([
+      ghClosed1.key,
+      ghClosed2.key
+    ])
+
+    // Switching to Open again and settling replaces stale pages cleanly.
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghClosed1, ghClosed2],
+      githubPages: twoPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(true)
+    expect(harness.current().displayedEntries).toEqual([])
+
+    harness.update({
+      tasksView: 'issues',
+      taskState: 'open',
+      items: [ghOpen],
+      githubPages: openPages,
+      loading: false,
+      taskListSettled: true,
+      streamsSettled: true
+    })
+    expect(harness.current().loading).toBe(false)
+    expect(harness.current().displayedEntries.map((entry) => entry.key)).toEqual([ghOpen.key])
+  })
 })

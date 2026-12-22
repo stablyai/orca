@@ -11,7 +11,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { HomeBotIcon } from '../home/tabs/home-tab-icons'
+import { MobileBotFaceIcon } from '../components/icons/MobileBotFaceIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, type } from '../theme/mobile-theme'
@@ -38,7 +38,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon | typeof HomeBotIcon | typeof RoleDot
+  mark?: LucideIcon | typeof RoleDot
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -75,7 +75,7 @@ function RoleDot({ size }: { size: number }) {
   return <View style={{ width: dot, height: dot, borderRadius: dot, backgroundColor: '#5865F2' }} />
 }
 
-const MEMBER_MARKS = { app: HomeBotIcon, role: RoleDot, group: Users } as const
+const MEMBER_MARKS = { app: MobileBotFaceIcon, role: RoleDot, group: Users } as const
 
 /** A person's or an app's picture, else initials or the app's mark. */
 export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
