@@ -53,7 +53,8 @@ function followServePopOutWindow(runtime: RuntimeService, change: AppWindowsChan
     // e.g. `orca open --new-window` after every window closed: nothing else re-arms runtime delivery.
     resumeRuntimeWindowTracking(runtime)
     if (fullAppWindows().length === 1) {
-      applyServeDesktopWindowActivationPolicy({ warn: console.warn })
+      // Ownership decides focus once the move commits; dock.show() would activate Orca before that.
+      applyServeDesktopWindowActivationPolicy({ warn: console.warn, background: true })
     }
     return
   }
