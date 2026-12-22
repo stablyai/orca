@@ -9,6 +9,7 @@ import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
+import { botSharedApproves } from '../../../../shared/bots/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
@@ -186,7 +187,11 @@ export function BotWhoCanAskList({
   // An app can't press the button, and a group or role invites nobody by name.
   const people = listed.filter((member) => member.kind === undefined).length
   const approvers: BotAccessApprovers =
-    people === listed.length ? 'asker' : people > 0 ? 'people-only' : 'owner'
+    people === listed.length
+      ? 'asker'
+      : people > 0 || botSharedApproves(bot, service.kind)
+        ? 'people-only'
+        : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
   const requestOnlyMe = (): void => {
