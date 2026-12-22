@@ -9925,8 +9925,8 @@
             "shellEnvTitle": "채팅과 셸 변수 공유",
             "shellEnvCopy": "Claude와 Codex가 로그인 셸에서 내보낸 모든 변수를 상속합니다. 끄면 공유할 변수를 선택할 수 있습니다.",
             "shellEnvToggleLabel": "셸 환경 사용 전환",
-            "resumeTitle": "다시 시작할 때 실행 중이던 채팅 재개",
-            "resumeCopy": "Orca 종료 또는 업데이트 시 작업 중이던 채팅을 재개합니다.",
+            "resumeTitle": "다시 시작할 때 실행 중이던 에이전트 재개",
+            "resumeCopy": "Orca를 다시 시작하면 중단된 채팅을 재개합니다. 이 컴퓨터를 재부팅하면 지원되는 터미널 에이전트도 다시 열고 작업 중이던 에이전트에 계속 진행하도록 요청합니다.",
             "resumeToggleLabel": "다시 시작한 후 자동 재개 전환"
           },
           "agentDashboard": {

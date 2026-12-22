@@ -92,7 +92,7 @@ export async function createWebRuntimeSessionTerminalResult(
           ? args.launchConfig?.agentArgs
           : undefined
     if (agent) {
-      const create = guardAgentCreate(callEnvironment, environmentId, args)
+      const create = guardAgentCreate(callEnvironment, intentOwner, args)
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
       const terminalOptions = createAgentSessionTerminalOptions(

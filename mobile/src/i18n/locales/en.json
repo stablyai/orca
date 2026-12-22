@@ -4570,7 +4570,9 @@
     "diffCard": {
       "diffTruncated": "Diff truncated",
       "diffGap": "Lines not shown",
-      "copyDiff": "Copy diff"
+      "copyDiff": "Copy diff",
+      "linesAdded": "Lines added",
+      "linesRemoved": "Lines removed"
     },
     "receipt": {
       "emptyAnswer": "Empty answer",
@@ -10362,6 +10364,7 @@
     }
   },
   "account": {
+    "title": "Account",
     "signIn": {
       "title": "Sign in to Orca",
       "apple": "Continue with Apple",
@@ -10373,12 +10376,38 @@
       "unreachable": "Can’t reach Orca. Check your internet connection.",
       "failed": "Couldn’t sign in. Please try again."
     },
+    "delete": {
+      "confirmEmail": "Type your email to confirm",
+      "title": "Delete your Orca account?",
+      "message": "This permanently deletes {{email}} and its cloud data. Projects and files on your computers stay.",
+      "action": "Delete account",
+      "manualTitle": "We can’t delete this account automatically",
+      "manualMessage": "Email help@stably.ai and we’ll delete it.",
+      "unnamedTeam": "a team",
+      "ownerTitle": "You own {{name}}",
+      "ownerMessage": "Make someone else the owner and ask them to remove you, or delete the team.",
+      "memberTitle": "You’re in {{name}}",
+      "memberMessage": "Ask a team admin to remove you from the team, then delete your account.",
+      "startedTitle": "Deletion started, but hit a problem",
+      "startedMessage": "Email help@stably.ai if you need help.",
+      "unsureTitle": "Couldn’t confirm deletion",
+      "unsureMessage": "Email help@stably.ai before you try again.",
+      "failedTitle": "Couldn’t delete your account",
+      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
+    },
     "noComputer": {
       "message": "Sign in there as {{email}} and it shows up here.",
       "title": "Open Orca on\nyour computer",
       "scan": "Scan QR code instead",
       "waiting": "Waiting for your computer"
     },
+    "signOut": {
+      "title": "Sign out of Orca?",
+      "message": "Computers you paired with a QR code stay on this phone.",
+      "action": "Sign out"
+    },
+    "signedInAs": "Signed in as",
     "start": {
       "scan": "Scan QR code",
       "or": "or",

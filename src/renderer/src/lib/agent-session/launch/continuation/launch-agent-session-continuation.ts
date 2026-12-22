@@ -264,7 +264,8 @@ export async function launchAgentSessionContinuation({
     const settled = await settleAgentTabLaunch(result)
     if (settled.kind === 'cancelled' || settled.kind === 'failed') {
       if (handoffReceipt?.createUnconfirmed) {
-        notifyStartUnconfirmed(label, workspaceName, prompt)
+        const eligible = () => validateDestination?.(executionHostId) === true
+        notifyStartUnconfirmed(label, workspaceName, prompt, handoffReceipt, eligible)
         return 'unconfirmed'
       }
       return false

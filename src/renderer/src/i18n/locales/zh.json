@@ -9932,8 +9932,8 @@
             "shellEnvTitle": "与聊天共享 shell 变量",
             "shellEnvCopy": "Claude 和 Codex 继承登录 shell 导出的所有变量。关闭后可选择共享哪些变量。",
             "shellEnvToggleLabel": "切换使用 shell 环境",
-            "resumeTitle": "重启后恢复运行中的聊天",
-            "resumeCopy": "恢复 Orca 退出或更新时正在工作的聊天。",
+            "resumeTitle": "重启后恢复运行中的智能体",
+            "resumeCopy": "Orca 重启时恢复中断的聊天。此计算机重启后，还会重新打开受支持的终端智能体，并要求当时正在工作的智能体继续执行任务。",
             "resumeToggleLabel": "切换重启后自动重新连接"
           },
           "agentDashboard": {
@@ -24549,6 +24549,9 @@
       }
     },
     "agentSessionContinuation": {
+      "findTerminal": "重连后查找终端",
+      "notLocated": "找不到终端。请检查原主机的连接和工作区。",
+      "located": "请检查找回的终端，仅在缺少上下文时粘贴。",
       "draftPending": "Orca 已将上下文粘贴到 {{workspace}} 的 {{agent}} 终端，但无法确认是否已提交。请检查草稿，仅在尚未提交时按回车。",
       "contextNotSent": "{{agent}} 已在 {{workspace}} 中启动，但上下文未发送。请复制提示词，粘贴到该工作区的新终端中。",
       "startUnconfirmed": "Orca 无法确认 {{agent}} 是否已在 {{workspace}} 中启动。请先检查该工作区的终端，再决定是否重新启动。",

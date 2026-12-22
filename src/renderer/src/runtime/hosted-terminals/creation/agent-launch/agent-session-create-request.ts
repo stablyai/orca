@@ -17,7 +17,10 @@ import {
   runtimeEnvironmentSupportsCapabilities
 } from '../../../rpc/compatibility/runtime-capability-proof'
 import { toRuntimeWorktreeSelector } from '../../../rpc/targets/runtime-worktree-selector'
-import type { captureRuntimeEnvironmentCall } from '../../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import {
+  matchesWebSessionIntentOwner,
+  type captureRuntimeEnvironmentCall
+} from '../../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
 import {
   RuntimeConnectionChangedBeforeSendError,
@@ -29,6 +32,10 @@ import {
   readLegacyAgentTerminalIdentity
 } from '../web-runtime-terminal-identity'
 import type { CreateWebRuntimeSessionTerminalOnHostArgs } from '../terminal-create-contracts'
+
+import type { WebSessionIntentOwner } from '../../../web-session-tabs-sync/identity/web-session-intent-owner'
+import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { revealRecoveredHandoff } from './reveal-recovered-handoff'
 
 type StructuredCreateCall = {
   method: 'terminal.createAgentSession'
@@ -42,26 +49,69 @@ type AgentCreateCall =
 
 export function guardAgentCreate(
   call: ReturnType<typeof captureRuntimeEnvironmentCall>,
-  environmentId: string,
+  owner: WebSessionIntentOwner,
   {
     isCancelled,
-    handoffReceipt
-  }: Pick<CreateWebRuntimeSessionTerminalOnHostArgs, 'isCancelled' | 'handoffReceipt'>
+    handoffReceipt,
+    worktreeId
+  }: Pick<
+    CreateWebRuntimeSessionTerminalOnHostArgs,
+    'isCancelled' | 'handoffReceipt' | 'worktreeId'
+  >
 ) {
+  const { environmentId } = owner
+  const runtimeId = handoffReceipt && readRuntimeHostStatusEntry(environmentId)?.status?.runtimeId
   let dispatched: StructuredCreateCall | undefined
-  const replay = async () => {
-    const original = dispatched
-    dispatched = undefined
+  const lookup = async (original: StructuredCreateCall, current: () => boolean) => {
     if (
-      !original ||
+      !current() ||
       !(await runtimeEnvironmentSupportsCapability(
         environmentId,
         AGENT_SESSION_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY
-      ))
+      )) ||
+      !current()
     ) {
       return null
     }
     return call({ ...original, params: { ...original.params, clientOperationReplayOnly: true } })
+  }
+  const replay = async (disconnected = false) => {
+    const original = dispatched
+    dispatched = undefined
+    if (!original) {
+      return null
+    }
+    const paired = () => matchesWebSessionIntentOwner(owner)
+    const result = await lookup(original, paired).catch(() => null)
+    if (result?.ok) {
+      return result
+    }
+    if (
+      handoffReceipt &&
+      runtimeId &&
+      owner.pairingRevision !== undefined &&
+      (disconnected || result?.error.code === 'runtime_manually_disconnected')
+    ) {
+      // Reconnection alone must never re-send a prompt or select a terminal.
+      handoffReceipt.findAfterReconnect = async (eligible) => {
+        const current = () => {
+          const host = readRuntimeHostStatusEntry(environmentId)
+          return (
+            paired() &&
+            host?.status?.runtimeId === runtimeId &&
+            host.snapshot?.transport !== 'disconnected' &&
+            eligible()
+          )
+        }
+        const answer = await lookup(original, current)
+        if (!answer?.ok || !current()) {
+          return false
+        }
+        const { terminal } = readCreatedAgentTerminalIdentity(answer.result)
+        return revealRecoveredHandoff(owner, worktreeId, terminal, current)
+      }
+    }
+    return null
   }
   const readIdentity = (method: AgentCreateCall['method'], id: string, result: unknown) => {
     try {
@@ -128,7 +178,7 @@ export function guardAgentCreate(
       throw error
     }
     // Never let a failed lookup authorize a legacy create or erase the original uncertainty.
-    const recovered = await replay().catch(() => null)
+    const recovered = await replay(error.code === 'runtime_manually_disconnected')
     if (!recovered?.ok) {
       throw error
     }
