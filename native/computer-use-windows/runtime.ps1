@@ -849,10 +849,22 @@ function Assert-OrcaProcessAllowed($Process, [string]$WindowTitle = "") {
     foreach ($fragment in $BlockedAppFragments) {
         foreach ($value in $values) {
             if ($value.Contains($fragment)) {
-                throw "appBlocked(`"$($Process.ProcessName)`")"
+                throw (Get-OrcaAppBlockedMessage $Process.ProcessName $fragment)
             }
         }
     }
+}
+
+function Get-OrcaAppBlockedMessage([string]$Name, [string]$TitleFragment = "") {
+    # Why: the app being a password manager outranks a title match, and ProtonPass.exe drops the space in "proton pass".
+    $compactName = $Name.ToLowerInvariant().Replace(" ", "")
+    foreach ($fragment in $BlockedAppFragments) {
+        if ($compactName.Contains($fragment.Replace(" ", ""))) {
+            return "appBlocked(`"$Name`"): the app name matches blocked password manager `"$fragment`""
+        }
+    }
+    # Why: names only the blocklist entry; a full window title can hold private content.
+    "appBlocked(`"$Name`"): a window title matches blocked password manager `"$TitleFragment`""
 }
 
 function Test-OrcaBrowserProcess($Process) {
@@ -2021,7 +2033,7 @@ function Invoke-OrcaLaunchApp($Operation) {
     if ($null -ne $running) { return New-OrcaLaunchResult $running $false }
     $name = [System.IO.Path]::GetFileNameWithoutExtension($executable).ToLowerInvariant().Replace(" ", "")
     foreach ($fragment in $BlockedAppFragments) {
-        if ($name.Contains($fragment.Replace(" ", ""))) { throw "appBlocked(`"$name`")" }
+        if ($name.Contains($fragment.Replace(" ", ""))) { throw (Get-OrcaAppBlockedMessage $name) }
     }
     $activate = [bool]$Operation.activate
     # Why: Orca runs this script with ELECTRON_RUN_AS_NODE=1, which would start an Electron app as bare Node.

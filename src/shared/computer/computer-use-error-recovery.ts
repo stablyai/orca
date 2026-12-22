@@ -20,6 +20,13 @@ export function computerUseErrorRecoveryData(
         'If the desired browser is not listed, start it with `orca computer launch-app <browser>` so it opens in the background (macOS and Windows); on Linux ask the user to start it. Then retry `orca computer list-apps --json` and `orca computer list-windows --app <browser> --json`.'
       )
     case 'app_blocked':
+      // Why anchored: the message also quotes the app's own name. Hosts that send no reason get the generic step.
+      if (message && /: a window title matches blocked password manager "[^"]*"$/.test(message)) {
+        return recoverWith(
+          'The app itself may be fine: one of its window titles names a password manager, often because of the active browser tab. Ask the user to switch to another tab or close it, then retry.',
+          'If that window is the password manager itself, do not continue with it; ask the user to handle it manually.'
+        )
+      }
       return recoverWith(
         'Do not continue with this app through computer-use; choose a non-sensitive target or ask the user to handle it manually.'
       )
