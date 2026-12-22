@@ -906,6 +906,8 @@
   /* Keep hover affordances below slash/doc-link (30) and emoji (31), above code language controls (1). */
   z-index: 10;
   pointer-events: none;
+  /* Buttons near an edge must not add scrollbars to the editor on hover. */
+  contain: layout;
 }
 
 .rich-markdown-table-control {
@@ -1263,6 +1265,7 @@
 
 .linear-issue-markdown-scroll {
   min-width: 0;
+  overflow-x: auto;
 }
 
 .linear-issue-markdown-editor .rich-markdown-editor {
