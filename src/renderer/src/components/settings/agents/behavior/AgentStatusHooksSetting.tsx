@@ -94,19 +94,22 @@ function DetectedAgentHookRows({
 
 type HooksOnDisk = {
   present: ReadonlyMap<string, boolean | null> | null
-  reread: () => Promise<void>
+  /** Runs a change, then reads once and waits for the result. */
+  settle: (change: () => Promise<void>) => Promise<void>
 }
 
 /** Reads every row's hooks on disk while the list is open, and again whenever they may have changed. */
 function useHooksOnDisk(ids: string): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
   const refresh = useRef<(() => void) | null>(null)
-  const reading = useRef<Promise<void> | null>(null)
+  const reading = useRef<Promise<boolean> | null>(null)
+  const changing = useRef(0)
   useEffect(() => {
     let live = true
     let started = 0
     let shown = 0
-    const load = async (): Promise<void> => {
+    /** False when the agent list changed meanwhile, so another read covers it. */
+    const load = async (): Promise<boolean> => {
       started += 1
       const ticket = started
       const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)
@@ -117,6 +120,7 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
           rows ? new Map(rows.map((row) => [row.agent, row.present])) : (current ?? new Map())
         )
       }
+      return live
     }
     const read = (): void => {
       const next = load().finally(() => {
@@ -124,9 +128,15 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
       })
       reading.current = next
     }
+    const readChange = (): void => {
+      // A click in progress reads by itself once its change is done.
+      if (changing.current === 0) {
+        read()
+      }
+    }
     refresh.current = read
     window.addEventListener('focus', read)
-    const unsubscribe = window.api.settings.onAgentHooksChanged?.(read)
+    const unsubscribe = window.api.settings.onAgentHooksChanged?.(readChange)
     read()
     return () => {
       live = false
@@ -135,16 +145,17 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
       unsubscribe?.()
     }
   }, [ids])
-  const reread = async (): Promise<void> => {
-    if (!reading.current) {
-      refresh.current?.()
-    }
-    // A click joins the read its own change started, and any newer one that replaces it.
-    while (reading.current) {
-      await reading.current
+  const settle: HooksOnDisk['settle'] = async (change) => {
+    changing.current += 1
+    await change()
+    changing.current -= 1
+    refresh.current?.()
+    // A read for a list that changed meanwhile covers nothing, so follow the next one.
+    while (reading.current && !(await reading.current)) {
+      continue
     }
   }
-  return { present, reread }
+  return { present, settle }
 }
 
 function AgentHookRows({
@@ -160,7 +171,7 @@ function AgentHookRows({
       normalizeAgentHookWriteTarget(entry.id) === entry.id &&
       isTuiAgentEnabled(entry.id, settings.disabledTuiAgents)
   )
-  const { present, reread } = useHooksOnDisk(agents.map((entry) => entry.id).join(' '))
+  const { present, settle } = useHooksOnDisk(agents.map((entry) => entry.id).join(' '))
   if (!present) {
     return null
   }
@@ -173,7 +184,7 @@ function AgentHookRows({
           label={entry.label}
           // An agent with no file to read shows its saved choice.
           on={present.get(entry.id) ?? isAgentStatusHooksEnabledForAgent(settings, entry.id)}
-          reread={reread}
+          settle={settle}
         />
       ))}
     </SettingsGroupNestedRows>
@@ -184,19 +195,18 @@ function AgentHookRow({
   agent,
   label,
   on,
-  reread
+  settle
 }: {
   agent: ReturnType<typeof getAgentCatalog>[number]['id']
   label: string
   on: boolean
-  reread: HooksOnDisk['reread']
+  settle: HooksOnDisk['settle']
 }): React.JSX.Element {
   const [target, setTarget] = useState<{ enabled: boolean } | null>(null)
   const save = async (enabled: boolean): Promise<void> => {
     const click = { enabled }
     setTarget(click)
-    await editAgentHooks({ agents: [agent], enabled })
-    await reread()
+    await settle(() => editAgentHooks({ agents: [agent], enabled }))
     // A newer click keeps its own target.
     setTarget((current) => (current === click ? null : current))
   }
