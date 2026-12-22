@@ -65,6 +65,8 @@ export type BrowserPasswordGuestEnable = {
 
 /** Values the user typed (trusted input only), keyed to the form they came from. */
 export type BrowserPasswordGuestCapture = BrowserPasswordFormSummary & {
+  /** Implicit HTML action, kept separate so unrelated forms on the same page still differ. */
+  documentAction?: string
   username: string | null
   /** Current password for login forms; null for username-only steps. */
   password: string | null

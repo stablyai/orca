@@ -29,6 +29,7 @@ import {
 } from './browser-password-form-match'
 
 export type BrowserPasswordSubmitTracker = {
+  onEdit: (input: HTMLInputElement) => void
   onSubmit: (event: Event) => void
   onNavigate: (event: NavigateEvent) => void
   onKeyDown: (event: KeyboardEvent) => void
@@ -224,6 +225,12 @@ export function createBrowserPasswordSubmitTracker(
   }
 
   return {
+    onEdit(input) {
+      // A retry can remove the fields before the debounced capture or edit another form first.
+      if (watched && watched.snapshot.fields.some((field) => field.deref() === input)) {
+        reportFormReturned(watched)
+      }
+    },
     onSubmit(event) {
       const target = event.composedPath()[0]
       if (event.isTrusted && target instanceof HTMLFormElement) {

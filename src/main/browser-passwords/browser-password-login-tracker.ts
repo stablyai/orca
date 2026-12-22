@@ -60,14 +60,15 @@ function hasSecret(capture: BrowserPasswordGuestCapture): boolean {
 export class BrowserPasswordLoginTracker {
   private pendingCapture: { origin: string; capture: BrowserPasswordGuestCapture } | null = null
   private attempt: Attempt | null = null
+  private submittedInDocument = false
   private lastSameDocSuccess: SameDocSuccess | null = null
   private usernameCandidates: UsernameCandidate[] = []
 
   constructor(private readonly options: BrowserPasswordLoginTrackerOptions) {}
 
   typed(origin: string, capture: BrowserPasswordGuestCapture): void {
-    // A late edit from the outgoing document cannot replace a completed login.
-    if (hasSecret(capture) && !this.lastSameDocSuccess) {
+    // After a submission, edits can disambiguate that attempt but cannot start a new one.
+    if (hasSecret(capture) && (!this.submittedInDocument || this.attempt?.stage === 'submitted')) {
       this.pendingCapture = { origin, capture }
     } else if (
       this.pendingCapture?.origin === origin &&
@@ -84,6 +85,7 @@ export class BrowserPasswordLoginTracker {
       }
       return
     }
+    this.submittedInDocument = true
     this.startAttempt(origin, capture, 'submitted')
     this.schedule(BROWSER_PASSWORD_SAME_DOCUMENT_FAILURE_MS, () => {
       if (this.attempt?.stage === 'submitted') {
@@ -105,12 +107,14 @@ export class BrowserPasswordLoginTracker {
     ) {
       // A redirect alone cannot confirm the other account. Keep only an unambiguous submission.
       const endpoint = rendererInitiated && url ? actionEndpointOf(url) : null
+      const submittedAction = submitted.action ?? submitted.documentAction
+      const typedAction = typed.action ?? typed.documentAction
       if (
         !endpoint ||
-        !submitted.action ||
-        actionEndpointOf(submitted.action) !== endpoint ||
-        !typed.action ||
-        actionEndpointOf(typed.action) === endpoint
+        !submittedAction ||
+        actionEndpointOf(submittedAction) !== endpoint ||
+        !typedAction ||
+        actionEndpointOf(typedAction) === endpoint
       ) {
         return this.dropAttempt()
       }
@@ -130,6 +134,7 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigated(httpStatus: number): void {
+    this.submittedInDocument = false
     this.lastSameDocSuccess = null
     if (this.attempt?.stage !== 'navigating') {
       return
@@ -195,6 +200,7 @@ export class BrowserPasswordLoginTracker {
 
   dispose(): void {
     this.dropAttempt()
+    this.submittedInDocument = false
     this.lastSameDocSuccess = null
     this.pendingCapture = null
     this.usernameCandidates = []
