@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { commitProjectGroupHeaderDragDrop } from './project-group-header-drag-commit'
 import type { ProjectGroupTabOrderUpdate } from './project-group-header-drop'
 
+// #77071 guards against the full catalog scan per changed sibling introduced in #76926.
 it('publishes all changed sibling ranks together for one optimistic catalog pass', () => {
   const ids = ['a', 'b', 'c', 'd']
   const batches: (readonly ProjectGroupTabOrderUpdate[])[] = []
