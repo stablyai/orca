@@ -383,9 +383,7 @@ const PI_GOAL_FIXTURE_EVENTS: PiGoalEventDetails[] = [
     objective: 'Audit remaining legacy transcript parsers for untrusted <tags> and **markdown**.',
     usage: { tokensUsed: 50_000, tokenBudget: 50_000 }
   },
-  {
-    kind: 'paused'
-  }
+  { kind: 'paused' }
 ]
 
 function PiGoalEventList(): React.JSX.Element {
@@ -404,10 +402,7 @@ function PiGoalEventList(): React.JSX.Element {
   )
 }
 
-export const piGoalEvents = defineFixture({
-  width: 640,
-  render: () => <PiGoalEventList />
-})
+export const piGoalEvents = defineFixture({ width: 640, render: () => <PiGoalEventList /> })
 
 export const piGoalEventsExpanded = defineFixture({
   width: 640,
@@ -417,7 +412,4 @@ export const piGoalEventsExpanded = defineFixture({
   }
 })
 
-export const piGoalEventsNarrow = defineFixture({
-  width: 340,
-  render: () => <PiGoalEventList />
-})
+export const piGoalEventsNarrow = defineFixture({ width: 340, render: () => <PiGoalEventList /> })

@@ -124,12 +124,17 @@ function decodeOmpRecord(
         }
   }
 
-  // Pre-v3 custom/hookMessage rows share the display gate and custom decoders with custom_message.
+  // Pre-v3 custom/hookMessage rows share the display gate; empty custom decodes keep legacy content.
   if (role === 'custom' || role === 'hookMessage') {
-    const customBlocks = displayedCustomMessageBlocks(message, customOptions)
-    return customBlocks.length === 0
+    if (message.display !== true) {
+      return null
+    }
+    const customBlocks = decodeKnownCustomMessageBlocks(message, customOptions)
+    const legacyBlocks =
+      customBlocks && customBlocks.length > 0 ? customBlocks : ompContentBlocks(message.content)
+    return legacyBlocks.length === 0
       ? null
-      : { id, role: 'system', blocks: customBlocks, timestamp, source: 'transcript' }
+      : { id, role: 'system', blocks: legacyBlocks, timestamp, source: 'transcript' }
   }
   const blocks = ompContentBlocks(message.content)
   if (blocks.length === 0) {

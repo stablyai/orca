@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { isWordlessProviderFrameBlock } from '../../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import { boundWorkerTranscriptMessages } from './worker-transcript-payload'
 
 describe('worker transcript wire bounds', () => {
@@ -131,6 +130,7 @@ describe('worker transcript wire bounds', () => {
 
   it('redacts dispatch capabilities from prose and tool payloads', () => {
     const capability = `dcap_${'A'.repeat(43)}`
+    const fullObjective = `${'Keep all constraints intact. '.repeat(4)}Use --dispatch-capability ${capability}`
     const result = boundWorkerTranscriptMessages([
       {
         id: 'message-secret',
@@ -140,13 +140,13 @@ describe('worker transcript wire bounds', () => {
         blocks: [
           {
             type: 'text',
-            text: `Use --dispatch-capability ${capability}`,
+            text: `Goal (continuing): ${fullObjective.slice(0, 95)}…`,
             providerFrame: {
               provider: 'pi',
               kind: 'custom:pi-goal-event',
               payload: {
-                head: JSON.stringify({ kind: 'continuation', objective: capability }),
-                byteLength: 80,
+                head: JSON.stringify({ kind: 'continuation', objective: fullObjective }),
+                byteLength: 240,
                 digest: 'test',
                 truncated: false
               }
@@ -163,13 +163,13 @@ describe('worker transcript wire bounds', () => {
           { type: 'tool-result', output: `echoed ${capability}` },
           {
             type: 'text',
-            text: 'orca · agent-session:reply-boundary',
+            text: 'claude · local-command-stdout',
             providerFrame: {
-              provider: 'orca',
-              kind: 'agent-session:reply-boundary',
+              provider: 'claude',
+              kind: 'local-command-stdout',
               payload: {
-                head: capability,
-                byteLength: capability.length,
+                head: JSON.stringify({ stdout: `ok\n${capability}` }),
+                byteLength: 80,
                 digest: 'test',
                 truncated: false
               }
@@ -182,7 +182,16 @@ describe('worker transcript wire bounds', () => {
     expect(JSON.stringify(result)).not.toContain(capability)
     expect(JSON.stringify(result.messages)).toContain('[dispatch capability redacted]')
     expect(result.messages[0]?.blocks[0]).not.toHaveProperty('providerFrame')
-    expect(isWordlessProviderFrameBlock(result.messages[0]!.blocks[3]!)).toBe(true)
+    expect(result.messages[0]?.blocks[0]).toEqual(
+      expect.objectContaining({
+        type: 'text',
+        text: expect.stringContaining('Use --dispatch-capability [dispatch capability redacted]')
+      })
+    )
+    expect(result.messages[0]?.blocks[3]).toHaveProperty(
+      'providerFrame.kind',
+      'local-command-stdout'
+    )
     expect(result.warnings).toContain(
       'Dispatch capability tokens were redacted from transcript output.'
     )
