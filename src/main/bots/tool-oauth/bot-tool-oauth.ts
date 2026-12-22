@@ -26,11 +26,18 @@ export class BotToolSignInError extends Error {
 }
 
 /** Test seams; production uses Orca's HTTP client, the system resolver and the clock. */
-export type BotToolOAuthDeps = { fetch?: OAuthFetch; lookup?: AddressLookup; now?: () => number }
+export type BotToolOAuthDeps = {
+  fetch?: OAuthFetch
+  /** Reads Orca's own client ID metadata document. */
+  documentFetch?: OAuthFetch
+  lookup?: AddressLookup
+  now?: () => number
+}
 let deps: BotToolOAuthDeps = {}
 export function setBotToolOAuthDeps(next: BotToolOAuthDeps): void {
   deps = next
 }
+export const documentFetch = (): OAuthFetch | undefined => deps.documentFetch ?? deps.fetch
 export const now = (): number => (deps.now ?? Date.now)()
 
 /**

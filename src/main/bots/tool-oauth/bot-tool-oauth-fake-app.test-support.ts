@@ -26,6 +26,8 @@ export class FakeApp {
   rotate = true
   /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
   registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
+  /** Tokens revoked so far; each ends its own grant only (RFC 7009). */
+  revokedTokens = new Set<string>()
   /** Rejects an authorize request for any scope the client wasn't registered with. */
   bindScopes = false
   registeredScope = ''
@@ -152,6 +154,10 @@ export class FakeApp {
         }
         this.challenges.delete(params.get('code')!)
       }
+      if (this.revokedTokens.has(params.get('refresh_token') ?? '')) {
+        json(400, { error: 'invalid_grant' })
+        return
+      }
       this.issued += 1
       json(200, {
         access_token: `access-${this.issued}`,
@@ -162,6 +168,7 @@ export class FakeApp {
           : {})
       })
     } else if (path === '/revoke') {
+      this.revokedTokens.add(form(body).get('token') ?? '')
       res.writeHead(200)
       res.end()
     } else {

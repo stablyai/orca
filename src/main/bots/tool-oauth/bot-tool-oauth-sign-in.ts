@@ -14,11 +14,8 @@ import {
   type BotToolOAuthEntry,
   type BotToolOAuthRecord
 } from '../bot-tool-credentials'
-import {
-  discoverBotToolAuth,
-  usesClientMetadataDocument,
-  type BotToolAuthServer
-} from './bot-tool-oauth-discovery'
+import { discoverBotToolAuth, type BotToolAuthServer } from './bot-tool-oauth-discovery'
+import { documentClient } from './bot-tool-oauth-document'
 import { isSecureOAuthEndpoint, type OAuthFetch } from './secure-oauth-fetch'
 import {
   ATTEMPT_TTL_MS,
@@ -165,20 +162,19 @@ export async function beginBotToolSignIn(
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
   const wanted = requestedScope(need)
-  // A registration is reused only for the issuer and exact redirect it was made for, and only if it
-  // holds every scope now wanted.
-  let client: OAuthClientInformationMixed | undefined = usesClientMetadataDocument(need.metadata)
-    ? { client_id: ORCA_CLIENT_METADATA_URL }
-    : stored.client &&
-        stored.client.client_id !== ORCA_CLIENT_METADATA_URL &&
-        stored.issuer &&
-        sameIssuer(stored.issuer, need.issuer) &&
-        stored.redirectUri === redirectUri &&
-        registrationCovers(stored.client, wanted)
+  // Orca's document where it signs in with one, else a registration: reused only for the issuer and
+  // exact redirect it was made for, and only if it holds every scope now wanted.
+  const client: OAuthClientInformationMixed =
+    (await documentClient(need.metadata, signal)) ??
+    (stored.client &&
+    stored.client.client_id !== ORCA_CLIENT_METADATA_URL &&
+    stored.issuer &&
+    sameIssuer(stored.issuer, need.issuer) &&
+    stored.redirectUri === redirectUri &&
+    registrationCovers(stored.client, wanted)
       ? stored.client
-      : undefined
+      : await registerOrcaClient(need, redirectUri, wanted, fetchFn))
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
-  client ??= await registerOrcaClient(need, redirectUri, wanted, fetchFn)
   const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>

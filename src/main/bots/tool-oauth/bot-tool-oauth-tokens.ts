@@ -8,6 +8,7 @@ import {
   type BotToolOAuthEntry
 } from '../bot-tool-credentials'
 import {
+  ORCA_CLIENT_METADATA_URL,
   TOKEN_DEADLINE_MS,
   expiring,
   fetchFor,
@@ -113,6 +114,13 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
           if (current?.revision !== entry.revision) {
             return undefined
           }
+          if (lost === 'client' && record.client?.client_id === ORCA_CLIENT_METADATA_URL) {
+            // The server may only have failed to read Orca's document. The row asks for a new sign-in,
+            // and the tokens stay: the next call tries again and clears this once it works.
+            return current.record.lost
+              ? undefined
+              : { ...current, record: { ...current.record, lost } }
+          }
           const { tokens: _tokens, obtainedAt: _obtainedAt, client, ...kept } = current.record
           return {
             url: current.url,
@@ -138,7 +146,7 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
         ? {
             url: current.url,
             grant: current.grant,
-            record: { ...current.record, tokens, obtainedAt: now() }
+            record: { ...current.record, tokens, obtainedAt: now(), lost: undefined }
           }
         : undefined
     })
@@ -244,7 +252,7 @@ export function botToolSignInStatusOf(entry: BotToolOAuthEntry | null): BotToolS
   const { tokens, lost, problem } = entry.record
   const shown = problem ? { problem } : {}
   if (tokens) {
-    if (!tokens.refresh_token && expiring(entry.record, 0)) {
+    if (lost || (!tokens.refresh_token && expiring(entry.record, 0))) {
       return { state: 'lost', ...shown }
     }
     return { state: 'signed-in', limited: !tokens.refresh_token }

@@ -13,8 +13,8 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { beginBotToolSignIn, createBotToolSignIn } from './bot-tool-oauth-sign-in'
-import { refreshBotToolAccessToken } from './bot-tool-oauth-tokens'
-import { settleBotToolRevocations } from './bot-tool-oauth-revoke'
+import { botToolSignInState, refreshBotToolAccessToken } from './bot-tool-oauth-tokens'
+import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { botToolRedirectUri } from './bot-tool-sign-in-flows'
 import { FakeApp, form } from './bot-tool-oauth-fake-app.test-support'
 import {
@@ -28,6 +28,8 @@ describe('Orca’s client ID metadata document', () => {
     expect(document.client_id).toBe(ORCA_CLIENT_METADATA_URL)
     expect(document.token_endpoint_auth_method).toBe('none')
     expect(document.grant_types).toEqual(['authorization_code', 'refresh_token'])
+    // A scope here would be required, and locked on the consent page, for everyone.
+    expect(document).not.toHaveProperty('scope')
     // No port: a server comparing exact strings would take only that one port.
     expect(document.redirect_uris).toEqual(['http://127.0.0.1/callback'])
     for (const port of [43210, 61234]) {
@@ -51,6 +53,8 @@ describe('signing in with Orca’s client ID metadata document', () => {
     return dir
   }
   let app: FakeApp
+  /** What Orca's document address answers with. */
+  let published: () => Promise<Response>
   let key: BotToolOAuthKey
 
   beforeEach(async () => {
@@ -61,7 +65,8 @@ describe('signing in with Orca’s client ID metadata document', () => {
       decryptString: (cipher) => cipher.toString('utf8').replace(/^sealed\((.*)\)$/s, '$1'),
       describeProtectionGap: () => null
     })
-    setBotToolOAuthDeps({ now: () => 1_000_000 })
+    published = async () => Response.json(orcaClientMetadata())
+    setBotToolOAuthDeps({ now: () => 1_000_000, documentFetch: () => published() })
     app = new FakeApp()
     await app.start()
     key = { folder: tempDir('bot-home-'), credentialId: 'cred-0001' }
@@ -83,6 +88,11 @@ describe('signing in with Orca’s client ID metadata document', () => {
   async function signIn(): Promise<void> {
     const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
     await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
+  }
+
+  const onlyDocument = (): void => {
+    delete app.metadata.registration_endpoint
+    app.metadata.client_id_metadata_document_supported = true
   }
 
   const stored = () => readBotToolOAuth(key.folder, key.credentialId)
@@ -148,6 +158,52 @@ describe('signing in with Orca’s client ID metadata document', () => {
     await signIn()
     expect(app.hitsTo('/register')).toHaveLength(2)
     expect(stored()?.record.client).toMatchObject({ client_id: 'orca-client' })
+  })
+
+  it('opens no page that can’t work at a server that only takes a document', async () => {
+    onlyDocument()
+    published = async () => new Response(null, { status: 404 })
+    await expect(signIn()).rejects.toMatchObject({ code: 'unavailable' })
+
+    // No answer here says nothing about the server, which may hold a copy.
+    published = () => Promise.reject(new TypeError('fetch failed'))
+    await signIn()
+    expect(stored()?.record.client).toEqual({ client_id: CLIENT_METADATA_URL })
+  })
+
+  it('stays signed in when the server can’t read its document, and recovers by itself', async () => {
+    onlyDocument()
+    await signIn()
+    app.tokenAnswer = async () => [401, { error: 'invalid_client' }]
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toBeNull()
+    expect(botToolSignInState(key)).toMatchObject({ state: 'lost' })
+    expect(stored()?.record.tokens).toMatchObject({ refresh_token: 'refresh-1' })
+    expect(revoked()).toEqual([])
+
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-2',
+      grant: 1
+    })
+    expect(botToolSignInState(key)).toEqual({ state: 'signed-in', limited: false })
+  })
+
+  it('leaves one sign-in alone when another with the same client starts or ends', async () => {
+    onlyDocument()
+    await signIn()
+    const second = { folder: tempDir('bot-home-'), credentialId: 'cred-0002' }
+    await createBotToolSignIn(second, app.url)
+    const attempt = await beginBotToolSignIn(second, { redirectUri: REDIRECT })
+    await attempt.complete({ code: app.approve(attempt.authorizationUrl), iss: app.base })
+    expect(revoked()).toEqual([])
+
+    await signOutBotTool(second)
+    await settleBotToolRevocations()
+    expect(revoked()).toEqual(['refresh-2', 'access-2'])
+    expect(await refreshBotToolAccessToken(key, 'access-1')).toEqual({
+      token: 'access-3',
+      grant: 1
+    })
+    expect(botToolSignInState(second)).toEqual({ state: 'signed-out' })
   })
 
   it('ends a document sign-in, and what a late refresh earned, at an issuer the app has left', async () => {
