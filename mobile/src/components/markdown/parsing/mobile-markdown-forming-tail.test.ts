@@ -57,6 +57,16 @@ describe('forming tail while a reply grows', () => {
     expect(drawn('- item\n\n  ***', true).types).toContain('thematicBreak')
   })
 
+  it('keeps a pipe line inside inline code, and holds back a table after it', () => {
+    expect(drawn('`a\n|b`', true).text).toBe('a |b\n')
+    expect(drawn('`a\nb`\n| A | B |', true).text).not.toContain('|')
+    expect(drawn('`x`\n| A | B |', true).text).not.toContain('|')
+  })
+
+  it('keeps the last line when a lone CR earlier shifts the line maps', () => {
+    expect(drawn('A\rB\n\n- first\n\n  | A |\n\n  words', true).text).toContain('words')
+  })
+
   it('never drops text from a settled reply', () => {
     expect(drawn('Intro\n\n| File | Change |', false).text).toContain('| File | Change |')
     expect(

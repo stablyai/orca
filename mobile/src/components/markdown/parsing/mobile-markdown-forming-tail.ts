@@ -7,15 +7,16 @@ const NO_WORDS = /^(?:\[[ xX]?\]?)?[ \t*_`~]*$/
  *  pipe rows, until their delimiter row turns them into a table, and a list item or `#` heading
  *  with no word yet. The parser decides: the block holding the last line, and its own content,
  *  free of quote and list markers. Code, a rule (`***`) and a setext heading stay at any depth.
- *  Growing text only. `tokens` are the block's, with maps in the source's lines; `lines` start at
- *  source line `offset`. */
+ *  Growing text only. `tokens` are the block's, with maps in the source's lines; `all` is every
+ *  source line, and the block starts at `offset`. */
 export function withoutFormingTail(
-  lines: string[],
+  all: readonly string[],
   tokens: readonly Token[],
   offset: number
 ): string[] {
+  const lines = all.slice(offset)
   // markdown-it reads a lone CR as a line break and split('\n') doesn't, so its maps would be off.
-  if (lines.some((line) => /\r(?!$)/.test(line))) {
+  if (all.some((line) => /\r(?!$)/.test(line))) {
     return lines
   }
   // A line holding only quote markers is the quote's blank line, not where its content ends.
@@ -44,8 +45,13 @@ export function withoutFormingTail(
   if (holder.type === 'paragraph_open') {
     // A paragraph's content has one line per source line, so its trailing rows map back.
     const rows = content.split('\n')
+    // A line break inside inline code is no break token, so rows up to that code's end stay.
+    const breaks = (inline?.children ?? []).map((child) => /^(?:soft|hard)break$/.test(child.type))
+    const inCode = breaks.filter(Boolean).length < rows.length - 1
+    const lastCode = inline?.children?.findLastIndex((child) => child.type === 'code_inline') ?? -1
+    const loose = inCode ? breaks.slice(lastCode + 1).filter(Boolean).length : rows.length
     let pipes = 0
-    while (pipes < rows.length && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
+    while (pipes < loose && rows[rows.length - 1 - pipes]!.trimStart().startsWith('|')) {
       pipes += 1
     }
     if (pipes > 0) {
