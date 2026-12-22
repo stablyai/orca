@@ -75,7 +75,7 @@ export type PhoneAccessGrant = {
   people: readonly { id: string; name: string; identity?: string; app?: true }[]
   connector: BotAccessConnector
   workspace: string | null
-  /** A person already on the list can approve too. */
+  /** A person already on the list, or a teammate, can approve too. */
   invited?: boolean
 }
 

@@ -17,6 +17,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { botSharedApproves } from '../../../src/shared/bots/bot-access-grant'
 import type { PhoneAccessBot } from './bot-access-request-copy'
 import { MobileBotAccessDecisionContent } from './MobileBotAccessDecision'
 import {
@@ -176,7 +177,9 @@ export function MobileBotWhoCanAskPage(props: {
             })),
             connector: adding.kind,
             workspace: adding.workspace,
-            invited: adding.listed.some((member) => member.kind === undefined)
+            invited:
+              adding.listed.some((member) => member.kind === undefined) ||
+              botSharedApproves(bot, adding.kind)
           }}
           bot={bot}
           onGrant={() => {

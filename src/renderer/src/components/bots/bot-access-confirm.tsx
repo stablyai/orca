@@ -19,6 +19,7 @@ import { botMemberSource, type Bot } from '../../../../shared/bot-types'
 import {
   botAccessApproval,
   botAccessGrantFacts,
+  botSharedApproves,
   type BotAccessApproval,
   type BotAccessGrant
 } from '../../../../shared/bots/bot-access-grant'
@@ -208,7 +209,8 @@ function AccessFacts({ grant }: { grant: BotAccessConfirm }): React.JSX.Element 
   const t = useTranslate()
   const asked = grant.details.bot
   const bot = useHostBots(asked.hostId).find((candidate) => candidate.id === asked.id) ?? asked
-  const existingIndividualApprovers = hasExistingIndividualApprovers(grant, bot)
+  const existingIndividualApprovers =
+    hasExistingIndividualApprovers(grant, bot) || botSharedApproves(bot, grant.details.connector)
   const place = useBotAccessPlace(asked.hostId)
   const { tone, rows } = useAccessConfirm(grant)
   const roles = grant.people.filter((p) => p.role).map((p) => p.name)

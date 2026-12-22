@@ -1,3 +1,7 @@
+import type { Bot } from '../bot-types'
+import type { BotAccessConnector } from './bot-access-reach'
+import { botChatPeople } from './bot-chat-people'
+
 /** Who is about to get access, and the connector they would ask from. */
 export type BotAccessGrant = {
   botName: string
@@ -39,12 +43,18 @@ export function botAccessGrantFacts(grant: BotAccessGrant): BotAccessGrantFacts 
   }
 }
 
+/** Teammates it is shared with can approve too; Telegram and Lark check only Who can ask. */
+export const botSharedApproves = (
+  bot: Pick<Bot, 'shares'>,
+  connector: BotAccessConnector
+): boolean => connector !== 'telegram' && connector !== 'lark' && botChatPeople(bot).length > 0
+
 /** The sentence that says who can approve once `people` are added. */
 export type BotAccessApproval =
   | { id: 'confirmApproveOne' | 'confirmApproveOnlyOne'; person: string }
   | { id: 'confirmApproveMany' | 'confirmApproveOnlyInvited' | 'confirmApproveOwnerOnly' }
 
-/** invited: a person already on the list can approve too. */
+/** invited: a person already on the list, or a teammate, can approve too. */
 export function botAccessApproval(
   people: BotAccessGrant['people'],
   invited: boolean
