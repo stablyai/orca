@@ -1,4 +1,3 @@
-import { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
 import {
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
@@ -19,9 +18,15 @@ import {
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
-import { detectLocalManagedAgentCliPresence, cliPresenceTarget } from './local-agent-cli-presence'
 import {
-  getManagedAgentHookStatuses,
+  BARE_SHELL_PLUGIN_AGENTS,
+  detectLocalManagedAgentCliPresence,
+  cliPresenceTarget
+} from './local-agent-cli-presence'
+import {
+  MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
+  MANAGED_AGENT_HOOK_STATUS_READERS,
+  type ManagedAgentHookStatusReader as Reader,
   selectedInstallers,
   runInstaller,
   MANAGED_AGENT_HOOK_REMOVERS,
@@ -137,7 +142,7 @@ async function installHooks(
   await refreshScripts(options, settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const admitted = readAgentHookAdmissionPhase(settings) !== null
-  const requested = selectedInstallers(options)
+  const requested = selectedInstallers({ agents: options.agents?.filter(isManagedAgentHookTarget) })
   const installers = admitted
     ? requested.filter(
         ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
@@ -180,17 +185,10 @@ async function installHooks(
   const results: AgentHookInstallStatus[] = []
   if (plugins.length) {
     const { installPluginAgents } = await import('./plugin-agent-files.js')
-    results.push(
-      ...(await installPluginAgents(
-        plugins.filter(
-          (agent) =>
-            agent === 'omp' || options.skipCliCheck || presenceByAgent[agent]?.state === 'found'
-        ),
-        settings,
-        shouldContinue,
-        !options.skipCliCheck && presenceByAgent.omp?.state !== 'found'
-      ))
-    )
+    const found = (agent: AgentHookWriteTarget) =>
+      options.skipCliCheck || presenceByAgent[agent]?.state === 'found'
+    const agents = plugins.filter((agent) => agent === 'omp' || found(agent))
+    results.push(...(await installPluginAgents(agents, settings, shouldContinue, !found('omp'))))
   }
   for (const entry of installers) {
     const [agent] = entry
@@ -264,10 +262,27 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   return results
 }
 
-export {
-  removeManagedAgentHooksAsync,
-  getManagedAgentHookStatuses
-} from './managed-agent-hook-registry'
+function runForAgents(readers: readonly Reader[], agents?: readonly string[]) {
+  return Promise.all(
+    readers
+      .filter(([agent]) => !agents || agents.includes(agent))
+      .map(async ([agent, run]) => {
+        try {
+          return await run()
+        } catch (error) {
+          return errorStatus(agent, error)
+        }
+      })
+  )
+}
+
+export function removeManagedAgentHooksAsync(options: RemoveOptions = {}) {
+  return runForAgents(MANAGED_AGENT_HOOK_ASYNC_REMOVERS, options.agents)
+}
+
+export function getManagedAgentHookStatuses(agents?: readonly string[]) {
+  return runForAgents(MANAGED_AGENT_HOOK_STATUS_READERS, agents)
+}
 
 export function applyAgentStatusHooksEnabled(
   enabled: boolean,
@@ -297,11 +312,10 @@ async function applyHooks(
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
   const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
-  const { shouldContinue } = options
-  const disabledToRemove = shouldContinue
-    ? disabled.filter((agent) => !shouldContinue(agent))
+  const disabledToRemove = options.shouldContinue
+    ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
-  if (!disabledToRemove.length || (await keepSharedEntries())) {
+  if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
     return installed
   }
   const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })

@@ -166,8 +166,6 @@ export function prepareAgentHookEdit(
     agents: AgentHookWriteTarget[],
     full: boolean
   ) {
-    const shouldContinue = (agent: AgentHookWriteTarget) =>
-      !isHookStartupQuitting(store) && isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     if (change.remove) {
       return agents.length
         ? removeManagedAgentHooks({
@@ -180,7 +178,9 @@ export function prepareAgentHookEdit(
     const options = {
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue
+      shouldContinue: (agent: AgentHookWriteTarget) =>
+        !isHookStartupQuitting(store) &&
+        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }
     if (full) {
       return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {

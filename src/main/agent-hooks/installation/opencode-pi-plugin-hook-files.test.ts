@@ -41,13 +41,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, writeFile, open }
 })
 
-import {
-  findPluginHookFiles,
-  openCodeFiles,
-  removePluginHookFiles
-} from './opencode-pi-plugin-hook-files'
+import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin-hook-files'
 
-const [[, serverSource], [, tuiSource]] = openCodeFiles('opencode')
 const dirs: string[] = []
 const BOM = String.fromCharCode(0xfeff)
 
@@ -63,7 +58,7 @@ function seedTuiPlugin(): { dir: string; entry: string; href: string } {
   dirs.push(dir)
   const entry = join(dir, 'plugins', 'orca-opencode-status-tui', 'tui.js')
   mkdirSync(join(dir, 'plugins', 'orca-opencode-status-tui'), { recursive: true })
-  writeFileSync(entry, tuiSource)
+  writeFileSync(entry, 'process.env.ORCA_AGENT_HOOK_PORT\n')
   return { dir, entry, href: pathToFileURL(entry).href }
 }
 
@@ -93,21 +88,6 @@ async function expectTuiEntryRemoved(bom: string, list: string, expected: string
 }
 
 describe('removePluginHookFiles', () => {
-  it.skipIf(process.platform === 'win32')(
-    'keeps linked TUI folders and user plugins that mention a hook variable',
-    async () => {
-      const { dir } = seedTuiPlugin()
-      const source = join(dir, 'custom')
-      mkdirSync(source)
-      const tui = join(source, 'tui.js')
-      const server = join(dir, 'plugins', 'orca-opencode2-status.js')
-      writeFileSync(tui, openCodeFiles('opencode2')[1][1])
-      writeFileSync(server, '// process.env.ORCA_AGENT_HOOK_ENDPOINT')
-      symlinkSync(source, join(dir, 'plugins', 'orca-opencode2-status-tui'))
-      await removeOpenCodePlugin(dir)
-      expect([tui, server].map(existsSync)).toEqual([true, true])
-    }
-  )
   it.each([
     [
       'keeps the comments around it',
@@ -157,13 +137,13 @@ describe('removePluginHookFiles', () => {
     expect(removal.error).toBe('ENOSPC: no space left on device, write')
     expect(readFileSync(configPath, 'utf8')).toBe(original)
     expect(readdirSync(dir).sort()).toEqual(['plugins', 'tui.jsonc'])
-    expect(readFileSync(entry, 'utf8')).toBe(tuiSource)
+    expect(readFileSync(entry, 'utf8')).toBe('process.env.ORCA_AGENT_HOOK_PORT\n')
   })
 
   it.skipIf(process.platform === 'win32')(
-    'leaves a linked config and its referenced entry intact',
+    'updates a dotfile-managed tui.jsonc through its symlink and keeps its mode',
     async () => {
-      const { dir, href, entry } = seedTuiPlugin()
+      const { dir, href } = seedTuiPlugin()
       const realPath = join(dir, 'dotfiles-tui.jsonc')
       writeFileSync(realPath, `{\n  "plugin": ["x", "${href}"]\n}\n`)
       chmodSync(realPath, 0o660)
@@ -173,8 +153,7 @@ describe('removePluginHookFiles', () => {
       await removeOpenCodePlugin(dir)
 
       expect(lstatSync(configPath).isSymbolicLink()).toBe(true)
-      expect(readFileSync(realPath, 'utf8')).toContain(href)
-      expect(existsSync(entry)).toBe(true)
+      expect(readFileSync(realPath, 'utf8')).toBe('{\n  "plugin": ["x"]\n}\n')
       expect(statSync(realPath).mode & 0o777).toBe(0o660)
     }
   )
@@ -196,7 +175,7 @@ describe('removePluginHookFiles', () => {
     const pinnedOmp = seedPiExtension(pinnedOmpDir, 'orca-agent-status.ts', true)
     const openCodePlugin = join(customXdg, 'opencode', 'plugins', 'orca-opencode-status.js')
     mkdirSync(join(customXdg, 'opencode', 'plugins'), { recursive: true })
-    writeFileSync(openCodePlugin, serverSource)
+    writeFileSync(openCodePlugin, 'process.env.ORCA_AGENT_HOOK_PORT\n')
 
     const env = {
       PI_CODING_AGENT_DIR: customPiDir,
@@ -257,7 +236,7 @@ describe('removePluginHookFiles', () => {
       const ompFile = seedPiExtension(rcOmpDir, 'orca-agent-status.ts', true)
       const openCodeFile = join(rcXdgDir, 'opencode', 'plugins', 'orca-opencode-status.js')
       mkdirSync(join(rcXdgDir, 'opencode', 'plugins'), { recursive: true })
-      writeFileSync(openCodeFile, serverSource)
+      writeFileSync(openCodeFile, 'process.env.ORCA_AGENT_HOOK_PORT\n')
 
       const env = { HOME: homeDir, SHELL: '/bin/zsh' }
       expect(await findPluginHookFiles({ homeDir, env })).toEqual([
@@ -356,14 +335,31 @@ describe('removePluginHookFiles', () => {
       ])
       expect(existsSync(managedFile)).toBe(false)
 
-      // A linked config root does not grant access to its target.
+      // Symlinked OpenCode config dir: tui.json registered under the alias href is still unregistered.
       const realXdg = join(root, 'dotfiles-config')
-      const realPlugin = join(realXdg, 'opencode', 'plugins', 'orca-opencode-status.js')
-      mkdirSync(join(realXdg, 'opencode', 'plugins'), { recursive: true })
-      writeFileSync(realPlugin, serverSource)
+      const realTui = join(realXdg, 'opencode', 'plugins', 'orca-opencode-status-tui', 'tui.js')
+      mkdirSync(join(realXdg, 'opencode', 'plugins', 'orca-opencode-status-tui'), {
+        recursive: true
+      })
+      writeFileSync(realTui, 'process.env.ORCA_AGENT_HOOK_PORT\n')
       symlinkSync(realXdg, join(homeDir, '.config'))
-      expect(await removePluginHookFiles({ homeDir, env: {} })).toEqual([])
-      expect(existsSync(realPlugin)).toBe(true)
+      const tuiConfig = join(realXdg, 'opencode', 'tui.json')
+      writeFileSync(tuiConfig, `{\n  "plugin": ["x", "${pathToFileURL(realTui).href}"]\n}\n`)
+      const openCodeRemovals = await removePluginHookFiles({
+        homeDir,
+        env: { HOME: homeDir, SHELL: '/bin/zsh' },
+        launchSettings: { agentDefaultEnv: { opencode: { XDG_CONFIG_HOME: realXdg } } }
+      })
+      expect(openCodeRemovals).toEqual([
+        {
+          agent: 'opencode',
+          paths: [
+            join(homeDir, '.config', 'opencode', 'plugins', 'orca-opencode-status-tui', 'tui.js')
+          ],
+          error: null
+        }
+      ])
+      expect(readFileSync(tuiConfig, 'utf8')).toBe('{\n  "plugin": ["x"]\n}\n')
     }
   )
 

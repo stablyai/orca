@@ -1,4 +1,3 @@
-import { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
 import type { Store } from '../../persistence/loading-store/store'
 import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
@@ -17,7 +16,7 @@ import {
   type BirthProofStore
 } from './agent-hook-birth-proof'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { hydrateAgentCliShellPath } from './local-agent-cli-presence'
+import { BARE_SHELL_PLUGIN_AGENTS, hydrateAgentCliShellPath } from './local-agent-cli-presence'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
 
 type StartupHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>

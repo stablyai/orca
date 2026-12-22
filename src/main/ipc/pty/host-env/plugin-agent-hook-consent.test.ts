@@ -442,6 +442,57 @@ describe('local plugin selection', () => {
     expect(launchGuest(prepare())).toBe('/guest/plugin')
   })
 
+  it('updates older marked plugins in default and custom locations without an error', async () => {
+    const settings = selected(...pluginAgents)
+    const options = { agents: pluginAgents, skipCliCheck: true }
+    const files: string[] = []
+    for (const agent of ['opencode', 'opencode2'] as const) {
+      const copy = assertInsideRoot(shell(waitingSettings(), agent).ORCA_OPENCODE_CONFIG_DIR)
+      for (const dir of [resolveOpenCodeConfigDirectory(), copy]) {
+        for (const path of [
+          plugin(dir, agent),
+          join(dir, 'plugins', `orca-${agent}-status-tui`, 'tui.js')
+        ]) {
+          files.push(writeFixture(path, '// older ORCA_AGENT_HOOK_PORT'))
+        }
+      }
+    }
+    for (const defaults of [false, true]) {
+      if (defaults) {
+        for (const key of [
+          'ORCA_PI_SOURCE_AGENT_DIR',
+          'PI_CODING_AGENT_DIR',
+          'ORCA_OMP_SOURCE_AGENT_DIR'
+        ]) {
+          vi.stubEnv(key, undefined)
+        }
+      }
+      for (const agent of ['pi', 'omp'] as const) {
+        const dir = defaults
+          ? getDefaultPiAgentDir(agent, undefined)
+          : agent === 'pi'
+            ? piDir
+            : ompDir
+        files.push(
+          writeFixture(
+            join(dir, 'extensions', 'orca-agent-status.ts'),
+            '// older @orca-managed-pi-extension'
+          )
+        )
+      }
+      const results = await installManagedAgentHooks(settings, options)
+      expect(results.map((result) => result.state)).toEqual([
+        'installed',
+        'installed',
+        'installed',
+        'installed'
+      ])
+      for (const path of files) {
+        expect(readFileSync(path, 'utf8')).not.toContain('// older')
+      }
+    }
+  })
+
   it('preserves user files at every plugin destination and reports each conflict', async () => {
     const config = resolveOpenCodeConfigDirectory()
     const files = [
@@ -449,7 +500,7 @@ describe('local plugin selection', () => {
       plugin(config, 'opencode2'),
       ...[piDir, ompDir].map((dir) => join(dir, 'extensions', 'orca-agent-status.ts'))
     ]
-    const mine = '// process.env.ORCA_AGENT_HOOK_ENDPOINT'
+    const mine = '// user plugin'
     for (const file of files) {
       writeFixture(file, mine)
     }

@@ -69,18 +69,19 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
     }
     const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
       if (req.method !== 'POST') {
-        res.writeHead(404).end()
+        res.writeHead(404)
+        res.end()
         return
       }
       if (!isMatchingAgentHookToken(req.headers['x-orca-agent-hook-token'], this.token)) {
-        res.writeHead(403).end()
+        res.writeHead(403)
+        res.end()
         return
       }
-      // A refused request makes retained plugins retry a disabled event after re-enable.
+      // A refusal makes retained plugins retry disabled events after re-enable.
       const disabledHookStatus = this.allowLocalHook ? 204 : 404
-      const statusHookGeneration = this.statusHookGeneration
-      const isStatusCurrent = () =>
-        isCurrent() && this.statusHooksEnabled && this.statusHookGeneration === statusHookGeneration
+      const gen = this.statusHookGeneration
+      const live = () => isCurrent() && this.statusHooksEnabled && this.statusHookGeneration === gen
       // Track our slowloris timeout so it cannot count as external transport interference.
       let destroyedBySlowlorisCap = false
       req.setTimeout(HOOK_REQUEST_SLOWLORIS_MS, () => {
@@ -88,15 +89,11 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         req.destroy()
       })
       const pathname = hookPathname(req.url)
-      if (!this.statusHooksEnabled && pathname !== OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
-        req.resume()
-        res.writeHead(disabledHookStatus).end()
-        return
-      }
       try {
         const body = await readRequestBody(req)
         if (!isCurrent()) {
-          res.writeHead(204).end()
+          res.writeHead(204)
+          res.end()
           return
         }
         if (pathname === OPENCODE_STARTUP_PROMPT_CLAIM_PATH) {
@@ -110,8 +107,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           )
           return
         }
-        if (!isStatusCurrent()) {
-          res.writeHead(disabledHookStatus).end()
+        if (!live()) {
+          res.writeHead(disabledHookStatus)
+          res.end()
           return
         }
         if (pathname === CLAUDE_AGENT_VIEW_PATH && this.acceptsClaudeRoute(body)) {
@@ -126,8 +124,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           return
         }
         await this.initializeStatusHookOwner()
-        if (!isStatusCurrent()) {
-          res.writeHead(disabledHookStatus).end()
+        if (!live()) {
+          res.writeHead(disabledHookStatus)
+          res.end()
           return
         }
         if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
@@ -142,12 +141,14 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
               this.applyClaudeStatusLineModel(modelReport)
             }
           }
-          res.writeHead(204).end()
+          res.writeHead(204)
+          res.end()
           return
         }
         const source = resolveHookSource(pathname)
         if (!source) {
-          res.writeHead(404).end()
+          res.writeHead(404)
+          res.end()
           return
         }
         const hookBody = readWindowsHookAgentProcess(
@@ -156,7 +157,8 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         trackEmptyPaneKeyHook(hookBody, this.attributionDiagnostics)
         const aliasedBody = this.normalizeHookBodyPaneKeyAlias(hookBody)
         if (await this.ingestTmuxHook(source, aliasedBody)) {
-          res.writeHead(204).end()
+          res.writeHead(204)
+          res.end()
           return
         }
         await this.checkHookOwner(source, aliasedBody)
@@ -168,8 +170,9 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
         )
         let toolCallOwner: NormalizedLocalHook['event'] = null
         try {
-          if (!isStatusCurrent()) {
-            res.writeHead(204).end()
+          if (!live()) {
+            res.writeHead(204)
+            res.end()
             return
           }
           toolCallOwner = prefetch
@@ -195,7 +198,8 @@ export abstract class AgentHookServerLifecycle extends AgentHookServerClaudeStat
           this.transportInterference.record({ source: resolveHookSource(pathname) ?? null, error })
         }
         // Malformed hooks must not block the agent.
-        res.writeHead(204).end()
+        res.writeHead(204)
+        res.end()
       }
     }
     // Held, there is no server object yet, and the owner was loaded without draining the offline hook spool.

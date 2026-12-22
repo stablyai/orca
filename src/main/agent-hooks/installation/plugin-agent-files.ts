@@ -1,5 +1,5 @@
-import { lstat, readdir, stat } from 'node:fs/promises'
-import { dirname, isAbsolute, join } from 'node:path'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { isAbsolute, join } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
@@ -17,8 +17,16 @@ import {
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import { errorStatus } from './managed-agent-hook-status-report'
 import type { ManagedHookSettings } from './managed-agent-hook-controls'
-import { openCodeFiles, readPlugin } from './opencode-pi-plugin-hook-files'
-import type { BARE_SHELL_PLUGIN_AGENTS } from './bare-shell-plugin-agent-presence'
+import { OPENCODE_MARKER, OPENCODE_PLUGIN_FILES } from './opencode-pi-plugin-hook-files'
+import {
+  getOpenCodePluginSource,
+  getOpenCode2PluginSource
+} from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
+import {
+  openCodeTuiPluginDirName,
+  resolveOpenCodeTuiSource
+} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
+import type { BARE_SHELL_PLUGIN_AGENTS } from './local-agent-cli-presence'
 
 type PluginAgent = (typeof BARE_SHELL_PLUGIN_AGENTS)[number]
 const services = { opencode: openCodeHookService, opencode2: openCode2HookService }
@@ -34,34 +42,27 @@ async function copies(agent: keyof typeof services) {
     .map((entry) => join(root, entry.name))
 }
 
-async function checkPlugins(
-  dir: string,
-  files: ReturnType<typeof openCodeFiles>,
-  overlay: boolean
-) {
-  const plugins = join(dir, 'plugins')
-  if (!overlay && (await inspectSourceDirectory(plugins)) === 'unverifiable') {
-    throw conflict(plugins)
-  }
-  let current = true
-  for (const [name, source] of files) {
-    const path = join(plugins, name)
-    const parent = await lstat(dirname(path)).catch(missing)
-    if (parent && !parent.isDirectory()) {
-      throw conflict(dirname(path))
-    }
-    const installed = await readPlugin(path)
-    if (installed === undefined) {
-      current = false
-    } else if (installed !== source) {
-      throw conflict(path)
-    }
-  }
-  return current
+function openCodeFiles(agent: keyof typeof services) {
+  const file = OPENCODE_PLUGIN_FILES[agent === 'opencode' ? 0 : 1]
+  const source = agent === 'opencode' ? getOpenCodePluginSource() : getOpenCode2PluginSource()
+  const dir = openCodeTuiPluginDirName(file)
+  return [
+    [file, source],
+    [join(dir, 'tui.js'), resolveOpenCodeTuiSource(source, dir).tuiSource]
+  ] as const
 }
 
-function conflict(path: string) {
-  return Object.assign(new Error('Plugin destination is already in use'), { path, code: 'EEXIST' })
+async function checkPlugins(dir: string, files: ReturnType<typeof openCodeFiles>) {
+  let current = true
+  for (const [name, source] of files) {
+    const path = join(dir, 'plugins', name)
+    const installed = await readFile(path, 'utf8').catch(missing)
+    if (installed !== undefined && !installed.includes(OPENCODE_MARKER)) {
+      throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
+    }
+    current &&= installed === source
+  }
+  return current
 }
 
 function missing(error: unknown) {
@@ -127,7 +128,7 @@ export async function installPluginAgents(
             break
           }
           try {
-            const current = await checkPlugins(dir, files, dir !== config)
+            const current = await checkPlugins(dir, files)
             if (!active()) {
               break
             }
@@ -138,7 +139,10 @@ export async function installPluginAgents(
             if (current) {
               continue
             }
-            const manifest = await readPlugin(join(dir, OPENCODE_OVERLAY_MANIFEST_FILE))
+            const manifest = await readFile(
+              join(dir, OPENCODE_OVERLAY_MANIFEST_FILE),
+              'utf8'
+            ).catch(missing)
             if (!manifest) {
               continue
             }

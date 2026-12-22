@@ -1,5 +1,4 @@
-import { writeOverlayOpenCodePluginAtomically } from '../../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
-import { lstatSync, readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { safeRemoveOverlay } from '../../pty/scrollback/overlay-mirror'
 
@@ -13,12 +12,9 @@ export type OpenCodeOverlayManifest = {
 export function readOpenCodeOverlayManifest(overlayDir: string): OpenCodeOverlayManifest {
   const empty = { topLevelEntries: [], pluginEntries: [] }
   try {
-    const path = join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE)
-    const file = lstatSync(path)
-    if (!file.isFile() || file.nlink !== 1) {
-      return empty
-    }
-    const parsed: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    const parsed: unknown = JSON.parse(
+      readFileSync(join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8')
+    )
     if (!parsed || typeof parsed !== 'object') {
       return empty
     }
@@ -44,7 +40,7 @@ export function writeOpenCodeOverlayManifest(
   overlayDir: string,
   manifest: OpenCodeOverlayManifest
 ): void {
-  writeOverlayOpenCodePluginAtomically(
+  writeFileSync(
     join(overlayDir, OPENCODE_OVERLAY_MANIFEST_FILE),
     `${JSON.stringify(manifest, null, 2)}\n`
   )
@@ -55,12 +51,14 @@ export function clearOpenCodeOverlayManifestEntries(
   manifest: OpenCodeOverlayManifest,
   pluginFileName: string
 ): void {
-  for (const [root, entries] of [
-    [overlayDir, manifest.topLevelEntries],
-    [join(overlayDir, 'plugins'), manifest.pluginEntries.filter((name) => name !== pluginFileName)]
-  ] as const) {
-    for (const name of entries) {
-      safeRemoveOverlay(join(root, name), root)
+  for (const entryName of manifest.topLevelEntries) {
+    safeRemoveOverlay(join(overlayDir, entryName), overlayDir)
+  }
+  const overlayPluginsDir = join(overlayDir, 'plugins')
+  for (const entryName of manifest.pluginEntries) {
+    if (entryName === pluginFileName) {
+      continue
     }
+    safeRemoveOverlay(join(overlayPluginsDir, entryName), overlayPluginsDir)
   }
 }

@@ -164,13 +164,13 @@ export function buildPtyHostEnv(
   // Preserve the user's Pi config/session root; install only Orca-owned extension files.
   const locate = (agent: 'pi' | 'omp') => opts.awaitingHookDecision && !allowLocalHook?.(agent)
   if (opts.agentStatusHooksEnabled) {
-    const preparePi = !locate('pi') && isTuiAgentEnabled('pi', disabledTuiAgents)
-    const prepareOmp = !locate('omp') && isTuiAgentEnabled('omp', disabledTuiAgents)
+    const prepare = (agent: 'pi' | 'omp') =>
+      !locate(agent) && isTuiAgentEnabled(agent, disabledTuiAgents)
     clearPiAgentShadowEnv(baseEnv, 'pi')
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (piAgentKind === 'pi' && preparePi) {
+    if (piAgentKind === 'pi' && prepare('pi')) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
         materializeDefaultHome: explicitPiAgentKind === 'pi',
         includeStatusExtension: allowLocalHook?.('pi'),
@@ -180,7 +180,7 @@ export function buildPtyHostEnv(
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
-    if (shouldPrepareOmpShadow && prepareOmp) {
+    if (shouldPrepareOmpShadow && prepare('omp')) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
         materializeDefaultHome: explicitPiAgentKind === 'omp',
         includeStatusExtension: allowLocalHook?.('omp'),
@@ -224,22 +224,26 @@ export function buildPtyHostEnv(
   }
 
   if (locate('omp') && shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
-    const path = piTitlebarExtensionService.ompStatusPath(
+    const ompEnv = piTitlebarExtensionService.ompStatusEnv(
       preexistingOmpAgentDir,
       baseEnv.PI_CONFIG_DIR,
       opts.agentsOnPath?.has('omp') === true
     )
-    if (path) {
-      baseEnv.ORCA_OMP_STATUS_EXTENSION = path
-    }
+    Object.assign(baseEnv, ompEnv)
   }
 
-  if (wslHookRelay && (explicitPiAgentKind === 'pi' || explicitPiAgentKind === 'omp')) {
-    const guest = wslHookRelay.getGuestAgentPath(opts.wslDistro ?? null, explicitPiAgentKind)
-    if (guest) {
-      baseEnv[
-        explicitPiAgentKind === 'pi' ? 'ORCA_PI_SOURCE_AGENT_DIR' : 'ORCA_OMP_STATUS_EXTENSION'
-      ] = guest
+  if (wslHookRelay) {
+    const distro = opts.wslDistro ?? null
+    if (explicitPiAgentKind === 'pi') {
+      const guestPiDir = wslHookRelay.getGuestAgentPath(distro, 'pi')
+      if (guestPiDir) {
+        baseEnv.ORCA_PI_SOURCE_AGENT_DIR = guestPiDir
+      }
+    } else if (explicitPiAgentKind === 'omp') {
+      const guestOmpExtension = wslHookRelay.getGuestAgentPath(distro, 'omp')
+      if (guestOmpExtension) {
+        baseEnv.ORCA_OMP_STATUS_EXTENSION = guestOmpExtension
+      }
     }
   }
 

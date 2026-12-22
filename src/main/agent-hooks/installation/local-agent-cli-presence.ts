@@ -1,3 +1,4 @@
+import { PLUGIN_AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
@@ -282,6 +283,10 @@ export async function detectLocalManagedAgentCliPresence<K extends string = Agen
   }
   return result
 }
+
+export const BARE_SHELL_PLUGIN_AGENTS = PLUGIN_AGENT_HOOK_TARGETS.filter(
+  (agent) => agent !== 'prime-agent' && agent !== 'mimo-code'
+)
 
 export function cliPresenceTarget<K extends TuiAgent>(agent: K) {
   return {
