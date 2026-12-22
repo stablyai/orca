@@ -39,7 +39,11 @@ async function readFileAtRef(
       ? { content: '', isBinary: true }
       : { content: stdout, isBinary: false }
   } catch (error) {
-    if (isMaxBufferOverflowError(error)) {
+    // The capture runner reports maxBuffer as outputTruncated, not as ENOBUFS.
+    if (
+      isMaxBufferOverflowError(error) ||
+      (error as { outputTruncated?: unknown })?.outputTruncated === true
+    ) {
       return { content: '', isBinary: false, tooLarge: true }
     }
     // Empty text here would show the whole file as added or deleted.
