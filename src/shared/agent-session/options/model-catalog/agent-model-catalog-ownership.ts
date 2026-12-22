@@ -44,7 +44,11 @@ export function usesModelSpecificAcpEfforts(agent: string): boolean {
 /** Its listing's efforts stay unconfirmed until a chat runs the model, so a send refuses one the
  *  model lacks rather than running at the agent's default. */
 export function confirmsListedEffortAtSend(agent: string): boolean {
-  return agent === 'kiro' || agent === 'dsh' || agent === 'opencode2'
+  return agent === 'kiro' || agent === 'dsh'
+}
+
+export function requiresOfferedEffortAtSend(agent: string): boolean {
+  return confirmsListedEffortAtSend(agent) || agent === 'opencode2'
 }
 
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {
