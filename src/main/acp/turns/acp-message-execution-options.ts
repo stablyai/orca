@@ -7,7 +7,7 @@ import type { AgentSessionExecutionOptions } from '../../../shared/agent-session
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
-import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { requiresOfferedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import { acpHasHiddenBackgroundWork } from '../session/acp-child-relay-open-work'
@@ -96,8 +96,8 @@ export async function prepareAcpMessageOptions(
     if (
       key === 'effort' &&
       value !== undefined &&
-      confirmsListedEffortAtSend(session.spec.agent) &&
-      session.options.refusesEffort(value)
+      requiresOfferedEffortAtSend(session.spec.agent) &&
+      !session.options.offersEffort(value)
     ) {
       const detail = `the selected model has no ${value} reasoning effort. Choose another effort and send again`
       throw withProviderDiagnostic(

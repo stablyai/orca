@@ -92,20 +92,22 @@ export function checkAgentLaunchModelPreferences(args: {
         'Cannot combine --effort with an OpenCode model that already includes a #variant.'
       )
     }
-    const model = findCatalogModel(catalog, args.model)
-    const option =
-      findCatalogOption(model, 'effort') ??
-      (!model
-        ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
-        : undefined)
-    const accepted = option
-      ? launchAcceptsChoice(catalog, model, option, args.effort)
-      : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
-    if (!accepted) {
-      return refuse(
-        'invalid_argument',
-        `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
-      )
+    if (!catalog.sessionValidatedEffort) {
+      const model = findCatalogModel(catalog, args.model)
+      const option =
+        findCatalogOption(model, 'effort') ??
+        (!model
+          ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
+          : undefined)
+      const accepted = option
+        ? launchAcceptsChoice(catalog, model, option, args.effort)
+        : !model && catalog.unknownModelLaunchOnlyEfforts?.includes(args.effort) === true
+      if (!accepted) {
+        return refuse(
+          'invalid_argument',
+          `Agent ${args.agent} model ${args.model} does not support effort ${args.effort}.`
+        )
+      }
     }
   }
 

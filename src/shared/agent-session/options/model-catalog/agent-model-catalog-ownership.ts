@@ -53,6 +53,10 @@ export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
 }
 
+export function requiresOfferedEffortAtSend(agent: string): boolean {
+  return confirmsListedEffortAtSend(agent) || agent === 'opencode2'
+}
+
 export function usesInstalledAgentModelCatalog(agent: string, coherentCatalog?: boolean): boolean {
   return coherentCatalog === true && independentAgentModelCatalog(agent)
 }
