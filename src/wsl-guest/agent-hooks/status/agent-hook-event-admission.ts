@@ -174,11 +174,23 @@ export function applyRelayHookEvent(
     ...(claudeSettledRequests ? { claudeSettledRequests } : {})
   })
   options.onAccepted?.(event)
+  const rejectedSameAgentClear =
+    event.agentPresence?.agent === source &&
+    event.agentPresence.session !== event.providerSession?.id
+  const continuesOwnerSession =
+    incoming.continuesOwnerSession === true &&
+    !event.agentPresence?.process &&
+    !rejectedSameAgentClear
   host.forward(
     buildRelayHookEnvelope(event, source, env, version, {
       ...options,
-      ...(incoming.continuesOwnerSession && !event.agentPresence?.process
-        ? { continuesOwnerSession: true }
+      ...(continuesOwnerSession
+        ? {
+            continuesOwnerSession: true,
+            ...(incoming.continuesFromSession
+              ? { continuesFromSession: incoming.continuesFromSession }
+              : {})
+          }
         : {})
     })
   )
