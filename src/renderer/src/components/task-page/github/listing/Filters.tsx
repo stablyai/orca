@@ -35,6 +35,7 @@ import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { deriveGitHubTaskPreset } from './task-page-preset-highlight'
 import { deriveGitHubPRStateChip } from './task-page-pr-chips'
+import { useGitHubLabelFilterSources } from './use-github-label-filter-sources'
 
 function PresetChip({
   label,
@@ -136,6 +137,7 @@ export function TaskPageGitHubListChrome({
       getGitHubRepoRoutingTarget(s, primaryGithubFilterRepoId, null, primaryGithubFilterHostId)
     )
   )
+  const labelSources = useGitHubLabelFilterSources(perRepoSourceState, activeGithubTaskKind)
   const views = <TaskPageGitHubViews model={model} />
   const scope = <TaskPageRepositoryScope model={model} />
   if (model.githubMode !== 'items') {
@@ -307,6 +309,7 @@ export function TaskPageGitHubListChrome({
             defaultFilters={defaultFilters}
             kind={activeGithubTaskKind}
             authorLogins={loadedGitHubAuthorLogins}
+            labelSources={labelSources}
             primarySlug={primaryGithubFilterSlug}
             ownerTarget={primaryGithubFilterTarget}
             onChange={applyPRFilterChange}
