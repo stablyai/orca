@@ -251,6 +251,8 @@ describe('empty selector flags', () => {
     ['worktree create', 'reference', ['worktree', 'create'], [['name', 'api']]],
     ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']]],
     ['worktree create', 'base-branch', ['worktree', 'create'], [['name', 'api']], '   '],
+    ['worktree set', 'base-ref', ['worktree', 'set'], [['worktree', 'name:api']]],
+    ['worktree set', 'base-ref', ['worktree', 'set'], [['worktree', 'name:api']], '   '],
     [
       'worktree create (blank among references)',
       'reference',

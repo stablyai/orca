@@ -141,6 +141,7 @@ orca worktree create --repo id:<repoId> --name fix-login --json
 orca worktree create --name child-task --agent codex --prompt "Investigate the flaky login test" --json
 orca worktree set --worktree active --comment "reproduced failure; testing token refresh fix" --json
 orca worktree set --worktree active --workspace-status in-review --unread --json
+orca worktree set --worktree active --base-ref origin/release-2.0 --json
 orca worktree rm --worktree id:<worktreeId> --force --json
 ```
 
@@ -149,6 +150,8 @@ When `worktree create` runs from inside an Orca-managed worktree, Orca records t
 Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of applying the configured branch prefix. `--name` still sets the workspace name and `--base-branch` the starting ref. If that branch already exists and cannot be reused, or the workspace path is already taken, Orca appends a numeric suffix to both, as it does in the new-workspace composer, so `--name task --branch exact` can produce branch `exact-2` even when `exact` is free.
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
+
+`worktree set --base-ref <ref>` sets one worktree's own base ref, the ref Source Control compares it with. Rebasing from Source Control also uses it when it is a remote branch such as `origin/release-2.0`; a local branch or a tag works for the comparison only. The repo default and other worktrees keep theirs, and the branch itself does not change. `--no-base-ref` drops it, so the worktree follows the repo default again. Pass a branch or tag: once the branch has a PR or MR, Source Control uses the review's base in place of a saved full commit id. A ref that doesn't resolve in the worktree's repository is refused, and nothing in the command is saved.
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 

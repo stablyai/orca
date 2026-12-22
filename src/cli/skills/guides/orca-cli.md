@@ -157,6 +157,8 @@ ORCA worktree set --worktree id:<repoId>::<worktreePath> --display-name "My Task
 ORCA worktree set --worktree active --comment "reproduced bug; testing fix" --json
 ORCA worktree set --worktree active --workspace-status in-review --json
 ORCA worktree set --worktree active --unread --json
+ORCA worktree set --worktree active --base-ref origin/release-2.0 --json
+ORCA worktree set --worktree active --no-base-ref --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --parent-worktree id:<parentRepoId>::<parentPath> --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --no-parent --json
 ORCA worktree set --worktree id:<repoId>::<worktreePath> --parent-worktree folder:<folderId> --json
@@ -175,6 +177,7 @@ Use `repo set --external-worktree-visibility show` to show a repo's non-Orca wor
 `hide` hides them; `inherit` clears the repo override and follows the global default.
 Per-worktree visibility rules still apply.
 Use `repo set --browser-profile <id>` (ids from `tab profile list`, `default` for Default) so new browser tabs in that repo open on that profile; `inherit` clears it.
+Use `worktree set --base-ref <ref>` to change one worktree's base ref, the ref Source Control compares it with, for example after restacking its branch; rebasing from Source Control needs a remote branch such as origin/release-2.0, so a local branch or a tag works for the comparison only; `--no-base-ref` returns it to the repo default that `repo set-base-ref` sets. It changes Orca's metadata only, never the branch. Pass a branch or tag: once the branch has a PR or MR, Source Control uses the review's base in place of a saved full commit id. A ref that doesn't resolve in the worktree's repository is refused and nothing in the command is saved.
 
 Selectors:
 

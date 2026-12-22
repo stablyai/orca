@@ -28,9 +28,13 @@ export const WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY =
   'worktree.linked-work-item-context.v1' as const
 export const WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY =
   'worktree.github-pr-suppression.v1' as const
+// Why: older hosts coerce `worktree.set` baseRef null to undefined and drop it, so a clear silently reverts.
+export const WORKTREE_BASE_REF_CLEAR_RUNTIME_CAPABILITY = 'worktree.base-ref-clear.v1' as const
 // Legacy clients cannot safely derive a branch name from a qualified ref selector.
 export const REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY =
   'repo.search-qualified-refs.v1' as const
+// Hosts that honor `checkBaseRef` on worktree.set; older hosts strip it and save any text as the base ref.
+export const WORKTREE_BASE_REF_CHECK_RUNTIME_CAPABILITY = 'worktree.base-ref-check.v1' as const
 // Clients that label full refs/heads|remotes selectors; older qualified-ref clients display refName raw.
 export const REPO_SEARCH_CANONICAL_REFS_RUNTIME_CAPABILITY =
   'repo.search-canonical-refs.v1' as const
@@ -153,7 +157,9 @@ export const WORKTREE_RUNTIME_CAPABILITIES = [
   WORKTREE_LINKED_WORK_ITEM_CONTEXT_RUNTIME_CAPABILITY,
   ...WORKSPACE_ATTACHMENT_RUNTIME_CAPABILITIES,
   WORKTREE_GITHUB_PR_SUPPRESSION_RUNTIME_CAPABILITY,
+  WORKTREE_BASE_REF_CLEAR_RUNTIME_CAPABILITY,
   REPO_SEARCH_QUALIFIED_REFS_RUNTIME_CAPABILITY,
+  WORKTREE_BASE_REF_CHECK_RUNTIME_CAPABILITY,
   FOLDER_WORKSPACE_PATH_STATUS_RUNTIME_CAPABILITY,
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,

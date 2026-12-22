@@ -56,6 +56,7 @@ import {
 } from './worktree-create-parent-selector'
 import { getOptionalLinearIssueLinkFlag } from './worktree-linear-issue-link'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
+import { getWorktreeBaseRefFlag, resolveSetBaseRefFields } from './worktree-base-ref-flag'
 import { getReviewTargetLinkFlags } from './worktree-review-link-flags'
 import {
   createWorktreeIdempotently,
@@ -220,6 +221,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     const parentSelector = getOptionalStringFlag(flags, 'parent-worktree')
     const readFlags = getWorktreeReadFlags(flags)
+    const baseRef = getWorktreeBaseRefFlag(flags)
     const reviewLinks = getReviewTargetLinkFlags(flags, { nullable: true })
     const linearIssueLink = getOptionalLinearIssueLinkFlag(flags, 'linear-issue', {
       allowNull: true
@@ -228,6 +230,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     if (await setIfFolderWorkspace(client, flags, worktree, json)) {
       return
     }
+    const baseRefFields = await resolveSetBaseRefFields(client, baseRef)
     await assertGitLabLinkFlagProjectsMatch(flags, client, { worktree })
     const parentFields = await resolveSetParentFields(flags, cwd, client)
     const pending = callNamingParentEnvironment<RuntimeWorktreeSetResult>(client, 'worktree.set', {
@@ -239,6 +242,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       comment: getOptionalStringFlagAllowingEmpty(flags, 'comment'),
       workspaceStatus: getOptionalStringFlag(flags, 'workspace-status'),
       ...readFlags,
+      ...baseRefFields,
       ...parentFields,
       noParent: flags.get('no-parent') === true
     })

@@ -224,7 +224,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
-    read: '--read                 Mark the workspace read, clearing the unread dot'
+    read: '--read                 Mark the workspace read, clearing the unread dot',
+    'base-ref':
+      "--base-ref <ref>       This worktree's own base ref; the repo default stays as it is",
+    'no-base-ref':
+      "--no-base-ref          Drop the worktree's own base ref and follow the repo default again"
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',

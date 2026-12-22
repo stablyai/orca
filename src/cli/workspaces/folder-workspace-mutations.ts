@@ -103,6 +103,8 @@ async function setFolderWorkspace(
       `does not apply: a folder workspace cannot have a parent. To nest a worktree under it, run orca worktree set --worktree <child> --parent-worktree ${key}.`
     ],
     ['no-parent', 'does not apply: a folder workspace never has a parent.'],
+    ['base-ref', 'does not apply: a folder workspace has no Git base.'],
+    ['no-base-ref', 'does not apply: a folder workspace has no Git base.'],
     ...LINK_FLAGS.map((flag): [string, string] => [
       flag,
       `does not apply to a folder workspace. Link it with orca reference add <url> --worktree ${key}.`
