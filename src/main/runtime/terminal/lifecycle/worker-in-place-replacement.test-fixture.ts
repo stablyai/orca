@@ -1,15 +1,10 @@
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
-  type createRuntime,
-  LEAF_ID,
   PANE_KEY,
   PTY_ID,
-  TAB_ID,
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
 export const SESSION_ID = 'claude-session-1'
 
 export function seedReadyWorker(
@@ -58,48 +53,4 @@ export function seedReadyWorker(
     .prepare('INSERT INTO worker_presence (dispatch_id, presence, generation) VALUES (?, ?, 1)')
     .run(dispatch.id, options.presence ?? 'resting')
   return dispatch.id
-}
-
-export async function replacePaneWithNewProcess(
-  runtime: OrcaRuntimeService,
-  nextPtyId: string,
-  nextIncarnationId: string,
-  launchAgent: 'claude' | 'codex' = 'claude'
-): Promise<void> {
-  registerBoundPty(runtime, nextPtyId, WORKTREE_ID, null, {
-    tabId: TAB_ID,
-    leafId: LEAF_ID,
-    incarnationId: nextIncarnationId,
-    agentLaunchAuthority: {
-      launchToken: `launch-${nextPtyId}`,
-      launchAgent
-    }
-  })
-  const graph = {
-    tabs: [
-      {
-        tabId: TAB_ID,
-        worktreeId: WORKTREE_ID,
-        title: 'Claude',
-        activeLeafId: LEAF_ID,
-        layout: null
-      }
-    ],
-    leaves: [
-      {
-        tabId: TAB_ID,
-        worktreeId: WORKTREE_ID,
-        leafId: LEAF_ID,
-        paneRuntimeId: 1,
-        ptyId: nextPtyId
-      }
-    ]
-  }
-  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
-}
-
-export function reportResumedAgent(
-  runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']
-): void {
-  runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
 }

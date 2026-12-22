@@ -105,7 +105,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
         indexedPaneBinding(ref, this.getWorkspaceSessionForWorktree(worktreeId), this.store) !==
           pty.ptyId
         ? 'saved_layout_differs'
-        : this.agentPaneRestartsByPaneKey.has(paneStartKey(ref))
+        : this.agentPaneRestartsByPaneKey.has(`${worktreeId}\0${tabId}\0${leafId}`)
           ? 'restart_in_progress'
           : this.agentSessionResumeClaims.isHeld(resumed)
             ? 'resume_in_progress'
@@ -125,6 +125,11 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       listing
     ).catch(() => true)
     return refusal() ?? (busy ? 'busy' : null)
+  }
+
+  paneProcessRunning(ptyId: string, incarnation: RuntimePtyWorktreeRecord['incarnationId']) {
+    const old = this.ptysById.get(ptyId)
+    return !!old?.connected && old.incarnationId === incarnation
   }
 
   reportMoveContinuation(dispatchId: string, submitted: boolean) {
@@ -204,6 +209,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
               saved?.capturedAt !== written.capturedAt ||
               !sleepingRecordsEquivalentIgnoringCaptureTime(saved, {
                 ...written,
+                paneKey: saved.paneKey,
                 tabId: saved.tabId
               })
             ) {
@@ -214,7 +220,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
             } else {
               delete records[key]
               if (previous) {
-                records[previous.paneKey] = previous
+                records[key] = { ...previous, paneKey: key, tabId: parsePaneKey(key)?.tabId }
               }
             }
           } else {

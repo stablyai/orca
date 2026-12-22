@@ -1,9 +1,4 @@
-import {
-  SESSION_ID,
-  seedReadyWorker,
-  replacePaneWithNewProcess,
-  reportResumedAgent
-} from './worker-in-place-replacement.test-fixture'
+import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-fixture'
 import * as limit from '../recovery/terminal-usage-limit.test-fixture'
 import { restartCases } from '../recovery/terminal-usage-limit-restart-cases.test-fixture'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
@@ -36,6 +31,47 @@ vi.mock('electron', () => ({
 }))
 
 const { expectRestartDatabase, observeTerminalLimit, NOW, restartMover } = limit
+async function replacePaneWithNewProcess(
+  runtime: OrcaRuntimeService,
+  nextPtyId: string,
+  nextIncarnationId: string,
+  launchAgent: 'claude' | 'codex' = 'claude'
+): Promise<void> {
+  registerBoundPty(runtime, nextPtyId, WORKTREE_ID, null, {
+    tabId: TAB_ID,
+    leafId: LEAF_ID,
+    incarnationId: nextIncarnationId,
+    agentLaunchAuthority: {
+      launchToken: `launch-${nextPtyId}`,
+      launchAgent
+    }
+  })
+  const graph = {
+    tabs: [
+      {
+        tabId: TAB_ID,
+        worktreeId: WORKTREE_ID,
+        title: 'Claude',
+        activeLeafId: LEAF_ID,
+        layout: null
+      }
+    ],
+    leaves: [
+      {
+        tabId: TAB_ID,
+        worktreeId: WORKTREE_ID,
+        leafId: LEAF_ID,
+        paneRuntimeId: 1,
+        ptyId: nextPtyId
+      }
+    ]
+  }
+  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
+}
+
+function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
+  runtime.restartResume.observePaneAgents([{ paneKey: PANE_KEY, sessionId: SESSION_ID }])
+}
 
 /** Main stops the pane's terminal for a window's restartPane (an account switch's Restart); its kill
  *  is not awaited, so the old terminal's exit may come before or after the replacement binds. */

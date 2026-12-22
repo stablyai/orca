@@ -59,15 +59,16 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
       const { providerSession } = session
       const ownPaneKey = makePaneKey(tabId, leafId)
-      const worker =
-        session.alreadyAtRest || manual
-          ? (session.worker ??
-            this.capturePaneRestartWorker({
-              pty,
-              paneKey: ownPaneKey,
-              agent: session.agent,
-              session: providerSession
-            }))
+      const worker = session.alreadyAtRest
+        ? (session.worker ??
+          this.capturePaneRestartWorker({
+            pty,
+            paneKey: ownPaneKey,
+            agent: session.agent,
+            session: providerSession
+          }))
+        : manual
+          ? session.worker
           : undefined
       const resume = await this.resolvePaneRestart(pty, session)
       if (!resume) {
@@ -150,12 +151,12 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (finishSave === null) {
         return refuse('resume_save_failed')
       }
-      const successor = manual
-        ? trackSuccessor(session, ownPaneKey, pty.worktreeId, (id) => {
-            const live = this.ptysById.get(id)
-            return live && this.paneOfPty(live).paneKey === ownPaneKey ? live : undefined
-          })
-        : undefined
+      const successor =
+        manual &&
+        trackSuccessor(session, ownPaneKey, pty.worktreeId, (id) => {
+          const live = this.ptysById.get(id)
+          return live && this.paneOfPty(live).paneKey === ownPaneKey ? live : undefined
+        })
       let committed = false
       let releaseRestart: (() => void) | undefined
       try {
@@ -291,7 +292,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
         try {
-          if (manual && !manual.stopBegan) {
+          if (!stopped && (!manual?.stopBegan || this.paneProcessRunning(ptyId, incarnation))) {
             await finishSave?.(false)
           }
           worker?.finish(stopped, replacement, session.sameAccount)
@@ -303,10 +304,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     } catch (error) {
       held?.settleFailure(dispatched, error)
       console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
-      return {
-        ok: false,
-        reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
-      }
+      const reason = manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
+      return { ok: false, reason }
     } finally {
       this.agentPaneRestartsByPaneKey.delete(key)
       finishReplacement?.(replacement ?? (!stopped && pty.connected ? ptyId : undefined))

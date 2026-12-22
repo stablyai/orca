@@ -24,6 +24,7 @@ type Refusal = { moved: false; reason: string }
 const refuse = (reason: string): Refusal => ({ moved: false, reason })
 type ManualPaneResult = (
   | { stage: 'untouched' | 'stopped' }
+  | { stage: 'stop_failed'; stillRunning: boolean }
   | { stage: 'moved'; ptyId: string; keptOldAccount: boolean }
 ) & { prompt: 'none' | 'refused' | 'unconfirmed' | 'started'; reason: string | null }
 export type ManualPaneMove = {
@@ -114,6 +115,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       (key) => !isEquivalentPaneKey(key, paneKey)
     )
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
+  runtime.getExistingOrchestrationDb()
   const dispatch = mover.paneRestartDispatchId?.(paneKey)
   const worker = mover.capturePaneRestartWorker?.(candidate)
   if (!worker?.eligible() || (dispatch !== undefined && dispatch !== worker.dispatchId)) {
@@ -167,9 +169,8 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
     incarnationId,
     dispatchId: worker.dispatchId,
     async move(): Promise<ManualPaneResult> {
-      let stopping = false
-      const failure = (reason: string): ManualPaneResult => ({
-        stage: stopping ? 'stopped' : 'untouched',
+      const failure = (reason: string, stopped = false): ManualPaneResult => ({
+        stage: stopped ? 'stopped' : 'untouched',
         prompt: 'none',
         reason
       })
@@ -192,12 +193,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
         get busy() {
           return busy
         },
-        get stopBegan() {
-          return stopping
-        },
-        stopping: () => {
-          stopping = true
-        },
+        stopBegan: false,
         signal: controller.signal,
         unconfirmed: () => {
           submitted = true
@@ -213,6 +209,9 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           sameAccount,
           useSelectedAccount: true,
           followupPrompt: ACCOUNT_MOVE_CONTINUATION,
+          ...(terminal.continueBeforePaste && {
+            followupBeforePaste: (id) => terminal.continueBeforePaste!(candidate, id)
+          }),
           assertBeforeFollowup() {
             if (!current()) {
               throw new Error('startup_followup_expired')
@@ -230,13 +229,22 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       )
       try {
         const waited = await awaitWithinDeadline(restart, deadline, Date.now)
-        if (!waited.ok && !stopping) {
+        if (!waited.ok && !manualMove.stopBegan) {
           return failure('timeout')
         }
         const result = waited.ok ? waited.value : await restart
         if (!result.ok) {
+          if (result.reason === 'stop_failed') {
+            return {
+              stage: 'stop_failed',
+              stillRunning: runtime.paneProcessRunning(ptyId, incarnationId),
+              prompt: 'none',
+              reason: result.reason
+            }
+          }
           return failure(
-            !current() ? (Date.now() >= deadline ? 'timeout' : 'superseded') : result.reason
+            !current() ? (Date.now() >= deadline ? 'timeout' : 'superseded') : result.reason,
+            manualMove.stopBegan
           )
         }
         const moved = {
