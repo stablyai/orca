@@ -3,6 +3,27 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import {
+  isPersistedAgentSessionRecord,
+  type AgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { encodePersistedAgentSessionProviderHandleChain } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  claudeProviderHandle,
+  codexProviderHandle
+} from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  decodePersistedAgentSessionRecord,
+  encodeAgentSessionRecord
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import {
+  clearAgentSessionProviderHandoff,
+  commitAgentSessionProviderSwitch
+} from '../../runtime/agent-session/records/agent-session-record-provider-switch'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
@@ -334,6 +355,121 @@ it('lists a chat that holds a rewound-away conversation once, as its head', () =
   ])
   // Show more still sees a full scan.
   expect(result.hiddenRowCount).toBe(1)
+})
+
+it('folds transcripts from before in-chat agent switches into one owning chat', () => {
+  const oldClaude = '019fd532-7c11-7a90-b6de-4e1a2c3d5f61'
+  const codexThread = '019fd532-7c11-7a90-b6de-4e1a2c3d5f62'
+  const newClaude = '019fd532-7c11-7a90-b6de-4e1a2c3d5f63'
+  const claudeHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/fixture/claude' } as const
+  const codexHome = { variable: 'CODEX_HOME', path: '/fixture/codex' } as const
+  const lease = agentSessionLeaseFixture({
+    sessionId: 'session-alpha',
+    claimStatus: 'released',
+    ownerProcess: null,
+    provenHandleLinkId: null
+  })
+  const fixture = agentSessionRecordFixture(lease)
+  const link = (
+    linkId: string,
+    fence: number,
+    handle: ReturnType<typeof claudeProviderHandle>
+  ) => ({
+    linkId,
+    origin: 'created' as const,
+    mintedAtFence: fence,
+    observedAt: fence,
+    handle
+  })
+  let record: AgentSessionRecord = {
+    ...fixture,
+    provider: 'claude',
+    accountHome: claudeHome,
+    providerHandleChain: [
+      link('claude-1', lease.runtimeFence, claudeProviderHandle(oldClaude, null))
+    ]
+  }
+  record = commitAgentSessionProviderSwitch(record, {
+    provider: 'codex',
+    accountHome: codexHome,
+    handoff: {
+      fromProvider: 'claude',
+      toProvider: 'codex',
+      switchedAt: 3_000,
+      contextRequired: true,
+      previousHandleChain: encodePersistedAgentSessionProviderHandleChain(
+        record.providerHandleChain
+      ),
+      previousAccountHome: record.accountHome
+    },
+    now: 3_000
+  })
+  record = {
+    ...record,
+    providerHandleChain: [
+      link('codex-1', record.lease.runtimeFence, codexProviderHandle(codexThread))
+    ]
+  }
+  record = clearAgentSessionProviderHandoff(record, 3_100)
+  record = commitAgentSessionProviderSwitch(record, {
+    provider: 'claude',
+    accountHome: claudeHome,
+    handoff: {
+      fromProvider: 'codex',
+      toProvider: 'claude',
+      switchedAt: 4_000,
+      contextRequired: true,
+      previousHandleChain: encodePersistedAgentSessionProviderHandleChain(
+        record.providerHandleChain
+      ),
+      previousAccountHome: record.accountHome
+    },
+    now: 4_000
+  })
+  record = clearAgentSessionProviderHandoff(record, 4_100)
+  record = {
+    ...record,
+    providerHandleChain: [
+      link('claude-2', record.lease.runtimeFence, claudeProviderHandle(newClaude, null))
+    ]
+  }
+  expect(record.earlierProviderHandleChains).toHaveLength(2)
+
+  const stored = encodeAgentSessionRecord(record)
+  expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+  if (isPersistedAgentSessionRecord(stored)) {
+    expect(decodePersistedAgentSessionRecord(stored).record.earlierProviderHandleChains).toEqual(
+      record.earlierProviderHandleChains
+    )
+  }
+
+  installChats([record])
+  const row = (agent: 'claude' | 'codex', sessionId: string) =>
+    historySession({
+      id: `local:${agent}:${sessionId}`,
+      agent,
+      sessionId,
+      filePath:
+        agent === 'codex'
+          ? `/sessions/rollout-${sessionId}.jsonl`
+          : `/fixture/claude/projects/repo/${sessionId}.jsonl`
+    })
+  const result = projectStructuredAiVaultSessions(
+    {
+      ...listResult(),
+      sessions: [row('claude', oldClaude), row('codex', codexThread), row('claude', newClaude)]
+    },
+    OPENS_EVERY_STRUCTURED_CHAT
+  )
+
+  expect(result.sessions).toHaveLength(1)
+  expect(result.sessions[0]).toEqual(
+    expect.objectContaining({
+      sessionId: newClaude,
+      structuredSession: { sessionId: 'session-alpha', workspaceId: 'workspace-1' }
+    })
+  )
+  expect(result.hiddenRowCount).toBe(2)
 })
 
 it('preserves variant TaskFolder roots and fails closed on ambiguous multi-host metadata without Git scans', () => {

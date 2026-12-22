@@ -4,6 +4,7 @@
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { decodePersistedAgentSessionProviderHandleChain } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type { OrcaChatDeleteResult } from '../../../shared/agent-session/chat-deletion/orca-chat-delete'
@@ -59,11 +60,20 @@ function chatLineage(
 /** Every provider conversation the chat's records name, as Session History rows them. */
 function chatConversations(records: readonly AgentSessionRecord[]): DeletedChatConversation[] {
   const conversations = new Map<string, DeletedChatConversation>()
-  for (const { provider, providerHandleChain } of records) {
+  const addChain = (provider: string, chain: AgentSessionRecord['providerHandleChain']) => {
     const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
-    for (const link of providerHandleChain) {
+    for (const link of chain) {
       const providerSessionId = history ? history.rowSessionId(link) : link.handle.nativeId
       conversations.set(`${provider}\0${providerSessionId}`, { provider, providerSessionId })
+    }
+  }
+  for (const { provider, providerHandleChain, earlierProviderHandleChains } of records) {
+    addChain(provider, providerHandleChain)
+    for (const earlier of earlierProviderHandleChains ?? []) {
+      const chain = decodePersistedAgentSessionProviderHandleChain(earlier.handleChain)
+      if (chain) {
+        addChain(earlier.provider, chain)
+      }
     }
   }
   return [...conversations.values()]
@@ -119,11 +129,16 @@ function commitChatDeletion(
 }
 
 function codexRootThreadIds(record: AgentSessionRecord): string[] {
-  return [
-    ...new Set(
-      record.providerHandleChain.map((link) => link.handle.nativeId).filter((id) => id.length > 0)
-    )
-  ]
+  const ids = new Set(record.providerHandleChain.map((link) => link.handle.nativeId))
+  for (const earlier of record.earlierProviderHandleChains ?? []) {
+    if (earlier.provider !== 'codex') {
+      continue
+    }
+    for (const link of decodePersistedAgentSessionProviderHandleChain(earlier.handleChain) ?? []) {
+      ids.add(link.handle.nativeId)
+    }
+  }
+  return [...ids].filter((id) => id.length > 0)
 }
 
 /** Purges queued follow-ups before stopping the provider so stopping a turn cannot dispatch them. */

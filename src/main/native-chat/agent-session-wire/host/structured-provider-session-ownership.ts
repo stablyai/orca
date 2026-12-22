@@ -3,7 +3,12 @@ import type {
   AgentSessionOwnerObservation,
   AgentSessionConversationView
 } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  decodePersistedAgentSessionProviderHandleChain,
+  type AgentSessionProviderHandleLink,
+  type StructuredAgentId
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionOwnerObservationVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import {
@@ -28,38 +33,66 @@ export type StructuredProviderSessionOwnership = {
   key: ConversationKey
 }
 
+function ownershipForChain(
+  record: AgentSessionConversationView,
+  provider: StructuredAgentId,
+  accountHome: AgentSessionRecord['accountHome'],
+  chain: readonly AgentSessionProviderHandleLink[],
+  headKey: ConversationKey | null,
+  earlier: boolean
+): StructuredProviderSessionOwnership[] {
+  const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory
+  return history
+    ? chain.flatMap((link) => {
+        const key = recordConversationKey({ provider, accountHome }, link)
+        return key
+          ? [
+              {
+                executionHostId: record.location.executionHostId,
+                sessionId: record.sessionId,
+                wslDistro: record.location.wslDistro,
+                workspaceId: record.location.workspaceId,
+                ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
+                provider,
+                providerSessionId: history.rowSessionId(link),
+                conversationName: record.conversationName,
+                leaseNeverAcquired: record.leaseNeverAcquired,
+                ownerObservation: record.ownerObservation,
+                // A repeat resume link of the head's id is the head too.
+                role:
+                  !earlier && headKey && keysMayMatch(key, headKey)
+                    ? ('head' as const)
+                    : ('earlier' as const),
+                key
+              }
+            ]
+          : []
+      })
+    : []
+}
+
 /** Use registration-defined History row IDs for both ownership display and duplicate-adoption checks. */
 export function listStructuredProviderSessionOwnership(
   records: readonly AgentSessionConversationView[]
 ): StructuredProviderSessionOwnership[] {
   return records.flatMap((record) => {
-    const history = structuredAgentRuntimeMetadata(record.provider)?.sessionHistory
     const head = record.providerHandleChain.at(-1)
     const headKey = head ? recordConversationKey(record, head) : null
-    return history && headKey
-      ? record.providerHandleChain.flatMap((link) => {
-          const key = recordConversationKey(record, link)
-          return key
-            ? [
-                {
-                  executionHostId: record.location.executionHostId,
-                  sessionId: record.sessionId,
-                  wslDistro: record.location.wslDistro,
-                  workspaceId: record.location.workspaceId,
-                  ...(record.launchDirectory ? { launchDirectory: record.launchDirectory } : {}),
-                  provider: record.provider,
-                  providerSessionId: history.rowSessionId(link),
-                  conversationName: record.conversationName,
-                  leaseNeverAcquired: record.leaseNeverAcquired,
-                  ownerObservation: record.ownerObservation,
-                  // A repeat resume link of the head's id is the head too.
-                  role: keysMayMatch(key, headKey) ? ('head' as const) : ('earlier' as const),
-                  key
-                }
-              ]
-            : []
-        })
-      : []
+    const current = ownershipForChain(
+      record,
+      record.provider,
+      record.accountHome,
+      record.providerHandleChain,
+      headKey,
+      false
+    )
+    const earlier = (record.earlierProviderHandleChains ?? []).flatMap((entry) => {
+      const chain = decodePersistedAgentSessionProviderHandleChain(entry.handleChain)
+      return chain
+        ? ownershipForChain(record, entry.provider, entry.accountHome, chain, headKey, true)
+        : []
+    })
+    return [...current, ...earlier]
   })
 }
 
