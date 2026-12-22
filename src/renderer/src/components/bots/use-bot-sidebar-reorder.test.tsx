@@ -72,7 +72,7 @@ function Harness({
   clearSelection: () => void
 }) {
   const listRef = useRef<HTMLDivElement | null>(null)
-  const reorder = useBotSidebarReorder(ENTRIES, listRef, true, true, undefined, {
+  const reorder = useBotSidebarReorder(ENTRIES, listRef, true, true, () => {}, undefined, {
     selectedEntries,
     clearSelection
   })
@@ -108,7 +108,7 @@ const FOLDER_ROWS = [{ id: 'folder:f' }, ...FOLDER_ENTRIES]
 
 function FolderHarness({ selected }: { selected: number[] }) {
   const listRef = useRef<HTMLDivElement | null>(null)
-  const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, {
+  const reorder = useBotSidebarReorder(FOLDER_ENTRIES, listRef, true, true, () => {}, {
     layout: FOLDER_LAYOUT,
     rows: FOLDER_ROWS,
     savedEntries: FOLDER_ENTRIES,

@@ -2830,7 +2830,8 @@
         "automation": "刪除自動化",
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
-        "chat": "刪除聊天"
+        "chat": "刪除聊天",
+        "phone": "移除手機"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -3409,10 +3410,6 @@
           "bots": "機器人",
           "items": "項目"
         }
-      },
-      "threadsView": {
-        "title": "討論串檢視",
-        "description": "在側邊欄顯示各工作區的代理程式對話。"
       }
     },
     "recoverServer": {
@@ -11393,12 +11390,10 @@
         "MobilePane": {
           "dd3cd78d04": "使用 Orca Mobile 掃描",
           "ee56f1c7e4": "離開行動裝置後的終端機大小",
-          "3939fd062c": "撤銷裝置授權會立即中斷其連線。",
+          "3939fd062c": "移除手機會立即中斷其連線。",
           "254a6d09e4": "已配對",
           "e778ecb209": "或將此配對碼貼上至手機應用程式中：",
           "310924ad2c": "使用 Orca 手機應用程式掃描此配對碼。每個配對碼都會建立一個唯一的裝置權杖。",
-          "870e1b5ca5": "撤銷裝置失敗",
-          "2e3dd0bc29": "裝置已撤銷",
           "711231348f": "複製配對碼失敗",
           "e3c427e020": "產生 QR Code 失敗",
           "d714614dbf": "重新整理網路介面失敗",
@@ -11407,8 +11402,8 @@
           "c474aa09d8": "1 分鐘後",
           "aa1263e881": "保持手機尺寸（預設）",
           "6436e56546": "用於手機配對的 QR Code",
-          "1b1b70279a": "尚未配對任何裝置。",
-          "1592afcc7a": "尚未配對任何裝置。使用 Orca 手機應用程式掃描 QR Code。",
+          "1b1b70279a": "尚未配對任何手機。",
+          "1592afcc7a": "尚未配對任何手機。使用 Orca 手機應用程式掃描 QR Code。",
           "pairingQrError": "無法將此配對碼呈現為 QR Code。請改為將其複製到 Orca Mobile。",
           "pairingCodeReady": "配對碼已準備就緒",
           "copyPairingCode": "複製配對碼",
@@ -11417,7 +11412,7 @@
           "codeRefreshesAutomatically": "配對碼會自動重新整理。複製的配對碼最多可使用 10 分鐘。",
           "legacyEncryption": "使用舊版加密。請在此裝置上更新 Orca 應用程式。",
           "olderPairingMethod": "使用較舊的配對方式。請更新這支手機上的 Orca App。",
-          "5f539ff331": "配對裝置"
+          "5f539ff331": "已配對的手機"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "App Store",
@@ -11428,7 +11423,9 @@
           "174f4a3c6d": "透過手機控制終端機和代理程式。",
           "682293cadf": "在左側邊欄頂部顯示 Orca Mobile 按鈕。",
           "d4f2b65f30": "在側邊欄中顯示 Orca Mobile 按鈕。",
-          "49089c92b3": "顯示 Orca Mobile 按鈕"
+          "49089c92b3": "顯示 Orca Mobile 按鈕",
+          "signInOutro": "，然後在下方登入或配對。",
+          "accountAccessNote": "已登入你帳戶的手機可以開啟這台電腦。"
         },
         "NotificationsPane": {
           "2772d2f257": "當觸發工作樹已經可見時跳過通知。",
@@ -18870,8 +18867,8 @@
           "0d9b33299e": "下載 App。",
           "92ddfdfa1f": "第 1 步（共 2 步）",
           "ff48d9d520": "與另一台裝置配對",
-          "f9cbf4bb53": "撤銷裝置",
-          "34f878d04f": "撤銷 {{value0}}",
+          "f9cbf4bb53": "移除手機",
+          "34f878d04f": "移除 {{value0}}",
           "94829abdb1": "已配對",
           "266c18c105": "開啟 Orca Mobile 從上次中斷的地方繼續，或配對其他裝置。",
           "5410d55d79": "Orca Mobile",
@@ -18908,8 +18905,6 @@
           "6a66e38943": "複製配對碼失敗",
           "3c1f7168bb": "配對碼已複製",
           "4c8bd11c1a": "產生配對碼失敗",
-          "4e1eb5d55c": "撤銷裝置失敗",
-          "255372e6e8": "裝置已撤銷",
           "diagnosticsCopyFailed": "無法複製診斷資訊"
         },
         "MobilePageToolbar": {
@@ -19038,32 +19033,38 @@
           "dismiss": "關閉",
           "revokedTitle": "存取權已撤銷",
           "revokedOfferBody": "此配對連結已無法再使用。",
-          "revokedDeviceBody": "{{deviceName}} 已中斷連線，且無法再連線。",
           "cliMobileTitle": "已建立手機配對連結",
           "cliRuntimeTitle": "已建立遠端存取連結",
-          "pairedMobileTitle": "手機已配對",
+          "pairedMobileTitle": "手機已連線",
           "pairedRuntimeTitle": "遠端用戶端已配對",
-          "cliBadge": "CLI",
-          "localBadge": "此電腦",
-          "relayBadge": "Relay",
           "cliBody": "由這台電腦的命令列建立。如果你並未執行 <code>orca pair</code>，請將其撤銷。",
-          "pairedLoopbackBody": "{{deviceName}} 已從這台電腦連線。若非你預期的連線，請撤銷存取權限。",
-          "pairedPublicBody": "{{deviceName}} 已從外部網路連線。若非你預期的連線，請撤銷存取權限。",
           "pairedRelayBody": "{{deviceName}} 已透過 Orca Relay 連線。",
           "pairedLocalNetworkBody": "{{deviceName}} 已在你的區域網路上連線。",
           "revokeError": "無法撤銷存取權限。請開啟「設定」檢查已連線的裝置。",
           "manage": "管理",
           "revoking": "正在撤銷…",
           "revoke": "撤銷",
-          "publicBadge": "外部網路",
           "defaultDeviceName": "某台裝置",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} 已透過 Tailnet 連線。",
-          "okay": "好"
+          "okay": "好",
+          "accountPhoneBody": "{{deviceName}} 已使用你的 Orca 帳戶連線。",
+          "cliManageBody": "由這台電腦的命令列建立。如果你並未執行 <code>orca pair</code>，請選擇「管理」。",
+          "loopbackManageBody": "{{deviceName}} 已從這台電腦連線。如果這不是你預期的連線，請選擇「管理」。",
+          "publicManageBody": "{{deviceName}} 已從外部網路連線。如果這不是你預期的連線，請選擇「管理」。"
         },
         "MobilePairingLocalPathSwitch": {
           "label": "本機連線",
           "relayOnly": "僅限 Relay：配對時不會向你的 Wi‑Fi 或 Tailscale 網路開放這台電腦。"
+        },
+        "phoneRemoval": {
+          "title": "要移除 {{deviceName}} 嗎？",
+          "description": "它會登出 Orca，且無法再開啟你的電腦。",
+          "remove": "移除",
+          "removedHere": "已從這台電腦移除",
+          "stillSignedIn": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試。",
+          "pairedDescription": "重新配對之前，它無法連線。",
+          "removed": "手機已移除",
+          "notRemoved": "無法移除手機"
         }
       },
       "gitlab": {
@@ -34748,7 +34749,9 @@
         "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
         "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
         "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
-        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。"
+        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
+        "hearAppsFeishu": "要接收 {{names}} 的 @ 訊息，請在 <permissions>Feishu 權限設定</permissions>中開啟「獲取群組中其他機器人和用戶@當前機器人的消息」（Receive mentions from other bots and users）",
+        "hearAppsLark": "要接收 {{names}} 的 @ 訊息，請在 <permissions>Lark 權限設定</permissions>中開啟「獲取群組中其他機器人和用戶@當前機器人的消息」（Receive mentions from other bots and users）"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",
@@ -36006,7 +36009,9 @@
     "expand": "展開討論串",
     "collapse": "收合討論串",
     "reopen": "重新開啟討論串",
-    "markDone": "標示為已完成",
+    "moveToDone": "移至「已完成」",
+    "finished": "代理已完成",
+    "finishedUnread": "代理已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
     "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
