@@ -1,3 +1,4 @@
+import { markdownDirectoryExclusions } from '../../../shared/file-listing/markdown-directory-exclusions'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
 import { ipcRenderer, webUtils } from 'electron'
@@ -39,6 +40,7 @@ import type {
 import type { PreloadApi } from '../../api-types'
 
 export const fsApi = {
+  markdownExcludedDirectories: markdownDirectoryExclusions(process.env.ORCA_MARKDOWN_EXCLUDE_DIRS),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   prepareDroppedPaths: (args: PrepareDroppedPathsRequest): Promise<PreparedDroppedPaths> =>
     ipcRenderer.invoke('fs:prepareDroppedPaths', args),

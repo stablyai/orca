@@ -29,7 +29,16 @@ export function getMarkdownDocumentRelativePaths(
   if (!relativePaths) {
     const next = new Set<string>()
     for (const document of documents) {
-      next.add(document.relativePath)
+      const path = document.relativePath
+      next.add(path)
+      // Deleted directories arrive without a type. Prefix keys avoid a linear search on every delete.
+      for (let i = path.lastIndexOf('/'); i >= 0; i = path.lastIndexOf('/', i - 1)) {
+        const prefix = path.slice(0, i + 1)
+        if (next.has(prefix) || i === 0) {
+          break
+        }
+        next.add(prefix)
+      }
     }
     relativePathsByDocuments.set(documents, next)
     relativePaths = next

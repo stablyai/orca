@@ -132,6 +132,7 @@ export type FilesystemApi = {
       transferId: string
     }) => Promise<{ canceled: false; destinationPath: string }>
     cancelDownloadedFile: (args: { transferId: string }) => Promise<{ ok: true }>
+    markdownExcludedDirectories?: readonly string[]
     listMarkdownDocuments: (args: {
       rootPath: string
       connectionId?: string

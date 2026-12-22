@@ -133,9 +133,10 @@ export function EditorContent({
   const reloadOpenCheckRunDetailsTab = appStoreActions.reloadOpenCheckRunDetailsTab
   const markdownDocuments = useMarkdownDocuments(
     activeFile,
-    isMarkdown && isVisible,
+    isMarkdown,
     mdViewMode,
-    handleSave
+    handleSave,
+    isVisible
   )
   const getConflictNavigation = useEditorConflictNavigation()
   const activeConflictEntry =

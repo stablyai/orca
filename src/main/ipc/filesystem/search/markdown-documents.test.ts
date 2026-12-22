@@ -1,5 +1,5 @@
 import { ChildProcess } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
@@ -38,11 +38,22 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
   vi.mocked(spawnBundledRipgrep).mockClear()
 })
 
 describe('listMarkdownDocuments', () => {
+  it('excludes only configured literal directory names at any depth', async () => {
+    vi.stubEnv('ORCA_MARKDOWN_EXCLUDE_DIRS', 'out,*,../,out')
+    for (const dir of ['out', 'docs/out', 'docs/output']) {
+      mkdirSync(join(root, dir), { recursive: true })
+      writeFileSync(join(root, dir, 'readme.md'), '')
+    }
+    const documents = await listMarkdownDocuments(root)
+    expect(documents.map((doc) => doc.relativePath)).toEqual(['docs/output/readme.md'])
+  })
+
   it('lists nothing for a root deleted before rg could start', async () => {
     rmSync(root, { recursive: true })
 

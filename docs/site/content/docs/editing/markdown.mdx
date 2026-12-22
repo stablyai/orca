@@ -30,6 +30,8 @@ GitHub-style alerts render as titled, colored boxes. A blockquote whose first li
 
 Type `[[` to start a wiki-style link. Orca autocompletes file paths within the worktree and inserts a relative link.
 
+For large local workspaces, set `ORCA_MARKDOWN_EXCLUDE_DIRS=build,out,generated` in the environment before starting Orca. This skips directories with those exact names at any depth when building Markdown link suggestions. It leaves ordinary file search unchanged. The desktop setting accepts up to 64 comma-separated directory names of up to 128 ASCII letters, digits, dots, underscores or hyphens each. It does not accept paths or globs.
+
 ## Search
 
 In-editor markdown search respects rendered text, not raw markdown — so searching for "Install" finds a heading whether written as `# Install` or `<h1>Install</h1>`.

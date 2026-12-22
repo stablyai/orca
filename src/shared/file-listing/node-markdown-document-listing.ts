@@ -19,9 +19,6 @@ const MARKDOWN_LISTING_TIMEOUT_MS = 15_000
 export const MARKDOWN_DOCUMENT_GLOB = '*.{[mM][dD],[mM][dD][xX],[mM][aA][rR][kK][dD][oO][wW][nN]}'
 export const MARKDOWN_DOCUMENT_LISTING_ARGS = [
   '--files',
-  // Background link completion should leave CPU available for the editor on large trees.
-  '--threads',
-  '2',
   '--hidden',
   '--no-ignore',
   '--no-config',

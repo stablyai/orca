@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/file-listing/node-markdown-document-listing'
 import { isRipgrepSpawnCwdUsable } from '../../../../shared/ripgrep/ripgrep-process-availability'
 import type { MarkdownDocument } from '../../../../shared/file-listing/file-document'
+import { markdownDirectoryExclusions } from '../../../../shared/file-listing/markdown-directory-exclusions'
 
 export async function listMarkdownDocuments(
   rootPath: string,
@@ -18,7 +19,11 @@ export async function listMarkdownDocuments(
     options.wslDistro
   )
   try {
-    const child = spawnBundledRipgrep(MARKDOWN_DOCUMENT_LISTING_ARGS, {
+    const args = MARKDOWN_DOCUMENT_LISTING_ARGS.slice()
+    for (const name of markdownDirectoryExclusions(process.env.ORCA_MARKDOWN_EXCLUDE_DIRS)) {
+      args.splice(-1, 0, '--glob', `!**/${name}/`)
+    }
+    const child = spawnBundledRipgrep(args, {
       cwd: rootPath,
       wslDistro,
       wslDistroForOutput: distro,

@@ -124,3 +124,90 @@ it('records a listed path recreated before the armed listing starts', async () =
   await settle()
   expect(listings).toBe(2)
 })
+
+// PR #76743: paused-watch polls must not repeatedly traverse the workspace for link suggestions.
+it('reuses the listing during watcher downtime and reconciles on recovery', async () => {
+  await mount('/repo/docs/a.md')
+  async function resync(down: boolean): Promise<void> {
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+          detail: {
+            runtimeEnvironmentId: null,
+            payload: {
+              worktreePath: ROOT,
+              events: [{ kind: 'overflow', absolutePath: ROOT }],
+              resync: true,
+              watchStillDown: down
+            }
+          }
+        })
+      )
+    })
+    await settle()
+  }
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9000)
+    })
+    await resync(true)
+  }
+  expect(listings).toBe(1)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(240000)
+  })
+  await resync(true)
+  expect(listings).toBe(2)
+  await resync(false)
+  expect(listings).toBe(3)
+})
+
+it('keeps link candidates current across local changes without relisting the tree', async () => {
+  const { result } = await mount('/repo/docs/a.md')
+  const paths = () => result.current.markdownDocuments.map((d) => d.relativePath)
+  await watchEvent({ kind: 'create', absolutePath: '/repo/b.MDX', isDirectory: false })
+  expect(paths()).toContain('b.MDX')
+  await watchEvent({
+    kind: 'rename',
+    oldAbsolutePath: '/repo/b.MDX',
+    absolutePath: '/repo/c.markdown',
+    isDirectory: false
+  })
+  expect(paths()).not.toContain('b.MDX')
+  expect(paths()).toContain('c.markdown')
+  await watchEvent(
+    { kind: 'delete', absolutePath: '/repo/c.markdown' },
+    { kind: 'delete', absolutePath: '/repo/docs' }
+  )
+  expect(paths()).toEqual(['README.md'])
+  await watchEvent({ kind: 'update', absolutePath: '/repo/README.md' })
+  expect(listings).toBe(1)
+})
+
+it('does not scan hidden panes and refreshes only after missed changes', async () => {
+  const pane = renderHook(
+    (visible: boolean) =>
+      useMarkdownDocuments(
+        openMarkdown('/repo/docs/a.md'),
+        true,
+        'source',
+        async () => true,
+        visible
+      ),
+    { initialProps: true }
+  )
+  await settle()
+  pane.rerender(false)
+  pane.rerender(true)
+  await settle()
+  expect(listings).toBe(1)
+  pane.rerender(false)
+  await watchEvent({ kind: 'create', absolutePath: '/repo/new.md', isDirectory: false })
+  await act(async () => {
+    await pane.result.current.mdSave('save while hidden')
+  })
+  expect(listings).toBe(1)
+  pane.rerender(true)
+  await settle()
+  expect(listings).toBe(2)
+})

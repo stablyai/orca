@@ -1,5 +1,8 @@
-import { useEffect } from 'react'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { useEffect, type RefObject } from 'react'
+import type {
+  FsChangedPayload,
+  FsChangeEvent
+} from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
@@ -8,6 +11,8 @@ import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktr
 import { hasMarkdownExtension } from '../link-routing/markdown-internal-links'
 import { MARKDOWN_DOCUMENT_LIST_JOIN_WINDOW_MS } from './markdown-document-list-request'
 
+// Watch downtime polls also protect open-file contents, but link suggestions can reconcile less often.
+const PAUSED_WATCH_RECHECK_MS = 5 * 60_000
 const DOCUMENT_WATCH_DEBOUNCE_MS = 125
 const isNeverListed = (): boolean => false
 
@@ -58,6 +63,12 @@ function changesDocumentMembership(
     if (documentPathInsideRoot(rootPath, event.oldAbsolutePath, event.isDirectory) !== null) {
       return true
     }
+    if (event.isDirectory === undefined && event.kind === 'delete') {
+      const removed = relativePathInsideRoot(rootPath, event.absolutePath)
+      if (removed && isListed(`${removed}/`)) {
+        return true
+      }
+    }
     const relativePath = documentPathInsideRoot(rootPath, event.absolutePath, event.isDirectory)
     if (relativePath === null) {
       return false
@@ -68,12 +79,22 @@ function changesDocumentMembership(
 }
 
 export function useMarkdownDocumentWatchRefresh({
+  visible,
+  invalidate,
+  applyChanges,
+  lastAttempt,
+  connectionId,
   enabled,
   worktreePath,
   runtimeEnvironmentId,
   refresh,
   isListed
 }: {
+  invalidate: () => void
+  visible: boolean
+  applyChanges: (events: readonly FsChangeEvent[]) => boolean
+  lastAttempt: RefObject<number | null>
+  connectionId: string | null | undefined
   enabled: boolean
   worktreePath: string | null
   runtimeEnvironmentId: string | null | undefined
@@ -134,11 +155,33 @@ export function useMarkdownDocumentWatchRefresh({
       const { payload, runtimeEnvironmentId: eventOwner } = event.detail
       // Why: once a scan is armed or running, a recreate after a delete must still advance freshAfter.
       const listed = timer === undefined && activeScan === null ? isListed : isNeverListed
-      if (eventOwner !== owner || !changesDocumentMembership(payload, worktreePath, listed)) {
+      if (
+        eventOwner !== owner ||
+        (!owner && (payload.connectionId ?? null) !== (connectionId ?? null)) ||
+        !changesDocumentMembership(payload, worktreePath, listed)
+      ) {
         return
       }
-      latestChangeAt = performance.now()
+      const now = performance.now()
+      if (
+        visible &&
+        payload.resync &&
+        payload.watchStillDown &&
+        lastAttempt.current !== null &&
+        now - lastAttempt.current < PAUSED_WATCH_RECHECK_MS
+      ) {
+        return
+      }
+      latestChangeAt = now
       latestMembershipChangeAt.set(membershipChangeKey(owner, worktreePath), latestChangeAt)
+      if (!visible) {
+        invalidate()
+        return
+      }
+      if (timer === undefined && activeScan === null && applyChanges(payload.events)) {
+        return
+      }
+      invalidate()
       if (activeScan !== null) {
         changedDuringScan = true
         return
@@ -152,5 +195,16 @@ export function useMarkdownDocumentWatchRefresh({
       clearTimeout(scanWatchdog)
       window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleChange)
     }
-  }, [enabled, owner, worktreePath, refresh, isListed])
+  }, [
+    enabled,
+    invalidate,
+    visible,
+    connectionId,
+    owner,
+    worktreePath,
+    refresh,
+    isListed,
+    applyChanges,
+    lastAttempt
+  ])
 }
