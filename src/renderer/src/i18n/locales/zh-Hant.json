@@ -3409,10 +3409,6 @@
           "bots": "機器人",
           "items": "項目"
         }
-      },
-      "threadsView": {
-        "title": "討論串檢視",
-        "description": "在側邊欄顯示各工作區的代理程式對話。"
       }
     },
     "recoverServer": {
