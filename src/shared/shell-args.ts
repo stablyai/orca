@@ -6,7 +6,7 @@ export class UnclosedShellQuoteError extends Error {
 }
 
 /**
- * A command line's words, with single or double quotes keeping spaces in one word.
+ * Browser exec splits on spaces and tabs. Quote a value with single or double quotes to keep either inside it.
  * `\"` is a literal quote outside single quotes, and so is an unquoted `\'`; `\\` before such a quote is one backslash.
  * Throws `UnclosedShellQuoteError` when a quote is left open.
  */
