@@ -673,4 +673,33 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
       expect(prepared).toEqual(['B'])
     }
   })
+
+  it('refuses an owned-home launch when history loses readiness after its preparation attempt', async () => {
+    const account = createCodexAccountRecord(
+      'A',
+      'a@synthetic.test',
+      'A',
+      join(testState.userDataDir, 'A')
+    )
+    const exposedHomes: string[] = []
+    await expect(
+      prepareHostManagedAccountLaunch({
+        sharedBefore: true,
+        initialStableHome: null,
+        getSelfContainedAccount: () => account,
+        isHistoryShared: () => true,
+        isPreparedForLaunch: async () => false,
+        ensureHistoryPrepared: async () => {},
+        resolveSelfContainedHomeAsync: async () => ({
+          kind: 'owned',
+          homePath: account.managedHomePath
+        }),
+        prepareManagedHome: async () => {
+          exposedHomes.push(account.managedHomePath)
+          return account.managedHomePath
+        }
+      })
+    ).rejects.toThrow('selected store')
+    expect(exposedHomes).toEqual([])
+  })
 })

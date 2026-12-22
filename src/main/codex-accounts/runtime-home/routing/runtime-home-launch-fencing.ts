@@ -164,11 +164,14 @@ export async function prepareHostManagedAccountLaunch(deps: {
       !(await deps.isPreparedForLaunch(resolved.homePath, currentShared))
     ) {
       const historyKey = `${resolved.homePath}\0${currentShared}`
-      if (!ensuredHistory.has(historyKey)) {
-        ensuredHistory.add(historyKey)
-        await deps.ensureHistoryPrepared(resolved.homePath)
-        continue
+      if (ensuredHistory.has(historyKey)) {
+        throw new ManagedCodexHomeTemporarilyUnavailableError(
+          'Codex history must settle at the selected store before launching.'
+        )
       }
+      ensuredHistory.add(historyKey)
+      await deps.ensureHistoryPrepared(resolved.homePath)
+      continue
     }
     if (
       !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
