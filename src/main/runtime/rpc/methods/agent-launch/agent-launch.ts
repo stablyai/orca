@@ -105,10 +105,11 @@ function runLegacyAgentLaunch(
   params: AgentLaunchParams,
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
-  const split = requestedTabSplit(context.runtime, params)
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
-  const execute = async () =>
-    runAgentLaunch(
+  const execute = async () => {
+    // Checked here, so a retry that still finds its first result is not refused.
+    const split = requestedTabSplit(context.runtime, params)
+    return runAgentLaunch(
       await resolveUnlaunchedIntent(params, context.runtime, null, {
         callerRendersStructured: callerRendersLaunchedChat(context, params.agent)
       }),
@@ -119,6 +120,7 @@ function runLegacyAgentLaunch(
         split
       }
     )
+  }
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
     return context.runtime.dedupeWorktreeCreate(
