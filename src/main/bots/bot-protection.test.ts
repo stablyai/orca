@@ -167,6 +167,22 @@ describe('protected bots', () => {
     expect(records[0]?.protected).toBe(true)
   })
 
+  it('refuses a protection change sent with another field, saving neither', async () => {
+    const { bots, records } = controllerWith(
+      makeTestBot({ id: 'bot-1', name: 'Reviewer', protected: true })
+    )
+    const params = BotUpdate.parse({
+      botId: 'bot-1',
+      updates: { protected: false, permissionMode: null, projectId: 'project-2' }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot refuses before reading more of the runtime.
+    const context = { runtime: { bots } } as unknown as RpcContext
+    const before = structuredClone(records[0])
+
+    await expect(updateBot(params, context)).rejects.toThrow('on its own')
+    expect(records[0]).toEqual(before)
+  })
+
   it('commits a protection change to disk before confirming it', async () => {
     const { bots, records, flushToDisk } = controllerWith(
       makeTestBot({ id: 'bot-1', name: 'Reviewer' })
