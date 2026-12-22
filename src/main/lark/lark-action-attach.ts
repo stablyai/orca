@@ -98,7 +98,7 @@ export async function handleLarkAttach(
         client,
         target,
         'interactive',
-        buildAnswerCard(text),
+        await buildAnswerCard(text),
         larkActionUuid(args.postId, 't'),
         context.signal
       )

@@ -173,7 +173,7 @@ export async function handleLarkEdit(
       return aborted
     }
     if (existing.msgType === 'interactive') {
-      const card = buildAnswerCard(text)
+      const card = await buildAnswerCard(text)
       if (serializedCardByteLength(card) > LARK_CARD_MAX_BYTES) {
         return {
           ok: false,

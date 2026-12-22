@@ -168,7 +168,7 @@ export async function handleLarkPost(
     if (aborted) {
       return aborted
     }
-    const delivery = prepareAnswerDelivery(text)
+    const delivery = await prepareAnswerDelivery(text)
     if (delivery.mode === 'card') {
       writeAttempted = true
       const sent = await sendLarkToDestination(
