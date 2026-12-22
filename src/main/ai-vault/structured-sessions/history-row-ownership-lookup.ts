@@ -188,13 +188,6 @@ export function historyRowOfDeletedChat():
 const ownershipKey = (ownership: { provider: string; providerSessionId: string }): string =>
   `${ownership.provider}\0${ownership.providerSessionId}`
 
-/** Chats whose active chain holds this History row's conversation. */
-export const chatsHoldingConversation = (
-  store: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store'],
-  conversation: { provider: string; providerSessionId: string }
-): AgentSessionConversationView[] =>
-  store.conversationsKeyedBy(ownershipKeys, ownershipKey(conversation).toLowerCase())
-
 // Every link of a chat whose agent lists history, as `listStructuredProviderSessionOwnership` keys it.
 const ownershipKeys: AgentSessionConversationKeys = ({ provider, providerHandleChain }) => {
   const history = structuredAgentRuntimeMetadata(provider)?.sessionHistory

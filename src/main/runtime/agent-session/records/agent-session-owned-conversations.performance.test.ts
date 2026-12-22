@@ -62,7 +62,7 @@ const renew: AgentSessionStoreMutation = {
 }
 
 describe('displaced conversation ownership cost', () => {
-  it('reads no links for an unchanged chain at N and 10N, and a clear reads its chain once', () => {
+  it('reads no links for an unchanged chain at N and 10N, and a lost chain once', () => {
     const at = (r: AgentSessionRecord): AgentSessionStoreState => ({
       records: new Map([[r.sessionId, r]]),
       operations: new Map(),
@@ -88,9 +88,44 @@ describe('displaced conversation ownership cost', () => {
         return [linkReads, delta?.upsert.length ?? 0]
       }
       const renewed = derive({ ...before, lease: { ...before.lease, runtimeFence: 3 } })
-      const cleared = derive({ ...before, providerHandleChain: [] })
-      expect([...renewed, ...cleared], `at ${size}`).toEqual([0, 0, size, size])
+      const lost = derive({ ...before, providerHandleChain: [] })
+      expect([...renewed, ...lost], `at ${size}`).toEqual([0, 0, size, size])
     }
+  })
+
+  it.each([300, 3_000])('touches no displaced row on a repeated clear after %i rows', (size) => {
+    const { db, close } = openOwnedTestDatabase()
+    cleanup.push(close)
+    saveRecords(db, [releasedChat('chat-live', 'claude', ['head'])])
+    const rows = ids(size).map((nativeId) => ({
+      provider: 'codex',
+      nativeId,
+      sessionId: 'chat-live'
+    }))
+    const own = db.prepare('INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?)')
+    runJournalTransaction(db, () =>
+      rows.forEach((row) => own.run(row.provider, row.nativeId, row.sessionId))
+    )
+    db.exec('CREATE TEMP TABLE touched (n)')
+    for (const change of ['INSERT', 'UPDATE', 'DELETE']) {
+      db.exec(`CREATE TEMP TRIGGER touched_${change} AFTER ${change}
+        ON main.agent_session_owned_conversations BEGIN INSERT INTO touched VALUES (1); END`)
+    }
+    const index = new AgentSessionOwnedConversationsIndex(rows, {
+      records: new Map(),
+      unreadableRecords: new Map()
+    })
+    const touched = ['op-1', 'op-2'].map((operationId) => {
+      const held = index.forOwner('chat-live').length
+      index.applyResults([applyStore(db, clearChat('chat-live', operationId))])
+      const count = Number(db.prepare('SELECT count(*) AS n FROM touched').get()?.n)
+      db.exec('DELETE FROM touched')
+      return [held, count]
+    })
+    expect(touched).toEqual([
+      [size, size],
+      [0, 0]
+    ])
   })
 
   it.each([300, 3_000, 30_000])('matches only the resumed displaced row with %i rows', (size) => {
@@ -144,7 +179,7 @@ describe('displaced conversation ownership cost', () => {
         // A one-argument json_valid replaces SQLite's, counting each row a tombstone read evaluates.
         opened.db.function('json_valid', (_value) => ((reads.rows += 1), 1))
         const own = opened.db.prepare(
-          'INSERT INTO agent_session_owned_conversations (provider, native_id, session_id) VALUES (?, ?, ?)'
+          'INSERT INTO agent_session_owned_conversations VALUES (?, ?, ?)'
         )
         runJournalTransaction(opened.db, () => {
           ids(size).forEach((id, i) => {
@@ -199,7 +234,7 @@ describe('displaced conversation ownership cost', () => {
         }
         expect([...handedOff, ...applied, reads.rows], `at ${size}`).toEqual([0, 10, 10, 10, 0, 60])
       },
-      { n: 300, ceiling: { fs: 0, rpc: 0, sql: 468 }, io, cleanup: (opened) => opened.close() }
+      { n: 300, ceiling: { fs: 0, rpc: 0, sql: 467 }, io, cleanup: (opened) => opened.close() }
     )
   })
 })

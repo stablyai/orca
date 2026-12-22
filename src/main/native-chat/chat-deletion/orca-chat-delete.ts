@@ -19,7 +19,6 @@ import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
-import { chatsHoldingConversation } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
 import { forgetHostChatFiles } from '../chat-files/chat-file-cleanup'
 import { withdrawClientAsksOf } from '../../runtime/orchestration/federation/client-asks/client-ask-queue'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../shared/agent-session/identity/orca-session-address-prefix'
@@ -75,13 +74,7 @@ function chatConversations(
   }
   for (const sessionId of sessionIds) {
     for (const entry of store.listOwnedConversationsForSession?.(sessionId) ?? []) {
-      // A conversation since reopened in another chat stays with that chat.
-      const elsewhere = chatsHoldingConversation(store, entry).some(
-        (view) => !sessionIds.includes(view.sessionId)
-      )
-      if (!elsewhere) {
-        add(entry.provider, entry.providerSessionId)
-      }
+      add(entry.provider, entry.providerSessionId)
     }
   }
   return [...conversations.values()]

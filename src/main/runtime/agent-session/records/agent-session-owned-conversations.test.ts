@@ -85,7 +85,7 @@ const clear = (store: Store, sessionId: string, operationId: string) => {
 }
 
 describe('displaced conversation ownership', () => {
-  it('keeps each lost identity with its chat through clear, switch, rewind, idle cleanup, handoff and restart, lists only what the chat still shows with it, and deletes only unclaimed ones', async () => {
+  it('keeps conversations from before a switch with their chat through idle cleanup, handoff, restart and delete, and none from before a clear or portable rewind', async () => {
     const dir = tempDir()
     // An older build adopted these IDs into chat-handoff, then switched it to Codex.
     const handoffIds = ['adopted-1', 'deleted-1', 'active-1', 'unread-1']
@@ -101,7 +101,6 @@ describe('displaced conversation ownership', () => {
     await seedTestAgentSessionRecordStore(dir, {
       records: [
         releasedChat('chat-clear', 'claude', ['clear-1', 'clear-1']),
-        releasedChat('chat-codex', 'codex', ['clear-1']),
         releasedChat('chat-switch', 'claude', ['switch-1']),
         switchThenClear,
         releasedChat('chat-clear-switch', 'claude', ['cs-1']),
@@ -112,12 +111,13 @@ describe('displaced conversation ownership', () => {
       ]
     })
     await withTestAgentSessionDatabase(dir, (db) => {
-      // The table as an earlier build of it wrote it, without the hidden column.
+      // The table as an unshipped build wrote it, with a column this one ignores.
       db.exec(`DROP TABLE agent_session_owned_conversations;
         CREATE TABLE agent_session_owned_conversations (provider TEXT NOT NULL,
-          native_id TEXT NOT NULL, session_id TEXT NOT NULL, PRIMARY KEY (provider, native_id)
+          native_id TEXT NOT NULL, session_id TEXT NOT NULL,
+          hidden_from_chat INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (provider, native_id)
         ) WITHOUT ROWID;
-        INSERT INTO agent_session_owned_conversations VALUES
+        INSERT INTO agent_session_owned_conversations (provider, native_id, session_id) VALUES
         ('claude', 'adopted-1', 'forgotten-chat'), ('claude', 'deleted-1', 'deleted-chat'),
         ('claude', 'active-1', 'chat-active'), ('claude', 'unread-1', 'unreadable-chat');
         INSERT INTO agent_session_records VALUES ('unreadable-chat', '{}');
@@ -128,16 +128,12 @@ describe('displaced conversation ownership', () => {
         ('chat-pi-rewind', 'workspace-1', 'e1', 1, ${NOW})`)
     })
     const owners = (store: Store, ids: readonly string[]) =>
-      ids.map((id) => {
-        const entry = store.findOwnedConversations(id.startsWith('0') ? 'pi' : 'claude', id)[0]
-        return entry && `${entry.sessionId}${entry.hiddenFromChat ? ' hidden' : ''}`
-      })
+      ids.map((id) => store.findOwnedConversations('claude', id)[0]?.sessionId)
 
     const store = await openTestAgentSessionRecordStore(dir)
     const expected = ['chat-handoff', 'deleted-chat', 'chat-active', 'unreadable-chat']
     expect(owners(store, handoffIds)).toEqual(expected)
     await clear(store, 'chat-clear', 'op-clear-1')
-    await clear(store, 'chat-codex', 'op-clear-3')
     await store.updateRecord('chat-switch', switchToCodex(store.getRecord('chat-switch')!))
     await store.updateRecord('chat-switch', {
       kind: 'commit-provider-switch',
@@ -155,7 +151,7 @@ describe('displaced conversation ownership', () => {
     await withTestAgentSessionDatabase(dir, (db) => {
       const record = (sessionId: string, command: ReturnType<typeof switchToCodex>) =>
         applyStore(db, { kind: 'record', sessionId, command })
-      // A send after the clear starts another conversation, which a second clear hides too.
+      // A send after the clear starts another conversation, which a second clear detaches too.
       saveRecords(db, [releasedChat('chat-clear', 'claude', ['clear-2'])])
       applyStore(db, clearChat('chat-clear', 'op-clear-2'))
       record('chat-switch-clear', switchToCodex(switchThenClear))
@@ -170,12 +166,16 @@ describe('displaced conversation ownership', () => {
     })
 
     const reopened = await openTestAgentSessionRecordStore(dir)
-    const ids = ['clear-1', 'clear-2', 'switch-1', 'idle-1', 'sc-1', 'cs-1', 'cs-2', piRowId]
-    expect(owners(reopened, [...handoffIds, ...ids]).join(', ')).toBe(
-      `${expected.join(', ')}, chat-clear hidden, chat-clear hidden, chat-switch, chat-idle, ` +
-        'chat-switch-clear hidden, chat-clear-switch hidden, chat-clear-switch, chat-pi-rewind hidden'
+    expect(owners(reopened, [...handoffIds, 'switch-1', 'idle-1', 'cs-2'])).toEqual([
+      ...expected,
+      'chat-switch',
+      'chat-idle',
+      'chat-clear-switch'
+    ])
+    expect(owners(reopened, ['clear-1', 'clear-2', 'sc-1', 'cs-1'])).toEqual(
+      Array.from({ length: 4 })
     )
-    expect(reopened.findOwnedConversations('codex', 'clear-1')[0]?.sessionId).toBe('chat-codex')
+    expect(reopened.findOwnedConversations('pi', piRowId)).toEqual([])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these lookups and the delete read only these host members.
     setStructuredAgentSessionHost({
       deps: { store: reopened },
@@ -231,7 +231,7 @@ describe('displaced conversation ownership', () => {
     expect(await deleteOrcaChat(runtime, 'chat-clear')).toEqual({ outcome: 'deleted' })
     expect(await deleteOrcaChat(runtime, 'chat-handoff')).toEqual({ outcome: 'deleted' })
     expect(reopened.listOwnedConversationsForSession('chat-handoff')).toEqual([])
-    expect(list()).toBe('clear-1 chat-adopted, cs-2 chat-clear-switch')
+    expect(list()).toBe('clear-1 chat-adopted, clear-2 own row, cs-2 chat-clear-switch')
   })
 
   it('offers no terminal copy of an earlier conversation for any agent, while Resume reopens its chat', async () => {

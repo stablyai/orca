@@ -108,10 +108,9 @@ export function displacedForEntry(
   store: Pick<DisplacedOwnershipStore, 'getConversation' | 'deletedChats'>,
   entry: IndexedOwnedConversation
 ): StructuredProviderSessionOwnership | null {
-  const view =
-    entry.hiddenFromChat || store.deletedChats?.hasSession(entry.sessionId)
-      ? null
-      : store.getConversation(entry.sessionId)
+  const view = store.deletedChats?.hasSession(entry.sessionId)
+    ? null
+    : store.getConversation(entry.sessionId)
   return view ? displacedConversationOwnership(view, entry) : null
 }
 

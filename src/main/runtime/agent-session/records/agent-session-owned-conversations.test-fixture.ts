@@ -153,9 +153,11 @@ export const clearChat = (sessionId: string, operationId: string, fence = 2) =>
 /** Hands `nativeId`, owned by `prior`, to another chat; 1 when the handoff wins. */
 export const acceptHandoff = (db: Database.Database, nativeId: string, prior: string) =>
   runJournalTransaction(db, () => {
-    db.prepare(
-      'INSERT OR REPLACE INTO agent_session_owned_conversations (provider, native_id, session_id) VALUES (?, ?, ?)'
-    ).run('claude', nativeId, prior)
+    db.prepare('INSERT OR REPLACE INTO agent_session_owned_conversations VALUES (?, ?, ?)').run(
+      'claude',
+      nativeId,
+      prior
+    )
     return writeAgentSessionOwnedConversations(db, {
       upsert: [],
       upsertOverAbsent: [{ provider: 'claude', nativeId, sessionId: 'new-owner' }],
