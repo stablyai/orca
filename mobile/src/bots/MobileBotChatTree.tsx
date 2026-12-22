@@ -72,6 +72,7 @@ function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): stri
     return chatFoldSummary(t, counts)
   }
   const preview =
+    // Its computer already sends this as plain text.
     chat.preview ??
     (chat.origin === 'home'
       ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })

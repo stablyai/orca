@@ -1,9 +1,14 @@
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import type { Bot } from '../../shared/bot-types'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { newBotRecord } from '../bots/bot-new-record'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { GoogleConnect } from './google-connect'
 import { watchGoogleSetupEngineDownloads } from './google-setup-engine-key-watch'
 
 const BOT_A = { id: 'bot-a', folderWorkspaceId: 'folder-a' }
@@ -142,5 +147,114 @@ describe('watchGoogleSetupEngineDownloads', () => {
     uChanges.forEach((l) => l(uRun))
     await Promise.resolve()
     expect(uRefusals).toHaveLength(1)
+  })
+
+  it('arms saved runs via installGoogleSetupHostWatch after EISDIR recovery, and ignores load after stop', async () => {
+    const setupHost = async (root: string, downloadsDir: string) => {
+      const userData = join(root, 'userData')
+      mkdirSync(userData, { recursive: true })
+      setAppEnvironment({
+        getPath: (name) =>
+          name === 'userData' ? userData : name === 'downloads' ? downloadsDir : root,
+        getAppPath: () => root,
+        getVersion: () => '0.0.0-test',
+        isPackaged: () => false,
+        onWillQuit: () => {},
+        exit: () => {},
+        getAppMetrics: () => []
+      })
+      vi.resetModules()
+      const { initDataPath } = await import('../persistence/loading-store/user-data-path')
+      initDataPath()
+      const { installGoogleConnect } = await import('./google-connect-slot')
+      const { googleSetupRuns } = await import('./google-setup-runs')
+      const { installGoogleSetupHostWatch } = await import('./google-setup-host-watch')
+      const bot: Bot = {
+        ...newBotRecord({ name: 'Bot A' }, 1),
+        id: BOT_A.id,
+        folder: join(root, 'bot-a'),
+        folderWorkspaceId: BOT_A.folderWorkspaceId
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installGoogleSetupHostWatch only reads runtime.bots.list() when arming and importing.
+      const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
+      return {
+        runsFile: join(userData, 'orca-google-setup-runs.json'),
+        installGoogleConnect,
+        googleSetupRuns,
+        installGoogleSetupHostWatch,
+        runtime
+      }
+    }
+
+    const savedRun = makeRun({
+      id: 'run-saved',
+      botId: BOT_A.id,
+      projectId: 'proj-saved',
+      browserPageId: 'page-a'
+    })
+
+    // Disposed before initial load settles: listener must be removed so load never queries tabs.
+    const earlyRoot = mkdtempSync(join(tmpdir(), 'orca-google-engine-early-'))
+    cleanups.push(() => rmSync(earlyRoot, { recursive: true, force: true }))
+    const earlyDownloads = join(earlyRoot, 'Downloads')
+    const early = await setupHost(earlyRoot, earlyDownloads)
+    writeFileSync(early.runsFile, JSON.stringify({ runs: { [BOT_A.id]: savedRun } }))
+    let earlyTabLookups = 0
+    const stopEarly = early.installGoogleSetupHostWatch(early.runtime, {
+      getWorktreeIdForTab: () => {
+        earlyTabLookups += 1
+        return FOLDER_A
+      },
+      engineDownloadsDir: () => earlyDownloads
+    })
+    stopEarly()
+    await early.googleSetupRuns().load()
+    expect(earlyTabLookups).toBe(0)
+    expect(existsSync(earlyDownloads)).toBe(false)
+
+    // Transient read failure on cold load (directory at runsFile -> EISDIR), then storage recovers.
+    const recoverRoot = mkdtempSync(join(tmpdir(), 'orca-google-engine-recover-'))
+    cleanups.push(() => rmSync(recoverRoot, { recursive: true, force: true }))
+    const recoverDownloads = join(recoverRoot, 'Downloads')
+    const recover = await setupHost(recoverRoot, recoverDownloads)
+    mkdirSync(recover.runsFile)
+    const imported: string[] = []
+    const importedReady = Promise.withResolvers<string>()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: importKey only invokes connect.importClient on the installed GoogleConnect handle.
+    recover.installGoogleConnect({
+      importClient: async (text: string) => {
+        imported.push(text)
+        importedReady.resolve(text)
+      }
+    } as unknown as GoogleConnect)
+    cleanups.push(() => recover.installGoogleConnect(null))
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    cleanups.push(() => warnSpy.mockRestore())
+
+    let recoverTabLookups = 0
+    cleanups.push(
+      recover.installGoogleSetupHostWatch(recover.runtime, {
+        getWorktreeIdForTab: () => {
+          recoverTabLookups += 1
+          return FOLDER_A
+        },
+        engineDownloadsDir: () => recoverDownloads
+      })
+    )
+    await expect(recover.googleSetupRuns().load()).rejects.toThrow(/EISDIR/)
+    expect(recoverTabLookups).toBe(0)
+    expect(existsSync(recoverDownloads)).toBe(false)
+
+    rmSync(recover.runsFile, { recursive: true, force: true })
+    writeFileSync(recover.runsFile, JSON.stringify({ runs: { [BOT_A.id]: savedRun } }))
+    await recover.googleSetupRuns().load()
+    await expect.poll(() => existsSync(recoverDownloads)).toBe(true)
+
+    const keyJson = makeKeyJson('proj-saved', 'sec-saved')
+    const keyPath = join(recoverDownloads, 'client_secret_saved.json')
+    writeFileSync(keyPath, keyJson)
+    expect(await importedReady.promise).toBe(keyJson)
+    expect(imported).toEqual([keyJson])
+    await expect.poll(() => existsSync(keyPath)).toBe(false)
   })
 })
