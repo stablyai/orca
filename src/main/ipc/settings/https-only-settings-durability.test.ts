@@ -1,7 +1,9 @@
+import { build } from 'esbuild'
+import * as workerPaths from '../../persistence/profile-state/writer/profile-state-writer-worker-path'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, afterAll, afterEach, expect, it, vi } from 'vitest'
 import {
   closeTestStores,
   createStore,
@@ -38,6 +40,25 @@ vi.mock('electron', () => ({
 vi.mock('./settings-update-side-effects', () => ({
   applySettingsUpdateSideEffects: async () => {}
 }))
+
+let bundleRoot: string
+beforeAll(async () => {
+  bundleRoot = mkdtempSync(join(tmpdir(), 'https-only-worker-'))
+  await build({
+    entryPoints: ['src/main/persistence/profile-state/writer/profile-state-writer-worker-entry.ts'],
+    outfile: join(bundleRoot, 'writer.js'),
+    bundle: true,
+    platform: 'node',
+    format: 'cjs'
+  })
+})
+afterAll(() => rmSync(bundleRoot, { recursive: true, force: true }))
+
+beforeEach(() => {
+  vi.spyOn(workerPaths, 'resolveRecoveryWorkerPath').mockResolvedValue(
+    join(bundleRoot, 'writer.js')
+  )
+})
 
 afterEach(async () => {
   vi.restoreAllMocks()

@@ -90,7 +90,7 @@ export async function flushProfileSettings(
     })
   } catch (error) {
     if (httpsOnlyWrite && profileStateWriterFailureOutcome(error) === 'indeterminate') {
-      reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, (value) =>
+      await reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, (value) =>
         notifySettingsChanged({ runtimePairingHttpsOnly: value })
       )
     }

@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { DurableProfileStateMutation, StoreRuntimeState } from '../store-runtime-state'
-import { readProfileStateDomain } from '../../profile-state/documents/profile-state-domain-reader'
+import { resolveRecoveryWorkerPath } from '../../profile-state/writer/profile-state-writer-worker-path'
+import { ProfileStateWriterThread } from '../../profile-state/writer/profile-state-writer-thread'
 import { chatHistoryDeletionUpdates } from '../../../../shared/settings/workspace-chat-history-settings'
 import { retireAtRestCommandSettings } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { createAgentModelCatalogSettingsExpiry } from '../../../native-chat/agent-model-catalog/agent-model-catalog-account-expiry'
@@ -155,19 +156,28 @@ function settleHttpsOnlyWrite(
 }
 
 /** Committed HTTPS-only value from disk; null when the durable settings cannot be read. */
-export function committedRuntimePairingHttpsOnly(location: {
+async function committedRuntimePairingHttpsOnly(location: {
   databaseFile: string
   profileId: string
-}): GlobalSettings['runtimePairingHttpsOnly'] | null {
-  const result = readProfileStateDomain(location.databaseFile, location.profileId, 'settings')
-  if (result.kind === 'unreadable') {
-    return null
-  }
-  if (result.kind === 'missing' || typeof result.value !== 'object' || result.value === null) {
-    return result.kind === 'missing' ? undefined : null
-  }
-  const committed = Reflect.get(result.value, 'runtimePairingHttpsOnly')
-  return typeof committed === 'boolean' ? committed : undefined
+}): Promise<boolean | undefined | null> {
+  const path = await resolveRecoveryWorkerPath()
+  return new Promise((resolve) => {
+    const worker = new ProfileStateWriterThread(
+      path,
+      { ...location, command: 'readHttpsOnly' },
+      {
+        message: (value) =>
+          resolve(typeof value === 'boolean' || value === undefined ? value : null),
+        error: () => resolve(null),
+        exit: () => resolve(null)
+      }
+    )
+    const timer = setTimeout(() => {
+      worker.terminate()
+      resolve(null)
+    }, 10000)
+    void worker.exitPromise.then(() => clearTimeout(timer))
+  })
 }
 
 export function httpsOnlyWriteFor(
@@ -181,19 +191,20 @@ export function httpsOnlyWriteFor(
 }
 
 // Disk holds the outcome of an indeterminate HTTPS-only write; roll back only on known failure.
-export function reconcileHttpsOnlyAfterIndeterminate(
+export async function reconcileHttpsOnlyAfterIndeterminate(
   runtime: Pick<StoreRuntimeState, 'profileStateLocation' | 'state'>,
   httpsOnlyWrite: ReturnType<typeof httpsOnlyWriteFor>,
   publish: (value: GlobalSettings['runtimePairingHttpsOnly']) => void
-): void {
+): Promise<void> {
   const location = runtime.profileStateLocation
-  const committed = location ? committedRuntimePairingHttpsOnly(location) : null
-  const reconciled =
-    committed === null
-      ? httpsOnlyWrite.previous === true || httpsOnlyWrite.next === true
-        ? true
-        : httpsOnlyWrite.next
-      : committed
+  // Enforce the stricter policy until the worker confirms the transaction outcome.
+  const pending = beginHttpsOnlyWrite(runtime, true)
+  pending.committed = true
+  const committed = location
+    ? await committedRuntimePairingHttpsOnly(location).catch(() => null)
+    : null
+  settleHttpsOnlyWrite(runtime, pending, false)
+  const reconciled = committed === null ? true : committed
   const live = runtime.state.settings.runtimePairingHttpsOnly
   if (!Object.is(live, httpsOnlyWrite.next) && !Object.is(live, httpsOnlyWrite.previous)) {
     return

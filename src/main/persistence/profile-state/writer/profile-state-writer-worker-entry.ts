@@ -1,3 +1,5 @@
+import { readProfileStateDomain } from '../documents/profile-state-domain-reader'
+import { isRecord } from '../documents/profile-state-document-validation'
 import type Database from '../../../sqlite/sync-database'
 import { parentPort, workerData } from 'node:worker_threads'
 import { ProfileStateSqliteAuthority } from '../profile-state-sqlite-authority'
@@ -232,23 +234,49 @@ async function accept(value: unknown): Promise<void> {
   }
 }
 
-try {
-  const initialization: unknown = workerData
-  if (!isProfileStateWriterInitialization(initialization)) {
-    throw new ProfileStateWriterError(
-      'profile-state-writer-initialization',
-      'Invalid profile state writer initialization',
-      'known-failure'
+const initialization: unknown = workerData
+if (
+  isRecord(initialization) &&
+  initialization.command === 'readHttpsOnly' &&
+  typeof initialization.databaseFile === 'string' &&
+  typeof initialization.profileId === 'string'
+) {
+  const result = readProfileStateDomain(
+    initialization.databaseFile,
+    initialization.profileId,
+    'settings'
+  )
+  const value =
+    result.kind === 'value' && isRecord(result.value) ? result.value.runtimePairingHttpsOnly : null
+  port.postMessage(
+    result.kind === 'missing' || value === undefined
+      ? undefined
+      : typeof value === 'boolean'
+        ? value
+        : null
+  )
+  port.close()
+} else {
+  try {
+    if (!isProfileStateWriterInitialization(initialization)) {
+      throw new ProfileStateWriterError(
+        'profile-state-writer-initialization',
+        'Invalid profile state writer initialization',
+        'known-failure'
+      )
+    }
+    authority = new ProfileStateSqliteAuthority(
+      initialization.databasePath,
+      initialization.profileId
     )
+    authority.initializeFromRevision(initialization.revision)
+    reply({ id: 0, ok: true, revision: authority.revision })
+    scheduleIdleTrim()
+    port.on('message', (value: unknown) => {
+      void accept(value)
+    })
+  } catch (error) {
+    reply({ id: 0, ok: false, error: encodeProfileStateWriterError(error) })
+    close()
   }
-  authority = new ProfileStateSqliteAuthority(initialization.databasePath, initialization.profileId)
-  authority.initializeFromRevision(initialization.revision)
-  reply({ id: 0, ok: true, revision: authority.revision })
-  scheduleIdleTrim()
-  port.on('message', (value: unknown) => {
-    void accept(value)
-  })
-} catch (error) {
-  reply({ id: 0, ok: false, error: encodeProfileStateWriterError(error) })
-  close()
 }
