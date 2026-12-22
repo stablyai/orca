@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { checkIgnoredPaths } from '../../source-control/ignores/check-ignored-paths'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
-import { loadHooksAsync } from '../../../workspace-hooks/hooks'
+import { loadHooksAsync, readHooksFileAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 
@@ -15,18 +15,30 @@ const configuredByRepoPath = new Map<
   { directories: Promise<readonly string[]>; expiresAt: number }
 >()
 
-function configuredSharedDirectories(repoPath: string): Promise<readonly string[]> {
+function configuredSharedDirectories(
+  repoPath: string,
+  freshness: 'cached' | 'fresh'
+): Promise<readonly string[]> {
   const cached = configuredByRepoPath.get(repoPath)
   const now = Date.now()
   configuredByRepoPath.delete(repoPath)
-  if (cached && cached.expiresAt > now) {
-    configuredByRepoPath.set(repoPath, cached)
-    return cached.directories
+  // Stage All must check for edits made after a pending status read started.
+  const warm = cached && cached.expiresAt > now ? cached : undefined
+  if (warm && freshness === 'cached') {
+    configuredByRepoPath.set(repoPath, warm)
+    return warm.directories
   }
   // Share the pending read as well as the parsed names. A late read cannot replace a newer entry.
-  const directories = loadHooksAsync(repoPath).then(
-    (hooks) => hooks?.worktree?.sharedDirectories ?? []
-  )
+  const directories = readHooksFileAsync(repoPath).then(({ exists, hooks }) => {
+    // An unreadable file shouldn't discard live exclusions or extend their lifetime.
+    if (warm && exists && !hooks) {
+      if (configuredByRepoPath.get(repoPath)?.directories === directories) {
+        configuredByRepoPath.set(repoPath, warm)
+      }
+      return warm.directories
+    }
+    return hooks?.worktree?.sharedDirectories ?? []
+  })
   configuredByRepoPath.set(repoPath, {
     directories,
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
@@ -42,10 +54,14 @@ function configuredSharedDirectories(repoPath: string): Promise<readonly string[
 
 /** Removal needs the configured names even when their targets have already gone away. */
 export async function getWorktreeSharedLinkPathsAsync(
-  repo: Pick<Repo, 'path' | 'symlinkPaths'>
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>,
+  freshness: 'cached' | 'fresh' = 'cached'
 ): Promise<string[]> {
   return Array.from(
-    new Set([...(repo.symlinkPaths ?? []), ...(await configuredSharedDirectories(repo.path))])
+    new Set([
+      ...(repo.symlinkPaths ?? []),
+      ...(await configuredSharedDirectories(repo.path, freshness))
+    ])
   )
 }
 
@@ -101,7 +117,7 @@ export async function resolveWorktreeSharedDirectories(
         )
       }
     }
-    // Status and Stage All must recognize links created since the last cached read.
+    // Creation may have read newer configuration than the cache holds.
     if (ignored.size) {
       configuredByRepoPath.delete(repoPath)
     }

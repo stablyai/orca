@@ -99,7 +99,7 @@ export function requireRuntimeGitProvider(
     ...options,
     getSharedLinkPaths:
       repo && getRepoExecutionHostId(repo) === target.executionHostId
-        ? () => getWorktreeSharedLinkPathsAsync(repo)
+        ? (freshness) => getWorktreeSharedLinkPathsAsync(repo, freshness)
         : undefined
   })
 }
