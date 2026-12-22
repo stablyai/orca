@@ -792,8 +792,8 @@
       "settingsLocked": "本回合結束後即可變更模型設定。",
       "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
       "title": "聊天選項",
-      "agent": "代理",
-      "agentLabel": "代理，{{value}}"
+      "agent": "代理程式",
+      "agentLabel": "代理程式，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",
@@ -1664,7 +1664,7 @@
       "hostUnsupported": "{{host}} 目前尚無法切換代理程式",
       "serverUnsupported": "此伺服器目前尚無法切換代理程式",
       "hostUnreachable": "無法連線至 {{host}}",
-      "loadFailed": "無法載入代理"
+      "loadFailed": "無法載入代理程式"
     },
     "turnSummary": {
       "fileEdited": "已編輯 1 個檔案",
@@ -4216,7 +4216,7 @@
       "launchFolderMissing": "此聊天執行所在的資料夾已不存在。請恢復該資料夾以繼續此聊天。",
       "launchPreparationFailed": "Orca 無法在執行此聊天的電腦上準備啟動 {{agent}}。",
       "managedAccountEnvOverride": "此次 Claude 啟動設定了自己的 Anthropic 登入變數。請移除這些變數以使用受管理的 Claude 帳戶。",
-      "managedAccountUnsupported": "雖然已在 WSL 中新增 Claude 帳戶，Claude 聊天仍需要 Windows Claude 帳戶。",
+      "managedAccountUnsupported": "只要 WSL 中有新增 Claude 帳戶，Claude 聊天就需要使用 Windows Claude 帳戶。",
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
       "modelUnavailableUpdate": "{{agent}} 無法使用 {{detail}}。請將 {{agent}} 更新到 {{minimumVersion}} 或更新版本，以便重新啟動後繼續使用；或選擇其他模型並重新傳送。",
       "modelNotSelected": "{{agent}} 沒有選擇模型。請檢查模型選擇和 {{agent}} 登入狀態，然後重新傳送。",
@@ -5888,7 +5888,7 @@
       "which": "範圍",
       "show": "顯示",
       "gitlabInbox": "收件匣來源",
-      "gitlabInboxDefault": "預設簽出",
+      "gitlabInboxDefault": "預設檢出",
       "gitlabInboxScope": "所選帳戶的所有待辦事項",
       "gitlabInboxUnavailable": "無法使用",
       "boards": "看板",
@@ -8690,7 +8690,7 @@
         "waitingDetail": "因每小時執行次數限制",
         "started": "開始",
         "folded": "已合併",
-        "foldedDetail": "已計數，未展示給執行",
+        "foldedDetail": "已計入此次執行，但未傳入呼叫內容",
         "refusedOne": "已拒絕",
         "missed": "已略過",
         "missedDetail": "超過了自動化的錯過執行寬限期",
@@ -9222,7 +9222,7 @@
       "toolValuesUnmoved": "有個工具仍保存著它的值。請重新開啟機器人的工具以移轉這些值。",
       "googleAccountsChanged": "自你開啟後，它的 Google 帳戶已變更。請檢查後再儲存一次。",
       "toolCodexCheckFailed": "Codex 無法檢查或連線這些工具。請檢查它的設定後重試。",
-      "toolCodexNoThread": "Codex 沒有啟動用於檢查工具的執行緒。",
+      "toolCodexNoThread": "Codex 沒有啟動用於檢查工具的討論串。",
       "toolSignInFolderFailed": "無法準備登入資料夾：{{detail}}",
       "toolClaudePrepareFailed": "無法在 Claude Code 中準備 {{name}}。請檢查工具設定。",
       "toolNameTaken": "這個機器人已經有名為 {{name}} 的工具。",
@@ -10352,7 +10352,7 @@
       "children_one": "{{count}} 個子工作區",
       "children_other": "{{count}} 個子工作區",
       "more": "還有 {{count}} 個",
-      "pullRequest": "拉取請求 {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "收合"
     }
   },
