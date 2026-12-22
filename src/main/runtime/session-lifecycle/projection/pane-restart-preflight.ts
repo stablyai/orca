@@ -16,6 +16,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     { agent, pty, paneKey, session }: AutomaticSwitchTerminalPane,
     listing?: object
   ): Promise<string | null> {
+    const incarnationId = pty.incarnationId ?? null
     const pane = parsePaneKey(paneKey)
     if (!pane || !session) {
       return 'not_local'
@@ -34,7 +35,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       const recorded = this.paneOfPty(live)
       if (
         !isLocalLivePty(live) ||
-        (live.incarnationId ?? null) !== (pty.incarnationId ?? null) ||
+        (live.incarnationId ?? null) !== incarnationId ||
         isRemoteRuntimePtyId(pty.ptyId) ||
         !recorded.tabId ||
         recorded.paneKey !== paneKey
