@@ -1,3 +1,13 @@
+import {
+  deletePRReviewDeliveries,
+  hasPRReviewDelivery,
+  markPRReviewDelivered,
+  readOldestPRReviewDelivery,
+  readPRReviewDeliveryChatIds,
+  readPRReviewOwners,
+  readPRReviewWatchChatIds,
+  recordPRReviewObservations
+} from './pr-review-deliveries'
 import type Database from '../../sqlite/sync-database'
 import {
   readDuePRPendingActions,
@@ -33,15 +43,19 @@ export type PRWatchRead =
   | { kind: 'has-delivery'; chatId: string }
   | { kind: 'owed-chats' }
   | { kind: 'watch-chats' }
+  | { kind: 'review-owners'; prKey: string }
 
 export type PRWatchReadValues = {
   due: PRPendingActionRow[]
   next: number | null
   heads: ReturnType<typeof readPRPendingHeads>
-  'oldest-delivery': ReturnType<typeof readOldestPRPendingDelivery>
+  'oldest-delivery':
+    | ReturnType<typeof readOldestPRPendingDelivery>
+    | ReturnType<typeof readOldestPRReviewDelivery>
   'has-delivery': boolean
   'owed-chats': string[]
   'watch-chats': string[]
+  'review-owners': string[]
 }
 
 export type PRWatchEffect =
@@ -50,7 +64,13 @@ export type PRWatchEffect =
   | { kind: 'settle'; row: PRPendingActionRow; indices: number[]; verified: PRVerifiedAction[] }
   | { kind: 'head'; read: Parameters<typeof recordPRHeadObservation>[1] }
   | { kind: 'defer'; row: PRPendingActionRow; nextAt: number }
-  | { kind: 'delivered'; chatId: string; eventId: number; itemId: string }
+  | { kind: 'delivered'; chatId: string; eventId: number; itemId: string; reviewPost?: true }
+  | {
+      kind: 'review-posts'
+      prKey: string
+      chatIds: string[]
+      posts: Parameters<typeof recordPRReviewObservations>[2]
+    }
   | { kind: 'end'; prKey: string }
   | { kind: 'delete-moved'; prKey: string }
   | { kind: 'delete-head'; prKey: string; headSha: string }
@@ -63,6 +83,7 @@ export type PRWatchEffectValues = {
   head: ReturnType<typeof recordPRHeadObservation>
   defer: void
   delivered: void
+  'review-posts': string[]
   end: void
   'delete-moved': void
   'delete-head': void
@@ -88,14 +109,18 @@ export function readPRWatchStorage(
       return nextPRPendingActionAt(db, operation.after)
     case 'heads':
       return readPRPendingHeads(db, operation.prKey)
-    case 'oldest-delivery':
-      return readOldestPRPendingDelivery(db, operation.chatId)
+    case 'oldest-delivery': {
+      const check = readOldestPRPendingDelivery(db, operation.chatId)
+      return check ?? readOldestPRReviewDelivery(db, operation.chatId)
+    }
     case 'has-delivery':
-      return hasPRPendingDelivery(db, operation.chatId)
+      return hasPRPendingDelivery(db, operation.chatId) || hasPRReviewDelivery(db, operation.chatId)
     case 'owed-chats':
-      return readPRPendingDeliveryChatIds(db)
+      return [...new Set([...readPRPendingDeliveryChatIds(db), ...readPRReviewDeliveryChatIds(db)])]
     case 'watch-chats':
-      return readPRWatchChatIds(db)
+      return [...new Set([...readPRWatchChatIds(db), ...readPRReviewWatchChatIds(db)])]
+    case 'review-owners':
+      return readPRReviewOwners(db, operation.prKey)
   }
 }
 
@@ -118,8 +143,15 @@ export function applyPRWatchStorage(
       return recordPRHeadObservation(db, operation.read)
     case 'defer':
       return deferPRPendingAction(db, operation.row, operation.nextAt)
+    case 'review-posts':
+      return recordPRReviewObservations(db, operation.prKey, operation.posts, operation.chatIds)
     case 'delivered':
-      return markPRDeliveryDelivered(db, operation.chatId, operation.eventId, operation.itemId)
+      return (operation.reviewPost ? markPRReviewDelivered : markPRDeliveryDelivered)(
+        db,
+        operation.chatId,
+        operation.eventId,
+        operation.itemId
+      )
     case 'end':
       return endPRWatchState(db, operation.prKey)
     case 'delete-moved':
@@ -127,6 +159,7 @@ export function applyPRWatchStorage(
     case 'delete-head':
       return deletePRPendingHead(db, operation.prKey, operation.headSha)
     case 'delete-chats':
+      deletePRReviewDeliveries(db, operation.chatIds)
       deletePRWatchChats(db, operation.chatIds)
       return [...new Set(readPRChatActions(db).map((action) => pullRequestKey(action)))]
   }

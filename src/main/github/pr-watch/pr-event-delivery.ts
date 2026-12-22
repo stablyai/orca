@@ -1,3 +1,4 @@
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post-presentation'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -5,15 +6,30 @@ import {
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
-import type { PRWatchStorage } from './pr-watch-storage'
+import type { PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
+import type { PRWatchServiceDeps } from './pr-watch-types'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
-import type { PRPendingDelivery } from './pr-check-event-tables'
 import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
 
 const PR_KEY = /^([^/]+)\/([^/]+)\/([^/#]+)#(\d+)$/u
 
-function eventItem(delivery: PRPendingDelivery) {
+function eventItem(delivery: NonNullable<PRWatchReadValues['oldest-delivery']>) {
+  if (delivery.verdict === 'review-post') {
+    const identity = {
+      provider: 'orca' as const,
+      clientMessageId: `pr-review:${delivery.prKey}:${delivery.postId}`
+    }
+    return {
+      identity,
+      itemId: agentJournalItemKey(identity),
+      body: {
+        kind: 'status' as const,
+        presentation: PULL_REQUEST_BOT_POST_PRESENTATION,
+        text: delivery.text
+      }
+    }
+  }
   const match = PR_KEY.exec(delivery.prKey)
   if (!match) {
     return null
@@ -42,7 +58,7 @@ function eventItem(delivery: PRPendingDelivery) {
 }
 
 /** Lines go between turns, never into one: a turn running or about to start waits for its end. */
-async function canAppendBetweenTurns(journal: AgentSessionJournal): Promise<boolean> {
+async function canAppendBetweenTurns(journal: DeliveryInput['journal']): Promise<boolean> {
   const [turn, pending] = await Promise.all([
     journal.reads.newestTurn(),
     journal.reads.pendingSubmissions()
@@ -52,18 +68,29 @@ async function canAppendBetweenTurns(journal: AgentSessionJournal): Promise<bool
 
 type DeliveryInput = {
   database: PRWatchStorage
-  journal: AgentSessionJournal
+  journal: Pick<AgentSessionJournal, 'appendItem'> & {
+    reads: Pick<
+      AgentSessionJournal['reads'],
+      'newestTurn' | 'pendingSubmissions' | 'hasRecordedItem'
+    >
+  }
   sessionId: string
   /** The chat's current fence: the line is host bookkeeping in whichever generation is current. */
   fence: number
   signal?: AbortSignal
+  openLogger?: PRWatchServiceDeps['logger']
 }
 
-type PendingDelivery = { input: DeliveryInput; again: boolean; done: Promise<void> }
+type PendingDelivery = {
+  input: DeliveryInput
+  again: boolean
+  checksWaiters: Set<() => void>
+  done: Promise<void>
+}
 const draining = new Map<string, PendingDelivery>()
 
 /**
- * Appends a chat's pending CI lines oldest first, each in the transaction that marks it delivered.
+ * Appends pending PR notices, with CI first, in the transaction that marks each delivered.
  * A new journal takes over at the end of the current pass, after any in-flight append settles.
  */
 export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<void> {
@@ -74,9 +101,23 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
   if (running) {
     running.input = input
     running.again = true
-    return running.done
+    return waitForChecks(running, input)
   }
-  const state: PendingDelivery = { input, again: false, done: Promise.resolve() }
+  const state: PendingDelivery = {
+    input,
+    again: false,
+    checksWaiters: new Set(),
+    done: Promise.resolve()
+  }
+  const captureChecksWaiters = () => {
+    const waiters = [...state.checksWaiters]
+    return () => {
+      for (const ready of waiters) {
+        state.checksWaiters.delete(ready)
+        ready()
+      }
+    }
+  }
   state.done = (async () => {
     try {
       do {
@@ -85,7 +126,7 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
         const isCurrent = () =>
           state.input.journal === current.journal && state.input.fence === current.fence
         try {
-          await drain(current, isCurrent)
+          await drain(current, isCurrent, captureChecksWaiters)
         } catch (error) {
           if (
             isCurrent() ||
@@ -102,10 +143,37 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
     }
   })()
   draining.set(input.sessionId, state)
-  return state.done
+  return waitForChecks(state, input)
 }
 
-async function drain(input: DeliveryInput, isCurrent: () => boolean): Promise<void> {
+function waitForChecks(
+  state: PendingDelivery,
+  { openLogger, sessionId }: DeliveryInput
+): Promise<void> {
+  if (!openLogger) {
+    return state.done
+  }
+  const checks = Promise.withResolvers<void>()
+  state.checksWaiters.add(checks.resolve)
+  void checks.promise.then(() =>
+    state.done.catch((error: unknown) =>
+      openLogger.warn('appending bot review notices on open failed', {
+        scope: 'open-pr-events',
+        sessionId,
+        error
+      })
+    )
+  )
+  return Promise.race([checks.promise, state.done]).finally(() => {
+    state.checksWaiters.delete(checks.resolve)
+  })
+}
+
+async function drain(
+  input: DeliveryInput,
+  isCurrent: () => boolean,
+  captureChecksWaiters: () => () => void
+): Promise<void> {
   const { database, journal, sessionId, fence } = input
   if (database.readOnly) {
     return
@@ -115,8 +183,15 @@ async function drain(input: DeliveryInput, isCurrent: () => boolean): Promise<vo
     if (stopped() || !(await canAppendBetweenTurns(journal)) || stopped()) {
       return
     }
+    const checksReady = captureChecksWaiters()
     const delivery = await database.read({ kind: 'oldest-delivery', chatId: sessionId })
-    if (!delivery || stopped()) {
+    if (stopped()) {
+      return
+    }
+    if (!delivery || delivery.verdict === 'review-post') {
+      checksReady()
+    }
+    if (!delivery) {
       return
     }
     const item = eventItem(delivery)
@@ -124,7 +199,8 @@ async function drain(input: DeliveryInput, isCurrent: () => boolean): Promise<vo
       kind: 'delivered' as const,
       chatId: sessionId,
       eventId: delivery.eventId,
-      itemId: item?.itemId ?? ''
+      itemId: item?.itemId ?? '',
+      ...(delivery.verdict === 'review-post' ? { reviewPost: true as const } : {})
     }
     const recorded = item && (await journal.reads.hasRecordedItem(item.itemId))
     if (stopped()) {
