@@ -22,6 +22,8 @@ const DISCONNECT_FORWARDED_METHODS = new Set([
 ])
 
 export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
+  private activeProtectedCommands = 0
+
   // One-shot Unix requests use shared tokens from mode-0600 metadata (design §3.1).
   protected async handleMessage(
     rawMessage: string,
@@ -159,6 +161,13 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
       this.activeAgentWaitLongPolls += 1
       return null
     }
+    if (longPoll === 'protected-command') {
+      if (this.activeProtectedCommands >= Math.ceil(this.askLongPollCap / 2)) {
+        return 'Protected command capacity reached. Retry after a pending review finishes.'
+      }
+      this.activeProtectedCommands += 1
+      return null
+    }
     if (this.activeLongPolls >= this.longPollCap) {
       return 'long-poll capacity reached; retry with backoff'
     }
@@ -203,6 +212,10 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcBinaryRouting {
     }
     if (longPoll === 'agent-wait') {
       this.activeAgentWaitLongPolls = Math.max(0, this.activeAgentWaitLongPolls - 1)
+      return
+    }
+    if (longPoll === 'protected-command') {
+      this.activeProtectedCommands = Math.max(0, this.activeProtectedCommands - 1)
       return
     }
     this.activeLongPolls = Math.max(0, this.activeLongPolls - 1)

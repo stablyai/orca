@@ -17,7 +17,12 @@ export const BROWSER_HOST_LONG_POLL_SHARE = 0.5
 export const SPECIALIZED_LONG_POLL_SHARE = 0.75
 
 // Ask shares abort/keepalive wiring with a sub-cap; agent-wait has its own pool and skips local keepalives.
-export type RuntimeLongPollClass = 'ask' | 'browser-host' | 'wait' | 'agent-wait'
+export type RuntimeLongPollClass =
+  | 'protected-command'
+  | 'ask'
+  | 'browser-host'
+  | 'wait'
+  | 'agent-wait'
 
 // One long-poll classifier owns admission, abort and keepalive (design §3.1).
 export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollClass | null {
@@ -80,6 +85,9 @@ export function classifyRuntimeLongPoll(request: RpcRequest): RuntimeLongPollCla
     (request.params as { agentPrompt?: unknown }).agentPrompt === true
   ) {
     return 'wait'
+  }
+  if (request.method === 'project.requestProtectedCommand') {
+    return 'protected-command'
   }
   // Ask blocks by default up to 600s; keepalive avoids idle timeout and disconnect abort releases the waiter.
   if (request.method === 'orchestration.ask') {

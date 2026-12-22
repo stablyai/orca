@@ -2,6 +2,7 @@ import { useFieldError } from '@/components/ui/field-error'
 import { Eye, EyeOff } from 'lucide-react'
 import type { ProjectSecretConnectorsConfig } from '../../../../../../shared/project/project-types'
 import type { ProjectSecretProviderKind } from '../../../../../../shared/project/secrets/project-secret-types'
+import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { DialogDisclosure } from '../../../ui/dialog-parts'
@@ -23,12 +24,12 @@ type ProjectSecretBindingFieldsProps = {
   saving: boolean
   missing: boolean
   isWhitespaceOnly: boolean
-  opReferenceValid: boolean
+  referenceValid: boolean
   onPrimaryInputChange: (value: string) => void
   onToggleReveal: () => void
   onAwsJsonKeyChange: (value: string) => void
   onAwsRegionChange: (value: string) => void
-  onRequestProviderSetup: (provider: 'aws' | 'onepassword') => void
+  onRequestProviderSetup: (provider: NonNullable<SecretProviderDialogKind>) => void
 }
 
 export function ProjectSecretBindingFields({
@@ -44,7 +45,7 @@ export function ProjectSecretBindingFields({
   saving,
   missing,
   isWhitespaceOnly,
-  opReferenceValid,
+  referenceValid,
   onPrimaryInputChange,
   onToggleReveal,
   onAwsJsonKeyChange,
@@ -53,7 +54,8 @@ export function ProjectSecretBindingFields({
 }: ProjectSecretBindingFieldsProps): React.JSX.Element {
   const t = useTranslate()
   const awsConnected = connectors?.awsSecretsManager?.enabled === true
-  const opConnected = connectors?.onepassword?.enabled === true
+  const isProton = providerKind === 'proton-pass'
+  const connected = isProton ? connectors?.protonPass?.enabled : connectors?.onepassword?.enabled
   const required = useFieldError(missing && !(providerKind === 'host-vault' && isWhitespaceOnly))
   const trimmedPrimary = primaryInput.trim()
 
@@ -196,19 +198,26 @@ export function ProjectSecretBindingFields({
     )
   }
 
-  if (!opConnected) {
+  if (!connected) {
     return (
       <div className="flex items-center justify-between gap-3 py-2">
         <p className="text-xs text-muted-foreground">
-          {t('settings.project.secrets.opNotSetup', "1Password isn't set up for this project.")}
+          {isProton
+            ? t(
+                'settings.project.secrets.protonNotSetup',
+                "Proton Pass isn't set up for this project."
+              )
+            : t('settings.project.secrets.opNotSetup', "1Password isn't set up for this project.")}
         </p>
         <Button
           type="button"
           size="xs"
           variant="outline"
-          onClick={() => onRequestProviderSetup('onepassword')}
+          onClick={() => onRequestProviderSetup(isProton ? 'proton-pass' : 'onepassword')}
         >
-          {t('settings.project.secrets.setupOp', 'Set up 1Password')}
+          {isProton
+            ? t('settings.project.secrets.setupProton', 'Set up Proton Pass')
+            : t('settings.project.secrets.setupOp', 'Set up 1Password')}
         </Button>
       </div>
     )
@@ -216,33 +225,40 @@ export function ProjectSecretBindingFields({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="secret-op-ref" variant="dialog-field">
+      <Label htmlFor="secret-manager-ref" variant="dialog-field">
         {t('settings.project.secrets.opRefLabelShort', 'Secret reference')}
       </Label>
       <Input
         ref={primaryInputRef}
-        id="secret-op-ref"
+        id="secret-manager-ref"
         value={primaryInput}
         autoFocus={!isCreate}
         disabled={saving}
-        aria-invalid={trimmedPrimary.length > 0 && !opReferenceValid}
+        aria-invalid={trimmedPrimary.length > 0 && !referenceValid}
+        aria-describedby={
+          trimmedPrimary.length > 0 && !referenceValid ? 'secret-ref-hint' : undefined
+        }
         {...required.props}
         onChange={(e) => onPrimaryInputChange(e.target.value)}
         placeholder={
-          connectors?.onepassword?.vault
-            ? t(
-                'settings.project.secrets.placeholderOnePasswordVault',
-                'op://{{vault}}/item/field',
-                { vault: connectors.onepassword.vault }
-              )
-            : t('settings.project.secrets.placeholderOnePassword', 'op://vault/item/field')
+          isProton
+            ? t('settings.project.secrets.placeholderProton', 'pass://vault/item/field')
+            : connectors?.onepassword?.vault
+              ? t(
+                  'settings.project.secrets.placeholderOnePasswordVault',
+                  'op://{{vault}}/item/field',
+                  { vault: connectors.onepassword.vault }
+                )
+              : t('settings.project.secrets.placeholderOnePassword', 'op://vault/item/field')
         }
         variant="code"
       />
       {required.hint}
-      {trimmedPrimary.length > 0 && !opReferenceValid ? (
-        <p className="text-2xs text-destructive">
-          {t('settings.project.secrets.opRefFormatHint', 'Use op://<vault>/<item>/<field>')}
+      {trimmedPrimary.length > 0 && !referenceValid ? (
+        <p id="secret-ref-hint" role="alert" className="text-2xs text-destructive">
+          {isProton
+            ? t('settings.project.secrets.protonRefFormat', 'Use pass://vault/item/field')
+            : t('settings.project.secrets.opRefFormatHint', 'Use op://<vault>/<item>/<field>')}
         </p>
       ) : null}
     </div>

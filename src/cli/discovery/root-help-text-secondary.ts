@@ -74,6 +74,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   '  orca terminal switch [--terminal <handle>] [--json]',
   '  orca terminal close ([--terminal <handle>] [--tab] | --worktree <selector> --all) [--json]',
   '  orca project list [--json]',
+  '  orca project run-protected --project <id> --source <reference|temporary> --variable <NAME> --cwd <path> --argv <json-array>',
   '  orca project setups [--project <id>] [--host <host>] [--json]',
   '  orca project setup-existing-folder --project <id> --host <host> --path <path> [--kind git|folder] [--display-name <name>] [--json]',
   '  orca project setup-clone --project <id> --host <host> --url <clone-url> --destination <path> [--display-name <name>] [--json]',

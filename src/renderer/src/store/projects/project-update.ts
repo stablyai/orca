@@ -46,7 +46,11 @@ export function createProjectUpdateActions(
                   { timeoutMs: 15_000 }
                 )
               ).project
-        if (!updatedProject) {
+        const { enableProtonPass } = updates
+        const applied = (project: Project): boolean =>
+          enableProtonPass === undefined ||
+          (project.config?.secretConnectors?.protonPass?.enabled === true) === enableProtonPass
+        if (!updatedProject || !applied(updatedProject)) {
           return false
         }
         // Why: the merge spreads updatedProject.sourceRepoIds, which throws if the host sent a non-array.
@@ -75,7 +79,7 @@ export function createProjectUpdateActions(
           notifyInstalledAgentSkillsChanged()
         }
         // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
-        if (updates.config) {
+        if (updates.config || enableProtonPass !== undefined) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
           const siblingHostIds = new Set(
             get()
@@ -90,23 +94,32 @@ export function createProjectUpdateActions(
           )
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]
+            const mirrored = {
+              ...(updates.config ? { config: updatedProject.config } : {}),
+              enableProtonPass
+            }
             const mirrorResults = await Promise.allSettled(
-              siblingList.map((siblingHostId) => {
+              siblingList.map(async (siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
-                return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc<{ project: Project }>(
-                      siblingTarget,
-                      'project.update',
-                      { projectId, updates: { config: updates.config } },
-                      { timeoutMs: 10_000, background: true }
-                    )
+                const sibling =
+                  siblingTarget.kind === 'local'
+                    ? await window.api.projects.update({ projectId, updates: mirrored })
+                    : (
+                        await callRuntimeRpc<{ project: Project }>(
+                          siblingTarget,
+                          'project.update',
+                          { projectId, updates: mirrored },
+                          { timeoutMs: 10_000, background: true }
+                        )
+                      ).project
+                return !!sibling && applied(sibling)
               })
             )
             const failedLabels: string[] = []
             const runtimeEnvs = get().runtimeEnvironments
             for (let i = 0; i < mirrorResults.length; i += 1) {
-              if (mirrorResults[i]?.status === 'rejected') {
+              const result = mirrorResults[i]
+              if (result?.status !== 'fulfilled' || !result.value) {
                 const failedId = siblingList[i]!
                 const parsed = parseExecutionHostId(failedId)
                 const label =

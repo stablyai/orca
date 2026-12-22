@@ -76,6 +76,7 @@ export type ProjectOnePasswordConnector = {
 export type ProjectSecretConnectorsConfig = {
   awsSecretsManager?: ProjectAwsSecretsManagerConnector
   onepassword?: ProjectOnePasswordConnector
+  protonPass?: { enabled: boolean }
 }
 
 export type ProjectConfig = {

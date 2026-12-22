@@ -96,11 +96,22 @@ export function applyProjectRecordUpdates(
     }
     touchedPortableConfig = true
   }
-  if ('config' in updates) {
-    if (updates.config === undefined) {
+  if ('config' in updates || updates.enableProtonPass !== undefined) {
+    const config = 'config' in updates ? updates.config : project.config
+    const enabled =
+      updates.enableProtonPass ?? project.config?.secretConnectors?.protonPass?.enabled
+    if (enabled !== undefined || config?.secretConnectors?.protonPass) {
+      const secretConnectors = { ...config?.secretConnectors }
+      if (enabled) {
+        secretConnectors.protonPass = { enabled: true }
+      } else {
+        delete secretConnectors.protonPass
+      }
+      project.config = { ...config, secretConnectors }
+    } else if (config === undefined) {
       delete project.config
     } else {
-      project.config = updates.config
+      project.config = config
     }
     touchedPortableConfig = true
   }

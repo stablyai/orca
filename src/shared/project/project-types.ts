@@ -88,7 +88,7 @@ export type ProjectUpdateArgs = {
       | 'config'
       | 'localWindowsRuntimePreference'
     >
-  >
+  > & { enableProtonPass?: boolean }
 }
 
 export type ProjectHostSetupState = 'ready' | 'not-set-up' | 'setting-up' | 'error' | 'unsupported'

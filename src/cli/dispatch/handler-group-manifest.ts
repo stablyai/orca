@@ -76,6 +76,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
     name: 'project',
     keys: [
       'project list',
+      'project run-protected',
       'project setups',
       'project setup-existing-folder',
       'project setup-clone',

@@ -111,6 +111,7 @@ const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
         localProfile: z.string().optional()
       })
       .optional(),
+    protonPass: z.object({ enabled: z.boolean() }).optional(),
     onepassword: z
       .object({
         enabled: z.boolean(),
@@ -164,6 +165,7 @@ export const ProjectUpdateIpcArgs = lazyZodSchema(() =>
       shortCode: z.string().optional(),
       members: z.array(ProjectMemberIpcArgs).max(128).optional(),
       config: ProjectConfigIpcArgs.optional(),
+      enableProtonPass: z.boolean().optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
     })
   })

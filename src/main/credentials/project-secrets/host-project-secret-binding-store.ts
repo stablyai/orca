@@ -2,26 +2,40 @@ import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { Project } from '../../../shared/project/project-types'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
 } from '../../../shared/project/project-config-types'
 import {
+  isProtonPassReference,
   summarizeSecretBinding,
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
+  type SetProjectSecretBindingInput,
+  type ProjectSecretReadinessResult,
   type ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
+import { captureProtonPassAccess } from './proton-pass-secret-provider'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import type { SecretRunOptions } from './shared-secret-run'
 import { foldBitbucketSshBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
   unsealProjectSecretString,
   writePrivateSecretStoreFile
 } from './project-secret-sealing'
+
+type SecretCheckArgs = {
+  projectId: string
+  declarations: readonly ProjectSecretDeclaration[]
+  connectors?: ProjectSecretConnectorsConfig
+  getProject?: () => Project | undefined
+  fresh?: boolean
+}
 
 type PersistedSecretBindingsFile = {
   version: 1
@@ -30,35 +44,7 @@ type PersistedSecretBindingsFile = {
   sealedBlobs: Record<string, string>
 }
 
-export type SetProjectSecretBindingInput =
-  | {
-      projectId: string
-      name: string
-      kind: 'host-vault'
-      literalValue: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'onepassword'
-      reference: string
-      account?: string
-    }
-  | {
-      projectId: string
-      name: string
-      kind: 'host-env'
-      envVarName: string
-    }
+export type { SetProjectSecretBindingInput } from '../../../shared/project/secrets/project-secret-types'
 
 export type ProjectSecretsReadinessSummary = {
   ready: boolean
@@ -109,11 +95,18 @@ export class HostProjectSecretBindingStore {
         const record = parsed as Partial<PersistedSecretBindingsFile>
         const rawBindings = Array.isArray(record.bindings) ? record.bindings : []
         // Strip legacy plaintext hint fields from persisted host-vault bindings on read.
-        const bindings = rawBindings.map((entry) =>
-          entry.value.kind === 'host-vault'
-            ? { ...entry, value: { kind: 'host-vault' as const, sealedRef: entry.value.sealedRef } }
-            : entry
-        )
+        const bindings = rawBindings.map((entry): HostProjectSecretBinding => {
+          if (entry.value.kind !== 'host-vault') {
+            return entry
+          }
+          const { sealedRef } = entry.value
+          return {
+            ...entry,
+            value: isProtonPassReference(sealedRef)
+              ? { kind: 'proton-pass', reference: sealedRef }
+              : { kind: 'host-vault', sealedRef }
+          }
+        })
         return {
           version: 1,
           bindings: foldBitbucketSshBindings(bindings),
@@ -128,7 +121,16 @@ export class HostProjectSecretBindingStore {
   }
 
   private async writeFile(data: PersistedSecretBindingsFile): Promise<void> {
-    await writePrivateSecretStoreFile(this.getFilePath(), JSON.stringify(data, null, 2))
+    // Older v1 readers report a missing vault blob for pass:// refs and preserve them on write.
+    const bindings = data.bindings.map((entry) =>
+      entry.value.kind === 'proton-pass'
+        ? { ...entry, value: { kind: 'host-vault', sealedRef: entry.value.reference } }
+        : entry
+    )
+    await writePrivateSecretStoreFile(
+      this.getFilePath(),
+      JSON.stringify({ ...data, bindings }, null, 2)
+    )
   }
 
   async listSummaries(projectId: string): Promise<ProjectSecretBindingSummary[]> {
@@ -146,6 +148,9 @@ export class HostProjectSecretBindingStore {
       const name = input.name.trim()
       if (!name) {
         throw new Error('Secret name is required')
+      }
+      if (input.kind === 'proton-pass' && connectors?.protonPass?.enabled !== true) {
+        throw new Error('Proton Pass is disconnected for this project')
       }
       if (connectors !== undefined) {
         if (input.kind === 'aws-secrets-manager' && !connectors.awsSecretsManager?.enabled) {
@@ -190,6 +195,11 @@ export class HostProjectSecretBindingStore {
           reference,
           ...(input.account?.trim() ? { account: input.account.trim() } : {})
         }
+      } else if (input.kind === 'proton-pass') {
+        if (!isProtonPassReference(input.reference)) {
+          throw new Error('Expected a pass://vault/item/field reference')
+        }
+        value = { kind: 'proton-pass', reference: input.reference }
       } else if (input.kind === 'host-env') {
         const envVarName = input.envVarName.trim()
         if (!envVarName) {
@@ -241,20 +251,17 @@ export class HostProjectSecretBindingStore {
   }
 
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
-  async resolveEnv(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    stage?: 'build' | 'runtime' | 'all'
-    fresh?: boolean
-  }): Promise<{
-    ready: boolean
-    resolvedEnv: Record<string, string>
-    entries: ProjectSecretCheckEntry[]
-  }> {
+  async resolveEnv(
+    args: SecretCheckArgs & SecretRunOptions & { stage?: 'build' | 'runtime' | 'all' }
+  ): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }
+    const bindingGeneration = this.resolver.generationFor(args.projectId)
+    const access =
+      args.getProject && args.connectors?.protonPass?.enabled
+        ? captureProtonPassAccess(args.getProject)
+        : undefined
     const data = await this.readFile()
     const awsConn = args.connectors?.awsSecretsManager
     const opConn = args.connectors?.onepassword
@@ -264,6 +271,9 @@ export class HostProjectSecretBindingStore {
           return false
         }
         if (entry.value.kind === 'aws-secrets-manager' && !awsConn?.enabled) {
+          return false
+        }
+        if (entry.value.kind === 'proton-pass' && args.connectors?.protonPass?.enabled !== true) {
           return false
         }
         if (entry.value.kind === 'onepassword' && !opConn?.enabled) {
@@ -295,25 +305,18 @@ export class HostProjectSecretBindingStore {
         }
         return entry
       })
-    const result = await this.resolver.resolve({
-      projectId: args.projectId,
-      declarations: args.declarations,
+    return this.resolver.resolve({
+      ...args,
       bindings,
-      stage: args.stage,
-      cacheSalt: JSON.stringify(args.connectors ?? null),
-      fresh: args.fresh
+      bindingGeneration,
+      cacheSalt: JSON.stringify([args.connectors, access?.revision]),
+      protonPassEnabled: access?.enabled
     })
-    return { ready: result.ready, resolvedEnv: result.resolvedEnv, entries: result.entries }
   }
 
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
-  async checkReadiness(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    connectors?: ProjectSecretConnectorsConfig
-    fresh?: boolean
-  }): Promise<ProjectSecretsReadinessSummary> {
-    const result = await this.resolveEnv({ ...args, stage: 'all' })
+  async checkReadiness(args: SecretCheckArgs): Promise<ProjectSecretsReadinessSummary> {
+    const result = await this.resolveEnv({ ...args, stage: 'all', signal: undefined })
     const protectionGap = hasSecretStore()
       ? getSecretStore().describeProtectionGap()
       : 'Host secret storage is not initialized'

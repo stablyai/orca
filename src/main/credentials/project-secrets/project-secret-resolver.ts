@@ -1,9 +1,16 @@
-import { dedupeInFlightRun } from '../../runtime/concurrency/in-flight-run-dedupe'
+import {
+  copyResult,
+  sharedSecretRun,
+  recordPendingProtonPass,
+  type SecretRunOptions,
+  type SecretRun
+} from './shared-secret-run'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
-import type {
-  HostProjectSecretBinding,
-  ProjectSecretCheckEntry,
-  ProjectSecretReadinessResult
+import {
+  isProtonPassReference,
+  type HostProjectSecretBinding,
+  type ProjectSecretCheckEntry,
+  type ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
 import {
   resolveAwsSecretsBatch,
@@ -15,6 +22,7 @@ import {
   type OnePasswordBatchRunner,
   type OnePasswordRefQuery
 } from './onepassword-secret-provider'
+import { resolveProtonPassBatch, withholdProtonPassFields } from './proton-pass-secret-provider'
 
 export type ProjectSecretResolverDeps = {
   readHostVaultSecret: (sealedRef: string) => Promise<string | null>
@@ -23,6 +31,7 @@ export type ProjectSecretResolverDeps = {
   onePasswordBatchRunner?: OnePasswordBatchRunner
   /** Optional host-owner allowlist of permitted external ref prefixes (defends against confused deputy). */
   allowedRefPrefixes?: {
+    protonPass?: readonly string[]
     onepassword?: readonly string[]
     awsSecretsManager?: readonly string[]
   }
@@ -48,26 +57,18 @@ function matchesAllowedPrefixes(
   return allowedPrefixes.some((prefix) => value.startsWith(prefix))
 }
 
-function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadinessResult {
-  return {
-    ready: result.ready,
-    entries: result.entries.map((entry) => ({ ...entry })),
-    resolvedEnv: { ...result.resolvedEnv }
-  }
-}
-
 /** Fail-closed host-side secret resolver for Project secret declarations.
- * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, and host env bindings locally. */
+ * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, Proton Pass CLI, and host env bindings locally. */
 export class ProjectSecretResolver {
   private readonly cache = new Map<string, CacheEntry>()
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
-  private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
+  private readonly inFlight = new Map<string, SecretRun>()
   private globalGeneration = 0
   private readonly projectGenerations = new Map<string, number>()
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
 
-  private generationFor(projectId: string): string {
+  generationFor(projectId: string): string {
     return `${this.globalGeneration}:${this.projectGenerations.get(projectId) ?? 0}`
   }
 
@@ -89,71 +90,80 @@ export class ProjectSecretResolver {
     }
   }
 
-  async resolve(args: {
-    projectId: string
-    declarations: readonly ProjectSecretDeclaration[]
-    bindings: readonly HostProjectSecretBinding[]
-    /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
-    stage?: 'build' | 'runtime' | 'all'
-    cacheSalt?: string
-    fresh?: boolean
-  }): Promise<ProjectSecretReadinessResult> {
+  async resolve(
+    args: SecretRunOptions & {
+      projectId: string
+      declarations: readonly ProjectSecretDeclaration[]
+      bindings: readonly HostProjectSecretBinding[]
+      /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
+      stage?: 'build' | 'runtime' | 'all'
+      protonPassEnabled?: () => boolean
+      bindingGeneration?: string
+      cacheSalt?: string
+      fresh?: boolean
+    }
+  ): Promise<ProjectSecretReadinessResult> {
     const stage = args.stage ?? 'runtime'
     const activeDeclarations = args.declarations.filter((decl) => {
-      if (stage === 'all') {
-        return true
-      }
-      const declStage = decl.stage ?? 'runtime'
-      if (stage === 'build') {
-        return declStage === 'build' || declStage === 'both'
-      }
-      return declStage === 'runtime' || declStage === 'both'
+      return stage === 'all' || decl.stage === 'both' || (decl.stage ?? 'runtime') === stage
     })
     const now = (this.deps.now ?? Date.now)()
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
+    const hasProton = activeDeclarations.some(
+      (d) => bindingByName.get(d.name)?.value.kind === 'proton-pass'
+    )
     // Key by each secret's binding source (refs, never values) so a run over replaced bindings
     // can neither serve nor overwrite the result for their replacement.
     const sources = JSON.stringify(
       activeDeclarations.map((d) => [d.name, bindingByName.get(d.name)?.value ?? null])
     )
     const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
-    const startGeneration = this.generationFor(args.projectId)
-    const run = async (): Promise<ProjectSecretReadinessResult> => {
-      const result = await this.resolveUncached(bindingByName, activeDeclarations)
+    const startGeneration = args.bindingGeneration ?? this.generationFor(args.projectId)
+    const enabled = () =>
+      this.generationFor(args.projectId) === startGeneration && (args.protonPassEnabled?.() ?? true)
+    const run = async (options: SecretRunOptions) => {
+      const result = await this.resolveUncached(bindingByName, activeDeclarations, enabled, options)
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
+        // A locked or revoked Proton Pass session must take effect on the next launch.
+        !hasProton &&
         result.entries.every((entry) => entry.status === 'resolved') &&
         this.generationFor(args.projectId) === startGeneration
       ) {
-        this.cache.set(cacheKey, {
-          result,
-          expiresAt: now + (this.deps.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS)
-        })
+        const expiresAt = now + (this.deps.cacheTtlMs ?? DEFAULT_CACHE_TTL_MS)
+        this.cache.set(cacheKey, { result, expiresAt })
       }
       return result
     }
-    if (args.fresh) {
-      return copyResult(await run())
-    }
-    const cached = this.cache.get(cacheKey)
+    const cached = !args.fresh && this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
       return copyResult(cached.result)
     }
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
-    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
+    const runKey = `${cacheKey}\u0000${startGeneration}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
+    const options = hasProton ? args : {}
+    const result = copyResult(
+      await (args.fresh ? run(options) : sharedSecretRun(this.inFlight, runKey, run, options))
+    )
+    if (hasProton && !enabled()) {
+      withholdProtonPassFields(result)
+    }
+    return result
   }
 
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
-    activeDeclarations: readonly ProjectSecretDeclaration[]
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    protonPassEnabled: () => boolean,
+    { signal, progress }: SecretRunOptions
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []
-    const opQueries: { query: OnePasswordRefQuery; required: boolean }[] = []
+    const protonQueries: { name: string; required: boolean; reference: string }[] = []
+    const opQueries: (OnePasswordRefQuery & { required: boolean })[] = []
 
     for (const decl of activeDeclarations) {
       const required = decl.required !== false
@@ -226,16 +236,24 @@ export class ProjectSecretResolver {
           })
           continue
         }
-        awsQueries.push({
-          name: decl.name,
-          required,
-          query: {
-            secretId: value.secretId,
-            ...(value.jsonKey ? { jsonKey: value.jsonKey } : {}),
-            ...(value.region ? { region: value.region } : {}),
-            ...(value.profile ? { profile: value.profile } : {})
-          }
-        })
+        const { kind: _kind, ...query } = value
+        awsQueries.push({ name: decl.name, required, query })
+      } else if (value.kind === 'proton-pass') {
+        const { reference } = value
+        if (
+          !isProtonPassReference(reference) ||
+          !matchesAllowedPrefixes(reference, this.deps.allowedRefPrefixes?.protonPass)
+        ) {
+          entries.push({
+            name: decl.name,
+            required,
+            status: 'ref-rejected',
+            providerKind: value.kind,
+            error: 'Invalid or disallowed Proton Pass reference'
+          })
+          continue
+        }
+        protonQueries.push({ name: decl.name, required, reference })
       } else if (value.kind === 'onepassword') {
         if (!matchesAllowedPrefixes(value.reference, this.deps.allowedRefPrefixes?.onepassword)) {
           entries.push({
@@ -249,62 +267,58 @@ export class ProjectSecretResolver {
         }
         opQueries.push({
           required,
-          query: {
-            name: decl.name,
-            reference: value.reference,
-            ...(value.account ? { account: value.account } : {})
-          }
+          name: decl.name,
+          reference: value.reference,
+          ...(value.account ? { account: value.account } : {})
         })
       }
     }
 
-    if (awsQueries.length > 0) {
-      const awsResult = await resolveAwsSecretsBatch(awsQueries, this.deps.awsFetchSecretString)
-      for (const item of awsQueries) {
-        const secret = awsResult.resolved.get(item.name)
+    const collectBatch = (
+      providerKind: 'onepassword' | 'aws-secrets-manager' | 'proton-pass',
+      items: readonly { name: string; required: boolean }[],
+      batch: { resolved: Map<string, string>; errors: Map<string, string> }
+    ): void => {
+      for (const { name, required } of items) {
+        const secret = batch.resolved.get(name)
         if (secret !== undefined) {
-          resolvedEnv[item.name] = secret
-          entries.push({
-            name: item.name,
-            required: item.required,
-            status: 'resolved',
-            providerKind: 'aws-secrets-manager'
-          })
+          resolvedEnv[name] = secret
+          entries.push({ name, required, status: 'resolved', providerKind })
         } else {
+          const provider = {
+            onepassword: '1Password',
+            'aws-secrets-manager': 'AWS Secrets Manager',
+            'proton-pass': 'Proton Pass'
+          }[providerKind]
           entries.push({
-            name: item.name,
-            required: item.required,
+            name,
+            required,
             status: 'resolution-failed',
-            providerKind: 'aws-secrets-manager',
-            error: awsResult.errors.get(item.name) ?? 'AWS Secrets Manager resolution failed'
+            providerKind,
+            error: batch.errors.get(name) ?? `${provider} resolution failed`
           })
         }
       }
     }
-
+    if (awsQueries.length > 0) {
+      collectBatch(
+        'aws-secrets-manager',
+        awsQueries,
+        await resolveAwsSecretsBatch(awsQueries, this.deps.awsFetchSecretString)
+      )
+    }
     if (opQueries.length > 0) {
       const opRunner = this.deps.onePasswordBatchRunner ?? resolveOnePasswordBatch
-      const opResult = await opRunner(opQueries.map((item) => item.query))
-      for (const item of opQueries) {
-        const secret = opResult.resolved.get(item.query.name)
-        if (secret !== undefined) {
-          resolvedEnv[item.query.name] = secret
-          entries.push({
-            name: item.query.name,
-            required: item.required,
-            status: 'resolved',
-            providerKind: 'onepassword'
-          })
-        } else {
-          entries.push({
-            name: item.query.name,
-            required: item.required,
-            status: 'resolution-failed',
-            providerKind: 'onepassword',
-            error: opResult.errors.get(item.query.name) ?? '1Password resolution failed'
-          })
-        }
-      }
+      collectBatch(
+        'onepassword',
+        opQueries,
+        await opRunner(opQueries.map(({ required: _required, ...query }) => query))
+      )
+    }
+    if (protonQueries.length > 0) {
+      recordPendingProtonPass(progress, entries, resolvedEnv, protonQueries)
+      const batch = await resolveProtonPassBatch(protonQueries, protonPassEnabled, signal)
+      collectBatch('proton-pass', protonQueries, batch)
     }
 
     const ready = entries.every((entry) => entry.status === 'resolved' || !entry.required)

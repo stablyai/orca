@@ -10,6 +10,8 @@ import type {
 import { getRepoRoutingConnectionId } from '../../../shared/execution-host/execution-host'
 import { parseOrcaYaml } from '../../../shared/workspace-setup/orca-yaml'
 import { getHostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
+import type { SecretResolutionProgress } from '../../credentials/project-secrets/shared-secret-run'
+import { PromiseSettlementWaiters } from '../../../shared/concurrency/promise-settlement-waiters'
 import {
   isAllowedProjectSecretEnvName,
   mergeSecretDeclarations
@@ -34,11 +36,14 @@ export type ResolveProjectRuntimeContextArgs = {
   stage?: 'build' | 'runtime'
   /** Optional wall-clock budget for external secret resolution so interactive terminals never hang. */
   timeoutMs?: number
+  signal?: AbortSignal
   resolveSecrets?: (args: {
     projectId: string
     declarations: readonly ProjectSecretDeclaration[]
     connectors?: ProjectSecretConnectorsConfig
     stage: 'build' | 'runtime'
+    signal?: AbortSignal
+    progress?: SecretResolutionProgress
   }) => Promise<ProjectSecretReadinessResult>
 }
 
@@ -147,25 +152,29 @@ function filterDeclarationsForPrincipal(
 }
 
 async function resolveWithOptionalTimeout<T>(
-  promise: Promise<T>,
-  timeoutMs: number | undefined
+  start: (signal?: AbortSignal) => Promise<T>,
+  timeoutMs: number | undefined,
+  signal?: AbortSignal
 ): Promise<{ timedOut: false; value: T } | { timedOut: true }> {
-  if (!timeoutMs || timeoutMs <= 0) {
-    return { timedOut: false, value: await promise }
+  signal?.throwIfAborted()
+  if (!signal && (!timeoutMs || timeoutMs <= 0)) {
+    return { timedOut: false, value: await start() }
   }
-  let timer: NodeJS.Timeout | undefined
+  const controller = new AbortController()
+  const timeout = new Error('Project secret resolution timed out')
   try {
-    return await Promise.race([
-      promise.then((value) => ({ timedOut: false as const, value })),
-      new Promise<{ timedOut: true }>((resolve) => {
-        timer = setTimeout(() => resolve({ timedOut: true }), timeoutMs)
-        timer.unref?.()
-      })
-    ])
-  } finally {
-    if (timer) {
-      clearTimeout(timer)
+    const value = await new PromiseSettlementWaiters(start(controller.signal)).wait({
+      signal,
+      timeoutMs: timeoutMs && timeoutMs > 0 ? timeoutMs : undefined,
+      createTimeoutError: () => timeout,
+      onAbandon: () => controller.abort()
+    })
+    return { timedOut: false, value }
+  } catch (error) {
+    if (error === timeout) {
+      return { timedOut: true }
     }
+    throw error
   }
 }
 
@@ -235,16 +244,26 @@ export async function resolveProjectRuntimeContext(
 
   const stage = args.stage ?? 'runtime'
   const resolveFn =
-    args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
+    args.resolveSecrets ??
+    ((params) =>
+      getHostProjectSecretBindingStore().resolveEnv({
+        ...params,
+        getProject: () => args.store?.getProjects().find((p) => p.id === project.id)
+      }))
 
+  const progress: SecretResolutionProgress = {}
   const settled = await resolveWithOptionalTimeout(
-    resolveFn({
-      projectId: project.id,
-      declarations: effectiveDeclarations,
-      connectors: project.config?.secretConnectors,
-      stage
-    }),
-    args.timeoutMs
+    (signal) =>
+      resolveFn({
+        signal,
+        progress,
+        projectId: project.id,
+        declarations: effectiveDeclarations,
+        connectors: project.config?.secretConnectors,
+        stage
+      }),
+    args.timeoutMs,
+    args.signal
   )
 
   if (settled.timedOut) {
@@ -253,17 +272,10 @@ export async function resolveProjectRuntimeContext(
       principal: args.principal.kind,
       timeoutMs: args.timeoutMs
     })
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: true
-    }
   }
 
-  const result = settled.value
-  for (const [key, value] of Object.entries(result.resolvedEnv)) {
+  const result = settled.timedOut ? progress.beforeProtonPass : settled.value
+  for (const [key, value] of Object.entries(result?.resolvedEnv ?? {})) {
     if (isAllowedProjectSecretEnvName(key)) {
       env[key] = value
     }
@@ -271,7 +283,7 @@ export async function resolveProjectRuntimeContext(
 
   const missingRequiredSecrets: string[] = []
   const failedRequiredSecrets: { name: string; error?: string }[] = []
-  for (const entry of result.entries) {
+  for (const entry of result?.entries ?? []) {
     if (!entry.required) {
       continue
     }
@@ -296,6 +308,6 @@ export async function resolveProjectRuntimeContext(
     env,
     missingRequiredSecrets,
     failedRequiredSecrets,
-    timedOut: false
+    timedOut: settled.timedOut
   }
 }

@@ -38,6 +38,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { requestProtectedCommand } from './protected-command'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -110,6 +111,7 @@ function resolveSetupPathArgument(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
+  'project run-protected': requestProtectedCommand,
   'project list': async ({ client, json }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
     printResult(result, json, formatProjectList)

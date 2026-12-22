@@ -31,6 +31,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import type {
+  SetProjectSecretBindingInput,
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
@@ -136,19 +137,7 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
-export type SetProjectSecretBindingArgs =
-  | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | { projectId: string; name: string; kind: 'onepassword'; reference: string; account?: string }
-  | { projectId: string; name: string; kind: 'host-env'; envVarName: string }
+export type SetProjectSecretBindingArgs = SetProjectSecretBindingInput
 
 export type ProjectsApi = {
   list: () => Promise<Project[]>
