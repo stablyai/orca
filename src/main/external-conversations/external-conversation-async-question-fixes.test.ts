@@ -80,6 +80,15 @@ const makeLinkStore = (link: ExternalConversationLink): ExternalConversationLink
   }
 }
 
+const makeTestHost = (chat: ConversationChat): ExternalConversationHost => ({
+  chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
+  bots: {
+    refusal: () => null,
+    open: async () => ({ worktreeId: SCOPE.workspaceId, sessionId: SESSION_ID, agent: 'codex' }),
+    workLinks: async () => []
+  }
+})
+
 function createRig(options?: { conversation?: ConversationKey; localBridge?: boolean }) {
   const db = new OrchestrationDb(':memory:')
   const conversation = options?.conversation ?? THREAD
@@ -256,14 +265,7 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
     })
   } as unknown as ConversationChat
 
-  const host: ExternalConversationHost = {
-    chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
-    bots: {
-      refusal: () => null,
-      open: async () => ({ worktreeId: SCOPE.workspaceId, sessionId: SESSION_ID, agent: 'codex' }),
-      workLinks: async () => []
-    }
-  }
+  const host = makeTestHost(chat)
 
   const seam = new ExternalConversationSeam({
     store,
@@ -480,13 +482,21 @@ function createIMessageRig(generation: string) {
       now: () => 2_000
     }
   )
+  let nextRowId = 1
   return {
     r,
-    owner,
     bridge,
     sentReplies,
-    pushRow: (row: SelfRow) => {
-      incomingRows.push(row)
+    reply: (text: string) => {
+      const id = nextRowId++
+      incomingRows.push({
+        id,
+        key: `k-${generation}-${id}`,
+        sender: owner,
+        text,
+        created: 2_000 + id * 10,
+        fromMe: false
+      })
     }
   }
 }
@@ -535,27 +545,13 @@ describe('PR #71684 review-note regression tests', () => {
       const spy = vi
         .spyOn(im.r.seam, 'answer')
         .mockResolvedValueOnce({ outcome: 'unknown', reason: 'writer_failed' })
-      im.pushRow({
-        id: 1,
-        key: 'k-unk-1',
-        sender: im.owner,
-        text: `1 ${code}`,
-        created: 2_050,
-        fromMe: false
-      })
+      im.reply(`1 ${code}`)
       await im.bridge.poll()
       expect(spy).toHaveBeenCalledTimes(1)
       spy.mockRestore()
 
       // Code was NOT dropped on unknown, so retrying with the same code still answers.
-      im.pushRow({
-        id: 2,
-        key: 'k-unk-2',
-        sender: im.owner,
-        text: `1 ${code}`,
-        created: 2_060,
-        fromMe: false
-      })
+      im.reply(`1 ${code}`)
       await im.bridge.poll()
       expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
     } finally {
@@ -626,14 +622,7 @@ describe('PR #71684 review-note regression tests', () => {
       await im.r.flush()
 
       // Replying with the original code shown to the user must still answer the async question.
-      im.pushRow({
-        id: 101,
-        key: 'imsg-reply-1',
-        sender: im.owner,
-        text: `1 ${originalCode}`,
-        created: 2_100,
-        fromMe: false
-      })
+      im.reply(`1 ${originalCode}`)
       await im.bridge.poll()
       expect(im.r.sentTexts.at(-1)).toContain('> Pick a color?\n\nRed')
       expect(
@@ -733,6 +722,8 @@ describe('PR #71684 review-note regression tests', () => {
     const pointSpy = vi.spyOn(journalDb.readers, 'point')
     let nextReply = 1
     const sent: string[] = []
+    let hydratedSaved = false
+    const conv = { source: 'telegram' as const, externalId: link.externalId }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub exercising real journalDb.readers.point and seam.send on an at-rest session.
     const chat = {
       deps: {
@@ -742,8 +733,40 @@ describe('PR #71684 review-note regression tests', () => {
         },
         journalDatabase: journalDb
       },
-      publishedWork: () => undefined,
-      readStatusSummary: () => undefined,
+      publishedWork: () =>
+        hydratedSaved
+          ? {
+              actionablePrompts: [],
+              activeTurnOpener: null,
+              asyncQuestionOpener: {
+                itemId: 'user-open-restart-1',
+                revision: 0,
+                sequence: 1,
+                observedAt: 1_010,
+                body: {
+                  kind: 'message' as const,
+                  role: 'user' as const,
+                  blocks: [{ type: 'text' as const, text: 'Ask' }],
+                  origin: 'connector' as const,
+                  connectorConversation: conv
+                }
+              }
+            }
+          : undefined,
+      readStatusSummary: () =>
+        hydratedSaved
+          ? {
+              sessionId: SESSION_ID,
+              status: 'idle' as const,
+              awaitsAnswer: true as const,
+              awaitsQuestion: {
+                itemId: askRow.itemId,
+                text: 'Second shape?',
+                singlePick: true as const,
+                options: [{ label: 'Triangle' }, { label: 'Star' }]
+              }
+            }
+          : undefined,
       conversation: async () => ({ journal: { queuedMessages: { returned: async () => [] } } }),
       currentWork: async () => null,
       subscribeTurnCompletions: () => () => {},
@@ -774,61 +797,42 @@ describe('PR #71684 review-note regression tests', () => {
         }
       }
     } as unknown as ConversationChat
-    const host: ExternalConversationHost = {
-      chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
-      bots: {
-        refusal: () => null,
-        open: async () => ({
-          worktreeId: SCOPE.workspaceId,
-          sessionId: SESSION_ID,
-          agent: 'codex'
-        }),
-        workLinks: async () => []
-      }
-    }
+    const host = makeTestHost(chat)
+    const paneListeners = new Set<(change: AgentPaneChange) => void>()
     const seam = new ExternalConversationSeam({
       store,
       receipts: new DeliveryReceipts(() => db),
       onWorkspaceRemoved: () => () => {},
       readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
+      onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
       promptsAudience: () => true
     })
     try {
-      // 1) Watch after restart performs zero journal point reads and posts no fresh card.
+      // 1) Watch after restart does zero point reads and posts no card, even on idle saved-status hydration.
       const seen: ConversationEvent[] = []
-      const unwatch = seam.watch(asLocalBridge(host), (event) => {
-        if (event.kind !== 'snapshot') {
-          seen.push(event)
-        }
-      })
-      await Promise.resolve()
+      const unwatch = seam.watch(asLocalBridge(host), (e) => e.kind !== 'snapshot' && seen.push(e))
+      hydratedSaved = true
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
+      paneListeners.forEach((fn) => fn({ paneKey: PANE_KEY } as AgentPaneChange))
+      hydratedSaved = false
       await Promise.resolve()
       expect(pointSpy).not.toHaveBeenCalled()
       expect(seen).toEqual([])
       unwatch()
 
       // 2) Tapping the old pre-restart card performs one point read and confirms it is still open.
-      expect(
-        await seam.openAsyncQuestion(host, { source: 'telegram', externalId: link.externalId })
-      ).toEqual({ itemId: askRow.itemId, text: 'Second shape?' })
+      expect(await seam.openAsyncQuestion(host, conv)).toEqual({
+        itemId: askRow.itemId,
+        text: 'Second shape?'
+      })
       expect(pointSpy).toHaveBeenCalledTimes(1)
 
       // 3) A typed reply after restart delivers to the agent and closes the open question in SQLite.
-      expect(
-        await seam.send(
-          host,
-          { source: 'telegram', externalId: link.externalId },
-          'typed-after-1',
-          {
-            text: 'Triangle'
-          }
-        )
-      ).toEqual({ outcome: 'accepted' })
+      expect(await seam.send(host, conv, 'typed-after-1', { text: 'Triangle' })).toEqual({
+        outcome: 'accepted'
+      })
       expect(sent).toEqual(['Triangle'])
-      expect(
-        await seam.openAsyncQuestion(host, { source: 'telegram', externalId: link.externalId })
-      ).toBeNull()
+      expect(await seam.openAsyncQuestion(host, conv)).toBeNull()
 
       // 4) Re-seed a fresh open question and confirm cold Slack/Discord button answer still works.
       const j2 = await openJournal()
@@ -838,14 +842,7 @@ describe('PR #71684 review-note regression tests', () => {
         { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
       )
       await j2.close()
-      expect(
-        await seam.answer(
-          host,
-          { source: 'telegram', externalId: link.externalId },
-          ask2.itemId,
-          '1'
-        )
-      ).toEqual({ outcome: 'accepted' })
+      expect(await seam.answer(host, conv, ask2.itemId, '1')).toEqual({ outcome: 'accepted' })
       expect(sent.at(-1)).toBe('> Second shape?\n\nTriangle')
     } finally {
       seam.dispose('connectors_disabled')

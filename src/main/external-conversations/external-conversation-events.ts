@@ -81,7 +81,9 @@ export class ConversationEvents {
         // The turn's start first, then what that turn is doing.
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
-        this.syncAsync(change.paneKey)
+        if (this.chats.turnBusy(change.paneKey)) {
+          this.syncAsync(change.paneKey)
+        }
       })
       const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
       this.release = () => {
