@@ -255,6 +255,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export type FirefoxProfileFolder = DiscoveredFirefoxProfile
 
+export function firefoxImportProfiles(rows: { profile: BrowserProfile }[]): BrowserProfile[] {
+  const counts = new Map<string, number>()
+  for (const { profile } of rows) {
+    counts.set(profile.name, (counts.get(profile.name) ?? 0) + 1)
+  }
+  const profiles = rows.map(({ profile: { name, directory } }) => ({
+    name: counts.get(name) === 1 ? name : `${directory} · ${name}`,
+    directory
+  }))
+  // A registered name can itself equal a generated label.
+  if (new Set(profiles.map(({ name }) => name)).size !== profiles.length) {
+    profiles.forEach((profile, i) => {
+      profile.name = `${i + 1}. ${profile.directory} · ${rows[i].profile.name}`
+    })
+  }
+  return profiles
+}
+
 export function firefoxProfilesRoot(): string | null {
   return firefoxInstallLocations()[0]?.profilesRoot ?? null
 }

@@ -5,6 +5,7 @@ import {
   browserRootPath,
   discoverChromiumProfiles,
   discoverFirefoxProfiles,
+  firefoxImportProfiles,
   isSafeBrowserProfileDirectory,
   type DetectedBrowser,
   type FirefoxProfileFolder
@@ -29,7 +30,6 @@ export async function detectFirefox(options?: {
   }
   const requireCookies = options?.requireCookies !== false
   const eligible: { profile: FirefoxProfileFolder; cookiesPath: string | null }[] = []
-  const nameCounts = new Map<string, number>()
 
   // Keep only folders with Firefox cookies or history, probing in bounded batches.
   for (let offset = 0; offset < folders.length; offset += FIREFOX_PROBE_BATCH_SIZE) {
@@ -49,8 +49,6 @@ export async function detectFirefox(options?: {
     for (const entry of checks) {
       if (entry !== null) {
         eligible.push(entry)
-        const { name } = entry.profile
-        nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
       }
     }
   }
@@ -65,11 +63,7 @@ export async function detectFirefox(options?: {
     family: 'firefox',
     label: 'Firefox',
     cookiesPath: selected.cookiesPath ?? join(selected.profile.folder, 'cookies.sqlite'),
-    // The picker and the cookie approval prompt both identify the source by this name.
-    profiles: eligible.map(({ profile: { name, directory } }) => ({
-      name: nameCounts.get(name) === 1 ? name : `${directory} · ${name}`,
-      directory
-    })),
+    profiles: firefoxImportProfiles(eligible),
     selectedProfile: selected.profile.directory,
     profileFolders: new Map(
       eligible.map(({ profile: { directory, folder } }) => [directory, folder])

@@ -335,11 +335,7 @@ describe('discoverFirefoxProfiles and detectFirefox with profiles.ini', () => {
       const flatpakProfile = createProfileDir(join(flatpakRoot, 'flat5678.work'))
 
       const profiles = await discoverFirefoxProfiles()
-      expect(profiles.map((profile) => profile.name)).toEqual([
-        'default-release',
-        'work',
-        'SnapCustom'
-      ])
+      expect(profiles.map((profile) => profile.name)).toEqual(['SnapAlias', 'work', 'SnapCustom'])
 
       const detected = await detectFirefox()
       expect(detected?.cookiesPath).toBe(join(snapProfile, 'cookies.sqlite'))

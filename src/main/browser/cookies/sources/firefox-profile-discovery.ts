@@ -1,4 +1,5 @@
 import { basename, join, resolve } from 'node:path'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
   MAX_PROFILES_INI_BYTES,
   errnoCode,
@@ -38,7 +39,6 @@ export type DiscoveredFirefoxProfile = {
 
 type ProbedIniEntry = {
   profile: FirefoxIniProfile
-  lexicalKey: string
   stat: FirefoxFolderStat | null
   realFolder: string
 }
@@ -46,28 +46,6 @@ type ProbedIniEntry = {
 function inodeKey(stat: FirefoxFolderStat | null): string | null {
   // Some virtual/network Windows filesystems report ino === 0n.
   return stat && stat.ino !== 0n ? `${stat.dev}:${stat.ino}` : null
-}
-
-async function mapWithConcurrency<T, R>(
-  items: readonly T[],
-  limit: number,
-  worker: (item: T) => Promise<R>
-): Promise<R[]> {
-  if (items.length === 0) {
-    return []
-  }
-  const results: R[] = []
-  let nextIndex = 0
-  const runnerCount = Math.min(limit, items.length)
-  const runners = Array.from({ length: runnerCount }, async () => {
-    while (nextIndex < items.length) {
-      const index = nextIndex
-      nextIndex += 1
-      results[index] = await worker(items[index])
-    }
-  })
-  await Promise.all(runners)
-  return results
 }
 
 async function readProfilesIniFromDir(
@@ -96,9 +74,15 @@ export async function discoverFirefoxProfilesWithFs(
   const isWin32 = process.platform === 'win32'
   const folders: DiscoveredFirefoxProfile[] = []
   const usedIds = new Set<string>()
-  const seenLexical = new Map<string, DiscoveredFirefoxProfile | null>()
-  const seenRealPaths = new Set<string>()
-  const seenInodes = new Set<string>()
+  const byPath = new Map<string, DiscoveredFirefoxProfile>()
+  const byInode = new Map<string, DiscoveredFirefoxProfile>()
+  const named = new Set<DiscoveredFirefoxProfile>()
+  const applyName = (profile: DiscoveredFirefoxProfile, name?: string) => {
+    if (name && !named.has(profile)) {
+      profile.name = name
+      named.add(profile)
+    }
+  }
   const seenRootInodes = new Set<string>()
   const scannedRootBatches: { profilesRoot: string; dirs: string[] }[] = []
   const iniDirsToRead: string[] = []
@@ -149,7 +133,7 @@ export async function discoverFirefoxProfilesWithFs(
         for (const dir of entries) {
           const folder = join(resolvedRoot, dir)
           const lexicalKey = isWin32 ? folder.toLowerCase() : folder
-          if (seenLexical.has(lexicalKey)) {
+          if (byPath.has(lexicalKey)) {
             continue
           }
           // Primary dirs matching custom-<hex> are hashed so they can never hijack a custom profile id.
@@ -165,7 +149,7 @@ export async function discoverFirefoxProfilesWithFs(
             continue
           }
           const scanned = { name: firefoxProfileDisplayName(dir), directory: id, folder }
-          seenLexical.set(lexicalKey, scanned)
+          byPath.set(lexicalKey, scanned)
           usedIds.add(id)
           folders.push(scanned)
         }
@@ -178,7 +162,7 @@ export async function discoverFirefoxProfilesWithFs(
   }
 
   // Pass 2: collect all profiles.ini entries across locations and deduplicate lexical hits before any FS probes.
-  const pending: { profile: FirefoxIniProfile; lexicalKey: string }[] = []
+  const pending = new Map<string, FirefoxIniProfile>()
   for (const iniDir of iniDirsToRead) {
     const registered = await readProfilesIniFromDir(iniDir, fsApi)
     if (registered.length === 0) {
@@ -187,20 +171,21 @@ export async function discoverFirefoxProfilesWithFs(
     registered.sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
     for (const profile of registered) {
       const lexicalKey = firefoxProfileFolderKey(profile.folder)
-      const scanned = seenLexical.get(lexicalKey)
-      // Keep the scanned directory ID. Firefox renames the profile without moving its folder.
-      seenLexical.set(lexicalKey, null)
-      if (scanned !== undefined) {
-        if (scanned && profile.name) {
-          scanned.name = profile.name
-        }
+      const scanned = byPath.get(lexicalKey)
+      if (scanned) {
+        applyName(scanned, profile.name)
         continue
       }
-      pending.push({ profile, lexicalKey })
+      const prior = pending.get(lexicalKey)
+      if (prior) {
+        prior.name ??= profile.name
+      } else {
+        pending.set(lexicalKey, profile)
+      }
     }
   }
 
-  if (pending.length === 0) {
+  if (pending.size === 0) {
     return folders
   }
 
@@ -212,9 +197,13 @@ export async function discoverFirefoxProfilesWithFs(
     const rootForChildren = realRoot && realRoot !== batch.profilesRoot ? realRoot : null
     for (const dir of batch.dirs) {
       const folder = join(batch.profilesRoot, dir)
+      const scanned = byPath.get(isWin32 ? folder.toLowerCase() : folder)
+      if (!scanned) {
+        continue
+      }
       if (rootForChildren) {
         const realChild = join(rootForChildren, dir)
-        seenRealPaths.add(isWin32 ? realChild.toLowerCase() : realChild)
+        byPath.set(isWin32 ? realChild.toLowerCase() : realChild, scanned)
       }
       const baseLower = dir.toLowerCase()
       const existing = rootFoldersByBasenameLower.get(baseLower)
@@ -227,28 +216,34 @@ export async function discoverFirefoxProfilesWithFs(
   }
 
   // Probe external entries concurrently with bounded parallelism off the main event loop, then merge in order.
-  const probed = await mapWithConcurrency<
-    { profile: FirefoxIniProfile; lexicalKey: string },
-    ProbedIniEntry
-  >(pending, PROBE_CONCURRENCY, async ({ profile, lexicalKey }) => {
-    const stat = await fsApi.statPath(profile.folder)
-    if (!stat || !stat.isDirectory()) {
-      return { profile, lexicalKey, stat: null, realFolder: profile.folder }
+  const probed = await mapWithConcurrency<FirefoxIniProfile, ProbedIniEntry>(
+    [...pending.values()],
+    PROBE_CONCURRENCY,
+    async (profile) => {
+      const stat = await fsApi.statPath(profile.folder)
+      if (!stat || !stat.isDirectory()) {
+        return { profile, stat: null, realFolder: profile.folder }
+      }
+      const realFolder = (await fsApi.realpath(profile.folder)) ?? profile.folder
+      return { profile, stat, realFolder }
     }
-    const realFolder = (await fsApi.realpath(profile.folder)) ?? profile.folder
-    return { profile, lexicalKey, stat, realFolder }
-  })
+  )
 
   for (const entry of probed) {
     if (!entry.stat) {
       continue
     }
     const realKey = firefoxProfileFolderKey(entry.realFolder)
-    if (seenRealPaths.has(realKey) || (realKey !== entry.lexicalKey && seenLexical.has(realKey))) {
+    const entryInode = inodeKey(entry.stat)
+    const existing = byPath.get(realKey) ?? (entryInode && byInode.get(entryInode))
+    if (existing) {
+      applyName(existing, entry.profile.name)
       continue
     }
-    const entryInode = inodeKey(entry.stat)
-    if (entryInode && seenInodes.has(entryInode)) {
+
+    const direct = pending.get(realKey)
+    if (direct && direct !== entry.profile) {
+      direct.name ??= entry.profile.name
       continue
     }
 
@@ -260,12 +255,15 @@ export async function discoverFirefoxProfilesWithFs(
           if (!stattedRootFolders.has(candidate)) {
             stattedRootFolders.add(candidate)
             const candidateInode = inodeKey(await fsApi.statPath(candidate))
-            if (candidateInode) {
-              seenInodes.add(candidateInode)
+            const scanned = byPath.get(firefoxProfileFolderKey(candidate))
+            if (candidateInode && scanned) {
+              byInode.set(candidateInode, scanned)
             }
           }
         }
-        if (seenInodes.has(entryInode)) {
+        const alias = byInode.get(entryInode)
+        if (alias) {
+          applyName(alias, entry.profile.name)
           continue
         }
       }
@@ -275,13 +273,15 @@ export async function discoverFirefoxProfilesWithFs(
     if (usedIds.has(id)) {
       continue
     }
-    seenRealPaths.add(realKey)
+    const { name, folder } = entry.profile
+    const added = { name: basename(folder), directory: id, folder }
+    applyName(added, name)
+    byPath.set(realKey, added)
     if (entryInode) {
-      seenInodes.add(entryInode)
+      byInode.set(entryInode, added)
     }
     usedIds.add(id)
-    const { name, folder } = entry.profile
-    folders.push({ name: name ?? basename(folder), directory: id, folder })
+    folders.push(added)
   }
 
   return folders

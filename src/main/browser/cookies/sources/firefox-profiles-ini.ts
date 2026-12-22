@@ -3,6 +3,7 @@ import { join, posix, win32 } from 'node:path'
 
 export const MAX_PROFILES_INI_BYTES = 1024 * 1024
 
+const MAX_PROFILE_NAME_LENGTH = 1024
 const CUSTOM_PROFILE_ID_RE = /^custom-[0-9a-f]{16}$/
 
 export type FirefoxInstallLocation = {
@@ -163,7 +164,9 @@ export function parseFirefoxProfilesIni(
       } else if (key === 'isrelative') {
         currentProfile.isRelative = value
       } else if (key === 'name') {
-        currentProfile.name = value
+        // Registered names also reach approval prompts and terminal output.
+        currentProfile.name =
+          value.length <= MAX_PROFILE_NAME_LENGTH && !/\p{Cc}/u.test(value) ? value : undefined
       } else if (key === 'default') {
         currentProfile.isDefault = value === '1'
       }
