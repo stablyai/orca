@@ -1057,7 +1057,8 @@
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
       "invites": "Invites",
-      "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back."
+      "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
+      "allBots": "All bots"
     },
     "computers": {
       "pairComputer": "Pair a computer"

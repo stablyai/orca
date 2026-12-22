@@ -3,7 +3,6 @@ import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { MobileAgentListRow, type AgentListRowHandlers } from '../agents/MobileAgentListRows'
-import type { FeedLine } from '../agents/MobileAgentSimpleRowContent'
 import { LIST_LEADING_SLOT } from '../components/list/ListRow'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -57,7 +56,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
   const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
-  const row = (agent: AgentListRow, feedLine: FeedLine) => (
+  const row = (agent: AgentListRow) => (
     <MobileAgentListRow
       key={agent.key}
       row={agent}
@@ -69,41 +68,29 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       staleStateEmpty
       visibilityKey={agent.key}
       simple
-      feedLine={feedLine}
+      feedPlace
     />
   )
-  const askText = (ask: FeedAsk) => feedAskText(ask, t)
   const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
   const askRow = (line: FeedAskRow) => {
     const age = formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
-      // A plain chat is known by its workspace; what it asks follows, muted.
+      // A plain chat is known by its workspace.
       const { row: agent } = line.ask
-      const ask = askText(line.ask)
-      const where = agent.entry.workspaceName
+      const { agentType } = agent.entry.agent
       return (
         <MobileHomeFeedAskRow
           key={line.key}
-          leading={
-            agent.entry.agent.agentType ? (
-              <MobileAgentIcon agentId={agent.entry.agent.agentType} size={16} />
-            ) : null
-          }
-          text={where}
-          note={ask}
+          leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
+          title={agent.entry.workspaceName}
+          ask={feedAskText(line.ask, t)}
+          more={0}
           age={age}
-          accessibilityLabel={[where, ask, age].join(', ')}
           onPress={() => openAsk(line.ask)}
         />
       )
     }
-    const { bot, first, more } = line
-    const ask = askText(first)
-    // An item or a request says who and what; a bot's chat, like any chat, leads with its name.
-    const chat = first.kind === 'agent'
-    const text = chat ? bot.title : ask
-    const count = more > 0 ? `+${more}` : null
-    const note = [chat ? ask : null, count].filter(Boolean).join(' · ') || undefined
+    const { bot } = line
     return (
       <MobileHomeFeedAskRow
         key={line.key}
@@ -114,10 +101,10 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             circular
           />
         }
-        text={text}
-        note={note}
+        title={bot.title}
+        ask={feedAskText(line.first, t)}
+        more={line.more}
         age={age}
-        accessibilityLabel={[chat ? null : bot.title, text, note, age].filter(Boolean).join(', ')}
         // Several asks: the bot's Items list, where all of them are; one: straight to it.
         onPress={() => openBotLine(line)}
       />
@@ -165,7 +152,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             title={t('agents.sections.working', 'Working')}
             first={props.first && asks.length === 0}
           />
-          {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent, 'place'))}
+          {working.slice(0, FEED_WORKING_SHOWN).map((agent) => row(agent))}
           {moreWorking > 0 ? (
             <MoreRow
               label={t('home.feed.moreInSessions', '{{count}} more in Sessions', {

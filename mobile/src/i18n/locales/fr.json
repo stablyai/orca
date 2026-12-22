@@ -3204,7 +3204,8 @@
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
       "invites": "Invitations",
-      "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie."
+      "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
+      "allBots": "Tous les bots"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"

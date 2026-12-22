@@ -1,9 +1,7 @@
 import { Fragment, useMemo, useState } from 'react'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
-import { View } from 'react-native'
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing } from '../../theme/mobile-theme'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
@@ -39,6 +37,8 @@ export function MobileHomeBotsList(props: {
   /** Every ask behind those lines, for the heading's badge. */
   askCount: number
   askingBotIds: ReadonlySet<string>
+  /** Invites sit above the list. */
+  underInvites: boolean
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
@@ -141,12 +141,18 @@ export function MobileHomeBotsList(props: {
                       count: props.askCount
                     })
             }}
-            first
+            first={!props.underInvites}
           />
           {asking.map((row) => botRow(row))}
-          {/* The rest follows after a section's gap, no heading: it's every bot, newest first. */}
-          {entries.length > 0 ? <View style={{ height: spacing.lg }} /> : null}
         </>
+      ) : null}
+      {(asking.length > 0 || props.underInvites) && entries.length > 0 ? (
+        // Without its own heading, the rest would read as more of the section above.
+        <MobileHomeSectionHeading
+          prominent
+          title={t('home.bots.allBots', 'All bots')}
+          first={false}
+        />
       ) : null}
       {entries.map((entry) => {
         if (entry.kind === 'bot') {

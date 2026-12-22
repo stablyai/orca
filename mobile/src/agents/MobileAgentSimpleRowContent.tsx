@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
+import { isRestartContinuationMessage } from '../../../src/shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -24,7 +25,7 @@ export function MobileAgentSimpleRowContent(props: {
   onToggleWorkers: () => void
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
-  feedLine?: FeedLine
+  feedPlace?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -45,7 +46,7 @@ export function MobileAgentSimpleRowContent(props: {
   const { agent } = row.entry
   const age = useAgentAge(row.timeAt)
   // The age sits under the mark, so the right edge scans for recency.
-  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedLine)
+  const lines = simpleSessionLines(row, props.footer, props.computer, props.feedPlace)
   const where = lines.detail || lines.place
   const mark = row.entry.bot ? (
     <MobileBotAvatar
@@ -187,9 +188,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   needYou: { color: colors.agentQuestionText }
 }))
 
-/** Feed's grey line: what a waiting row asks, in Feed's own words, or `place`: its project. */
-export type FeedLine = { ask: string } | 'place'
-
 export type SimpleSessionLines = {
   title: string
   /** The title is the chat's own (a bot's, a worker's, or a row grouped under its workspace). */
@@ -208,32 +206,34 @@ export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
   computer: string | null,
-  feedLine?: FeedLine
+  feedPlace?: boolean
 ): SimpleSessionLines {
-  const place = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
-  // On Feed a waiting row's grey line is what it asks; a working row's names its project only.
-  const ask = typeof feedLine === 'object' ? feedLine.ask : ''
+  const at = [row.entry.executionHost?.label, computer].filter(Boolean).join(' · ') || null
+  // Beside a chat's name or message the computer only crowds it; the list's filter picks one.
+  const placeBy = (detail: string | null) => (feedPlace || !detail ? at : null)
   if (row.entry.bot) {
-    const detail = ask || botLatestRequestLine(row.entry.agent) || null
+    const { agent } = row.entry
+    const detail =
+      botLatestRequestLine(agent) || agent.lastAssistantMessage?.trim().split('\n')[0] || null
     return {
       title: row.title,
       chatTitle: true,
       detail: detail && markdownPreviewLine(detail),
-      place
+      place: placeBy(detail)
     }
   }
   const workspace = row.entry.workspaceName.trim()
   if (footer === 'workspace' && row.depth === 0 && workspace) {
     const chat = row.title === workspace ? null : row.title
-    const detail = ask || (feedLine === 'place' ? row.entry.repo : chat) || null
+    const detail = (feedPlace ? row.entry.repo : chat) || null
     return {
       title: workspace,
       chatTitle: false,
       detail: detail && markdownPreviewLine(detail),
-      place
+      place: placeBy(detail)
     }
   }
-  return { title: row.title, chatTitle: true, detail: null, place }
+  return { title: row.title, chatTitle: true, detail: null, place: at }
 }
 
 // A person's request names them when the host knows who ("Ana · …"); an automation's run names the
@@ -241,6 +241,9 @@ export function simpleSessionLines(
 function botLatestRequestLine(agent: AgentListRow['entry']['agent']): string {
   const request = agent.botLatestRequest
   if (request === undefined) {
+    if (isRestartContinuationMessage(agent.prompt.trim())) {
+      return ''
+    }
     return oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
   }
   if (request === null) {

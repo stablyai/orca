@@ -3122,7 +3122,8 @@
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
       "invites": "招待",
-      "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。"
+      "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
+      "allBots": "すべてのボット"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"

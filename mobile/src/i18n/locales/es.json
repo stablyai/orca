@@ -3204,7 +3204,8 @@
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
       "invites": "Invitaciones",
-      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan."
+      "cantReachMany": "No se puede conectar con {{count}} computadoras. Sus bots aparecerán cuando vuelvan.",
+      "allBots": "Todos los bots"
     },
     "computers": {
       "pairComputer": "Emparejar un equipo"

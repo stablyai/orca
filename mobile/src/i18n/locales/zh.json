@@ -3122,7 +3122,8 @@
       "discoveryFailed": "无法加载 {{host}} 上的服务器。",
       "readFailed": "无法加载 {{host}} 上的 bots。",
       "invites": "邀请",
-      "cantReachMany": "无法连接到 {{count}} 台电脑。它们恢复连接后会显示其 bots"
+      "cantReachMany": "无法连接到 {{count}} 台电脑。它们恢复连接后会显示其 bots",
+      "allBots": "所有 bots"
     },
     "computers": {
       "pairComputer": "配对电脑"

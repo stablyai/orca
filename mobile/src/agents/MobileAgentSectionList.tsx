@@ -1,4 +1,4 @@
-import { WifiOff } from 'lucide-react-native'
+import { ChevronDown, WifiOff } from 'lucide-react-native'
 import { useCallback, useMemo, type ReactElement } from 'react'
 import {
   Animated,
@@ -20,9 +20,10 @@ import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styl
 import { MobileHomeSectionHeading } from '../home/MobileHomeSectionHeading'
 import type { MobileHomeTabTitleState } from '../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { spacing } from '../theme/mobile-theme'
+import { LIST_LEADING_SLOT } from '../components/list/ListRow'
+import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useMobileColors, useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import type { AgentListGroupBy } from './agent-list-model'
 import {
@@ -266,6 +267,7 @@ function MorePager(props: {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const homeListStyles = useThemedStyles(homeListStylesSheet)
+  const colors = useMobileColors()
   const shown = props.shown ?? Math.min(AGENT_LIST_PAGE, props.remaining)
   const label = props.label ?? t('agents.list.showMore', 'Show {{shown}} more', { shown })
   const left =
@@ -279,10 +281,13 @@ function MorePager(props: {
       onPress={props.onPress}
       style={({ pressed }) => [
         styles.pager,
-        { paddingLeft: props.inset },
+        { paddingLeft: props.inset - HOME_ROW_TEXT_INSET + spacing.lg },
         pressed && homeListStyles.rowPressed
       ]}
     >
+      <View style={styles.pagerLane}>
+        {props.remaining > 0 ? <ChevronDown size={16} color={colors.textMuted} /> : null}
+      </View>
       <Text style={styles.pagerLabel}>{label}</Text>
       {left ? <Text style={styles.pagerRemaining}>{left}</Text> : null}
     </Pressable>
@@ -355,11 +360,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
   pager: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.md,
     minHeight: 44,
     paddingRight: spacing.lg
   },
-  pagerLabel: { fontSize: 15, fontWeight: '500', color: colors.accentBlue },
-  pagerRemaining: { fontSize: 13, color: colors.textMuted, fontVariant: ['tabular-nums'] }
+  pagerLane: { width: LIST_LEADING_SLOT, alignItems: 'center', justifyContent: 'center' },
+  pagerLabel: { ...type.rowSubtitle, flex: 1, color: colors.textSecondary },
+  pagerRemaining: { ...type.meta, color: colors.textMuted, fontVariant: ['tabular-nums'] }
 }))

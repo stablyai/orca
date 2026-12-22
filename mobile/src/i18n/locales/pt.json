@@ -3198,7 +3198,8 @@
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
       "readFailed": "Não foi possível carregar os bots de {{host}}.",
       "invites": "Convites",
-      "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem."
+      "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
+      "allBots": "Todos os bots"
     },
     "bottomBar": {
       "newWorkspace": "Novo espaço de trabalho"

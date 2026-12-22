@@ -340,6 +340,7 @@ export function MobileHomeBotsTab(props: {
             asks={askLines}
             askCount={askCount}
             askingBotIds={data.needsYou.askingBotIds}
+            underInvites={requests.length > 0}
             onOpen={onOpenBot}
           />
           <View style={styles.content}>
