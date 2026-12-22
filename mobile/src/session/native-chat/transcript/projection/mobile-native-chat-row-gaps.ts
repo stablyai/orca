@@ -19,6 +19,7 @@ import { isNativeChatProviderTurnStart } from '../../../../../../src/shared/nati
 import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { rowDrawsNothing } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import type { MobileNativeChatTurnLineSide } from '../turn-state/mobile-native-chat-turn-line-sides'
 import { spacing } from '../../../../theme/mobile-theme'
 
 /** What a row draws at one of its edges: a one-line row, the agent's words, a boxed card, or your message. */
@@ -118,7 +119,7 @@ export type MobileNativeChatRowShape = {
   message: Chat.NativeChatMessage
   /** Folded, joined into a run, quiet, or drawn as nothing. */
   hidden: boolean
-  bar: 'above' | 'below' | undefined
+  bar: MobileNativeChatTurnLineSide | undefined
   diff: boolean
   receipt: boolean
   workRun: readonly Chat.NativeChatMessage[] | undefined
@@ -221,7 +222,7 @@ export function mobileNativeChatRowGaps(
         index,
         shape.bar === 'above'
           ? mobileNativeChatGap('line', content.top)
-          : mobileNativeChatGap(content.bottom, 'line')
+          : mobileNativeChatGap(shape.bar === 'within' ? content.top : content.bottom, 'line')
       )
     }
     const gap = mobileNativeChatGap(last, edges.top, opensTurn(index))
