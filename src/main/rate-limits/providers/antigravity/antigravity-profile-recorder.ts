@@ -22,7 +22,9 @@ export function recordProfileAttempt(row: Row) {
 }
 const cache = new Map<string, ProviderRateLimits>()
 let revision: string | undefined
-export const profileReading = (row: Row) => cache.get(version(row))
+const host = { runtime: 'host', wslDistro: null } as const
+export const profileReading = (row: Row) =>
+  cache.get(version(row)) ?? schema.storedAntigravityReading(row, host) ?? undefined
 export function profileRecorder(legacy: Recorder): Recorder {
   const read = async () => {
     const state = await profiles.profileAccounts().read()
@@ -42,7 +44,7 @@ export function profileRecorder(legacy: Recorder): Recorder {
       active: a.id === state.selectedAccountId && !a.needsReauth,
       selected: a.id === state.selectedAccountId,
       ...(a.needsReauth ? { needsReauth: true } : {}),
-      rateLimits: cache.get(version(a)) ?? null
+      rateLimits: profileReading(a) ?? null
     }))
   }
   async function login(
@@ -159,12 +161,13 @@ export function profileRecorder(legacy: Recorder): Recorder {
           .filter((a) => !a.needsReauth)
           .map((a) => {
             const credentials = version(a)
-            const storedReading = cache.get(credentials)
+            const storedReading = profileReading(a)
             return {
               id: a.id,
               email: a.email,
               credentials,
               profileRevision: state.revision,
+              authMethod: a.authMethod,
               storedReadingUpdatedAt: attempts.get(credentials) ?? storedReading?.updatedAt ?? null,
               storedReading
             }

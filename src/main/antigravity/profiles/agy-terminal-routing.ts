@@ -11,7 +11,7 @@ import {
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { envSelectsAgyAdcAuth, envValue } from '../antigravity-chat-credential'
 import { pinnedProfile, selectedAgyProfile, selectedAgyAccountId } from './agy-profile-launch'
-import { VaultLockedError } from './antigravity-profile-upgrade'
+import { VaultLockedError, DamagedVault } from './antigravity-profile-upgrade'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
 
@@ -37,7 +37,14 @@ export async function installAgyLauncher(
   const path = await usableAgyLauncher(launcher === undefined ? appAgyLauncher(data) : launcher)
   if (path) {
     env.ORCA_AGY_LAUNCHER = path
-  } else if (await selectedAgyAccountId(data)) {
+  } else if (
+    await selectedAgyAccountId(data).catch((e) => {
+      if (e instanceof VaultLockedError) {
+        return true
+      }
+      throw e
+    })
+  ) {
     env.ORCA_AGY_UNAVAILABLE = '1'
   }
   return data
@@ -173,7 +180,7 @@ export async function pinAgyCommand(
   if (pin === undefined) {
     const profile = await selectedAgyProfile(data).catch((error: unknown) => {
       if (
-        !(error instanceof VaultLockedError) ||
+        !(error instanceof VaultLockedError || error instanceof DamagedVault) ||
         !result ||
         !interactive(parsed.tokens.slice(head + 1)) ||
         !defaultOverrides(command.slice(0, start + span.start), shell)

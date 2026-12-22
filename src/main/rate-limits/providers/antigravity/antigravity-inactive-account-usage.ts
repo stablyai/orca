@@ -94,10 +94,14 @@ export const toInactiveAntigravityRecordInput = (
 const activeInactiveAntigravityHomeNames = new Set<string>()
 
 /** Only Google OAuth credentials carry Antigravity account quota; skip API-key/gcloud logins. */
-export function isEligibleInactiveAntigravityCredential(credentials: string): boolean {
+export function isEligibleInactiveAntigravityCredential(
+  credentials: string,
+  method?: string
+): boolean {
   try {
-    const parsed = parseAntigravityNativeCredential(credentials)
-    return GOOGLE_OAUTH_AUTH_METHODS.has(parsed.authMethod)
+    return GOOGLE_OAUTH_AUTH_METHODS.has(
+      method ?? parseAntigravityNativeCredential(credentials).authMethod
+    )
   } catch {
     return false
   }
