@@ -152,7 +152,7 @@ export class BrowserPasswordLoginTracker {
       this.attempt?.stage === 'submitted' &&
       this.attempt.capture.formSignature === formSignature
     ) {
-      if (this.attempt.capture.username) {
+      if (this.attempt.capture.username && !this.peekUsername(this.attempt.origin)) {
         this.rememberUsername(this.attempt.origin, this.attempt.capture.username)
       }
       this.dropAttempt()
@@ -161,7 +161,7 @@ export class BrowserPasswordLoginTracker {
     if (this.lastSameDocSuccess?.formSignature === formSignature) {
       const retracted = this.lastSameDocSuccess
       this.lastSameDocSuccess = null
-      if (retracted.username) {
+      if (retracted.username && !this.peekUsername(retracted.origin)) {
         this.rememberUsername(retracted.origin, retracted.username)
       }
       this.options.onLoginRetracted?.()
@@ -183,6 +183,10 @@ export class BrowserPasswordLoginTracker {
     this.cancelTimer()
     this.pendingCapture = null
     this.lastSameDocSuccess = null
+    if (capture.username) {
+      // Clear any earlier site candidate so a later formReturned remembers this attempt's username.
+      this.clearUsername(origin)
+    }
     this.attempt = {
       origin,
       capture,

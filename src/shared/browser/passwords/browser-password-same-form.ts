@@ -15,11 +15,20 @@ export function isSamePasswordFormKind(
   return (formKind === 'login') === (submittedKind === 'login')
 }
 
+function actionEndpointOf(action: string): string {
+  try {
+    const url = new URL(action)
+    return `${url.origin}${url.pathname}`
+  } catch {
+    return action
+  }
+}
+
 /** True when `form` is the same credential form as `submitted`, even after a re-render or reload. */
 export function isSameBrowserPasswordForm(
   form: BrowserPasswordFormSummary,
   submitted: BrowserPasswordFormSummary,
-  options?: { matchSignature?: boolean }
+  options?: { matchSignature?: boolean; matchUnnamed?: boolean }
 ): boolean {
   const sameKind = isSamePasswordFormKind(form.kind, submitted.kind)
   if (
@@ -29,10 +38,16 @@ export function isSameBrowserPasswordForm(
   ) {
     return true
   }
-  if (form.action && form.action === submitted.action) {
-    // Allow a password step reloading back to its username step on the same action, while
-    // keeping signup/change transitions distinct from login.
-    return sameKind || form.kind === 'username-only'
+  if (form.action && submitted.action) {
+    if (form.action === submitted.action) {
+      // Allow a password step reloading back to its username step on the same action, while
+      // keeping signup/change transitions distinct from login.
+      return sameKind || form.kind === 'username-only'
+    }
+    // Distinct endpoints (ignoring rotated query params like ?session_code= or ?error=1) are different forms.
+    if (actionEndpointOf(form.action) !== actionEndpointOf(submitted.action)) {
+      return false
+    }
   }
   if (!sameKind) {
     return false
@@ -43,6 +58,9 @@ export function isSameBrowserPasswordForm(
     form.usernameFieldName === submitted.usernameFieldName
   ) {
     return true
+  }
+  if (options?.matchUnnamed === false) {
+    return false
   }
   return (
     submitted.action === null &&

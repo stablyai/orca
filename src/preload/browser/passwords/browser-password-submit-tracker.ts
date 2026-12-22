@@ -23,6 +23,7 @@ import {
 import {
   hasMatchingVisiblePasswordForm,
   isWatchedFormOffScreen,
+  matchesWatchedForm,
   snapshotWatchedForm,
   type WatchedFormSnapshot
 } from './browser-password-form-match'
@@ -177,6 +178,15 @@ export function createBrowserPasswordSubmitTracker(
       now - lastGesture.at < SAME_GESTURE_MS
     ) {
       return
+    }
+    if (
+      watched?.reportedGone &&
+      hasSecretValue(capture) &&
+      now - watched.submittedAt < SAME_DOCUMENT_RETRACTION_MS &&
+      matchesWatchedForm(context.scanner, form, watched.snapshot)
+    ) {
+      // A fast retry before the 500ms DOM check still retracts the previous provisional offer.
+      reportFormReturned(watched)
     }
     lastGesture = { signature: form.signature, values, at: now }
     const payload: BrowserPasswordGuestSubmitted = { ...capture, source }

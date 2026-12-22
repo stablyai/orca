@@ -19,9 +19,13 @@ export type WatchedFormSnapshot = {
   hasUsernameField: boolean
   usernameAttrName: string
   passwordAttrName: string
+  passwordId: string
   passwordDescriptor: string
   fields: WeakRef<HTMLInputElement>[]
 }
+
+// React 18 (:r0:), React 19 (_r_0_), MUI/Radix/Mantine/counter IDs carry digits or :r/_r_ tokens.
+const GENERATED_ID_PATTERN = /^[:_]?r[a-z0-9_]*[:_]$|\d/i
 
 function passwordFieldDescriptorOf(form: ScannedPasswordForm): string {
   const field = form.parsed.password ?? form.parsed.newPassword
@@ -46,6 +50,7 @@ export function snapshotWatchedForm(
     hasUsernameField: parsed.username !== null,
     usernameAttrName: parsed.username?.name ?? '',
     passwordAttrName: passwordField?.name ?? '',
+    passwordId: passwordField?.id ?? '',
     passwordDescriptor: passwordFieldDescriptorOf(form),
     fields: [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
       .filter((field) => field !== null)
@@ -75,12 +80,11 @@ function hasVisibleCredentialField(form: ScannedPasswordForm): boolean {
     : parsed.username?.visible === true
 }
 
-function isSameRemountedGeneratedIdForm(
+function isSameRemountedUnnamedOrGeneratedIdForm(
   candidate: ScannedPasswordForm,
   candidateSummary: BrowserPasswordFormSummary,
   snapshot: WatchedFormSnapshot
 ): boolean {
-  // Forms without explicit `name` attributes often get fresh React `useId()` / MUI ids on remount.
   if (
     snapshot.passwordAttrName !== '' ||
     snapshot.summary.action !== null ||
@@ -94,11 +98,36 @@ function isSameRemountedGeneratedIdForm(
   if (!candidatePassword || candidatePassword.name !== '') {
     return false
   }
+  // Distinct static semantic IDs (e.g. login-password vs webhook-secret) are different fields;
+  // allow only both-empty IDs or generated IDs (e.g. React useId / MUI counter IDs).
+  if (
+    snapshot.passwordId !== candidatePassword.id &&
+    !(
+      GENERATED_ID_PATTERN.test(snapshot.passwordId) &&
+      GENERATED_ID_PATTERN.test(candidatePassword.id)
+    )
+  ) {
+    return false
+  }
   const candidateUsername = candidate.parsed.username
   return (
     Boolean(candidateUsername) === snapshot.hasUsernameField &&
     (candidateUsername?.name ?? '') === snapshot.usernameAttrName &&
     passwordFieldDescriptorOf(candidate) === snapshot.passwordDescriptor
+  )
+}
+
+export function matchesWatchedForm(
+  scanner: BrowserPasswordFormScanner,
+  candidate: ScannedPasswordForm,
+  snapshot: WatchedFormSnapshot
+): boolean {
+  const candidateSummary = scanner.summaryOf(candidate)
+  return (
+    isSameBrowserPasswordForm(candidateSummary, snapshot.summary, {
+      matchSignature: snapshot.isFormRoot,
+      matchUnnamed: false
+    }) || isSameRemountedUnnamedOrGeneratedIdForm(candidate, candidateSummary, snapshot)
   )
 }
 
@@ -135,15 +164,10 @@ export function hasMatchingVisiblePasswordForm(
   if (!hasCandidate) {
     return false
   }
-  return scanner.scan().some((candidate) => {
-    if (!hasVisibleCredentialField(candidate)) {
-      return false
-    }
-    const candidateSummary = scanner.summaryOf(candidate)
-    return (
-      isSameBrowserPasswordForm(candidateSummary, snapshot.summary, {
-        matchSignature: snapshot.isFormRoot
-      }) || isSameRemountedGeneratedIdForm(candidate, candidateSummary, snapshot)
+  return scanner
+    .scan()
+    .some(
+      (candidate) =>
+        hasVisibleCredentialField(candidate) && matchesWatchedForm(scanner, candidate, snapshot)
     )
-  })
 }

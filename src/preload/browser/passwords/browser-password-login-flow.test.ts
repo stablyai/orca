@@ -19,13 +19,13 @@ import { installBrowserPasswordDetector } from './browser-password-detector'
 
 const ORIGIN = 'https://app.example.com'
 
-function isElementHidden(element: Element): boolean {
-  for (let current: Element | null = element; current; current = current.parentElement) {
-    const style = getComputedStyle(current)
+function isElementHidden(el: Element): boolean {
+  for (let cur: Element | null = el; cur; cur = cur.parentElement) {
+    const { display, visibility } = getComputedStyle(cur)
     if (
-      (current instanceof HTMLElement && current.hidden) ||
-      style.display === 'none' ||
-      style.visibility === 'hidden'
+      (cur instanceof HTMLElement && cur.hidden) ||
+      display === 'none' ||
+      visibility === 'hidden'
     ) {
       return true
     }
@@ -37,46 +37,44 @@ const dispatchTrusted = (target: EventTarget, event: Event): void => {
   Object.defineProperty(event, 'isTrusted', { value: true })
   target.dispatchEvent(event)
 }
-
 const typeInto = (input: HTMLInputElement, value: string): void => {
   input.value = value
   dispatchTrusted(input, new Event('input', { bubbles: true, composed: true }))
 }
-
 const submitForm = (form: HTMLFormElement): void =>
   dispatchTrusted(form, new Event('submit', { bubbles: true, cancelable: true }))
-
 const fillAndSubmit = (form: HTMLFormElement, email: string | null, password: string): void => {
   if (email !== null) {
     typeInto(form.querySelector('input[type="email"]')!, email)
   }
-  typeInto(form.querySelector('input[type="password"]')!, password)
+  for (const pw of form.querySelectorAll<HTMLInputElement>('input[type="password"]')) {
+    typeInto(pw, password)
+  }
   submitForm(form)
 }
-
-function renderLogin(
+const renderLogin = (
   container: HTMLElement,
-  mode: 'named' | 'unnamed' | 'generated-id' = 'named',
+  mode: 'named' | 'unnamed' | 'generated-id' | 'signup-2pw' = 'named',
   idSeq = 0
-): HTMLFormElement {
-  container.innerHTML =
-    mode === 'unnamed'
-      ? `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><button type="submit">Sign in</button></form>`
-      : mode === 'generated-id'
-        ? `<form><label for=":r${idSeq}:">Email</label><input id=":r${idSeq}:" type="email"><label for=":r${idSeq + 1}:">Password</label><input id=":r${idSeq + 1}:" type="password"><button type="submit">Sign in</button></form>`
-        : `<form><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`
+): HTMLFormElement => {
+  const html: Record<typeof mode, string> = {
+    named: `<form><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`,
+    unnamed: `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><button type="submit">Sign in</button></form>`,
+    'generated-id': `<form><label for=":r${idSeq}:">Email</label><input id=":r${idSeq}:" type="email"><label for=":r${idSeq + 1}:">Password</label><input id=":r${idSeq + 1}:" type="password"><button type="submit">Sign in</button></form>`,
+    'signup-2pw': `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><input type="password" placeholder="Confirm"><button type="submit">Create</button></form>`
+  }
+  container.innerHTML = html[mode]
   return container.querySelector('form')!
 }
-
-function crossDocNavigate(
-  tracker: BrowserPasswordLoginTracker,
+const crossDocNavigate = (
+  t: BrowserPasswordLoginTracker,
   forms?: BrowserPasswordFormSummary[]
-): void {
-  tracker.navigationStarted(true)
-  tracker.navigated(200)
-  tracker.documentReady()
+): void => {
+  t.navigationStarted(true)
+  t.navigated(200)
+  t.documentReady()
   if (forms) {
-    tracker.pageForms(forms)
+    t.pageForms(forms)
   }
 }
 
@@ -84,6 +82,10 @@ describe('browser password login detection invariants', () => {
   let activeTracker: BrowserPasswordLoginTracker | null = null
   let activeOffer: BrowserPasswordSucceededLogin | null = null
   const latestOffer = (): BrowserPasswordSucceededLogin | null => activeOffer
+  const offeredCreds = (): [string | null | undefined, string | null | undefined] => [
+    latestOffer()?.username,
+    latestOffer()?.capture.newPassword ?? latestOffer()?.capture.password
+  ]
   let offers: BrowserPasswordSucceededLogin[] = []
   let retractions = 0
 
@@ -134,18 +136,10 @@ describe('browser password login detection invariants', () => {
   beforeEach(() => {
     vi.setSystemTime(Date.now() + 60_000)
     document.body.innerHTML = ''
-    activeOffer = null
-    offers = []
-    retractions = 0
+    ;[activeOffer, offers, retractions] = [null, [], 0]
     activeTracker = new BrowserPasswordLoginTracker({
-      onLoginSucceeded: (login) => {
-        activeOffer = login
-        offers.push(login)
-      },
-      onLoginRetracted: () => {
-        activeOffer = null
-        retractions += 1
-      },
+      onLoginSucceeded: (login) => void ((activeOffer = login), offers.push(login)),
+      onLoginRetracted: () => void ((activeOffer = null), (retractions += 1)),
       schedule: (delayMs, run) => {
         const timer = setTimeout(run, delayMs)
         return () => clearTimeout(timer)
@@ -161,11 +155,12 @@ describe('browser password login detection invariants', () => {
     await vi.advanceTimersByTimeAsync(15_000)
   })
 
-  it.each<[string, 'named' | 'unnamed' | 'generated-id', boolean, number]>([
+  it.each<[string, 'named' | 'unnamed' | 'generated-id' | 'signup-2pw', boolean, number]>([
     ['unmount + remount after 1s spinner', 'named', false, 1000],
     ['CSS hidden + shown after 1s spinner', 'named', true, 1000],
     ['unnamed React form after 1s spinner', 'unnamed', false, 1000],
     ['regenerated useId form after 1s spinner', 'generated-id', false, 1000],
+    ['unnamed 2-password signup re-rendered empty', 'signup-2pw', false, 1000],
     ['fast <500ms remount rejection', 'named', false, 150],
     ['late rejection right before settle', 'named', false, 2800],
     ['slow >3s spinner retracts provisional offer', 'named', false, 3500]
@@ -190,25 +185,7 @@ describe('browser password login detection invariants', () => {
     }
   )
 
-  it('drops unnamed 2-password signup forms re-rendered empty after a spinner', async () => {
-    const app = document.body.appendChild(document.createElement('div'))
-    const renderSignup = (): HTMLFormElement => {
-      app.innerHTML = `<form><input type="email" placeholder="Email"><input type="password" placeholder="Password"><input type="password" placeholder="Confirm"><button type="submit">Create</button></form>`
-      return app.querySelector('form')!
-    }
-    const [email, pw1, pw2] = Array.from(renderSignup().querySelectorAll('input'))
-    typeInto(email!, 'alice@example.com')
-    typeInto(pw1!, 'weak123')
-    typeInto(pw2!, 'weak123')
-    submitForm(app.querySelector('form')!)
-    app.textContent = 'Creating account…'
-    await vi.advanceTimersByTimeAsync(1000)
-    renderSignup()
-    await vi.advanceTimersByTimeAsync(7000)
-    expect(offers).toEqual([])
-  })
-
-  it('drops rejected attempt before navigation, preserves username for retry, and clears it after success', async () => {
+  it('drops rejected attempt before navigation, retracts on fast retry, preserves username, and clears it after success', async () => {
     const app = document.body.appendChild(document.createElement('div'))
     fillAndSubmit(renderLogin(app, 'named'), 'alice@example.com', 'wrong-1')
     app.textContent = 'Signing in…'
@@ -216,7 +193,6 @@ describe('browser password login detection invariants', () => {
     const retry = renderLogin(app, 'named')
     retry.querySelector<HTMLInputElement>('input[type="email"]')!.value = 'alice@example.com'
     await vi.advanceTimersByTimeAsync(600)
-
     crossDocNavigate(activeTracker!)
     await vi.advanceTimersByTimeAsync(4000)
     expect(offers).toEqual([])
@@ -224,24 +200,32 @@ describe('browser password login detection invariants', () => {
     fillAndSubmit(retry, null, 'right-2')
     app.innerHTML = '<main>Dashboard</main>'
     await vi.advanceTimersByTimeAsync(4000)
-    expect([latestOffer()?.username, latestOffer()?.capture.password]).toEqual([
-      'alice@example.com',
-      'right-2'
-    ])
+    expect(offeredCreds()).toEqual(['alice@example.com', 'right-2'])
 
     activeOffer = null
     app.innerHTML = `<form><input type="password" name="current"><button type="submit">Confirm</button></form>`
     fillAndSubmit(app.querySelector('form')!, null, 'reauth-pass')
     app.innerHTML = '<main>Confirmed</main>'
     await vi.advanceTimersByTimeAsync(4000)
-    expect([latestOffer()?.username, latestOffer()?.capture.password]).toEqual([
-      null,
-      'reauth-pass'
-    ])
+    expect(offeredCreds()).toEqual([null, 'reauth-pass'])
+
+    // Slow rejection followed by an immediate retry before the 500ms DOM check still retracts.
+    activeOffer = null
+    fillAndSubmit(renderLogin(app, 'named'), 'bob@example.com', 'slow-bad')
+    app.textContent = 'Signing in…'
+    await vi.advanceTimersByTimeAsync(3500)
+    expect(offeredCreds()).toEqual(['bob@example.com', 'slow-bad'])
+    const fastRetry = renderLogin(app, 'named')
+    await vi.advanceTimersByTimeAsync(100)
+    fillAndSubmit(fastRetry, 'bob@example.com', 'slow-bad-2')
+    expect(latestOffer()).toBeNull()
+    await vi.advanceTimersByTimeAsync(7000)
+    expect(latestOffer()).toBeNull()
   })
 
   it('offers to save on genuine SPA logins across two-step, slow-visible, signup->login, and formless transitions', async () => {
     const app = document.body.appendChild(document.createElement('div'))
+    const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
     app.innerHTML = `<form><input type="email" name="email" autocomplete="username"><button type="submit">Continue</button></form>`
     typeInto(app.querySelector('input')!, 'a@example.com')
@@ -249,82 +233,66 @@ describe('browser password login detection invariants', () => {
     app.innerHTML = `<form><input type="password" name="password" autocomplete="current-password"><button type="submit">Sign in</button></form>`
     fillAndSubmit(app.querySelector('form')!, null, 'good-1')
     app.innerHTML = `<form><input type="email" name="invite" autocomplete="username"><button type="submit">Continue</button></form>`
-    await vi.advanceTimersByTimeAsync(800)
+    await tick(800)
     typeInto(app.querySelector('input')!, 'teammate@example.com')
     submitForm(app.querySelector('form')!)
-    await vi.advanceTimersByTimeAsync(3000)
-    expect([latestOffer()?.username, latestOffer()?.capture.password]).toEqual([
-      'a@example.com',
-      'good-1'
-    ])
+    await tick(3000)
+    expect(offeredCreds()).toEqual(['a@example.com', 'good-1'])
 
     activeOffer = null
     fillAndSubmit(renderLogin(app, 'named'), 'b@example.com', 'good-2')
-    await vi.advanceTimersByTimeAsync(4000)
+    await tick(4000)
     app.innerHTML = '<main>Dashboard</main>'
-    await vi.advanceTimersByTimeAsync(2000)
-    expect([latestOffer()?.username, latestOffer()?.capture.password]).toEqual([
-      'b@example.com',
-      'good-2'
-    ])
+    await tick(2000)
+    expect(offeredCreds()).toEqual(['b@example.com', 'good-2'])
 
     activeOffer = null
     app.innerHTML = `<form><input type="email" name="email" autocomplete="username"><input type="password" name="password" autocomplete="new-password"><button type="submit">Sign up</button></form>`
     fillAndSubmit(app.querySelector('form')!, 'c@example.com', 'new-pass-3')
     renderLogin(app, 'named')
-    await vi.advanceTimersByTimeAsync(4000)
-    expect([latestOffer()?.username, latestOffer()?.capture.newPassword]).toEqual([
-      'c@example.com',
-      'new-pass-3'
-    ])
+    await tick(4000)
+    expect(offeredCreds()).toEqual(['c@example.com', 'new-pass-3'])
 
     activeOffer = null
-    app.innerHTML = `<div><input type="email" name="email"><input type="password" name="password"><button type="button">Sign in</button></div>`
-    typeInto(app.querySelector('input[type="email"]')!, 'd@example.com')
-    typeInto(app.querySelector('input[type="password"]')!, 'good-4')
+    app.innerHTML = `<div><input id="login-password" type="password"><button type="button">Sign in</button></div>`
+    typeInto(app.querySelector('input')!, 'good-4')
     dispatchTrusted(app.querySelector('button')!, new MouseEvent('click', { bubbles: true }))
-    app.innerHTML = `<div><input type="password" name="webhook_secret"></div>`
-    await vi.advanceTimersByTimeAsync(4000)
-    expect([latestOffer()?.username, latestOffer()?.capture.password]).toEqual([
-      'd@example.com',
-      'good-4'
-    ])
+    app.innerHTML = `<div><input id="webhook-secret" type="password"></div>`
+    await tick(4000)
+    expect(offeredCreds()).toEqual([null, 'good-4'])
   })
 
   it('preserves cross-document form-return checks for unnamed forms and password->username reloads', async () => {
     const app = document.body.appendChild(document.createElement('div'))
+    const summary = (
+      kind: BrowserPasswordFormSummary['kind'],
+      usernameFieldName: string | null,
+      action: string | null
+    ): BrowserPasswordFormSummary => ({
+      formSignature: 'next',
+      kind,
+      usernameFieldName,
+      passwordFieldName: null,
+      action
+    })
 
     app.innerHTML = `<form action="https://app.example.com/auth"><input type="password" name="password"><button type="submit">Sign in</button></form>`
     fillAndSubmit(app.querySelector('form')!, null, 'bad-step2')
     crossDocNavigate(activeTracker!, [
-      {
-        formSignature: 'next-doc-step1',
-        kind: 'username-only',
-        usernameFieldName: 'email',
-        passwordFieldName: null,
-        action: 'https://app.example.com/auth'
-      }
+      summary('username-only', 'email', 'https://app.example.com/auth')
     ])
     await vi.advanceTimersByTimeAsync(3500)
     expect(offers).toEqual([])
 
     const unnamed = renderLogin(app, 'unnamed')
     fillAndSubmit(unnamed, 'alice@example.com', 'bad-post')
-    crossDocNavigate(activeTracker!, [
-      {
-        formSignature: 'next-doc-unnamed',
-        kind: 'login',
-        usernameFieldName: null,
-        passwordFieldName: null,
-        action: null
-      }
-    ])
+    crossDocNavigate(activeTracker!, [summary('login', null, null)])
     await vi.advanceTimersByTimeAsync(3500)
     expect(offers).toEqual([])
 
     fillAndSubmit(unnamed, null, 'good-post')
     crossDocNavigate(activeTracker!, [])
     await vi.advanceTimersByTimeAsync(3000)
-    expect(activeOffer?.capture.password).toBe('good-post')
+    expect(offeredCreds()).toEqual(['alice@example.com', 'good-post'])
   })
 })
