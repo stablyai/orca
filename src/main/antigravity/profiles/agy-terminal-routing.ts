@@ -1,3 +1,4 @@
+import { interactive } from './agy-launch-selection'
 import type { SleepingAgentLaunchConfig } from '../../../shared/agent-session/lifecycle/resume/sleeping-agent-launch-config'
 import { homedir } from 'node:os'
 import { unwrapAgentCommandSlice } from '../../../shared/agent-launch/startup/agent-command-setup-prefix'
@@ -39,7 +40,7 @@ export async function installAgyLauncher(
     env.ORCA_AGY_LAUNCHER = path
   } else if (
     await selectedAgyAccountId(data).catch((e) => {
-      if (e instanceof VaultLockedError) {
+      if (e instanceof VaultLockedError || e instanceof DamagedVault) {
         return true
       }
       throw e
@@ -79,32 +80,6 @@ export async function routeAgyTerminalLaunch(
     }
   }
   return { command, ...result }
-}
-
-function interactive(argv: string[]) {
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i]
-    if (arg === '--') {
-      break
-    }
-    if (/^--?(?:p|print|prompt|help|h|version|v|hub|input-format|output-format)(?:=|$)/.test(arg)) {
-      return false
-    }
-    if (
-      /^--?(?:i|prompt-interactive|model|agent|add-dir|effort|conversation|r|resume|project|new-project|mode|settings|log-file)$/.test(
-        arg
-      )
-    ) {
-      i++
-    } else if (
-      /^(?:acp|agents?|changelog|conversations|help|install|login|logout|mcp|mic-serve|models|plugins?|remote-control|server|update|usage|version)$/.test(
-        arg
-      )
-    ) {
-      return false
-    }
-  }
-  return true
 }
 
 function defaultOverrides(prefix: string, shell: AgentStartupShell) {
@@ -177,28 +152,28 @@ export async function pinAgyCommand(
   }
   let pin = config?.agentEnv.ORCA_AGY_PIN
   let route: AgyTerminalRoute = null
-  if (pin === undefined) {
-    const profile = await selectedAgyProfile(data).catch((error: unknown) => {
-      if (
-        !(error instanceof VaultLockedError || error instanceof DamagedVault) ||
-        !result ||
-        !interactive(parsed.tokens.slice(head + 1)) ||
-        !defaultOverrides(command.slice(0, start + span.start), shell)
-      ) {
-        throw error
+  try {
+    if (pin === undefined) {
+      route = await selectedAgyProfile(data)
+      pin = route ? `id:${route.accountId}` : 'default'
+    } else if (pin !== 'default') {
+      if (!pin.startsWith('id:')) {
+        throw new Error('Invalid saved agy account.')
       }
-      result.notice = { actualAccount: 'System default', reason: error.message }
-      return null
-    })
-    pin = profile ? `id:${profile.accountId}` : 'default'
-    route = profile
-  } else if (pin !== 'default') {
-    if (!pin.startsWith('id:')) {
-      throw new Error('Invalid saved agy account.')
+      const accountId = pin.slice(3)
+      route = { accountId, profileDir: await pinnedProfile(data, accountId, homedir()) }
     }
-    const accountId = pin.slice(3)
-    const profileDir = await pinnedProfile(data, accountId, homedir())
-    route = { accountId, profileDir }
+  } catch (error) {
+    if (
+      !(error instanceof VaultLockedError || error instanceof DamagedVault) ||
+      !result ||
+      !interactive(parsed.tokens.slice(head + 1)) ||
+      !defaultOverrides(command.slice(0, start + span.start), shell)
+    ) {
+      throw error
+    }
+    result.notice = { actualAccount: 'System default', reason: error.message }
+    pin = 'default'
   }
   if (result) {
     result.routedAgy = true
