@@ -90,7 +90,8 @@ export async function addTypstPackages(
 }
 
 /** Synchronous, as the compiler waits for its answer; only a worker may do this. Undefined when the
- *  registry has no such package. The browser's cache keeps archives between runs. */
+ *  registry has no such package. The browser's cache keeps archives between runs. A synchronous
+ *  request can't be cut off by size, so until it ends only the timeout bounds it. */
 function download(url: string): Uint8Array | undefined {
   const request = new XMLHttpRequest()
   request.open('GET', url, false)

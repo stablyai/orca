@@ -6,7 +6,8 @@ export function NativeChatTypstPreview({ drawing }: { drawing: TypstDrawing }): 
   return (
     <div
       data-native-chat-typst-drawing
-      className="scrollbar-sleek overflow-x-auto px-3 pt-0.5 pb-3"
+      // Padded in em, so a new text size resizes the block, which is what redraws it.
+      className="scrollbar-sleek overflow-x-auto px-3 pt-0.5 pb-[0.9em]"
     >
       {/* An image, so nothing in the drawing can run, load or be clicked. */}
       <img

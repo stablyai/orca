@@ -16,8 +16,8 @@ The saving is $ Delta t = sum_(i=1)^n (b_i - a_i) = 3.64 "s" $
   circle(radius: 14pt),
 )`
 
-const block = (code: string) => (
-  <div className="native-chat-appearance bg-background p-4">
+const block = (code: string, textSize = '') => (
+  <div className={`native-chat-appearance bg-background p-4 text-sm ${textSize}`}>
     <NativeChatCodeBlock language="typst">{code}</NativeChatCodeBlock>
   </div>
 )
@@ -43,6 +43,11 @@ export const narrow = defineFixture({
   render: () => block(SCHEDULE),
   interact: drawn
 })
+export const largeText = defineFixture({
+  width: 736,
+  render: () => block(SCHEDULE, '[--chat-font-size:20px] [--chat-ui-font-size:20px]'),
+  interact: drawn
+})
 export const mistake = defineFixture({
   width: 560,
   render: () => block('#tabel(columns: 2)[a][b]'),
@@ -58,5 +63,11 @@ export const endless = defineFixture({
 })
 export const otherScript = defineFixture({
   width: 560,
-  render: () => block('= 日本語の見出し')
+  render: () => block('= 日本語の見出し'),
+  interact: drawn
+})
+export const tooLong = defineFixture({
+  width: 560,
+  render: () => <div className="h-40 overflow-hidden">{block(`// ${'long '.repeat(20_001)}`)}</div>,
+  interact: drawn
 })

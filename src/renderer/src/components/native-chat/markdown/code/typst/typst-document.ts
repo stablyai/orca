@@ -1,4 +1,5 @@
-export type TypstLook = { dark: boolean; widthPx: number }
+/** `textPx`: the size of the text around the block. */
+export type TypstLook = { dark: boolean; widthPx: number; textPx: number }
 export type TypstDrawing = { src: string; width: number; height: number }
 
 const PX_PER_PT = 4 / 3
@@ -6,9 +7,6 @@ const MAX_SOURCE_CHARS = 100_000
 // Scripts the bundled fonts lack, which would draw as empty boxes.
 const UNDRAWN_SCRIPT =
   /[\u0590-\u1cff\u2e80-\u9fff\ua000-\ud7ff\uf900-\ufdff\ufe70-\ufeff\u{1f000}-\u{3ffff}]/u
-
-// Text at the chat's own size, in Typst points.
-const TEXT_PT = 10.5
 
 const PALETTES = {
   dark: {
@@ -41,23 +39,28 @@ const PALETTES = {
   }
 }
 
-export function typstDrawable(source: string): boolean {
-  return source.trim() !== '' && source.length <= MAX_SOURCE_CHARS && !UNDRAWN_SCRIPT.test(source)
+/** Why a block is not worth handing to the compiler. */
+export function typstRefusal(source: string): string | null {
+  if (source.length > MAX_SOURCE_CHARS) {
+    return `it is longer than ${MAX_SOURCE_CHARS.toLocaleString('en')} characters`
+  }
+  return UNDRAWN_SCRIPT.test(source) ? 'it uses characters its fonts do not have' : null
 }
 
 /** The chat's own page, text and colors, which the block may override. `theme` is the dictionary
  *  the Intelligent UI mod gives its blocks, so a reply written for it draws here too. */
-export function typstDocument(source: string, { dark, widthPx }: TypstLook): string {
+export function typstDocument(source: string, { dark, widthPx, textPx }: TypstLook): string {
   const palette = PALETTES[dark ? 'dark' : 'light']
   const width = `${widthPx / PX_PER_PT}pt`
+  const textSize = `${textPx / PX_PER_PT}pt`
   const colors = Object.entries(palette).map(([name, hex]) => `${name}: rgb("${hex}")`)
   const series = (['blue', 'orange', 'green', 'red', 'purple', 'yellow'] as const).map(
     (name) => `rgb("${palette[name]}")`
   )
   return [
-    `#let theme = (dark: ${dark}, ${colors.join(', ')}, accent: rgb("${palette.link}"), palette: (${series.join(', ')}), width: ${width}, page-width: ${width}, height: ${widthPx * 0.5}pt, text-size: ${TEXT_PT}pt, sans: ("Geist",), mono: ("DejaVu Sans Mono",))`,
+    `#let theme = (dark: ${dark}, ${colors.join(', ')}, accent: rgb("${palette.link}"), palette: (${series.join(', ')}), width: ${width}, page-width: ${width}, height: ${widthPx * 0.5}pt, text-size: ${textSize}, sans: ("Geist",), mono: ("DejaVu Sans Mono",))`,
     `#set page(width: ${width}, height: auto, margin: 1pt, fill: none)`,
-    `#set text(font: "Geist", size: ${TEXT_PT}pt, fill: theme.fg)`,
+    `#set text(font: "Geist", size: ${textSize}, fill: theme.fg)`,
     '#set table(stroke: 0.5pt + theme.border)',
     '#show math.equation: set text(font: "New Computer Modern Math")',
     '#show raw: set text(font: "DejaVu Sans Mono")',

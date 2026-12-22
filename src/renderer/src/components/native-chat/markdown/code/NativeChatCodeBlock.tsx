@@ -10,7 +10,6 @@ import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-d
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { NativeChatTypstFailure, NativeChatTypstPreview } from './typst/NativeChatTypstPreview'
-import { typstDrawable } from './typst/typst-document'
 import { useTypstDrawing } from './typst/use-typst-drawing'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
@@ -29,7 +28,7 @@ export function NativeChatCodeBlock({
   sourceLine?: number
   fenceClosed?: boolean
   plain?: boolean
-  /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
+  /** Color and draw only once on screen (an item's clamped, unvirtualized text); chat does at once. */
   deferHighlight?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -43,7 +42,7 @@ export function NativeChatCodeBlock({
     false
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
-  const typst = !plain && isTypstLanguage(language) && typstDrawable(code)
+  const typst = !plain && isTypstLanguage(language) && code.trim() !== ''
   const hasPreview = htmlDocument || typst
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(
     blockKey && `code-preview:${blockKey}`,
@@ -52,7 +51,9 @@ export function NativeChatCodeBlock({
   const previewAvailable = !growing || fenceClosed
   const previewing = hasPreview && previewAvailable && previewOpen
   const block = useRef<HTMLDivElement | null>(null)
-  const typstResult = useTypstDrawing(typst && previewing ? code : null, block)
+  const drawsTypst = typst && previewing
+  const typstSeen = useSeenOnScreen(block, drawsTypst && deferHighlight)
+  const typstResult = useTypstDrawing(drawsTypst && typstSeen ? code : null, block)
   const typstShown = typstResult !== null && 'drawing' in typstResult
   const codeHidden = previewing && (htmlDocument || typstShown)
   const content = useRef<HTMLPreElement | null>(null)
@@ -146,8 +147,8 @@ export function NativeChatCodeBlock({
   )
 }
 
-/** Tokens are a DOM node each: a deferred block off screen (or cut by a clamp) stays plain until
- *  first seen, then stays colored. */
+/** Tokens are a DOM node each, and Typst loads an engine: a deferred block off screen (or cut by a
+ *  clamp) stays plain until first seen, then stays as it became. */
 function useSeenOnScreen(node: React.RefObject<HTMLElement | null>, waits: boolean): boolean {
   const [seen, setSeen] = useState(false)
   useEffect(() => {

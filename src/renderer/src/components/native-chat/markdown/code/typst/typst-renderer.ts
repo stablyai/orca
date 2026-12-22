@@ -1,15 +1,21 @@
-import { setWithLRU } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
-import { typstDocument, typstDrawing, type TypstDrawing, type TypstLook } from './typst-document'
+import {
+  typstDocument,
+  typstDrawing,
+  typstRefusal,
+  type TypstDrawing,
+  type TypstLook
+} from './typst-document'
 import type { TypstWorkerRequest, TypstWorkerResponse } from './typst-worker-protocol'
 
 export type TypstResult = { drawing: TypstDrawing } | { error: string }
 
 const MAX_RESULTS = 80
+// One drawing can take several million; the newest is always kept.
+const MAX_RESULT_CHARS = 32_000_000
 const LOAD_TIMEOUT_MS = 30_000
-// A block that loops or grows without end is stopped with its whole worker.
-const DRAW_TIMEOUT_MS = 5_000
-// One package's own limit is shorter; this is for a worker that never comes back.
-const DOWNLOAD_TIMEOUT_MS = 20_000
+// Each block's whole allowance, however its compiling and downloads alternate, so one that never
+// ends is stopped (with its worker) and the others get their turn.
+const ALLOWANCE_MS = { draw: 5_000, download: 30_000 }
 // The loaded engine holds well over 100 MB, so it goes once nobody draws.
 const IDLE_MS = 60_000
 // How long a drawing nobody waits for may hold up others; stopping it reloads the engine.
@@ -25,21 +31,52 @@ type Job = {
 }
 
 const results = new Map<string, TypstResult>()
+let resultChars = 0
 const pending = new Map<string, Job>()
 const queue: Job[] = []
 let worker: Worker | null = null
 let ready = false
 let current: { id: number; job: Job } | null = null
 let nextId = 0
+let left = { ...ALLOWANCE_MS }
+let phase: { name: keyof typeof ALLOWANCE_MS; since: number } | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let unwatched: ReturnType<typeof setTimeout> | undefined
 
 const keyOf = (source: string, look: TypstLook): string =>
-  `${look.dark ? 'd' : 'l'}${look.widthPx}:${source}`
+  `${look.dark ? 'd' : 'l'}${look.widthPx}/${look.textPx}:${source}`
 
 function after(ms: number, run: () => void): void {
   clearTimeout(timer)
   timer = setTimeout(run, ms)
+}
+
+function enter(name: keyof typeof ALLOWANCE_MS): void {
+  const now = performance.now()
+  if (phase) {
+    left[phase.name] -= now - phase.since
+  }
+  phase = { name, since: now }
+  after(Math.max(0, left[name]), () =>
+    name === 'draw'
+      ? abandon('it took too long to draw', true)
+      : abandon('its packages took too long to download', false)
+  )
+}
+
+const charsOf = (key: string, result: TypstResult): number =>
+  key.length + ('drawing' in result ? result.drawing.src.length : result.error.length)
+
+function remember(key: string, result: TypstResult): void {
+  results.set(key, result)
+  resultChars += charsOf(key, result)
+  for (const [oldest, dropped] of results) {
+    if (oldest === key || (results.size <= MAX_RESULTS && resultChars <= MAX_RESULT_CHARS)) {
+      return
+    }
+    results.delete(oldest)
+    resultChars -= charsOf(oldest, dropped)
+  }
 }
 
 function stopWorker(): void {
@@ -81,12 +118,12 @@ function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
   if (data.type === 'ready') {
     ready = true
     if (current) {
-      after(DRAW_TIMEOUT_MS, onDrawTimeout)
+      enter('draw')
     }
     return
   }
   if (data.type === 'downloading') {
-    after(DOWNLOAD_TIMEOUT_MS, () => abandon('its packages took too long to download', false))
+    enter('download')
     return
   }
   if (data.id !== current?.id) {
@@ -102,10 +139,6 @@ function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
       ? { drawing: typstDrawing(data.svg, data, current.job.dark) }
       : { error: data.message }
   )
-}
-
-function onDrawTimeout(): void {
-  abandon('it took too long to draw', true)
 }
 
 function startWorker(): Worker {
@@ -127,10 +160,13 @@ function drawNext(): void {
   nextId += 1
   current = { id: nextId, job }
   worker ??= startWorker()
-  after(
-    ready ? DRAW_TIMEOUT_MS : LOAD_TIMEOUT_MS,
-    ready ? onDrawTimeout : () => abandon('the Typst engine did not load', false)
-  )
+  left = { ...ALLOWANCE_MS }
+  phase = null
+  if (ready) {
+    enter('draw')
+  } else {
+    after(LOAD_TIMEOUT_MS, () => abandon('the Typst engine did not load', false))
+  }
   worker.postMessage({ id: nextId, source: job.source } satisfies TypstWorkerRequest)
 }
 
@@ -145,7 +181,8 @@ export function drawTypst(
   look: TypstLook
 ): { drawn: Promise<TypstResult>; leave: () => void } {
   const key = keyOf(source, look)
-  const known = results.get(key)
+  const refusal = typstRefusal(source)
+  const known = refusal === null ? results.get(key) : { error: refusal }
   if (known) {
     return { drawn: Promise.resolve(known), leave: () => {} }
   }
@@ -181,7 +218,7 @@ function queued(key: string, source: string, look: TypstLook): Job {
     settle: (result, keep) => {
       pending.delete(key)
       if (keep) {
-        setWithLRU(results, key, result, MAX_RESULTS)
+        remember(key, result)
       }
       resolve(result)
     }

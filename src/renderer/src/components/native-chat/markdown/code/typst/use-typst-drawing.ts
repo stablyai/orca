@@ -6,10 +6,15 @@ import { drawTypst, readTypst, type TypstResult } from './typst-renderer'
 const WIDTH_STEP = 40
 const MIN_WIDTH = 240
 const MAX_WIDTH = 960
+const DEFAULT_TEXT_PX = 13
 
-/** The room the block has, in steps, so dragging a pane's edge draws few times. */
-function useTypstWidth(block: RefObject<HTMLElement | null>, active: boolean): number | null {
-  const [width, setWidth] = useState<number | null>(null)
+/** The block's text size and its room, in steps, so dragging a pane's edge draws few times. */
+function useTypstFit(
+  block: RefObject<HTMLElement | null>,
+  active: boolean
+): { widthPx: number | null; textPx: number } {
+  const [widthPx, setWidth] = useState<number | null>(null)
+  const [textPx, setTextPx] = useState(DEFAULT_TEXT_PX)
   useLayoutEffect(() => {
     const element = block.current
     if (!active || !element) {
@@ -19,6 +24,7 @@ function useTypstWidth(block: RefObject<HTMLElement | null>, active: boolean): n
       if (element.clientWidth > 0) {
         const room = Math.floor(element.clientWidth / WIDTH_STEP) * WIDTH_STEP
         setWidth(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, room)))
+        setTextPx(Number.parseFloat(getComputedStyle(element).fontSize) || DEFAULT_TEXT_PX)
       }
     }
     measure()
@@ -26,7 +32,7 @@ function useTypstWidth(block: RefObject<HTMLElement | null>, active: boolean): n
     observer.observe(element)
     return () => observer.disconnect()
   }, [active, block])
-  return width
+  return { widthPx, textPx }
 }
 
 /** The block's drawing, or why it has none; null while it is being drawn or `source` is null. */
@@ -35,15 +41,16 @@ export function useTypstDrawing(
   block: RefObject<HTMLElement | null>
 ): TypstResult | null {
   const dark = useSyntaxColorScheme() === 'dark'
-  const widthPx = useTypstWidth(block, source !== null)
+  const { widthPx, textPx } = useTypstFit(block, source !== null)
   const [drawn, setDrawn] = useState<{ source: string; result: TypstResult } | null>(null)
-  const cached = source === null || widthPx === null ? null : readTypst(source, { dark, widthPx })
+  const cached =
+    source === null || widthPx === null ? null : readTypst(source, { dark, widthPx, textPx })
   useEffect(() => {
     if (source === null || widthPx === null) {
       return
     }
     let current = true
-    const { drawn, leave } = drawTypst(source, { dark, widthPx })
+    const { drawn, leave } = drawTypst(source, { dark, widthPx, textPx })
     void drawn.then((result) => {
       if (current) {
         setDrawn({ source, result })
@@ -53,8 +60,8 @@ export function useTypstDrawing(
       current = false
       leave()
     }
-  }, [dark, source, widthPx])
-  // Until a new width or scheme is drawn, the block's last drawing stands.
+  }, [dark, source, textPx, widthPx])
+  // Until a new width, text size or scheme is drawn, the block's last drawing stands.
   const result = cached ?? (drawn !== null && drawn.source === source ? drawn.result : null)
   const drawing = result !== null && 'drawing' in result ? result.drawing : null
   const size = drawing && `${drawing.width}x${drawing.height}`
