@@ -162,10 +162,11 @@ export async function sendQueuedStructuredAgentMessage(
         }
       }
       const submissionId = operationId
+      let sentAhead = 0
       try {
         // A pressed card that would be refused is refused before any steer goes ahead of it.
         await steerAhead.assertQueuedCardSendable(context, ctx, row, row.state)
-        await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
+        sentAhead = await steerAhead.handOverSteersAheadOfSend(context, ctx, record, work, row)
         await steerAhead.handOverQueuedCard(
           context,
           ctx,
@@ -176,32 +177,48 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
+        // Steers handed over ahead of it already reached the agent, so whatever refused the pressed
+        // card, the notice says they went and this one did not.
+        const refusedAfterSteers =
+          sentAhead > 0 && steerAhead.isQueuedCardRefusal(error)
+            ? { ok: false as const, refusal: steerAhead.earlierQueuedMessagesSentRefusal() }
+            : undefined
         if (error instanceof QueuedMessageNotConsumableError) {
-          return invalid('The queued message changed underneath this Send; try again.')
+          return (
+            refusedAfterSteers ??
+            invalid('The queued message changed underneath this Send; try again.')
+          )
         }
         // Typed reasons, so desktop and phone say what happened: one notice, never this prose.
         if (error instanceof QueuedMessageNotOwedError) {
           if (error.owed === 'unavailable') {
-            return {
-              ok: false,
-              // Not only after a restart, so never the restart's words: refused before admission, so
-              // the same Send can be pressed again once the mailbox answers.
-              refusal: refuse(
-                'execution_owner_reconciling',
-                { reason: 'mailOwnerUnconfirmed' },
-                "Orca can't confirm this queued mail is still owed to this chat."
-              )
-            }
-          }
-          await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
-          return {
-            ok: false,
-            refusal: refuse(
-              'agent_session_operation_invalid',
-              { reason: 'continuationSuperseded' },
-              'This message no longer applies to this chat, so it was removed.'
+            return (
+              refusedAfterSteers ?? {
+                ok: false,
+                // Not only after a restart, so never the restart's words: refused before admission,
+                // so the same Send can be pressed again once the mailbox answers.
+                refusal: refuse(
+                  'execution_owner_reconciling',
+                  { reason: 'mailOwnerUnconfirmed' },
+                  "Orca can't confirm this queued mail is still owed to this chat."
+                )
+              }
             )
           }
+          await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
+          return (
+            refusedAfterSteers ?? {
+              ok: false,
+              refusal: refuse(
+                'agent_session_operation_invalid',
+                { reason: 'continuationSuperseded' },
+                'This message no longer applies to this chat, so it was removed.'
+              )
+            }
+          )
+        }
+        if (refusedAfterSteers) {
+          return refusedAfterSteers
         }
         throw error
       }

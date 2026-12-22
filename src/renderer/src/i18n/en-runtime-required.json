@@ -3135,6 +3135,7 @@
         "continuationSuperseded": "This chat has moved on. Check the latest messages before continuing.",
         "conversationCleared": "This conversation has been cleared.",
         "diskFull": "The disk on the computer running this chat is full.",
+        "earlierQueuedMessagesSent": "Your earlier queued messages were sent, but this one wasn't.",
         "freeDiskSpace": "Free up space on that disk, then try again.",
         "goalsDisabled": "Goals are turned off in this agent's config, so the goal wasn't changed.",
         "goalsUnsupported": "This agent doesn't support goals.",

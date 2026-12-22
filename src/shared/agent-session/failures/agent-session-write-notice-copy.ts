@@ -105,6 +105,7 @@ export const AGENT_SESSION_WRITE_NOTICE_COPY = {
   waitMoment: 'Wait a moment.',
   recordUnreadable: "Orca couldn't read this chat's saved state.",
   mailOwnerUnconfirmed: "Orca couldn't confirm this message is still meant for this chat.",
+  earlierQueuedMessagesSent: "Your earlier queued messages were sent, but this one wasn't.",
   chatNotFound: "Orca can't find this chat.",
   startNewChat: START_NEW_CHAT,
   tryAgain: 'Try again.'

@@ -277,6 +277,11 @@ function baseWriteNoticeSentences(
         'session.writeNotice.mailOwnerUnconfirmed',
         "Orca couldn't confirm this message is still meant for this chat."
       ),
+    earlierQueuedMessagesSent: () =>
+      t(
+        'session.writeNotice.earlierQueuedMessagesSent',
+        "Your earlier queued messages were sent, but this one wasn't."
+      ),
     chatNotFound: () => t('session.writeNotice.chatNotFound', "Orca can't find this chat."),
     startNewChat: () => t('session.writeNotice.startNewChat', 'Start a new chat to continue.'),
     tryAgain: () => t('session.writeNotice.tryAgain', 'Try again.')

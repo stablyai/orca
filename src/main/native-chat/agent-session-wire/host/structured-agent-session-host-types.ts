@@ -262,7 +262,8 @@ export type StructuredAgentSessionHostDeps = {
     /** True when a chat belongs to a scheduled automation run already replaced by a newer run. */
     isSupersededRun?: SupersededRunCheck
   }
-  assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** `quiet`: asked only whether a card may go, so a refusal records no failure. */
+  assertQueuedMessageAllowed?: (sessionId: string, messageId: string, quiet?: true) => void
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>
   /** Absent means no dispatch ownership. */
   hasOpenDispatch?: (

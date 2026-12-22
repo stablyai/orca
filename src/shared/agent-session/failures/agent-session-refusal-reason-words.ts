@@ -96,6 +96,8 @@ const REASON_WORDS = {
     // The chat's agent process is being replaced, which a start or restart does.
     handoffInFlight: AGENT_STARTING,
     continuationSuperseded: causeWords('continuationSuperseded', 'nothingLeft'),
+    // What refused the card varies, so no step: some leave it to send again, a stale one removes it.
+    earlierQueuedMessagesSent: causeWords('earlierQueuedMessagesSent', 'checkChat'),
     turnActive: causeWords('turnActive', 'wait', 'waitForTurn'),
     promptPending: causeWords('promptPending', 'actFirst', 'answerFirst'),
     backgroundTasksRunning: causeWords('backgroundTasksRunning', 'wait', 'waitForBackgroundTasks'),

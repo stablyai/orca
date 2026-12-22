@@ -18,7 +18,8 @@ export function queuedMessageOwed(
 }
 
 /** Admits a card for handover and returns its owed check. Stale mail skips the admission guard, so
- *  the handoff withdraws it instead of the guard holding it as a failed send. */
+ *  the handoff withdraws it instead of the guard holding it as a failed send. `quiet`: the guard
+ *  records no failure when it refuses. */
 export function admitQueuedMessage(
   deps: Pick<
     StructuredAgentSessionHostDeps,
@@ -26,11 +27,12 @@ export function admitQueuedMessage(
   >,
   sessionId: string,
   messageId: string,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  quiet?: true
 ): (() => QueuedMessageOwed) | undefined {
   const owed = queuedMessageOwed(deps, sessionId, body)
   if (!owed || owed() !== 'stale') {
-    deps.assertQueuedMessageAllowed?.(sessionId, messageId)
+    deps.assertQueuedMessageAllowed?.(sessionId, messageId, quiet)
   }
   return owed
 }

@@ -6,6 +6,7 @@ import {
   journalDomainAdmittedPersonal,
   type QueuedMessageRow
 } from '../../agent-session-journal/queued-messages/queued-message-table'
+import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { AgentSessionTurnContext } from '../operations/structured-agent-session-turns'
 import type { contextStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
@@ -16,6 +17,10 @@ import {
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
+import {
+  refuse,
+  type AgentSessionWireRefusal
+} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import {
   queuedCardPicksOtherAgent,
@@ -23,8 +28,9 @@ import {
 } from './structured-agent-session-queued-send-pick'
 
 /** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
- *  read: they were meant for this turn first, so they go just before it. Mail, paused, edited or
- *  unsteerable ones stay. */
+ *  read: they were meant for this turn first, so they go just before it. Mail, edited or unsteerable
+ *  ones stay, and so does each one a pause holds: a Stop holds only cards queued before it, so a
+ *  steer sent after it still goes, as the drain would take it. */
 async function steersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
@@ -34,9 +40,10 @@ async function steersAheadOfSend(
   picksApply: boolean
 ): Promise<QueuedMessageRow[]> {
   const { queuedMessages } = ctx.journal
-  if (work.activeTurnId() === null || (await queuedMessages.pauses()).length > 0) {
+  if (work.activeTurnId() === null) {
     return []
   }
+  const pauses = await queuedMessages.pauses()
   const steering = {
     record,
     work,
@@ -51,8 +58,8 @@ async function steersAheadOfSend(
       card.state === 'waiting' &&
       card.holdReason === null &&
       card.deliveryMode === 'steer' &&
-      card.unattended === false &&
       journalDomainAdmittedPersonal(card) &&
+      !queuePauseHolding(pauses, card) &&
       card.body.command === undefined &&
       !queuedCardPicksOtherAgent(record, card, picksApply) &&
       canSteerStructuredQueuedMessage(steering, card) &&
@@ -76,27 +83,34 @@ function steerAheadHandoverFields(
   return { options, targetSelection }
 }
 
-/** Hands each such steer to the agent just before the Sent card, in queue order. */
+/** Hands each such steer to the agent just before the Sent card, in queue order, and counts those
+ *  handed over, so a refusal of the Sent card afterwards can say they went. */
 export async function handOverSteersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal' | 'fence'>,
   record: AgentSessionRecord | null,
   work: Awaited<ReturnType<typeof contextStructuredAgentSessionCurrentWork>>,
   row: QueuedMessageRow
-): Promise<void> {
+): Promise<number> {
   const picksApply =
     context.deps.isProviderSwitchReleased?.() ?? isAgentSessionProviderSwitchReleased()
+  let handedOver = 0
   for (const card of await steersAheadOfSend(context, ctx, record, work, row, picksApply)) {
     const fields = steerAheadHandoverFields(context, record, card, picksApply)
     try {
+      // Only asked whether it may go: a refusal here records no failure, since the person pressed
+      // another card. The drain's own hand-off of this steer still records one.
       await handOverQueuedCard(
         context,
         ctx,
         card,
         'waiting',
         createStructuredAgentSessionOperationId(randomUUID),
-        fields
+        fields,
+        undefined,
+        true
       )
+      handedOver += 1
     } catch (error) {
       // A steer that changed stays out of this Send. Only a person's steers come here, and they
       // carry no owed check, so none of them is ever not owed.
@@ -114,6 +128,28 @@ export async function handOverSteersAheadOfSend(
       throw error
     }
   }
+  return handedOver
+}
+
+/** Whether a Send's hand-off of its pressed card was refused rather than broken: it changed, its
+ *  mail is no longer owed or can't be confirmed, or its guard turned it down. */
+export function isQueuedCardRefusal(error: unknown): boolean {
+  return (
+    error instanceof QueuedMessageNotConsumableError ||
+    error instanceof QueuedMessageNotOwedError ||
+    error instanceof BotFailureError ||
+    error instanceof QueuedMessageAdmissionUnavailableError
+  )
+}
+
+/** The pressed card was refused after steers ahead of it were handed over. An older client, which
+ *  does not know the reason, falls back to the code's words: that the message was not sent. */
+export function earlierQueuedMessagesSentRefusal(): AgentSessionWireRefusal {
+  return refuse(
+    'agent_session_operation_invalid',
+    { reason: 'earlierQueuedMessagesSent' },
+    'The earlier queued messages were sent ahead of this Send, but this message was not.'
+  )
 }
 
 /** Asks the pressed card's guard and owed check before any steer goes ahead of it, so a card that
@@ -136,7 +172,8 @@ export async function assertQueuedCardSendable(
   }
 }
 
-/** Writes one queued card's hand-off to the agent as a submission, owed mail admitted first. */
+/** Writes one queued card's hand-off to the agent as a submission, owed mail admitted first.
+ *  `quiet`: a refusing guard records no failure. */
 export async function handOverQueuedCard(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal' | 'fence'>,
@@ -147,9 +184,10 @@ export async function handOverQueuedCard(
     options?: Record<string, string>
     targetSelection?: QueuedMessageRow['targetSelection']
   },
-  receipt?: Parameters<AgentSessionTurnContext['journal']['appendSubmission']>[2]
+  receipt?: Parameters<AgentSessionTurnContext['journal']['appendSubmission']>[2],
+  quiet?: true
 ): Promise<void> {
-  const owed = admitQueuedMessage(context.deps, ctx.sessionId, card.messageId, card.body)
+  const owed = admitQueuedMessage(context.deps, ctx.sessionId, card.messageId, card.body, quiet)
   await ctx.journal.appendSubmission(
     {
       clientMessageId,

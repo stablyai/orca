@@ -55,6 +55,8 @@ function makeRig(rows: QueuedMessageRow[]) {
   const cards = new Map(rows.map((row) => [row.messageId, row]))
   const handedOver: string[] = []
   const guard = new Map<string, () => never>()
+  /** Each card the guard was asked about, and whether it was asked quietly. */
+  const asked: [string, boolean][] = []
   const owed = new Map<string, QueuedMessageOwed>()
   const journal = {
     queuedMessages: {
@@ -87,7 +89,10 @@ function makeRig(rows: QueuedMessageRow[]) {
     deps: {
       adapter: {},
       isProviderSwitchReleased: () => false,
-      assertQueuedMessageAllowed: (_session: string, id: string) => guard.get(id)?.(),
+      assertQueuedMessageAllowed: (_session: string, id: string, quiet?: true) => {
+        asked.push([id, quiet === true])
+        guard.get(id)?.()
+      },
       queuedAgentMessageOwed: (_session: string, from: { orchestration?: { mailbox?: string } }) =>
         owed.get(from.orchestration?.mailbox ?? '') ?? 'owed'
     }
@@ -107,7 +112,7 @@ function makeRig(rows: QueuedMessageRow[]) {
     await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
   }
   const state = (id: string) => cards.get(id)?.state
-  return { cards, handedOver, guard, owed, sendNow, state }
+  return { cards, handedOver, guard, asked, owed, sendNow, state, context, ctx, work }
 }
 
 beforeEach(() => {
@@ -175,4 +180,29 @@ it('still throws any other error from a steer ahead', async () => {
   })
   await expect(rig.sendNow(rig.cards.get('pressed')!)).rejects.toBe(broken)
   expect(rig.state('pressed')).toBe('waiting')
+})
+
+it('asks the guard about steers ahead quietly and about the pressed card as the drain does', async () => {
+  rig = makeRig([card('refused', 1), card('pressed', 2)])
+  rig.guard.set('refused', () => {
+    throw new BotFailureError('groupTurnInactive')
+  })
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['pressed'])
+  expect(rig.state('refused')).toBe('waiting')
+  // The pressed card is asked before any steer goes, and again at its own hand-off.
+  expect(rig.asked).toEqual([
+    ['pressed', false],
+    ['refused', true],
+    ['pressed', false]
+  ])
+})
+
+it('counts the steers it handed over ahead of the pressed card', async () => {
+  rig = makeRig([card('first', 1), card('refused', 2), card('third', 3), card('pressed', 4)])
+  rig.guard.set('refused', () => {
+    throw new BotFailureError('groupTurnInactive')
+  })
+  const pressed = rig.cards.get('pressed')!
+  expect(await handOverSteersAheadOfSend(rig.context, rig.ctx, null, rig.work, pressed)).toBe(2)
 })

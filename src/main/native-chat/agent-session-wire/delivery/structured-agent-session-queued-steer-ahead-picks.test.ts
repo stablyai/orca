@@ -7,6 +7,7 @@ import {
   type QueuedMessageOwed
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from '../../agent-session-journal/queued-messages/queued-message-table'
+import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   assertQueuedCardSendable,
   handOverQueuedCard,
@@ -25,7 +26,15 @@ const TURN = { model: 'gpt-turn' }
 function card(
   messageId: string,
   position: number,
-  extra: { mail?: true; options?: Record<string, string> } = {}
+  extra: {
+    mail?: true
+    options?: Record<string, string>
+    /** The journal sequence it was queued at. */
+    queuedAt?: number
+    /** Absent, as on a card queued by an older Orca. */
+    unattended?: boolean | 'absent'
+    targetSelection?: { agent: string }
+  } = {}
 ): QueuedMessageRow {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-off reads only these fields
   return {
@@ -34,9 +43,11 @@ function card(
     state: 'waiting',
     holdReason: null,
     deliveryMode: 'steer',
-    unattended: false,
+    ...(extra.unattended === 'absent' ? {} : { unattended: extra.unattended ?? false }),
+    queuedAt: extra.queuedAt === undefined ? null : { epoch: 'e1', sequence: extra.queuedAt },
     fingerprint: `fp-${messageId}`,
     ...(extra.options ? { options: extra.options } : {}),
+    ...(extra.targetSelection ? { targetSelection: extra.targetSelection } : {}),
     body: {
       kind: 'message',
       role: 'user',
@@ -46,7 +57,10 @@ function card(
   } as unknown as QueuedMessageRow
 }
 
-function makeRig(rows: QueuedMessageRow[]) {
+function makeRig(
+  rows: QueuedMessageRow[],
+  setup: { pauses?: DerivedQueuePause[]; picksApply?: boolean } = {}
+) {
   const cards = new Map(rows.map((row) => [row.messageId, row]))
   const handedOver: string[] = []
   const owed = new Map<string, QueuedMessageOwed>()
@@ -54,7 +68,7 @@ function makeRig(rows: QueuedMessageRow[]) {
     queuedMessages: {
       get: (id: string) => cards.get(id),
       list: async () => [...cards.values()],
-      pauses: async () => [],
+      pauses: async () => setup.pauses ?? [],
       editHeld: async () => false,
       withdraw: async (ids: string[]) => {
         ids.forEach((id) => cards.set(id, { ...cards.get(id)!, state: 'withdrawn' }))
@@ -85,7 +99,7 @@ function makeRig(rows: QueuedMessageRow[]) {
           compiler: { active: TURN, activeInput: TURN, defaults: TURN }
         })
       },
-      isProviderSwitchReleased: () => false,
+      isProviderSwitchReleased: () => setup.picksApply ?? false,
       queuedAgentMessageOwed: (_session: string, from: { orchestration?: { mailbox?: string } }) =>
         owed.get(from.orchestration?.mailbox ?? '') ?? 'owed'
     }
@@ -138,4 +152,40 @@ it("hands the person's earlier steers over first, in queue order, and then the p
   await rig.sendNow(rig.cards.get('pressed')!)
   expect(rig.handedOver).toEqual(['first', 'second', 'pressed'])
   expect(rig.state('mail')).toBe('waiting')
+})
+
+it('leaves a steer queued before a Stop held and hands over one sent after it first', async () => {
+  const stop: DerivedQueuePause = { reason: 'stopped', since: { epoch: 'e1', sequence: 10 } }
+  const rig = makeRig(
+    [
+      card('before-stop', 1, { queuedAt: 5 }),
+      card('after-stop', 2, { queuedAt: 12 }),
+      card('pressed', 3, { queuedAt: 13 })
+    ],
+    { pauses: [stop] }
+  )
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['after-stop', 'pressed'])
+  expect(rig.state('before-stop')).toBe('waiting')
+})
+
+it("hands over a person's steer queued by an older Orca, and leaves an unattended one queued", async () => {
+  const rig = makeRig([
+    card('older', 1, { unattended: 'absent' }),
+    card('unattended', 2, { unattended: true }),
+    card('pressed', 3)
+  ])
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['older', 'pressed'])
+  expect(rig.state('unattended')).toBe('waiting')
+})
+
+it('leaves a steer that picks another agent queued and sends the pressed card', async () => {
+  const rig = makeRig(
+    [card('picks-claude', 1, { targetSelection: { agent: 'claude' } }), card('pressed', 2)],
+    { picksApply: true }
+  )
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['pressed'])
+  expect(rig.state('picks-claude')).toBe('waiting')
 })

@@ -49,10 +49,13 @@ export function stoppedGroupQueuedMessage(
   return found && isGroupTurnStopped(groups, found.message, found.turn) ? found.message : undefined
 }
 
+/** `quiet`: asked only whether the card may go, as a Send now asks of the steers ahead of the card
+ *  pressed, so a refusal records no failure on the room's turn. */
 export function assertGroupQueuedMessageAllowed(
   groups: BotGroupRuntime,
   sessionId: string,
-  operationId: string
+  operationId: string,
+  quiet?: true
 ): void {
   if (!isBotGroupMemberSession(sessionId)) {
     return
@@ -64,7 +67,7 @@ export function assertGroupQueuedMessageAllowed(
   try {
     assertTurnActive(groups, found.message, found.turn)
   } catch (error) {
-    if (!isGroupTurnReadFailure(error)) {
+    if (!quiet && !isGroupTurnReadFailure(error)) {
       recordTurnError(groups, found.message.id, operationId, error)
       groups.changed(found.message.groupId)
     }

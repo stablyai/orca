@@ -12,6 +12,8 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { QueuedMessageNotConsumableError } from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
+import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -123,4 +125,67 @@ it('leaves mail queued ahead of a Send now and still sends the pressed card when
   await eventually(() => expect(texts(current)).toContain('next'))
   expect(texts(current)).not.toContain('mail')
   expect(await current.drafts()).toEqual([{ messageId: waiting.messageId, state: 'waiting' }])
+})
+
+/** A running turn whose guard passes the card named `refused.id` at the Send's first check and
+ *  refuses it at its own hand-off, as when it changed in between; steers ahead of it pass. */
+async function refusingPressedCard(): Promise<{
+  current: QueuedMessageTestRig
+  refused: { id?: string }
+}> {
+  const refused: { id?: string } = {}
+  let asked = 0
+  const current = await runningTurn({
+    hostDeps: {
+      assertQueuedMessageAllowed: (_session, id, quiet) => {
+        if (!quiet && id === refused.id && ++asked > 1) {
+          throw new QueuedMessageNotConsumableError(id, 'waiting')
+        }
+      }
+    }
+  })
+  return { current, refused }
+}
+
+it('says the earlier steers went when the pressed card is refused after them', async () => {
+  const { current, refused } = await refusingPressedCard()
+  await current.send('first').result
+  await eventually(() => expect(texts(current)).toContain('first'))
+  await current.send('second').result
+  const next = await queue(current, 'next')
+  // Its first check passes; only its hand-off, after the steer, is refused.
+  refused.id = next
+  const result = await current.sendNow(next)
+  expect(result).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      details: { reason: 'earlierQueuedMessagesSent' }
+    }
+  })
+  await eventually(() => expect(texts(current)).toContain('second'))
+  expect(texts(current)).not.toContain('next')
+  if (result.ok) {
+    throw new Error('expected a refusal')
+  }
+  expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe(
+    "Your earlier queued messages were sent, but this one wasn't."
+  )
+})
+
+it('keeps the plain notice when the pressed card is refused with no steer ahead of it', async () => {
+  const { current, refused } = await refusingPressedCard()
+  const next = await queue(current, 'next')
+  refused.id = next
+  const result = await current.sendNow(next)
+  expect(result).toMatchObject({
+    ok: false,
+    refusal: { code: 'agent_session_operation_invalid' }
+  })
+  if (result.ok) {
+    throw new Error('expected a refusal')
+  }
+  expect(result.refusal.details?.reason).toBeUndefined()
+  expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe('Your message was not sent.')
+  expect(texts(current)).not.toContain('next')
 })

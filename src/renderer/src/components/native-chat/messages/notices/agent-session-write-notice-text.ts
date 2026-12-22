@@ -192,6 +192,11 @@ const SENTENCES: Record<AgentSessionWriteNoticeSentence, () => string> = {
     translate('components.native-chat.writeNotice.recordUnreadable', COPY.recordUnreadable),
   mailOwnerUnconfirmed: () =>
     translate('components.native-chat.writeNotice.mailOwnerUnconfirmed', COPY.mailOwnerUnconfirmed),
+  earlierQueuedMessagesSent: () =>
+    translate(
+      'components.native-chat.writeNotice.earlierQueuedMessagesSent',
+      COPY.earlierQueuedMessagesSent
+    ),
   chatNotFound: () =>
     translate('components.native-chat.writeNotice.chatNotFound', COPY.chatNotFound),
   startNewChat: () =>

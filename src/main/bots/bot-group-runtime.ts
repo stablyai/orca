@@ -129,11 +129,12 @@ export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
 export function assertBotGroupQueuedMessageAllowed(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  messageId: string
+  messageId: string,
+  quiet?: true
 ): void {
   try {
     if (isBotGroupMemberSession(sessionId)) {
-      runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId)
+      runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId, quiet)
     }
   } catch (error) {
     throw isGroupTurnReadFailure(error) ? new QueuedMessageAdmissionUnavailableError(error) : error
@@ -291,8 +292,8 @@ export class BotGroupRuntime {
     }
   }
 
-  assertQueuedMessageAllowed = (sessionId: string, operationId: string) =>
-    assertGroupQueuedMessageAllowed(this, sessionId, operationId)
+  assertQueuedMessageAllowed = (sessionId: string, operationId: string, quiet?: true) =>
+    assertGroupQueuedMessageAllowed(this, sessionId, operationId, quiet)
   peerScope = (
     sessionId: string,
     targetBotId: string,

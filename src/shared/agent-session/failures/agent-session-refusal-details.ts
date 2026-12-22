@@ -51,6 +51,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'handoffInFlight',
     'turnActive',
     'continuationSuperseded',
+    /** A queued card's Send handed the person's earlier steers over, then the card was refused. */
+    'earlierQueuedMessagesSent',
     'promptPending',
     'backgroundTasksRunning',
     'workerTaskOpen',
