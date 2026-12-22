@@ -8,12 +8,7 @@ import {
 import type { AppState } from '../../types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findKnownWorktreeById } from '../worktrees/listing/detected-worktree-meta'
-import {
-  loadWorkspaceGridViewHostIdById,
-  loadWorkspaceGridViewMemberIds,
-  saveWorkspaceGridViewHostIdById,
-  saveWorkspaceGridViewMemberIds
-} from './workspace-grid-view-storage'
+import { loadWorkspaceGridView, updateStoredWorkspaceGridView } from './workspace-grid-view-storage'
 
 export type WorkspaceGridViewSlice = {
   /** Workspaces shown together on the grid view, in cell order. Window presentation only: never
@@ -57,22 +52,32 @@ export const createWorkspaceGridViewSlice: StateCreator<
   [],
   WorkspaceGridViewSlice
 > = (set, get) => {
-  const commit = (next: readonly string[]): void => {
-    if (next === get().workspaceGridViewMemberIds) {
+  // A new member's pin is written with it, so a restart can never restore the member without it.
+  const commit = (
+    next: readonly string[],
+    pin?: Readonly<Record<string, ExecutionHostId>>
+  ): void => {
+    const previous = get().workspaceGridViewMemberIds
+    if (next === previous) {
       return
     }
     const hostIdById = Object.fromEntries(
-      Object.entries(get().workspaceGridViewHostIdById).filter(([id]) => next.includes(id))
+      Object.entries({ ...get().workspaceGridViewHostIdById, ...pin }).filter(([id]) =>
+        next.includes(id)
+      )
     )
     set({ workspaceGridViewMemberIds: next, workspaceGridViewHostIdById: hostIdById })
-    saveWorkspaceGridViewMemberIds(next)
-    saveWorkspaceGridViewHostIdById(hostIdById)
+    updateStoredWorkspaceGridView({
+      addedIds: next.filter((id) => !previous.includes(id)),
+      removedIds: previous.filter((id) => !next.includes(id)),
+      hostIdById: pin
+    })
   }
-  const restoredMemberIds = loadWorkspaceGridViewMemberIds()
+  const restored = loadWorkspaceGridView()
 
   return {
-    workspaceGridViewMemberIds: restoredMemberIds,
-    workspaceGridViewHostIdById: loadWorkspaceGridViewHostIdById(restoredMemberIds),
+    workspaceGridViewMemberIds: restored.memberIds,
+    workspaceGridViewHostIdById: restored.hostIdById,
 
     addWorkspaceToGridView: (workspaceId, executionHostId) => {
       const state = get()
@@ -82,8 +87,10 @@ export const createWorkspaceGridViewSlice: StateCreator<
           workspaceId,
           state.activeWorktreeId,
           (memberId) => isKnownGridViewWorkspace(state, memberId)
-        )
+        ),
+        executionHostId ? { [workspaceId]: executionHostId } : undefined
       )
+      // Already a member (another host's copy taking the cell over): only the pin changes.
       if (executionHostId) {
         get().rememberWorkspaceGridViewHost(workspaceId, executionHostId)
       }
@@ -101,9 +108,13 @@ export const createWorkspaceGridViewSlice: StateCreator<
       ) {
         return
       }
-      const hostIdById = { ...workspaceGridViewHostIdById, [workspaceId]: executionHostId }
-      set({ workspaceGridViewHostIdById: hostIdById })
-      saveWorkspaceGridViewHostIdById(hostIdById)
+      set({
+        workspaceGridViewHostIdById: {
+          ...workspaceGridViewHostIdById,
+          [workspaceId]: executionHostId
+        }
+      })
+      updateStoredWorkspaceGridView({ hostIdById: { [workspaceId]: executionHostId } })
     }
   }
 }

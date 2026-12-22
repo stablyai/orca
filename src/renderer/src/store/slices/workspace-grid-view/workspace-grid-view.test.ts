@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
-const STORAGE_KEY = 'orca.workspace-grid-view.members.v1'
-const HOSTS_STORAGE_KEY = 'orca.workspace-grid-view.hosts.v1'
+const STORAGE_KEY = 'orca.workspace-grid-view.v2'
+const LEGACY_MEMBERS_KEY = 'orca.workspace-grid-view.members.v1'
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial))
@@ -26,6 +26,9 @@ function makeStore(activeWorktreeId: string | null) {
 
 describe('createWorkspaceGridViewSlice', () => {
   let storage: ReturnType<typeof createMemoryStorage>
+  const saved = () => JSON.parse(storage.values.get(STORAGE_KEY) ?? 'null')
+  const save = (memberIds: unknown, hostIdById: unknown = {}) =>
+    storage.values.set(STORAGE_KEY, JSON.stringify({ memberIds, hostIdById }))
 
   beforeEach(() => {
     storage = createMemoryStorage()
@@ -44,27 +47,35 @@ describe('createWorkspaceGridViewSlice', () => {
     const store = makeStore('a')
     store.getState().addWorkspaceToGridView('b')
     expect(store.getState().workspaceGridViewMemberIds).toEqual(['a', 'b'])
-    expect(storage.values.get(STORAGE_KEY)).toBe(JSON.stringify(['a', 'b']))
+    expect(saved()).toEqual({ memberIds: ['a', 'b'], hostIdById: {} })
   })
 
-  it('restores a saved grid view on startup', () => {
-    storage.values.set(STORAGE_KEY, JSON.stringify(['a', 'b', 'c']))
+  it('restores a saved grid view on startup, including one saved before hosts were stored', () => {
+    save(['a', 'b', 'c'])
     expect(makeStore('a').getState().workspaceGridViewMemberIds).toEqual(['a', 'b', 'c'])
+
+    storage.values.clear()
+    storage.values.set(LEGACY_MEMBERS_KEY, JSON.stringify(['a', 'b']))
+    const store = makeStore('a')
+    expect(store.getState().workspaceGridViewMemberIds).toEqual(['a', 'b'])
+    store.getState().addWorkspaceToGridView('c')
+    expect(saved()).toEqual({ memberIds: ['a', 'b', 'c'], hostIdById: {} })
+    expect(storage.values.has(LEGACY_MEMBERS_KEY)).toBe(false)
   })
 
   it('ignores saved grid views that are malformed', () => {
     storage.values.set(STORAGE_KEY, '{not json')
     expect(makeStore('a').getState().workspaceGridViewMemberIds).toEqual([])
-    storage.values.set(STORAGE_KEY, JSON.stringify({ a: 'b' }))
+    save({ a: 'b' })
     expect(makeStore('a').getState().workspaceGridViewMemberIds).toEqual([])
   })
 
   it('keeps a one-member selection across a restart', () => {
     const store = makeStore('a')
     store.getState().addWorkspaceToGridView('a')
-    expect(storage.values.get(STORAGE_KEY)).toBe(JSON.stringify(['a']))
+    expect(saved()).toEqual({ memberIds: ['a'], hostIdById: {} })
 
-    storage.values.set(STORAGE_KEY, JSON.stringify(['a', 7, 'a']))
+    save(['a', 7, 'a'])
     expect(makeStore('a').getState().workspaceGridViewMemberIds).toEqual(['a'])
   })
 
@@ -78,14 +89,14 @@ describe('createWorkspaceGridViewSlice', () => {
 
   it('lets a full grid view of removed workspaces take a new member and saves the pruned list', () => {
     const removed = ['gone-1', 'gone-2', 'gone-3', 'gone-4', 'gone-5', 'gone-6']
-    storage.values.set(STORAGE_KEY, JSON.stringify(removed))
+    save(removed)
     const store = makeStore('a')
     expect(store.getState().workspaceGridViewMemberIds).toEqual(removed)
 
     store.getState().addWorkspaceToGridView('b')
 
     expect(store.getState().workspaceGridViewMemberIds).toEqual(['a', 'b'])
-    expect(storage.values.get(STORAGE_KEY)).toBe(JSON.stringify(['a', 'b']))
+    expect(saved()).toEqual({ memberIds: ['a', 'b'], hostIdById: {} })
   })
 
   it('keeps working for the session when device storage throws', () => {
@@ -117,16 +128,30 @@ describe('createWorkspaceGridViewSlice', () => {
     expect(store.getState().workspaceGridViewHostIdById).toEqual({ a: 'ssh:a' })
     store.getState().removeWorkspaceFromGridView('c')
     expect(store.getState().workspaceGridViewHostIdById).toEqual({})
-    expect(storage.values.has(HOSTS_STORAGE_KEY)).toBe(false)
+    expect(storage.values.has(STORAGE_KEY)).toBe(false)
   })
 
-  it("keeps each member's host across a restart", () => {
-    const store = makeStore('a')
-    store.getState().addWorkspaceToGridView('b', 'runtime:b')
-    expect(JSON.parse(storage.values.get(HOSTS_STORAGE_KEY) ?? '{}')).toEqual({ b: 'runtime:b' })
+  it('saves a new member together with its host and restores both after a restart', () => {
+    makeStore('a').getState().addWorkspaceToGridView('b', 'runtime:b')
+    expect(saved()).toEqual({ memberIds: ['a', 'b'], hostIdById: { b: 'runtime:b' } })
 
     // Hosts of workspaces that are no longer members, and values that are not hosts, are dropped.
-    storage.values.set(HOSTS_STORAGE_KEY, JSON.stringify({ b: 'runtime:b', gone: 'ssh:x', a: 7 }))
+    save(['a', 'b'], { b: 'runtime:b', gone: 'ssh:x', a: 7 })
     expect(makeStore('a').getState().workspaceGridViewHostIdById).toEqual({ b: 'runtime:b' })
+  })
+
+  it("keeps another open window's newer members and pins when a stale window writes", () => {
+    save(['a', 'b'])
+    const first = makeStore('a')
+    const stale = makeStore('a')
+
+    first.getState().addWorkspaceToGridView('c', 'runtime:c')
+    stale.getState().rememberWorkspaceGridViewHost('b', 'ssh:b')
+    stale.getState().addWorkspaceToGridView('d')
+
+    expect(saved()).toEqual({
+      memberIds: ['a', 'b', 'c', 'd'],
+      hostIdById: { b: 'ssh:b', c: 'runtime:c' }
+    })
   })
 })
