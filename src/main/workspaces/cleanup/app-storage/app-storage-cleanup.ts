@@ -132,7 +132,13 @@ async function sweepAgedFiles(
   return { removed, freedBytes }
 }
 
-async function trimOversizedCookieDiagLog(realRoot: string): Promise<AppStorageSweepResult> {
+async function trimOversizedCookieDiagLog(
+  realRoot: string,
+  signal?: AbortSignal
+): Promise<AppStorageSweepResult> {
+  if (signal?.aborted) {
+    return { removed: 0, freedBytes: 0 }
+  }
   const diagPath = join(realRoot, 'cookie-import-diag.log')
   const stat = await safeLstat(diagPath)
   if (!stat || stat.isSymbolicLink() || !stat.isFile() || stat.size <= MAX_COOKIE_DIAG_LOG_BYTES) {
@@ -213,7 +219,7 @@ export async function sweepDisposableAppStorage(
       now - ROTATED_LOG_RETENTION_MS,
       signal
     ),
-    await trimOversizedCookieDiagLog(realRoot)
+    await trimOversizedCookieDiagLog(realRoot, signal)
   ]
   if (options.prunePnpmStore) {
     parts.push(await pruneAgentPnpmStore(realRoot, signal))
