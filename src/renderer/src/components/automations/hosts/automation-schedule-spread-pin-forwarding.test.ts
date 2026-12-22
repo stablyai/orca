@@ -1,3 +1,4 @@
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { rpcCalls } = vi.hoisted(() => {
@@ -46,7 +47,7 @@ import {
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 
 const runtimeAuthority = { kind: 'runtime', environmentId: 'env-1', pairingRevision: 0 } as const
-const capabilities = [
+const capabilities: RuntimeCapability[] = [
   AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
   AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY
 ]
@@ -56,9 +57,7 @@ function publishStatus(runtimeId: string): void {
     'env-1',
     compatibilityEntry({
       ...createCompatibleRuntimeStatusResponse(runtimeId).result,
-      capabilities: capabilities as ReturnType<
-        typeof createCompatibleRuntimeStatusResponse
-      >['result']['capabilities']
+      capabilities
     })
   )
 }

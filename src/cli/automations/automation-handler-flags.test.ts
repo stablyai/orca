@@ -258,7 +258,7 @@ describe('automations schedule spread flags', () => {
       id: 'request',
       ok: true,
       result: {
-        capabilities: [] as string[],
+        capabilities: [],
         automation: { id: 'automation', workspaceMode: 'new_per_run' }
       },
       _meta: { runtimeId: 'host' }

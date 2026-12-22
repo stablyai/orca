@@ -1,11 +1,12 @@
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const status = vi.hoisted(
   (): {
-    capabilities: string[]
+    capabilities: RuntimeCapability[]
     probes: number
     runtimeId: string
-    queue: { runtimeId: string; capabilities: string[] }[]
+    queue: { runtimeId: string; capabilities: RuntimeCapability[] }[]
   } => ({
     capabilities: [],
     probes: 0,
@@ -60,14 +61,12 @@ afterEach(() => {
 })
 
 /** Simulates the status publication a replacement host makes in the compatibility cache. */
-function publishStatus(runtimeId: string, capabilities: string[]): void {
+function publishStatus(runtimeId: string, capabilities: RuntimeCapability[]): void {
   runtimeCompatibilityChecks.set(
     'env-1',
     compatibilityEntry({
       ...createCompatibleRuntimeStatusResponse(runtimeId).result,
-      capabilities: capabilities as ReturnType<
-        typeof createCompatibleRuntimeStatusResponse
-      >['result']['capabilities']
+      capabilities
     })
   )
 }
