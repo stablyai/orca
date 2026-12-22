@@ -1,3 +1,7 @@
+import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
+import { codexEnvironmentOverridesLogin } from './codex-configured-launch-defaults'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
@@ -175,6 +179,13 @@ export function codexStructuredLaunchPart(
       resolveEnvironment: basis.environment
     })
     const environment = await basis.environment()
+    if (basis.targetAccount) {
+      const session = await basis.sessionEnv?.(record)
+      const { env } = mergeSessionEnvironment(session ?? null, environment, [])
+      if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
+        throw launchAccountFencedError()
+      }
+    }
     const args = codexStructuredLaunchArgs(await deps.resolveLaunchArgs())
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     const resumeThreadId = head?.handle.nativeId ?? null

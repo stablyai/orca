@@ -24,6 +24,7 @@ import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivat
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 
 export type CodexLaunchConfigPreparation = {
+  check?: () => void
   /** Mirrors now, once; later calls return the first result or rethrow its error. */
   run: () => boolean
   complete: () => void
@@ -85,7 +86,7 @@ export class CodexHookLaunchPreparation {
       resolvedAnswer ??
       (await resolveCodexHookAnswerForLaunch(launchesCodex ? CODEX_HOOK_LAUNCH_WAIT_MS : 0)) ??
       CODEX_ANSWER_AWAITED
-    if (configPreparation && answer.kind !== 'hashes') {
+    if (configPreparation && !configPreparation.check && answer.kind !== 'hashes') {
       if (reuseKey) {
         this.completedLaunchPrep.delete(reuseKey)
       }
@@ -105,6 +106,7 @@ export class CodexHookLaunchPreparation {
       )
     }
     return runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, () => {
+      configPreparation?.check?.()
       // Recheck in the queue so an Off that landed during hash lookup wins.
       let enabled = isHooksEnabled()
       const run = async (onComplete?: () => void): Promise<AgentHookInstallStatus> => {
@@ -228,7 +230,11 @@ export class CodexHookLaunchPreparation {
   ): Promise<AgentHookInstallStatus> {
     const homePath = runtimeHomePath
     const key = `${launchPrepKey('refresh', homePath)}${configPreparation ? '\0config' : ''}`
-    if (configPreparation && readKnownCodexHookAnswer()?.kind !== 'hashes') {
+    if (
+      configPreparation &&
+      !configPreparation.check &&
+      readKnownCodexHookAnswer()?.kind !== 'hashes'
+    ) {
       this.completedLaunchPrep.delete(key)
       configPreparation.run()
       const status = await this.refreshRuntimeUserHooksForLaunchPrep(homePath, getStatus)
@@ -237,6 +243,7 @@ export class CodexHookLaunchPreparation {
     }
     const run = (): Promise<AgentHookInstallStatus> =>
       runExclusivelyForRuntimeAndSystemTrustConfig(homePath, () => {
+        configPreparation?.check?.()
         const refresh = (onComplete?: () => void): Promise<AgentHookInstallStatus> =>
           refreshCodexRuntimeUserHooksExclusively(
             homePath,

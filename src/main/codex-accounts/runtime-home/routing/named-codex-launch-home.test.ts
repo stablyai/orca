@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import {
   existsSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
   renameSync,
   statSync,
@@ -10,106 +9,12 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
-import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { Store } from '../../../persistence/loading-store/store'
-import { createSettings } from '../runtime-home-settings-test-fixtures'
+import { aId, auth, fixture, read, target } from './named-codex-launch-home.test-fixture'
 import {
-  createCodexAccountRecord,
-  createCodexAuthJson,
-  createManagedAuth,
-  createStore,
   getRuntimeCodexAuthPath,
   getSharedRuntimeAuthProvenancePath,
-  getSystemCodexHomePath,
-  setupRuntimeHomeTest,
-  teardownRuntimeHomeTest,
   testState
 } from '../runtime-home-service-test-harness'
-
-// Run hook effects under the fixture's homedir instead of the worker's inherited home.
-vi.mock(
-  '../../../codex/trust/project-trust/codex-project-trust-worker-client',
-  async (original) => ({
-    ...(await original<object>()),
-    runCodexHookPassOnTrustWorker: (
-      await import('../../../codex/hooks/installation/codex-hook-pass-worker')
-    ).runCodexHookPassRequest
-  })
-)
-
-vi.mock('electron', () => ({ app: { getPath: () => testState.userDataDir } }))
-vi.mock(import('node:os'), async (original) => ({
-  ...(await original()),
-  homedir: () => testState.fakeHomeDir
-}))
-beforeEach(() => {
-  setupRuntimeHomeTest()
-  vi.stubEnv('HOME', testState.fakeHomeDir)
-  vi.stubEnv('CODEX_HOME', '')
-  installFakeAppEnvironment({ getPath: () => testState.userDataDir })
-})
-afterEach(() => {
-  vi.doUnmock('../../../startup/main-process-state')
-  vi.doUnmock('../../../providers/accounts/provider-account-services')
-  vi.restoreAllMocks()
-  teardownRuntimeHomeTest()
-})
-
-const aId = 'account-a-with-a-long-directory-name-for-the-managed-socket-guard'
-const target = (accountId: string | null) => ({ accountId, current: () => true })
-const auth = (id: string) => createCodexAuthJson(`${id}@synthetic.test`, id, 'test')
-const read = (path: string) => readFileSync(path, 'utf8')
-async function fixture(shared: boolean) {
-  const system = getSystemCodexHomePath()
-  writeFileSync(
-    join(system, 'auth.json'),
-    JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'synthetic' })
-  )
-  writeFileSync(join(system, 'config.toml'), 'model = "synthetic"\n')
-  mkdirSync(join(system, 'rules'), { recursive: true })
-  writeFileSync(join(system, 'rules', 'global.rules'), 'synthetic rule')
-  const rows = [aId, 'B'].map((id) =>
-    createCodexAccountRecord(
-      id,
-      `${id}@synthetic.test`,
-      id,
-      createManagedAuth(testState.userDataDir, id, auth(id))
-    )
-  )
-  const store = createStore(
-    createSettings({
-      codexShareHistoryAcrossAccounts: shared,
-      codexManagedAccounts: rows,
-      activeCodexManagedAccountId: 'B',
-      activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
-    })
-  )
-  const { CodexRuntimeHomeService } = await import('../../runtime-home-service')
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only settings are used by this service.
-  const hostStore = store as unknown as Store
-  const service = new CodexRuntimeHomeService(hostStore)
-  const [a, b] = rows.map((row) => row.managedHomePath)
-  await service.prepareAccountHistory(b, { forLaunch: true })
-  vi.doMock('../../../startup/main-process-state', () => ({
-    mainProcessState: { core: { codexRuntimeHome: service }, store }
-  }))
-  vi.doMock('../../../providers/accounts/provider-account-services', () => ({
-    createProviderAccountServices: () => ({ codexRuntimeHome: service })
-  }))
-  const { codexStructuredLaunchHomeResolvers: desktop } =
-    await import('../../../startup/agent-accounts/codex-launch-preparation')
-  const { createOrcadAccountServices } =
-    await import('../../../orcad/account-launch/orcad-account-services')
-  const orcad = (client: string | null, wsl = false) =>
-    createOrcadAccountServices({
-      store: hostStore,
-      setClaudeStatusLineListener: () => {},
-      registerCleanup: () => {},
-      isWslHost: () => wsl,
-      clientCodexHomes: { readLaunchHome: () => client, selectLaunchHome: () => client }
-    })
-  return { a, b, system, store, service, desktop, orcad }
-}
 
 it.each([false, true])(
   'prepares only the requested home on desktop and orcad (shared=%s)',
@@ -246,13 +151,13 @@ it('accepts System Default without a stored file and through a link, fencing cha
   }
   const input = { launchEnv, targetAccount: target(null), onVerified }
   const start = () => desktop.prepareCodexStructuredLaunch(input)
-  writeFileSync(join(system, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n')
+  writeFileSync(join(system, 'config.toml'), 'model_provider = "custom"\n')
+  await expect(start()).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  writeFileSync(join(system, 'config.toml'), 'model_provider = "openai"\n')
   expect(await start()).toBeNull()
   launchEnv.CODEX_HOME = b
   expect(() => check(null)).toThrow()
   launchEnv.CODEX_HOME = system
-  writeFileSync(join(system, 'config.toml'), 'model_provider = "custom"\n')
-  expect(await start()).toBeNull()
   if (process.platform !== 'win32') {
     symlinkSync(linked, file)
   }
@@ -305,4 +210,62 @@ it('leaves a local edit pending when the attempt expires during hook admission',
   live = true
   await desktop.prepareCodexStructuredLaunch(input)
   expect(read(source)).toContain('edited')
+})
+
+it.each([
+  ['env', 'CODEX_ACCESS_TOKEN'],
+  ['env', 'OPENAI_FEDERATION_RULE_ID'],
+  ['env', 'OPENAI_IDENTITY_TOKEN_FILE'],
+  ['env', 'OPENAI_IDENTITY_TOKEN_SOURCE'],
+  ['env', 'OPENAI_SPIFFE_AUDIENCE'],
+  ['env', 'OPENAI_SPIFFE_ID'],
+  ['.env', 'CODEX_ACCESS_TOKEN=synthetic'],
+  ['.env', 'export OPENAI_IDENTITY_TOKEN_FILE=synthetic'],
+  ['system', 'cli_auth_credentials_store = "keyring"'],
+  ['system', 'model_provider = "custom"'],
+  ['config.toml', 'cli_auth_credentials_store = "auto"'],
+  ['config.toml', 'cli_auth_credentials_store = "ephemeral"'],
+  ['config.toml', 'model_provider = "custom"']
+])('refuses outside credentials from %s (%s)', async (source, value) => {
+  const { a, system, desktop } = await fixture(false)
+  const launchEnv = source === 'env' ? { [value]: 'synthetic' } : {}
+  if (source !== 'env') {
+    const path = source === 'system' ? join(system, 'config.toml') : join(a, source)
+    writeFileSync(path, value)
+  }
+  await expect(
+    desktop.prepareCodexStructuredLaunch({ launchEnv, targetAccount: target(aId) })
+  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+})
+
+it('leaves hooks alone when the start expires in the trust queue', async () => {
+  const { a, system, desktop } = await fixture(false)
+  const lookup = await import('../../../codex/trust/hooks/codex-hook-hash-lookup')
+  vi.spyOn(lookup, 'resolveCodexHookAnswerForLaunch').mockResolvedValue({
+    kind: 'pending',
+    failure: 'unknown'
+  })
+  vi.spyOn(lookup, 'readKnownCodexHookAnswer').mockReturnValue(null)
+  const queue = await import('../../../codex/trust/hooks/codex-hook-trust-queue')
+  const enqueue = queue.runExclusivelyForRuntimeAndSystemTrustConfig
+  let live = true
+  vi.spyOn(queue, 'runExclusivelyForRuntimeAndSystemTrustConfig').mockImplementation((home, run) =>
+    enqueue(home, async () => {
+      live = false
+      return run()
+    })
+  )
+  const hooks = join(a, 'hooks.json')
+  writeFileSync(hooks, '{}')
+  writeFileSync(
+    join(system, 'hooks.json'),
+    JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo new' }] }] } })
+  )
+  await expect(
+    desktop.prepareCodexStructuredLaunch({
+      launchEnv: {},
+      targetAccount: { accountId: aId, current: () => live }
+    })
+  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  expect(read(hooks)).toBe('{}')
 })

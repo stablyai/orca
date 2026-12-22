@@ -1,3 +1,4 @@
+import { codexUsesHostCredentials } from '../../../codex/structured/launch/codex-configured-launch-defaults'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   requireLegacyAgentSessionAccountHome,
@@ -139,6 +140,7 @@ export async function prepareNamedCodexLaunchHome(
       await verifyOwnership()
     }
   }
+  requireLaunch(codexUsesHostCredentials(home, launchEnv ?? {}))
   const readLogin = () => {
     try {
       const file = (account ? lstatSync : statSync)(auth, { throwIfNoEntry: false })
@@ -149,7 +151,7 @@ export async function prepareNamedCodexLaunchHome(
         }
       }
     } catch {
-      // System Default can use a keyring or a provider without a readable file.
+      // A missing file cannot prove a saved subscription.
     }
     return null
   }
@@ -164,6 +166,9 @@ export async function prepareNamedCodexLaunchHome(
     if (account) {
       const contents = readLogin()
       requireLaunch(contents && codexAuthMatchesManagedAccount(contents, account, null))
+      requireLaunch(
+        account.email.trim() && readCodexAuthIdentity(contents)?.email === account.email.trim()
+      )
     } else {
       const login = systemLogin()
       requireLaunch(

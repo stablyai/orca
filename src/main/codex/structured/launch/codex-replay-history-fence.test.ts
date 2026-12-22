@@ -50,8 +50,12 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
   root = await mkdtemp(join(tmpdir(), 'codex-replay-fence-'))
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('USERPROFILE', join(root, 'home'))
+  for (const key of Object.keys(process.env)) {
+    if (key.startsWith('OPENAI_') || key.startsWith('CODEX_')) {
+      vi.stubEnv(key, undefined)
+    }
+  }
   vi.stubEnv('CODEX_HOME', '')
-  vi.stubEnv('CODEX_ACCESS_TOKEN', undefined)
   vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'orca'))
   installFakeAppEnvironment({ getPath: () => join(root, 'orca') })
   const managed = (id: string) =>
@@ -133,6 +137,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
   }
 
   const agentEnv: Record<string, string> = {}
+  const projectEnv: Record<string, string> = {}
   const resolve = composeStructuredLaunch(
     CODEX_STRUCTURED_AGENT,
     {
@@ -143,6 +148,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       },
       resolveWorkspacePath: async () => root,
       resolveBaseEnvironment: async () => ({}),
+      resolveSessionEnv: async () => projectEnv,
       resolveAgentEnvironment: async () => agentEnv
     },
     codexStructuredLaunchPart({
@@ -198,10 +204,16 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
     agentEnv.CODEX_ACCESS_TOKEN = 'synthetic'
     await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
+    await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(join(c, 'config.toml'))).rejects.toMatchObject({ code: 'ENOENT' })
     delete agentEnv.CODEX_ACCESS_TOKEN
     vi.stubEnv('CODEX_ACCESS_TOKEN', 'inherited')
     await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
     vi.stubEnv('CODEX_ACCESS_TOKEN', undefined)
+    projectEnv.OPENAI_SPIFFE_ID = 'synthetic'
+    await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
+    await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
+    delete projectEnv.OPENAI_SPIFFE_ID
     const next = await start('C')
     expect(next.env?.CODEX_HOME).toBe(c)
     expect(codexRunAccount(next)).toMatchObject({
@@ -235,6 +247,8 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
         kind: 'fresh',
         accountHome: { path: home }
       })
+      await writeFile(file, createCodexAuthJson('teammate@synthetic.test', id, 'replaced'))
+      expect(() => codexRunAccount(launch)).toThrow()
       await writeFile(file, createCodexAuthJson('B@synthetic.test', 'B', 'replaced'))
       expect(() => codexRunAccount(launch)).toThrow()
       await rm(file)

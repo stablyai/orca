@@ -1,3 +1,10 @@
+import { parseEnv } from 'node:util'
+import { join } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { observeAgentStateFile } from '../../configuration/codex-path-observation'
+import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { isFastServiceTier } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
@@ -10,8 +17,58 @@ type CodexConfiguredLaunchDefaults = {
   effort: string | null
   personality?: string
   serviceTier?: string
+  hostCredentials?: boolean
   authCredentialStore?: string
   usesLocalModelCatalog?: true
+}
+
+const workloadMarkers = [
+  'OPENAI_FEDERATION_RULE_ID',
+  'OPENAI_IDENTITY_TOKEN_FILE',
+  'OPENAI_IDENTITY_TOKEN_SOURCE',
+  'OPENAI_SPIFFE_AUDIENCE',
+  'OPENAI_SPIFFE_ID'
+]
+
+export function codexEnvironmentOverridesLogin(env: NodeJS.ProcessEnv): boolean {
+  return (
+    Boolean(readEnvironmentVariable(env, 'CODEX_ACCESS_TOKEN')?.trim()) ||
+    workloadMarkers.some((key) => readEnvironmentVariable(env, key) !== undefined)
+  )
+}
+
+function hostProvider(provider: unknown, store: unknown): boolean {
+  return (provider == null || provider === 'openai') && store === 'file'
+}
+
+function homeFile(home: string, name: string): string {
+  const file = observeAgentStateFile(join(home, name))
+  if (file.kind === 'indeterminate') {
+    throw file.error
+  }
+  return file.kind === 'present' ? file.value : ''
+}
+
+// Both homes can supply settings during two-way sync. Only the launch home supplies .env.
+export function codexUsesHostCredentials(home: string, env: NodeJS.ProcessEnv): boolean {
+  try {
+    if (
+      codexEnvironmentOverridesLogin(env) ||
+      codexEnvironmentOverridesLogin(parseEnv(homeFile(home, '.env')))
+    ) {
+      return false
+    }
+    for (const path of new Set([home, getSystemCodexHomePath()])) {
+      const config = parseToml(homeFile(path, 'config.toml'))
+      if (!hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file')) {
+        return false
+      }
+    }
+    const login = homeFile(home, 'auth.json')
+    return !login || isCodexSubscriptionAuth(JSON.parse(login))
+  } catch {
+    return false
+  }
 }
 
 function configuredText(value: unknown): string | null {
@@ -53,6 +110,10 @@ export async function readCodexConfiguredLaunchDefaults(
     const modelCatalogJson =
       'model_catalog_json' in config ? configuredText(config.model_catalog_json) : null
     return {
+      hostCredentials:
+        'model_provider' in config &&
+        'cli_auth_credentials_store' in config &&
+        hostProvider(config.model_provider, config.cli_auth_credentials_store ?? 'file'),
       ...(personality ? { personality } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       ...(authCredentialStore ? { authCredentialStore } : {}),

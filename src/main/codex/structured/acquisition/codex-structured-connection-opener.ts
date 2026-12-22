@@ -1,4 +1,10 @@
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import {
+  codexUsesHostCredentials,
+  readCodexConfiguredLaunchDefaults
+} from '../launch/codex-configured-launch-defaults'
+import { initializeCodexAppServerConnection } from '../../app-server/codex-app-server-handshake'
+import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -10,6 +16,7 @@ import {
 import { withLaunchModel } from '../launch/codex-structured-launch-resolution'
 import type { StructuredLaunchRequest } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import {
+  DEFAULT_CODEX_REQUEST_TIMEOUT_MS,
   spawnCodexAppServerConnection,
   spawnRelayedCodexAppServerConnection
 } from '../../app-server/codex-app-server-connection'
@@ -280,10 +287,7 @@ export async function prepareCodexConnectionLaunch(
       codexHome !== env?.CODEX_HOME ||
       codexHome !== launchAccount?.codexHome ||
       envToDelete?.includes('CODEX_HOME') ||
-      readEnvironmentVariable(
-        resolveProviderChildEnv(resolvedLaunch, process.env),
-        'CODEX_ACCESS_TOKEN'
-      )?.trim() ||
+      !codexUsesHostCredentials(codexHome, resolveProviderChildEnv(resolvedLaunch, process.env)) ||
       (acquireInput.targetAccount.accountId === null
         ? launchAccount.route !== 'system'
         : launchAccount.route !== 'managed' ||
@@ -294,4 +298,24 @@ export async function prepareCodexConnectionLaunch(
     resolvedLaunch.checkNamed()
   }
   return withLaunchModel(resolvedLaunch, acquireInput.options)
+}
+
+// Acquisition publishes ownership before thread open, so named launches need the handshake now.
+export async function initializeNamedCodexLaunch(
+  connection: CodexAppServerConnection,
+  cwd: string,
+  signal?: AbortSignal
+) {
+  const init = await waitForPromiseWithSignal(
+    initializeCodexAppServerConnection(connection, DEFAULT_CODEX_REQUEST_TIMEOUT_MS),
+    signal
+  )
+  const configured = await waitForPromiseWithSignal(
+    readCodexConfiguredLaunchDefaults(connection, undefined, cwd),
+    signal
+  )
+  if (!configured?.hostCredentials) {
+    throw new Error('Codex could not confirm the requested sign-in')
+  }
+  return { init, configured }
 }

@@ -87,6 +87,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
         options.onVerified = (check) => {
           verification.check = () => check(runtimeHomePath)
+          configPreparation.check = verification.check
           launchContext?.onVerified?.(check)
         }
         runtimeHomePath = await runtimeHome.prepareNamedCodexLaunch(
@@ -148,6 +149,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           )
         }
       } catch (error) {
+        verification.check?.()
         if (configResult && 'error' in configResult && error === configResult.error) {
           throw error
         }
