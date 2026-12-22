@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { isAgentStateRulesTag } from '../../config/scripts/release/versioning/release-tag-patterns.mjs'
 
@@ -17,20 +18,58 @@ if (token) {
   headers.Authorization = `Bearer ${token}`
 }
 
+// Requests share the repository's Actions quota. Leave time in the ten-minute job to publish.
+let remainingWait = 240_000
+let lastQuery = 0
+
+function retryDelay(response, body, attempt) {
+  const retry = Number(response.headers.get('retry-after')) * 1000
+  const exhausted = response.headers.get('x-ratelimit-remaining') === '0'
+  const limited =
+    response.status === 429 ||
+    ((response.status === 403 || response.ok) &&
+      (retry ||
+        exhausted ||
+        body?.errors?.some((error) => error.type === 'RATE_LIMITED') ||
+        /rate limit/i.test(body?.message ?? body?.errors?.[0]?.message ?? '')))
+  if (!limited) {
+    return 0
+  }
+  const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000 - Date.now() + 1000
+  return Math.max(retry || 0, exhausted && reset > 0 ? reset : 0, 60_000 * 2 ** attempt)
+}
+
 async function queryGitHub(query, variables) {
-  const response = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ query, variables })
-  })
-  if (!response.ok) {
-    throw new Error(`GitHub API request failed: ${response.status} ${response.statusText}`)
+  for (let attempt = 0; ; attempt++) {
+    const spacing = lastQuery + 1000 - Date.now()
+    if (spacing > 0) {
+      await delay(spacing)
+    }
+    lastQuery = Date.now()
+    const response = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, variables })
+    })
+    const body = await response.json().catch(() => null)
+    if (response.ok && !body?.errors?.length && body?.data) {
+      return body.data
+    }
+    const wait = retryDelay(response, body, attempt)
+    if (!wait || wait > remainingWait) {
+      const message = response.ok
+        ? `Incomplete GitHub response: ${body?.errors?.[0]?.message ?? 'missing data'}`
+        : `GitHub API request failed: ${response.status} ${response.statusText}`
+      throw new Error(
+        `${message} (request ${response.headers.get('x-github-request-id')}, retry delay ${wait}ms)`
+      )
+    }
+    remainingWait -= wait
+    console.warn(
+      `GitHub rate limit (HTTP ${response.status}), retrying this page in ${Math.ceil(wait / 1000)}s`
+    )
+    await delay(wait)
   }
-  const { data, errors } = await response.json()
-  if (errors?.length) {
-    throw new Error(`Incomplete GitHub response: ${errors[0].message}`)
-  }
-  return data
 }
 
 // Why rules releases are excluded: every running app fetches them every few hours, so they
