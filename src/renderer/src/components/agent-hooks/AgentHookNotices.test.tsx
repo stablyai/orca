@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it } from 'vitest'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -137,6 +137,8 @@ it('says when the edit itself was not saved', async () => {
     name: 'Couldn’t remove CLI hooks for Codex'
   })
   expect(toast.textContent).toContain('Orca couldn’t save your settings.')
+  // The toast this replaced must finish closing before the environment goes away.
+  await waitFor(() => expect(screen.getAllByRole('alertdialog')).toHaveLength(1))
 })
 
 it.each<[Partial<AgentHookInstallStatus>, Partial<AgentHookInstallStatus>, string]>([
