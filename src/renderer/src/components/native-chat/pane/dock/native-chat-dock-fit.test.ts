@@ -155,12 +155,16 @@ it('lowers the transcript floor when a scrolling card hides its first choices or
   expect(runNativeChatDockFit(root, dock)).toBe(4)
   view.height = 160
   expect(runNativeChatDockFit(root, dock)).toBe(3)
-  // Short choices fit in less, but the 80px transcript above may not be the taller of the two.
+  // Short choices fit in less, but not in a card shorter than the 50px transcript under a 30px header.
+  const transcript = document.createElement('div')
+  transcript.setAttribute('data-native-chat-dock-transcript', '')
+  transcript.getBoundingClientRect = () => new DOMRect(0, 30, 100, 50)
+  dock.before(transcript)
   view.scrolled = 0
-  view.secondEnds = 60
-  view.height = 79
+  view.secondEnds = 40
+  view.height = 49
   expect(runNativeChatDockFit(root, dock)).toBe(4)
-  view.height = 80
+  view.height = 50
   expect(runNativeChatDockFit(root, dock)).toBe(3)
 })
 

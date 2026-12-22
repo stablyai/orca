@@ -14,6 +14,7 @@ export const NATIVE_CHAT_DOCK_FIT_ATTRIBUTE = 'data-native-chat-dock-fit'
 export const NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE = 'data-native-chat-dock-scrolls'
 const ROOT_SELECTOR = '[data-native-chat-root]'
 const DOCK_SELECTOR = '[data-native-chat-dock]'
+const TRANSCRIPT_SELECTOR = '[data-native-chat-dock-transcript]'
 const PINNED_SELECTOR = '[data-native-chat-dock-pinned]'
 const CLIP_SELECTOR = '[data-native-chat-dock-clip]'
 const ANIMATING_SELECTOR = '[data-native-chat-dock-animating]'
@@ -127,7 +128,9 @@ export function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
   // While the transcript has room to lend, a scrolling card keeps its first choices in view and is
   // no shorter than the transcript.
   if (!tokens.includes('history')) {
-    const above = box.top - (dock.closest(ROOT_SELECTOR)?.getBoundingClientRect().top ?? box.top)
+    // Its own box: a pane header or banner above it is not room it can lend.
+    const transcript = dock.closest(ROOT_SELECTOR)?.querySelector(TRANSCRIPT_SELECTOR)
+    const transcriptHeight = transcript?.getBoundingClientRect().height ?? 0
     for (const list of Array.from(dock.querySelectorAll<HTMLElement>(FLOOR_ITEMS_SELECTOR))) {
       const items = list.querySelectorAll('[data-native-chat-dock-content] > *')
       const last = items[Math.min(Number(list.dataset.nativeChatDockFloorItems), items.length) - 1]
@@ -137,7 +140,10 @@ export function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
       }
       const choices =
         last.getBoundingClientRect().bottom - clip.getBoundingClientRect().top + clip.scrollTop
-      if (clip.clientHeight + SLACK < Math.min(clip.scrollHeight, Math.max(choices, above))) {
+      if (
+        clip.clientHeight + SLACK <
+        Math.min(clip.scrollHeight, Math.max(choices, transcriptHeight))
+      ) {
         return false
       }
     }
