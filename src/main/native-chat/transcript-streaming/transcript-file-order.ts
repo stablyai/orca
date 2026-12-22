@@ -4,10 +4,18 @@ import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-
 export function inTranscriptFileOrder(
   message: NativeChatMessage,
   latest: number,
-  sourceOffset?: number
+  sourceOffset?: number,
+  sourceOffsetIndex?: number
 ): { message: NativeChatMessage; latest: number } {
   if (sourceOffset !== undefined) {
-    return { message: { ...message, transcriptOrder: sourceOffset }, latest }
+    return {
+      message: {
+        ...message,
+        transcriptOrder: sourceOffset,
+        ...(sourceOffsetIndex ? { transcriptOrderIndex: sourceOffsetIndex } : {})
+      },
+      latest
+    }
   }
   if (message.timestamp === null || message.timestamp >= latest) {
     return { message, latest: Math.max(latest, message.timestamp ?? latest) }

@@ -219,8 +219,16 @@ export async function readZstdNativeChatTranscriptTailFile<L = NativeChatTurnLif
         lifecycleLine = [line, id]
       }
       const decoded = decode(line, id)
-      for (const message of caching || limit > 0 ? nativeChatDecodedMessages(decoded) : []) {
-        const ordered = inTranscriptFileOrder(message, latest, sourceOrder ? offset : undefined)
+      for (const [index, message] of (caching || limit > 0
+        ? nativeChatDecodedMessages(decoded)
+        : []
+      ).entries()) {
+        const ordered = inTranscriptFileOrder(
+          message,
+          latest,
+          sourceOrder ? offset : undefined,
+          sourceOrder ? index : undefined
+        )
         latest = ordered.latest
         entries.push({ message: ordered.message, offset })
       }

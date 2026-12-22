@@ -41,11 +41,12 @@ export async function decodeTranscriptStream(
       return
     }
     const decoded = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
-    for (const message of nativeChatDecodedMessages(decoded)) {
+    for (const [index, message] of nativeChatDecodedMessages(decoded).entries()) {
       const ordered = inTranscriptFileOrder(
         message,
         latest,
-        sourceOrder ? start + relativeOffset : undefined
+        sourceOrder ? start + relativeOffset : undefined,
+        sourceOrder ? index : undefined
       )
       latest = ordered.latest
       messages.push(ordered.message)

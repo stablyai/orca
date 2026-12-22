@@ -134,11 +134,12 @@ export async function readIncrementalTranscriptMessages(
     if (lifecycle) {
       onLifecycle?.(lifecycle)
     }
-    for (const message of nativeChatDecodedMessages(decode(line, fallbackId))) {
+    for (const [index, message] of nativeChatDecodedMessages(decode(line, fallbackId)).entries()) {
       const ordered = inTranscriptFileOrder(
         message,
         state.latestTimestamp,
-        sourceOrder ? state.pendingStart : undefined
+        sourceOrder ? state.pendingStart : undefined,
+        sourceOrder ? index : undefined
       )
       state.latestTimestamp = ordered.latest
       messages.push(ordered.message)

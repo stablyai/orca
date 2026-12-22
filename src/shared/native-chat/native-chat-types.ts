@@ -2,10 +2,8 @@ import type { BotTidyUpNote } from '../bots/bot-tidy-up'
 import type { LookAroundOffNote, TidyUpOffNote } from '../bots/bot-look-around-off-note'
 import type { TookOverNotice } from './took-over-notice'
 import type { NativeChatJournalRowFields } from './native-chat-steer-marks'
-import type {
-  NativeChatBotCardFields,
-  NativeChatBotMessageCardFields
-} from './bot-cards/native-chat-bot-card-fields'
+import type { NativeChatBotCardFields } from './bot-cards/native-chat-bot-card-fields'
+import type { NativeChatBotMessageCardFields } from './bot-cards/native-chat-bot-card-fields'
 import type { AgentSessionForkedFromMark } from '../agent-session/conversation-naming/agent-session-fork-name'
 import type { AgentSessionHarnessSwitchRow } from '../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionProviderContextBoundary } from '../agent-session/conversation-context/agent-session-provider-context'
@@ -265,8 +263,9 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   source: NativeChatSource
   /** Optional provider row cursor; split projections share it for whole-row paging. */
   transcriptOffset?: number
-  /** Canonical display position: JSONL record byte start or database provider sequence, independent of clocks/cursors. */
+  /** Canonical display position; siblings in one record share it and number by transcriptOrderIndex. */
   transcriptOrder?: number
+  transcriptOrderIndex?: number
   /** Model id that produced an assistant response, as the provider API names it. */
   model?: string
   /** The agent's provider that served `model`, where the agent records one. */

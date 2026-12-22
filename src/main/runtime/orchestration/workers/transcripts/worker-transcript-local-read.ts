@@ -256,7 +256,12 @@ async function scanForwardPage(args: {
       filePath: args.filePath,
       sourceFingerprint: args.sourceIdentity.fingerprint,
       messages: messages.slice(0, kept),
-      nextOffset: kept < messages.length ? messageEnds[kept - 1]! : nextOffset,
+      nextOffset:
+        kept < messages.length
+          ? kept > 0
+            ? messageEnds[kept - 1]!
+            : args.startOffset
+          : nextOffset,
       limited: limited || kept < messages.length,
       clipping: [],
       warnings: recordWarnings(malformedRecordCount, oversizedRecordCount, scanLimited)

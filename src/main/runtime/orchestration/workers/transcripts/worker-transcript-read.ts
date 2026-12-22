@@ -98,6 +98,25 @@ export async function readWorkerTranscript(args: {
     : read()
 }
 
+/** A forward page is whole-line aligned; if a single leading frame exceeds the response budget,
+ *  bound each child on its own so the cursor never advances past children the response omits. */
+function expandOversizedLeadingGroup(
+  messages: readonly NativeChatMessage[],
+  bounded: ReturnType<typeof boundWorkerTranscriptMessages>,
+  filePath: string
+): ReturnType<typeof boundWorkerTranscriptMessages> {
+  const kept = [...bounded.messages]
+  const warnings = new Set(bounded.warnings)
+  for (const message of messages.slice(bounded.messages.length)) {
+    const single = boundWorkerTranscriptMessages([message], filePath)
+    kept.push(...single.messages)
+    for (const warning of single.warnings) {
+      warnings.add(warning)
+    }
+  }
+  return { messages: kept, limited: true, warnings: [...warnings] }
+}
+
 async function readResolvedWorkerTranscript(
   filePath: string,
   decode: NativeChatLineDecoder,
@@ -136,10 +155,18 @@ async function readResolvedWorkerTranscript(
     ) {
       return { ok: false, reason: 'source_changed', warnings: [] }
     }
-    const bounded =
+    const forwardBoundCandidate =
       args.offset === undefined
+        ? undefined
+        : forwardBound && forwardBound.messages.length === page.messages.length
+          ? forwardBound
+          : boundWorkerTranscriptMessages(page.messages, filePath)
+    const bounded =
+      forwardBoundCandidate === undefined
         ? boundWorkerTranscriptNewest(page.messages, filePath)
-        : (forwardBound ?? boundWorkerTranscriptMessages(page.messages, filePath))
+        : forwardBoundCandidate.messages.length >= page.messages.length
+          ? forwardBoundCandidate
+          : expandOversizedLeadingGroup(page.messages, forwardBoundCandidate, filePath)
     // A newest-first bound drops the page's oldest messages, which shifts the reply's index.
     const dropped = page.messages.length - bounded.messages.length
     const replyIndex = (page.turn?.replyIndex ?? -1) - dropped

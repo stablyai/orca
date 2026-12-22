@@ -15,7 +15,7 @@ import {
 } from './transcript-decoding/transcript-line-decoder-for-agent'
 import { lineGroupPageStart } from './transcript-decoding/transcript-line-groups'
 import { transcriptFallbackId } from './transcript-streaming/transcript-fallback-id'
-import { inTranscriptFileOrder } from './transcript-streaming/transcript-file-order'
+import { orderTailTranscriptEntries } from './transcript-streaming/transcript-tail-chronological'
 import { extendTranscriptBoundary } from './transcript-watching/transcript-file-version'
 import { nativeChatTurnLifecycleDecoderForAgent } from './transcript-decoding/transcript-turn-lifecycle'
 import {
@@ -146,19 +146,17 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
       }
       cursor = start
     }
-    if (cursor === 0 && lineParts.length > 0 && newestFirst.length <= limit) {
-      decodeLine(0, newestFirst)
+    let hasUnreadEarlier = cursor > 0
+    if (cursor === 0 && lineParts.length > 0) {
+      if (newestFirst.length <= limit) {
+        decodeLine(0, newestFirst)
+      } else {
+        hasUnreadEarlier = true
+      }
     }
-    let latest = Number.NEGATIVE_INFINITY
-    const chronological = newestFirst.toReversed().map((entry) => {
-      const ordered = inTranscriptFileOrder(
-        entry.message,
-        latest,
-        sourceOrder ? entry.offset : undefined
-      )
-      latest = ordered.latest
-      return { message: ordered.message, offset: entry.offset }
-    })
+    let latest: number
+    let chronological: { message: NativeChatMessage; offset: number }[]
+    ;({ chronological, latest } = orderTailTranscriptEntries(newestFirst, sourceOrder))
     // slice(-0) returns everything; non-positive limits must explicitly select nothing.
     // A page never splits one line's messages, so a cursor at the line offset cannot skip siblings.
     const selectedStart = lineGroupPageStart(
@@ -171,7 +169,7 @@ export async function readNativeChatTranscriptTailFile<L = NativeChatTurnLifecyc
       ...(onDecodedLine ? { messageOffsets: selected.map((entry) => entry.offset) } : {}),
       ...(lifecycle ? { lifecycle } : {}),
       consumedTo,
-      hasMore: limit > 0 && selectedStart > 0,
+      hasMore: limit > 0 && (selectedStart > 0 || hasUnreadEarlier),
       beforeOffset: selected[0]?.offset ?? end,
       ...(Number.isFinite(latest) ? { latestTimestamp: latest } : {}),
       ...(malformedRecordCount > 0 ? { malformedRecordCount } : {}),
