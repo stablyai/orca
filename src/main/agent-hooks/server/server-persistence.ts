@@ -126,7 +126,7 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
       let exitsDirty = this.persistedExitRevision !== this.agentExitedAtByPaneKey.revision
       for (const expired of this.statusCacheExpiry.takeDue(Date.now())) {
         const parsed = parseRowKey(expired)
-        if (parsed?.kind === 'exits') {
+        if (parsed?.kind === 'exits' || parsed?.kind === 'exit') {
           exitsDirty = true
           this.persistedExitRevision = -1
         } else if (parsed) {
