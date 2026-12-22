@@ -31,9 +31,17 @@ export const executionHostPushCoverage: ExecutionHostPushCoverage = {
     if (!target) {
       return new Set()
     }
+    const startedAt = Date.now()
+    const ticks = performance.now()
     const response = PushCoverageResponseSchema.safeParse(
       await target.request('notifications.pushCoverage', request, PUSH_COVERAGE_TIMEOUT_MS)
     )
-    return new Set(response.success ? response.data.result.coveredTokenDigests : [])
+    // A stalled event loop can process the reply before the overdue timeout.
+    const elapsed = Math.max(Date.now() - startedAt, performance.now() - ticks)
+    return new Set(
+      response.success && elapsed < PUSH_COVERAGE_TIMEOUT_MS
+        ? response.data.result.coveredTokenDigests
+        : []
+    )
   }
 }
