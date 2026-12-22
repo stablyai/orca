@@ -5,7 +5,6 @@ import {
   type AgentSessionLaunchAccountProof
 } from '../../../runtime/agent-session/ownership/agent-session-owner-proof'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
-import type { StructuredAgentSessionHostDeps as Deps } from './structured-agent-session-host-types'
 import { agentSessionLeaseAdmitsWriter } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { captureMoveQueue, MoveTurn } from './structured-agent-session-account-move-queue'
@@ -15,6 +14,7 @@ import type { TargetAccount } from '../../../runtime/agent-session/launch/struct
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { RestartAccountCheck } from '../providers/structured-agent-session-adapter'
 import type {
+  StructuredAgentSessionHostDeps as Deps,
   StructuredAgentSessionHostSession as Session,
   StructuredAgentSessionProviderChildIdentity as Child
 } from './structured-agent-session-host-types'
