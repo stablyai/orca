@@ -249,8 +249,8 @@ function automationTarget(draft: AutomationDraft, targets: AutomationTargets): A
 export function automationCreateParams(
   draft: AutomationDraft,
   targets: AutomationTargets,
-  creationKey: string | undefined,
-  capabilities: readonly string[],
+  creationKey?: string,
+  capabilities: readonly string[] = [],
   snapshotCurrent = true
 ): RpcSendParams<'automation.create'> {
   assertAutomationDraftScheduleSpreadSupported(draft, capabilities, { snapshotCurrent })

@@ -191,7 +191,7 @@ export async function moveAutomationToDestination(
   }
   // A retry reuses the creation key and returns the earlier copy without applying this payload:
   // retire the source only when that copy carries the timing this save asked for.
-  if (created.value.skipScheduleSpread !== (input.skipScheduleSpread ?? false)) {
+  if (created.value?.skipScheduleSpread !== (input.skipScheduleSpread ?? false)) {
     return {
       saved: {
         ok: false,
