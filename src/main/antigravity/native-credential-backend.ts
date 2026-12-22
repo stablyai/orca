@@ -1,10 +1,7 @@
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 import { join } from 'node:path'
 import * as mac from './native-macos-credentials'
-import {
-  readAntigravityLinuxCredential,
-  writeAntigravityLinuxCredential
-} from './native-linux-credentials'
+import * as linux from './native-linux-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
 import type { AntigravityNativeCredential } from './native-credential-codec'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -68,12 +65,16 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
   }
   if (process.platform === 'linux') {
     return {
-      read: () => readAntigravityLinuxCredential({ slot }),
-      write: (contents, beforeWrite) => writeAntigravityLinuxCredential(contents, beforeWrite, slot)
+      read: () => linux.readAntigravityLinuxCredential({ slot }),
+      write: (contents, beforeWrite) =>
+        linux.writeAntigravityLinuxCredential(contents, beforeWrite, slot)
     }
   }
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
+
+export const readAntigravityHostKeyring = (slot: AntigravityCredentialSlot) =>
+  hostKeyring(slot).read()
 
 export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
   if (process.platform === 'win32') {
