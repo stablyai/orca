@@ -1,4 +1,4 @@
-import { orderPRWatchOutcome } from './pr-watch-outcome-order'
+import { createPRWatchUpdateQueue, orderPRWatchOutcome } from './pr-watch-outcome-order'
 import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
 // Verified PR actions start watches that deliver CI and bot review notices to owning chats.
 
@@ -37,7 +37,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
-  private watchUpdates = Promise.resolve()
+  private readonly updateWatches = createPRWatchUpdateQueue()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
@@ -204,19 +204,20 @@ export class PRWatchService {
     }
     const watch = this.chatWatches.get(job.prKey)
     if (watch && watch.lastActionAt + ACTION_WINDOW_MS <= this.now()) {
-      void this.endChatWatch(job.prKey).catch(this.failed)
+      void this.updateWatches(() => this.endChatWatch(job.prKey, watch)).catch(this.failed)
       return false
     }
     return watch !== undefined
   }
 
   /** Ending a watch retains its reported results. */
-  private async endChatWatch(prKey: string): Promise<void> {
+  private async endChatWatch(prKey: string, watch = this.chatWatches.get(prKey)): Promise<void> {
+    if (this.stopped || !watch || this.chatWatches.get(prKey) !== watch) {
+      return
+    }
     this.chatWatches.delete(prKey)
     refresh.cancelPRWatchRead({ prKey })
-    if (!this.stopped) {
-      await this.deps.database.write({ kind: 'end', prKey })
-    }
+    await this.deps.database.write({ kind: 'end', prKey })
   }
 
   private activeWatch(prKey: string): ChatWatch | undefined {
@@ -254,9 +255,9 @@ export class PRWatchService {
         { prKey, headSha: pr.headSha, rollup, isCurrentHead: true, observedAt: outcome.fetchedAt },
         this.isStopped
       )
-      if (this.stopped) {
-        return
-      }
+    }
+    if (this.stopped || this.chatWatches.get(prKey) !== watch) {
+      return
     }
     const settled = prWatchSettled(pr)
     const reviewChatIds = await observePRReviewPosts(
@@ -291,25 +292,20 @@ export class PRWatchService {
     })
   }
 
-  // A verified action commits before its watch is visible; retirement must wait for both.
-  private updateWatches(update: () => Promise<void>): Promise<void> {
-    const result = this.watchUpdates.then(update)
-    this.watchUpdates = result.catch(() => {})
-    return result
-  }
-
-  private async sweepGoneChats(force: boolean): Promise<void> {
+  private sweepGoneChats(force: boolean): Promise<void> {
     const due = this.sweeps.due(force)
     if (!due) {
-      return
+      return Promise.resolve()
     }
-    await sweepGonePRChats(
-      this.deps,
-      () => this.stopped,
-      this.chatWatches.keys(),
-      (id) => this.deliveries.forget(id),
-      (key) => this.endChatWatch(key),
-      due
+    return this.updateWatches(() =>
+      sweepGonePRChats(
+        this.deps,
+        this.isStopped,
+        this.chatWatches.keys(),
+        (id) => this.deliveries.forget(id),
+        (key) => this.endChatWatch(key),
+        due
+      )
     )
   }
   private readonly failed = (error: unknown): void =>

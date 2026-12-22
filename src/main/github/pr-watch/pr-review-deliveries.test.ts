@@ -26,7 +26,10 @@ import {
   prWatchQueueKey,
   schedulePRWatchEntry
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
-import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type {
+  GitHubPRRefreshCandidate,
+  PRRefreshOutcome
+} from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
@@ -241,11 +244,12 @@ async function withSettledWatch(
     queue: PRRefreshQueue
     queueKey: string
     prKey: string
-    reads: (outcome: PRRefreshOutcome) => void
+    reads: (outcome: PRRefreshOutcome, candidate?: GitHubPRRefreshCandidate) => void
     outcome: PRRefreshOutcome
     setNow: (time: number) => void
   }) => Promise<void>,
-  prepare?: (db: SyncDatabase) => void
+  prepare?: (db: SyncDatabase) => void,
+  afterSettlement?: () => Promise<void>
 ): Promise<void> {
   const queue = new PRRefreshQueue(() => {})
   vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, dueAt) => {
@@ -271,9 +275,13 @@ async function withSettledWatch(
     },
     async write<O extends PRWatchEffect>(operation: O): Promise<PRWatchEffectValues[O['kind']]> {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: use the worker's dispatcher for this exact operation.
-      return runJournalTransaction(db, () =>
+      const result = runJournalTransaction(db, () =>
         applyPRWatchStorage(db, operation)
       ) as PRWatchEffectValues[O['kind']]
+      if (operation.kind === 'settle' && afterSettlement) {
+        await afterSettlement()
+      }
+      return result
     }
   }
   let now = postTime
@@ -339,7 +347,7 @@ async function withSettledWatch(
       queue,
       queueKey,
       prKey,
-      reads: (result) => read(initial.candidate, result, []),
+      reads: (result, candidate = initial.candidate) => read(candidate, result, []),
       outcome,
       setNow: (time) => {
         now = time
@@ -371,7 +379,6 @@ it('requeues a settled watch after a failed scan and ends it after a successful 
 })
 
 it('keeps a newly verified watch and its pending CI work when an older final scan finishes', async () => {
-  const repository = { host: 'github.example.test', owner: 'example', repo: 'orca' }
   const verification = Promise.withResolvers<{
     candidates: (typeof repository)[]
     headRepo: null
@@ -391,68 +398,98 @@ it('keeps a newly verified watch and its pending CI work when an older final sca
     return Promise.resolve(emptyScan)
   })
 
-  await withSettledWatch(
-    async ({ db, queue, queueKey, prKey, reads, outcome, setNow }) => {
-      queue.delete(queueKey)
-      reads(outcome)
-      await scanStarted.promise
+  await withSettledWatch(async ({ db, queue, queueKey, prKey, reads, outcome, setNow }) => {
+    queue.delete(queueKey)
+    reads(outcome)
+    await scanStarted.promise
 
-      setNow(postTime + 1)
-      verification.resolve({ candidates: [repository], headRepo: null })
-      await vi.waitFor(() => expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner'))
+    setNow(postTime + 1)
+    verification.resolve({ candidates: [repository], headRepo: null })
+    await vi.waitFor(() => expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner'))
 
-      scan.resolve({
-        ...emptyScan,
-        stdout: JSON.stringify({
-          data: {
-            repository: {
-              pullRequest: {
-                comments: page([
-                  {
-                    ...post('comment'),
-                    url: 'https://github.example.test/example/orca/pull/12#issuecomment-123'
-                  }
-                ]),
-                reviews: page([]),
-                reviewThreads: page([])
-              }
+    scan.resolve({
+      ...emptyScan,
+      stdout: JSON.stringify({
+        data: {
+          repository: {
+            pullRequest: {
+              comments: page([
+                {
+                  ...post('comment'),
+                  url: 'https://github.example.test/example/orca/pull/12#issuecomment-123'
+                }
+              ]),
+              reviews: page([]),
+              reviewThreads: page([])
             }
           }
-        })
+        }
       })
-      await vi.waitFor(() =>
-        expect(readPRWatchStorage(db, { kind: 'owed-chats' })).toEqual(['owner-chat'])
-      )
-      expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner')
-      expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
+    })
+    await vi.waitFor(() =>
+      expect(readPRWatchStorage(db, { kind: 'owed-chats' })).toEqual(['owner-chat'])
+    )
+    expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner')
+    expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
 
-      queue.delete(queueKey)
-      reads({ ...outcome, fetchedAt: postTime + 1 })
-      await followUp.promise
-      await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+    const replacement = queue.get(queueKey)
+    queue.delete(queueKey)
+    reads({ ...outcome, fetchedAt: postTime + 1 }, replacement?.candidate)
+    await followUp.promise
+    await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+  }, seedReplacementAction)
+})
+
+it('keeps pending CI work when the previous watch expires during action settlement', async () => {
+  const settled = Promise.withResolvers<void>()
+  const workerReply = Promise.withResolvers<void>()
+  vi.mocked(githubRepositories.resolveGitHubApiRepositoryCandidates).mockResolvedValueOnce({
+    candidates: [repository],
+    headRepo: null
+  })
+
+  await withSettledWatch(
+    async ({ db, queue, queueKey, prKey, setNow }) => {
+      await settled.promise
+      const hooks = vi.mocked(refresh.setPRWatchJobHooks).mock.lastCall?.[0]
+      setNow(postTime + 14 * 24 * 60 * 60_000)
+      expect(hooks?.isWatched({ prKey })).toBe(false)
+      workerReply.resolve()
+
+      await vi.waitFor(() => expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner'))
+      expect(hooks?.isWatched({ prKey })).toBe(true)
+      expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
     },
-    (db) => {
-      db.prepare(`INSERT INTO pr_pending_actions (chat_id, anchor_item_id, anchor_revision,
-        evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, next_attempt_at, attempts)
-        VALUES (?, ?, 1, ?, ?, ?, ?, ?, 0)`).run(
-        'new-owner',
-        'create',
-        JSON.stringify([
-          {
-            kind: 'opened',
-            target: {
-              forgeHost: repository.host,
-              owner: repository.owner,
-              repo: repository.repo,
-              number: 12
-            }
-          }
-        ]),
-        postTime + 1,
-        postTime + 60_000,
-        postTime + 60_000,
-        postTime
-      )
+    seedReplacementAction,
+    () => {
+      settled.resolve()
+      return workerReply.promise
     }
   )
 })
+
+const repository = { host: 'github.example.test', owner: 'example', repo: 'orca' }
+
+function seedReplacementAction(db: SyncDatabase): void {
+  db.prepare(`INSERT INTO pr_pending_actions (chat_id, anchor_item_id, anchor_revision,
+    evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, next_attempt_at, attempts)
+    VALUES (?, ?, 1, ?, ?, ?, ?, ?, 0)`).run(
+    'new-owner',
+    'create',
+    JSON.stringify([
+      {
+        kind: 'opened',
+        target: {
+          forgeHost: repository.host,
+          owner: repository.owner,
+          repo: repository.repo,
+          number: 12
+        }
+      }
+    ]),
+    postTime + 1,
+    postTime + 60_000,
+    postTime + 60_000,
+    postTime
+  )
+}

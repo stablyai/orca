@@ -14,3 +14,13 @@ export function orderPRWatchOutcome<T>(
   outcomes.set(prKey, settled)
   return result
 }
+
+/** Orders short storage and watch updates without holding the queue during GitHub reads. */
+export function createPRWatchUpdateQueue(): (update: () => Promise<void>) => Promise<void> {
+  let pending = Promise.resolve()
+  return (update) => {
+    const result = pending.then(update)
+    pending = result.catch(() => {})
+    return result
+  }
+}
