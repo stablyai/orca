@@ -176,6 +176,21 @@ export function buildDetectedGitWorktrees(
   gitWorktrees: GitWorktreeInfo[],
   allMetaOverride?: Record<string, WorktreeMeta>
 ): DetectedWorktree[] {
+  return buildDetectedCatalogWorktrees(
+    store,
+    repo,
+    preserveFolderUpgradeWorktreePath(repo, gitWorktrees),
+    allMetaOverride
+  )
+}
+
+/** For rows the catalog owner already put on this project's own path, so building them touches no disk. */
+export function buildDetectedCatalogWorktrees(
+  store: Store,
+  repo: Repo,
+  gitWorktrees: GitWorktreeInfo[],
+  allMetaOverride?: Record<string, WorktreeMeta>
+): DetectedWorktree[] {
   const settings = store.getSettings()
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
@@ -199,9 +214,7 @@ export function buildDetectedGitWorktrees(
   // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(
     repo,
-    preserveFolderUpgradeWorktreePath(repo, gitWorktrees).filter(
-      (gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError
-    ),
+    gitWorktrees.filter((gitWorktree) => !gitWorktree.prunable || !!gitWorktree.removalError),
     (worktreeId) => readOwnedMeta(worktreeId) !== undefined
   )
   const visibilityPaths: string[] = [repo.path]

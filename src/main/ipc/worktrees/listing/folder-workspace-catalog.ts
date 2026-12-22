@@ -27,6 +27,8 @@ import {
 } from '../../../../shared/project/host-setup/project-host-setup-lookup'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
 import { readFolderWorkspaceListing } from '../../../workspaces/catalog/folder-workspace-listing'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import { hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
 import {
   getFolderWorkspaceInstanceIdentity,
   getFolderWorkspaceRootId,
@@ -83,6 +85,22 @@ export function listFolderWorkspaces(store: Store, repo: Repo): Worktree[] {
       }
       return (b.createdAt ?? b.lastActivityAt) - (a.createdAt ?? a.lastActivityAt)
     })
+}
+
+/** A folder project's stored rows, or null when another host's metadata claims one of them. */
+export function listFolderRepoWorktrees(store: Store, repo: Repo): DetectedWorktree[] | null {
+  const rootId = getFolderWorkspaceRootId(repo)
+  const instancePrefix = `${rootId}${FOLDER_WORKSPACE_INSTANCE_SEPARATOR}`
+  const folderWorkspaceIds: string[] = []
+  const allWorktreeMeta = store.getAllWorktreeMeta()
+  for (const id in allWorktreeMeta) {
+    if ((id === rootId || id.startsWith(instancePrefix)) && Object.hasOwn(allWorktreeMeta, id)) {
+      folderWorkspaceIds.push(id)
+    }
+  }
+  return hasConflictingStoredWorktreeOwner(store, repo, folderWorkspaceIds)
+    ? null
+    : projectWorktreeLineageWithHostPeers(store, repo, buildFolderDetectedWorktrees(store, repo))
 }
 
 export function buildFolderDetectedWorktrees(store: Store, repo: Repo): DetectedWorktree[] {

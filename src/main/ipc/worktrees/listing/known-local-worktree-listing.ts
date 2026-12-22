@@ -1,0 +1,69 @@
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoKind, isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type {
+  DetectedWorktree,
+  DetectedWorktreeListResult
+} from '../../../../shared/worktree/types'
+import type { Store } from '../../../persistence/loading-store/store'
+import { resolveWorktreeScanRuntime } from '../../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { peekWorktreeCatalog } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import { withoutInFlightWorktreeCreates } from '../../../workspaces/creation/worktree-create-in-flight'
+import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
+import {
+  projectPendingWorktreeRemovals,
+  snapshotPendingWorktreeRemovals
+} from '../../../workspaces/removal/worktree-removal-listing'
+import { listFolderRepoWorktrees } from './folder-workspace-catalog'
+import { buildDetectedCatalogWorktrees } from './ssh-worktree-fallback'
+import { findExactRepoOwner, hasConflictingStoredWorktreeOwner } from './worktree-host-ownership'
+
+/**
+ * This computer's projects as last listed, without scanning. Projects that need a scan to answer
+ * (never listed, changed since, last scan failed) are left out. Never authoritative.
+ */
+export function listKnownLocalWorktrees(store: Store): DetectedWorktreeListResult[] {
+  const repos = store
+    .getRepos()
+    .filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+  const runtimes = resolveLocalProjectRuntimesForRepos(store, repos)
+  const allMeta = store.getAllWorktreeMeta()
+  const pendingRemovals = snapshotPendingWorktreeRemovals()
+  const listGitRows = (repo: Repo): DetectedWorktree[] | null => {
+    const { runtimeKey } = resolveWorktreeScanRuntime(store, repo, runtimes)
+    const last = peekWorktreeCatalog(repo, runtimeKey)
+    if (!last?.current || last.latestScanFailed || last.observation.outcome.kind !== 'rows') {
+      return null
+    }
+    const rows = withoutInFlightWorktreeCreates(repo.id, last.observation.outcome.worktrees)
+    const ids = rows.map((row) => `${repo.id}::${row.path}`)
+    return hasConflictingStoredWorktreeOwner(store, repo, ids)
+      ? null
+      : projectPendingWorktreeRemovals(
+          buildDetectedCatalogWorktrees(store, repo, rows, allMeta),
+          (worktree) => worktree.id,
+          true,
+          pendingRemovals
+        )
+  }
+  const known: DetectedWorktreeListResult[] = []
+  for (const repo of repos) {
+    if (!findExactRepoOwner(store, repo.id, LOCAL_EXECUTION_HOST_ID)) {
+      continue
+    }
+    const worktrees = isFolderRepo(repo) ? listFolderRepoWorktrees(store, repo) : listGitRows(repo)
+    if (worktrees) {
+      known.push({
+        repoId: repo.id,
+        repoKind: getRepoKind(repo),
+        authoritative: false,
+        source: 'git',
+        worktrees
+      })
+    }
+  }
+  return known
+}
