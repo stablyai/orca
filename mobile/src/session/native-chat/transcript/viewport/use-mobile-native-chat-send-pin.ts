@@ -72,7 +72,12 @@ export function useMobileNativeChatSendPin(
     if (!s) {
       return
     }
-    const stop = () => pin.interrupt()
+    // A tap may not scroll, so save where the glide stopped or the next layout restores the old place.
+    const stop = () => {
+      if (pin.interrupt()) {
+        deps.current.notePlace(s)
+      }
+    }
     INPUT.forEach((type) => s.addEventListener(type, stop, { passive: true }))
     return () => {
       INPUT.forEach((type) => s.removeEventListener(type, stop))

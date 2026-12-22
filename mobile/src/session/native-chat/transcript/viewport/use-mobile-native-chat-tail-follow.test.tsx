@@ -17,8 +17,8 @@ afterEach(() => {
 
 function mount() {
   let tail: MobileNativeChatTailFollow | null = null
-  const Probe = ({ turnLive }: { turnLive: boolean }) => {
-    tail = useMobileNativeChatTailFollow({ hasItems: true, scopeKey: 'chat', turnLive })
+  const Probe = ({ turnLive, scopeKey = 'chat' }: { turnLive: boolean; scopeKey?: string }) => {
+    tail = useMobileNativeChatTailFollow({ hasItems: true, scopeKey, turnLive })
     return null
   }
   act(() => {
@@ -36,7 +36,9 @@ function mount() {
   )
   const setLive = (turnLive: boolean) =>
     act(() => renderer!.update(createElement(Probe, { turnLive })))
-  return { tail: () => tail!, eased, setLive }
+  const open = (scopeKey: string) =>
+    act(() => renderer!.update(createElement(Probe, { turnLive: false, scopeKey })))
+  return { tail: () => tail!, eased, setLive, open }
 }
 
 it('keeps a pinned send unfollowed until its turn settles, then follows a reader left at the end', async () => {
@@ -104,3 +106,28 @@ it('goes to a message sent mid-reply that the list did not pin', async () => {
   expect(eased).toEqual(['expect', 'expect', 'ease'])
   expect(tail().pageListProps.isFollowing()).toBe(true)
 })
+
+it.each(['other', 'chat'])(
+  'keeps a later pin in "%s" when an earlier send fails',
+  async (scope) => {
+    const { tail, eased, open } = mount()
+    let fail = () => {}
+    let failed: Promise<boolean> | undefined
+    act(() => {
+      failed = tail().sendWithPin(() => new Promise((resolve) => (fail = () => resolve(false))))
+    })
+    open(scope)
+    await act(async () => {
+      await tail().sendWithPin(async () => {
+        tail().pageListProps.onSendPinned()
+        return true
+      })
+    })
+    await act(async () => {
+      fail()
+      await failed
+    })
+    expect(eased).not.toContain('forget')
+    expect(tail().pageListProps.pinnedTurn()).toBe(true)
+  }
+)

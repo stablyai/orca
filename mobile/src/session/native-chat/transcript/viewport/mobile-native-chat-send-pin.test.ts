@@ -94,3 +94,15 @@ it('holds the sent message, not the earlier one, while a mid-reply send is redra
   draw(['new-first-page', 'first', 'second-queued'])
   expect(room()).toBe('800px')
 })
+
+it('waits for the new message when an earlier one is redrawn after it was sent', () => {
+  const { pin, draw, onPinned } = mount()
+  draw(['first', 'second-echo'])
+  pin.expect()
+  draw(['first'])
+  draw(['first', 'second-queued'])
+  expect(onPinned).not.toHaveBeenCalled()
+
+  draw(['first', 'second-queued', 'third-echo'])
+  expect(onPinned).toHaveBeenCalledTimes(1)
+})

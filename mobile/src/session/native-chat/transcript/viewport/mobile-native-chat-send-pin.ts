@@ -40,8 +40,8 @@ export type MobileNativeChatSendPin<
   layout: (s: S) => boolean
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
-  /** Reader input stops any ease where it is. */
-  interrupt: () => void
+  /** Reader input stops any ease where it is; true if that was a sent row's glide. */
+  interrupt: () => boolean
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
@@ -218,12 +218,16 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!expected || !newest || newest === expected.after) {
       return null
     }
+    // A row being redrawn is missing for a moment; what is left is older, not a new baseline.
+    if (userRowCount(cur) < expected.count) {
+      return null
+    }
     const { after } = expected
     // An earlier send's echo became its transcript row: a new key, but no new message.
     const renamed = after !== null && !cur.keys.includes(after)
     if (
       newest === cur.rowKeys.current(after ?? '') ||
-      (renamed && userRowCount(cur) <= expected.count)
+      (renamed && userRowCount(cur) === expected.count)
     ) {
       expected.after = newest
       return null
@@ -308,10 +312,12 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       }
     },
     interrupt: () => {
+      const gliding = ease?.kind === 'row'
       if (ease) {
         ease = null
         stopFrames()
       }
+      return gliding
     },
     easing: () => ease !== null,
     dropRoom,

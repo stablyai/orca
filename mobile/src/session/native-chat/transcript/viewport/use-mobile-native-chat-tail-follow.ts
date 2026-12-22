@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Platform, type LayoutChangeEvent } from 'react-native'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
+import { useMobileNativeChatSendWithPin } from './use-mobile-native-chat-send-with-pin'
 import {
   createMobileNativeChatTailViewport,
   type MobileNativeChatTailViewport
@@ -209,26 +210,7 @@ export function useMobileNativeChatTailFollow(args: {
     followTail(true)
   }, [followTail])
 
-  const sendWithPin = useCallback(
-    async (send: () => Promise<boolean>) => {
-      const before = pinned.current()
-      listRef.current?.expectSentRow?.()
-      if (!(await send())) {
-        listRef.current?.forgetSentRow?.()
-        // Its echo may have been pinned already; no turn will come to release it.
-        if (pinned.current() !== before) {
-          pinned.release()
-        }
-        return false
-      }
-      // An earlier send's pin says nothing of this one: sent mid-reply, it lands below the fold.
-      if (pinned.current() === before) {
-        jumpToTail()
-      }
-      return true
-    },
-    [jumpToTail, pinned]
-  )
+  const sendWithPin = useMobileNativeChatSendWithPin({ listRef, scopeKeyRef, pinned, jumpToTail })
 
   const onSendPinned = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
