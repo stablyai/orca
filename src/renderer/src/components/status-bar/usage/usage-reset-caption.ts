@@ -3,6 +3,7 @@ import type { UsageSection } from './usage-headline-sections'
 import type { RateLimitWindow } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
+import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
 import {
   formatResetDuration,
   validResetAt
@@ -49,6 +50,21 @@ export function formatResetsInCaption(
     ? t('auto.components.status.bar.InlineUsageBars.resetsNow', 'resets now')
     : t('auto.components.status.bar.InlineUsageBars.resetsIn', 'resets in {{duration}}', {
         duration
+      })
+}
+
+/** "Reset at 3:40 PM" for a reset that has passed, with the date when it was not today. */
+export function formatResetAtCaption(
+  window: RateLimitWindow,
+  now: number,
+  intlLocale: string,
+  t: Translate
+): string | null {
+  const at = validResetAt(window.resetsAt)
+  return at === null
+    ? null
+    : t('auto.components.status.bar.UsageRosterPanel.resetAt', 'Reset at {{time}}', {
+        time: formatUsageLimitResetClock(at, now, intlLocale, { short: true })
       })
 }
 

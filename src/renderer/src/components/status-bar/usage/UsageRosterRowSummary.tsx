@@ -18,6 +18,7 @@ import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/u
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
+import { LastResetMetric } from './usage-roster-metrics'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
 
@@ -52,14 +53,19 @@ function ScopedUsageFlag({
 export function UsageRosterRowSummary({
   p,
   display,
-  now
+  now,
+  lastReset
 }: {
   p: ProviderRateLimits
   display: UsagePercentageDisplay
   now: number
+  lastReset?: UsageSection
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  if (lastReset) {
+    return <LastResetMetric section={lastReset} now={now} />
+  }
   const headline = getUsageHeadlineSection(p, t)
   const showSpend = isSpendWithoutLimit(p.extraUsage)
   if (!headline && (p.prepaidBalance || showSpend)) {

@@ -23,6 +23,7 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getLastResetWindow } from '../../../../../shared/agent-usage/display/last-reset-window'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -35,7 +36,7 @@ import {
   getWindowSections,
   ProviderIcon
 } from './provider-usage-labels'
-import { formatResetsInCaption } from './usage-reset-caption'
+import { formatResetAtCaption, formatResetsInCaption } from './usage-reset-caption'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -124,6 +125,7 @@ export function ProviderPanel({
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const now = useResetCountdownClock(observed ? usageResetTimes(observed) : [])
   const p = observed && withoutResetWindows(observed, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
@@ -212,6 +214,13 @@ export function ProviderPanel({
         )
       : null
 
+  const lastResetWindow = windowSections.some((section) => section.window)
+    ? null
+    : getLastResetWindow(observed, now)
+  const lastReset =
+    lastResetWindow &&
+    getWindowSections(observed, t).find((section) => section.window === lastResetWindow)
+
   return (
     <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
       {!embedded ? (
@@ -264,6 +273,17 @@ export function ProviderPanel({
           }
         />
       ))}
+
+      {lastReset && lastResetWindow ? (
+        <div data-usage-window={lastReset.label}>
+          <span className={`font-semibold ${textClass}`}>
+            {formatCursorUsageBucketLabel(lastReset.label, t)}
+          </span>{' '}
+          <span className={mutedClass}>
+            {formatResetAtCaption(lastResetWindow, now, intlLocale, t)}
+          </span>
+        </div>
+      ) : null}
 
       {p.extraUsage ? (
         <ProviderExtraUsageSection

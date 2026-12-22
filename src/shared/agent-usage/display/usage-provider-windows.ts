@@ -13,7 +13,7 @@ import type {
 export const WEEKLY_WINDOW_MINUTES = 10_080
 
 // Structural so mobile's decoded snapshot, whose provider id is any string, fits too.
-type ProviderUsageWindows = {
+export type ProviderUsageWindows = {
   provider: string
   session: RateLimitWindow | null
   weekly: RateLimitWindow | null

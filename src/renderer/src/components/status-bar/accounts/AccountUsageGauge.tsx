@@ -13,12 +13,14 @@ import {
   isSpendWithoutLimit
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
+  getLastResetSection,
   getTightestUsageResetAt,
   getTightestUsageSection,
   getTopScopedSection,
   getUrgentScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
+import { LastResetMetric } from '../usage/usage-roster-metrics'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
 import { useResetCountdownClock } from '../usage/useResetCountdownClock'
 import { getUsageRosterRowState } from '../usage/usage-roster-row-state'
@@ -113,7 +115,9 @@ export function AccountUsageGauge({
   const limits = usageSummaryWithoutResetWindows(observed, now)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
-    !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
+    !limits.buckets?.length &&
+    (observed.session || observed.weekly || observed.monthly) &&
+    usedSections(limits, t).length > 0
   )
   const showInlineBars =
     isSpendWithoutLimit(limits.extraUsage) ||
@@ -124,6 +128,14 @@ export function AccountUsageGauge({
     return <InlineUsageBars limits={limits} isFetching={isFetching} now={now} />
   }
   if (!headline) {
+    const lastReset = getLastResetSection(observed, now, t)
+    if (lastReset) {
+      return (
+        <div className="flex justify-end">
+          <LastResetMetric section={lastReset} now={now} />
+        </div>
+      )
+    }
     if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
       return <AccountUsageNotChecked provider={limits.provider} />

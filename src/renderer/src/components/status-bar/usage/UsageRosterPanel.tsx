@@ -22,7 +22,7 @@ import {
 import { createPoolGroupLabelIndex } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
 import { formatPlanLabel } from './usage-roster-formatting'
 import { getUsageRowProviderName } from './usage-chip-title'
-import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
+import { getCurrentRosterRowState, type UsageRosterRowState } from './usage-roster-row-state'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   currentUsageForMode,
@@ -35,7 +35,7 @@ import { formatScopedUsageTitle } from './usage-percentage-label'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
-import { DetailMetric } from './usage-roster-metrics'
+import { DetailMetric, LastResetMetric } from './usage-roster-metrics'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
@@ -70,8 +70,9 @@ export function UsageRow({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const sections = usedSections(p, t)
+  const { lastReset } = state
   const showSpend = isSpendWithoutLimit(p.extraUsage)
-  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance) || showSpend
+  const hasUsage = sections.length > 0 || Boolean(p.prepaidBalance || lastReset) || showSpend
   const name = getUsageRowProviderName(p)
   const plan = formatPlanLabel(p.planType, p.provider)
   const isCompact = mode === 'compact'
@@ -192,7 +193,7 @@ export function UsageRow({
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {action}
             <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
+              <UsageRosterRowSummary p={p} display={display} now={now} lastReset={lastReset} />
             </span>
           </span>
         )}
@@ -220,6 +221,10 @@ export function UsageRow({
               />
             )
           })}
+        </div>
+      ) : showDetails && lastReset ? (
+        <div className={cn('pl-[30px]', pulseClass)}>
+          <LastResetMetric section={lastReset} now={now} />
         </div>
       ) : showDetails && p.prepaidBalance ? (
         <div className={pulseClass}>
@@ -327,8 +332,7 @@ export function UsageRosterPanel({
       <div className="border-t border-border/70" />
       {sorted.map((observed) => {
         const p = currentUsageForMode(observed, statusBarUsageMode, now)
-        const hasAnyWindow = hasUsageData(p)
-        const state = getUsageRosterRowState(p, hasAnyWindow, t, statusBarUsageMode)
+        const state = getCurrentRosterRowState(p, observed, now, t, statusBarUsageMode)
         // Actions follow the raw reading: a passed reset changes the numbers, not what the row can do.
         const hadAnyWindow = hasUsageData(observed)
         const showSignInAction =
