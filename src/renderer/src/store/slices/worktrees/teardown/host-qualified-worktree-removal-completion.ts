@@ -71,6 +71,7 @@ export async function capturePairedRemoval(
   return {
     proof: { runtimeId: proof.runtimeId, revision, samePairing },
     samePairing,
+    canPruneScan: () => getRuntimeEnvironmentRevision(id) === undefined || samePairing(),
     vmCleanup: {
       owners,
       workspaceId: worktreeId,

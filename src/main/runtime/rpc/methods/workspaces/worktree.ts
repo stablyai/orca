@@ -230,14 +230,18 @@ export const WORKTREE_METHODS = [
         return runtime.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
-      const hostId = resolvePairedCallerHostId(() => runtime.listRepos(), selector, params.hostId)
+      const resolvedHostId = resolvePairedCallerHostId(
+        () => runtime.listRepos(),
+        params.worktree,
+        params.hostId
+      )
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         queueWorkspaceDelete(
           runtime,
-          selector,
-          hostId,
+          params.worktree,
+          resolvedHostId,
           params,
-          () => runtime.resolveWorktreeRemovalTarget(selector, hostId),
+          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
           (target, removal) => {
             const options = {
               ...removal,
@@ -254,12 +258,8 @@ export const WORKTREE_METHODS = [
               : runtime.removeManagedWorktree(`id:${target.id}`, options)
           }
         )
-      return worktreeRemovalReply(
-        context,
-        worktree,
-        request.hostId,
-        removeAnsweringCallerFirst(params, selector, remove)
-      )
+      const outcome = removeAnsweringCallerFirst(params, selector, remove)
+      return worktreeRemovalReply(context, worktree, request.hostId, outcome)
     }
   }),
   defineMethod({

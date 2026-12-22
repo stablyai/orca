@@ -83,21 +83,18 @@ export async function cleanupOwnedEphemeralVmRuntime(
   if (!result) {
     return runtime
   }
-  if (result.ok && owner?.pairingRevision !== null) {
+  const revision = owner?.pairingRevision
+  if (result.ok && revision !== null) {
     try {
-      await releaseEphemeralVmRuntimeEnvironments(
-        userDataPath,
-        runtime,
-        (environmentId) => {
-          void retireRemovedRuntimeEnvironment(
-            environmentId,
-            invalidateRuntimeEnvironmentTransport,
-            store,
-            userDataPath
-          )
-        },
-        owner?.pairingRevision
-      )
+      const retire = (environmentId: string): void => {
+        void retireRemovedRuntimeEnvironment(
+          environmentId,
+          invalidateRuntimeEnvironmentTransport,
+          store,
+          userDataPath
+        )
+      }
+      await releaseEphemeralVmRuntimeEnvironments(userDataPath, runtime, retire, revision)
     } catch {
       // Cleanup of provider resources matters more than hiding a stale local
       // environment row; users can still remove that manually.

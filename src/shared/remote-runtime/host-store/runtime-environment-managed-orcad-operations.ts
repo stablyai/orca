@@ -18,7 +18,11 @@ import {
   readPersistedEnvironmentStore,
   writeEnvironmentStore
 } from './runtime-environment-store-file'
-import { RuntimeEnvironmentStoreError } from './runtime-environment-store-records'
+import {
+  readEnvironmentStoreRecords,
+  RuntimeEnvironmentStoreError
+} from './runtime-environment-store-records'
+import { invalidateEnvironmentStoreObservation } from './runtime-environment-store-observation'
 import {
   readCurrentRuntimeEnvironmentSidecarEntry,
   writeRuntimeEnvironmentSidecarEntry
@@ -105,7 +109,21 @@ export function removeManagedOrcadEnvironment(
   assertExpectedPairingRevision(current, expectedPairingRevision, environmentId)
   const remaining = store.environments.filter((entry) => entry.id !== persisted.id)
   writeEnvironmentStore(userDataPath, { version: 1, environments: remaining })
-  writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
+  try {
+    writeRuntimeEnvironmentSidecarEntry(userDataPath, remaining, persisted, null)
+  } catch (error) {
+    if (expectedPairingRevision === undefined) {
+      throw error
+    }
+    // VM cleanup still retires a removed server. The next sidecar write prunes orphan links.
+    invalidateEnvironmentStoreObservation()
+    const latest = readEnvironmentStoreRecords(userDataPath, { requireStoreFile: true })
+    const matches = ({ id }: { id: string | undefined }) => id === environmentId
+    if (latest.environments.some(matches) || latest.unreadable.some(matches)) {
+      throw error
+    }
+    console.warn('The removed server may have left a deployment link', error)
+  }
 }
 
 /** Keeps a managed server's pairing current after its orcad changed versions. */
