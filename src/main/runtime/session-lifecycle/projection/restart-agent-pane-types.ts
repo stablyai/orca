@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type AgentPaneRestartRefusal =
@@ -32,8 +33,9 @@ export type AgentPaneRestartSession = {
   keepLaunchModel?: boolean
   followupPrompt?: string
   followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-  assertBeforeCreate?: () => void
+  sameAccount?: () => boolean
   assertBeforeFollowup?: () => void
+  worker?: PaneRestartWorker
   alreadyAtRest?: boolean
   useSelectedAccount?: true
   claudeResumeFolder?: ClaudeResumeFolder

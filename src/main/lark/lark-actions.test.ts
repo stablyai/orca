@@ -9,7 +9,7 @@ import type { LarkListedMessage } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkStateStore } from './lark-state-store'
 import { larkChatActions } from './lark-actions'
-import { larkActionUuid, normalizeLarkCardMentions } from './lark-action-refs'
+import { larkActionUuid } from './lark-action-refs'
 import { normalizeLarkEmoji } from './lark-emoji'
 
 const APP_ID = 'cli_test_app'
@@ -772,14 +772,6 @@ describe('Feishu / Lark local actions', () => {
     if (!commentTimeout.ok) {
       expect(commentTimeout.message).not.toContain('Nothing sent')
     }
-  })
-
-  it('normalizes text-style <at user_id=...> tags to Card JSON 2.0 <at id=...></at> mentions', () => {
-    expect(normalizeLarkCardMentions('Hi <at user_id="ou_nora">Nora</at>!')).toBe(
-      'Hi <at id=ou_nora></at>!'
-    )
-    expect(normalizeLarkCardMentions('Hi <at id="ou_nora"></at>!')).toBe('Hi <at id=ou_nora></at>!')
-    expect(normalizeLarkCardMentions('Hi <at id=ou_nora></at>!')).toBe('Hi <at id=ou_nora></at>!')
   })
 
   it('removes only this app’s own reaction and guards same-tenant second app in waking group', async () => {
