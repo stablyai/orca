@@ -45,19 +45,22 @@ describe('removeReadonlyTree', () => {
     await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('unlinks symlinks without removing their targets', async () => {
-    const root = await makeRoot()
-    const outside = await makeRoot()
-    const target = join(outside, 'target.txt')
-    await writeFile(target, 'target')
-    await symlink(outside, join(root, 'link-dir'))
-    await symlink(target, join(root, 'link-file'))
+  it.skipIf(process.platform === 'win32')(
+    'unlinks symlinks without removing their targets',
+    async () => {
+      const root = await makeRoot()
+      const outside = await makeRoot()
+      const target = join(outside, 'target.txt')
+      await writeFile(target, 'target')
+      await symlink(outside, join(root, 'link-dir'))
+      await symlink(target, join(root, 'link-file'))
 
-    await removeReadonlyTree(root)
+      await removeReadonlyTree(root)
 
-    await expect(readFile(target, 'utf8')).resolves.toBe('target')
-    await expect(stat(outside)).resolves.toBeDefined()
-  })
+      await expect(readFile(target, 'utf8')).resolves.toBe('target')
+      await expect(stat(outside)).resolves.toBeDefined()
+    }
+  )
 
   it('resolves when the path does not exist (force semantics)', async () => {
     await expect(
@@ -89,15 +92,18 @@ describe('removeReadonlyTree', () => {
     await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('does not descend into a directory entry that is a symlink at removal time', async () => {
-    const root = await makeRoot()
-    const outside = await makeRoot()
-    await writeFile(join(outside, 'keep.txt'), 'keep')
-    // A real directory name whose contents are irrelevant: the entry is a link.
-    await symlink(outside, join(root, 'stage'))
+  it.skipIf(process.platform === 'win32')(
+    'does not descend into a directory entry that is a symlink at removal time',
+    async () => {
+      const root = await makeRoot()
+      const outside = await makeRoot()
+      await writeFile(join(outside, 'keep.txt'), 'keep')
+      // A real directory name whose contents are irrelevant: the entry is a link.
+      await symlink(outside, join(root, 'stage'))
 
-    await removeReadonlyTree(root)
+      await removeReadonlyTree(root)
 
-    await expect(readFile(join(outside, 'keep.txt'), 'utf8')).resolves.toBe('keep')
-  })
+      await expect(readFile(join(outside, 'keep.txt'), 'utf8')).resolves.toBe('keep')
+    }
+  )
 })
