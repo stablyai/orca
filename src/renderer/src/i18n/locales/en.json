@@ -35155,6 +35155,20 @@
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
       "loadFailed": "Could not load pending decisions."
+    },
+    "cleanup": {
+      "unavailable": "Could not preview chats. Check the connection and update Orca on the bot’s host.",
+      "done": "Deleted {{deleted}} chats. Skipped {{skipped}} after rechecking.",
+      "failed": "Confirmed {{deleted}} deletions before cleanup stopped. Preview again to check the remaining chats.",
+      "open": "Clean up chats…",
+      "title": "Clean up chats for {{bot}}",
+      "warning": "Permanently delete the selected Orca histories? This cannot be undone. Provider transcripts remain.",
+      "info": "Preview up to 50 closed chats, oldest first. Home chats and chats with active work are protected.",
+      "age": "Inactive for more than (hours)",
+      "preview": "Preview",
+      "empty": "No eligible chats.",
+      "delete": "Delete permanently",
+      "review": "Review selected ({{total}})"
     }
   },
   "plugins": {

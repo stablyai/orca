@@ -331,3 +331,20 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ? withUnrecordedBotHomeAgents(next, bot.agent)
     : next
 }
+
+export const BotChatCleanup = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    hours: z.number().int().positive().max(876000),
+    callerSessionId: z.string().optional()
+  })
+)
+
+export const BotChatDeleteClosed = lazyZodSchema(() =>
+  z.object({
+    botId: requiredString('Missing bot id'),
+    previewId: z.string().uuid(),
+    confirm: z.string().min(1)
+  })
+)
+export type ClosedBotChat = { id: string; title: string | null; lastActivityAt: number }

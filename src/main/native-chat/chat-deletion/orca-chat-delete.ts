@@ -83,13 +83,19 @@ function inLanes<T>(
   return first === undefined ? work() : host.serialize(first, () => inLanes(host, rest, work))
 }
 
+export type ClosedChatAdmission = {
+  closed: { revision: number; idleBefore: number; workspaceId: string }
+  allows: () => Promise<boolean>
+}
+
 type Commit = 'forgotten' | 'reopened' | 'refused' | 'worker'
 
 /** Inside every lane nothing can load the chat or start a turn: forget the lineage in one commit. */
 function commitChatDeletion(
   host: ChatHost,
   chatId: string,
-  records: readonly AgentSessionRecord[]
+  records: readonly AgentSessionRecord[],
+  admitClosed?: ClosedChatAdmission
 ): Promise<Commit> {
   const sessionIds = records.map((record) => record.sessionId)
   return inLanes(host, sessionIds, async (): Promise<Commit> => {
@@ -102,7 +108,15 @@ function commitChatDeletion(
       return 'worker'
     }
     const forgotten = await host.deps.store
-      .forgetChat({ chatId, sessionIds, conversations: chatConversations(current) })
+      .forgetChat(
+        {
+          chatId,
+          sessionIds,
+          conversations: chatConversations(current),
+          closed: admitClosed?.closed
+        },
+        admitClosed?.allows
+      )
       .catch((error: unknown) => {
         console.warn('[chat-delete] the chat store refused the delete', error)
         return false
@@ -215,7 +229,8 @@ async function forgetDeletedHome(
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
 export async function deleteOrcaChat(
   runtime: OrcaRuntimeService,
-  sessionId: string
+  sessionId: string,
+  admitClosed?: ClosedChatAdmission
 ): Promise<OrcaChatDeleteResult> {
   await runtime.ensureStructuredAgentSessionHost()
   const host = getStructuredAgentSessionHost()
@@ -241,8 +256,18 @@ export async function deleteOrcaChat(
   if (ownsOpenDispatch(host, chat.records)) {
     return { outcome: 'refused', reason: 'workers' }
   }
-  let committed: Commit = 'reopened'
-  for (let attempt = 0; attempt < STOP_ATTEMPTS && committed === 'reopened'; attempt++) {
+  // Age cleanup never stops or retries a chat. A /clear lineage needs separate per-session admission.
+  if (admitClosed && (chat.root !== sessionId || chat.records.length !== 1)) {
+    return { outcome: 'refused', reason: 'unavailable' }
+  }
+  let committed: Commit = admitClosed
+    ? await commitChatDeletion(host, chat.root, chat.records, admitClosed)
+    : 'reopened'
+  for (
+    let attempt = 0;
+    !admitClosed && attempt < STOP_ATTEMPTS && committed === 'reopened';
+    attempt++
+  ) {
     if (!(await stopChat(runtime, host, chat.records))) {
       return { outcome: 'refused', reason: 'unavailable' }
     }

@@ -189,15 +189,20 @@ export function resolveJournalWriterStoreMutation(
     JOIN journal_chat_state AS chat ON chat.session_id=input.session_id AND chat.epoch=input.epoch
     WHERE input.session_id=? AND input.current=1 AND input.dispatch_state='pending' LIMIT 1`)
       .get(mutation.sessionId)
+  const closed =
+    mutation.kind === 'command' && mutation.command.kind === 'forget-chat'
+      ? mutation.command.closed
+      : undefined
   const forgetRefused =
     mutation.kind === 'command' &&
     ((mutation.command.kind === 'forget-idle' &&
       journalChatBusy(db, mutation.command.sessionId, mutation.command.idleBefore)) ||
       (mutation.command.kind === 'forget-chat' &&
-        // Only a fork reading it holds a stopped chat; its queued text goes with it.
-        mutation.command.sessionIds.some(
-          (sessionId) =>
-            journalForkStageHeld(db, sessionId) || journalForkAttachmentHeld(db, sessionId)
+        // Manual deletion drops queued input. Age cleanup preserves it.
+        mutation.command.sessionIds.some((sessionId) =>
+          closed
+            ? journalChatBusy(db, sessionId, closed.idleBefore)
+            : journalForkStageHeld(db, sessionId) || journalForkAttachmentHeld(db, sessionId)
         )))
   let value = sleepingWithPendingInput
     ? null

@@ -1,3 +1,4 @@
+import type { ClosedBotChat } from '../../shared/rpc-contract/bots-params'
 import type { Bot } from '../../shared/bot-types'
 import {
   BOT_ROSTER_COMMANDS,
@@ -129,6 +130,35 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const botToken = readInjectedBotToken()
     const result = await callBots<BotAsksResult>(client, 'bots.asks', botToken ? { botToken } : {})
     printResult(result, json, (value) => formatBotAsks(value))
+  },
+  'bot chats cleanup': async ({ flags, client, json }) => {
+    const selector = getPresentStringFlag(flags, 'bot')
+    if (!selector) {
+      throw new RuntimeClientError('invalid_argument', 'Missing --bot')
+    }
+    const raw = getPresentStringFlag(flags, 'hours') ?? '24'
+    if (!/^[1-9]\d*$/.test(raw) || Number(raw) > 876000) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --hours with a whole number from 1 to 876000.'
+      )
+    }
+    const bot = await findBot(client, selector)
+    const result = await callBots<{ chats: ClosedBotChat[] }>(client, 'bots.chats.cleanupPreview', {
+      botId: bot.id,
+      hours: Number(raw),
+      ...callerChat()
+    })
+    printResult(result, json, ({ chats }) =>
+      [
+        `Preview for ${bot.name} (older than ${raw}h, up to 50 chats). Nothing deleted.`,
+        ...chats.map(
+          (row) =>
+            `${row.id}  ${new Date(row.lastActivityAt).toISOString()}  ${JSON.stringify(row.title ?? '')}`
+        ),
+        'Select and confirm in bot settings → Clean up chats.'
+      ].join('\n')
+    )
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')
