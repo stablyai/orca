@@ -38,20 +38,14 @@ type BoundedOutcome<T> =
 const COOKIE_RESTORE_UNREAD_ERROR = 'browser_session_cookie_restore_unread'
 const COOKIE_RESTORE_INCOMPLETE_ERROR = 'browser_session_cookie_restore_incomplete'
 
-function formatCookieRestoreUnreadError(reason: SessionCookieSnapshotUnreadReason | null): string {
-  return reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
-}
+const formatCookieRestoreUnreadError = (reason: SessionCookieSnapshotUnreadReason | null): string =>
+  reason ? `${COOKIE_RESTORE_UNREAD_ERROR}:${reason}` : COOKIE_RESTORE_UNREAD_ERROR
 
-export function isCookieRestoreRecoverableByClearError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false
-  }
-  return (
-    error.message === COOKIE_RESTORE_UNREAD_ERROR ||
+export const isCookieRestoreRecoverableByClearError = (error: unknown): boolean =>
+  error instanceof Error &&
+  (error.message === COOKIE_RESTORE_UNREAD_ERROR ||
     error.message.startsWith(`${COOKIE_RESTORE_UNREAD_ERROR}:`) ||
-    error.message === COOKIE_RESTORE_INCOMPLETE_ERROR
-  )
-}
+    error.message === COOKIE_RESTORE_INCOMPLETE_ERROR)
 
 export function createPartitionInitState(
   deferred: boolean,
@@ -170,8 +164,9 @@ export function startPartitionCookieRestore(args: {
   state: PartitionInitState
   isCurrentState: () => boolean
   isCurrentProfile: () => boolean
+  allowUnreadKeychain: boolean
 }): Promise<void> {
-  const { profile, state, isCurrentState, isCurrentProfile } = args
+  const { profile, state, isCurrentState, isCurrentProfile, allowUnreadKeychain } = args
   state.cookieRestoreNeedsRetry = false
   state.cookieRestoreSettled = false
   state.cookieRestoreNavWait = null
@@ -197,7 +192,17 @@ export function startPartitionCookieRestore(args: {
     }
     const detail = saveNow.readSessionCookieRestoreDetail(profile.partition)
     if (detail.outcome === 'unread') {
-      throw new Error(formatCookieRestoreUnreadError(detail.unreadReason))
+      const { unreadReason } = detail
+      if (
+        allowUnreadKeychain &&
+        (unreadReason === 'keychain_locked' || unreadReason === 'keychain_unavailable')
+      ) {
+        console.warn(
+          `[browser-session-cookies] Continuing without saved cookies for ${profile.id} (${unreadReason}); sealed snapshot preserved`
+        )
+        return
+      }
+      throw new Error(formatCookieRestoreUnreadError(unreadReason))
     }
     // The tracker retains any still-rejected cookies without fencing the rest of the jar.
     if (detail.outcome === 'incomplete' && !retryMissing) {

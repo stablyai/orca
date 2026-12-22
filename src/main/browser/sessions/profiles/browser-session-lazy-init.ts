@@ -33,12 +33,14 @@ export type EnsureBrowserSessionInitOptions = {
 export class BrowserSessionLazyInitializer {
   private readonly states = new Map<string, PartitionInitState>()
   private readonly clearing = new Map<string, Promise<void>>()
+  private allowUnreadKeychain = false
 
   constructor(private readonly profiles: BrowserSessionProfileMap) {}
 
-  reset(): void {
+  reset(allowUnreadKeychain = false): void {
     this.states.clear()
     this.clearing.clear()
+    this.allowUnreadKeychain = allowUnreadKeychain
   }
 
   deferIfUnmaterialized(partition: string): void {
@@ -53,9 +55,8 @@ export class BrowserSessionLazyInitializer {
     this.states.set(partition, state)
   }
 
-  pendingCookieClear(partition: string): Promise<void> | undefined {
-    return this.clearing.get(partition)
-  }
+  pendingCookieClear = (partition: string): Promise<void> | undefined =>
+    this.clearing.get(partition)
 
   beginCookieClear(partition: string): (() => void) | null {
     if (this.clearing.has(partition)) {
@@ -87,19 +88,14 @@ export class BrowserSessionLazyInitializer {
   }
 
   private activeProfile(partition: string): BrowserSessionProfile | undefined {
-    const profileId = this.profiles.idForPartition(partition)
-    return profileId ? this.profiles.get(profileId) : undefined
+    const id = this.profiles.idForPartition(partition)
+    return id ? this.profiles.get(id) : undefined
   }
 
-  isDeferred(partition: string): boolean {
-    return this.states.get(partition)?.deferred === true
-  }
+  isDeferred = (partition: string): boolean => this.states.get(partition)?.deferred === true
 
-  private isMaterializedProxyUnready(state: PartitionInitState): boolean {
-    return (
-      !state.deferred && state.session !== null && !isProxySessionApplicationReady(state.session)
-    )
-  }
+  private isMaterializedProxyUnready = (state: PartitionInitState): boolean =>
+    !state.deferred && state.session !== null && !isProxySessionApplicationReady(state.session)
 
   /** Side-effect-free predicate: true if first-use init, cookie restore, or proxy readiness is still needed. */
   needsInitialization(partition: string): boolean {
@@ -192,7 +188,8 @@ export class BrowserSessionLazyInitializer {
       profile,
       state,
       isCurrentState,
-      isCurrentProfile
+      isCurrentProfile,
+      allowUnreadKeychain: this.allowUnreadKeychain
     })
   }
 
@@ -310,7 +307,8 @@ export class BrowserSessionLazyInitializer {
       profile,
       state,
       isCurrentState,
-      isCurrentProfile
+      isCurrentProfile,
+      allowUnreadKeychain: this.allowUnreadKeychain
     })
   }
 
