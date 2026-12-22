@@ -3176,15 +3176,9 @@
       "addAccountsOnComputer": "Ajoutez des comptes dans Paramètres → Comptes sur l'ordinateur.",
       "openComputerAccountsHint": "Ouvre les comptes de cet ordinateur"
     },
-    "activeAgents": {
-      "heading": "Actifs",
-      "nothingRunning": "Rien en cours",
-      "seeAll": "Voir tous les agents"
-    },
     "bots": {
       "newGroupOn": "Créer un groupe sur",
       "noBotsTitle": "Aucun bot pour l’instant",
-      "seeAll": "Voir tous les bots",
       "offOneBody": "Pour les activer, ouvrez Orca sur {{host}} et allez dans Paramètres › Bots › Activer les bots.",
       "offServerBody": "Pour les activer, ouvrez Orca sur {{desktop}} et allez dans Paramètres › Bots › Activer les bots sur {{host}}.",
       "offManyTitle": "Les bots sont désactivés sur vos ordinateurs",
@@ -3206,10 +3200,6 @@
       "pairComputer": "Appairez un ordinateur pour voir ses bots ici.",
       "needsNewerOrca": "Les bots nécessitent une version plus récente.",
       "search": "Rechercher des bots",
-      "filterNeedsYou": "À traiter uniquement",
-      "filterPaused": "En pause",
-      "filterPausedLabel": "Afficher les bots en pause",
-      "clearSearchAndFilters": "Effacer la recherche et les filtres",
       "new": "Nouveau bot ou groupe",
       "loading": "Chargement des bots…",
       "unavailable": "Bots indisponibles",
@@ -3218,7 +3208,10 @@
       "pairTitle": "Vos bots sur mobile",
       "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
-      "readFailed": "Impossible de charger les bots de {{host}}."
+      "readFailed": "Impossible de charger les bots de {{host}}.",
+      "invites": "Invitations",
+      "cantReachMany": "Impossible de joindre {{count}} ordinateurs. Leurs bots s’afficheront une fois la connexion rétablie.",
+      "allBots": "Tous les bots"
     },
     "computers": {
       "pairComputer": "Appairer un ordinateur"
@@ -3259,6 +3252,24 @@
       "reorderExplainer": "Faites glisser pour réordonner. Les 3 premiers apparaissent dans la barre d’onglets.",
       "saveFailed": "Impossible d’enregistrer l’ordre des onglets. L’ordre précédent a été rétabli.",
       "resetOrder": "Réinitialiser"
+    },
+    "feed": {
+      "nothingNeedsYou": "Rien ne nécessite votre attention",
+      "moreInSessions": "{{count}} de plus dans Sessions",
+      "ask": {
+        "plan": "Plan prêt pour votre relecture",
+        "runProgram": "Veut exécuter {{program}}",
+        "runCommand": "Veut exécuter une commande",
+        "browser": "Veut utiliser le navigateur",
+        "editFile": "Veut modifier {{file}}",
+        "editFiles": "Veut modifier des fichiers",
+        "readFile": "Veut lire {{file}}",
+        "lookThrough": "Veut parcourir des fichiers",
+        "webSearch": "Veut chercher sur le web",
+        "openSite": "Veut ouvrir {{site}}",
+        "useTool": "Veut utiliser {{tool}}"
+      },
+      "moreWaiting": "Encore {{count}} en attente"
     }
   },
   "hooks": {

@@ -3102,14 +3102,8 @@
       "addAccountsOnComputer": "Konten auf dem Desktop unter Einstellungen → Konten hinzufügen.",
       "openComputerAccountsHint": "Öffnet die Konten dieses Desktops"
     },
-    "activeAgents": {
-      "heading": "Aktiv",
-      "nothingRunning": "Nichts läuft",
-      "seeAll": "Alle Agenten anzeigen"
-    },
     "bots": {
       "noBotsTitle": "Noch keine Bots",
-      "seeAll": "Alle Bots anzeigen",
       "offOneBody": "Zum Aktivieren Orca auf {{host}} öffnen und zu „Einstellungen › Bots › Bots aktivieren“ gehen.",
       "offServerBody": "Zum Aktivieren Orca auf {{desktop}} öffnen und zu „Einstellungen › Bots › Bots auf {{host}} aktivieren“ gehen.",
       "offManyTitle": "Bots sind auf deinen Computern ausgeschaltet",
@@ -3127,10 +3121,6 @@
       "pairComputer": "Einen Computer koppeln, um seine Bots hier zu sehen.",
       "needsNewerOrca": "Bots erfordern eine neuere Version.",
       "search": "Bots suchen",
-      "filterNeedsYou": "Nur „Braucht dich“",
-      "filterPaused": "Pausiert",
-      "filterPausedLabel": "Pausierte Bots anzeigen",
-      "clearSearchAndFilters": "Suche und Filter zurücksetzen",
       "newGroupOn": "Neue Gruppe auf",
       "new": "Neuer Bot oder neue Gruppe",
       "loading": "Bots werden geladen…",
@@ -3140,7 +3130,10 @@
       "pairTitle": "Bots auf deinem Smartphone",
       "firstBody": "Wähle eine Vorlage oder beschreibe, was dein Bot tun soll.",
       "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
-      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden."
+      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
+      "invites": "Einladungen",
+      "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
+      "allBots": "Alle Bots"
     },
     "computers": {
       "pairComputer": "Computer koppeln"
@@ -3180,6 +3173,24 @@
       "reorderExplainer": "Zum Neuordnen ziehen. Die ersten 3 erscheinen in deiner Tab-Leiste.",
       "saveFailed": "Die Tab-Reihenfolge konnte nicht gespeichert werden. Die vorherige Reihenfolge wurde wiederhergestellt.",
       "resetOrder": "Zurücksetzen"
+    },
+    "feed": {
+      "nothingNeedsYou": "Nichts benötigt dich",
+      "moreInSessions": "{{count}} weitere unter Sitzungen",
+      "ask": {
+        "plan": "Plan wartet auf deine Prüfung",
+        "runProgram": "Möchte {{program}} ausführen",
+        "runCommand": "Möchte einen Befehl ausführen",
+        "browser": "Möchte den Browser verwenden",
+        "editFile": "Möchte {{file}} bearbeiten",
+        "editFiles": "Möchte Dateien bearbeiten",
+        "readFile": "Möchte {{file}} lesen",
+        "lookThrough": "Möchte Dateien durchsuchen",
+        "webSearch": "Möchte im Web suchen",
+        "openSite": "Möchte {{site}} öffnen",
+        "useTool": "Möchte {{tool}} verwenden"
+      },
+      "moreWaiting": "Noch {{count}} wartend"
     }
   },
   "hooks": {

@@ -3098,14 +3098,8 @@
       "addAccountsOnComputer": "請在電腦上的 Orca 中，前往「設定」→「帳戶」新增帳戶。",
       "openComputerAccountsHint": "開啟這台電腦的帳戶"
     },
-    "activeAgents": {
-      "heading": "進行中",
-      "nothingRunning": "沒有正在執行的項目",
-      "seeAll": "查看所有代理程式"
-    },
     "bots": {
       "noBotsTitle": "還沒有機器人",
-      "seeAll": "查看所有機器人",
       "offOneBody": "若要啟用，請在 {{host}} 上開啟 Orca，前往「設定 › Bots › 啟用機器人」。",
       "offServerBody": "若要啟用，請在 {{desktop}} 上開啟 Orca，前往「設定 › Bots › 在 {{host}} 上啟用機器人」。",
       "offManyTitle": "你的電腦已關閉機器人功能",
@@ -3123,10 +3117,6 @@
       "pairComputer": "請先配對電腦，才能在這裡查看其機器人。",
       "needsNewerOrca": "機器人需要較新版本的 Orca。",
       "search": "搜尋機器人",
-      "filterNeedsYou": "只看需要你的機器人",
-      "filterPaused": "已暫停",
-      "filterPausedLabel": "顯示已暫停的機器人",
-      "clearSearchAndFilters": "清除搜尋和篩選",
       "newGroupOn": "在哪台電腦建立新群組",
       "new": "新機器人或群組",
       "loading": "正在載入機器人…",
@@ -3136,7 +3126,10 @@
       "pairTitle": "在手機上使用機器人",
       "firstBody": "選擇範本，或描述你想讓機器人做的事。",
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
-      "readFailed": "無法載入 {{host}} 上的機器人。"
+      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "invites": "邀請",
+      "cantReachMany": "無法連線至 {{count}} 台電腦。恢復連線後會顯示其機器人。",
+      "allBots": "所有機器人"
     },
     "computers": {
       "pairComputer": "配對電腦"
@@ -3176,6 +3169,24 @@
       "reorderExplainer": "拖曳以調整順序。前 3 項會顯示在分頁列中。",
       "saveFailed": "無法儲存分頁順序，已還原先前的順序。",
       "resetOrder": "重設"
+    },
+    "feed": {
+      "nothingNeedsYou": "目前沒有需要你處理的事項",
+      "moreInSessions": "「工作階段」中還有 {{count}} 個",
+      "ask": {
+        "plan": "計畫等待你審閱",
+        "runProgram": "想執行 {{program}}",
+        "runCommand": "想執行指令",
+        "browser": "想使用瀏覽器",
+        "editFile": "想編輯 {{file}}",
+        "editFiles": "想編輯檔案",
+        "readFile": "想讀取 {{file}}",
+        "lookThrough": "想查看檔案",
+        "webSearch": "想搜尋網路",
+        "openSite": "想開啟 {{site}}",
+        "useTool": "想使用 {{tool}}"
+      },
+      "moreWaiting": "還有 {{count}} 個在等你"
     }
   },
   "hooks": {

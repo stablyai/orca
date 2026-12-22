@@ -3027,7 +3027,6 @@
   "home": {
     "bots": {
       "noBotsTitle": "아직 봇이 없습니다",
-      "seeAll": "모든 봇 보기",
       "offOneBody": "봇을 켜려면 {{host}}에서 Orca를 열고 설정 › Bots › 봇 활성화로 이동하세요.",
       "offServerBody": "봇을 켜려면 {{desktop}}에서 Orca를 열고 설정 › Bots › {{host}}에서 봇 활성화로 이동하세요.",
       "offManyTitle": "컴퓨터에서 봇이 꺼져 있습니다",
@@ -3045,10 +3044,6 @@
       "pairComputer": "컴퓨터를 페어링하면 여기에 해당 컴퓨터의 봇이 표시됩니다.",
       "needsNewerOrca": "봇을 사용하려면 더 최신 버전이 필요합니다.",
       "search": "봇 검색",
-      "filterNeedsYou": "확인 필요 항목만",
-      "filterPaused": "일시 중지됨",
-      "filterPausedLabel": "일시 중지된 봇 표시",
-      "clearSearchAndFilters": "검색 및 필터 지우기",
       "newGroupOn": "새 그룹을 만들 컴퓨터",
       "new": "새 봇 또는 그룹",
       "loading": "봇 불러오는 중…",
@@ -3058,7 +3053,10 @@
       "pairTitle": "휴대폰에서 봇 사용하기",
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다."
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "invites": "초대",
+      "cantReachMany": "컴퓨터 {{count}}대에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "allBots": "모든 봇"
     },
     "computers": {
       "pairComputer": "컴퓨터 페어링"
@@ -3136,11 +3134,6 @@
       "addAccountsOnComputer": "컴퓨터의 Orca에서 설정 → 계정으로 이동해 계정을 추가하세요.",
       "openComputerAccountsHint": "이 컴퓨터의 계정을 엽니다"
     },
-    "activeAgents": {
-      "heading": "활성",
-      "nothingRunning": "실행 중인 항목 없음",
-      "seeAll": "모든 에이전트 보기"
-    },
     "hostCard": {
       "activeCount": "{{count}}개 활성",
       "workspaceCount_one": "워크스페이스 {{count}}개",
@@ -3176,6 +3169,24 @@
       "reorderExplainer": "드래그하여 순서를 변경하세요. 상위 3개가 탭 바에 표시됩니다.",
       "saveFailed": "탭 순서를 저장하지 못했습니다. 이전 순서로 되돌렸습니다.",
       "resetOrder": "초기화"
+    },
+    "feed": {
+      "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "moreInSessions": "세션에 {{count}}개 더",
+      "ask": {
+        "plan": "계획 검토 대기 중",
+        "runProgram": "{{program}} 실행 요청",
+        "runCommand": "명령 실행 요청",
+        "browser": "브라우저 사용 요청",
+        "editFile": "{{file}} 편집 요청",
+        "editFiles": "파일 편집 요청",
+        "readFile": "{{file}} 읽기 요청",
+        "lookThrough": "파일 살펴보기 요청",
+        "webSearch": "웹 검색 요청",
+        "openSite": "{{site}} 열기 요청",
+        "useTool": "{{tool}} 사용 요청"
+      },
+      "moreWaiting": "{{count}}개 더 대기 중"
     }
   },
   "hooks": {

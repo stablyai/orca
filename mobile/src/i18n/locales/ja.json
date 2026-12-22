@@ -3098,14 +3098,8 @@
       "addAccountsOnComputer": "デスクトップの「設定」→「アカウント」からアカウントを追加してください。",
       "openComputerAccountsHint": "このデスクトップのアカウントを開きます"
     },
-    "activeAgents": {
-      "heading": "アクティブ",
-      "nothingRunning": "実行中のものはありません",
-      "seeAll": "すべての Agent を表示"
-    },
     "bots": {
       "noBotsTitle": "ボットはまだありません",
-      "seeAll": "すべてのボットを表示",
       "offOneBody": "オンにするには、{{host}} で Orca を開き、「設定」›「Bots」›「ボットを有効にする」に進んでください。",
       "offServerBody": "オンにするには、{{desktop}} で Orca を開き、「設定」›「Bots」›「{{host}} でボットを有効にする」に進んでください。",
       "offManyTitle": "コンピュータでボットがオフになっています",
@@ -3123,10 +3117,6 @@
       "pairComputer": "コンピュータとペアリングすると、そのコンピュータのボットがここに表示されます。",
       "needsNewerOrca": "ボットを使うには、バージョンの更新が必要です。",
       "search": "ボットを検索",
-      "filterNeedsYou": "対応が必要な項目のみ",
-      "filterPaused": "一時停止中",
-      "filterPausedLabel": "一時停止中のボットを表示",
-      "clearSearchAndFilters": "検索とフィルターをクリア",
       "newGroupOn": "新しいグループの作成先",
       "new": "新規ボットまたはグループ",
       "loading": "ボットを読み込み中…",
@@ -3136,7 +3126,10 @@
       "pairTitle": "スマートフォンでボットを使う",
       "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。"
+      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "invites": "招待",
+      "cantReachMany": "{{count}} 台のコンピューターに接続できません。オンラインに戻るとボットが表示されます。",
+      "allBots": "すべてのボット"
     },
     "computers": {
       "pairComputer": "コンピュータをペアリング"
@@ -3176,6 +3169,24 @@
       "reorderExplainer": "ドラッグして並べ替えます。上位 3 つがタブバーに表示されます。",
       "saveFailed": "タブの順序を保存できませんでした。以前の順序に戻しました。",
       "resetOrder": "リセット"
+    },
+    "feed": {
+      "nothingNeedsYou": "確認が必要なものはありません",
+      "moreInSessions": "セッションにあと {{count}} 件",
+      "ask": {
+        "plan": "プランの確認待ち",
+        "runProgram": "{{program}} を実行しようとしています",
+        "runCommand": "コマンドを実行しようとしています",
+        "browser": "ブラウザを使おうとしています",
+        "editFile": "{{file}} を編集しようとしています",
+        "editFiles": "ファイルを編集しようとしています",
+        "readFile": "{{file}} を読もうとしています",
+        "lookThrough": "ファイルを調べようとしています",
+        "webSearch": "ウェブを検索しようとしています",
+        "openSite": "{{site}} を開こうとしています",
+        "useTool": "{{tool}} を使おうとしています"
+      },
+      "moreWaiting": "あと {{count}} 件が待機中"
     }
   },
   "hooks": {
