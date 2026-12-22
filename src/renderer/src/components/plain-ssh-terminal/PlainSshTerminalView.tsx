@@ -256,8 +256,9 @@ export function PlainSshTerminalView({
         handle(event, sessionId)
       }
     })
+    const opened = { cols: terminal.cols, rows: terminal.rows }
     void api
-      .open({ targetId, cols: terminal.cols, rows: terminal.rows })
+      .open({ targetId, ...opened })
       .then((result) => {
         if (disposed) {
           if (result.ok) {
@@ -273,6 +274,10 @@ export function PlainSshTerminalView({
         sessionId = id
         phase = 'open'
         onPhaseRef.current({ kind: 'open' })
+        // A resize before the id arrived had no session to reach.
+        if (terminal.cols !== opened.cols || terminal.rows !== opened.rows) {
+          api.resize({ sessionId: id, cols: terminal.cols, rows: terminal.rows })
+        }
         const dropped = droppedEarlyChars.get(id)
         droppedEarlyChars.clear()
         if (dropped) {
