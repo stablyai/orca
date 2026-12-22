@@ -90,6 +90,12 @@ describe('internal addresses with paths or query params', () => {
     expect(normalizeBrowserNavigationUrl('https://192.168.1.20:3000', 'google')).toBe(
       'https://192.168.1.20:3000/'
     )
+    expect(normalizeBrowserNavigationUrl('192.168.1.20/Team Docs', 'google')).toBe(
+      'http://192.168.1.20/Team%20Docs'
+    )
+    expect(normalizeBrowserNavigationUrl('192.168.1.20 router login', 'google')).toBe(
+      'https://www.google.com/search?q=192.168.1.20%20router%20login'
+    )
   })
 
   it.each([
