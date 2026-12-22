@@ -11,6 +11,7 @@ import {
 } from '@/runtime/source-control/git/runtime-task-folder-client'
 import { useTaskFolderStatus } from './use-task-folder-status'
 import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
 
 const MemberReview = createContext<{
   memberRootPath: string
@@ -71,6 +72,7 @@ function RoutedMemberReview({
   member: TaskFolderMemberCheckout
   children: ReactNode
 }) {
+  const t = useTranslate()
   const members = useMemo(() => [member], [member])
   const {
     snapshot,
@@ -159,7 +161,7 @@ function RoutedMemberReview({
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-destructive" role="alert">
           <span>{verificationError}</span>
           <Button variant="link" size="sm" disabled={refreshing} onClick={refreshStatus}>
-            Retry
+            {t('common.retry', 'Retry')}
           </Button>
         </div>
       )}
