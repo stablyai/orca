@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { joinSentences } from './sentence-joining'
+import { joinSentences, sentenceSeparatorAfter } from './sentence-joining'
 
 describe('joining catalog sentences', () => {
   it('puts the stop after a closing mark that ends a Chinese sentence', () => {
@@ -20,6 +20,16 @@ describe('joining catalog sentences', () => {
 
   it('keeps a space after an English sentence that names CJK text', () => {
     expect(joinSentences(['Open 项目 folder', 'Then save.'])).toBe('Open 项目 folder Then save.')
+  })
+
+  it('keeps the stop after a Chinese sentence ending in a Latin name', () => {
+    expect(joinSentences(['无法启动 Claude', '请重新发送你的消息，再试一次'])).toBe(
+      '无法启动 Claude。请重新发送你的消息，再试一次'
+    )
+    expect(sentenceSeparatorAfter('Orca 无法在运行此聊天的计算机上准备启动 Claude')).toBe('。')
+    expect(sentenceSeparatorAfter('打开 Orca')).toBe('。')
+    expect(sentenceSeparatorAfter('找到了 Git')).toBe('。')
+    expect(sentenceSeparatorAfter('…（/Users/张三/repo）')).toBe(' ')
   })
 
   it('skips empty sentences', () => {
