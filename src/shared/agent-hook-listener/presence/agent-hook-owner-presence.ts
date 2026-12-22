@@ -9,6 +9,7 @@ import {
   type AgentProcessIdentity,
   type AgentProcessPresence
 } from '../../agent-status/process/agent-process-presence'
+import { readHostHookAgentProcess } from '../../agent-status/process/linux-pid-namespace'
 import { sameAgentStatusTerminalOwner } from '../../agent-status/identity/agent-status-terminal-owner'
 import {
   hookProcessKey,
@@ -151,7 +152,10 @@ function readHookPaneOwner(
     envelope,
     previous,
     owner: recordedOwner(previous),
-    sender: { agent: source, process: readHookAgentProcess(source, envelope.record.agentProcess) }
+    sender: {
+      agent: source,
+      process: readHostHookAgentProcess(source, envelope.record.agentProcess)
+    }
   }
 }
 
@@ -273,8 +277,15 @@ function checkHookOwner(
       }
     )
   }
-  // A suspended owner may have resumed without emitting another hook.
-  if (hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, sender)) {
+  // A suspended owner may have resumed without emitting another hook. Decide with the reported
+  // identity: a foreign-namespace sender is filtered from `sender`, but still differs from the owner.
+  const reportedSender = {
+    agent: sender.agent,
+    process: readHookAgentProcess(source, envelope.record.agentProcess)
+  }
+  if (
+    hasOtherAgentProcessOwner(hook.owner && { ...hook.owner, suspended: undefined }, reportedSender)
+  ) {
     return check(envelope.paneKey).then(acquire)
   }
   return acquire()
@@ -288,10 +299,16 @@ export function isOwnerProviderGuestHook(
   env: string
 ): boolean {
   const hook = readHookPaneOwner(state, source, body, env)
+  // Compare the reported identity, so a sender from another PID namespace is still a guest.
+  const sender = hook && {
+    agent: hook.sender.agent,
+    process: readHookAgentProcess(source, hook.envelope.record.agentProcess)
+  }
   return Boolean(
     hook &&
+    sender &&
     hook.owner?.agent === source &&
-    hasOtherAgentProcessOwner(hook.owner, hook.sender) &&
+    hasOtherAgentProcessOwner(hook.owner, sender) &&
     // A proved root replaces the owner's fallback rather than speaking as its guest.
     readHookProcessVerdict(state, hook.previous, {
       paneKey: hook.envelope.paneKey,

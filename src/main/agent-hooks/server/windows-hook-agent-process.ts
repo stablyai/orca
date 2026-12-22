@@ -7,6 +7,7 @@ import {
   readAgentProcess,
   type AgentProcessObservation
 } from '../../../shared/agent-status/process/agent-process-presence-probe'
+import { isForeignLinuxPidNamespace } from '../../../shared/agent-status/process/linux-pid-namespace'
 import {
   isWindowsProcessStartTimeAvailable,
   readWindowsProcessCreationTime
@@ -40,6 +41,10 @@ export function readWindowsHookAgentProcess(body: unknown): unknown {
 export function withoutUncheckablePresenceProcess(
   presence: AgentProcessPresence | undefined
 ): AgentProcessPresence | undefined {
+  if (presence && isForeignLinuxPidNamespace(presence.process)) {
+    const { process: _process, fallback: _fallback, suspended: _suspended, ...kept } = presence
+    return kept
+  }
   if (
     presence?.process?.platform !== 'win32' ||
     process.platform !== 'win32' ||

@@ -6,6 +6,7 @@ import {
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
 import { AgentHookServerRuntimeEnv } from './server-runtime-env'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
+import { primeHostLinuxPidNamespace } from '../../../shared/agent-status/process/linux-pid-namespace'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -26,6 +27,8 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     this.claudeAgentViews.close()
     this.claudePermissionHooks.drain()
     clearAgentToolCallInputs()
+    // The cancelled load must not be handed to the next start().
+    this.statusHookInitialization = null
   }
 
   /** Settles once replayed hooks are in and each replayed pane's agent was probed once. */
@@ -210,15 +213,28 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     if (this.heldIngress) {
       return this.loadStatusHookOwner()
     }
-    this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {
-      this.statusHookInitialization = null
+    if (this.statusHookInitialization) {
+      return this.statusHookInitialization
+    }
+    const load = this.loadStatusHookOwner().finally(() => {
+      // A load cancelled by stop() settles after the next start began its own load; keep that one.
+      if (this.statusHookInitialization === load) {
+        this.statusHookInitialization = null
+      }
     })
-    return this.statusHookInitialization
+    this.statusHookInitialization = load
+    return load
   }
 
   private async loadStatusHookOwner(): Promise<void> {
     const token = this.token
     const statusHookGeneration = this.statusHookGeneration
+    // Hydration strips foreign-namespace processes, so this host's namespace must be known first.
+    await primeHostLinuxPidNamespace()
+    // A stop() during that await cleared the token and paths; this load must not mark state loaded.
+    if (this.token !== token || this.statusHookGeneration !== statusHookGeneration) {
+      return
+    }
     if (!this.ownerStateInitialized) {
       // Hydrate before binding so the first live hook sees restored ownership.
       if (this.lastStatusFilePath) {

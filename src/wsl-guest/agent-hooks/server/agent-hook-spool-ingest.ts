@@ -4,6 +4,7 @@ import {
 } from '../status/agent-hook-event-admission'
 import { admitRelayOpenCodeTui } from './agent-hook-request'
 import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import { primeHostLinuxPidNamespace } from '../../../shared/agent-status/process/linux-pid-namespace'
 import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
 import { normalizeHookPayload } from '../../../shared/agent-hook-listener/normalization/normalize-hook-payload'
 import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
@@ -263,6 +264,8 @@ export async function drainRelayHookSpool(
   hostOf: (record: SpoolRecord) => RelayHookSpoolHost,
   backlog?: RelaySpoolBacklog
 ): Promise<void> {
+  // Replayed hooks classify foreign-namespace processes, so this host's namespace must be known first.
+  await primeHostLinuxPidNamespace()
   backlog?.reset()
   // Why: records replay in order before the listener binds; one answer allowance covers them all.
   const answerBy = hookRootAnswerDeadline()

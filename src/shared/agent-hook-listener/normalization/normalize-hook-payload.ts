@@ -1,4 +1,4 @@
-import { readHookAgentProcess } from '../../agent-status/process/agent-process-presence'
+import { readHookAgentPresenceContext } from '../../agent-status/process/linux-pid-namespace'
 import { isInheritedHookStatus } from '../presence/agent-hook-presence-transition'
 import { readHookProcessAdmission } from '../presence/agent-hook-owner-presence'
 import { normalizeAgentStatusPayload } from '../../agent-status/contracts/agent-status-types'
@@ -144,7 +144,7 @@ export function normalizeHookPayload(
     return null
   }
   const previousStatus = state.lastStatusByPaneKey.get(paneKey)
-  const agentProcess = readHookAgentProcess(source, record.agentProcess)
+  const proc = readHookAgentPresenceContext(source, record.agentProcess)
   const admissionStatus =
     hasSeparateHookSessionAdmission(source) && options.bindingStatusByPaneKey
       ? options.bindingStatusByPaneKey.get(paneKey)
@@ -153,7 +153,7 @@ export function normalizeHookPayload(
   const processAdmission = readHookProcessAdmission(
     state,
     options.bindingStatusByPaneKey ?? state.lastStatusByPaneKey,
-    { paneKey, worktreeId, process: agentProcess }
+    { paneKey, worktreeId, process: proc.hostProcess }
   )
   if (
     processAdmission.refused ||
@@ -164,7 +164,8 @@ export function normalizeHookPayload(
         connectionId: null,
         providerSession: providerSession ?? undefined,
         statusAdmissionSession,
-        agentPresence: agentProcess ? { agent: source, process: agentProcess } : undefined,
+        // Not recorded when from a foreign PID namespace, but still identifies its sender.
+        agentPresence: proc.reportedPresence,
         payload: { agentType: source, state: 'working', prompt: '' }
       },
       admissionStatus,
@@ -206,8 +207,8 @@ export function normalizeHookPayload(
     }
   }
 
-  const agentPresence = agentProcess
-    ? { agent: source, process: agentProcess, sessionOwner: true as const }
+  const agentPresence = proc.hostProcess
+    ? { agent: source, process: proc.hostProcess, sessionOwner: true as const }
     : undefined
   if (agentPresence && isProcessExitSessionEnd(eventName, hookPayloadRecord)) {
     const payload =

@@ -107,6 +107,7 @@ export async function probeAntigravitySideConversation(options: {
   if (lastStatus?.agentPresence?.ended) {
     return false
   }
+  // Identity comparison only; a process from another PID namespace still names its sender.
   const incomingProcess = readHookAgentProcess('antigravity', options.agentProcess)
   const knownProcess = lastStatus?.agentPresence?.process
   if (knownProcess && incomingProcess && !isSameAgentProcess(knownProcess, incomingProcess)) {
