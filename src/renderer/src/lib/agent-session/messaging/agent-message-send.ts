@@ -1,12 +1,13 @@
-import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
-import type { AgentMessageTarget } from './agent-message-target'
-import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
-import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
-import { getStructuredAgentSessionLaunchLifecycle } from '../launch/structured-agent-session-launch-registry'
-import { structuredAgentSessionLaunchHasRetainedInput } from '../launch/structured-agent-session-launch-input'
 import { sendStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-sender'
-import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { useAppStore } from '@/store/index'
+import { relaunchFailedStructuredAgentSessionWithMessage } from '../launch/structured-agent-session-launch-message'
+import type { AgentMessageTarget } from './agent-message-target'
+import {
+  isStructuredSessionStarting,
+  resolveStructuredMessageDelivery,
+  resolveStructuredSessionTab
+} from './structured-message-delivery'
+import { sendNotesToActiveAgentSession } from './terminal/active-agent-note-send'
+import type { ActiveAgentNotesSendResult } from './terminal/active-agent-note-send-result'
 
 export async function sendMessageToAgent(args: {
   worktreeId: string
@@ -32,22 +33,12 @@ export async function sendMessageToAgent(args: {
   if (!submit) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const state = useAppStore.getState()
-  const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-    (candidate) =>
-      candidate.contentType === 'agent-session' && candidate.entityId === target.sessionId
-  )
-  const runtime = tab ? structuredAgentSessionTargetForTab(state, tab) : null
-  if (!runtime) {
+  const resolved = resolveStructuredSessionTab(worktreeId, target.sessionId)
+  if (!resolved) {
     return { status: 'not-writable', code: 'session-send-refused' }
   }
-  const lifecycle = getStructuredAgentSessionLaunchLifecycle(worktreeId, target.sessionId)
   // A chat still starting takes no send yet: the notes wait, as its composer would.
-  if (
-    lifecycle === 'pending' ||
-    (lifecycle === 'visibility-unknown' &&
-      !structuredAgentSessionLaunchHasRetainedInput(worktreeId, target.sessionId))
-  ) {
+  if (isStructuredSessionStarting(worktreeId, target.sessionId)) {
     return { status: 'not-ready', code: 'session-send-refused' }
   }
   const relaunched = relaunchFailedStructuredAgentSessionWithMessage(
@@ -64,11 +55,26 @@ export async function sendMessageToAgent(args: {
         ? { status: 'unconfirmed', code: 'runtime-unverifiable' }
         : { status: 'not-writable', code: 'session-send-refused' }
   }
+  const deliveryOrPromise = resolveStructuredMessageDelivery(
+    worktreeId,
+    target.sessionId,
+    resolved.tab,
+    resolved.runtime
+  )
+  const decision =
+    deliveryOrPromise instanceof Promise ? await deliveryOrPromise : deliveryOrPromise
+  if (decision.kind === 'not-writable') {
+    return { status: 'not-writable', code: 'session-send-refused' }
+  }
+  if (decision.kind === 'not-ready') {
+    return { status: 'not-ready', code: 'session-send-refused' }
+  }
   const sent = sendStructuredAgentSessionMessage({
     sessionId: target.sessionId,
-    target: runtime,
+    target: decision.runtime,
     text: prompt,
-    callerKeepsText: true
+    callerKeepsText: true,
+    ...(decision.delivery ? { delivery: decision.delivery } : {})
   })
   // The chat's own send is still out: the notes wait, as its composer would.
   if (!sent) {

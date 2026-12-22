@@ -70,6 +70,7 @@ import {
   WorkerApprovalsUnsubscribeParams
 } from '../orchestration/orchestration-crew'
 import { PeerRunCancelParams } from '../orchestration/remote-owned-wire'
+import { RenewPhonePassParamsSchema } from '../phone-pass-contract'
 import {
   OrcadDeclareClientParamsSchema,
   OrcadPeerDesktopsParamsSchema
@@ -589,7 +590,7 @@ import {
   RepoIdentityRead,
   RepoIssueCommandRead,
   RepoLabelsParams,
-  RepoSelector as RepoSelectorOfGithubRepoTargetParams,
+  RepoSelector,
   RepoWithGitHubAccountExpectation,
   RepoWithHost,
   SlugRepo
@@ -1014,7 +1015,9 @@ import {
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
-  GitTaskFolderMemberDiff
+  GitTaskFolderMemberDiff,
+  GitTaskFolderPushMember,
+  GitTaskFolderStatus
 } from './source-control/git-task-folder-params'
 import {
   AddIssueComment,
@@ -1027,10 +1030,9 @@ import {
   JobTrace,
   MergeMr,
   MergeRequestsList,
-  RepoSelector,
+  RepoReadWithWslWake,
   ResolveMRDiscussion,
   RetryJob,
-  Todos,
   UpdateIssue as UpdateIssueOfGitlabParams,
   UpdateMr,
   UpdateMrReviewers,
@@ -1593,6 +1595,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.lark.connectManual': BotLarkConnectManual,
   'bots.lark.disconnect': BotLarkDisconnect,
   'bots.lark.exportDiagnostics': BotLarkAppId,
+  'bots.lark.hearsApps': BotLarkAppId,
   'bots.lark.people': BotLarkPeople,
   'bots.lark.pollQr': BotLarkQrSession,
   'bots.lark.startQr': BotLarkStartQr,
@@ -1981,7 +1984,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.taskFolderCommitMember': GitTaskFolderCommitMember,
   'git.taskFolderMemberDiff': GitTaskFolderMemberDiff,
   'git.taskFolderPushMember': GitTaskFolderMember,
-  'git.taskFolderStatus': WorktreeSelectorOfGitCoreParams,
+  'git.taskFolderPushReviewedMember': GitTaskFolderPushMember,
+  'git.taskFolderStatus': GitTaskFolderStatus,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitUpstreamStatusParams,
@@ -2046,16 +2050,16 @@ export const RPC_PARAMS_BY_METHOD = {
   'gitlab.createIssue': CreateIssueOfGitlabParams,
   'gitlab.diagnoseAuth': EmptyParams,
   'gitlab.jobTrace': JobTrace,
-  'gitlab.listAssignableUsers': RepoSelector,
+  'gitlab.listAssignableUsers': RepoReadWithWslWake,
   'gitlab.listIssues': IssuesListOfGitlabParams,
-  'gitlab.listLabels': RepoSelector,
+  'gitlab.listLabels': RepoReadWithWslWake,
   'gitlab.listMRs': MergeRequestsList,
   'gitlab.listWorkItems': WorkItemsListOfGitlabParams,
   'gitlab.mergeMR': MergeMr,
   'gitlab.rateLimit': GitLabRateLimit,
   'gitlab.resolveMRDiscussion': ResolveMRDiscussion,
   'gitlab.retryJob': RetryJob,
-  'gitlab.todos': Todos,
+  'gitlab.todos': RepoReadWithWslWake,
   'gitlab.updateIssue': UpdateIssueOfGitlabParams,
   'gitlab.updateMR': UpdateMr,
   'gitlab.updateMRReviewers': UpdateMrReviewers,
@@ -2353,6 +2357,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'pairing.pairedDesktop.revokeMobile': PairedDesktopRevokeMobileParamsSchema,
   'pairing.provisionRelay': PairingProvisionRelayParamsSchema,
   'pairing.registerDeviceKey': RegisterDeviceKeyParamsSchema,
+  'pairing.renewPhonePass': RenewPhonePassParamsSchema,
   'pairing.revokeDevice': PairingRevokeDeviceParamsSchema,
   'plugins.catalogAdd': PluginCatalogAddParams,
   'plugins.catalogList': null,
@@ -2415,7 +2420,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'reference.list': ReferenceList,
   'repo.add': RepoPath,
   'repo.addRemote': RepoAddRemote,
-  'repo.baseRefDefault': RepoSelectorOfGithubRepoTargetParams,
+  'repo.baseRefDefault': RepoSelector,
   'repo.checkCloneTarget': RepoClone,
   'repo.clone': RepoClone,
   'repo.cloneCancel': RepoCloneCancel,
@@ -2430,14 +2435,14 @@ export const RPC_PARAMS_BY_METHOD = {
   'repo.list': RepoList,
   'repo.removeSparsePreset': RepoSparsePresetRemove,
   'repo.reorder': RepoReorder,
-  'repo.rm': RepoSelectorOfGithubRepoTargetParams,
+  'repo.rm': RepoSelector,
   'repo.saveSparsePreset': RepoSparsePresetSave,
   'repo.searchRefs': RepoSearchRefs,
   'repo.setBaseRef': RepoSetBaseRef,
   'repo.setHidden': RepoSetHidden,
-  'repo.setupScriptImports': RepoSelectorOfGithubRepoTargetParams,
+  'repo.setupScriptImports': RepoSelector,
   'repo.show': RepoWithHost,
-  'repo.sparsePresets': RepoSelectorOfGithubRepoTargetParams,
+  'repo.sparsePresets': RepoSelector,
   'repo.update': RepoUpdate,
   'runtime.automaticWork.resume': AutomaticWorkResumeParams,
   'runtime.automaticWork.status': null,

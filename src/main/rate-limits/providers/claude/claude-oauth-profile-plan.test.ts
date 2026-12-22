@@ -86,3 +86,22 @@ it('does not send when the refresh that started the lookup is already cancelled'
   await claudeProfilePlanLookupsForTest()
   expect(readClaudeProfilePlanType('token-g')).toBe('pro')
 })
+
+it('does not send while the caller holds the lookup back, and retries without a pause', async () => {
+  let held = true
+  const send = vi.fn()
+  request.mockImplementation(async (_url, _token, options) => {
+    if (options.shouldAbortBeforeSend()) {
+      throw new DOMException('Request aborted before send', 'AbortError')
+    }
+    send()
+    return profile('claude_pro', 'default_claude_ai')
+  })
+  readClaudeProfilePlanType('token-h', undefined, undefined, undefined, () => held)
+  await claudeProfilePlanLookupsForTest()
+  expect(send).not.toHaveBeenCalled()
+  held = false
+  readClaudeProfilePlanType('token-h', undefined, undefined, undefined, () => held)
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-h')).toBe('pro')
+})
