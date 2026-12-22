@@ -140,16 +140,39 @@ export class AcpTimelineTranslator {
   /** The running calls of the turn the agent began itself; null when none is open. */
   agentTurnCalls = () => this.agentTurns.calls(this.activeTurn)
 
+  /** Whether the agent has an async per-turn usage reader to consult before settling a prompt. */
+  hasTurnUsageReader = (): boolean => this.dialect.turnUsage !== undefined
+
+  /** Read the turn's on-disk billing off the main thread's synchronous path; failures stay silent. */
+  async readTurnUsage(): Promise<AcpTurnEnding['turnUsage']> {
+    const read = this.dialect.turnUsage
+    if (!read) {
+      return undefined
+    }
+    try {
+      return await read(this.providerSessionId, this.options.launchEnv)
+    } catch {
+      return undefined
+    }
+  }
+
   promptResult(
     clientMessageId: string,
     { stopReason, _meta }: PromptResponse,
     at: number,
     cancel?: AcpPromptCancel,
-    nextTurn?: string
+    nextTurn?: string,
+    turnUsage?: AcpTurnEnding['turnUsage']
   ): ProviderTimelineEvent[] {
     const hookBlock = this.dialect.hookBlock?.(_meta)
-    const turnUsage = this.dialect.turnUsage?.(this.providerSessionId, this.options.launchEnv)
-    const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn, ...(turnUsage ? { turnUsage } : {}) })
+    const end = this.finishPrompt(clientMessageId, {
+      stopReason,
+      at,
+      hookBlock,
+      cancel,
+      nextTurn,
+      ...(turnUsage ? { turnUsage } : {})
+    })
     return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
   }
 

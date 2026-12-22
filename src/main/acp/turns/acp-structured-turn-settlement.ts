@@ -18,6 +18,8 @@ export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
+  /** Final answer is waiting for the async turn-usage reader before settlement. */
+  settlingUsage?: true
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }

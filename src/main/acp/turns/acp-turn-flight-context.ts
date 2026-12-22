@@ -1,4 +1,4 @@
-import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
+import type { AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { adoptSavedAcpPromptTurn } from '../journal/acp-saved-prompt-turn'
 import { acpPromptTurnId, type AcpPromptOpening } from '../timeline/acp-prompt-turns'
@@ -57,7 +57,8 @@ export function settleAcpAnsweredPrompt(
   result: PromptResponse,
   next: AcpTurnSend | undefined,
   lost: Error | undefined,
-  forced: AcpPromptCancel | undefined
+  forced: AcpPromptCancel | undefined,
+  turnUsage?: AcpTurnEnding['turnUsage']
 ): void {
   const { lane, now, keepSessionAfterLoss, withdrawPromptRequests } = ctx.deps
   const { clientMessageId } = send
@@ -75,8 +76,8 @@ export function settleAcpAnsweredPrompt(
     !retire && !ctx.isEnded() && next ? acpPromptTurnId(next.clientMessageId) : undefined
   lane.apply(
     nextTurn !== undefined
-      ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn)
-      : lane.translator.promptResult(clientMessageId, result, now(), cancel)
+      ? lane.translator.promptResult(clientMessageId, result, now(), cancel, nextTurn, turnUsage)
+      : lane.translator.promptResult(clientMessageId, result, now(), cancel, undefined, turnUsage)
   )
   ctx.sink.accept(clientMessageId)
   // Only an answered prompt proves its turn ended; a failed one may leave the agent's turn running.

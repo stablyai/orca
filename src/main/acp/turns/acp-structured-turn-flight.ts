@@ -226,10 +226,35 @@ export class AcpTurnFlight {
       entry.settled = { ok: true, result }
       return
     }
+    if (entry.settlingUsage) {
+      return
+    }
+    const translator = this.ctx.deps.lane.translator
+    if (!translator.hasTurnUsageReader()) {
+      this.settleAnswer(entry, result, forcedCancel)
+      return
+    }
+    entry.settlingUsage = true
+    void translator.readTurnUsage().then((turnUsage) => {
+      if (this.active !== entry) {
+        entry.settlingUsage = undefined
+        return
+      }
+      this.settleAnswer(entry, result, forcedCancel, turnUsage)
+    })
+  }
+
+  private settleAnswer(
+    entry: AcpInFlightTurn,
+    result: PromptResponse,
+    forcedCancel?: AcpPromptCancel,
+    turnUsage?: Parameters<typeof settleAcpAnsweredPrompt>[6]
+  ): void {
+    entry.settlingUsage = undefined
     const lost = this.ctx.deps.lane.translator.failures.takeSessionLoss()
     // Under a Stop no waiting steer opens a turn, so none takes over this one's background work.
     const next = this.ctx.stopCancel() === null ? this.steering[0]?.send : undefined
-    settleAcpAnsweredPrompt(this.ctx, entry.send, result, next, lost, forcedCancel)
+    settleAcpAnsweredPrompt(this.ctx, entry.send, result, next, lost, forcedCancel, turnUsage)
     this.finish(entry, lost)
   }
 

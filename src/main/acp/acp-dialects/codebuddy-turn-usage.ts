@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync } from 'node:fs'
+import { open, readdir, type FileHandle } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -83,20 +83,19 @@ export function parseCodebuddyTurnUsage(text: string): CodebuddyTurnUsage | unde
 
 const TAIL_BYTES = 256 * 1024
 
-function readTail(path: string): string | undefined {
+async function readTail(path: string): Promise<string | undefined> {
+  let handle: FileHandle | undefined
   try {
-    const fd = openSync(path, 'r')
-    try {
-      const size = fstatSync(fd).size
-      const length = Math.min(size, TAIL_BYTES)
-      const buffer = Buffer.alloc(length)
-      readSync(fd, buffer, 0, length, size - length)
-      return buffer.toString('utf8')
-    } finally {
-      closeSync(fd)
-    }
+    handle = await open(path, 'r')
+    const { size } = await handle.stat()
+    const length = Math.min(size, TAIL_BYTES)
+    const buffer = Buffer.alloc(length)
+    await handle.read(buffer, 0, length, size - length)
+    return buffer.toString('utf8')
   } catch {
     return undefined
+  } finally {
+    await handle?.close().catch(() => undefined)
   }
 }
 
@@ -109,26 +108,23 @@ function codebuddyProjectsDir(launchEnv?: Readonly<Record<string, string>>): str
 }
 
 /** Find `<providerSessionId>.jsonl` under the CodeBuddy projects directory and read its last turn usage. */
-export function readCodebuddyTurnUsage(
+export async function readCodebuddyTurnUsage(
   providerSessionId: string,
   launchEnv?: Readonly<Record<string, string>>
-): CodebuddyTurnUsage | undefined {
+): Promise<CodebuddyTurnUsage | undefined> {
   if (!/^[0-9a-f-]{36}$/i.test(providerSessionId)) {
     return undefined
   }
   const projectsDir = codebuddyProjectsDir(launchEnv)
   let buckets: string[]
   try {
-    buckets = readdirSync(projectsDir)
+    buckets = await readdir(projectsDir)
   } catch {
     return undefined
   }
   for (const bucket of buckets) {
     const path = join(projectsDir, bucket, `${providerSessionId}.jsonl`)
-    if (!existsSync(path)) {
-      continue
-    }
-    const tail = readTail(path)
+    const tail = await readTail(path)
     const usage = tail ? parseCodebuddyTurnUsage(tail) : undefined
     if (usage) {
       return usage
