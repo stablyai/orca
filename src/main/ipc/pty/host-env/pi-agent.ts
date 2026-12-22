@@ -1,4 +1,3 @@
-import { restoreOrStripOverlayEnv } from '../../../../shared/agent-launch/startup/agent-overlay-env'
 import {
   PRIMARY_AGENT_DIR_ENV_BY_KIND,
   SOURCE_AGENT_DIR_ENV_BY_KIND,
@@ -204,21 +203,4 @@ export function resolveOpenCodeSourceConfigDir(
   }
 
   return configDir ?? readSessionShellStartupEnvVar('OPENCODE_CONFIG_DIR', baseEnv)
-}
-
-export function restorePiAgentEnv(baseEnv: Record<string, string>) {
-  // Nested PTYs must not inherit another agent's source/overlay state.
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'PI_CODING_AGENT_DIR',
-    overlay: 'ORCA_PI_CODING_AGENT_DIR',
-    source: 'ORCA_PI_SOURCE_AGENT_DIR'
-  })
-  restoreOrStripOverlayEnv(baseEnv, {
-    primary: 'PI_CODING_AGENT_DIR',
-    overlay: 'ORCA_OMP_CODING_AGENT_DIR',
-    source: 'ORCA_OMP_SOURCE_AGENT_DIR'
-  })
-  delete baseEnv.ORCA_OMP_STATUS_EXTENSION
-  delete baseEnv.ORCA_PRIME_AGENT_SOURCE_AGENT_DIR
-  delete baseEnv.ORCA_PRIME_AGENT_STATUS_EXTENSION
 }

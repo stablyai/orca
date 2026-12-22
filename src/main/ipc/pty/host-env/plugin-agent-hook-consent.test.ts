@@ -8,6 +8,12 @@ import {
   installManagedAgentHooks
 } from '../../../agent-hooks/installation/managed-agent-hook-controls'
 import { reconcileStartupManagedAgentHooks } from '../../../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  openCodeHookService,
+  openCode2HookService,
+  waitingOpenCodePtys
+} from '../../../opencode/status-hooks/hook-service'
+import { clearProviderPtyState } from '../provider/state-cleanup'
 import { sweepOrphanedOpenCodeDirs } from '../../../opencode/status-hooks/overlay-dir-gc'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
@@ -127,6 +133,7 @@ describe('local plugin selection', () => {
   })
 
   afterEach(() => {
+    waitingOpenCodePtys.clear()
     vi.unstubAllEnvs()
     __resetShellStartupEnvCache()
     if (root && resolve(root).startsWith(`${resolve(tmpdir())}${sep}`)) {
@@ -146,10 +153,11 @@ describe('local plugin selection', () => {
   function launch(
     settings: GlobalSettings,
     opts: Partial<BuildPtyHostEnvOptions>,
-    env: Record<string, string> = {}
+    env: Record<string, string> = {},
+    id = 'plugin-test'
   ) {
     return buildPtyHostEnv(
-      'plugin-test',
+      id,
       { HOME: tempHome, ...env },
       {
         isPackaged: false,
@@ -177,7 +185,8 @@ describe('local plugin selection', () => {
     return launch(
       settings,
       { agentsOnPath: new Set([agent, 'pi', 'omp']) },
-      { OPENCODE_CONFIG_DIR: source }
+      { OPENCODE_CONFIG_DIR: source },
+      `shell-${agent}`
     )
   }
 
@@ -263,7 +272,9 @@ describe('local plugin selection', () => {
       }
       const local = launch(settings, { agentsOnPath })
       if (existing) {
-        expect(local.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+        expect(local.ORCA_OMP_STATUS_EXTENSION).toBe(
+          join(ompDir, 'extensions', 'orca-agent-status.ts')
+        )
       } else {
         expect(existsSync(assertInsideRoot(local.ORCA_OMP_STATUS_EXTENSION))).toBe(false)
       }
@@ -311,7 +322,7 @@ describe('local plugin selection', () => {
     }
     const bare = launch(selected('pi'), { agentsOnPath: new Set(['pi', 'omp']) })
     expect([status(piDir), status(ompDir)]).toEqual([true, false])
-    expect(bare.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
+    expect(bare.ORCA_OMP_STATUS_EXTENSION).toBe(join(ompDir, 'extensions', 'orca-agent-status.ts'))
     const omp = launch(selected('pi'), { launchAgent: 'omp', launchCommand: 'omp' })
     expect(status(ompDir)).toBe(false)
     expect(existsSync(join(ompDir, 'extensions', 'orca-prefill.ts'))).toBe(false)
@@ -454,6 +465,8 @@ describe('local plugin selection', () => {
     const options = { agents: pluginAgents, skipCliCheck: true }
     const files: string[] = []
     for (const agent of ['opencode', 'opencode2'] as const) {
+      const service = agent === 'opencode' ? openCodeHookService : openCode2HookService
+      service.buildPtyEnv(agent, undefined, resolveOpenCodeConfigDirectory(), 'waiting')
       const copy = assertInsideRoot(shell(waitingSettings(), agent).ORCA_OPENCODE_CONFIG_DIR)
       for (const dir of [resolveOpenCodeConfigDirectory(), copy]) {
         for (const path of [
@@ -500,23 +513,96 @@ describe('local plugin selection', () => {
     }
   })
 
-  it('keeps a linked default folder out of the custom source', async () => {
-    const source = join(root, 'custom')
-    const config = resolveOpenCodeConfigDirectory()
-    mkdirSync(source)
-    mkdirSync(dirname(config), { recursive: true })
-    symlinkSync(source, config, 'junction')
-    const install = () =>
-      installManagedAgentHooks(selected('opencode'), { agents: ['opencode'], skipCliCheck: true })
-    vi.stubEnv('OPENCODE_CONFIG_DIR', source)
-    await install()
-    expect(readdirSync(source)).toEqual([])
-    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
-    const dir = assertInsideRoot(shell(waitingSettings()).ORCA_OPENCODE_CONFIG_DIR)
-    await install()
-    expect(existsSync(plugin(dir))).toBe(true)
-    expect(readdirSync(source)).toEqual([])
-  })
+  it.each(['default', 'custom', 'both', 'closed', 'missing', 'unreadable', 'withdrawn'])(
+    'prepares only the open folders at the choice (%s)',
+    async (scenario) => {
+      const config = resolveOpenCodeConfigDirectory()
+      const link = join(root, 'link')
+      symlinkSync(tempHome, link, 'junction')
+      const source = join(link, 'custom')
+      if (scenario !== 'missing') {
+        mkdirSync(source)
+      }
+      const service = scenario === 'closed' ? openCode2HookService : openCodeHookService
+      const useDefault = ['default', 'both', 'unreadable'].includes(scenario)
+      if (useDefault) {
+        service.buildPtyEnv('default', undefined, config, 'waiting')
+      }
+      const copy =
+        scenario !== 'default'
+          ? service.buildPtyEnv('custom', source, config, 'waiting').OPENCODE_CONFIG_DIR
+          : source
+      if (scenario === 'closed') {
+        clearProviderPtyState('custom')
+        expect(waitingOpenCodePtys.has('custom')).toBe(false)
+      }
+      if (scenario === 'unreadable') {
+        renameSync(source, join(root, 'gone'))
+        writeFileSync(source, 'not a directory')
+      }
+      const install = (allowed: boolean) =>
+        installManagedAgentHooks(selected('opencode'), {
+          agents: ['opencode'],
+          skipCliCheck: true,
+          shouldContinue: () => allowed
+        })
+      const results = await install(scenario !== 'withdrawn')
+      expect(existsSync(plugin(config))).toBe(useDefault)
+      expect(existsSync(plugin(copy))).toBe(['custom', 'both'].includes(scenario))
+      expect(existsSync(plugin(source))).toBe(false)
+      if (scenario === 'missing') {
+        expect(existsSync(source)).toBe(false)
+      }
+      if (scenario === 'unreadable') {
+        expect(results).toMatchObject([{ state: 'error', failureKind: 'write' }])
+      }
+      if (scenario === 'withdrawn') {
+        await install(true)
+        expect(existsSync(plugin(copy))).toBe(true)
+      }
+      if (useDefault) {
+        renameSync(plugin(config), join(root, 'removed'))
+        await install(true)
+        expect(existsSync(plugin(config))).toBe(false)
+      }
+    }
+  )
+
+  it.each(['home', 'user', 'absent'])(
+    'advertises the OMP file installed at the choice (%s)',
+    async (scenario) => {
+      const status = join(ompDir, 'extensions', 'orca-agent-status.ts')
+      if (scenario !== 'absent') {
+        mkdirSync(ompDir)
+      }
+      if (scenario === 'user') {
+        writeFixture(status, 'mine')
+      }
+      mkdirSync(piDir)
+      const env = launch(
+        waitingSettings(),
+        { agentsOnPath: new Set(['omp', 'pi']) },
+        {
+          PI_CODING_AGENT_DIR: piDir,
+          ORCA_OMP_SOURCE_AGENT_DIR: ompDir
+        }
+      )
+      expect([env.PI_CODING_AGENT_DIR, env.ORCA_PI_SOURCE_AGENT_DIR]).toEqual([piDir, piDir])
+      const path = assertInsideRoot(env.ORCA_OMP_STATUS_EXTENSION)
+      expect(env.ORCA_OMP_SOURCE_AGENT_DIR).toBe(scenario === 'absent' ? undefined : ompDir)
+      expect(path).toBe(
+        scenario === 'home'
+          ? status
+          : join(userData, 'omp-managed-status-extension', 'orca-agent-status.ts')
+      )
+      expect(existsSync(path)).toBe(false)
+      await installManagedAgentHooks(selected('omp'), { agents: ['omp'], skipCliCheck: true })
+      expect(readFileSync(path, 'utf8')).toContain('@orca-managed-pi-extension')
+      if (scenario === 'user') {
+        expect(readFileSync(status, 'utf8')).toBe('mine')
+      }
+    }
+  )
 
   it('preserves user files at every plugin destination and reports each conflict', async () => {
     const config = resolveOpenCodeConfigDirectory()
@@ -531,6 +617,8 @@ describe('local plugin selection', () => {
     }
     const settings = selected(...pluginAgents)
     const options = { agents: pluginAgents, skipCliCheck: true }
+    openCodeHookService.buildPtyEnv('default', undefined, config, 'waiting')
+    openCode2HookService.buildPtyEnv('default2', undefined, config, 'waiting')
     refreshInstalledOpenCodeStatusPlugins(settings)
     for (const agent of ['opencode', 'opencode2'] as const) {
       launch(settings, { launchAgent: agent })
@@ -581,8 +669,9 @@ describe('local plugin selection', () => {
       { ...chosen, agentCmdOverrides: waitingSettings().agentCmdOverrides },
       { agents: ['opencode2'] }
     )
-    expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(true)
+    expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(false)
     expect(launch(chosen, opts).ORCA_OPENCODE_AGENT).toBe('opencode2')
+    expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(true)
     expect(waiting.ORCA_OPENCODE_AGENT).toBe('opencode')
     expect(launch(selected('opencode', 'opencode2'), opts).ORCA_OPENCODE_AGENT).toBe('opencode')
   })
@@ -610,15 +699,10 @@ describe('local plugin selection', () => {
     await installManagedAgentHooks(settings, { agents: pluginAgents })
     const first = plugin(one.ORCA_OPENCODE_CONFIG_DIR)
     const second = plugin(two.ORCA_OPENCODE_CONFIG_DIR, 'opencode2')
-    const files = [
-      plugin(resolveOpenCodeConfigDirectory()),
-      first,
-      second,
-      one.ORCA_OMP_STATUS_EXTENSION
-    ]
-    expect(files.map(existsSync)).toEqual([true, true, true, true])
+    const files = [first, second, one.ORCA_OMP_STATUS_EXTENSION]
+    expect(files.map(existsSync)).toEqual([true, true, true])
     await applyAgentStatusHooksEnabled(false, { ...settings, agentStatusHooksEnabled: false })
-    expect(files.map(existsSync)).toEqual([true, true, true, true])
+    expect(files.map(existsSync)).toEqual([true, true, true])
     expect(readFileSync(mine, 'utf8')).toBe('mine')
     expect(readFileSync(saved, 'utf8')).toBe('{"theme":"light"}')
   })

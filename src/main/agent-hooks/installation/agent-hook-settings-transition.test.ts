@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AGENT_HOOK_WRITE_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
+import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import { cursorHookService } from '../../cursor/hook-service'
 import { geminiHookService } from '../../gemini/hook-service'
 import {
@@ -347,6 +348,9 @@ it('retries a detected plugin without PATH and keeps the other agent installed',
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'orca-opencode-status.js')
   writeFileSync(file, 'mine')
+  const config = join(home.path, 'opencode')
+  openCodeHookService.buildPtyEnv('waiting', undefined, config, 'waiting')
+  openCode2HookService.buildPtyEnv('waiting2', undefined, config, 'waiting')
   const edit = { agents: ['opencode', 'opencode2'], enabled: true }
   const failed = [
     {
