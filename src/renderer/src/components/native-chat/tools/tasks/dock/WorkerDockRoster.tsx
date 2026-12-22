@@ -6,9 +6,13 @@ import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockGroupedRows } from './WorkerDockGroupedRows'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { workerDockChip, workerDockChipMark, workerDockSummary } from './worker-dock-summary'
 import {
-  workerDockAgentGroupLabel,
+  workerDockChip,
+  workerDockChipMark,
+  workerDockSummary,
+  type SummaryIdentity
+} from './worker-dock-summary'
+import {
   workerDockEmptyCopy,
   workerDockRegionLabel,
   workerDockSpokenTitle
@@ -54,7 +58,7 @@ type Identity = WorkerDockIdentity
  *  either, so the chat stays readable. */
 export function WorkerDockRoster(props: {
   identities: readonly Identity[]
-  countIdentities?: readonly { id: string; state: WorkerDockRowView['state']; kind?: string }[]
+  countIdentities?: readonly SummaryIdentity[]
   rows: ReadonlyMap<string, WorkerDockRowView>
   visible: boolean
   /** Some running work is not listed: with no rows the pill still shows, so Stop all stays reachable. */
@@ -354,9 +358,10 @@ export function WorkerDockRoster(props: {
                 role="region"
                 aria-label={workerDockRegionLabel(
                   t,
-                  named.workers,
-                  named.subagents,
-                  named.commands
+                  itemCounts.workers,
+                  itemCounts.subagents,
+                  itemCounts.commands,
+                  itemCounts.workflows
                 )}
                 className="scrollbar-sleek min-h-0 overflow-y-auto overscroll-contain"
                 style={{ maxHeight: budget, maskImage: fade }}
@@ -387,15 +392,7 @@ export function WorkerDockRoster(props: {
                   <WorkerDockGroupedRows
                     items={items}
                     drawn={visibleItems}
-                    agentRows={itemCounts.workers + itemCounts.subagents}
-                    agentGroupLabel={workerDockAgentGroupLabel(
-                      t,
-                      itemCounts.workers,
-                      itemCounts.subagents
-                    )}
-                    grouped={
-                      itemCounts.workers + itemCounts.subagents > 0 && itemCounts.commands > 0
-                    }
+                    counts={itemCounts}
                     small={small}
                     measureRow={rowWindow.measureRow}
                     rows={props.rows}
@@ -407,7 +404,6 @@ export function WorkerDockRoster(props: {
                     onOpen={onOpen}
                     onAction={onAction}
                     elsewhere={elsewhere.order}
-                    divided={itemCounts.commands > 0}
                     onOpenElsewhere={onOpenElsewhere}
                   />
                 </div>

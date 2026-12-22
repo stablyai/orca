@@ -67,11 +67,18 @@ function workflowRowState(
   }
 }
 
-function childRunViews(views: readonly AgentChildWorkView[] | undefined) {
+/** Each listed workflow's run, read against what its row can still vouch for. */
+function childRuns(
+  views: readonly AgentChildWorkView[] | undefined,
+  rows: readonly AgentChildRowModel[]
+) {
+  const byId = new Map(views?.map((view) => [view.id, view]))
   return new Map(
-    views?.flatMap((view) => {
-      const run = workflowRunView(view)
-      return run ? [[view.id, run] as const] : []
+    rows.flatMap((row) => {
+      const view = byId.get(row.id)
+      const run =
+        view && workflowRunView(view, { unverifiable: row.displayState === 'unverifiable' })
+      return view && run ? [[row.id, { run, ended: view.membership === 'settled' }] as const] : []
     })
   )
 }
@@ -161,32 +168,36 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
     ]
   )
   const countIdentities = useMemo(() => {
-    const runs = childRunViews(liveProps.childViews)
+    const rows = countGroups.flatMap((group) =>
+      group.tasks.flatMap(({ row }) => workerChildren(row))
+    )
+    const runs = childRuns(liveProps.childViews, rows)
     return [
       ...(liveProps.workerIdentities ?? []),
-      ...countGroups.flatMap((group) =>
-        group.tasks
-          .flatMap(({ row }) => workerChildren(row))
-          .map((row) => {
-            const run = runs.get(row.id)
-            return {
-              id: `${row.kind}:${row.id}`,
-              kind: row.kind,
-              state: run ? workflowRowState(row, run) : providerRowState(row)
-            }
-          })
-      )
+      ...rows.map((row) => {
+        const found = runs.get(row.id)
+        return {
+          id: `${row.kind}:${row.id}`,
+          kind: row.kind,
+          state: found ? workflowRowState(row, found.run) : providerRowState(row),
+          ended: found?.ended
+        }
+      })
     ]
   }, [liveProps.workerIdentities, liveProps.childViews, countGroups])
   const providerRows = useMemo(() => {
     const views = new Map(props.childViews?.map((view) => [view.id, view]))
-    const runs = childRunViews(props.childViews)
+    const runs = childRuns(
+      props.childViews,
+      groups.flatMap((group) => group.tasks.flatMap(({ row }) => workerChildren(row)))
+    )
     return groups.flatMap((group) =>
       group.tasks
         .flatMap(({ row }) => workerChildren(row))
         .map((row): WorkerDockRowView => {
           const view = views.get(row.id)
-          const run = runs.get(row.id)
+          const found = runs.get(row.id)
+          const run = found?.run
           const state = run ? workflowRowState(row, run) : providerRowState(row)
           return {
             id: JSON.stringify([
@@ -213,6 +224,7 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
               ? (view?.lastMessage ?? null)
               : null,
             ...(run ? { workflow: run } : {}),
+            ...(found?.ended ? { ended: true } : {}),
             settlement: null,
             resultId: null,
             stoppable: backgroundTaskRowStopId(row, props.supportsTaskStop) !== null,

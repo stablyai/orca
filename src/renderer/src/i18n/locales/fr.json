@@ -25086,7 +25086,9 @@
         "unknownAgent": "Agent",
         "workflowCount_one": "{{count}} workflow",
         "workflowCount_other": "{{count}} workflows",
-        "workflowCount_many": "{{count}} workflows"
+        "workflowCount_many": "{{count}} workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Tâches en arrière-plan"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",
@@ -25405,7 +25407,10 @@
         "runFailed": "L’exécution a échoué",
         "progress": "{{done}} agents lancés terminés sur {{total}}",
         "unphased": "Agents",
-        "more": "+{{count}} autres"
+        "more": "+{{count}} de plus",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} de plus non répertorié(s)"
       }
     },
     "tab": {

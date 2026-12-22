@@ -20,17 +20,25 @@ export type AgentChildWorkWorkflowAgent = {
 }
 
 /** Counts cover every dispatched agent, including those the capped agent list leaves out. */
-export type AgentChildWorkWorkflowPhase = {
-  index: number
-  title: string
+export type AgentChildWorkWorkflowCounts = {
   total: number
   done: number
   failed: number
+  /** Not started yet. */
+  queued: number
+}
+
+export type AgentChildWorkWorkflowPhase = AgentChildWorkWorkflowCounts & {
+  index: number
+  /** Empty when the CLI gave none; the reader names the phase by its index. */
+  title: string
 }
 
 export type AgentChildWorkWorkflow = {
   phases: AgentChildWorkWorkflowPhase[]
   agents: AgentChildWorkWorkflowAgent[]
+  /** Agents outside every phase. */
+  unphased?: AgentChildWorkWorkflowCounts
 }
 
 function isCount(value: unknown): value is number {
@@ -41,18 +49,27 @@ function isLabel(value: unknown): value is string {
   return isChildWorkText(value, AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH)
 }
 
-function decodePhase(value: unknown): AgentChildWorkWorkflowPhase | null {
+const COUNT_KEYS = ['total', 'done', 'failed'] as const
+
+function decodeCounts(value: unknown): AgentChildWorkWorkflowCounts | null {
   if (!isRecord(value)) {
     return null
   }
-  const { index, title, total, done, failed } = value
-  return isCount(index) &&
-    typeof title === 'string' &&
-    isCount(total) &&
-    isCount(done) &&
-    isCount(failed)
-    ? { index, title, total, done, failed }
+  const { total, done, failed, queued } = value
+  return isCount(total) && isCount(done) && isCount(failed)
+    ? { total, done, failed, queued: isCount(queued) ? queued : 0 }
     : null
+}
+
+function decodePhase(value: unknown): AgentChildWorkWorkflowPhase | null {
+  const counts = decodeCounts(value)
+  return counts && isRecord(value) && isCount(value.index) && typeof value.title === 'string'
+    ? { index: value.index, title: value.title, ...counts }
+    : null
+}
+
+function areStrictCounts(value: Record<string, unknown>): boolean {
+  return value.queued === undefined || isCount(value.queued)
 }
 
 function decodeAgent(value: unknown): AgentChildWorkWorkflowAgent | null {
@@ -83,9 +100,11 @@ export function decodeAgentChildWorkWorkflow(value: unknown): AgentChildWorkWork
   if (!isRecord(value)) {
     return undefined
   }
+  const unphased = decodeCounts(value.unphased)
   return {
     phases: decodeEntries(value.phases, decodePhase),
-    agents: decodeEntries(value.agents, decodeAgent)
+    agents: decodeEntries(value.agents, decodeAgent),
+    ...(unphased ? { unphased } : {})
   }
 }
 
@@ -93,7 +112,14 @@ export function decodeAgentChildWorkWorkflow(value: unknown): AgentChildWorkWork
 export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkflow | null {
   if (
     !isRecord(value) ||
-    !hasOnlyKeys(value, ['phases', 'agents']) ||
+    !hasOnlyKeys(value, ['phases', 'agents'], ['unphased']) ||
+    (value.unphased !== undefined &&
+      !(
+        isRecord(value.unphased) &&
+        hasOnlyKeys(value.unphased, COUNT_KEYS, ['queued']) &&
+        areStrictCounts(value.unphased) &&
+        decodeCounts(value.unphased)
+      )) ||
     !Array.isArray(value.phases) ||
     !Array.isArray(value.agents) ||
     value.phases.length > AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX ||
@@ -104,8 +130,9 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   const phasesValid = value.phases.every(
     (phase) =>
       isRecord(phase) &&
-      hasOnlyKeys(phase, ['index', 'title', 'total', 'done', 'failed']) &&
-      isLabel(phase.title)
+      hasOnlyKeys(phase, ['index', 'title', ...COUNT_KEYS], ['queued']) &&
+      areStrictCounts(phase) &&
+      (phase.title === '' || isLabel(phase.title))
   )
   const agentsValid = value.agents.every(
     (agent) =>
@@ -125,6 +152,18 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
     : null
 }
 
+function countsEqual(
+  a: AgentChildWorkWorkflowCounts | undefined,
+  b: AgentChildWorkWorkflowCounts | undefined
+): boolean {
+  return (
+    a?.total === b?.total &&
+    a?.done === b?.done &&
+    a?.failed === b?.failed &&
+    a?.queued === b?.queued
+  )
+}
+
 export function agentChildWorkWorkflowsEqual(
   a: AgentChildWorkWorkflow | undefined,
   b: AgentChildWorkWorkflow | undefined
@@ -136,15 +175,10 @@ export function agentChildWorkWorkflowsEqual(
     return false
   }
   return (
+    countsEqual(a.unphased, b.unphased) &&
     a.phases.every((phase, at) => {
       const other = b.phases[at]
-      return (
-        phase.index === other.index &&
-        phase.title === other.title &&
-        phase.total === other.total &&
-        phase.done === other.done &&
-        phase.failed === other.failed
-      )
+      return phase.index === other.index && phase.title === other.title && countsEqual(phase, other)
     }) &&
     a.agents.every((agent, at) => {
       const other = b.agents[at]

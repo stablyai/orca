@@ -22,9 +22,10 @@ function view(
           title: 'Alpha',
           total: states.length,
           done: states.filter((state) => state === 'done').length,
-          failed: states.filter((state) => state === 'failed').length
+          failed: states.filter((state) => state === 'failed').length,
+          queued: states.filter((state) => state === 'queued').length
         },
-        { index: 2, title: 'Beta', total: 0, done: 0, failed: 0 }
+        { index: 2, title: 'Beta', total: 0, done: 0, failed: 0, queued: 0 }
       ],
       agents: states.map((state, index) => ({
         index: index + 1,
@@ -61,12 +62,29 @@ it('reads each agent against how its run stands', () => {
     phases: ['failed', 'queued'],
     agents: ['a4:failed', 'a3:running', 'a2:queued', 'a1:done']
   })
-  // The CLI had already failed what was running when the script threw; the queued one fails with it.
+  // The script threw: the CLI had already failed what was running; the queued one never ran.
   expect(read({ ...ended, outcome: 'failed' }, ['done', 'failed', 'queued'])).toEqual({
     run: 'failed',
-    counts: [1, 3, 2],
+    counts: [1, 3, 1],
     phases: ['failed', 'not-run'],
-    agents: ['a2:failed', 'a3:failed', 'a1:done']
+    agents: ['a2:failed', 'a3:not-run', 'a1:done']
+  })
+  // The real failure stays ahead of everything that never started.
+  expect(
+    read({ ...ended, outcome: 'failed' }, [...Array<'queued'>(7).fill('queued'), 'failed'])
+  ).toMatchObject({
+    counts: [0, 8, 1],
+    agents: ['a8:failed', 'a1:not-run', 'a2:not-run', 'a3:not-run', 'a4:not-run']
+  })
+  // A completed run: only a started agent counts as failed.
+  expect(read({ ...ended, outcome: 'succeeded' }, ['done', 'queued'])).toMatchObject({
+    counts: [1, 2, 0],
+    phases: ['done', 'not-run'],
+    agents: ['a2:not-run', 'a1:done']
+  })
+  expect(read({ ...ended, outcome: 'failed' }, ['queued', 'queued'])).toMatchObject({
+    counts: [0, 2, 0],
+    phases: ['not-run', 'not-run']
   })
   // A stop: the CLI marks running agents failed, and the queued one never ran.
   expect(read({ ...ended, outcome: 'cancelled' }, ['failed', 'queued', 'done'])).toEqual({
@@ -100,4 +118,58 @@ it('reads each agent against how its run stands', () => {
 
   const many = workflowRunView(view(live, Array<'done'>(7).fill('done')))!
   expect(many.phases[0]).toMatchObject({ hidden: 2, autoOpen: false, state: 'done' })
+  expect(many.phases[0].rest).toHaveLength(2)
+})
+
+it('reads a run its row cannot vouch for as unknown', () => {
+  const run = workflowRunView(view(live, ['done', 'running', 'queued']), { unverifiable: true })!
+
+  expect(run.state).toBe('unknown')
+  expect(run.current).toBeUndefined()
+  expect(run.phases[0].agents.map((agent) => agent.state)).toEqual(['unknown', 'unknown', 'done'])
+})
+
+it('counts from the host when the agent list is capped', () => {
+  const capped = view({ ...ended, outcome: 'failed' }, ['failed'])
+  capped.workflow = {
+    phases: [{ index: 1, title: 'Alpha', total: 300, done: 100, failed: 1, queued: 150 }],
+    agents: capped.workflow!.agents,
+    unphased: { total: 250, done: 200, failed: 0, queued: 50 }
+  }
+  const run = workflowRunView(capped)!
+
+  expect([run.done, run.total, run.failed]).toEqual([300, 550, 50])
+  expect(run.phases.map((phase) => [phase.index, phase.failed, phase.hidden])).toEqual([
+    [1, 50, 299],
+    [null, 0, 250]
+  ])
+})
+
+it('names the last phase with an agent running, else the last one dispatched', () => {
+  const open = view(live, ['done'])
+  const phase = (index: number, done: number, queued: number, total: number) => ({
+    index,
+    title: `P${index}`,
+    total,
+    done,
+    failed: 0,
+    queued
+  })
+  const at = (phases: ReturnType<typeof phase>[]) => {
+    open.workflow = { phases, agents: [] }
+    return workflowRunView(open)!.current
+  }
+
+  expect(at([phase(1, 0, 0, 2), phase(2, 1, 1, 2), phase(3, 0, 0, 0)])).toMatchObject({
+    position: 1,
+    count: 3
+  })
+  expect(at([phase(1, 2, 0, 2), phase(2, 0, 1, 1), phase(3, 0, 0, 0)])).toMatchObject({
+    position: 2,
+    count: 3,
+    title: 'P2',
+    done: 0,
+    total: 1
+  })
+  expect(at([])).toBeUndefined()
 })

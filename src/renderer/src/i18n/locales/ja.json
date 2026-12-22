@@ -23826,7 +23826,9 @@
         "elsewhereSpoken_one": "他のチャットで {{count}} 個のワーカーが実行中",
         "unknownAgent": "Agent",
         "workflowCount_other": "ワークフロー {{count}} 件",
-        "workflowCount_one": "ワークフロー {{count}} 件"
+        "workflowCount_one": "ワークフロー {{count}} 件",
+        "workflowsRegion": "ワークフロー",
+        "tasksRegion": "バックグラウンドタスク"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",
@@ -24437,7 +24439,10 @@
         "runFailed": "実行に失敗しました",
         "progress": "起動済み Agent {{total}} 件中 {{done}} 件が完了",
         "unphased": "Agent",
-        "more": "他 {{count}} 件"
+        "more": "他 {{count}} 件",
+        "phaseTitle": "フェーズ {{index}}",
+        "phasePosition": "フェーズ {{position}}/{{phases}}",
+        "notListed": "他 {{count}} 件は一覧にありません"
       }
     },
     "tab": {

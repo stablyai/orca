@@ -1,12 +1,24 @@
 // What a workflow run's tree shows: the host's snapshot read against how the run stands.
 
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
-import type { AgentChildWorkWorkflowAgent } from '../child-work/agent-status-child-work-workflow'
+import type {
+  AgentChildWorkWorkflow,
+  AgentChildWorkWorkflowAgent,
+  AgentChildWorkWorkflowCounts
+} from '../child-work/agent-status-child-work-workflow'
 
 export const WORKFLOW_RUN_PHASE_AGENT_LIMIT = 5
 
 export type WorkflowRunState = 'running' | 'done' | 'failed' | 'stopped' | 'unknown'
-export type WorkflowRunAgentState = 'failed' | 'running' | 'queued' | 'stopped' | 'unknown' | 'done'
+export type WorkflowRunAgentState =
+  | 'failed'
+  /** Never started before its run ended. */
+  | 'not-run'
+  | 'running'
+  | 'queued'
+  | 'stopped'
+  | 'unknown'
+  | 'done'
 export type WorkflowRunPhaseState =
   | 'failed'
   | 'running'
@@ -32,7 +44,9 @@ export type WorkflowRunPhase = {
   total: number
   failed: number
   agents: WorkflowRunAgent[]
-  /** Dispatched agents the list leaves out. */
+  /** The other agents the snapshot carries, shown on request. */
+  rest: WorkflowRunAgent[]
+  /** Dispatched agents `agents` leaves out, `rest` included. */
   hidden: number
   /** Opened without a press: something is running or failed here. */
   autoOpen: boolean
@@ -45,10 +59,20 @@ export type WorkflowRunView = {
   total: number
   failed: number
   phases: WorkflowRunPhase[]
+  /** Where a running run stands: its `position`th phase of `count`, with that phase's counts. */
+  current?: {
+    position: number
+    count: number
+    index: number
+    title: string
+    done: number
+    total: number
+  }
 }
 
 const AGENT_ORDER: readonly WorkflowRunAgentState[] = [
   'failed',
+  'not-run',
   'running',
   'queued',
   'stopped',
@@ -84,10 +108,10 @@ function agentState(
   switch (run) {
     case 'running':
       return agent.state
-    // A completed run with work left over never finished it, as Claude Desktop reads it.
+    // As Claude Desktop reads an ended run: what had started failed, the rest never ran.
     case 'done':
     case 'failed':
-      return 'failed'
+      return agent.state === 'running' ? 'failed' : 'not-run'
     case 'stopped':
     case 'unknown':
       return run
@@ -95,17 +119,18 @@ function agentState(
 }
 
 function phaseState(
-  phase: Pick<WorkflowRunPhase, 'done' | 'total' | 'failed' | 'agents'>,
+  phase: AgentChildWorkWorkflowCounts & { agents: WorkflowRunAgent[] },
   run: WorkflowRunState
 ): WorkflowRunPhaseState {
   if (phase.failed > 0) {
     return 'failed'
   }
   if (run !== 'running') {
-    if (phase.total === 0) {
+    const ended = run === 'done' || run === 'failed'
+    if (phase.total === 0 || (ended && phase.queued === phase.total)) {
       return 'not-run'
     }
-    return phase.done === phase.total || run === 'done' || run === 'failed' ? 'done' : run
+    return phase.done === phase.total || ended ? 'done' : run
   }
   if (phase.agents.some((agent) => agent.state === 'running')) {
     return 'running'
@@ -116,32 +141,57 @@ function phaseState(
   return phase.done > 0 ? 'running' : 'queued'
 }
 
-export function workflowRunView(view: AgentChildWorkView): WorkflowRunView | null {
+function countAgents(agents: AgentChildWorkWorkflowAgent[]): AgentChildWorkWorkflowCounts {
+  const count = (state: AgentChildWorkWorkflowAgent['state']) =>
+    agents.filter((agent) => agent.state === state).length
+  return {
+    total: agents.length,
+    done: count('done'),
+    failed: count('failed'),
+    queued: count('queued')
+  }
+}
+
+/** The last phase with an agent running, else the last one anything was dispatched in. */
+function currentPhase(
+  phases: AgentChildWorkWorkflow['phases']
+): WorkflowRunView['current'] | undefined {
+  const running = phases.findLastIndex(
+    (phase) => phase.total - phase.done - phase.failed - phase.queued > 0
+  )
+  const at = running !== -1 ? running : phases.findLastIndex((phase) => phase.total > 0)
+  if (at === -1) {
+    return undefined
+  }
+  const { index, title, done, total } = phases[at]
+  return { position: at + 1, count: phases.length, index, title, done, total }
+}
+
+export function workflowRunView(
+  view: AgentChildWorkView,
+  /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
+  options: { unverifiable?: boolean } = {}
+): WorkflowRunView | null {
   const workflow = view.workflow
   if (!workflow) {
     return null
   }
-  const state = runState(view)
+  const state = options.unverifiable ? 'unknown' : runState(view)
+  const ended = state === 'done' || state === 'failed'
   const unphased = workflow.agents.filter((agent) => agent.phaseIndex === undefined)
+  const unphasedCounts = workflow.unphased ?? countAgents(unphased)
   const groups = [
     ...workflow.phases.map((phase) => ({
       ...phase,
+      index: phase.index as number | null,
       listed: workflow.agents.filter((agent) => agent.phaseIndex === phase.index)
     })),
-    ...(unphased.length > 0
-      ? [
-          {
-            index: null,
-            title: '',
-            total: unphased.length,
-            done: unphased.filter((agent) => agent.state === 'done').length,
-            failed: unphased.filter((agent) => agent.state === 'failed').length,
-            listed: unphased
-          }
-        ]
+    ...(unphasedCounts.total > 0
+      ? [{ ...unphasedCounts, index: null, title: '', listed: unphased }]
       : [])
   ]
-  const phases = groups.map(({ index, title, total, done, failed, listed }): WorkflowRunPhase => {
+  const phases = groups.map((group): WorkflowRunPhase => {
+    const { index, title, total, done, queued, listed } = group
     const agents = listed
       .map((agent) => ({
         index: agent.index,
@@ -150,28 +200,30 @@ export function workflowRunView(view: AgentChildWorkView): WorkflowRunView | nul
         ...(agent.error ? { error: agent.error } : {})
       }))
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
-    // The host counts every agent, so what is still open turns into failures by count, not by list.
-    const phase = {
-      done,
-      total,
-      failed: state === 'done' || state === 'failed' ? total - done : failed,
-      agents: agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
-    }
+    // The host counts every agent, so what was still running turns into failures by count.
+    const failed = ended ? total - done - queued : group.failed
+    const shown = agents.slice(0, WORKFLOW_RUN_PHASE_AGENT_LIMIT)
     return {
       index,
       title,
-      ...phase,
-      state: phaseState({ ...phase, agents }, state),
-      hidden: total - phase.agents.length,
+      done,
+      total,
+      failed,
+      agents: shown,
+      rest: agents.slice(WORKFLOW_RUN_PHASE_AGENT_LIMIT),
+      hidden: total - shown.length,
+      state: phaseState({ total, done, failed, queued, agents }, state),
       autoOpen:
-        phase.failed > 0 || agents.some((agent) => agent.state === 'running' && state === 'running')
+        failed > 0 || agents.some((agent) => agent.state === 'running' && state === 'running')
     }
   })
+  const current = state === 'running' ? currentPhase(workflow.phases) : undefined
   return {
     state,
     done: phases.reduce((sum, phase) => sum + phase.done, 0),
     total: phases.reduce((sum, phase) => sum + phase.total, 0),
     failed: phases.reduce((sum, phase) => sum + phase.failed, 0),
-    phases
+    phases,
+    ...(current ? { current } : {})
   }
 }

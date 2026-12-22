@@ -25406,7 +25406,9 @@
         "untitledChat": "Untitled chat",
         "unknownAgent": "Agent",
         "workflowCount_one": "{{count}} workflow",
-        "workflowCount_other": "{{count}} workflows"
+        "workflowCount_other": "{{count}} workflows",
+        "workflowsRegion": "Workflows",
+        "tasksRegion": "Background tasks"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",
@@ -25601,7 +25603,10 @@
         "runFailed": "Run failed",
         "progress": "{{done}} of {{total}} dispatched agents done",
         "unphased": "Agents",
-        "more": "+{{count}} more"
+        "more": "+{{count}} more",
+        "phaseTitle": "Phase {{index}}",
+        "phasePosition": "Phase {{position}}/{{phases}}",
+        "notListed": "{{count}} more not listed"
       }
     },
     "tab": {
