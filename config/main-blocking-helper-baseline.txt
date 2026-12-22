@@ -514,9 +514,7 @@
 9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
 2 src/main/hermes/hermes-transcript-import.ts
 29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
-2 src/main/host/deferred-secret-protection-report.ts
 1 src/main/host/electron-speech-services.ts
-1 src/main/host/secret-protection-report.ts
 11 src/main/index.ts # one-shot Linux AppImage exit hook registered before preflight can exit (moved from crashpad-capture.ts, net -1 across startup/crashpad; #18200)
 2 src/main/ipc/accounts/codex-accounts.ts
 1 src/main/ipc/accounts/codex-config-sync.ts
@@ -805,7 +803,7 @@
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts
 13 src/main/orcad/credentials/orcad-secret-key-resolution.ts # one-shot orcad startup: adopts the pre-machine-id key record once
-2 src/main/orcad/credentials/orcad-secret-store-startup.ts
+1 src/main/orcad/credentials/orcad-secret-store-startup.ts
 3 src/main/orcad/credentials/orcad-secret-store.ts
 3 src/main/orcad/daemon/orcad-daemon-supervision.ts
 7 src/main/orcad/diagnostics/orcad-health.ts
@@ -1255,7 +1253,7 @@
 1 src/main/startup/main-process-preflight-failure.ts
 24 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution
 11 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-13 src/main/startup/main-process-ready-foundation.ts
+12 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
