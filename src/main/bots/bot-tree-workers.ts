@@ -1,4 +1,5 @@
 // One row per worker group and handed-over agent, keyed by bot and origin chat.
+import { isRecord } from '../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type {
   BotTreeChoice,
   BotTreeProblem,
@@ -44,8 +45,12 @@ function launchChoice(runtime: OrcaRuntimeService, dispatchId: string): Partial<
   const stored = runtime.getOrchestrationDb().getWorkerDispatch(dispatchId)?.start_options
   try {
     const options: unknown = stored ? JSON.parse(stored) : null
-    const launch = (options as { launch?: { effective?: Partial<BotTreeChoice> } } | null)?.launch
-    return launch?.effective ?? {}
+    const launch = isRecord(options) && isRecord(options.launch) ? options.launch.effective : null
+    if (!isRecord(launch)) {
+      return {}
+    }
+    const text = (value: unknown) => (typeof value === 'string' ? value : null)
+    return { agent: text(launch.agent), model: text(launch.model), effort: text(launch.effort) }
   } catch {
     return {}
   }

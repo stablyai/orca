@@ -1,5 +1,6 @@
 // The assigned workspace a worker was given, and the directory its terminal last reported.
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
+import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { BotTreeWorker } from '../../shared/bots/bot-tree'
 import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -44,16 +45,22 @@ export async function readBotTreeWorkspaces(
     const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : id
     const worktree = listed.get(worktreeId)
     const repo = repos.find((entry) => entry.id === getRepoIdFromWorktreeId(worktreeId))
-    const hostId = worktree?.hostId ?? repo?.executionHostId ?? null
-    const local = !repo?.connectionId && (hostId === null || hostId === 'local')
+    const hostId = worktree?.hostId ?? (repo ? getRepoExecutionHostId(repo) : null)
+    const local = hostId === null || hostId === 'local'
     const path = worktree?.path ?? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? null
     found.set(id, {
       path,
       branch: worktree?.branch ? worktree.branch.replace(/^refs\/heads\//, '') : null,
-      hostId: repo?.connectionId ? (repo.executionHostId ?? `ssh:${repo.connectionId}`) : hostId,
+      hostId,
       linkedPR: worktree?.linkedPR ?? null,
       // Only this host's disk can say a workspace is gone; another host out of reach cannot.
-      missing: local && path !== null && !existsSync(path)
+      missing:
+        local &&
+        path !== null &&
+        (await access(path).then(
+          () => false,
+          () => true
+        ))
     })
   }
   return found
