@@ -42,3 +42,19 @@ it('restores only preview changes still owned after a restart and independent ed
     showBotsSection: false
   })
 })
+
+it('keeps the last visible section when other sections were independently hidden', () => {
+  for (const botsAvailable of [true, false]) {
+    const state = {
+      sidebarSectionsIntro: { undo: { showThreadsSection: false } },
+      showProjectsSection: false,
+      showBotsSection: !botsAvailable,
+      showThreadsSection: true
+    }
+    const restore: Parameters<typeof applySidebarIntroUpdate>[1] = {
+      sidebarSectionsIntro: botsAvailable ? 'restore' : 'restore-without-bots'
+    }
+    applySidebarIntroUpdate(state, restore)
+    expect(restore).toEqual({ sidebarSectionsIntro: 'dismissed' })
+  }
+})

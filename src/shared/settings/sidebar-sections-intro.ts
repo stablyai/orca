@@ -14,6 +14,7 @@ export type SidebarSectionsIntro =
   | { undo: Sections }
   | 'preview'
   | 'restore'
+  | 'restore-without-bots'
 
 type Settings = Sections & { sidebarSectionsIntro?: SidebarSectionsIntro }
 
@@ -34,7 +35,8 @@ export function applySidebarIntroUpdate(current: Settings, patch: Settings): voi
   const saved = current.sidebarSectionsIntro
   const active = sidebarPreviewActive(saved)
   const command = patch.sidebarSectionsIntro
-  if (command !== 'preview' && command !== 'restore') {
+  const restoring = command === 'restore' || command === 'restore-without-bots'
+  if (command !== 'preview' && !restoring) {
     if (command !== undefined || !sections.some(([key]) => key in patch)) {
       return
     }
@@ -50,7 +52,7 @@ export function applySidebarIntroUpdate(current: Settings, patch: Settings): voi
   for (const [key, defaultValue] of sections) {
     const previous = active ? saved.undo[key] : undefined
     const value = current[key] ?? defaultValue
-    if (command === 'restore') {
+    if (restoring) {
       if (typeof previous === 'boolean' && previous !== value) {
         patch[key] = previous
       }
@@ -62,5 +64,15 @@ export function applySidebarIntroUpdate(current: Settings, patch: Settings): voi
       undo[key] = previous ?? value
     }
   }
-  patch.sidebarSectionsIntro = command === 'restore' ? 'dismissed' : { undo }
+  if (restoring) {
+    // A separate edit may have hidden every section except one enabled by the preview.
+    const available = sections.filter(([key]) => key !== 'showBotsSection' || command === 'restore')
+    if (!available.some(([key, fallback]) => patch[key] ?? current[key] ?? fallback)) {
+      const keep = available.find(([key, fallback]) => current[key] ?? fallback)
+      if (keep) {
+        delete patch[keep[0]]
+      }
+    }
+  }
+  patch.sidebarSectionsIntro = restoring ? 'dismissed' : { undo }
 }

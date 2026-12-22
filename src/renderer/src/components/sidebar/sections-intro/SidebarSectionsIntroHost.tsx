@@ -111,7 +111,12 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
             appStoreActions.setSidebarOpen(true)
           })
         }}
-        onGoBack={() => save({ sidebarSectionsIntro: 'restore' }, showLaterToast)}
+        onGoBack={() =>
+          save(
+            { sidebarSectionsIntro: bots.description ? 'restore-without-bots' : 'restore' },
+            showLaterToast
+          )
+        }
         onKeep={() =>
           save({ sidebarSectionsIntro: 'dismissed' }, () => {
             toast.success(t('settings.sidebarSections.intro.keptTitle', 'Sidebar sections saved'), {
