@@ -25,6 +25,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   })
 }))
 
+// #77438 made group headers redraw on unrelated chats. Reverting #77633 restores that extra render.
 it('keeps the exclusion snapshot across chat updates but tracks each host’s own exclusions', async () => {
   setBotHostListing({
     hosts: [
@@ -34,13 +35,19 @@ it('keeps the exclusion snapshot across chat updates but tracks each host’s ow
     updateNeeded: []
   })
   publishBots([makeTestBot()])
-  const { result, unmount } = renderHook(useAllBotOthersWorkPaneKeys)
+  let renders = 0
+  const { result, unmount } = renderHook(() => {
+    renders += 1
+    return useAllBotOthersWorkPaneKeys()
+  })
   await act(async () => {})
   const first = result.current
   expect(first).toEqual(new Set(['local-pane', 'paired-pane']))
 
+  renders = 0
   title = 'renamed'
   await act(async () => emitBotsChangedWindowEvent(remote, { kinds: ['chats'], botIds: ['side'] }))
+  expect(renders).toBe(0)
   expect(result.current).toBe(first)
 
   remoteKeys = ['replacement']
