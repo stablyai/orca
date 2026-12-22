@@ -67,7 +67,8 @@ export const pluginCommandContributionSchema = z
         PLUGIN_COMMAND_REPLACES_SINCE,
         ['view.tasks']
       ),
-      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS]
+      enum: [...PLUGIN_COMMAND_ALIAS_ACTION_IDS],
+      [PLUGIN_ENUM_SINCE_KEY]: PLUGIN_COMMAND_ACTION_SINCE
     })
   })
   .strict()

@@ -169,7 +169,7 @@ function Sidebar({
   const drawerCoversSeam =
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
-  useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
+  useWorkspaceRevealBodyRedirect(rowsMounted && sidebarBody === 'agents', !rowsMounted)
   const sidebarProjectsFirst = useAppStoreKey('sidebarProjectsFirst')
   const sidebarThreadsPosition = useAppStoreKey('sidebarThreadsPosition')
   const sectionOrder = sidebarSectionOrder({ sidebarProjectsFirst, sidebarThreadsPosition })

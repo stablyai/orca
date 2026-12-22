@@ -21,15 +21,16 @@ export type PluginHostRendererActions = {
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(
     folderWorkspaceId: string,
-    options?: { revealInSidebar?: boolean }
+    options?: { revealInSidebar?: boolean; signal?: AbortSignal }
   ): Promise<void>
-  revealInSidebar(workspaceId?: string): Promise<void>
-  openBotItem(params: PluginOpenBotItemInput): Promise<void>
+  revealInSidebar(workspaceId?: string, signal?: AbortSignal): Promise<void>
+  openBotItem(params: PluginOpenBotItemInput, signal?: AbortSignal): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
-  body: PluginViewRequestBody
+  body: PluginViewRequestBody,
+  signal?: AbortSignal
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -39,18 +40,27 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody): Promise<void> {
-  const pending = request?.(body) ?? null
+async function ask(body: PluginViewRequestBody, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) {
+    throw new PluginHostCallError('cancelled', 'the call was cancelled')
+  }
+  const pending = request?.(body, signal) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
   const reply = await pending.catch((error: unknown) => {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new PluginHostCallError('cancelled', 'the call was cancelled')
+    }
     throw new PluginHostCallError(
       'unavailable',
       error instanceof Error ? error.message : String(error)
     )
   })
   if (!reply.ok) {
+    if (reply.code === 'cancelled') {
+      throw new PluginHostCallError('cancelled', reply.message)
+    }
     const unavailable =
       reply.code === PLUGIN_VIEW_NO_WORKSPACE_CODE || reply.code === 'action_unavailable'
     throw new PluginHostCallError(unavailable ? 'unavailable' : 'action_failed', reply.message)
@@ -64,19 +74,25 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
           ask({ kind: 'open-file', worktreeId, relativePath }),
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId, options) =>
-          ask({
-            kind: 'open-folder-workspace',
-            folderWorkspaceId,
-            ...(options?.revealInSidebar === undefined
-              ? {}
-              : { revealInSidebar: options.revealInSidebar })
-          }),
-        revealInSidebar: (workspaceId) =>
-          ask({
-            kind: 'reveal-sidebar',
-            ...(workspaceId === undefined ? {} : { workspaceId })
-          }),
-        openBotItem: (params) => ask({ kind: 'open-bot-item', ...params })
+          ask(
+            {
+              kind: 'open-folder-workspace',
+              folderWorkspaceId,
+              ...(options?.revealInSidebar === undefined
+                ? {}
+                : { revealInSidebar: options.revealInSidebar })
+            },
+            options?.signal
+          ),
+        revealInSidebar: (workspaceId, signal) =>
+          ask(
+            {
+              kind: 'reveal-sidebar',
+              ...(workspaceId === undefined ? {} : { workspaceId })
+            },
+            signal
+          ),
+        openBotItem: (params, signal) => ask({ kind: 'open-bot-item', ...params }, signal)
       }
     : null
 }

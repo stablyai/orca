@@ -20,10 +20,10 @@ function makeServices(overrides?: {
       overrides?.runtimeRpc ??
       vi.fn(async (method: string) => {
         if (method === 'worktree.activate') {
-          return { activated: true }
+          return { activated: true, worktreeId: 'repo-1::/work/a' }
         }
         if (method === 'terminal.focus') {
-          return { focus: { navigated: true } }
+          return { focus: { worktreeId: 'repo-1::/work/term', navigated: true } }
         }
         throw new Error(`unexpected ${method}`)
       }),
@@ -35,7 +35,8 @@ function call(
   method: string,
   params: unknown,
   services: PluginHostServices,
-  auditRecord = vi.fn(async () => undefined)
+  auditRecord = vi.fn(async () => undefined),
+  signal?: AbortSignal
 ) {
   return executePluginHostCall({
     pluginId: 'acme.fleet-triage',
@@ -44,7 +45,8 @@ function call(
     surface: 'worker',
     grantedCapabilities: ['workspace:write'],
     services,
-    audit: { record: auditRecord }
+    audit: { record: auditRecord },
+    ...(signal ? { scope: { assertActive: () => undefined, signal } } : {})
   })
 }
 
@@ -88,15 +90,21 @@ describe('workspace.open revealInSidebar', () => {
     ).toEqual({ ok: true, value: { opened: true } })
     expect(services.renderer!.revealInSidebar).not.toHaveBeenCalled()
 
+    const controller = new AbortController()
     expect(
       await call(
         'workspace.open',
         { workspaceId: 'identity:wt-1', revealInSidebar: true },
-        services
+        services,
+        undefined,
+        controller.signal
       )
     ).toEqual({ ok: true, value: { opened: true } })
     expect(services.renderer!.revealInSidebar).toHaveBeenCalledTimes(1)
-    expect(services.renderer!.revealInSidebar).toHaveBeenCalledWith('identity:wt-1')
+    expect(services.renderer!.revealInSidebar).toHaveBeenCalledWith(
+      'repo-1::/work/a',
+      controller.signal
+    )
   })
 })
 
@@ -110,11 +118,21 @@ describe('terminal.focus revealInSidebar', () => {
     })
     expect(services.renderer!.revealInSidebar).not.toHaveBeenCalled()
 
+    const controller = new AbortController()
     expect(
-      await call('terminal.focus', { terminalId: 'term-1', revealInSidebar: true }, services)
+      await call(
+        'terminal.focus',
+        { terminalId: 'term-1', revealInSidebar: true },
+        services,
+        undefined,
+        controller.signal
+      )
     ).toEqual({ ok: true, value: { focused: true } })
     expect(services.renderer!.revealInSidebar).toHaveBeenCalledTimes(1)
-    expect(services.renderer!.revealInSidebar).toHaveBeenCalledWith()
+    expect(services.renderer!.revealInSidebar).toHaveBeenCalledWith(
+      'repo-1::/work/term',
+      controller.signal
+    )
 
     const superseded = makeServices({
       runtimeRpc: vi.fn(async () => ({ focus: { navigated: false } }))
@@ -167,19 +185,24 @@ describe('botItem.open', () => {
     const services = makeServices()
     const auditRecord = vi.fn(async () => undefined)
 
+    const controller = new AbortController()
     expect(
       await call(
         'botItem.open',
         { workspaceId: 'folder:bot-29', itemNumber: 29, revealInSidebar: true },
         services,
-        auditRecord
+        auditRecord,
+        controller.signal
       )
     ).toEqual({ ok: true, value: { opened: true } })
-    expect(services.renderer!.openBotItem).toHaveBeenCalledWith({
-      workspaceId: 'folder:bot-29',
-      itemNumber: 29,
-      revealInSidebar: true
-    })
+    expect(services.renderer!.openBotItem).toHaveBeenCalledWith(
+      {
+        workspaceId: 'folder:bot-29',
+        itemNumber: 29,
+        revealInSidebar: true
+      },
+      controller.signal
+    )
     expect(auditRecord).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'botItem.open',

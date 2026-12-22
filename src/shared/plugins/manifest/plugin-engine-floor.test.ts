@@ -138,3 +138,29 @@ describe('status bar item alignment', () => {
     expect(pluginStatusBarItemPatchSchema.safeParse({ alignment: 'left' }).success).toBe(false)
   })
 })
+
+describe('command replaces per-value engine floor', () => {
+  const parseReplaces = (orca: string, replaces: string) =>
+    parsePluginManifest({
+      manifestVersion: 2,
+      execution: 'trusted-worker',
+      main: 'index.mjs',
+      id: 'demo',
+      publisher: 'samples',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      contributes: {
+        commands: [{ id: 'demo.cmd', title: 'Demo', replaces }]
+      }
+    })
+
+  it('requires 1.4.301 for sidebar.revealCurrent without raising existing replacement floors', () => {
+    expect(parseReplaces('>=1.4.248', 'view.tasks')).toMatchObject({ ok: true })
+    expect(parseReplaces('>=1.4.300', 'sidebar.revealCurrent')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/commands\[0\]\.replaces.*1\.4\.301/)
+    })
+    expect(parseReplaces('>=1.4.301', 'sidebar.revealCurrent')).toMatchObject({ ok: true })
+  })
+})

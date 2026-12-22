@@ -56,17 +56,11 @@ async function openBotItemByRef(
   openPage: (bot: Bot) => boolean,
   options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
 ): Promise<BotItemNumberOpen> {
-  if (!options.fromOwnerRouting && !home.group) {
+  // Only numbered links take the early shortcut; UID lookups resolve their owning bot via
+  // `bots.items.owner.show` + `botItemPanel` first so cross-bot UIDs route to the true owner.
+  if (!options.fromOwnerRouting && !home.group && ref.kind === 'number') {
     const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
-    if (
-      homeBot &&
-      routeBotOpen(
-        homeBot,
-        ref.kind === 'number'
-          ? { kind: 'itemNumber', number: ref.number }
-          : { kind: 'item', uid: ref.uid }
-      )
-    ) {
+    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number: ref.number })) {
       return 'opened'
     }
   }

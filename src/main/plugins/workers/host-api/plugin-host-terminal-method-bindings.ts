@@ -32,7 +32,12 @@ const terminalListAnswer = lazyZodSchema(() =>
   })
 )
 const terminalFocusAnswer = lazyZodSchema(() =>
-  z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
+  z.object({
+    focus: z.object({
+      worktreeId: z.string().min(1).optional(),
+      navigated: z.boolean().optional()
+    })
+  })
 )
 
 export const TERMINAL_CLOSE_REFUSAL =
@@ -85,10 +90,11 @@ export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
       navigation: 'host'
     })
     // `navigated: false`: a newer focus request won, or Orca's window did not move to it.
-    const focused = terminalFocusAnswer.parse(answer).focus.navigated !== false
+    const { worktreeId, navigated } = terminalFocusAnswer.parse(answer).focus
+    const focused = navigated !== false
     if (focused && revealInSidebar === true) {
       ctx.scope.assertActive()
-      await windowActions.revealInSidebar()
+      await windowActions.revealInSidebar(worktreeId, ctx.scope.signal)
     }
     return { focused }
   }),

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import {
+  PLUGIN_VIEW_CANCEL_CHANNEL,
   PLUGIN_VIEW_REPLY_CHANNEL,
   PLUGIN_VIEW_REQUEST_CHANNEL,
   type PluginViewReply,
@@ -11,12 +12,20 @@ import { pluginViewReplySchema } from './plugin-view-reply-schema'
 
 export const PLUGIN_VIEW_RENDERER_UNAVAILABLE = 'renderer_unavailable'
 
+function abortError(): Error {
+  return Object.assign(new Error('cancelled'), { name: 'AbortError' })
+}
+
 /** Sends one view request to the window's renderer and waits for its matching reply. */
 export function requestPluginViewFromRenderer(
   webContents: WebContents,
   body: PluginViewRequestBody,
-  timeoutMs: number
+  timeoutMs: number,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
+  if (signal?.aborted) {
+    return Promise.reject(abortError())
+  }
   if (webContents.isDestroyed()) {
     return Promise.reject(new Error(PLUGIN_VIEW_RENDERER_UNAVAILABLE))
   }
@@ -55,10 +64,24 @@ export function requestPluginViewFromRenderer(
       }
     }
     const onGone = (): void => finish({ error: new Error(PLUGIN_VIEW_RENDERER_UNAVAILABLE) })
+    const onAbort = (): void => {
+      try {
+        if (!webContents.isDestroyed()) {
+          webContents.send(PLUGIN_VIEW_CANCEL_CHANNEL, requestId)
+        }
+      } catch {
+        // Window closed concurrently.
+      }
+      finish({ error: abortError() })
+    }
     releases.push(
       addFanoutListener(ipcMain, PLUGIN_VIEW_REPLY_CHANNEL, onReply),
       addFanoutListeners(webContents, ['destroyed', 'render-process-gone'], onGone)
     )
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true })
+      releases.push(() => signal.removeEventListener('abort', onAbort))
+    }
     try {
       webContents.send(PLUGIN_VIEW_REQUEST_CHANNEL, { ...body, requestId })
     } catch {

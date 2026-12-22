@@ -24,6 +24,9 @@ const folderUpdateAnswer = lazyZodSchema(() =>
     folderWorkspace: z.object({ name: z.string() }).nullable()
   })
 )
+const worktreeActivateAnswer = lazyZodSchema(() =>
+  z.object({ worktreeId: z.string().min(1).optional() })
+)
 const worktreeSetAnswer = lazyZodSchema(() =>
   z.object({ worktree: z.object({ displayName: z.string() }) })
 )
@@ -71,14 +74,25 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
       ctx.scope.assertActive()
       await renderer(ctx.services).openFolderWorkspace(
         scope.folderWorkspaceId,
-        revealInSidebar === undefined ? undefined : { revealInSidebar }
+        revealInSidebar === undefined && !ctx.scope.signal
+          ? undefined
+          : {
+              ...(revealInSidebar === undefined ? {} : { revealInSidebar }),
+              ...(ctx.scope.signal ? { signal: ctx.scope.signal } : {})
+            }
       )
       return { opened: true as const }
     }
-    await effect(ctx, 'worktree.activate', { worktree: workspaceSelector(workspaceId) })
+    const answer = await effect(ctx, 'worktree.activate', {
+      worktree: workspaceSelector(workspaceId)
+    })
     if (revealInSidebar === true && ctx.services.renderer) {
       ctx.scope.assertActive()
-      await ctx.services.renderer.revealInSidebar(workspaceId)
+      const activatedWorktreeId = worktreeActivateAnswer.safeParse(answer).data?.worktreeId
+      await ctx.services.renderer.revealInSidebar(
+        activatedWorktreeId ?? workspaceId,
+        ctx.scope.signal
+      )
     }
     return { opened: true as const }
   }),

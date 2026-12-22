@@ -7,7 +7,7 @@ const api = PLUGIN_HOST_API
 export const PLUGIN_BOT_ITEM_ACTION_HANDLERS = {
   'botItem.open': bind(api['botItem.open'], async (params, { services, scope }) => {
     scope.assertActive()
-    await renderer(services).openBotItem(params)
+    await renderer(services).openBotItem(params, scope.signal)
     return { opened: true as const }
   })
 } satisfies Record<string, BoundPluginHostMethod>

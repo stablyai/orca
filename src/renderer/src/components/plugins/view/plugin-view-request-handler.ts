@@ -228,7 +228,8 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
@@ -249,7 +250,7 @@ export async function handlePluginViewRequest(
       case 'reveal-sidebar':
         return revealWorkspaceInSidebar(request)
       case 'open-bot-item':
-        return await openBotItemFromPlugin(request)
+        return await openBotItemFromPlugin(request, signal)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
