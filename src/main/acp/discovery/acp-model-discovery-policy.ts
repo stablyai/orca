@@ -2,6 +2,10 @@ import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/a
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import {
+  readAgentCliVersion,
+  type AgentCliVersionReader
+} from '../../agent-launch/preflight/agent-cli-version-probe'
 import type { InitializeResponse } from '../generated/acp-protocol.generated'
 
 export type AcpModelConfigInput = {
@@ -53,6 +57,18 @@ export function acpModelCatalogProbeResult(
     ...(attemptedModels ? { attemptedModels } : {}),
     ...(configured ? { configured } : {})
   }
+}
+
+/** The model a listing that names its default offers as the account's; undefined when it names none. */
+export function acpListingConfiguredDefault(
+  listing: { listingNamesConfiguredModel: boolean },
+  models: readonly AgentSessionModelOption[]
+): { model?: string } | undefined {
+  if (!listing.listingNamesConfiguredModel) {
+    return undefined
+  }
+  const named = models.find((model) => model.isDefault)?.id
+  return named ? { model: named } : {}
 }
 
 export function acpSessionPublishHooks(publish?: AgentModelCatalogProgress) {
@@ -121,6 +137,12 @@ export type AcpModelDiscovery =
       supportsVersion?(version: string): boolean
       otherReleasesListInSession?: true
     }
+  | {
+      /** Reads the models the agent's config declares, with no session and no handshake. */
+      kind: 'config'
+      read(input: AcpModelConfigInput): Promise<AgentSessionModelOption[]>
+      listingNamesConfiguredModel: boolean
+    }
   | AcpSessionModelDiscovery
   | { kind: 'unavailable'; reason: string }
 
@@ -178,6 +200,13 @@ export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {
   return discovery.kind === 'command' && discovery.supportsVersion !== undefined
+}
+
+/** The version reader a listing runs first. A config listing reads a file, so a hung version check ends on the
+ *  reader's own timeout; the others wait as before. */
+export function acpListingVersionReader(discovery: AcpModelDiscovery): AgentCliVersionReader {
+  return (input) =>
+    readAgentCliVersion({ ...input, timeoutMs: discovery.kind === 'config' ? undefined : null })
 }
 
 /** How the installed release lists; null when only its chats can. */

@@ -22322,6 +22322,7 @@
         "optionValue": {
           "none": "なし",
           "off": "オフ",
+          "on": "オン",
           "ultracode": "Ultracode",
           "fast": "高速",
           "minimal": "最小",
