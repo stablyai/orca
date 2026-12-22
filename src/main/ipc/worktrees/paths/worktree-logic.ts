@@ -10,6 +10,7 @@ import {
   isWslUncPath,
   resolveWslRepoWorktreeBasePath
 } from '../../../../shared/file-access/wsl-paths'
+import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '../../../../shared/worktree/removal/removal'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 import { getWslHome, getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
@@ -329,6 +330,10 @@ export function formatWorktreeRemovalError(
 
   if (!(error instanceof Error)) {
     return fallback
+  }
+
+  if (error.message.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
+    return `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${fallback}${error.message.slice(PARTIAL_WORKTREE_REMOVAL_WARNING.length)}`
   }
 
   const errorWithStreams = error as Error & { stderr?: string; stdout?: string }

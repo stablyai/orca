@@ -7,6 +7,7 @@ import {
   isLockedWorktreeRemovalError,
   isStructuredSessionForceDeleteReason,
   isSubmoduleWorktreeRemovalRefusal,
+  PARTIAL_WORKTREE_REMOVAL_WARNING,
   type WorktreeForceDeleteReason
 } from '../../../../../../shared/worktree/removal/removal'
 
@@ -110,7 +111,8 @@ export function DeleteWorktreeError({
     reasonSummary || sessionReason ? null : getLockedSummary(authoritativeError, t)
   const summary = reasonSummary ?? lockedSummary ?? message
   const detailsText = authoritativeError
-  const showDetails = summary !== detailsText
+  const showDetails =
+    summary !== detailsText && !detailsText.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)
 
   return (
     <div className="min-w-0 space-y-1.5 pb-2">

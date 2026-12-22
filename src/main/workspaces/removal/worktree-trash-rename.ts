@@ -2,7 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { lstatBigInt, rename } from '../../filesystem/asar-transparent-fs'
 import { removeHostTree, toHostRemovalPath } from '../../filesystem/host-tree-removal'
 import { describeRemovalFailure } from '../../filesystem/host-tree-removal-failure'
-import { differentCheckoutAtPathError } from '../../../shared/worktree/removal/removal'
+import {
+  differentCheckoutAtPathError,
+  PARTIAL_WORKTREE_REMOVAL_WARNING
+} from '../../../shared/worktree/removal/removal'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { getPathOps } from './worktree-removal-home-guard'
 import { readCheckoutMarkerState } from './worktree-removal-gitdir-identity'
@@ -33,7 +36,7 @@ export async function removeWorktreeTrashPath(
     await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
   } catch (error) {
     if (error instanceof Error && !signal?.aborted) {
-      error.message = `Orca moved this checkout aside and may already have deleted some files. ${error.message}`
+      error.message = `${PARTIAL_WORKTREE_REMOVAL_WARNING} ${error.message}`
     }
     throw error
   }
