@@ -17,9 +17,10 @@ const room: BotGroup = {
   replyMode: { kind: 'all' }
 }
 
-// Transform the runtime before the first test's clock starts. Bot subsystems still load on demand.
+// Warm transforms outside the first test, then discard imports so even a filtered run honors doMock.
 beforeAll(async () => {
   await import('../orca-runtime')
+  vi.resetModules()
 })
 
 async function coldRuntime() {
