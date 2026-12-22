@@ -288,6 +288,15 @@ export function SidebarSectionSplit({
     []
   )
 
+  // Stable without the React Compiler too: a new callback would drop the other section's hold on this one.
+  const applyRenderedSize = useCallback((section: HTMLElement, size: number): void => {
+    if (dragRef.current) {
+      applyUserResize(section, size, dragRef.current)
+    } else {
+      applyBotsCap(section, size)
+    }
+  }, [])
+
   const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
     axis: 'y',
     isOpen: true,
@@ -302,10 +311,7 @@ export function SidebarSectionSplit({
       return dragRef.current.height
     },
     measureMaxSize: measureSidebarBotsMaxHeight,
-    applyRenderedSize: (section, size) =>
-      dragRef.current
-        ? applyUserResize(section, size, dragRef.current)
-        : applyBotsCap(section, size),
+    applyRenderedSize,
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
       dragRef.current = null
