@@ -213,7 +213,7 @@ export default function HostGroupLayout() {
             </HostAreaServingContext.Provider>
           </View>
         </View>
-        {routeShown && !detailHasContent ? <BotCleanupWarning /> : null}
+        {routeShown && !detailHasContent ? <BotCleanupWarning key={hostId} /> : null}
         <MobileDictationPillLayer />
       </MobileDictationHostProvider>
     </HostProtocolGate>
