@@ -566,7 +566,12 @@ describe('a phone that asks to open this computer', () => {
     // Asked again it would be closed: the first answer landed.
     await settle(11_000)
     expect(cloud.answers).toHaveLength(1)
-    expect(server.getDeviceRegistry()?.validateToken(code!.deviceToken)).not.toBeNull()
+    const works = () => server.getDeviceRegistry()?.validateToken(code!.deviceToken) !== null
+    expect(works()).toBe(true)
+    // Past the request's two minutes, inside the minute after: a call then leaves the code alone.
+    await settle(2 * MINUTE_MS)
+    await wakeUp()
+    expect(works()).toBe(true)
     await settle(7 * MINUTE_MS)
     expect(rows()).toEqual([])
   })
