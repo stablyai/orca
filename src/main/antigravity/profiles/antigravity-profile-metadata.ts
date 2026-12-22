@@ -28,6 +28,7 @@ export const metadata = lazyZodSchema(() =>
       revision: z.string().min(1),
       accounts: z.array(row),
       vaultVersion: z.string().optional(),
+      awaitingImport: z.literal(true).optional(),
       removedIds: z.array(z.string()).optional(),
       selectedAccountId: z.string().min(1).nullable()
     })
@@ -38,6 +39,11 @@ export const metadata = lazyZodSchema(() =>
     )
 )
 export type ProfileAccounts = z.infer<typeof metadata>
+export function listError(state: ProfileAccounts, error?: Error) {
+  return error && (state.awaitingImport || state.accounts.some((a) => a.pending))
+    ? error.message
+    : undefined
+}
 export function withGrant(state: ProfileAccounts, id: string, digest?: string) {
   if (!digest || state.byId.get(id)?.grant === digest) {
     return state
