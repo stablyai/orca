@@ -151,7 +151,25 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     const restart: PaneRestartSession = {
       agent: 'claude',
       providerSession: session,
-      extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) }
+      extraLaunchEnv: { [CLAUDE_ACCOUNT_PIN_ENV]: encodeClaudeAccountPin(choice.pin) },
+      lastCheck: async () => {
+        if (
+          // A turn keeps Claude in front, whatever its tools show as.
+          !isWorking() &&
+          (await readOtherProgramInFront(this.ptyController, pty.ptyId, 'claude'))
+        ) {
+          refusal = 'other_program'
+        } else if (
+          // Until a hook names it, a Claude in front may be a new conversation started in the pane.
+          !this.getAgentStatusRowsForPane(args.paneKey).some(
+            (row) => row.agentType === 'claude' && !row.providerSessionOnly
+          ) &&
+          (await readAgentPaneForeground(this.ptyController, pty.ptyId, 'claude')) === true
+        ) {
+          refusal = 'busy'
+        }
+        return refusal === undefined
+      }
     }
     const runsSession = (current: RuntimePtyWorktreeRecord): boolean => {
       const id = this.claudePaneOf(current)?.session?.id
@@ -169,20 +187,6 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         }
         if (await systemDefaultSignedOut()) {
           refusal = 'needs_sign_in'
-        } else if (
-          // A turn keeps Claude in front, whatever its tools show as.
-          !isWorking() &&
-          (await readOtherProgramInFront(this.ptyController, pty.ptyId, 'claude'))
-        ) {
-          refusal = 'other_program'
-        } else if (
-          // Until a hook names it, a Claude in front may be a new conversation started in the pane.
-          !this.getAgentStatusRowsForPane(args.paneKey).some(
-            (row) => row.agentType === 'claude' && !row.providerSessionOnly
-          ) &&
-          (await readAgentPaneForeground(this.ptyController, pty.ptyId, 'claude')) === true
-        ) {
-          refusal = 'busy'
         }
         return refusal === undefined
       },

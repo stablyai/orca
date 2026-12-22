@@ -219,6 +219,11 @@ function setupRuntime(args: {
   const runtime = new TestRuntime(store, undefined, {
     getAgentProviderSessionRowsForPane: (paneKey) => (paneKey === PANE_KEY ? rows : [])
   })
+  let { foreground, cachedForeground } = args
+  const front = (name: string): void => {
+    foreground = name
+    cachedForeground = name
+  }
   const stopped: string[] = []
   const spawned: { command: string | undefined; env: Record<string, string> | undefined }[] = []
   runtime.setPtyController({
@@ -232,8 +237,8 @@ function setupRuntime(args: {
       spawned.push({ command, env })
       return { id: `pty-new-${spawned.length}` }
     }),
-    getForegroundProcess: async () => args.cachedForeground ?? args.foreground ?? 'claude',
-    confirmForegroundProcess: async () => args.foreground ?? 'claude'
+    getForegroundProcess: async () => cachedForeground ?? foreground ?? 'claude',
+    confirmForegroundProcess: async () => foreground ?? 'claude'
   })
   registerBoundPty(runtime, 'pty-1', WORKSPACE, null, { tabId: TAB, leafId: LEAF })
   if (args.wsl) {
@@ -242,7 +247,7 @@ function setupRuntime(args: {
     runtime.markClaudeLaunch('pty-1')
   }
   runtime.useClaudeAccounts(accountsState(args.accounts))
-  return { runtime, rows, stopped, spawned }
+  return { runtime, rows, stopped, spawned, front }
 }
 
 function mockRouter(overrides: {
@@ -591,6 +596,27 @@ describe('moveClaudeSessionToAccount', () => {
       ).toEqual(moves ? { ok: true } : { ok: false, reason: 'other_program' })
       expect(stopped).toEqual(moves ? ['pty-1'] : [])
     }
+    // A program started while the live-pane scan after the awaited checks runs.
+    const { runtime, stopped, front } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    runtime.onLiveElsewhereScan((scan) => {
+      if (scan === 2) {
+        front('vim')
+      }
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'other_program' })
+    expect(stopped).toEqual([])
   })
 
   it('refuses a move while a Claude no hook has named is in front, and stops nothing', async () => {
