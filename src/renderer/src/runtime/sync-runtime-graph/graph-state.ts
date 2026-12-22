@@ -129,7 +129,19 @@ export const graphState = {
   /** The store slices the last view report read; null forces the next one. */
   windowViewSources: noWindowViewSources(),
   /** Incremental non-main-owned workspace set for main-owned layout builds. */
-  mainListedWorkspacesMemo: noMainListedWorkspacesMemo()
+  mainListedWorkspacesMemo: noMainListedWorkspacesMemo(),
+  /** Monotonic epoch incremented on backend restart so in-flight pre-restart commits are dropped. */
+  backendResetEpoch: 0
+}
+
+/** Clears incremental publication caches so a replacement backend receives a complete graph snapshot. */
+export function resetRuntimeGraphSyncForBackendRestart(): void {
+  graphState.backendResetEpoch += 1
+  graphState.publishedMobileSessionSnapshotByWorktree.clear()
+  graphState.publishedTerminalGroupGridSizesKey = ''
+  graphState.publishedProjectSectionCatalog = null
+  graphState.publishedWindowViews.clear()
+  graphState.windowViewSources = null
 }
 
 export function getLiveFolderWorkspaceIds(state: AppState): ReadonlySet<string> {

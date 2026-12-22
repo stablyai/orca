@@ -10,12 +10,13 @@ import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
 import { noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
 
-/** Panes that must stay on their account: a workspace pin, or an Antigravity pane whose chat changed. */
+/** Panes that must stay on their account: a workspace pin, or a pane whose chat changed. */
 export function terminalPaneStaysOutcome(
   adapter: AutomaticSwitchAdapter,
   row: AgentStatusIpcPayload,
   pane: AutomaticSwitchTerminalPane,
   limit: AutomaticSwitchTerminalLimit | null,
+  isRestored: boolean,
   spent?: { account: string | null; turnEndedAt: number; now: number }
 ): TerminalLimitSwitchOutcome | undefined {
   if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
@@ -28,10 +29,11 @@ export function terminalPaneStaysOutcome(
     const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter.label)
     return limit ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
   }
+  const agy = adapter.provider === 'antigravity'
   const session = pane.session?.id
   if (
-    adapter.provider === 'antigravity' &&
-    (!session || (row.providerSession && row.providerSession.id !== session))
+    (agy && !session) ||
+    ((agy || isRestored) && session && row.providerSession && row.providerSession.id !== session)
   ) {
     return { outcome: 'unmoved' }
   }

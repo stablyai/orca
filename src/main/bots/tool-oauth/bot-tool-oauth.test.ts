@@ -1,10 +1,7 @@
-import { createHash } from 'node:crypto'
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { z } from 'zod'
 import {
   _resetSecretStoreForTests,
   setSecretStore
@@ -27,153 +24,7 @@ import {
 import { settleBotToolRevocations, signOutBotTool } from './bot-tool-oauth-revoke'
 import { discoverBotToolAuth } from './bot-tool-oauth-discovery'
 import { OAuthFetchRefused, secureOAuthFetch } from './secure-oauth-fetch'
-
-type Hit = { method: string; path: string; body: URLSearchParams | Record<string, unknown> | null }
-
-/** An MCP app on 127.0.0.1 that is also its own authorization server. */
-class FakeApp {
-  server!: Server
-  base = ''
-  hits: Hit[] = []
-  metadata: Record<string, unknown> = {}
-  challenges = new Map<string, string>()
-  /** Answers the next token request instead of the normal flow. */
-  tokenAnswer: ((params: URLSearchParams) => Promise<[number, unknown]>) | null = null
-  issued = 0
-  rotate = true
-  /** How `/register` treats a requested scope: kept, dropped from the answer, or refused. */
-  registrationScope: 'keep' | 'ignore' | 'refuse' = 'keep'
-  /** The scope `/register` answers with for a client that names none. */
-  defaultScope = ''
-  /** Rejects an authorize request for any scope the client wasn't registered with. */
-  bindScopes = false
-  registeredScope = ''
-
-  async start(): Promise<void> {
-    this.server = createServer((req, res) => void this.handle(req, res))
-    await new Promise<void>((resolve) => this.server.listen(0, '127.0.0.1', resolve))
-    const address = this.server.address()
-    this.base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`
-    this.metadata = {
-      issuer: this.base,
-      authorization_endpoint: `${this.base}/authorize`,
-      token_endpoint: `${this.base}/token`,
-      registration_endpoint: `${this.base}/register`,
-      revocation_endpoint: `${this.base}/revoke`,
-      response_types_supported: ['code'],
-      code_challenge_methods_supported: ['S256'],
-      token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['read', 'offline_access'],
-      authorization_response_iss_parameter_supported: true
-    }
-  }
-
-  get url(): string {
-    return `${this.base}/mcp`
-  }
-
-  /** What the user's browser does after approving: the code for this authorization URL. */
-  approve(authorizationUrl: string): string {
-    const url = new URL(authorizationUrl)
-    if (this.bindScopes) {
-      const registered = new Set(this.registeredScope.split(' ').filter(Boolean))
-      const asked = (url.searchParams.get('scope') ?? '').split(' ').filter(Boolean)
-      if (!asked.every((scope) => registered.has(scope))) {
-        throw new Error('invalid_scope')
-      }
-    }
-    const code = `code-${this.challenges.size + 1}`
-    this.challenges.set(code, url.searchParams.get('code_challenge') ?? '')
-    return code
-  }
-
-  hitsTo(path: string): Hit[] {
-    return this.hits.filter((hit) => hit.path === path)
-  }
-
-  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const chunks: Buffer[] = []
-    for await (const chunk of req) {
-      chunks.push(Buffer.from(chunk))
-    }
-    const text = Buffer.concat(chunks).toString('utf8')
-    const path = (req.url ?? '').split('?')[0]!
-    const body = !text
-      ? null
-      : req.headers['content-type']?.includes('json')
-        ? z.record(z.string(), z.unknown()).parse(JSON.parse(text))
-        : new URLSearchParams(text)
-    this.hits.push({ method: req.method ?? '', path, body })
-    const json = (status: number, value: unknown, headers: Record<string, string> = {}) => {
-      res.writeHead(status, { 'content-type': 'application/json', ...headers })
-      res.end(JSON.stringify(value))
-    }
-    if (path === '/mcp') {
-      json(
-        401,
-        { error: 'unauthorized' },
-        {
-          'www-authenticate': `Bearer resource_metadata="${this.base}/.well-known/oauth-protected-resource/mcp", scope="read"`
-        }
-      )
-    } else if (path === '/.well-known/oauth-protected-resource/mcp') {
-      json(200, {
-        resource: this.url,
-        authorization_servers: [this.base],
-        scopes_supported: ['read']
-      })
-    } else if (path === '/.well-known/oauth-authorization-server') {
-      json(200, this.metadata)
-    } else if (path === '/register') {
-      const { scope, ...rest } = registration(body)
-      if (scope && this.registrationScope === 'refuse') {
-        json(400, { error: 'invalid_client_metadata' })
-        return
-      }
-      this.registeredScope = (this.registrationScope === 'keep' && scope) || this.defaultScope
-      json(201, {
-        ...rest,
-        ...(this.registrationScope === 'keep' && scope ? { scope } : {}),
-        ...(!scope && this.defaultScope ? { scope: this.defaultScope } : {}),
-        client_id: 'orca-client'
-      })
-    } else if (path === '/token') {
-      const params = form(body)
-      if (this.tokenAnswer) {
-        const answer = this.tokenAnswer
-        this.tokenAnswer = null
-        const [status, value] = await answer(params)
-        json(status, value)
-        return
-      }
-      if (params.get('grant_type') === 'authorization_code') {
-        const challenge = this.challenges.get(params.get('code') ?? '')
-        const verifier = createHash('sha256')
-          .update(params.get('code_verifier') ?? '')
-          .digest('base64url')
-        if (!challenge || challenge !== verifier) {
-          json(400, { error: 'invalid_grant' })
-          return
-        }
-        this.challenges.delete(params.get('code')!)
-      }
-      this.issued += 1
-      json(200, {
-        access_token: `access-${this.issued}`,
-        token_type: 'Bearer',
-        expires_in: 3600,
-        ...(this.rotate || params.get('grant_type') === 'authorization_code'
-          ? { refresh_token: `refresh-${this.issued}` }
-          : {})
-      })
-    } else if (path === '/revoke') {
-      res.writeHead(200)
-      res.end()
-    } else {
-      json(404, {})
-    }
-  }
-}
+import { FakeApp, form, registration } from './bot-tool-oauth-fake-app.test-support'
 
 const dirs: string[] = []
 const tempDir = (prefix: string): string => {
@@ -644,8 +495,15 @@ describe('what an app’s address needs', () => {
     })
   })
 
-  it('is unsupported without dynamic registration, and unavailable on a server error', async () => {
+  it('is unsupported with neither registration nor a metadata document for a public client, and unavailable on a server error', async () => {
     delete app.metadata.registration_endpoint
+    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
+    app.metadata.client_id_metadata_document_supported = true
+    expect(await discoverBotToolAuth(app.url)).toMatchObject({ kind: 'oauth', issuer: app.base })
+    // Orca's document names no secret: a token endpoint that wants one can't take it.
+    app.metadata.token_endpoint_auth_methods_supported = ['client_secret_basic']
+    expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
+    delete app.metadata.token_endpoint_auth_methods_supported
     expect(await discoverBotToolAuth(app.url)).toEqual({ kind: 'unsupported' })
     const fetch = async () => new Response('busy', { status: 503 })
     expect(await discoverBotToolAuth(app.url, { fetch })).toEqual({ kind: 'unavailable' })
@@ -804,20 +662,6 @@ describe('the fetch every sign-in request goes through', () => {
     ).rejects.toMatchObject({ code: 'timeout' })
   })
 })
-
-function form(body: Hit['body']): URLSearchParams {
-  if (!(body instanceof URLSearchParams)) {
-    throw new Error('expected a form body')
-  }
-  return body
-}
-
-function registration(body: Hit['body']): Record<string, unknown> & { scope?: string } {
-  if (!body || body instanceof URLSearchParams) {
-    throw new Error('expected a JSON body')
-  }
-  return z.looseObject({ scope: z.string().optional() }).parse(body)
-}
 
 function revoked(): string[] {
   return app.hitsTo('/revoke').map((hit) => form(hit.body).get('token') ?? '')

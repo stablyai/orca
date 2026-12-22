@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import type {
@@ -56,8 +57,16 @@ export class TerminalUsageLimit {
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
     const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop && !this.deps.readHookRow(change.paneKey)) {
-      previousStop.superseded = true
+    if (previousStop) {
+      const row = this.deps.readHookRow(change.paneKey)
+      if (
+        !row ||
+        (!previousStop.resolvedAccount &&
+          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
+      ) {
+        previousStop.superseded = true
+        previousStop.unhydrated = undefined
+      }
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()
@@ -137,8 +146,13 @@ export class TerminalUsageLimit {
         change.paneKey,
         eligibleRow,
         async (next) => {
+          if (isHostShuttingDown()) {
+            return UNMOVED
+          }
           next.dispatchId =
-            entry?.unhydrated && entry.stateStartedAt === next.stateStartedAt
+            entry?.unhydrated &&
+            entry.stateStartedAt === next.stateStartedAt &&
+            entry.dispatchId !== undefined
               ? entry.dispatchId
               : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
           return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
@@ -200,10 +214,14 @@ export class TerminalUsageLimit {
       deadline,
       this.deps.now
     )
+    if (entry.superseded) {
+      return UNMOVED
+    }
     const pane = resolved.timedOut ? null : resolved.pane
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {
-      entry.unhydrated = isRestored || resolved.timedOut || !resolved.warmReady ? true : undefined
+      entry.unhydrated =
+        isRestored || resolved.timedOut || !resolved.warmReady || !pane ? true : undefined
       entry.onward = entry.unhydrated ? pending : undefined
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
@@ -231,7 +249,7 @@ export class TerminalUsageLimit {
         (limitedPty.ptyId === pane.pty.ptyId &&
           limitedPty.incarnationId === pane.pty.incarnationId))
     const spent = samePane ? { account, turnEndedAt: entry.turnEndedAt, now } : undefined
-    const stays = terminalPaneStaysOutcome(adapter, row, pane, limit, spent)
+    const stays = terminalPaneStaysOutcome(adapter, row, pane, limit, isRestored, spent)
     if (stays) {
       return stays
     }
@@ -241,9 +259,10 @@ export class TerminalUsageLimit {
       !entry.superseded &&
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
+    const captured = worker ?? capture?.(pane)
     return continueLimitedTerminal({
-      dispatchId: entry.dispatchId,
-      worker: worker ?? capture?.(pane),
+      dispatchId: entry.dispatchId === undefined ? captured?.dispatchId : entry.dispatchId,
+      worker: captured,
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

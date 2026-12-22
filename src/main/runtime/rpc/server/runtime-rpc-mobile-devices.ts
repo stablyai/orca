@@ -39,6 +39,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
     closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
     access: () => this.runtime.phoneAccess,
+    check: (phone, token) => this.runtime.phoneAccess?.renew(phone, token),
     devices: () => this.deviceRegistry?.listDevices() ?? [],
     revoke: (device) => this.revokeDevicesNow([device])
   })

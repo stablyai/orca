@@ -1,3 +1,4 @@
+import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
@@ -66,6 +67,8 @@ export async function resolveStructuredClaudeAccountHomePath(
 
 /** A Codex chat home lookup; the workspace lets it or its project pin an account. */
 export type StructuredCodexLaunchHomeInput = {
+  targetAccount?: TargetAccount
+  onVerified?: (check: (path: string | null) => Promise<void>) => void
   assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   launchEnv: NodeJS.ProcessEnv
