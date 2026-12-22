@@ -320,7 +320,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Finite live compiler facts for this exact child, without a proposed card. */
   captureMessageSteeringInputs?(input: SteeringTarget): StructuredMessageSteeringInputs
   updateTurnServiceTier?(
-    input: SteeringTarget & { turnId: string; serviceTier: string }
+    input: SteeringTarget & { turnId: string; serviceTier: string; onTierRestored?: () => void }
   ): Promise<false | { rollback: () => Promise<void> }>
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(

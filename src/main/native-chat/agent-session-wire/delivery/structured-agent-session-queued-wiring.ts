@@ -1,3 +1,5 @@
+import { prepareCodexSteer } from '../options/structured-agent-session-message-options'
+import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type {
   StructuredAgentSessionCaller,
@@ -55,6 +57,26 @@ export function wireStructuredAgentSessionQueuedMessages(
       structuredAgentSessionConversationFence(context().deps.store, sessionId),
     wakeDelivery: (sessionId) => context().wakeDelivery(sessionId),
     keptAgentPending,
+    prepareTier: async (sessionId, { target, options }) => {
+      const ctx = context()
+      const child = sessions.get(sessionId)?.child
+      const record = ctx.deps.store.getRecord(sessionId)
+      if (
+        record?.provider !== 'codex' ||
+        child?.fence !== target.fence ||
+        child.generation !== target.acquisitionGeneration
+      ) {
+        return { needsNewTurn: true }
+      }
+      const work = await hostStructuredAgentSessionCurrentWork(
+        { store: ctx.deps.store, sessions },
+        sessionId
+      )
+      if (work?.activeTurnId() !== target.turnId) {
+        return { needsNewTurn: true }
+      }
+      return prepareCodexSteer(record, options, child, async () => work, ctx, true)
+    },
     // Claiming a pick while the chat owes work would stage a switch that blocks that very work.
     owedWork: async (sessionId) => {
       const session = sessions.get(sessionId)

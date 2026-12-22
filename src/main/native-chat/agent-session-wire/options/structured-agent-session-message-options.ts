@@ -1,3 +1,4 @@
+import type { CodexTierTarget } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { structuredAgentSessionChildAcceptsInput } from '../delivery/structured-agent-session-input-readiness'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -55,7 +56,7 @@ export function codexTurnOptionsDiffer(
 }
 
 /** A personal steer may change only the active turn's speed, never the thread defaults. */
-export async function prepareCodexSteer(
+export async function planCodexSteer(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null | undefined,
   options: AgentSessionExecutionOptions | undefined,
   child: StructuredAgentSessionProviderChild | null | undefined,
@@ -63,7 +64,7 @@ export async function prepareCodexSteer(
   context: StructuredAgentSessionMutationContext,
   personal: boolean,
   steerIntoTurnItemId?: string
-): Promise<{ needsNewTurn: boolean; rollback?: () => Promise<void> }> {
+): Promise<{ needsNewTurn: boolean; target?: CodexTierTarget; serviceTier?: string }> {
   const { adapter } = context.deps
   if (
     record?.provider !== 'codex' ||
@@ -114,7 +115,34 @@ export async function prepareCodexSteer(
   ) {
     return { needsNewTurn: true }
   }
-  const change = await adapter.updateTurnServiceTier({ ...binding, turnId, serviceTier })
+  return {
+    needsNewTurn: false,
+    target: { turnId, fence: child.fence, acquisitionGeneration: child.generation },
+    serviceTier
+  }
+}
+
+/** Only apply a change once the person chose Send now or the writer selected this exact card. */
+export async function prepareCodexSteer(
+  ...args: Parameters<typeof planCodexSteer>
+): Promise<{ needsNewTurn: boolean; rollback?: () => Promise<void> }> {
+  const plan = await planCodexSteer(...args)
+  const [record, options, child, , context] = args
+  const { target, serviceTier } = plan
+  if (!record || !child || !target || !serviceTier) {
+    return { needsNewTurn: plan.needsNewTurn }
+  }
+  const { adapter } = context.deps
+  const { sessionId } = record
+  const change = await adapter.updateTurnServiceTier?.({
+    sessionId,
+    ...target,
+    serviceTier,
+    onTierRestored: () => {
+      context.wakeQueuedDrain?.(sessionId)
+      context.wakeDelivery(sessionId)
+    }
+  })
   if (!change) {
     return { needsNewTurn: true }
   }

@@ -144,6 +144,7 @@ export function applyJournalDomainQueueCommand(
         ...(options && input.optionsAgent ? { optionsAgent: input.optionsAgent } : {}),
         ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
         ...(input.steerIntoTurnItemId ? { steerIntoTurnItemId: input.steerIntoTurnItemId } : {}),
+        ...(input.codexTierTarget ? { codexTierTarget: input.codexTierTarget } : {}),
         ...(input.deliveryMode !== undefined ? { deliveryMode: input.deliveryMode } : {}),
         ...(input.unattended !== undefined ? { unattended: input.unattended } : {})
       }
@@ -257,9 +258,7 @@ export function applyJournalDomainQueueCommand(
     cursor,
     result,
     cards: changes.map(({ card }) => card),
-    insertedCardIds: changes
-      .filter(({ prior }) => prior === null)
-      .map(({ card }) => card.messageId),
+    insertedCardIds: changes.flatMap(({ prior, card }) => (prior ? [] : [card.messageId])),
     placements,
     inputChanged: changes.length > 0 || placements.length > 0,
     ...(referencedUploads?.length ? { referencedUploads } : {})

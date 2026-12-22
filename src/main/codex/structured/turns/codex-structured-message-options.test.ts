@@ -1,6 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { structuredMessageSteeringOptionsDiffer } from '../../../../shared/agent-session/options/codex-message-compiler'
-import { CodexAppServerTimeoutError } from '../../app-server/codex-app-server-request-error'
+import {
+  CodexAppServerRequestError,
+  CodexAppServerTimeoutError
+} from '../../app-server/codex-app-server-request-error'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import {
   readCodexMessageSteeringInputs,
@@ -29,8 +32,8 @@ function runningTurn(apply: (tier: string) => Promise<void>) {
   const sessions = new Map([['chat', session]])
   return {
     activeTurnIds,
-    change: (serviceTier: string) =>
-      updateCodexTurnServiceTier(sessions, { ...binding, serviceTier }),
+    change: (serviceTier: string, onTierRestored?: () => void) =>
+      updateCodexTurnServiceTier(sessions, { ...binding, serviceTier, onTierRestored }),
     waits: (serviceTier: string) =>
       structuredMessageSteeringOptionsDiffer(readCodexMessageSteeringInputs(session, binding), {
         serviceTier
@@ -51,7 +54,10 @@ it('blocks both speeds until a late change has been undone on the same turn', as
     speed = tier
     await (tier === 'priority' ? reply.promise : restored.promise)
   })
-  const change = turn.change('priority')
+  let resumed = false
+  const change = turn.change('priority', () => {
+    resumed = !turn.waits('default')
+  })
   await vi.runAllTimersAsync()
   expect(await change).toBe(false)
   expect(speed).toBe('priority')
@@ -62,8 +68,10 @@ it('blocks both speeds until a late change has been undone on the same turn', as
   await vi.runAllTimersAsync()
   expect(speed).toBe('default')
   expect(turn.waits('default')).toBe(true)
+  expect(resumed).toBe(false)
   restored.resolve()
   await vi.runAllTimersAsync()
+  expect(resumed).toBe(true)
   expect(turn.waits('default')).toBe(false)
   expect(turn.waits('priority')).toBe(true)
 })
@@ -84,4 +92,22 @@ it('keeps an unconfirmed rollback isolated to its turn', async () => {
   turn.activeTurnIds.delete('turn')
   turn.activeTurnIds.add('next')
   expect(turn.waits('default')).toBe(false)
+})
+
+it('resumes the original speed after a late refusal with no intervening journal write', async () => {
+  vi.useFakeTimers()
+  const reply = Promise.withResolvers<void>()
+  const turn = runningTurn(() => reply.promise)
+  let resumed = false
+  const change = turn.change('priority', () => {
+    resumed = !turn.waits('default')
+  })
+  await vi.runAllTimersAsync()
+  expect(await change).toBe(false)
+  expect(turn.waits('default')).toBe(true)
+  expect(resumed).toBe(false)
+  reply.reject(new CodexAppServerRequestError('turn/settings/update', -32600, 'disabled'))
+  await vi.runAllTimersAsync()
+  expect(resumed).toBe(true)
+  expect(turn.waits('priority')).toBe(true)
 })

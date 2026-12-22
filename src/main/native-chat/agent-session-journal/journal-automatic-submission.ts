@@ -1,3 +1,5 @@
+import type { CodexTierTarget } from './queued-messages/queued-message-table'
+import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { JournalQueuePicks } from './journal-domain-submission-consume'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -17,6 +19,8 @@ export type JournalAutomaticSelection = {
     stopping: boolean
   } | null
   steering: StructuredMessageSteeringInputs
+  /** The second selection may consume only the steer that asked for a speed change. */
+  tierAttempt?: JournalAutomaticAdmission & { refused: boolean }
   /** Whether other agents' mail may join a running turn. False where the provider can only take a
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end. */
   mailJoinsTurn: boolean
@@ -52,6 +56,11 @@ export type JournalAutomaticSubmissionFacts = {
 
 export type JournalAutomaticSubmissionResult =
   | { kind: 'waiting' }
+  | (JournalAutomaticAdmission & {
+      kind: 'needs-codex-tier'
+      target: CodexTierTarget
+      options: AgentSessionExecutionOptions
+    })
   | { kind: 'needs-custody'; source: AgentMessageSource }
   | { kind: 'needs-owed-work' }
   | { kind: 'withdrawn'; messageId: string }

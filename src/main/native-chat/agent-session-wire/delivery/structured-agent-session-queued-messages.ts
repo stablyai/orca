@@ -6,10 +6,14 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
-import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
+import {
+  onJournalReceiptCommitted,
+  type JournalOperationReceipt
+} from '../../agent-session-journal/writing/journal-row-writer'
 import type {
   JournalAutomaticAdmit,
-  JournalAutomaticSelection
+  JournalAutomaticSelection,
+  JournalAutomaticSubmissionResult
 } from '../../agent-session-journal/journal-automatic-submission'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
@@ -32,6 +36,10 @@ export type QueuedMessageDrainDeps = {
     sessionId: string,
     journal: SqlAgentSessionJournal
   ) => Promise<JournalAutomaticSelection>
+  prepareTier?: (
+    sessionId: string,
+    card: Extract<JournalAutomaticSubmissionResult, { kind: 'needs-codex-tier' }>
+  ) => Promise<{ needsNewTurn: boolean; rollback?: () => Promise<void> }>
   wakeDelivery: (sessionId: string) => void
   /** The daemon still holds this chat's agent from the last run; its attach writes and wakes the drain. */
   keptAgentPending?: (sessionId: string) => Promise<boolean>
@@ -129,27 +137,55 @@ export class StructuredAgentSessionQueuedMessageDrain {
           }
         }
       : undefined
-    const result = await journal.claimAutomaticSubmission(
-      { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
-      async () => {
-        const selection = await this.deps.captureSelection(sessionId, journal)
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+    const claim = (
+      receipt?: JournalOperationReceipt,
+      tierAttempt?: JournalAutomaticSelection['tierAttempt']
+    ) =>
+      journal.claimAutomaticSubmission(
+        { clientMessageId: createStructuredAgentSessionOperationId(randomUUID), fence },
+        async () => {
+          const selection = await this.deps.captureSelection(sessionId, journal)
+          if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+            throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+          }
+          return tierAttempt ? { ...selection, tierAttempt } : selection
+        },
+        (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
+        receipt,
+        admit,
+        async () => {
+          const owes = (await this.deps.owedWork?.(sessionId)) ?? false
+          // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
+          if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
+            throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+          }
+          return owes
         }
-        return selection
-      },
-      (source) => this.deps.queuedAgentMessageOwed?.(sessionId, source) ?? 'owed',
-      this.deps.submissionReceipt?.(sessionId),
-      admit,
-      async () => {
-        const owes = (await this.deps.owedWork?.(sessionId)) ?? false
-        // Asked mid-claim: a quit or close meanwhile cancels the claim, as after the capture.
-        if (this.disposed || this.deps.sessions.get(sessionId) !== session) {
-          throw new AgentSessionJournalError('journal_closed', 'queued delivery was cancelled')
+      )
+    let result = await claim(this.deps.submissionReceipt?.(sessionId))
+    if (result.kind === 'needs-codex-tier') {
+      const { messageId, fingerprint } = result
+      const receipt = this.deps.submissionReceipt?.(sessionId)
+      const change = await this.deps.prepareTier?.(sessionId, result)
+      let consumed = false
+      try {
+        const tracked =
+          receipt &&
+          onJournalReceiptCommitted(receipt, () => {
+            consumed = true
+          })
+        result = await claim(tracked, {
+          messageId,
+          fingerprint,
+          refused: change?.needsNewTurn ?? true
+        })
+        consumed = result.kind === 'claimed'
+      } finally {
+        if (!consumed) {
+          await change?.rollback?.()
         }
-        return owes
       }
-    )
+    }
     const retry = this.retries.get(session)
     if (retry) {
       clearTimeout(retry.timer)

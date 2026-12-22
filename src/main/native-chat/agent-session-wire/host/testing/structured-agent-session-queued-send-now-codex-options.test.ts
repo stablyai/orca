@@ -150,29 +150,46 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
 
-async function runningSpeedTurn() {
-  const turn: { tier: string; allowChange: boolean; duringChange?: () => Promise<void> } = {
+async function runningSpeedTurn(owed = false) {
+  const turn: {
+    tier: string
+    unknown?: boolean
+    recover?: () => void
+    allowChange: boolean
+    duringChange?: () => Promise<void>
+  } = {
     tier: 'priority',
     allowChange: true
   }
   const current = await createQueuedMessageTestRig({
     wrapAdapter: (adapter) => ({
       ...adapter,
-      captureMessageSteeringInputs: () => ({
-        kind: 'codex',
-        compiler: {
-          active: { serviceTier: turn.tier },
-          activeInput: { serviceTier: turn.tier },
-          defaults: { serviceTier: 'priority' }
-        }
-      }),
-      updateTurnServiceTier: async ({ turnId, serviceTier }) => {
+      captureMessageSteeringInputs: () =>
+        turn.unknown
+          ? { kind: 'codex-tier-unknown' }
+          : {
+              kind: 'codex',
+              compiler: {
+                active: { serviceTier: turn.tier },
+                activeInput: { serviceTier: turn.tier },
+                defaults: { serviceTier: 'priority' }
+              }
+            },
+      updateTurnServiceTier: async ({ turnId, serviceTier, onTierRestored }) => {
         if (!turn.allowChange || turnId !== 'running-turn') {
           return false
         }
         const previous = turn.tier
         turn.tier = serviceTier
         await turn.duringChange?.()
+        if (turn.unknown) {
+          turn.recover = () => {
+            turn.tier = previous
+            turn.unknown = false
+            onTierRestored?.()
+          }
+          return false
+        }
         return {
           rollback: async () => {
             turn.tier = previous
@@ -182,7 +199,7 @@ async function runningSpeedTurn() {
     })
   })
   rig = current
-  return { current, turn, finish: await openBatchTurn(current) }
+  return { current, turn, finish: await openBatchTurn(current, 'running-turn', owed) }
 }
 
 it('restores the running speed when the card is withdrawn during Send now', async () => {
@@ -207,7 +224,7 @@ it('restores the running speed when the card is withdrawn during Send now', asyn
   expect(turn.tier).toBe('priority')
 })
 
-it('restores the running speed when the journal refuses a direct steer', async () => {
+it('keeps the running speed when the journal refuses a direct steer', async () => {
   const { current, turn } = await runningSpeedTurn()
   const id = hostTestOperationId()
   const fields = { body: hostTestMessage('correction'), options: { serviceTier: 'default' } }
@@ -286,4 +303,83 @@ it('hands off a queued speed change once, only after Codex confirms it for the r
   await finish('success')
   const linked = await current.journal().reads.input({ kind: 'linked-to', messageId })
   expect(linked.submissions).toHaveLength(1)
+})
+
+it('does not change speed for a composer correction deleted while the opener still holds the drain', async () => {
+  const { current, turn } = await runningSpeedTurn(true)
+  const { id, result } = current.send('withdraw this correction', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(turn.tier).toBe('priority')
+  expect(await current.deleteQueued(id)).toMatchObject({ ok: true, value: { deleted: true } })
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(turn.tier).toBe('priority')
+})
+
+it('rolls back a composer tier change if its selected card disappears before the claim', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  turn.duringChange = async () => {
+    await current.journal().queuedMessages.withdraw([id])
+    // A second selection must not judge the next card against the abandoned speed.
+    await current.journal().queuedMessages.insert({
+      messageId: 'next',
+      body: hostTestMessage('next'),
+      unattended: false,
+      deliveryMode: 'steer',
+      options: { serviceTier: 'priority' },
+      optionsAgent: 'codex'
+    })
+  }
+  const { id, result } = current.send('withdraw during update', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  expect(await current.journal().queuedMessages.get(id)).toMatchObject({ state: 'withdrawn' })
+  await eventually(async () =>
+    expect(await current.handoff('next')).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  expect(await current.handoff(id)).toBeUndefined()
+  expect(turn.tier).toBe('priority')
+})
+
+it('preserves an independent steer through a timeout and delivers it once when the tier recovers', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const messageId = 'independent'
+  turn.duringChange = async () => {
+    turn.unknown = true
+    await current.journal().queuedMessages.insert({
+      messageId,
+      body: hostTestMessage(messageId),
+      unattended: false,
+      deliveryMode: 'steer',
+      options: { serviceTier: 'priority' },
+      optionsAgent: 'codex'
+    })
+  }
+  const { id, result } = current.send('timed out', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true })
+  await current.host.wakeQueuedMessages.andDeliver(SESSION)
+  await expectWaitingCard(current, id)
+  expect(await current.handoff(messageId)).toBeUndefined()
+  expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({
+    state: 'waiting',
+    deliveryMode: 'steer'
+  })
+  turn.recover?.()
+  await eventually(async () =>
+    expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({
+      state: 'dispatched'
+    })
+  )
+  await eventually(async () =>
+    expect(await current.handoff(messageId)).toMatchObject({ handedOverAt: expect.any(Number) })
+  )
+  const linked = await current.journal().reads.input({ kind: 'linked-to', messageId })
+  expect(linked.submissions).toHaveLength(1)
+  await expectWaitingCard(current, id)
 })

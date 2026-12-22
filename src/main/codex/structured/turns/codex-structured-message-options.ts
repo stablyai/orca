@@ -86,23 +86,32 @@ export async function updateCodexTurnServiceTier(
   const applied = { turnId, serviceTier }
   session.runningTier = pending
   const stillPending = () => session.runningTier === pending && current()
+  // Once admission has returned there may be no more writes to wake the queue.
+  let background = false
+  const confirmedPrevious = () => {
+    session.runningTier = previous
+    if (background) {
+      input.onTierRestored?.()
+    }
+  }
   const restore = async () => {
     if (!stillPending()) {
       return
     }
     if ((await apply(previousTier)) === 'applied' && stillPending()) {
-      session.runningTier = previous
+      confirmedPrevious()
     }
   }
   // Bound admission separately so a late acknowledgement can still trigger compensation.
   const request = apply(serviceTier).then((status) => {
     if ((status === 'refused' || status === 'targetUnavailable') && stillPending()) {
-      session.runningTier = previous
+      confirmedPrevious()
     }
     return status === 'applied'
   })
   const result = await withTimeoutResult(request, TIER_ADMISSION_MS)
   if (!result.ok) {
+    background = true
     void request.then((changed) => (changed ? restore() : undefined))
     return false
   }
@@ -114,6 +123,7 @@ export async function updateCodexTurnServiceTier(
     rollback: async () => {
       if (session.runningTier === applied && current()) {
         session.runningTier = pending
+        background = true
         await withTimeoutResult(restore(), TIER_ADMISSION_MS)
       }
     }

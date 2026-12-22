@@ -1,3 +1,4 @@
+import type { CodexTierTarget } from './queued-messages/queued-message-table'
 import type { AgentSessionSendResult } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentMessageSource } from '../../../shared/agent-session/journal/agent-session-message-source'
 import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -10,6 +11,7 @@ export type JournalSendAdmission = {
   fromPerson: boolean
   fromAgent: boolean
   steerIntoTurnItemId?: string
+  codexTierTarget?: CodexTierTarget
   deliveryMode: 'queue' | 'steer'
   queueOnly?: true
   continuationOfTurnItemId?: string
