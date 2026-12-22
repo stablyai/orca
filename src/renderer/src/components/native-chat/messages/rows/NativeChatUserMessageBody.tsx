@@ -42,6 +42,7 @@ export function NativeChatUserMessageBody({
             data-native-chat-find-entry={messageId}
             content={text}
             variant="document"
+            math={false}
             slackMentions={drawnMarkdown !== undefined}
             className="text-sm"
             renderCodeBlock={NativeChatCodeBlock}
