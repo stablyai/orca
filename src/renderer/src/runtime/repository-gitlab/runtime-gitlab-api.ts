@@ -2,6 +2,7 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_LINK_PREVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
@@ -161,7 +162,9 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       ),
     jobTrace: (args) => route<GitLabApiResult<'jobTrace'>>(GITLAB_WEB_RPC_METHODS.jobTrace, args),
     retryJob: (args) => route<GitLabApiResult<'retryJob'>>(GITLAB_WEB_RPC_METHODS.retryJob, args),
-    workItemByPath: (args) =>
-      route<GitLabApiResult<'workItemByPath'>>(GITLAB_WEB_RPC_METHODS.workItemByPath, args)
+    workItemByPath: async (args) =>
+      args.preview && !(await transport.supportsCapability(GITLAB_LINK_PREVIEW_RUNTIME_CAPABILITY))
+        ? null
+        : route<GitLabApiResult<'workItemByPath'>>(GITLAB_WEB_RPC_METHODS.workItemByPath, args)
   } satisfies GitLabApi
 }
