@@ -1,6 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
+import { managedAgyHeadlessLaunch } from '../../antigravity/profiles/agy-headless-launch'
 import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
@@ -23,7 +23,7 @@ import {
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
-import { managedGenerationBinary } from '../execution/managed-generation-binary'
+import { modelDiscoveryCommand } from './model-discovery-command'
 import {
   agentHostFailure,
   formatAgentCliFailureMessage
@@ -47,7 +47,7 @@ export type CommitMessageModelDiscoveryLocalOptions = {
   wslDistro?: string
 }
 
-type DiscoverModelsLocalInput = {
+export type DiscoverModelsLocalInput = {
   agentId: TuiAgent
   env: NodeJS.ProcessEnv | undefined
   agentCommandOverride?: string
@@ -73,28 +73,7 @@ export async function discoverModelsLocal(
   if (!planned.ok) {
     return { success: false, error: planned.error }
   }
-  // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
-  const managed = input.agentCommandOverride?.trim()
-    ? null
-    : await managedGenerationBinary(
-        input.agentId,
-        planned.plan,
-        {
-          kind: 'local',
-          cwd: input.options.cwd ?? '',
-          env: input.env,
-          wslDistro: input.options.wslDistro
-        },
-        // Discovery spawns with useCwdForNative: false and its host cache shares native results
-        // across workspaces; resolution must not depend on the workspace either.
-        false
-      )
-  const probe = managed === null ? input : { ...input, binary: managed }
-  const env = mergeCommandEnvironment(
-    input.env,
-    planned.plan.env,
-    input.options.wslDistro ? 'linux' : process.platform
-  )
+  const { binary, env } = await modelDiscoveryCommand(input, planned.plan)
   // A listing that renews the login can exit before saving it; pickers keep their saved list.
   if (
     input.agentId === 'claude' &&
@@ -110,7 +89,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
+        ? discoverModelsOnce({ ...input, binary }, spec, rebuilt.plan, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -126,7 +105,7 @@ async function discoverModelsOnce(
 ): Promise<{ result: DiscoverCommitMessageModelsResult; failedExit?: ClaudeBackgroundFailedExit }> {
   let failedExit: ClaudeBackgroundFailedExit | undefined
 
-  const binary = input.binary ?? plan.binary
+  let binary = input.binary ?? plan.binary
   const couldNotStart = `${spec.label} model discovery could not be started. Check the agent CLI configuration and try again.`
   const startFailure = (error: unknown): DiscoverCommitMessageModelsResult => ({
     success: false,
@@ -135,6 +114,18 @@ async function discoverModelsOnce(
       : {}),
     error: couldNotStart
   })
+  if (input.agentId === 'antigravity' && !input.options.wslDistro) {
+    try {
+      const launch = await managedAgyHeadlessLaunch(binary, plan.args, env)
+      if (launch) {
+        binary = launch.program
+        plan = { ...plan, args: launch.args, env: undefined }
+        env = launch.env
+      }
+    } catch (error) {
+      return { result: startFailure(error) }
+    }
+  }
   // The app-server answers `model/list` over the stdin it must keep open.
   const appServer = spec.modelDiscovery !== undefined && 'listing' in spec.modelDiscovery
   const startDiscovery = (): LocalProcessExecution<DiscoverCommitMessageModelsResult> => {
