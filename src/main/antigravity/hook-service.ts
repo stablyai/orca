@@ -26,24 +26,31 @@ import {
   scriptStillExists
 } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { ANTIGRAVITY_EVENTS, type AntigravityEvent } from './hook-events'
-import * as commands from './hook-command'
+import {
+  getAntigravityManagedCommand as managedCommand,
+  getAntigravityManagedScriptPath as scriptPathForHost,
+  getAntigravityPosixManagedCommand as posixCommand,
+  getAntigravityWindowsWrapperScriptPath as wrapperPath,
+  getAntigravityHookConfigPath
+} from './hook-command'
 import type { ManagedAgentHookScriptRefreshOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
 import {
   getManagedScript,
   getWindowsWrapperScript,
   refreshAntigravityScriptsIfPresent
 } from './hook-script'
-import * as bundleApi from './hooks-json-bundle'
+import * as hooks from './hooks-json-bundle'
 import { refreshAntigravityHookEntries } from './hook-entry-refresh'
 import { installAntigravityHooksRemote } from './remote-hook-install'
-import * as tui from './tui-state-settings'
+import {
+  getAntigravityTuiStateScriptPath as tuiScriptPath,
+  getAntigravityTuiStateScript as tuiScript,
+  installLocalAntigravityTuiStateSettings,
+  removeLocalAntigravityTuiStateSettings
+} from './tui-state-settings'
 
 type Snapshot = ReturnType<typeof readHooksJsonWithRaw>
 const MAX_INSTALL_CAS_ATTEMPTS = 3
-
-function antigravityErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
-  return { agent: 'antigravity', state: 'error', configPath, managedHooksPresent: false, detail }
-}
 
 const PARSE_ERROR = 'Could not parse Antigravity hooks.json'
 
@@ -65,15 +72,15 @@ export class AntigravityHookService {
     if (process.platform === 'win32') {
       for (const event of ANTIGRAVITY_EVENTS) {
         await refreshManagedScriptIfPresent(
-          commands.getAntigravityWindowsWrapperScriptPath(event),
+          wrapperPath(event),
           getWindowsWrapperScript(event.eventName)
         )
       }
     }
     const corePresent =
       process.platform !== 'win32' ||
-      (await scriptStillExists(commands.getAntigravityManagedScriptPath())) ||
-      (await scriptStillExists(tui.getAntigravityTuiStateScriptPath()))
+      (await scriptStillExists(scriptPathForHost())) ||
+      (await scriptStillExists(tuiScriptPath()))
     if (corePresent) {
       if (process.platform === 'win32') {
         await restoreManagedScript(
@@ -88,11 +95,8 @@ export class AntigravityHookService {
       }
       await refreshAntigravityScriptsIfPresent(
         [
-          [commands.getAntigravityManagedScriptPath(), (p) => getManagedScript('local', p)],
-          [
-            tui.getAntigravityTuiStateScriptPath(),
-            (p) => tui.getAntigravityTuiStateScript('local', p)
-          ]
+          [scriptPathForHost(), (p) => getManagedScript('local', p)],
+          [tuiScriptPath(), (p) => tuiScript('local', p)]
         ],
         options?.resolveWindowsRuntimePath === false ? null : this.getWindowsRuntimePath
       )
@@ -100,7 +104,7 @@ export class AntigravityHookService {
     if (agyProfileRoutingEnabled()) {
       return void (await profileHooks.reconcile('refresh'))
     }
-    const configPath = commands.getAntigravityHookConfigPath()
+    const configPath = getAntigravityHookConfigPath()
     const raw = await readFile(configPath, 'utf8').catch(() => null)
     if (raw === null) {
       return
@@ -108,10 +112,7 @@ export class AntigravityHookService {
     const availableEvents = new Set<AntigravityEvent>()
     if (corePresent) {
       for (const event of ANTIGRAVITY_EVENTS) {
-        if (
-          process.platform !== 'win32' ||
-          (await scriptStillExists(commands.getAntigravityWindowsWrapperScriptPath(event)))
-        ) {
+        if (process.platform !== 'win32' || (await scriptStillExists(wrapperPath(event)))) {
           availableEvents.add(event)
         }
       }
@@ -120,10 +121,7 @@ export class AntigravityHookService {
       raw,
       (event, existingCommand) => {
         if (availableEvents.has(event)) {
-          return commands.getAntigravityManagedCommand(
-            commands.getAntigravityManagedScriptPath(),
-            event
-          )
+          return managedCommand(scriptPathForHost(), event)
         }
         // Upgrade orphaned unguarded or ReadToEnd-hanging Orca Windows entries in place even after
         // ~/.orca/agent-hooks removal, without touching user-owned paths.
@@ -131,14 +129,11 @@ export class AntigravityHookService {
           process.platform === 'win32' &&
           shouldRepairOrphanedWindowsHookCommand(existingCommand)
         ) {
-          return commands.getAntigravityManagedCommand(
-            commands.getAntigravityManagedScriptPath(),
-            event
-          )
+          return managedCommand(scriptPathForHost(), event)
         }
         return undefined
       },
-      bundleApi.getAntigravityDefaultTimeoutSeconds()
+      hooks.getAntigravityDefaultTimeoutSeconds()
     )
     if (serialized !== raw) {
       await writeHooksJsonAsync(configPath, {}, { serialized, expectedRaw: raw })
@@ -146,47 +141,40 @@ export class AntigravityHookService {
   }
 
   getStatus(): AgentHookInstallStatus {
-    const configPath = commands.getAntigravityHookConfigPath()
+    const configPath = getAntigravityHookConfigPath()
     return AntigravityHookService.configStatus(configPath, readHooksJsonWithRaw(configPath))
   }
   static configStatus(configPath: string, { config, raw, unparsable }: Snapshot, tree?: Node) {
-    const scriptPath = commands.getAntigravityManagedScriptPath()
+    const scriptPath = scriptPathForHost()
     if (!config) {
       return hooksJsonErrorStatus('antigravity', configPath, PARSE_ERROR, unparsable)
     }
 
-    const bundle = bundleApi.getBundle(config)
-    const match = bundleApi.createAntigravityManagedCommandMatcher()
-    const currentCommands = new Set(
-      ANTIGRAVITY_EVENTS.map((event) => commands.getAntigravityManagedCommand(scriptPath, event))
-    )
-    const index = bundleApi.indexRawAntigravityBundleFields(raw, tree)
-    const staleManagedPresent = bundleApi.bundleHasStaleManagedCommand(
-      bundle,
-      match,
-      currentCommands,
-      index
-    )
+    const bundle = hooks.getBundle(config)
+    const match = hooks.createAntigravityManagedCommandMatcher()
+    const current = new Set(ANTIGRAVITY_EVENTS.map((event) => managedCommand(scriptPath, event)))
+    const index = hooks.indexRawAntigravityBundleFields(raw, tree)
+    const stale = hooks.bundleHasStaleManagedCommand(bundle, match, current, index)
     const missing: string[] = []
     let presentCount = 0
     for (const event of ANTIGRAVITY_EVENTS) {
       const entries = bundle[event.eventName]
       const definitions: HookDefinition[] = Array.isArray(entries) ? entries : []
-      const cmd = commands.getAntigravityManagedCommand(scriptPath, event)
-      if (bundleApi.hasManagedCommand(definitions, cmd, index?.get(event.eventName))) {
+      const cmd = managedCommand(scriptPath, event)
+      if (hooks.hasManagedCommand(definitions, cmd, index?.get(event.eventName))) {
         presentCount += 1
       } else {
         missing.push(event.eventName)
       }
     }
 
-    const managedHooksPresent = presentCount > 0 || staleManagedPresent
+    const managedHooksPresent = presentCount > 0 || stale
     let state: AgentHookInstallStatus['state']
     let detail: string | null
-    if (missing.length === 0 && !staleManagedPresent) {
+    if (missing.length === 0 && !stale) {
       state = 'installed'
       detail = null
-    } else if (presentCount === 0 && !staleManagedPresent) {
+    } else if (presentCount === 0 && !stale) {
       state = 'not_installed'
       detail = null
     } else {
@@ -215,10 +203,7 @@ export class AntigravityHookService {
     if (process.platform === 'win32') {
       // Event wrappers avoid nested quoting in cmd.exe hook commands.
       for (const event of ANTIGRAVITY_EVENTS) {
-        writeManagedScript(
-          commands.getAntigravityWindowsWrapperScriptPath(event),
-          getWindowsWrapperScript(event.eventName)
-        )
+        writeManagedScript(wrapperPath(event), getWindowsWrapperScript(event.eventName))
       }
     }
   }
@@ -231,13 +216,13 @@ export class AntigravityHookService {
       return agyProfileRoutingEnabled() ? profileHooks.reconcile('status') : this.getStatus()
     }
     if (agyProfileRoutingEnabled()) {
-      this.writeLocalManagedScripts(commands.getAntigravityManagedScriptPath(), runtimePath)
+      this.writeLocalManagedScripts(scriptPathForHost(), runtimePath)
       return profileHooks.reconcile('install', options?.shouldContinue)
     }
-    const configPath = commands.getAntigravityHookConfigPath()
-    const scriptPath = commands.getAntigravityManagedScriptPath()
-    const isManagedCommand = bundleApi.createAntigravityManagedCommandMatcher()
-    const defaultTimeout = bundleApi.getAntigravityDefaultTimeoutSeconds()
+    const configPath = getAntigravityHookConfigPath()
+    const scriptPath = scriptPathForHost()
+    const isManagedCommand = hooks.createAntigravityManagedCommandMatcher()
+    const defaultTimeout = hooks.getAntigravityDefaultTimeoutSeconds()
     let scriptsWritten = false
 
     for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
@@ -252,9 +237,9 @@ export class AntigravityHookService {
         this.writeLocalManagedScripts(scriptPath, runtimePath)
         scriptsWritten = true
       }
-      bundleApi.buildInstalledConfig(
+      hooks.buildInstalledConfig(
         snapshot.config,
-        (event) => commands.getAntigravityManagedCommand(scriptPath, event),
+        (event) => managedCommand(scriptPath, event),
         isManagedCommand,
         defaultTimeout,
         snapshot.raw
@@ -264,7 +249,7 @@ export class AntigravityHookService {
           expectedRaw: snapshot.raw,
           shouldContinue: options?.shouldContinue
         })
-        await tui.installLocalAntigravityTuiStateSettings({
+        await installLocalAntigravityTuiStateSettings({
           runtimePath,
           shouldContinue: options?.shouldContinue
         })
@@ -284,30 +269,29 @@ export class AntigravityHookService {
   async installRemote(sftp: SFTPWrapper, remoteHome: string): Promise<AgentHookInstallStatus> {
     if (agyProfileRoutingEnabled()) {
       const detail = 'Managed profile hooks are unavailable on this remote host.'
-      return antigravityErrorStatus('', detail)
+      return {
+        agent: 'antigravity',
+        state: 'error',
+        configPath: '',
+        managedHooksPresent: false,
+        detail
+      }
     }
-    return await installAntigravityHooksRemote(
-      sftp,
-      remoteHome,
-      commands.getAntigravityPosixManagedCommand
-    )
+    return await installAntigravityHooksRemote(sftp, remoteHome, posixCommand)
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
     if (agyProfileRoutingEnabled()) {
       return profileHooks.reconcile('remove')
     }
-    const configPath = commands.getAntigravityHookConfigPath()
+    const configPath = getAntigravityHookConfigPath()
     const status = await withHooksJsonPathLock(configPath, async () => {
       for (let attempt = 0; attempt < MAX_INSTALL_CAS_ATTEMPTS; attempt++) {
         const snapshot = readHooksJsonWithRaw(configPath)
         if (!snapshot.config) {
           return hooksJsonErrorStatus('antigravity', configPath, PARSE_ERROR, snapshot.unparsable)
         }
-        if (
-          snapshot.raw === null ||
-          !bundleApi.removeInstalledConfig(snapshot.config, snapshot.raw)
-        ) {
+        if (snapshot.raw === null || !hooks.removeInstalledConfig(snapshot.config, snapshot.raw)) {
           return this.getStatus()
         }
         try {
@@ -325,7 +309,7 @@ export class AntigravityHookService {
       }
       return this.getStatus()
     })
-    await tui.removeLocalAntigravityTuiStateSettings()
+    await removeLocalAntigravityTuiStateSettings()
     return status
   }
 }
