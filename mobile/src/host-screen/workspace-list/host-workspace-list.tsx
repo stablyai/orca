@@ -28,7 +28,8 @@ import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostListHeader } from './host-list-header'
 import { useSlowPendingKeys } from './use-slow-pending-keys'
-import { FoldRow, useHostListFolds } from './host-list-fold'
+import { FoldFooter, FoldRow } from '../../components/list/section-fold'
+import { useHostListFolds } from './host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useHostMutationDrafts } from '../../query/host-mutation-drafts'
 import type { HostScreenController } from '../use-host-screen-controller'
@@ -109,7 +110,7 @@ export function HostWorkspaceList({
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(getWorktreeRowIdentity(row)) ?? 0) > 0,
     [childrenNeedingYou]
   )
-  const inactive = useInactiveFolds(sections, !isSearching, holdsAttention)
+  const inactive = useInactiveFolds(sections, !isSearching, holdsAttention, reduced)
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,
@@ -181,8 +182,12 @@ export function HostWorkspaceList({
 
   const renderSectionFooter = useCallback(
     ({ section }: { section: Section }) =>
-      bots.footer(section, collapsedGroups) ?? inactive.renderFooter(section),
-    [bots, collapsedGroups, inactive]
+      bots.footer(section, collapsedGroups) ?? (
+        <FoldFooter phase={folds.phaseOf(section, 0)} reduced={reduced}>
+          {inactive.renderFooter(section)}
+        </FoldFooter>
+      ),
+    [bots, collapsedGroups, inactive, folds, reduced]
   )
 
   const renderItem = useCallback(

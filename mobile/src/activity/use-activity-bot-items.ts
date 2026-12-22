@@ -21,8 +21,18 @@ const itemsInput = (bot: ActivityBotRow): ActivityBotItemsInput => ({
 const combineItems = (results: QueryObserverResult<readonly BotItem[]>[]) => ({
   data: results.map((result) => result.data),
   pending: results.some((result) => result.isPending),
+  // Disconnected hosts never read, and retries after a failed read keep showing the fallback count.
+  loading: results.some(
+    (result) => result.isPending && result.fetchStatus !== 'idle' && result.errorUpdateCount === 0
+  ),
   failed: results.some((result) => result.isError)
 })
+
+export type ActivityBotItemsOptions = {
+  /** Cap on uncleared bots whose item lists are read; bots matching `alwaysRead` still read too. */
+  maxItemBots?: number
+  alwaysRead?: (bot: ActivityBotRow) => boolean
+}
 
 /** The asking bots and each one's Needs you items. Only a bot whose computer counts an item is read,
  *  and only while `subscribed`; a moved count re-reads. */
@@ -30,7 +40,8 @@ export function useActivityBotItems(
   botRows: readonly HomeBotRow[],
   clients: readonly { hostId: string; client: RpcClient }[],
   subscribed: boolean,
-  hostFilter: string | null
+  hostFilter: string | null,
+  options?: ActivityBotItemsOptions
 ) {
   const queryClient = useQueryClient()
   const askingBots = useMemo(
@@ -40,10 +51,25 @@ export function useActivityBotItems(
       ),
     [botRows, hostFilter]
   )
-  const itemBots = useMemo(
-    () => askingBots.filter((bot) => (bot.itemsNeedingYou ?? 0) > 0),
-    [askingBots]
-  )
+  const maxItemBots = options?.maxItemBots
+  const alwaysRead = options?.alwaysRead
+  const itemBots = useMemo(() => {
+    const withItems = askingBots.filter((bot) => (bot.itemsNeedingYou ?? 0) > 0)
+    if (maxItemBots === undefined) {
+      return withItems
+    }
+    const picked: ActivityBotRow[] = []
+    let capped = 0
+    for (const bot of withItems) {
+      if (alwaysRead?.(bot)) {
+        picked.push(bot)
+      } else if (capped < maxItemBots) {
+        picked.push(bot)
+        capped += 1
+      }
+    }
+    return picked
+  }, [askingBots, maxItemBots, alwaysRead])
   const queries = useMemo(() => {
     const byHost = new Map(clients.map((entry) => [entry.hostId, entry.client]))
     return itemBots.map((bot) =>
@@ -59,6 +85,7 @@ export function useActivityBotItems(
   const {
     data: results,
     pending,
+    loading,
     failed
   } = useQueries({ queries, combine: combineItems, subscribed })
   const itemsByBot = useMemo(
@@ -78,7 +105,7 @@ export function useActivityBotItems(
       ),
     [queryClient, hostFilter]
   )
-  return { askingBots, itemsByBot, refetch, pending, failed }
+  return { askingBots, itemsByBot, refetch, pending, loading, failed }
 }
 
 // Counts alone cannot tell whether a cleared question moved. Share the tab's reads for just those bots.

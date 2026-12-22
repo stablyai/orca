@@ -16,6 +16,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
 import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
+import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
 
 /** Only automatic desktop holds are local. An explicit off also stops the guest. */
 export function agentHookHostSettings<T extends HookSettings>(settings: T, isWsl: boolean): T {
@@ -65,6 +66,7 @@ export function localAgentHookFilter(
 }
 
 export type PtyHookSelection = {
+  pendingPlugins?: boolean
   awaitingHookDecision?: boolean
   allowLocalHook?: (agent: TuiAgent) => boolean
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
@@ -111,19 +113,43 @@ export function ptyHookSettings(
           record.autoOff === true ||
           (initial?.agentStatusHooksEnabled !== false && record.selectedHookIds !== undefined))))
   const preparation = hooks.preparingPlugins.getStore()
-  if (preparation && awaitingHookDecision && getSettings) {
-    preparation.publish = (id) => {
+  const track = controlled && !isWsl && !process.argv.includes('--serve')
+  if (preparation && (awaitingHookDecision || track) && getSettings) {
+    preparation.publish = async (id) => {
       const { files } = preparation
-      if (Object.keys(files).length) {
-        hooks.waitingPlugins.set(id, files)
-        void catchUpPlugins(files, getSettings).catch(() => {})
+      if (!Object.keys(files).length) {
+        return
       }
+      hooks.waitingPlugins.set(id, files)
+      if (files.probing) {
+        // OMP already has an Orca-owned fallback independent of PATH.
+        void catchUpPlugins({ omp: files.omp }, getSettings).catch(() => {})
+        const found = await files.probing
+        if (hooks.waitingPlugins.get(id) !== files) {
+          return
+        }
+        delete files.probing
+        for (const agent of ['opencode', 'opencode2', 'pi'] as const) {
+          if (!found.has(agent) || initial?.disabledTuiAgents?.includes(agent)) {
+            delete files[agent]
+          }
+        }
+        if (files.opencode) {
+          delete files.opencode2
+        }
+        if (!Object.keys(files).length) {
+          hooks.waitingPlugins.delete(id)
+          return
+        }
+      }
+      void catchUpPlugins(files, getSettings).catch(() => {})
     }
   }
   const enabled = isAgentStatusHooksEnabled(settings)
   const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {
     settings,
+    pluginFiles: track && getSettings ? preparation?.files : undefined,
     awaitingHookDecision,
     enabled: enabled || awaitingHookDecision,
     claudeEnabled: claudeEnabled || awaitingHookDecision,
@@ -131,6 +157,7 @@ export function ptyHookSettings(
       const current = controlled ? (getSettings?.() ?? initial) : initial
       const allow = localAgentHookFilter(current)
       return {
+        pendingPlugins: !!preparation?.files.probing,
         awaitingHookDecision,
         agentStatusHooksEnabled:
           enabled &&
@@ -158,6 +185,7 @@ export function hookServerSettings(
   return {
     statusHooksEnabled: agentHookTransportEnabled(settings),
     allowLocalHook,
+    firstLocalHook: firstLocalCliHookListener(settings),
     hookPaneAgent: (paneKey) => {
       const ptyId = getPtyIdForPaneKey(paneKey)
       const runtime = getRuntime()
@@ -176,7 +204,11 @@ export function hookServerSettings(
 }
 
 export function applyHookSettings(server: AgentHookServer, settings: HookSettings): void {
-  server.setStatusHooksEnabled(agentHookTransportEnabled(settings), localAgentHookFilter(settings))
+  server.setStatusHooksEnabled(
+    agentHookTransportEnabled(settings),
+    localAgentHookFilter(settings),
+    firstLocalCliHookListener(settings)
+  )
 }
 
 export async function afterAgentHookDecision(

@@ -21,6 +21,8 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { startAgentHookBirthProof } from './agent-hook-birth-proof'
+import { readLocalAgentHookFootprint } from './local-agent-hook-footprint'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import { claudeHookService } from '../../claude/hook-service'
@@ -586,11 +588,11 @@ describe('managed hook selection', () => {
     expect(readFileSync(systemHooks, 'utf8')).toBe(retired)
   })
 
-  function configMirror() {
+  function configMirror(selection: AgentHookConsentGlobalSettings = admitted) {
     const { runtimeHomePath, systemHomePath, runtimeHooks } = codexHomes()
     const source = join(systemHomePath, 'config.toml')
     writeFileSync(source, 'model = "one"\n')
-    const settings = { ...getDefaultSettings(testHome), ...admitted }
+    const settings = { ...getDefaultSettings(testHome), ...selection }
     const launch = createCodexRuntimeHomeLaunchPreparation({
       getSettings: () => settings,
       getRuntimeHome: () => ({
@@ -602,6 +604,36 @@ describe('managed hook selection', () => {
     })
     return { runtimeHomePath, runtimeHooks, source, launch }
   }
+
+  it('finishes the first shell’s managed hooks when the held scan finds an existing marker', async () => {
+    const { runtimeHomePath, runtimeHooks, launch } = configMirror({})
+    writeFileSync(join(testHome, '.codex', 'hooks.json'), codexStopHook('echo user-stop'))
+    mkdirSync(join(testHome, '.grok', 'hooks'), { recursive: true })
+    writeFileSync(join(testHome, '.grok', 'hooks', 'orca-status.json'), '{}')
+    const gate = Promise.withResolvers<void>()
+    const proof = startAgentHookBirthProof(
+      { profileBornThisLoad: true, updateSettingsAndFlush: async () => {} },
+      {
+        rootTrace: 'absent',
+        readFootprint: async () => {
+          await gate.promise
+          return readLocalAgentHookFootprint({ homeDir: testHome })
+        }
+      }
+    )
+    try {
+      expect(await launch()).toBe(runtimeHomePath)
+      expect(existsSync(runtimeHooks)).toBe(false)
+    } finally {
+      gate.resolve()
+      await proof
+    }
+    await vi.waitFor(() => {
+      const hooks = readFileSync(runtimeHooks, 'utf8')
+      expect(hooks).toContain('echo user-stop')
+      expect(hooks).toContain(managedScriptFileName('codex'))
+    })
+  })
 
   it('mirrors and reuses unselected account config without a managed script', async () => {
     const { runtimeHomePath, runtimeHooks, source, launch } = configMirror()
