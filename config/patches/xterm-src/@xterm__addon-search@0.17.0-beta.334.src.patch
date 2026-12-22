@@ -1,5 +1,5 @@
 diff --git a/src/SearchEngine.ts b/src/SearchEngine.ts
-index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1a0dd130d 100644
+index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..b744539970d3ad102359eeb493ad35905ea7f37b 100644
 --- a/src/SearchEngine.ts
 +++ b/src/SearchEngine.ts
 @@ -42,6 +42,9 @@ const enum Constants {
@@ -125,7 +125,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1
      let searchTerm = term;
      let searchStringLine = stringLine;
      if (!searchOptions.regex) {
-@@ -284,37 +327,51 @@ export class SearchEngine {
+@@ -284,37 +327,52 @@ export class SearchEngine {
  
      let resultIndex = -1;
      if (searchOptions.regex) {
@@ -142,8 +142,9 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1
 +          if (foundTerm[0].length > 0 && this._satisfiesWholeWord(matchIndex, searchStringLine, foundTerm[0], searchOptions)) {
 +            resultIndex = matchIndex;
 +            term = foundTerm[0];
++          } else {
++            searchRegex.lastIndex = matchIndex + 1;
 +          }
-+          searchRegex.lastIndex = matchIndex + 1;
          }
        } else {
 -        foundTerm = searchRegex.exec(searchStringLine.slice(offset));
@@ -195,7 +196,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1
        // Adjust the row number and search index if needed since a "line" of text can span multiple
        // rows
        let startRowOffset = 0;
-@@ -365,12 +422,21 @@ export class SearchEngine {
+@@ -365,12 +423,21 @@ export class SearchEngine {
      return offset;
    }
  
@@ -223,7 +224,7 @@ index 1760bc2bd1fd274d23e2032fde631b39c739f0d9..28572dc9064c584f8f77617f9dcab6c1
          const cell = line.getCell(i);
          if (!cell) {
            break;
-@@ -380,12 +446,6 @@ export class SearchEngine {
+@@ -380,12 +447,6 @@ export class SearchEngine {
            offset += cell.getCode() === 0 ? 1 : cell.getChars().length;
          }
        }
