@@ -2,13 +2,20 @@
 import { structuredAgentSessionPayloadFingerprint } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { mintAgentSessionOperationId } from '../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import type { ChatModelWaitJournal } from '../runtime/orchestration/workers/turn-stops/chat-model-wait-journal'
 import { BotChatStallWatch, type HungBotTurn } from './bot-chat-stall-watch'
 
-type Host = Pick<StructuredAgentSessionHost, 'cancel' | 'usageLimitContinue' | 'deps'>
+type Host = Pick<
+  StructuredAgentSessionHost,
+  'cancel' | 'usageLimitContinue' | 'deps' | 'conversation'
+>
+
+const HUNG_STOP_CALLER = 'bot-chat-stall'
 
 export function createBotHungTurns(deps: {
   host: () => Host | null
   isBotChat: (sessionId: string) => boolean
+  journal?: ChatModelWaitJournal
 }) {
   const stopped = new Map<string, HungBotTurn>()
   const hasNextAgent = (sessionId: string) =>
@@ -26,7 +33,7 @@ export function createBotHungTurns(deps: {
     }
     stopped.set(sessionId, turn)
     const result = await host.cancel(
-      { callerKey: 'bot-chat-stall' },
+      { callerKey: HUNG_STOP_CALLER },
       {
         envelope: {
           sessionId,
@@ -45,15 +52,30 @@ export function createBotHungTurns(deps: {
       stopped.delete(sessionId)
     }
   }
-  const watch = new BotChatStallWatch({
-    watches: (sessionId) => deps.isBotChat(sessionId) && hasNextAgent(sessionId),
-    hung: (sessionId, turn) => {
-      void stop(sessionId, turn).catch((error: unknown) => {
-        stopped.delete(sessionId)
-        console.warn('[bots] could not stop a hung chat turn', error)
+  /** Moves the chat only when the Stop in force is the watchdog's: a person's Stop of the same
+   *  turn, landing first, keeps the chat where it is. */
+  const moveAfterOwnStop = async (sessionId: string, turn: HungBotTurn): Promise<void> => {
+    const host = deps.host()
+    const conversation = await host?.conversation(sessionId).catch(() => null)
+    const stop = await conversation?.journal.queuedMessages.userStopInForce()
+    if (host && stop?.event.caller === HUNG_STOP_CALLER) {
+      await host.usageLimitContinue.fallback.moveUnresponsive(sessionId, {
+        hungTurn: turn.turnItemId
       })
     }
-  })
+  }
+  const watch = new BotChatStallWatch(
+    {
+      watches: (sessionId) => deps.isBotChat(sessionId) && hasNextAgent(sessionId),
+      hung: (sessionId, turn) => {
+        void stop(sessionId, turn).catch((error: unknown) => {
+          stopped.delete(sessionId)
+          console.warn('[bots] could not stop a hung chat turn', error)
+        })
+      }
+    },
+    deps.journal
+  )
   return {
     statusChanged: (sessionId: string, status: 'working' | 'attention' | 'idle' | null) =>
       watch.observe(sessionId, status),
@@ -64,10 +86,9 @@ export function createBotHungTurns(deps: {
         return
       }
       stopped.delete(sessionId)
-      void deps
-        .host()
-        ?.usageLimitContinue.fallback.moveUnresponsive(sessionId, { hungTurn: turn.turnItemId })
-        .catch((error: unknown) => console.warn('[bots] could not move a hung chat', error))
+      void moveAfterOwnStop(sessionId, turn).catch((error: unknown) =>
+        console.warn('[bots] could not move a hung chat', error)
+      )
     },
     dispose: () => watch.dispose()
   }

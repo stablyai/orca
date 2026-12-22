@@ -87,6 +87,18 @@ describe('a bot chat stall watch', () => {
     expect(watch.stillHung(SESSION, turn)).toBe(false)
   })
 
+  it('reports the same turn again once it goes silent again after new activity', () => {
+    const { hung, emit, item, advance, start } = rig()
+    start()
+    advance(11 * MIN)
+    emit([item('reply', { kind: 'message', role: 'assistant', blocks: [] })])
+    advance(11 * MIN)
+    expect(hung).toEqual([
+      { turnItemId: 'turn', turnId: 't1' },
+      { turnItemId: 'turn', turnId: 't1' }
+    ])
+  })
+
   it('never cuts a long tool run', () => {
     const { hung, emit, item, advance, start } = rig()
     start()
