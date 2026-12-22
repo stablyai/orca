@@ -416,11 +416,9 @@ export function MobileWebShellScreen({
         {...(nativeDocPreviewSupported ? { onDocPreviewRequest: bridge.onDocPreviewRequest } : {})}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
-        onExternalNavigation={(event) => {
-          if (navigation.isFocused()) {
-            openCancelledShellNavigation(event.nativeEvent, t, openUrlForPage)
-          }
-        }}
+        onExternalNavigation={(event) =>
+          openCancelledShellNavigation(event.nativeEvent, t, openUrlForPage, navigation.isFocused())
+        }
         onLoadState={(event) => {
           const parsed = parseMobileWebShellLoadState(event.nativeEvent)
           if (parsed?.state === 'failed') {
