@@ -30,6 +30,8 @@ export type BotGroupMemberAsyncQuestion = {
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
   agent: string
+  /** The member's host, which its question card asks what it takes. */
+  target: RuntimeClientTarget
   groupTurnItems: BotGroupLiveReader
   asyncQuestion: BotGroupMemberAsyncQuestion | null
   /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
@@ -177,11 +179,12 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     () => ({
       ...controller,
       agent: activeAgent,
+      target,
       groupTurnItems: journal,
       asyncQuestion,
       answerCards
     }),
-    [controller, activeAgent, journal, asyncQuestion, answerCards]
+    [controller, activeAgent, target, journal, asyncQuestion, answerCards]
   )
   useEffect(() => {
     report(turn.sessionId, session)

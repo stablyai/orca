@@ -118,9 +118,7 @@ export function NativeChatQuestionCard({
     setSelections((prev) =>
       prev.map((s, i) =>
         i === qi && !s.includes(TYPED_ANSWER)
-          ? takesPickAndNote(qi)
-            ? [...s, TYPED_ANSWER]
-            : [TYPED_ANSWER]
+          ? [...(takesPickAndNote(qi) ? s : []), TYPED_ANSWER]
           : s
       )
     )
