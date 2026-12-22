@@ -1,3 +1,7 @@
+import { registerWindowCloseGuard } from '@/app-shell/shutdown/window-close-request-coordinator'
+import { hydrateNativeChatComposerDrafts } from '@/components/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
@@ -10,13 +14,27 @@ export type ClearSshHostWorkspacesResult = {
   cleanupError?: string
 }
 
+const CLOSE_WAIT_MS = 2_000
+const pending = new Set<Promise<boolean>>()
+
+// Share one grace period across hosts. An unresponsive host or draft store must never veto quit.
+async function finishDraftCleanupBeforeClose(): Promise<boolean> {
+  await withTimeout(Promise.allSettled(pending), CLOSE_WAIT_MS, [])
+  return true
+}
+
+function waitForDraftWrites(): Promise<boolean> {
+  const writes = hydrateNativeChatComposerDrafts().then(nativeChatComposerDraftWritesSettled)
+  return withTimeout(writes, CLOSE_WAIT_MS, false)
+}
+
 export async function clearSshHostWorkspaces(
   resolution: SshHostRemoveResolution,
   confirmedDiscards?: ConfirmedUnsavedDiscards
 ): Promise<ClearSshHostWorkspacesResult> {
   const { targetId, hostRepoIds } = resolution
   const hostId = toSshExecutionHostId(targetId)
-  return runEnclosingWorktreeRemoval({ hostId }, async () => {
+  const removal = runEnclosingWorktreeRemoval({ hostId }, async () => {
     const { createRemoveProjectBody } = await import('@/store/repos/repo-removal')
     const result = window.api.ssh.removeTargetWithProjects({
       id: targetId,
@@ -47,4 +65,15 @@ export async function clearSshHostWorkspaces(
     }
     return response
   })
+  // A target error can follow a committed project deletion. Keep its guard until pending drafts settle.
+  const settled = removal.then(waitForDraftWrites, waitForDraftWrites)
+  pending.add(settled)
+  const unregister = registerWindowCloseGuard(finishDraftCleanupBeforeClose)
+  void settled.then(() => {
+    pending.delete(settled)
+    if (!pending.size) {
+      unregister()
+    }
+  })
+  return removal
 }

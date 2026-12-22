@@ -68,11 +68,18 @@ export function prepareSshProjectRemoval(
       return
     }
     const selected = new Set(worktreeIds.filter((id) => confirmed.has(getRepoIdFromWorktreeId(id))))
+    const unselected: string[] = []
     if (pending && pending.generation === generation && Array.isArray(pending.worktreeIds)) {
       for (const id of pending.worktreeIds) {
         const repoId = typeof id === 'string' && splitWorktreeId(id)?.repoId
-        if (repoId && !store.getRepoForHost(repoId, hostId)) {
+        if (!repoId) {
+          continue
+        }
+        if (confirmed.has(repoId) || !store.getRepoForHost(repoId, hostId)) {
           selected.add(id)
+        } else {
+          // A host-only retry can fail on another child. Keep the surviving project's scope.
+          unselected.push(id)
         }
       }
     }
@@ -83,8 +90,7 @@ export function prepareSshProjectRemoval(
       return
     }
     // After a restart the dialog can only list surviving roots. Save its scope before deleting any.
-    await savePending([...selected])
-    const failed: string[] = []
+    await savePending([...selected, ...unselected])
     const byProject = Map.groupBy(selected, getRepoIdFromWorktreeId)
     const directory = store.getProfileStorageDirectory()
     let failure: string | undefined
@@ -107,14 +113,14 @@ export function prepareSshProjectRemoval(
           if (!isCurrentRegistration() || store.getRepoForHost(repoId, hostId)) {
             break
           }
-          await runtime
-            .removeWorktreeMetadataAndHistory(store, id, hostId, {
+          try {
+            await runtime.removeWorktreeMetadataAndHistory(store, id, hostId, {
               snapshotPruneBatchId: batch.batchId
             })
-            .catch((error) => {
-              failed.push(id)
-              recordFailure(error)
-            })
+            selected.delete(id)
+          } catch (error) {
+            recordFailure(error)
+          }
         }
       } finally {
         await finishWorkspaceCleanupRemovalSnapshotPruneBatch(directory, batch)
@@ -142,7 +148,7 @@ export function prepareSshProjectRemoval(
         await retire(repoId).catch(recordFailure)
       }
     }
-    await savePending(failed)
+    await savePending([...selected, ...unselected])
     // Keep the saved host if any confirmed cleanup failed, even after its last project is gone.
     if (failure !== undefined) {
       throw new Error(failure)

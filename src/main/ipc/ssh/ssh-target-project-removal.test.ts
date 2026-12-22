@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
@@ -20,7 +20,10 @@ import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { SshOperation } from '../../ssh/application/ssh-application-requests'
 import { composeWorktreeId } from '../../../shared/worktree/id'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
+import { flushPendingWorktreeHistoryDeletions } from '../../pty/history/terminal-history-deletion'
+import { hashWorktreeId } from '../../pty/history/terminal-history-id'
+import * as historyPaths from '../../pty/history/terminal-history-paths'
+import { withProjectWorktreeCreate } from '../../workspaces/creation/worktree-create-in-flight'
 import { prepareSshProjectRemoval } from './ssh-target-project-removal'
 
 function setup() {
@@ -80,42 +83,46 @@ it('a deployment queued after the last project is forgotten sees the SSH target 
   expect(restored.getSshTarget(target.id)).toBeUndefined()
 })
 
-it.each([
-  { readded: false, expected: undefined },
-  { readded: true, expected: 'replacement' }
-])(
-  'retries only the original child after restart (project re-added: $readded)',
-  async ({ readded, expected }) => {
-    const { dir, dataFile, store, target, hostId, repo, runtime } = setup()
+it.each(['failed child', 'refused project', 're-added project'])(
+  'retries only confirmed history after restart (%s)',
+  async (scenario) => {
+    const { dir, dataFile, target, hostId, repo, runtime } = setup()
     const child = composeWorktreeId(repo.id, join(dir, 'child'))
     const other = composeWorktreeId(repo.id, join(dir, 'other'))
+    const root = join(dir, 'terminal-history')
+    vi.spyOn(historyPaths, 'getHistoryRoot').mockReturnValue(root)
+    const history = (id: string) => join(root, hashWorktreeId(id))
     for (const id of [child, other]) {
-      store.setWorktreeMeta(hostWorktreeTarget({ id, hostId }), { displayName: 'saved' })
+      mkdirSync(history(id), { recursive: true })
     }
-    vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
-      new Error('unavailable')
-    )
     const removal = prepareSshProjectRemoval(target.id, {
       projectIds: [repo.id],
       worktreeIds: [child]
     })
-    await expect(removal.remove()).rejects.toThrow()
+    const refused = scenario === 'refused project'
+    if (refused) {
+      await withProjectWorktreeCreate(repo, () => removal.remove())
+    } else {
+      vi.spyOn(runtime, 'removeWorktreeMetadataAndHistory').mockRejectedValueOnce(
+        new Error('unavailable')
+      )
+      await expect(removal.remove()).rejects.toThrow()
+    }
     await closeTestStores()
 
     const reopened = createSqliteTestStore(Store, { dataFile })
-    expect(reopened.getRepoForHost(repo.id, hostId)).toBeUndefined()
-    expect(reopened.getWorktreeMetaForHost(child, hostId)?.displayName).toBe('saved')
-    if (readded) {
+    expect(Boolean(reopened.getRepoForHost(repo.id, hostId))).toBe(refused)
+    expect(existsSync(history(child))).toBe(true)
+    if (scenario === 're-added project') {
       reopened.addRepo({ ...repo, addedAt: repo.addedAt + 1 })
-      reopened.setWorktreeMeta(hostWorktreeTarget({ id: child, hostId }), {
-        displayName: 'replacement'
-      })
       reopened.removeProjectForHost(repo)
     }
     setCurrentRuntime(new OrcaRuntimeService(reopened))
     setPersistedStore(reopened)
-    await prepareSshProjectRemoval(target.id).remove()
-    expect(reopened.getWorktreeMetaForHost(child, hostId)?.displayName).toBe(expected)
-    expect(reopened.getWorktreeMetaForHost(other, hostId)?.displayName).toBe('saved')
+    const selection = refused ? { projectIds: [repo.id], worktreeIds: [] } : undefined
+    await prepareSshProjectRemoval(target.id, selection).remove()
+    await flushPendingWorktreeHistoryDeletions()
+    expect(existsSync(history(child))).toBe(scenario === 're-added project')
+    expect(existsSync(history(other))).toBe(true)
   }
 )
