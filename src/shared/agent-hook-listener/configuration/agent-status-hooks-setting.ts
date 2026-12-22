@@ -1,9 +1,19 @@
+import {
+  normalizeAgentHookWriteTarget,
+  readAgentHookAdmission,
+  parseAgentHookAdmission
+} from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
+import {
+  haveSameDisabledTuiAgents,
+  isTuiAgentEnabled
+} from '../../agent-launch/catalog/tui-agent-selection'
 
 export type AgentStatusHooksSettings =
-  | Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents'>>
+  | Partial<
+      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
+    >
   | null
   | undefined
 
@@ -19,7 +29,55 @@ export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
+  if (!isTuiAgentEnabled(agent, settings?.disabledTuiAgents)) {
+    return false
+  }
+  const admission = readAgentHookAdmission(settings)
+  if (!admission) {
+    return isAgentStatusHooksEnabled(settings)
+  }
+  // Hermes also uses its plugin for Chat session identity.
+  const record = settings?.agentHookAdmission
+  const automatic = agent === 'hermes' && record?.version === 3 && record.autoOff === true
+  const target = normalizeAgentHookWriteTarget(agent)
   return (
-    isAgentStatusHooksEnabled(settings) && isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
+    admission.phase !== 'waiting' &&
+    (isAgentStatusHooksEnabled(settings) || automatic) &&
+    (target === null ||
+      target === agent ||
+      isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
+    (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
   )
+}
+
+// Explicit enable also repairs a wiped hook config.
+export function needsFullHookReconcile(
+  before: NonNullable<AgentStatusHooksSettings>,
+  after: NonNullable<AgentStatusHooksSettings>,
+  edit: NonNullable<AgentStatusHooksSettings>
+): boolean {
+  return (
+    edit.agentStatusHooksEnabled === true ||
+    (edit.agentStatusHooksEnabled === false && before.agentStatusHooksEnabled !== false) ||
+    ('disabledTuiAgents' in edit &&
+      !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
+  )
+}
+
+// A master command owns the whole selection, even when it repeats the current value.
+export function agentHookMasterPatch(
+  record: unknown,
+  enabled: boolean
+): Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookAdmission'> {
+  const admission = parseAgentHookAdmission(record)
+  if (!admission) {
+    return { agentStatusHooksEnabled: enabled }
+  }
+  return {
+    agentStatusHooksEnabled: enabled,
+    agentHookAdmission: {
+      version: 3,
+      phase: enabled && admission.phase === 'awaiting_launch' ? 'awaiting_launch' : 'settled'
+    }
+  }
 }

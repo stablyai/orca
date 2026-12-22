@@ -528,7 +528,7 @@ describe('TerminalWorkerRestartResume', () => {
       'pty-lost:second',
       vi.fn()
     )
-    release()
+    release!()
 
     expect(resume.takeLostProcessExit('pty-lost:second', vi.fn())).toBe(false)
     resume.releaseReplacedPane('tab_lost:leaf_lost', null)

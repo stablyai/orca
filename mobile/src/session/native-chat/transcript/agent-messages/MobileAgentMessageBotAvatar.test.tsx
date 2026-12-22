@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { QueryClient } from '@tanstack/react-query'
 import { act, createElement } from 'react'
 import { create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -240,7 +241,7 @@ describe('MobileAgentMessageBotAvatar', () => {
     expect(botAvatarRenders).toBe(1)
     act(() => publishBots(hostKey, [bot('mascot:H1')]))
     expect(botAvatarRenders).toBe(1)
-    act(() => hostBotStore.publishHostBot(hostKey, bot('mascot:I1')))
+    act(() => hostBotStore.publishHostBot(hostKey, bot('mascot:I1'), new QueryClient()))
     expect(botAvatarRenders).toBe(2)
     expect(avatarProps(tree).avatar).toEqual({ kind: 'mascot', id: 'I1' })
   })

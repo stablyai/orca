@@ -333,7 +333,6 @@ describe('getReorderUnnestRows', () => {
       [getWorktreeHostIdentity(left), 'parent-b']
     ])
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [kept, left],
       sourceGroupIdentities: [...parentOf.keys(), 'parent-a', 'parent-b'],
       folderParentOf: () => undefined,
@@ -347,7 +346,6 @@ describe('getReorderUnnestRows', () => {
     const child: Pick<Worktree, 'id' | 'hostId'> = { id: 'C', hostId: 'local' }
     const identity = getWorktreeHostIdentity(child)
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [child],
       sourceGroupIdentities: [identity],
       folderParentOf: () => undefined,
@@ -362,7 +360,6 @@ describe('getReorderUnnestRows', () => {
     const nested: Pick<Worktree, 'id' | 'hostId'> = { id: 'C', hostId: 'ssh:b' }
     const nestedId = getWorktreeHostIdentity(nested)
     const rows = getReorderUnnestRows({
-      legacyIds: ['C'],
       pickedCopies: [flat, nested],
       sourceGroupIdentities: [getWorktreeHostIdentity(flat), nestedId, 'parent-b'],
       folderParentOf: () => undefined,

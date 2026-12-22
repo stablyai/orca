@@ -2,6 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
+import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { CODEBUDDY_ACP_DIALECT } from '../acp-dialects/codebuddy-dialect'
 
 const OPTIONS = [
   { optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' },
@@ -14,8 +16,8 @@ const COMMAND = {
 }
 const GENERIC = { title: 'Permission requested', detail: null }
 
-function lane() {
-  const translator = new AcpTimelineTranslator({ sessionId: 's' })
+function lane(dialect?: AcpDialect) {
+  const translator = new AcpTimelineTranslator({ sessionId: 's', dialect })
   translator.openPrompt('prompt-1', 1)
   let id = 0
   const call = (update: Record<string, unknown>) =>
@@ -95,6 +97,56 @@ describe('a generic ACP permission card', () => {
     translator.promptResult('prompt-1', { stopReason: 'end_turn' }, 3)
     const body = permission({ toolCallId: 'call-1' })
     expect(body).toEqual(expect.objectContaining(GENERIC))
+    expect(body).not.toHaveProperty('toolName')
+  })
+})
+
+// CodeBuddy 2.183-2.191 names the tool only in `_meta` and always sends `rawInput`, never a title.
+describe('a CodeBuddy permission card', () => {
+  it('names the tool and shows what it will run, announced or not', () => {
+    const input = { command: 'rm -rf build', description: 'Clean' }
+    const request = {
+      toolCallId: 'call-1',
+      rawInput: input,
+      _meta: { 'codebuddy.ai/toolName': 'Bash' }
+    }
+    const card = {
+      title: 'Allow Bash?',
+      toolName: 'Bash',
+      detail: '{\n  "command": "rm -rf build",\n  "description": "Clean"\n}'
+    }
+    const { call, permission } = lane(CODEBUDDY_ACP_DIALECT)
+    expect(permission(request)).toMatchObject(card)
+    call({
+      sessionUpdate: 'tool_call',
+      toolCallId: 'call-1',
+      title: '`rm -rf build`',
+      rawInput: input,
+      _meta: { 'codebuddy.ai/toolName': 'Bash' }
+    })
+    expect(permission(request)).toMatchObject(card)
+  })
+
+  it('shows the plan an ExitPlanMode request asks to implement', () => {
+    const { permission } = lane(CODEBUDDY_ACP_DIALECT)
+    const body = permission({
+      toolCallId: 'call-1',
+      rawInput: {},
+      _meta: {
+        'codebuddy.ai/toolName': 'ExitPlanMode',
+        'codebuddy.ai/planFilePath': '/home/u/.codebuddy/plans/a.md',
+        'codebuddy.ai/plan': '# Plan\n\n1. Edit a.ts\n'
+      }
+    })
+    expect(body).toMatchObject({
+      title: 'Review proposed plan',
+      subject: {
+        kind: 'plan',
+        text: '# Plan\n\n1. Edit a.ts',
+        filePath: '/home/u/.codebuddy/plans/a.md'
+      },
+      detail: '# Plan\n\n1. Edit a.ts'
+    })
     expect(body).not.toHaveProperty('toolName')
   })
 })
