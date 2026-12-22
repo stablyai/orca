@@ -97,8 +97,9 @@ export class PushBurstSlots {
   async coveredDigests(
     devices: readonly SlotDevice[],
     request: NotificationPushCoverageRequest,
-    now: number
+    now: () => number = Date.now
   ): Promise<string[]> {
+    const askedAt = now()
     const registered = new Set(
       devices.flatMap(({ pushRegistration }) => pushRegistration?.tokenDigest ?? [])
     )
@@ -116,17 +117,26 @@ export class PushBurstSlots {
         const at = this.reservedAt.get(slot)
         const delivery = this.deliveries.get(slot)
         if (!delivery || at === undefined) {
-          return []
+          return
         }
         // A late mirror may reuse this slot only for the very same alert.
-        const held = isNotificationCooldownActive(at, now)
-        if (!held && (now < at || !request.alertId || request.alertId !== delivery.alertId)) {
-          return []
+        const held = isNotificationCooldownActive(at, askedAt)
+        if (!held && (askedAt < at || !request.alertId || request.alertId !== delivery.alertId)) {
+          return
         }
         const receipt = await Promise.race([delivery.receipt, late])
-        return receipt?.digest === digest && (held || now < receipt.expiresAt) ? [digest] : []
+        return receipt?.digest === digest
+          ? { digest, held, expiresAt: receipt.expiresAt }
+          : undefined
       })
-      return (await Promise.all(answers)).flat()
+      const receipts = await Promise.all(answers)
+      // Another phone's retry can outlast an earlier receipt.
+      const answeredAt = now()
+      return receipts.flatMap((receipt) =>
+        receipt && (receipt.held || (answeredAt >= askedAt && answeredAt < receipt.expiresAt))
+          ? [receipt.digest]
+          : []
+      )
     } finally {
       clearTimeout(timer)
     }
