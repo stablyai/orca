@@ -7,12 +7,16 @@ import {
   rmdirSync,
   statSync,
   symlinkSync,
-  unlinkSync
+  unlinkSync,
+  type Dirent
 } from 'node:fs'
-import { realpath, stat } from 'node:fs/promises'
+import { readdir, realpath, stat, symlink } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
+import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
+import { linkNamesPath } from '../../../skills/provider-placement/skill-removable-placement'
 import type { ClaudeProfileSurfaceOutcome } from '../claude-profile-report'
 
 export const PRIVATE_FILES = [
@@ -133,6 +137,68 @@ export function linkClaudeProfileDirectory(
   // Link the source path so later user symlink changes are followed.
   symlinkSync(source, target, platform === 'win32' ? 'junction' : 'dir')
   return 'linked'
+}
+
+/** False for a link to a directory. */
+export async function isFilledDirectory(path: string): Promise<boolean> {
+  return Boolean((await lstatIfPresent(path))?.isDirectory()) && (await readdir(path)).length > 0
+}
+
+/** Claude keeps its own entries in the account's skills folder, so link personal skills one by one. */
+export async function linkClaudeProfileSkills(args: {
+  source: string
+  target: string
+  platform: NodeJS.Platform
+  onWarning: (error: unknown) => void
+}): Promise<ClaudeProfileSurfaceOutcome> {
+  const { source, target, platform, onWarning } = args
+  let outcome: ClaudeProfileSurfaceOutcome = 'unchanged'
+  let personal = new Set<string>()
+  try {
+    personal = new Set(await readdir(source))
+  } catch (error) {
+    if (!isDefinitiveAbsence(error)) {
+      throw error
+    }
+  }
+  const existing = new Set<string>()
+  const settleEntry = async (entry: Dirent): Promise<void> => {
+    try {
+      if (
+        entry.isSymbolicLink() &&
+        !personal.has(entry.name) &&
+        (await linkNamesPath(join(target, entry.name), join(source, entry.name)))
+      ) {
+        await removeDirectoryLink(join(target, entry.name))
+        outcome = 'synced'
+        return
+      }
+    } catch (error) {
+      onWarning(error)
+    }
+    existing.add(entry.name)
+  }
+  await Promise.all((await readdir(target, { withFileTypes: true })).map(settleEntry))
+  for (const name of personal) {
+    // `synced` holds each claude.ai account's own skills.
+    if (name === 'synced' || name.startsWith('.') || existing.has(name)) {
+      continue
+    }
+    try {
+      const skill = join(source, name)
+      if ((await stat(skill)).isDirectory()) {
+        await symlink(skill, join(target, name), platform === 'win32' ? 'junction' : 'dir')
+        outcome = 'linked'
+      }
+    } catch (error) {
+      // EEXIST: on a case-insensitive disk the account's `Foo` already takes the name `foo`.
+      if (!isDefinitiveAbsence(error) && errnoCodeOrUnknown(error) !== 'EEXIST') {
+        // One unreadable skill must not hide the rest.
+        onWarning(error)
+      }
+    }
+  }
+  return outcome
 }
 
 /** Copy files because rename-replace saves break links. */

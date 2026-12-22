@@ -82,6 +82,8 @@ export type StructuredAgentSessionAttachOptions = {
   startupAttemptId?: string
   /** A replayed start's launch account; see `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AttachFlowInput['accountFence']
+  /** Host authority for this acquisition only. Never copied to a replay. */
+  targetAccount?: AttachFlowInput['targetAccount']
   /** The attach made its child the session's. */
   onPublished?: () => void
 }
@@ -92,7 +94,7 @@ export function attachStartupAttemptFields(
   selection?: StructuredAgentSessionHostSession['restartSelection']
 ): Pick<
   AttachFlowInput,
-  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent'
+  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent' | 'targetAccount'
 > {
   return {
     ...(selection && selection.messageId === options.startedFor
@@ -100,6 +102,7 @@ export function attachStartupAttemptFields(
       : {}),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
+    ...(options.targetAccount ? { targetAccount: options.targetAccount } : {}),
     ...(options.accountFence ? { accountFence: options.accountFence } : {})
   }
 }

@@ -16,6 +16,7 @@ import {
   installBrowserExtensionDocumentTargets,
   PRELOAD_FIRST_DISCARDED_TAB_ID
 } from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
 import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
 import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
 import { installContentScriptRelayFilter } from './browser/extensions/messaging/browser-extension-content-script-relay'
@@ -179,6 +180,10 @@ function installExtensionContextApis(): void {
   })
   contextBridge.executeInMainWorld({
     func: installBrowserExtensionDocumentTargets,
+    args: [bridge, PRELOAD_FIRST_DISCARDED_TAB_ID]
+  })
+  contextBridge.executeInMainWorld({
+    func: installBrowserExtensionActiveTabScripting,
     args: [bridge, PRELOAD_FIRST_DISCARDED_TAB_ID]
   })
   // Pages only hide content scripts' relayed sync calls; the worker answers them.

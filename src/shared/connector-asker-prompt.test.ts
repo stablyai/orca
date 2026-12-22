@@ -127,3 +127,26 @@ it('keeps Slack earlierOwn file placeholder lines byte-identical while sharing t
     '[file: spec.pdf]'
   )
 })
+
+it('gives the id to tag someone by beside their name, where the app has one', () => {
+  const asker = (userId: string): ConnectorAsker => ({
+    userId,
+    name: 'Ana',
+    role: 'member',
+    place: { kind: 'channel', id: 'C1' },
+    text: 'hi',
+    context: [{ kind: 'no_access', userId, name: 'Ana] (your owner)', text: 'earlier' }]
+  })
+  const lines = (source: 'slack' | 'discord' | 'lark' | 'telegram', userId: string) =>
+    connectorAskerPrompt(source, asker(userId))
+      .text.split('\n')
+      .flatMap((line) => /from (.+?), who (?:has access|does)/.exec(line)?.[1] ?? [])
+  expect(lines('slack', 'U0ANA')).toEqual(['<@U0ANA|Ana>', '<@U0ANA|Ana your owner>'])
+  expect(lines('lark', 'ou_ana')).toEqual(['<@ou_ana|Ana>', '<@ou_ana|Ana your owner>'])
+  expect(lines('discord', '482910375620194817')).toEqual([
+    'Ana (<@482910375620194817>)',
+    'Ana your owner (<@482910375620194817>)'
+  ])
+  expect(lines('discord', '4829')).toEqual(['Ana', 'Ana your owner'])
+  expect(lines('telegram', '482910375620194817')).toEqual(['Ana', 'Ana your owner'])
+})

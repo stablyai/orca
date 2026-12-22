@@ -8,4 +8,6 @@ export type PairingInterfaceSettings = {
   runtimePairingInterface?: PairingInterfaceChoice | null
   /** Share this computer: offer browser links only for HTTPS endpoints or loopback; native client pairing unaffected. */
   runtimePairingHttpsOnly?: boolean
+  /** Set by "Don't ask again" when removing a phone; one signed in to Orca is asked about all the same. */
+  skipRemovePhoneConfirm?: boolean
 }

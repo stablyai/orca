@@ -1,3 +1,4 @@
+import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
@@ -46,7 +47,7 @@ import {
 import { chatHistoryDeletionUpdates } from '../../../shared/settings/workspace-chat-history-settings'
 import { applyProviderAccountOrderUpdate } from './provider-account-order-update'
 import { applyAutomaticAccountSwitchSettingsUpdate } from './automatic-account-switch-settings-update'
-import { isRuntimePairingHttpsOnlyEnabled } from '../../../shared/remote-runtime/pairing/browser-link-https-policy'
+import { applyRuntimePairingHttpsOnlyUpdate } from './runtime-pairing-https-only-update'
 
 export type SettingsMutationOperations = {
   state: PersistedState
@@ -62,6 +63,7 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)
   if (
@@ -98,13 +100,7 @@ export function updateSettings(
   if ('artifactSharingEnabled' in updates) {
     sanitizedUpdates.artifactSharingEnabled = updates.artifactSharingEnabled === true
   }
-  // Preserve the effective value on malformed writes so a bad update cannot disable HTTPS-only.
-  if ('runtimePairingHttpsOnly' in updates) {
-    sanitizedUpdates.runtimePairingHttpsOnly =
-      typeof updates.runtimePairingHttpsOnly === 'boolean'
-        ? updates.runtimePairingHttpsOnly
-        : isRuntimePairingHttpsOnlyEnabled(operations.state.settings.runtimePairingHttpsOnly)
-  }
+  applyRuntimePairingHttpsOnlyUpdate(operations.state.settings, updates, sanitizedUpdates)
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }
