@@ -25,13 +25,13 @@ export async function runTargetedCancel(
   params: StructuredAgentSessionBackgroundStopInput & {
     clientOperationId: string
     turnId?: string
-    scope?: 'background-tasks'
+    scope?: 'background-tasks' | 'current-turn'
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<TurnOutcome<AgentSessionCancelResult>> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   const { clientOperationId, prompt } = params
-  if (params.scope) {
+  if (params.scope === 'background-tasks') {
     const children = params.childWork?.()
     const targets = agentChildWorkStopTargets(children, params.taskId)
     const capturedStops = params.captureStops?.(targets)

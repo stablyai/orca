@@ -253,7 +253,7 @@ export class LarkBridge {
   }
 
   stopProgress = (event: LarkCardActionEvent) =>
-    nativeProgress.stop(this.turnUi, event, this.cancelConversation.bind(this))
+    nativeProgress.stopTurn(this.turnUi, event, this.deps)
 
   cancelConversation = (appId: string, extId: string, msgId?: string, turnId?: number) =>
     cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)

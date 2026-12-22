@@ -162,7 +162,7 @@ export const CancelParams = lazyZodSchema(() =>
       envelope: MutationEnvelope,
       // Absent: stop whatever the conversation has in flight. Present: only if that turn is current.
       turnId: Identifier('Invalid turn id').optional(),
-      scope: z.literal('background-tasks').optional(),
+      scope: z.enum(['background-tasks', 'current-turn']).optional(),
       taskId: Identifier('Invalid task id').optional(),
       prompt: z
         .object({
@@ -177,12 +177,12 @@ export const CancelParams = lazyZodSchema(() =>
       if (value.taskId !== undefined && value.scope !== 'background-tasks') {
         ctx.addIssue({ code: 'custom', message: 'A task id requires background-task scope' })
       }
-      if (value.prompt !== undefined && value.scope === 'background-tasks') {
-        ctx.addIssue({ code: 'custom', message: 'A prompt cannot use background-task scope' })
+      if (value.prompt !== undefined && value.scope !== undefined) {
+        ctx.addIssue({ code: 'custom', message: 'A prompt cannot use a cancel scope' })
       }
       // A card with no running turn names only itself; the host routes it.
       if (value.turnId === undefined && value.scope !== undefined) {
-        ctx.addIssue({ code: 'custom', message: 'A background-task cancel names its turn' })
+        ctx.addIssue({ code: 'custom', message: 'A scoped cancel names its turn' })
       }
     })
 )

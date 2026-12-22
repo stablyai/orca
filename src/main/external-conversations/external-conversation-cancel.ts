@@ -25,13 +25,14 @@ export async function cancelConversation(
   key: ConversationKey,
   signal: AbortSignal,
   /** A Stop bound to a turn: false once that turn is no longer current. */
-  turnIsCurrent: () => boolean = () => true
+  turnIsCurrent: () => boolean = () => true,
+  scope?: 'current-turn'
 ): Promise<Delivery> {
   if (signal.aborted) {
     return refused('connectors_disabled')
   }
   const id = conversationId(key)
-  const settling = seam.chain.cancel(id, 'conversation_cancelled')
+  const settling = scope ? null : seam.chain.cancel(id, 'conversation_cancelled')
   // A queued start links its chat before settling; wait before looking up the chat.
   const headRefused = settling
     ? await withTimeout<boolean | null>(settling, CANCEL_SETTLE_TIMEOUT_MS, null)
@@ -57,5 +58,5 @@ export async function cancelConversation(
     }
     throw new Error('external_conversation_not_found')
   }
-  return stopChat(currentChat(host.chat), linked.link, signal)
+  return stopChat(currentChat(host.chat), linked.link, signal, scope ? turnIsCurrent : undefined)
 }

@@ -37,7 +37,7 @@ import {
   type MutationPlan
 } from './structured-agent-session-mutation-plans'
 import { promptPlan } from './structured-agent-session-prompt-plan'
-import { noteBackgroundStopRequested } from '../termination/background-stop-requests'
+import { cancelScopedSessionTurn } from './structured-agent-session-scoped-cancel'
 import { agentSessionMutationAdmitsNow } from './structured-agent-session-mutation-admits-now'
 import {
   admitStructuredAgentSessionCommandSend,
@@ -141,39 +141,13 @@ export function cancelStructuredAgentSessionTurn(
   params: {
     envelope: AgentSessionMutationEnvelope
     turnId?: string
-    scope?: 'background-tasks'
+    scope?: 'background-tasks' | 'current-turn'
     taskId?: string
     prompt?: { itemId: string; expectedRevision: number }
   }
 ): Promise<AgentSessionMutationResult<AgentSessionCancelResult>> {
   if (params.scope) {
-    const { sessionId } = params.envelope
-    noteBackgroundStopRequested(sessionId)
-    return mutateStructuredAgentSession(
-      context,
-      caller,
-      params.envelope,
-      cancelPlan({
-        ...params,
-        childWork: () => context.readChildWork(sessionId),
-        acknowledgeStops: (evidence) => context.publishChildWork(sessionId, evidence),
-        captureStops: (targets) =>
-          context.captureChildWorkStops(
-            sessionId,
-            targets.map((target) => target.providerId)
-          ),
-        // At rest, Stop all can end unlisted work with its agent.
-        ...(params.taskId === undefined
-          ? {
-              unlisted: {
-                present: () => context.childWorkIncomplete(sessionId),
-                stop: () => context.stopAgent(sessionId, { cause: 'evict', resting: true })
-              }
-            }
-          : {})
-      }),
-      openForProviderWrite(context, params.envelope)
-    )
+    return cancelScopedSessionTurn(context, caller, params)
   }
   const plan = cancelPlan(params)
   const { prompt } = params

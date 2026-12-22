@@ -1,3 +1,4 @@
+import type { LarkBridgeDeps } from './lark-bridge'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkProgressRecovery } from './lark-progress-recovery'
@@ -264,4 +265,23 @@ export function registerClient(
   clients.get(client.appId)?.nativeProgress.stop()
   client.nativeProgress.attach(recovery)
   clients.set(client.appId, client)
+}
+
+export function stopTurn(
+  ui: LarkTurnUi,
+  event: LarkCardActionEvent,
+  deps: Pick<LarkBridgeDeps, 'seam' | 'host'>
+) {
+  return stop(ui, event, async (_app, externalId, _message, turnId) => {
+    const result = await deps
+      .seam()
+      ?.cancel(
+        deps.host(),
+        { source: 'lark', externalId },
+        `cot_stop_${randomUUID()}`,
+        turnId,
+        'current-turn'
+      )
+    return result?.outcome === 'accepted'
+  })
 }

@@ -254,13 +254,19 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turnIsCurrent?: () => boolean
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
   if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
     return { outcome: 'accepted' }
   }
-  const mutation = envelope(chat, link, 'agentSession.cancel', {})
+  const turnId = work.activeTurnId()
+  if (turnIsCurrent && (!turnId || !turnIsCurrent())) {
+    return refused('turn_not_running')
+  }
+  const fields = turnIsCurrent ? { scope: 'current-turn' as const, turnId: turnId! } : {}
+  const mutation = envelope(chat, link, 'agentSession.cancel', fields)
   if (!mutation) {
     return refused('agent_not_reachable')
   }
@@ -268,7 +274,10 @@ export async function stopChat(
     return refused(refusalOf(signal))
   }
   try {
-    const result = await chat.cancel(callerFor(link), { envelope: mutation })
+    const result = await chat.cancel(callerFor(link), { envelope: mutation, ...fields })
+    if (result.ok && turnIsCurrent && !result.value.cancelled) {
+      return refused('turn_not_running')
+    }
     return result.ok ? { outcome: 'accepted' } : refused('agent_not_reachable')
   } catch {
     return { outcome: 'unknown', reason: 'writer_failed' }

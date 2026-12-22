@@ -239,7 +239,7 @@ export function conversationCommandPlan(params: {
 export function cancelPlan(params: {
   envelope: AgentSessionMutationEnvelope
   turnId?: string
-  scope?: 'background-tasks'
+  scope?: 'background-tasks' | 'current-turn'
   taskId?: string
   prompt?: { itemId: string; expectedRevision: number }
   childWork?: () => readonly AgentChildWorkView[] | undefined

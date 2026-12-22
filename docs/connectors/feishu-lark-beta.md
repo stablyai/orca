@@ -39,7 +39,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 
 Expand the connected Feishu app under the bot’s **Connectors** and turn on **Show progress in Feishu’s thinking bubble**. It is off by default. On the next task, the native bubble keeps a history of the activity and current plan steps shared with the chat. Anyone who can see the conversation can see that history. Orca sends no private reasoning or raw tool output.
 
-Use **Stop** in the bubble to cancel that turn. The existing status card and final answer still work if the app or client lacks native progress support. For manual setup, keep the `card.action.trigger` callback enabled.
+Use **Stop** in the bubble to cancel only its matching live turn. Queued follow-ups stay in order and continue automatically; the existing status-card Stop keeps its conversation-level cancellation behavior. The existing status card and final answer still work if the app or client lacks native progress support. For manual setup, keep the `card.action.trigger` callback enabled.
 
 Turning this off prevents new bubbles, including queued follow-ups that reuse an existing status card. Turns already running still finish their bubbles. Previously sent history remains visible.
 
@@ -89,7 +89,7 @@ Secrets (`App Secret`, tokens), message contents, usernames, and chat/org names 
 
 在机器人的「连接器」中展开已连接的飞书应用，开启「在飞书原生思考气泡中显示进度」。此选项默认关闭。下一次任务开始后，气泡会保留已向会话公开的操作和当前计划步骤。能看到会话的人都能查看这些记录。Orca 不会发送模型的私有推理或原始工具输出。
 
-点击气泡中的「终止」可停止对应任务。若飞书应用或客户端不支持此功能，原有进度卡片和最终回复仍然可用。手动配置时请保留 `card.action.trigger` 回调。
+点击气泡中的「终止」仅停止匹配的当前轮次，保留同会话排队追问并依序自动继续。原有进度卡片的终止仍按会话级取消处理。若飞书应用或客户端不支持此功能，原有进度卡片和最终回复仍然可用。手动配置时请保留 `card.action.trigger` 回调。
 
 关闭此选项后，新任务（包括复用原有进度卡片的排队追问）不再创建原生气泡，已开始的任务仍会完成其气泡。已经发送的历史不会删除。
 
