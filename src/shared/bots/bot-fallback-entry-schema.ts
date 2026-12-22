@@ -41,8 +41,9 @@ export const BotFallbackEntriesUpdateSchema = lazyZodSchema(() =>
           ctx.addIssue({ code: 'custom', message: (refusal ?? effortRefusal)! })
         }
       }
-      if (new Set(entries.map(fallbackEntryKey)).size !== entries.length) {
-        ctx.addIssue({ code: 'custom', message: 'List each agent and model once.' })
-      }
     })
+    .refine(
+      (entries) => new Set(entries.map(fallbackEntryKey)).size === entries.length,
+      'List each agent and model once.'
+    )
 )

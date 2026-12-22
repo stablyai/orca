@@ -24,8 +24,8 @@ export type FallbackAgentEntry<A extends string = FallbackAgentId> = {
 export const fallbackEntryKey = (entry: FallbackAgentEntry<string>): string =>
   JSON.stringify([entry.agent, entry.model ?? '', entry.effort ?? ''])
 
-const catalogOf = (agent: string) =>
-  getAgentSessionOptionLaunchCatalog(optionCatalogAgent(agent) as AgentType)
+const catalogOf = (agent: AgentType) =>
+  getAgentSessionOptionLaunchCatalog(optionCatalogAgent(agent))
 
 /** Why `model` cannot run on `agent`: malformed, or missing from a catalog that lists every model. */
 export function fallbackModelRefusal(agent: string, model: string): string | undefined {
@@ -46,9 +46,7 @@ export function fallbackModelRefusal(agent: string, model: string): string | und
 
 /** Whether `model` (on `agent`) offers `effort`, as a bot's launch keeps only offered efforts. */
 export function fallbackEffortOffered(agent: string, model: string, effort: string): boolean {
-  return (
-    optionsModelOffers(optionCatalogAgent(agent) as AgentType, model, { effort }).effort === effort
-  )
+  return optionsModelOffers(optionCatalogAgent(agent), model, { effort }).effort === effort
 }
 
 /** The models Orca's launch catalog lists for `agent`, for the Settings picker. */
@@ -74,16 +72,17 @@ export function fallbackEffortChoices(
     .map((choice) => ({ value: choice.value, label: choice.label }))
 }
 
+const isFields = (raw: unknown): raw is Record<string, unknown> =>
+  typeof raw === 'object' && raw !== null
+
+const isKnownAgent = (agent: string): boolean =>
+  FALLBACK_AGENT_CHOICES.some((known) => known === agent)
+
 function readEntry<A extends string>(
   raw: unknown,
   allowed: readonly A[]
 ): FallbackAgentEntry<A> | null {
-  const fields =
-    typeof raw === 'string'
-      ? { agent: raw }
-      : raw && typeof raw === 'object'
-        ? (raw as Record<string, unknown>)
-        : null
+  const fields = typeof raw === 'string' ? { agent: raw } : isFields(raw) ? raw : null
   const agent = allowed.find((entry) => entry === fields?.agent)
   if (!fields || agent === undefined) {
     return null
@@ -95,11 +94,24 @@ function readEntry<A extends string>(
   if (fallbackModelRefusal(agent, model)) {
     return null
   }
-  const effort = typeof fields.effort === 'string' ? fields.effort : undefined
-  // An effort the model does not offer is cleared, as a bot's launch clears it.
-  return effort && fallbackEffortOffered(agent, model, effort)
+  const effort = typeof fields.effort === 'string' && fields.effort ? fields.effort : undefined
+  // An effort the model does not offer is cleared, as a bot's launch clears it; a newer host's
+  // agent this build has no catalog for keeps the effort it was written with.
+  return effort && (!isKnownAgent(agent) || fallbackEffortOffered(agent, model, effort))
     ? { agent, model, effort }
     : { agent, model }
+}
+
+const UNKNOWN_AGENT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+/** Agent ids in `list` this build does not know, such as a newer host's agent. */
+function unknownFallbackAgents(list: unknown): string[] {
+  return (Array.isArray(list) ? list : [])
+    .map((raw) => (typeof raw === 'string' ? raw : isFields(raw) ? raw.agent : undefined))
+    .filter(
+      (agent): agent is string =>
+        typeof agent === 'string' && UNKNOWN_AGENT_ID.test(agent) && !isKnownAgent(agent)
+    )
 }
 
 /** `list` as saved: agent names (older lists) or entries, known agents and valid models only,
@@ -169,14 +181,17 @@ export function readSharedFallbackEntries(
 }
 
 /** What a settings write saves: entries win and name their agents for older hosts; agent names
- *  alone (an older client) clear the entries, so the names it wrote are what runs. */
+ *  alone (an older client) clear the entries, so the names it wrote are what runs. Agent ids this
+ *  build does not know are kept as written, so a newer host's list survives; readers drop them. */
 export function sharedFallbackSettingWrite(updates: SharedFallbackEntriesSettings): {
-  sharedFallbackAgents: FallbackAgentId[]
-  sharedFallbackEntries: FallbackAgentEntry[]
+  sharedFallbackAgents: string[]
+  sharedFallbackEntries: FallbackAgentEntry<string>[]
 } {
-  const entries = normalizeFallbackEntryList(
-    updates.sharedFallbackEntries ?? updates.sharedFallbackAgents
-  )
+  const list = updates.sharedFallbackEntries ?? updates.sharedFallbackAgents
+  const entries = normalizeFallbackEntryList(list, [
+    ...FALLBACK_AGENT_CHOICES,
+    ...unknownFallbackAgents(list)
+  ])
   return {
     sharedFallbackAgents: fallbackAgentsOfEntries(entries),
     sharedFallbackEntries:
