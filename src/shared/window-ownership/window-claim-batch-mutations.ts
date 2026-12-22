@@ -12,7 +12,7 @@ import {
   upsertWindowClaims,
   type WindowClaimMutationResult
 } from './window-claim-mutations'
-import { claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
+import { botHomesOf, conflictsWithAnyOf } from './window-claim-conflicts'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
@@ -149,27 +149,27 @@ export function assignWindowClaims(
   }
 
   const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
-  const incomingBotHomes = new Set(
-    normalized
-      .filter((c) => c.kind === 'bot')
-      .map((c) => workspaceIdentityOf(c.hostId, c.homeWorkspaceKey))
-  )
+  const incomingBotHomes = botHomesOf(normalized)
+  const claimedBotHomes = botHomesOf(windows.flatMap((entry) => entry.claims))
   const simulatedTarget: WindowClaim[] = [...(targetEntry?.claims ?? [])]
+  const admittedKinds = new Set<string>()
   for (const claim of normalized) {
-    if (!admitsClaim(simulatedTarget, claim)) {
+    // Once a bot or a workspace is admitted, adding more of its kind changes nothing for the next one.
+    const kind =
+      claim.kind === 'bot' || claim.kind === 'workspace'
+        ? `${claim.kind}:${isFloatingTerminalWindowClaim(claim)}`
+        : claimItemIdentity(claim)
+    if (!admittedKinds.has(kind) && !admitsClaim(simulatedTarget, claim)) {
       return { windows, windowsToClose: [], affectedWindowKeys: [] }
     }
-    if (
-      claim.kind === 'workspace' &&
-      (incomingBotHomes.has(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ||
-        hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey))
-    ) {
-      return { windows, windowsToClose: [], affectedWindowKeys: [] }
+    admittedKinds.add(kind)
+    if (claim.kind === 'workspace') {
+      const home = workspaceIdentityOf(claim.hostId, claim.workspaceKey)
+      if (incomingBotHomes.has(home) || claimedBotHomes.has(home)) {
+        return { windows, windowsToClose: [], affectedWindowKeys: [] }
+      }
     }
-    const id = claimItemIdentity(claim)
-    if (!simulatedTarget.some((entry) => claimItemIdentity(entry) === id)) {
-      simulatedTarget.push(claim)
-    }
+    simulatedTarget.push(claim)
   }
 
   const allEvictions: WindowClaim[] = [...normalized]
@@ -180,8 +180,7 @@ export function assignWindowClaims(
     }
   }
 
-  const conflictsWithBatch = (existing: WindowClaim): boolean =>
-    allEvictions.some((incoming) => claimConflictsWith(existing, incoming))
+  const conflictsWithBatch = conflictsWithAnyOf(allEvictions)
 
   const nextWindows: WindowClaims[] = []
   const windowsToClose: string[] = []

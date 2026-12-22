@@ -4,6 +4,10 @@ import type {
   WindowOwnershipSnapshot
 } from '../../../../../shared/window-ownership/window-claims'
 import {
+  indexWindowClaims,
+  type WindowClaimIndex
+} from '../../../../../shared/window-ownership/window-claim-conflicts'
+import {
   isUnsupportedMoveItem,
   planWindowMoveAction,
   planWindowMoveDestinations,
@@ -11,6 +15,7 @@ import {
 } from '../../../../../shared/window-ownership/window-move-planner'
 import type {
   ClaimResult,
+  WindowDropHighlightItem,
   WindowMoveAction,
   WindowMoveDestination,
   WindowMoveDestinationsResult
@@ -21,6 +26,7 @@ import { claimWindowItem, releaseWindowItemToTarget } from './window-ownership-r
 
 export type WindowMoveDestinationsOptions = {
   readonly snapshot?: WindowOwnershipSnapshot
+  readonly claimIndex?: WindowClaimIndex
   readonly isBotHome?: boolean
   readonly available?: boolean
   readonly allowReleaseWhenUnavailable?: boolean
@@ -32,7 +38,7 @@ function buildMovePlanInput(
   snapshot: WindowOwnershipSnapshot,
   hydrated: boolean,
   options?: WindowMoveDestinationsOptions
-): WindowMovePlanInput | null {
+): (WindowMovePlanInput & { readonly claimIndex: WindowClaimIndex }) | null {
   const hasDesktopWindowRpc =
     typeof window !== 'undefined' && typeof window.api?.runtime?.call === 'function'
   if (!hasDesktopWindowRpc || !hydrated) {
@@ -41,6 +47,7 @@ function buildMovePlanInput(
   return {
     item,
     windows: snapshot.claims,
+    claimIndex: options?.claimIndex ?? indexWindowClaims(snapshot.claims),
     ownerByWorkspace: snapshot.ownerByWorkspace,
     releaseOwnerByWorkspace: snapshot.releaseOwnerByWorkspace,
     availability: {
@@ -63,31 +70,26 @@ export function resolveWindowMoveDestinations(
 ): WindowMoveDestinationsResult | null {
   const effectiveSnapshot = options?.snapshot ?? snapshot
   const input = buildMovePlanInput(item, effectiveSnapshot, hydrated, options)
-  if (!input || isUnsupportedMoveItem(item, effectiveSnapshot.claims, options?.isBotHome)) {
+  if (!input || isUnsupportedMoveItem(item, input.claimIndex, options?.isBotHome)) {
     return null
   }
   return planWindowMoveDestinations(input)
 }
 
-export function resolveWindowMoveAction(
-  item: WindowClaim,
+export function resolveWindowMoveActions(
+  items: readonly WindowDropHighlightItem[],
   target: string | null,
   snapshot: WindowOwnershipSnapshot,
   hydrated: boolean,
-  options?: WindowMoveDestinationsOptions & { readonly sourceWindowKey?: string }
-): WindowMoveAction {
-  const effectiveSnapshot = options?.snapshot ?? snapshot
-  const input = buildMovePlanInput(item, effectiveSnapshot, hydrated, options)
-  if (!input) {
-    return { action: 'refuse', reason: 'unavailable' }
-  }
-  return planWindowMoveAction(
-    input,
-    target,
-    options?.sourceWindowKey !== undefined
-      ? { sourceWindowKey: options.sourceWindowKey }
-      : undefined
-  )
+  sourceWindowKey: string
+): WindowMoveAction[] {
+  const claimIndex = indexWindowClaims(snapshot.claims)
+  return items.map(({ claim, availability }) => {
+    const input = buildMovePlanInput(claim, snapshot, hydrated, { ...availability, claimIndex })
+    return input
+      ? planWindowMoveAction(input, target, { sourceWindowKey })
+      : { action: 'refuse', reason: 'unavailable' }
+  })
 }
 
 export async function executeWindowMoveDestination(
