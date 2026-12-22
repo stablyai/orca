@@ -3125,7 +3125,6 @@
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
       "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
-      "otherBots": "Diğer botlar",
       "invites": "Davetler"
     },
     "computers": {

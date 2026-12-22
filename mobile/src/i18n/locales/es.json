@@ -3203,7 +3203,6 @@
       "firstBody": "Elige una plantilla o describe lo que quieres que haga tu bot.",
       "discoveryFailed": "No se pudieron cargar los servidores de {{host}}.",
       "readFailed": "No se pudieron cargar los bots de {{host}}.",
-      "otherBots": "Otros bots",
       "invites": "Invitaciones"
     },
     "computers": {

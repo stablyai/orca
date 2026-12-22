@@ -9,6 +9,13 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { HomeBotRow } from './home-bot-rows'
 import { MobileHomeBotFace, type BotFaceState } from './MobileHomeBotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
+import { LineageRail } from '../list-style/LineageRail'
+
+/** A bot's face lane, and where a folder's line runs down its tile's middle. */
+export const BOT_LANE = 40
+export const BOT_RAIL_CENTER = spacing.lg + BOT_LANE / 2
+// A folder's bot starts where the folder's name does.
+const NESTED_INSET = spacing.lg + BOT_LANE + spacing.md
 
 /** What a bot asks, as Feed's Needs you says it, and how many more asks it has. */
 export type HomeBotAskLine = { text: string; more: number; onPress: () => void }
@@ -23,6 +30,8 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
   ask?: HomeBotAskLine
   /** Another row has the same name on another computer, so its line names its own. */
   nameComputer?: boolean
+  /** Inside an open folder: indented under its line, which fades out after the last bot. */
+  nested?: 'middle' | 'last'
   onOpen: (row: HomeBotRow, paneKey?: string) => void
 }) {
   const t = useMobileTranslation()
@@ -45,51 +54,62 @@ export const MobileHomeBotListRow = memo(function MobileHomeBotListRow(props: {
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const asleep = state === 'asleep'
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={[
-        row.title,
-        line,
-        more,
-        row.age,
-        state === 'new' ? t('bots.chats.unread', 'Unread') : null
-      ]
-        .filter(Boolean)
-        .join(', ')}
-      onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
-      style={({ pressed }) => [styles.row, pressed && styles.pressed]}
-    >
-      <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
-      <View style={styles.text}>
-        <View style={styles.titleLine}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.title,
-              (state === 'ask' || state === 'new') && styles.strong,
-              asleep && styles.titleAsleep
-            ]}
-          >
-            {row.title}
-          </Text>
-          {row.kind === 'shared' ? (
-            <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
-          ) : null}
+    <View style={styles.cell}>
+      {props.nested ? (
+        <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
+      ) : null}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={[
+          row.title,
+          line,
+          more,
+          row.age,
+          state === 'new' ? t('bots.chats.unread', 'Unread') : null
+        ]
+          .filter(Boolean)
+          .join(', ')}
+        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        style={({ pressed }) => [
+          styles.row,
+          props.nested && { paddingLeft: NESTED_INSET },
+          pressed && styles.pressed
+        ]}
+      >
+        <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
+        <View style={styles.text}>
+          <View style={styles.titleLine}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.title,
+                (state === 'ask' || state === 'new') && styles.strong,
+                asleep && styles.titleAsleep
+              ]}
+            >
+              {row.title}
+            </Text>
+            {row.kind === 'shared' ? (
+              <Users size={14} color={colors.textMuted} accessibilityLabel={row.preview} />
+            ) : null}
+          </View>
+          <View style={styles.subLine}>
+            <Text numberOfLines={1} style={styles.sub}>
+              {line}
+            </Text>
+            {more ? <Text style={styles.more}>{more}</Text> : null}
+            <View style={styles.fill} />
+            {row.age ? <Text style={styles.age}>{row.age}</Text> : null}
+          </View>
         </View>
-        <View style={styles.subLine}>
-          <Text numberOfLines={1} style={styles.sub}>
-            {line}
-          </Text>
-          {more ? <Text style={styles.more}>{more}</Text> : null}
-          <View style={styles.fill} />
-          {row.age ? <Text style={styles.age}>{row.age}</Text> : null}
-        </View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   )
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  // Opaque, so the folder's line shows only where it's drawn.
+  cell: { backgroundColor: colors.groupedPage },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

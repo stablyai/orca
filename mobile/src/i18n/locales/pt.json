@@ -3197,7 +3197,6 @@
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
       "readFailed": "Não foi possível carregar os bots de {{host}}.",
-      "otherBots": "Outros bots",
       "invites": "Convites"
     },
     "bottomBar": {

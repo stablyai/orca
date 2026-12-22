@@ -3121,7 +3121,6 @@
       "firstBody": "選擇範本，或描述你想讓機器人做的事。",
       "discoveryFailed": "無法載入 {{host}} 上的伺服器。",
       "readFailed": "無法載入 {{host}} 上的機器人。",
-      "otherBots": "其他機器人",
       "invites": "邀請"
     },
     "computers": {

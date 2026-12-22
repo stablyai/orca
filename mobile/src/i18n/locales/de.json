@@ -3125,7 +3125,6 @@
       "firstBody": "Wähle eine Vorlage oder beschreibe, was dein Bot tun soll.",
       "discoveryFailed": "Die Server auf {{host}} konnten nicht geladen werden.",
       "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
-      "otherBots": "Andere Bots",
       "invites": "Einladungen"
     },
     "computers": {

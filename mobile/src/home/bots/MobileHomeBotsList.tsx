@@ -1,17 +1,31 @@
 import { Fragment, useMemo, useState } from 'react'
 import { arrangeByFolders } from '../../../../src/shared/bots/bot-folder-mirror'
+import { View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { spacing } from '../../theme/mobile-theme'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
+import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
 import { MobileHomeBotListRow, type HomeBotAskLine } from './MobileHomeBotListRow'
 import { sameNameKeys } from './MobileHomeBotRow'
 
+type Entry =
+  | { kind: 'bot'; at: number; row: HomeBotRow }
+  | {
+      kind: 'folder'
+      at: number
+      folder: HomeBotFolder & { rows: HomeBotRow[]; title: string }
+    }
+
+const newestFirst = (a: HomeBotRow, b: HomeBotRow) => b.activityAt - a.activityAt
+
 /**
  * The Bots tab's list, laid out as Sessions: "Needs you" first, one line per asking bot saying what it
- * asks; then the desktop's folders as headings that fold, then the bots in no folder. A search shows
- * one flat list.
+ * asks; then every other bot and the desktop's folders in one list, newest first. A folder sits where
+ * its newest bot would and opens in place, its bots indented under a thin line. A search shows one
+ * flat list.
  */
 export function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]
@@ -41,18 +55,29 @@ export function MobileHomeBotsList(props: {
     for (const { name } of filed) {
       names.set(name, (names.get(name) ?? 0) + 1)
     }
-    return {
-      asking,
-      loose,
-      folders: filed.map((folder) => ({
-        ...folder,
-        // Two desktops' folders with one name say whose each is.
-        title:
-          (names.get(folder.name) ?? 0) > 1 && hostLabels.get(folder.id)
-            ? `${folder.name} · ${hostLabels.get(folder.id)}`
-            : folder.name
-      }))
-    }
+    const entries: Entry[] = [
+      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
+      ...filed.map((folder): Entry => {
+        const members = [...folder.rows].sort(newestFirst)
+        const source = folders.find((each) => each.id === folder.id)
+        return {
+          kind: 'folder',
+          at: members[0]?.activityAt ?? 0,
+          folder: {
+            ...folder,
+            keys: source?.keys ?? [],
+            hostLabel: source?.hostLabel ?? '',
+            rows: members,
+            // Two desktops' folders with one name say whose each is.
+            title:
+              (names.get(folder.name) ?? 0) > 1 && hostLabels.get(folder.id)
+                ? `${folder.name} · ${hostLabels.get(folder.id)}`
+                : folder.name
+          }
+        }
+      })
+    ].sort((a, b) => b.at - a.at)
+    return { asking, entries }
   }, [listedRows, folders, asks])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
@@ -70,7 +95,9 @@ export function MobileHomeBotsList(props: {
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const folder of arranged.folders) {
+  for (const { folder } of arranged.entries.flatMap((entry) =>
+    entry.kind === 'folder' ? [entry] : []
+  )) {
     if (!folds.has(folder.id)) {
       seeded ??= new Map(folds)
       seeded.set(folder.id, folder.folded)
@@ -82,27 +109,21 @@ export function MobileHomeBotsList(props: {
   if (rows.length === 0) {
     return null
   }
-  const list = (members: readonly HomeBotRow[]) =>
-    members.map((row) => (
-      <MobileHomeBotListRow
-        key={row.key}
-        row={row}
-        state={botFaceState(row, props.askingBotIds)}
-        ask={asks.get(row.key)}
-        nameComputer={named.has(row.key)}
-        onOpen={props.onOpen}
-      />
-    ))
+  const botRow = (row: HomeBotRow, nested?: 'middle' | 'last') => (
+    <MobileHomeBotListRow
+      key={row.key}
+      row={row}
+      state={botFaceState(row, props.askingBotIds)}
+      ask={asks.get(row.key)}
+      nameComputer={named.has(row.key)}
+      nested={nested}
+      onOpen={props.onOpen}
+    />
+  )
   if (narrowed) {
-    return list(rows)
+    return rows.map((row) => botRow(row))
   }
-  const { asking, loose } = arranged
-  let first = true
-  const heading = () => {
-    const was = first
-    first = false
-    return was
-  }
+  const { asking, entries } = arranged
   return (
     <>
       {asking.length > 0 ? (
@@ -119,35 +140,38 @@ export function MobileHomeBotsList(props: {
                       count: props.askCount
                     })
             }}
-            first={heading()}
+            first
           />
-          {list(asking)}
+          {asking.map((row) => botRow(row))}
+          {/* The rest follows after a section's gap, no heading: it's every bot, newest first. */}
+          {entries.length > 0 ? <View style={{ height: spacing.lg }} /> : null}
         </>
       ) : null}
-      {arranged.folders.map((folder) => {
+      {entries.map((entry) => {
+        if (entry.kind === 'bot') {
+          return botRow(entry.row)
+        }
+        const { folder } = entry
         const folded = folds.get(folder.id) ?? folder.folded
         return (
           <Fragment key={folder.id}>
-            <MobileHomeSectionHeading
-              prominent
-              title={folder.title}
-              count={folded ? folder.rows.length : undefined}
-              expanded={!folded}
+            <MobileHomeBotFolderRow
+              name={folder.title}
+              icon={folder.icon}
+              color={folder.color}
+              rows={folder.rows}
+              folded={folded}
+              t={t}
               onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
-              first={heading()}
             />
-            {folded ? null : list(folder.rows)}
+            {folded
+              ? null
+              : folder.rows.map((row, at) =>
+                  botRow(row, at === folder.rows.length - 1 ? 'last' : 'middle')
+                )}
           </Fragment>
         )
       })}
-      {loose.length > 0 && (asking.length > 0 || arranged.folders.length > 0) ? (
-        <MobileHomeSectionHeading
-          prominent
-          title={t('home.bots.otherBots', 'Other bots')}
-          first={heading()}
-        />
-      ) : null}
-      {list(loose)}
     </>
   )
 }

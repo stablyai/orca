@@ -1056,7 +1056,6 @@
       "firstBody": "Start with a template or describe what you want your bot to do.",
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
-      "otherBots": "Other bots",
       "invites": "Invites"
     },
     "computers": {

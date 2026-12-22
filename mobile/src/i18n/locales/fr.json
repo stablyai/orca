@@ -3203,7 +3203,6 @@
       "firstBody": "Choisissez un modèle ou décrivez ce que votre bot doit faire.",
       "discoveryFailed": "Impossible de charger les serveurs de {{host}}.",
       "readFailed": "Impossible de charger les bots de {{host}}.",
-      "otherBots": "Autres bots",
       "invites": "Invitations"
     },
     "computers": {

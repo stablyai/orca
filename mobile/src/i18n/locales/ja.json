@@ -3121,7 +3121,6 @@
       "firstBody": "テンプレートを選ぶか、ボットにしてほしいことを入力してください。",
       "discoveryFailed": "{{host}} のサーバーを読み込めませんでした。",
       "readFailed": "{{host}} のボットを読み込めませんでした。",
-      "otherBots": "その他のボット",
       "invites": "招待"
     },
     "computers": {

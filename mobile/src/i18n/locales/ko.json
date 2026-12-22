@@ -3048,7 +3048,6 @@
       "firstBody": "템플릿을 선택하거나 봇이 할 일을 설명하세요.",
       "discoveryFailed": "{{host}}의 서버를 불러오지 못했습니다.",
       "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
-      "otherBots": "기타 봇",
       "invites": "초대"
     },
     "computers": {

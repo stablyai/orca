@@ -3121,7 +3121,6 @@
       "firstBody": "选择模板，或描述你希望 bot 做什么。",
       "discoveryFailed": "无法加载 {{host}} 上的服务器。",
       "readFailed": "无法加载 {{host}} 上的 bots。",
-      "otherBots": "其他 bots",
       "invites": "邀请"
     },
     "computers": {
