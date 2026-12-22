@@ -26,11 +26,18 @@ export async function withOriginalLarkCards(
   if (timeoutMs <= 0 || !messages.some(isCard)) {
     return messages
   }
-  const originals = await read({
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // timeoutMs ends one request; a token refresh or a retry could still run past it.
+  const late = new Promise<LarkListedMessage[]>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs, [])
+  })
+  const request = {
     cardMsgContentType: 'user_card_content',
     maxRateLimitRetries: 0,
     timeoutMs
-  }).catch(() => [])
+  } as const
+  const originals = await Promise.race([read(request).catch(() => []), late])
+  clearTimeout(timer)
   const byId = new Map(originals.filter(hasOwnWords).map((msg) => [msg.messageId, msg]))
   return messages.map((msg) => (isCard(msg) && byId.get(msg.messageId)) || msg)
 }

@@ -104,17 +104,14 @@ const LONG_CARD = card2Of('om_long', `${'x'.repeat(1_985)} <at id=ou_pips_sam></
   mention(1, 'ou_sam', 'Sam')
 ])
 
-function setup(
-  cards: Card[],
-  onOriginal: (signal: AbortSignal | null | undefined) => Promise<Response | void> = async () => {}
-) {
+function setup(cards: Card[], onOriginal: () => Promise<Response | void> = async () => {}) {
   clearLarkTopicHistoryCache()
   const ok = (data: object) => Response.json({ code: 0, ...data })
   const client = new LarkRestClient({
     appId: APP,
     appSecret: 'sec',
     region: 'lark',
-    fetchImpl: async (input, init) => {
+    fetchImpl: async (input) => {
       const url = new URL(String(input))
       if (url.pathname.endsWith('/tenant_access_token/internal')) {
         return ok({ tenant_access_token: 't', expire: 7200 })
@@ -127,7 +124,7 @@ function setup(
         return ok({ data: { users: [], bots, has_more: false } })
       }
       const original = url.searchParams.get('card_msg_content_type') === 'user_card_content'
-      const refused = original ? await onOriginal(init?.signal) : undefined
+      const refused = original ? await onOriginal() : undefined
       const items = cards.map((card, i) => {
         const form = original ? card.original : card.normal
         return {
@@ -204,13 +201,7 @@ describe('Feishu/Lark cards as their sender wrote them', () => {
       Response.json({ code: 99992402, msg: 'field validation failed' }, { status: 400 })
     )
     expect(await refused.history()).toEqual(['[card]', 'Build\nAsk @Sam'])
-    const slow = setup(
-      [ANSWER, PEOPLE_CARD],
-      (signal) =>
-        new Promise((_, reject) => {
-          signal?.addEventListener('abort', () => reject(new Error('aborted')))
-        })
-    )
+    const slow = setup([ANSWER, PEOPLE_CARD], () => new Promise(() => {}))
     expect(await slow.history(500)).toEqual(['[card]', 'Build\nAsk @Sam'])
   })
 
@@ -230,6 +221,7 @@ describe('Feishu/Lark cards as their sender wrote them', () => {
     expect(read('<at id=ou_a></at> or <at id=ou_a></at>', [sam, lin])).toBe(
       '<at id=ou_a></at> or <at id=ou_a></at>'
     )
+    expect(read('<at id=ou_ada></at>', [{ ...sam, openId: 'ou_unknown', name: '' }])).toBe('@Ada')
     expect(read('<at id=all></at> or <at id="ou_b">Kim</at>', [])).toBe('@all or @Kim')
   })
 })

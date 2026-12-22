@@ -114,7 +114,7 @@ export function resolveLarkCardMentions(
       return '@all'
     }
     const mention = aligned ? mentions[place++] : undefined
-    const name = (mention ? mention.name : names?.get(id))?.trim() || inner.trim()
+    const name = (mention?.name || names?.get(id))?.trim() || inner.trim()
     return name ? `@${name}` : match
   })
 }

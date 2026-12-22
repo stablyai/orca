@@ -86,7 +86,7 @@ export async function handleLarkRead(
       page.items.toReversed(),
       async (request) => (await client.listMessages({ ...listQuery, ...request })).items
     )
-    await addLarkCardNames(seen, ordered, client, dest.chatId)
+    await addLarkCardNames(seen, ordered, client, ordered[0]?.chatId ?? dest.chatId)
     const messages = ordered.map((msg) => {
       const chatId = msg.chatId ?? dest.chatId
       const threadId = msg.threadId ?? resolvedThreadId
