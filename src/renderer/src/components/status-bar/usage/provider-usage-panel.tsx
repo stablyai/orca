@@ -315,7 +315,9 @@ export function ProviderPanel({
               ? getProviderUsageErrorMessage(p, t)
               : formatRateLimitUserFacingError(p.error, t)
           }
-          stale={hasUsageData(p)}
+          stale={
+            hasUsageData(p) || Boolean(p.extraUsage || p.rateLimitResetCredits?.availableCount)
+          }
           inverted={inverted}
         />
       ) : null}
