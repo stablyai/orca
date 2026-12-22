@@ -31,8 +31,18 @@ export async function steerCodexTurn(
     mcpAppContext?: string
   }
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
+  const waitForEnd = async () => {
+    await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
+    checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+  }
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    // Manual compaction and reattached turns have no turn/start reply on this connection.
+    // An untargeted message can wait for its own turn. Never probe with the user's text.
+    if (input.liveTurnId === undefined && host.admittedProgram?.turnId !== expectedTurnId) {
+      await waitForEnd()
+      return null
+    }
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
       const state = host.permissions
       if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
@@ -91,8 +101,7 @@ export async function steerCodexTurn(
       const info = readRecord(readRecord(error.data).codexErrorInfo)
       if (readRecord(info.activeTurnNotSteerable).turnKind === 'compact') {
         // Codex refuses turn/start too for the whole compact task, so the send waits for it to end.
-        await waitForCodexTurnEnd(host, expectedTurnId, input.signal).catch(() => undefined)
-        checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+        await waitForEnd()
       }
       return null
     }
