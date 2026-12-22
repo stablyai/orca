@@ -139,6 +139,75 @@ describe('Lark main-timeline quotes of tracked thread roots (real LarkHostServic
     return { server, service, appConfig, deliveries, outbox }
   }
 
+  it('keeps a quoted turn anchored when the owner switches new mentions to threads', async () => {
+    const { server, service, deliveries, outbox } = await boot({
+      chats: [
+        { chatId: 'oc_allowed_grp', mode: 'group', members: [] },
+        { chatId: 'oc_topic', mode: 'topic', members: [] }
+      ]
+    })
+    const push = async (
+      id: string,
+      chatId: string,
+      command?: string,
+      sender = 'ou_owner_mira',
+      extra = {}
+    ) => {
+      await server.pushEvent(APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: sender }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          chat_id: chatId,
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({
+            text: command ? `@_user_1 /replymode ${command}` : '@_user_1 check build'
+          }),
+          mentions: [{ key: '@_user_1', id: { open_id: 'ou_assistant_sage' }, name: 'Sage' }],
+          ...extra
+        }
+      })
+      await vi.waitFor(() => expect(server.ops.some((op) => op.targetId === id)).toBe(true))
+      return server.ops.find((op) => op.targetId === id)?.replyInThread
+    }
+    await push('om_denied', 'oc_allowed_grp', 'thread', 'ou_member_sam')
+    expect(await push('om_ask', 'oc_allowed_grp')).toBe(false)
+    const externalId = larkConversationExternalId(APP_ID, 'om_ask')
+    await vi.waitFor(() => expect(deliveries.map((s) => s.externalId)).toEqual([externalId]))
+    await push('om_change', 'oc_allowed_grp', 'thread')
+    expect(await push('om_new', 'oc_allowed_grp')).toBe(true)
+    outbox.rows.push({
+      account: larkReplyAccount(APP_ID),
+      deliveryId: 'om_ask',
+      conversation: { source: 'lark', externalId },
+      sessionId: 'sess_quote',
+      epoch: 'ep_1',
+      messageId: 'm_quote',
+      queued: false,
+      fill: {
+        outcome: 'answered',
+        answerDeliveryId: 'om_ask',
+        prose: 'x'.repeat(40000),
+        filledAt: 1700000003000
+      }
+    })
+    service.repliesFilled()
+    await vi.waitFor(() => expect(outbox.rows).toHaveLength(0))
+    const replies = server.ops.filter((op) => op.kind === 'reply' && op.targetId === 'om_ask')
+    expect(replies.some((op) => op.msgType === 'file')).toBe(true)
+    expect(replies.some((op) => op.content?.includes('reply.md'))).toBe(true)
+    expect(replies.every((op) => op.replyInThread === false)).toBe(true)
+    await push('om_reset', 'oc_allowed_grp', 'quote')
+    expect(await push('om_again', 'oc_allowed_grp')).toBe(false)
+    expect(await push('om_topic', 'oc_topic')).toBe(true)
+    expect(
+      await push('om_in_thread', 'oc_allowed_grp', undefined, undefined, {
+        thread_id: 'omt_native',
+        root_id: 'om_ask'
+      })
+    ).toBe(true)
+  })
+
   it('ignores unmentioned quotes of a tracked thread root, opens a new thread with quoted context on mention, and keeps in-thread and fallback follow-ups working', async () => {
     const {
       server: srv,

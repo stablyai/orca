@@ -8,12 +8,44 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 export type LarkThreadRecord = {
   appId: string
   threadId: string
+  quoteReply?: boolean
   rootMessageId: string
   chatId: string
   botId: string
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
+}
+
+export type LarkThreadInput = {
+  appId: string
+  threadId: string
+  quoteReply?: boolean
+  rootMessageId: string
+  chatId: string
+  botId: string
+  now?: number
+}
+
+export function findLarkThread(
+  threads: ReadonlyMap<string, LarkThreadRecord>,
+  appId: string,
+  lookup: { threadId?: string; rootMessageId?: string }
+): LarkThreadRecord | null {
+  if (lookup.threadId) {
+    const byThread = threads.get(pairKey(appId, lookup.threadId))
+    if (byThread) {
+      return { ...byThread }
+    }
+  }
+  if (lookup.rootMessageId) {
+    for (const entry of threads.values()) {
+      if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
+        return { ...entry }
+      }
+    }
+  }
+  return null
 }
 
 export type LarkSeenPerson = {
@@ -39,6 +71,7 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
   z.object({
     appId: z.string(),
     threadId: z.string(),
+    quoteReply: z.boolean().optional(),
     rootMessageId: z.string(),
     chatId: z.string(),
     botId: z.string(),
@@ -57,6 +90,8 @@ const LarkSeenPersonSchema = lazyZodSchema(() =>
     dmChatId: z.string().optional()
   })
 )
+
+export type LarkSeenMessage = z.infer<typeof LarkSeenMessageSchema>
 
 const LarkSeenMessageSchema = lazyZodSchema(() =>
   z.object({
@@ -82,6 +117,7 @@ const LarkPendingStatusCardSchema = lazyZodSchema(() =>
 const LarkStateSnapshotSchema = lazyZodSchema(() =>
   z.object({
     version: z.literal(1),
+    threadedGroups: z.array(z.object({ appId: z.string(), chatId: z.string() })).optional(),
     threads: z.array(LarkThreadRecordSchema),
     seenPeople: z.array(LarkSeenPersonSchema),
     seenMessages: z.array(LarkSeenMessageSchema),
@@ -209,13 +245,15 @@ export async function readSnapshotFile(
 }
 
 export function serializeSnapshot(snapshot: {
+  threadedGroups?: { appId: string; chatId: string }[]
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
-  seenMessages: Iterable<{ appId: string; messageId: string; seenAt: number }>
+  seenMessages: Iterable<LarkSeenMessage>
   pendingStatusCards: LarkPendingStatusCard[]
 }): string {
   return JSON.stringify({
     version: 1,
+    ...(snapshot.threadedGroups?.length ? { threadedGroups: snapshot.threadedGroups } : {}),
     threads: [...snapshot.threads],
     seenPeople: [...snapshot.seenPeople],
     seenMessages: [...snapshot.seenMessages],

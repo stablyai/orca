@@ -62,16 +62,23 @@ export async function openOrReuseLarkContainer(params: {
     containerId = routed.existingThreadId
     replyToMessageId = routed.existingRootMessageId ?? routed.event.messageId
   } else if (routed.isGroup) {
-    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled)
+    // Unknown chat modes keep the previous behavior so a failed lookup cannot flatten a topic.
+    const quoteReply =
+      !routed.event.threadId &&
+      !stateStore.prefersThread(routed.app.appId, routed.event.chatId) &&
+      (await client.getChatMode(routed.event.chatId).catch(() => undefined)) === 'group'
+    const opened = await openLarkGroupThread(client, routed, replyInThreadDisabled, quoteReply)
     ;({ threadId: containerId, statusMessageId } = opened)
     // A thread Lark minted here is rooted at this message, not at the quoted rootId.
     const mintedThread = !routed.event.threadId && containerId !== routed.event.messageId
     stateStore.upsertThread({
       appId: routed.app.appId,
       threadId: containerId,
-      rootMessageId: mintedThread
-        ? routed.event.messageId
-        : (routed.event.rootId ?? routed.event.messageId),
+      quoteReply,
+      rootMessageId:
+        quoteReply || mintedThread
+          ? routed.event.messageId
+          : (routed.event.rootId ?? routed.event.messageId),
       chatId: routed.event.chatId,
       botId: routed.bot.id,
       now

@@ -4,12 +4,15 @@ import {
   clonePendingStatusCard,
   deleteForApp,
   listForApp,
+  findLarkThread,
+  type LarkThreadInput,
   pairKey,
   readSnapshotFile,
   serializeSnapshot,
   writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
+  type LarkSeenMessage,
   type LarkThreadRecord
 } from './lark-state-codec'
 
@@ -24,13 +27,10 @@ const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export class LarkStateStore {
-  private readonly filePath: string
+  private readonly threadedGroups = new Map<string, { appId: string; chatId: string }>()
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<
-    string,
-    { appId: string; messageId: string; seenAt: number }
-  >()
+  private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -42,8 +42,10 @@ export class LarkStateStore {
   private lastWriteError: unknown = null
   private readonly persistDebounceMs: number
 
-  constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
-    this.filePath = filePath
+  constructor(
+    private readonly filePath: string = ':memory:',
+    options?: { persistDebounceMs?: number }
+  ) {
     this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
   }
 
@@ -68,6 +70,9 @@ export class LarkStateStore {
     }
     if (res.status === 'ok') {
       const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
+      res.snapshot.threadedGroups?.forEach((g) =>
+        this.threadedGroups.set(pairKey(g.appId, g.chatId), g)
+      )
       threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
       seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
       seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
@@ -144,14 +149,21 @@ export class LarkStateStore {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  upsertThread(input: {
-    appId: string
-    threadId: string
-    rootMessageId: string
-    chatId: string
-    botId: string
-    now?: number
-  }): void {
+  prefersThread(appId: string, chatId: string): boolean {
+    return this.threadedGroups.has(pairKey(appId, chatId))
+  }
+
+  setGroupReplyMode(appId: string, chatId: string, mode: 'quote' | 'thread'): void {
+    const key = pairKey(appId, chatId)
+    if (mode === 'thread') {
+      this.threadedGroups.set(key, { appId, chatId })
+    } else if (!this.threadedGroups.delete(key)) {
+      return
+    }
+    this.schedulePersist()
+  }
+
+  upsertThread(input: LarkThreadInput): void {
     const { now = Date.now(), ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
@@ -199,20 +211,7 @@ export class LarkStateStore {
     appId: string,
     lookup: { threadId?: string; rootMessageId?: string }
   ): LarkThreadRecord | null {
-    if (lookup.threadId) {
-      const byThread = this.threads.get(pairKey(appId, lookup.threadId))
-      if (byThread) {
-        return { ...byThread }
-      }
-    }
-    if (lookup.rootMessageId) {
-      for (const entry of this.threads.values()) {
-        if (entry.appId === appId && entry.rootMessageId === lookup.rootMessageId) {
-          return { ...entry }
-        }
-      }
-    }
-    return null
+    return findLarkThread(this.threads, appId, lookup)
   }
 
   listThreadsForApp(appId: string): LarkThreadRecord[] {
@@ -251,11 +250,9 @@ export class LarkStateStore {
   }
 
   purgeApp(appId: string): void {
-    if (
-      [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
-        .map((m) => deleteForApp(m, appId))
-        .some(Boolean)
-    ) {
+    const groupsRemoved = deleteForApp(this.threadedGroups, appId)
+    const records = [this.threads, this.seenPeople, this.seenMessages, this.pendingStatusCards]
+    if (records.map((m) => deleteForApp(m, appId)).some(Boolean) || groupsRemoved) {
       this.schedulePersist()
     }
   }
@@ -320,6 +317,7 @@ export class LarkStateStore {
     await writeSnapshotFile(
       this.filePath,
       serializeSnapshot({
+        threadedGroups: [...this.threadedGroups.values()],
         threads: this.threads.values(),
         seenPeople: this.seenPeople.values(),
         seenMessages: this.seenMessages.values(),

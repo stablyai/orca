@@ -145,6 +145,7 @@ describe('LarkStateStore', () => {
       const first = new LarkStateStore(filePath)
       stores.push(first)
       await first.load()
+      first.setGroupReplyMode('cli_a1b2c3d4e5f60001', 'oc_2', 'thread')
       first.upsertThread({
         appId: 'cli_a1b2c3d4e5f60001',
         threadId: 'omt_1',
@@ -160,6 +161,9 @@ describe('LarkStateStore', () => {
       const reopened = new LarkStateStore(filePath)
       stores.push(reopened)
       await reopened.load()
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_2')).toBe(true)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60001', 'oc_1')).toBe(false)
+      expect(reopened.prefersThread('cli_a1b2c3d4e5f60002', 'oc_2')).toBe(false)
       expect(reopened.findThread('cli_a1b2c3d4e5f60001', { threadId: 'omt_1' })).toMatchObject({
         botId: 'bot-scout',
         rootMessageId: 'om_root_1'

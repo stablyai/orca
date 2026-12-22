@@ -144,7 +144,7 @@ export class LarkRestClient {
     const body = {
       msg_type: input.msgType,
       content: toContent(input.content),
-      ...(input.replyInThread ? { reply_in_thread: true } : {}),
+      reply_in_thread: input.replyInThread,
       uuid: input.uuid ?? randomUUID()
     }
     return parseMessageResult(
@@ -246,6 +246,13 @@ export class LarkRestClient {
       `/open-apis/im/v1/messages/${enc(input.messageId)}/resources/${enc(input.fileKey)}?type=${enc(input.type)}`,
       { maxBytes: input.maxBytes, signal: input.signal }
     )
+  }
+
+  async getChatMode(chatId: string): Promise<string | undefined> {
+    const res = await this.authedGet(`/open-apis/im/v1/chats/${enc(chatId)}`, {
+      maxRateLimitRetries: 0
+    })
+    return asLarkString(asLarkRecord(res.data)?.chat_mode)
   }
 
   async getChat(chatId: string): Promise<LarkChatSummary | null> {

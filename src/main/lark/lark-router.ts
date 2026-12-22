@@ -7,6 +7,7 @@ import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
+import { handleGroupReplyMode } from './lark-group-reply-mode'
 import { asLarkNumber, asLarkString } from './lark-http-transport'
 import {
   extractLarkMessageText,
@@ -136,7 +137,7 @@ export class LarkRouter {
       isGroup && event.threadId
         ? this.deps.stateStore.findThread(app.appId, { threadId: event.threadId })
         : null
-    // Only plain-reply fallbacks (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
+    // Only plain replies (non-omt_ IDs) match by root_id; real omt_* threads require thread_id.
     if (isGroup && !thread && event.rootId) {
       const byRoot = this.deps.stateStore.findThread(app.appId, { rootMessageId: event.rootId })
       if (byRoot) {
@@ -147,6 +148,10 @@ export class LarkRouter {
               .find((t) => t.rootMessageId === event.rootId && !t.threadId.startsWith('omt_')) ??
             null)
       }
+    }
+    // A native topic may share a root with a quoted turn. Legacy 4xx fallbacks still follow that root.
+    if (event.threadId && thread?.quoteReply) {
+      thread = null
     }
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
@@ -185,6 +190,18 @@ export class LarkRouter {
       return
     }
     try {
+      if (
+        isGroup &&
+        mentionedBot &&
+        event.msgType === 'text' &&
+        !author.fromBot &&
+        !event.writtenFor &&
+        text &&
+        /^\/replymode(?:\s|$)/.test(text)
+      ) {
+        await handleGroupReplyMode(this.deps, app, event, text, decision.role === 'owner')
+        return
+      }
       await this.deps.onAuthorizedMessage({
         app,
         bot,
