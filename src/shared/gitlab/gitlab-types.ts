@@ -209,7 +209,20 @@ export type GitLabMRFile = {
   deletions: number
   /** GitLab marks files above its diff size limit as binary; we skip content fetches for these. */
   isBinary: boolean
+  /** GitLab's own flags; isBinary also covers an empty diff such as a pure rename. */
+  binary?: true
+  tooLarge?: true
   diff?: string
+}
+
+/** One MR file's text at the merge base and at head, shaped like GitHubPRFileContents. */
+export type GitLabMRFileContents = {
+  original: string
+  modified: string
+  originalIsBinary: boolean
+  modifiedIsBinary: boolean
+  originalTooLarge?: boolean
+  modifiedTooLarge?: boolean
 }
 
 export type GitLabMRInlineCommentInput = {
