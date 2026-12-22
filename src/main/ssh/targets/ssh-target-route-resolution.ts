@@ -50,7 +50,10 @@ async function resolveSystemSshRoute(
   return runSshG(args)
 }
 
-function resolvedRouteProxy(resolved: SshResolvedConfig): SshRoute['proxy'] | null {
+/** The proxy a route takes; null when both are set, since which one wins is not known here. */
+export function resolvedRouteProxy(
+  resolved: Pick<SshResolvedConfig, 'proxyCommand' | 'proxyJump'>
+): SshRoute['proxy'] | null {
   if (resolved.proxyCommand && resolved.proxyJump) {
     return null
   }

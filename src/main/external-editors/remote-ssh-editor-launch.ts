@@ -9,16 +9,22 @@ import {
   type ExternalEditorLaunchSpec
 } from './external-editor-launch'
 import { resolveVsCodeSshAuthority } from '../ssh/external-editors/vscode-ssh-authority'
+import type { SshConfigResolver } from '../ssh/targets/ssh-target-route-resolution'
 import { resolveZedSshUrl } from '../ssh/external-editors/zed-ssh-url'
 
-export function resolveRemoteSshEditorLaunchSpec(
+export async function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
   target: SshTarget,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
-):
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    resolveSshConfig?: SshConfigResolver
+  } = {}
+): Promise<
   | { ok: true; launchSpec: ExternalEditorLaunchSpec }
-  | Exclude<ShellOpenExternalEditorResult, { ok: true }> {
+  | Exclude<ShellOpenExternalEditorResult, { ok: true }>
+> {
   const editorCommand = resolveExternalEditorExecutable(command, options)
   const editorKind = editorCommand ? getRemoteSshEditorKind(editorCommand) : null
   if (!editorCommand || !editorKind) {
@@ -32,7 +38,7 @@ export function resolveRemoteSshEditorLaunchSpec(
     }
     spawnArgs = [zedUrl.url]
   } else {
-    const authority = resolveVsCodeSshAuthority(target)
+    const authority = await resolveVsCodeSshAuthority(target, options.resolveSshConfig)
     if (!authority.ok) {
       return authority
     }
