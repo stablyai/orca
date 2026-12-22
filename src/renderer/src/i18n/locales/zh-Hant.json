@@ -26147,7 +26147,10 @@
           "agentDescription": "在這台電腦上執行。小型快速模型可縮短等待時間。",
           "correctionWord": "更正詞",
           "correctionWordDescription": "說出此詞即可收回剛才的話，例如：「四點，{{word}}，五點」。",
-          "correctionWordOff": "無"
+          "correctionWordOff": "無",
+          "timeout": "逾時",
+          "timeoutDescription": "整理最多等待 {{min}} 到 {{max}} 秒。逾時後依聽到的原文插入。",
+          "timeoutUnit": "秒"
         },
         "localOnlyNotice": "在這台電腦的任何窗格中聽寫。{{host}} 保有自己的設定。",
         "keepLoaded": {

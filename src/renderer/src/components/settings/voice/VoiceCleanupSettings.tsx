@@ -9,6 +9,9 @@ import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generat
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import {
   DEFAULT_DICTATION_CORRECTION_WORD,
+  MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS,
+  MIN_DICTATION_CLEANUP_TIMEOUT_SECONDS,
+  dictationCleanupTimeoutSeconds,
   dictationCleanupUsesCustomCommand,
   dictationCorrectionWord,
   isDictationCleanupOn,
@@ -52,6 +55,7 @@ export function VoiceCleanupSettings({
 }: VoiceCleanupSettingsProps): React.JSX.Element {
   const t = useTranslate()
   const correctionLabelId = useId()
+  const timeoutLabelId = useId()
   const customCommandId = useId()
   const agentErrorId = useId()
   const config = useMemo(
@@ -64,6 +68,7 @@ export function VoiceCleanupSettings({
     selection: string | null
   } | null>(null)
   const [correctionDraft, setCorrectionDraft] = useState<string | null>(null)
+  const [timeoutDraft, setTimeoutDraft] = useState<string | null>(null)
   const customLabel = t(
     'auto.components.settings.SourceControlAiActionRecipeDefaults.0740d30915',
     'Custom command'
@@ -140,6 +145,21 @@ export function VoiceCleanupSettings({
       onUpdateVoiceSettings({ dictationCorrectionWord: correctionDraft.trim() })
       setCorrectionDraft(null)
     }
+  }
+
+  const savedTimeoutSeconds = dictationCleanupTimeoutSeconds(voiceSettings)
+  const saveTimeout = (): void => {
+    if (timeoutDraft === null) {
+      return
+    }
+    const parsed = Number.parseInt(timeoutDraft, 10)
+    const next = Number.isNaN(parsed)
+      ? savedTimeoutSeconds
+      : dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: parsed })
+    if (next !== savedTimeoutSeconds) {
+      onUpdateVoiceSettings({ aiCleanupTimeoutSeconds: next })
+    }
+    setTimeoutDraft(null)
   }
 
   const missingCommand = showCustomCommand && !config.customAgentCommand.trim()
@@ -262,6 +282,38 @@ export function VoiceCleanupSettings({
                     }
                   }}
                 />
+              }
+            />
+            <SettingsRow
+              label={t('components.settings.voice.cleanup.timeout', 'Timeout')}
+              labelId={timeoutLabelId}
+              description={t(
+                'components.settings.voice.cleanup.timeoutDescription',
+                'Seconds cleanup may run, from {{min}} to {{max}}. After that the text is inserted as heard.',
+                {
+                  min: MIN_DICTATION_CLEANUP_TIMEOUT_SECONDS,
+                  max: MAX_DICTATION_CLEANUP_TIMEOUT_SECONDS
+                }
+              )}
+              control={
+                <div className="flex items-center gap-2">
+                  <Input
+                    aria-labelledby={timeoutLabelId}
+                    className="h-8 w-20"
+                    inputMode="numeric"
+                    value={timeoutDraft ?? String(savedTimeoutSeconds)}
+                    onChange={(event) => setTimeoutDraft(event.target.value)}
+                    onBlur={saveTimeout}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        saveTimeout()
+                      }
+                    }}
+                  />
+                  <span className="text-sm text-muted-foreground">
+                    {t('components.settings.voice.cleanup.timeoutUnit', 'seconds')}
+                  </span>
+                </div>
               }
             />
             <VoiceCleanupInstructionsSetting

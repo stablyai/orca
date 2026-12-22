@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { normalizeSourceControlAiSettings } from '../../source-control/ai/settings/source-control-ai-settings'
 import {
+  dictationCleanupTimeoutSeconds,
   dictationCleanupUsesCustomCommand,
   resolveDictationCleanupAgent
 } from './dictation-cleanup'
@@ -40,5 +41,13 @@ describe('dictationCleanupUsesCustomCommand', () => {
 
   it('is false when cleanup picks a TUI agent', () => {
     expect(dictationCleanupUsesCustomCommand(settingsWith({ agentId: 'claude' }))).toBe(false)
+  })
+})
+
+describe('dictationCleanupTimeoutSeconds', () => {
+  it('keeps a saved wait and clamps one outside 1 to 60 seconds', () => {
+    expect(dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: 25 })).toBe(25)
+    expect(dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: 0 })).toBe(1)
+    expect(dictationCleanupTimeoutSeconds({ aiCleanupTimeoutSeconds: 90 })).toBe(60)
   })
 })
