@@ -29,7 +29,10 @@ import {
 } from './fallback-agent-list-edit'
 import { FallbackEntryChoices } from './FallbackEntryChoices'
 
-type Focus = { index: number; control: 'up' | 'down' | 'remove' } | 'add' | null
+type Focus =
+  | { index: number; control: 'up' | 'down' | 'remove' | 'model' | 'effort' }
+  | 'add'
+  | null
 
 export function FallbackAgentListEditor({
   value,
@@ -51,7 +54,7 @@ export function FallbackAgentListEditor({
   const focusAfter = useRef<Focus>(null)
   const addable = addableFallbackAgents(value)
 
-  // A moved row's button keeps focus; a removed row hands it to the Add button.
+  // A moved or re-picked row's control keeps focus; a removed row hands it to the Add button.
   useEffect(() => {
     const focus = focusAfter.current
     focusAfter.current = null
@@ -122,9 +125,17 @@ export function FallbackAgentListEditor({
                     index={index}
                     agentName={name}
                     disabled={disabled}
-                    onModel={(model) => change(setFallbackEntryModel(value, index, model), null)}
+                    onModel={(model) =>
+                      change(setFallbackEntryModel(value, index, model), {
+                        index,
+                        control: 'model'
+                      })
+                    }
                     onEffort={(effort) =>
-                      change(setFallbackEntryEffort(value, index, effort), null)
+                      change(setFallbackEntryEffort(value, index, effort), {
+                        index,
+                        control: 'effort'
+                      })
                     }
                   />
                   <Button

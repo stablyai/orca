@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import {
   addFallbackEntry,
   addableFallbackAgents,
+  fallbackChoiceRepeats,
   fallbackRowModelChoices,
   moveFallbackEntry,
   removeFallbackEntry,
@@ -66,6 +67,19 @@ it('picks a row model, keeps an effort it offers, clears one it does not, refuse
   expect(fallbackRowModelChoices({ agent: 'opencode', model: 'a/b' })).toEqual([
     { id: 'a/b', label: 'a/b' }
   ])
+})
+
+it('offers an effort or model that would repeat another row as refused', () => {
+  const list = [
+    { agent: 'claude' as const, model: 'opus', effort: 'high' },
+    { agent: 'claude' as const, model: 'opus' }
+  ]
+  expect(fallbackChoiceRepeats(list, 1, { effort: 'high' })).toBe(true)
+  expect(fallbackChoiceRepeats(list, 1, { effort: 'low' })).toBe(false)
+  expect(fallbackChoiceRepeats(list, 0, { effort: undefined })).toBe(true)
+  expect(fallbackChoiceRepeats(list, 1, { effort: undefined })).toBe(false)
+  expect(fallbackChoiceRepeats(list, 0, { model: 'opus' })).toBe(false)
+  expect(fallbackChoiceRepeats(list, 1, { model: 'sonnet' })).toBe(false)
 })
 
 it('starts an own list from what the bot follows now, and saves shared and off without one', () => {

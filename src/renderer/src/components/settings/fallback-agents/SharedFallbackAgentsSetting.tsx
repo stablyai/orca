@@ -2,7 +2,10 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { readSharedFallbackEntries } from '../../../../../shared/settings/fallback-agent-entries'
+import {
+  readSharedFallbackEntries,
+  type FallbackAgentEntry
+} from '../../../../../shared/settings/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
@@ -35,11 +38,18 @@ export function SharedFallbackAgentsSetting({
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
   }
   // Edits write the entries, and the host names their agents in sharedFallbackAgents itself.
-  const agents = useHostSetting({ ...hostSetting, settingKey: 'sharedFallbackAgents' }).setting
-  const { setting, update, readOnly } = useHostSetting({
+  const names = useHostSetting({ ...hostSetting, settingKey: 'sharedFallbackAgents' })
+  const agents = names.setting
+  const entries = useHostSetting({
     ...hostSetting,
     settingKey: 'sharedFallbackEntries'
   })
+  const { setting, readOnly } = entries
+  // The same write changed the agent names, which a server's reply only gives the entries' reader.
+  const update = async (next: FallbackAgentEntry[]): Promise<void> => {
+    await entries.update(next)
+    names.reread()
+  }
   const ready = setting.state === 'ready' && !readOnly && hostScope.available
   const [list, editList] = usePendingSettingValue(
     setting.state === 'ready'
