@@ -263,7 +263,8 @@ import {
   BotItemsOwnerStatus,
   BotItemsReassign,
   BotItemsSet,
-  BotItemsShow
+  BotItemsShow,
+  BotItemsSnooze
 } from './bots-items-params'
 import {
   BotAccessDecide,
@@ -1593,6 +1594,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.items.reassign': BotItemsReassign,
   'bots.items.set': BotItemsSet,
   'bots.items.show': BotItemsShow,
+  'bots.items.snooze': BotItemsSnooze,
   'bots.kickoff.retry': BotChat,
   'bots.lark.cancelQr': BotLarkQrSession,
   'bots.lark.checkApproval': BotLarkAppId,

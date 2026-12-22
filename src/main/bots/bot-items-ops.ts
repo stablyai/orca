@@ -43,6 +43,7 @@ export const BOT_ITEMS_OPS = [
   'close',
   'link',
   'reassign',
+  'snooze',
   'linkStartedWorker',
   'usageLimitWait',
   'waitEnded',

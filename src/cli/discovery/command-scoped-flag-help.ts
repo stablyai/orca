@@ -32,6 +32,11 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item done': { force: BOT_ITEM_FORCE_HELP },
   'bot item cancel': { force: BOT_ITEM_FORCE_HELP },
   'bot item link': { ref: '--ref <ref>            A worker, PR, URL or file to link' },
+  'bot item snooze': {
+    until: '--until <ISO time>     When the item comes back, with its UTC offset',
+    clear: '--clear                Bring the item back now',
+    'expected-version': '--expected-version <n> Only write if the item is still at this version'
+  },
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'

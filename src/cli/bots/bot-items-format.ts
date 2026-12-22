@@ -59,8 +59,9 @@ function chatWords(item: BotItem): string {
   return item.chat.title ?? (item.chat.kind === 'home' ? 'Home Chat' : `chat:${item.chat.id}`)
 }
 
-export function formatBotItemWrite(view: BotItemWriteView): string {
+export function formatBotItemWrite(view: BotItemWriteView, now = Date.now()): string {
   const { item } = view
+  const until = snoozedUntil(item, now)
   const lines = [
     [
       `item ${item.number}`,
@@ -71,6 +72,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
       titleLine(item),
       chatWords(item),
+      ...(until ? [`snoozed until ${until}`] : []),
       ...(view.unchanged ? ['nothing changed'] : [])
     ].join(' · ')
   ]
@@ -121,10 +123,10 @@ function age(at: number, now: number): string {
 
 /** What the bot reads on a snoozed item, in list and show: it carries the guidance, not the Rules. */
 function snoozedWords(until: string): string {
-  return `by your owner until ${until}: don't ask about it before then; comments and worker results stay hidden from them until then, and setting it to Needs you or closing it brings it back now`
+  return `until ${until}: don't ask about it before then; comments and worker results stay hidden from your owner until then, and setting it to Needs you or closing it brings it back now`
 }
 
-/** When the owner's snooze ends, while it lasts. */
+/** When the snooze ends, while it lasts. */
 function snoozedUntil(item: BotItem, now: number): string | null {
   return isBotItemSnoozed(item, now) && item.snoozedUntil !== null
     ? formatLocalTime(item.snoozedUntil)

@@ -298,7 +298,7 @@ export type BotItemRecord = {
   /** Waiting: the status event that set it, whose note is what it waits on. */
   waitEvent: number | null
   closeNote: string | null
-  /** The owner snoozed it until then; a new question, a close or the owner's own move clears it. */
+  /** The owner or its bot snoozed it until then; a new question, a close or the owner's own move clears it. */
   snoozedUntil: number | null
   version: number
   lastEventId: number

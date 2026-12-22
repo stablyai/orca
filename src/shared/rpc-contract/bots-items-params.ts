@@ -126,6 +126,16 @@ export const BotItemsReassign = lazyZodSchema(() =>
   })
 )
 
+/** Snooze one item until `until` (epoch ms), or bring it back with null. */
+export const BotItemsSnooze = lazyZodSchema(() =>
+  z.object({
+    ...Caller,
+    item: Item,
+    until: z.number().int().positive().nullable(),
+    expectedVersion: z.number().int().positive().optional()
+  })
+)
+
 export const BotItemsList = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,

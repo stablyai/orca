@@ -1,4 +1,4 @@
-// Snoozing an item: the owner hides it until a time, keeping its status. The presets resolve in the
+// Snoozing an item: the owner or its bot hides it until a time, keeping its status. The presets resolve in the
 // snoozing device's own time zone; the host stores the instant.
 
 /** The latest a snooze may reach, so a typo can't hide an item for years. */

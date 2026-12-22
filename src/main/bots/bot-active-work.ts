@@ -184,7 +184,7 @@ export function botActiveWorkSection(
     agent?: BotAgent
   } = {}
 ): BotActiveWorkSection {
-  // An item its owner snoozed is hidden until then, here as in Items.
+  // A snoozed item is hidden until then, here as in Items.
   const items = all.filter((item) => !isBotItemSnoozed(item, now))
   const staleAge = (item: ItemRead): number | null => botItemStaleAgeDays(item, staleDays, now)
   const itemRow = (item: (typeof items)[number], label: string): Row => {

@@ -9,7 +9,8 @@ import {
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { runWaitingCheckBacks } from './bot-item-waiting-check-back-sql'
 import { BotItemError } from './bot-item-error'
-import { assertBotItemVersion, BotItemsEdits } from './bot-items-edits'
+import { assertBotItemVersion } from './bot-items-edits'
+import { BotItemsSnooze } from './bot-items-snooze'
 import { assertBotItemAttach } from './bot-items-tables'
 import {
   assertBotItemText,
@@ -35,7 +36,7 @@ import type {
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 
-export class BotItemsWrites extends BotItemsEdits {
+export class BotItemsWrites extends BotItemsSnooze {
   /** `images` were admitted and claimed on the host first; attachments alone make a comment. */
   comment(
     uid: string,
@@ -289,11 +290,11 @@ export class BotItemsWrites extends BotItemsEdits {
         const sql = `UPDATE item_events SET mail = 'sent' WHERE id = ? AND mail = 'owed'`
         this.db.prepare(sql).run(item.reassignEvent)
       }
+      this.endSnoozeOnReassign(uid, target.kind, actor, now)
       if (!bot) {
         const sql = `UPDATE items SET assignee_kind = 'owner', reassign_event = NULL WHERE uid = ?`
         this.db.prepare(sql).run(uid)
       } else {
-        this.endSnooze(uid, actor, now)
         if (bot.botId !== item.ownerBotId && options.fromBotFolder) {
           const delSql = `DELETE FROM item_links WHERE item_uid = ? AND kind = 'file' AND ref = ?`
           const insSql = `INSERT OR IGNORE INTO item_links (item_uid, kind, ref, added_event) VALUES (?, 'file', ?, ?)`

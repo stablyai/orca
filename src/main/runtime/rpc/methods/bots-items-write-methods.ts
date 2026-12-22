@@ -34,6 +34,7 @@ import { runtimeChatHost } from '../../../external-conversations/external-conver
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { closingChatActsFor } from './bots-items-close-acts-for'
 import { checkBotItemCloseGuard } from './bots-items-close-guard'
+import { BOT_ITEM_SNOOZE_METHOD } from './bots-items-snooze'
 import { shouldSuppressSlackOriginAsk } from './orchestration/messaging/bot-turn-origin'
 import {
   parseWritableItemLink,
@@ -310,4 +311,12 @@ function startersOf(
   )
 }
 
-export const BOT_ITEMS_WRITE_METHODS = [ADD, SET, COMMENT, DONE, CANCEL, LINK]
+export const BOT_ITEMS_WRITE_METHODS = [
+  ADD,
+  SET,
+  COMMENT,
+  DONE,
+  CANCEL,
+  LINK,
+  BOT_ITEM_SNOOZE_METHOD
+]

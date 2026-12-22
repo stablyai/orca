@@ -56,6 +56,7 @@ const OP_LINK_BEHAVIOR: Record<BotItemsOp, BotItemsDispatchLinkBehavior> = {
   comment: 'write',
   close: 'write',
   reassign: 'write',
+  snooze: 'write',
   usageLimitWait: 'write',
   waitEnded: 'write',
   waitingCheckBacks: 'write',

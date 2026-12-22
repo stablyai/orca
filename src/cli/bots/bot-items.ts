@@ -106,6 +106,25 @@ function optional(name: string, value: string | undefined): Record<string, strin
   return value === undefined ? {} : { [name]: value }
 }
 
+/** `--until` as epoch ms, or null for `--clear`. */
+function snoozeUntil(flags: Flags): number | null {
+  const raw = getPresentStringFlag(flags, 'until')
+  if (flags.has('clear') === (raw !== undefined)) {
+    throw new RuntimeClientError('invalid_argument', 'Pass either --until <ISO time> or --clear.')
+  }
+  if (raw === undefined) {
+    return null
+  }
+  // Without an offset the time would be read in this computer's zone, which may not be the owner's.
+  if (!z.iso.datetime({ offset: true }).safeParse(raw).success) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--until needs a date and time with its UTC offset, such as 2027-01-04T09:00:00-05:00.'
+    )
+  }
+  return Date.parse(raw)
+}
+
 /** `--file`, each resolved against the caller's folder: the host copies them from its own disk. */
 function files(flags: Flags, cwd: string): { files?: string[] } {
   const paths = getPresentNonBlankRepeatedStringFlag(flags, 'file').map((path) =>
@@ -222,6 +241,30 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...optional('note', await readTextOrFileFlag(flags, cwd, 'note', false)),
       ...(expectedVersion === undefined ? {} : { expectedVersion })
     })
+  },
+  'bot item snooze': async (ctx) => {
+    const { flags } = ctx
+    const until = snoozeUntil(flags)
+    const expectedVersion = getOptionalPositiveIntegerFlag(flags, 'expected-version')
+    if (flags.has('expected-version') && expectedVersion === undefined) {
+      const msg = '--expected-version needs a positive integer.'
+      throw new RuntimeClientError('invalid_argument', msg)
+    }
+    try {
+      await write(ctx, 'bots.items.snooze', {
+        item: itemId(flags),
+        until,
+        ...(expectedVersion === undefined ? {} : { expectedVersion })
+      })
+    } catch (error) {
+      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          "This Orca host can't snooze items for a bot yet. Update Orca on that host."
+        )
+      }
+      throw error
+    }
   },
   'bot item list': async ({ flags, client, json }) => {
     const selector = getPresentStringFlag(flags, 'bot')

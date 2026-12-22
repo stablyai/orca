@@ -47,20 +47,6 @@ export const BOT_ITEM_ERROR_CODES = [
 ] as const
 export type BotItemErrorCode = (typeof BOT_ITEM_ERROR_CODES)[number] | 'invalid_argument'
 
-/** Item writes act as the calling bot chat, so the CLI sends its session and the host verifies it. */
-export const BOT_ITEM_WRITE_METHOD_NAMES = [
-  'bots.items.add',
-  'bots.items.set',
-  'bots.items.comment',
-  'bots.items.done',
-  'bots.items.cancel',
-  'bots.items.link',
-  'bots.items.reassign'
-] as const
-
-/** Item reads see only what the calling chat or worker may reach, so the CLI names its caller too. */
-export const BOT_ITEM_READ_METHOD_NAMES = ['bots.items.list', 'bots.items.show'] as const
-
 /** Longer text is refused, so details go in a file the item links. */
 export const BOT_ITEM_LIMITS = {
   title: 200,

@@ -43,6 +43,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
       'bot item cancel',
       'bot item link',
       'bot item reassign',
+      'bot item snooze',
       'bot item list',
       'bot item show'
     ],

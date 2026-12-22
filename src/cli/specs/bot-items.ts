@@ -149,6 +149,23 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   {
+    path: ['bot', 'item', 'snooze'],
+    hidden: true,
+    summary: "Hide an open item from your owner's active lists until a time, or bring it back",
+    usage:
+      'orca bot item snooze <id> (--until <ISO time> | --clear) [--expected-version <n>] [--json]',
+    allowedFlags: [...WRITE_FLAGS, 'id', 'until', 'clear', 'expected-version'],
+    booleanFlags: ['clear'],
+    positionalArgs: ['id'],
+    notes: [
+      ...ITEM_NOTES,
+      '--until takes a time within the next year with its UTC offset, e.g. 2027-01-04T09:00:00-05:00. Only snooze when your owner wants the item put off, and tell them the time in your reply.',
+      'It also replaces or clears a snooze your owner set: pass --expected-version with the Version from `orca bot item show` so you never overwrite a change you have not seen.',
+      '--until is refused for Needs you items and items assigned to your owner. Setting Needs you, closing or reassigning brings the item back early.',
+      'Nothing wakes you when it ends. To act then, also set a reminder: `orca automations create --once --by <ISO time> --item <n>`.'
+    ]
+  },
+  {
     path: ['bot', 'item', 'list'],
     hidden: true,
     summary: "List a bot's items, newest change first",

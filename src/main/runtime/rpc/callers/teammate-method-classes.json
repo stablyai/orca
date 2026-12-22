@@ -825,6 +825,7 @@
     "bots.items.reassign",
     "bots.items.set",
     "bots.items.show",
+    "bots.items.snooze",
     "bots.kickoff.retry",
     "bots.linear.setDefaultBot",
     "bots.linear.unlink",

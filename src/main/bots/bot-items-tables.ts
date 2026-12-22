@@ -262,7 +262,7 @@ export class BotItemsTables {
     return typeof note === 'string' ? note : null
   }
 
-  /** The owner's snooze, or null to bring the item back. */
+  /** The item's snooze, or null to bring the item back. */
   protected writeSnooze(uid: string, until: number | null): void {
     this.db.prepare('UPDATE items SET snoozed_until = ? WHERE uid = ?').run(until, uid)
   }
