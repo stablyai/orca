@@ -17,11 +17,7 @@ import {
   shouldIgnoreWorkspaceKanbanCardPointerDown,
   shouldStartWorkspaceKanbanCardPointerDrag
 } from './workspace-kanban-card-pointer-drag-start'
-
 import type { WorkspaceKanbanCardDrag } from './workspace-kanban-card-drag-state'
-
-const POINTER_DRAG_THRESHOLD = 5
-
 import {
   useWorkspaceKanbanCardWindowDrop,
   workspaceCopiesOfKeys
@@ -30,6 +26,8 @@ import {
   resolveWorkspaceKanbanPointerDragSelection,
   type UseWorkspaceKanbanCardPointerDragParams
 } from './workspace-kanban-pointer-drag-selection'
+
+const POINTER_DRAG_THRESHOLD = 5
 
 export function useWorkspaceKanbanCardPointerDrag({
   open,
