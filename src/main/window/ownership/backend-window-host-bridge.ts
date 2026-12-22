@@ -1,5 +1,5 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
@@ -70,7 +70,7 @@ export function createBackendWindowHostBridge(
   setWindowOwnershipReader(reader)
 
   const invoke = (call: BackendWindowHostCoreCall): Promise<unknown> =>
-    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, {
+    deps.backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, {
       channel: BACKEND_WINDOW_HOST_CORE_CHANNEL,
       senderId: 0,
       args: [call]
