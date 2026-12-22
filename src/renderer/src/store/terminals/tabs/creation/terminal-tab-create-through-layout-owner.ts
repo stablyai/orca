@@ -161,7 +161,8 @@ export function recordCreatedTerminalTabInLayoutOwner(
 export function createInitialTerminalThroughLayoutOwner(
   getState: () => AppState,
   worktreeId: string,
-  create: () => void
+  create: () => void,
+  onDeferred?: () => void
 ): boolean {
   const initial = getState()
   const executionHostId = initial.activeWorkspaceExecutionHostId
@@ -176,14 +177,20 @@ export function createInitialTerminalThroughLayoutOwner(
     if (
       state.activeWorktreeId !== worktreeId ||
       state.activeWorkspaceExecutionHostId !== executionHostId ||
-      state.tabsByWorktree[worktreeId]?.length ||
-      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
-      hasRecordIndependentRenderableTab(state, worktreeId) ||
       findPendingWorktreeCreationId(
         state.pendingWorktreeCreations,
         worktreeId,
         executionHostId ?? undefined
-      ) !== null ||
+      ) !== null
+    ) {
+      // Let the next activation or checkout completion retry the original workspace.
+      onDeferred?.()
+      return
+    }
+    if (
+      state.tabsByWorktree[worktreeId]?.length ||
+      isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
+      hasRecordIndependentRenderableTab(state, worktreeId) ||
       hasStructuredAgentLaunchInWorktree(worktreeId)
     ) {
       return

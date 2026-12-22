@@ -101,15 +101,18 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
         activeWorktreeId
       )
       if (shouldSeedDefaultSurface(activeWorktreeId, renderableTabCount, emptiedOnPurpose)) {
-        if (
-          createInitialTerminalThroughLayoutOwner(useAppStore.getState, activeWorktreeId, () =>
-            createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
-          )
-        ) {
-          return
+        // Initial tabs must not count as user activity and reorder the sidebar.
+        const createInitialTab = () =>
+          createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
+        const requested = createInitialTerminalThroughLayoutOwner(
+          useAppStore.getState,
+          activeWorktreeId,
+          createInitialTab,
+          () => startupActivationKeysRef.current.delete(key)
+        )
+        if (!requested) {
+          createInitialTab()
         }
-        // Initial default tabs must not count as user activity and reorder the sidebar; explicit New Tab still does.
-        createTab(activeWorktreeId, undefined, undefined, { pendingActivationSpawn: true })
       }
     })
     return () => {
