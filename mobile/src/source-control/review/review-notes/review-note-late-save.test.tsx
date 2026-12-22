@@ -76,6 +76,7 @@ it.each(['saveComposer', 'deleteComment'] as const)(
         worktreeId: 'w',
         screenState,
         currentItem: ITEM,
+        readUnstagedDiffContentId: undefined,
         queue: [ITEM],
         filteredQueue: [ITEM],
         currentIndex: 0,

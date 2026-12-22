@@ -147,6 +147,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  workspace cleanup preview Show what the cleanup rules would remove now',
   '  workspace cleanup run     Run the cleanup rules now',
   '  workspace cleanup report  Show the last cleanup runs',
+  '  workspace cleanup rules   Read host-wide cleanup rules; rules set toggles one rule',
   '',
   'Agents:',
   '  agent launch              Start an agent in a worktree, as a chat or terminal per your settings',

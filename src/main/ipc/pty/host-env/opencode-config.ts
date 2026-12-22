@@ -1,3 +1,9 @@
+import * as hooks from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { piTitlebarExtensionService as pi } from '../../../pi/managed-extensions/titlebar-extension-service'
+import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { readShellStartupEnvVarsAsync } from '../../../pty/shell-startup/shell-startup-env-async'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
@@ -12,6 +18,7 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
+import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
 type OpenCodeSourceConfig = {
@@ -21,7 +28,8 @@ type OpenCodeSourceConfig = {
 
 export function captureOpenCodeSourceConfig(
   env: Record<string, string>,
-  userDataPath: string
+  userDataPath: string,
+  isAgentHookAllowed?: PtyHookSelection['allowLocalHook']
 ): OpenCodeSourceConfig {
   const isLegacyDirectory = (dir: string | undefined): boolean =>
     isOpenCodeLegacySharedConfigDir(dir, userDataPath)
@@ -35,8 +43,12 @@ export function captureOpenCodeSourceConfig(
     }
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
-  openCodeHookService.refreshLegacySharedPlugin()
-  openCode2HookService.refreshLegacySharedPlugin()
+  if (isAgentHookAllowed?.('opencode') ?? true) {
+    openCodeHookService.refreshLegacySharedPlugin(!!isAgentHookAllowed)
+  }
+  if (isAgentHookAllowed?.('opencode2') ?? true) {
+    openCode2HookService.refreshLegacySharedPlugin(!!isAgentHookAllowed)
+  }
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
 }
@@ -46,7 +58,9 @@ export function applyOpenCodeStatusPluginEnv(
   env: Record<string, string>,
   config: OpenCodeSourceConfig,
   options: Pick<
-    BuildPtyHostEnvOptions,
+    BuildPtyHostEnvOptions & PtyHookSelection,
+    | 'awaitingHookDecision'
+    | 'allowLocalHook'
     | 'launchAgent'
     | 'agentStatusHooksEnabled'
     | 'disabledTuiAgents'
@@ -56,13 +70,18 @@ export function applyOpenCodeStatusPluginEnv(
   >,
   command: string | undefined
 ): 'opencode' | 'opencode2' | null {
-  const agent = selectOpenCodeHookAgent(
-    options.launchAgent,
-    command,
-    (candidate) =>
-      options.agentStatusHooksEnabled && isTuiAgentEnabled(candidate, options.disabledTuiAgents),
-    (candidate) => options.agentsOnPath?.has(candidate) === true
-  )
+  const select = (defer: boolean) =>
+    selectOpenCodeHookAgent(
+      options.launchAgent,
+      command,
+      (candidate) =>
+        (options.agentStatusHooksEnabled || options.awaitingHookDecision === true) &&
+        isTuiAgentEnabled(candidate, options.disabledTuiAgents) &&
+        (defer || options.isWsl === true || (options.allowLocalHook?.(candidate) ?? true)),
+      (candidate) => options.agentsOnPath?.has(candidate) === true
+    )
+  const selected = select(false)
+  const agent = selected ?? (options.awaitingHookDecision ? select(true) : null)
   restoreOrStripOverlayEnv(
     env,
     {
@@ -87,7 +106,8 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir))
+    const mode = !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
+    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, mode))
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.
@@ -99,4 +119,52 @@ export function applyOpenCodeStatusPluginEnv(
     }
   }
   return agent
+}
+
+// A live daemon pane is adopted without rebuilding its environment.
+export async function restorePluginFolders(
+  id: string,
+  settings: GlobalSettings,
+  launchAgent: BuildPtyHostEnvOptions['launchAgent']
+) {
+  if (hooks.waitingPlugins.has(id)) {
+    return
+  }
+  const files: hooks.PluginFiles = {}
+  hooks.waitingPlugins.set(id, files)
+  const env = process.env
+  const { HOME, SHELL, XDG_CONFIG_HOME } = env
+  const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR', 'PI_CODING_AGENT_DIR'] as const
+  const [agents, shell, login] = await Promise.all([
+    detectBareShellPluginAgentsOnPath(settings),
+    readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME),
+    resolveLoginShellEnvironment({ shellOverride: SHELL, cachedOnly: true })
+  ])
+  if (hooks.waitingPlugins.get(id) !== files) {
+    return
+  }
+  const enabled = (a: 'opencode' | 'opencode2' | 'pi' | 'omp') =>
+    isTuiAgentEnabled(a, settings.disabledTuiAgents)
+  const agent = selectOpenCodeHookAgent(launchAgent, undefined, enabled, (a) => agents.has(a))
+  if (agent) {
+    const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
+    const source = env.OPENCODE_CONFIG_DIR ?? shell.OPENCODE_CONFIG_DIR?.at(-1)
+    const home = resolveOpenCodeConfigDirectory({
+      XDG_CONFIG_HOME: shell.XDG_CONFIG_HOME?.at(-1) ?? XDG_CONFIG_HOME
+    })
+    service.remember(id, source, home)
+  }
+  const piDir =
+    env.ORCA_PI_SOURCE_AGENT_DIR ?? env.PI_CODING_AGENT_DIR ?? shell.PI_CODING_AGENT_DIR?.at(-1)
+  if (enabled('pi')) {
+    pi.buildPtyEnv(id, piDir, 'pi', { waiting: true, cliOnPath: agents.has('pi') })
+  }
+  if (enabled('omp') && (!launchAgent || launchAgent === 'omp')) {
+    pi.buildPtyEnv(id, env.ORCA_OMP_SOURCE_AGENT_DIR, 'omp', {
+      waiting: true,
+      cliOnPath: agents.has('omp'),
+      configDirName: env.PI_CONFIG_DIR ?? login.PI_CONFIG_DIR
+    })
+  }
+  return files
 }

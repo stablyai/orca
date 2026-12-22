@@ -14,6 +14,8 @@ export function registerWorktreeCatalogHandlers(
     if (!repo) {
       return EMPTY_RETIRED_NAME_REGISTRY
     }
-    return getRetiredNameRegistryForRepo(store, repo, store.getRepos(), store.getSettings())
+    return getRetiredNameRegistryForRepo(store, repo, store.getRepos(), store.getSettings(), {
+      passive: true
+    })
   })
 }

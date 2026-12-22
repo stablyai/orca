@@ -3,6 +3,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BOT_FACE_PATH } from '../../../../shared/bots/bot-face-glyph'
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import type { BotWhoCanAskService } from './BotWhoCanAskList'
@@ -86,7 +87,7 @@ describe('the Who can ask picker', () => {
     expect(rows.some((row) => row.textContent?.includes('Dana'))).toBe(true)
     expect(app).toBeDefined()
     // Drawn as an app, not by initials.
-    expect(app?.querySelector('svg.lucide-bot')).not.toBeNull()
+    expect(app?.querySelector(`path[d="${BOT_FACE_PATH}"]`)).not.toBeNull()
 
     act(() => app?.click())
     const add = [...container.querySelectorAll('button')].find((button) =>

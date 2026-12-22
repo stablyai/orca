@@ -198,7 +198,10 @@ export async function probeAgyIsolationCapability({
       signal?.throwIfAborted()
       if (cacheable && result.status === 'supported' && !cache.has(generation)) {
         if (cache.size >= 32) {
-          cache.clear()
+          const oldest = cache.keys().next().value
+          if (oldest !== undefined) {
+            cache.delete(oldest)
+          }
         }
         cache.set(generation, { result, expiresAt: performance.now() + CACHE_TTL_MS })
       }
