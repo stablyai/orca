@@ -11,7 +11,10 @@ import { formatUpdatedAt, taskStatusLabel } from '../item-detail/mobile-tasks-it
 import { taskItemStateGlyph } from '../item-detail/mobile-tasks-item-state-glyph'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspace } from '../task-workspaces/task-workspaces'
+import { getLinearPriorityLabel } from '../hosted-review/mobile-tasks-hosted-review'
 import { taskOpenedAt } from './task-entries'
+import { taskPriority } from './task-priority'
+import { TaskPriorityIcon } from './TaskPriorityIcon'
 import { taskRowLine } from './task-row-lines'
 import type { TaskSection } from './task-streams'
 
@@ -28,6 +31,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
   const styles = useThemedStyles(stylesSheet)
   const glyph = taskItemStateGlyph(item, colors)
   const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
+  const priority = taskPriority(item)
   const age = formatUpdatedAt(new Date(taskOpenedAt(item)).toISOString(), t)
   return (
     <Pressable
@@ -36,6 +40,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
         item.title,
         taskKindLabel(item, t),
         taskStatusLabel(item, t),
+        priority &&
+          `${t('tasks.options.priority', 'Priority')}: ${getLinearPriorityLabel(t, priority)}`,
         line.lead?.text,
         line.text,
         age
@@ -60,6 +66,11 @@ export const TaskListRow = memo(function TaskListRow(props: {
           ) : null}
         </View>
         <View style={styles.line}>
+          {priority ? (
+            <View style={styles.priority}>
+              <TaskPriorityIcon priority={priority} />
+            </View>
+          ) : null}
           <Text style={styles.where} numberOfLines={1}>
             {line.lead ? (
               <Text style={{ color: line.lead.color }}>{`${line.lead.text} · `}</Text>
@@ -94,6 +105,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Toned down like the Sessions marks, on the title's first line.
   agent: { height: type.rowTitle.lineHeight, justifyContent: 'center', opacity: 0.55 },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
+  priority: { alignSelf: 'center', marginRight: -spacing.xxs },
   where: { ...type.rowSubtitle, flex: 1, minWidth: 0, color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted }
 }))
