@@ -182,7 +182,9 @@ it('drops the confirmed plan when the profile answers with a plan it does not kn
     expect(readClaudeProfilePlanType('token-o', undefined, 'pro')).toBe('pro')
     vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1)
     request.mockImplementation(async () => profile('claude_free', 'default_claude_ai'))
-    expect(readClaudeProfilePlanType('token-o', undefined, 'pro')).toBe('pro')
+    expect(
+      readClaudeProfilePlanType('token-o', undefined, 'pro', undefined, undefined, 'refresh-c')
+    ).toBe('pro')
     await claudeProfilePlanLookupsForTest()
     // The answer came: neither this token nor its login keeps the old plan; the credential's shows.
     expect(readClaudeProfilePlanType('token-o', undefined, 'pro')).toBeUndefined()
