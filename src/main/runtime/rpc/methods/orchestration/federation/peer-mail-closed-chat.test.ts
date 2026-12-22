@@ -9,6 +9,7 @@ import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
+import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { botChat, receiveBotHomeMail } from './sending-bot-turn.test-fixture'
 
 const HOME = createOrcaSessionId(() => '22222222-2222-4222-8222-222222222222')
@@ -33,6 +34,65 @@ afterEach(() => {
   setStructuredAgentSessionHost(null)
   db.close()
   rmSync(dir, { recursive: true, force: true })
+})
+
+it('accepts and acknowledges a paired reply to a closed chat with an unbound Run', async () => {
+  const run = db.createRun({
+    objective: 'earlier work',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: CLOSED
+  })
+  retireCoordinatorChatRuns(db, CLOSED)
+  expect(db.getRunRaw(run.id)).toMatchObject({ coordinator_orca_session_id: null })
+  const conversation = db.openHomePeerMailConversation({
+    environmentId: 'client:device_a/install_a',
+    peerFingerprint: 'fingerprint_a',
+    localParty: `orca_session_id:${CLOSED}`,
+    localPaneKey: null
+  })
+  const reply = (sequence: number, messageId: string, body: string) => ({
+    conversationId: conversation.conversation_id,
+    sequence,
+    messageId,
+    kind: 'peer_mail',
+    payload: JSON.stringify({
+      senderLabel: 'Helper on A',
+      fromAddress: 'term_helper',
+      subject: 'Re: question',
+      body,
+      threadId: null
+    })
+  })
+  const result = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch(
+    {
+      id: 'return_paired_replies',
+      authToken: 'a-device-token',
+      method: 'orchestration.peerMailReturn',
+      params: {
+        items: [reply(1, 'msg_111111111111', 'First.'), reply(2, 'msg_222222222222', 'Second.')]
+      },
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+    },
+    {
+      authenticatedCallerFingerprint: 'fingerprint_a',
+      pairedDeviceId: 'device_a',
+      clientKind: 'runtime'
+    }
+  )
+  expect(result).toMatchObject({
+    ok: true,
+    result: {
+      acknowledgments: [{ conversationId: conversation.conversation_id, throughSequence: 2 }],
+      gone: []
+    }
+  })
+  expect(db.getMessageById('msg_111111111111')).toMatchObject({
+    to_handle: `orca_session_id:${CLOSED}`
+  })
+  expect(db.getMessageById('msg_222222222222')).toMatchObject({
+    to_handle: `orca_session_id:${CLOSED}`
+  })
 })
 
 it("takes a room's question for a bot's closed chat in its Home Chat, not in the closed chat's Run mailbox", async () => {
