@@ -200,6 +200,18 @@ describe('decodeOmpTranscriptLine', () => {
       { type: 'text', text: rawPrompt }
     ])
 
+    const nonStringObjectiveLine = JSON.stringify({
+      type: 'custom_message',
+      id: 'g3b',
+      customType: 'pi-goal-event',
+      display: true,
+      content: rawPrompt,
+      details: { kind: 'continuation', goal: { objective: 42 } }
+    })
+    expect(decodeOmpTranscriptLine(nonStringObjectiveLine, 'fallback')?.blocks).toEqual([
+      { type: 'text', text: rawPrompt }
+    ])
+
     const hiddenLine = JSON.stringify({
       type: 'custom_message',
       id: 'g4',

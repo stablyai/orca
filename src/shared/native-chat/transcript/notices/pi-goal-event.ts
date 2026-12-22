@@ -189,7 +189,10 @@ export function parsePiGoalEventDetails(details: unknown): PiGoalEventDetails | 
     return { kind: record.kind }
   }
   const goal = asPlainObject(record.goal)
-  if (!goal) {
+  if (
+    !goal ||
+    (goal.objective !== undefined && goal.objective !== null && typeof goal.objective !== 'string')
+  ) {
     return null
   }
   return buildGoalEvent(record.kind, goal.objective, goal)
@@ -222,7 +225,11 @@ export function readPiGoalEventFrame(
   }
   try {
     const parsed = asPlainObject(JSON.parse(frame.payload.head))
-    if (!parsed || !isPiGoalEventKind(parsed.kind)) {
+    if (
+      !parsed ||
+      !isPiGoalEventKind(parsed.kind) ||
+      (parsed.objective !== undefined && typeof parsed.objective !== 'string')
+    ) {
       return null
     }
     return buildGoalEvent(parsed.kind, parsed.objective, asPlainObject(parsed.usage))
