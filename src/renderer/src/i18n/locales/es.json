@@ -9802,7 +9802,6 @@
           "f9f127d664": "Personaliza el ejecutable, los argumentos de inicio y el entorno.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentación",
-          "5200dac9da": "Reiniciar",
           "2e45ca29b6": "Comando",
           "1c9a9679ec": "{{value0}} disponibilidad",
           "0d9e293a02": "Actualizar",
@@ -13745,7 +13744,6 @@
           "2b3c4d5e6f": "Aplicar a",
           "3c4d5e6f7a": "Anula el valor predeterminado del cliente",
           "4d5e6f7a8b": "Hereda el valor predeterminado del cliente",
-          "5e6f7a8b9c": "Restablecer",
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
@@ -15906,7 +15904,6 @@
           "claudeCliNotFound": "No se encontró la CLI de Claude Code. Instala Claude Code y asegúrate de que `{{command}}` esté en tu {{pathVariable}} (reinicia Orca si acabas de instalarlo) e inténtalo de nuevo."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "Restablecer",
           "previewLabel": "Vista previa",
           "previewBuiltin": "Déjalo vacío para usar el formato integrado de Orca.",
           "placeholder": {
@@ -16630,7 +16627,6 @@
             "6cefcdfba1": "Puedes cambiarlo más tarde en la configuración de Source Control AI.",
             "c29f9cf266": "Guardar este prompt y no mostrar esta revisión la próxima vez",
             "ea4788705e": "Cancelar",
-            "7ec6abbf2a": "Reiniciar",
             "f4f3c9ca4a": "Plantilla de prompt",
             "b99c33cec5": "Ajustes",
             "15c5d85706": "Agente",
@@ -25314,7 +25310,6 @@
             "builtIn": "Integradas: corrige la puntuación, los números y las rectificaciones. Conserva mis palabras.",
             "edit": "Editar",
             "emptyHint": "Deja el campo vacío para usar las integradas.",
-            "reset": "Restablecer",
             "cancel": "Cancelar",
             "save": "Guardar"
           },
@@ -26333,6 +26328,10 @@
       "dialog": {
         "cancel": "Cancelar",
         "tryAgain": "Reintentar"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Restablecer {{field}} al valor predeterminado",
+        "toDefault": "Restablecer al valor predeterminado"
       }
     },
     "notes": {

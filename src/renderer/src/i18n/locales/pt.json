@@ -8993,7 +8993,6 @@
           "f9f127d664": "Personalize o executável, os argumentos de inicialização e o ambiente.",
           "f95b5c79b8": "Instalar",
           "fe4d630c94": "Documentação",
-          "5200dac9da": "Redefinir",
           "2e45ca29b6": "Comando",
           "1c9a9679ec": "Disponibilidade de {{value0}}",
           "0d9e293a02": "Atualizar",
@@ -11805,7 +11804,6 @@
           "2b3c4d5e6f": "Aplicar a",
           "3c4d5e6f7a": "Substitui o padrão do cliente",
           "4d5e6f7a8b": "Herda o padrão do cliente",
-          "5e6f7a8b9c": "Redefinir",
           "6f7a8b9cad": "Use um caminho relativo como .orca/worktrees por projeto ou um caminho absoluto para uma pasta compartilhada."
         },
         "agent-awake-copy": {
@@ -13256,7 +13254,6 @@
           "kitty_not_found": "Nenhum kitty.conf encontrado neste computador. Escolha um arquivo de configuração para importar um de outro local."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "Redefinir",
           "previewLabel": "Prévia",
           "previewBuiltin": "Deixe em branco para usar o formato padrão do Orca.",
           "placeholder": {
@@ -14652,7 +14649,6 @@
             "6cefcdfba1": "Você pode alterar isso depois nas configurações de IA do Controle de Código-Fonte.",
             "c29f9cf266": "Salvar este prompt e não mostrar esta revisão na próxima vez",
             "ea4788705e": "Cancelar",
-            "7ec6abbf2a": "Redefinir",
             "f4f3c9ca4a": "Modelo de prompt",
             "b99c33cec5": "Configurações",
             "15c5d85706": "Agente",
@@ -27448,7 +27444,6 @@
             "builtIn": "Padrão: corrigir pontuação, números e correções. Manter minhas palavras.",
             "edit": "Editar",
             "emptyHint": "Deixe vazio para usar as instruções padrão.",
-            "reset": "Redefinir",
             "cancel": "Cancelar",
             "save": "Salvar"
           },
@@ -28325,6 +28320,10 @@
       "dialog": {
         "cancel": "Cancelar",
         "tryAgain": "Tentar novamente"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Redefinir {{field}} para o padrão",
+        "toDefault": "Restaurar padrão"
       }
     },
     "bots": {

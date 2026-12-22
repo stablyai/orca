@@ -1,7 +1,7 @@
 import { GENERAL_SETTING_ANCHORS } from './general-setting-anchors'
 import { getGeneralWorkspaceSettingKeywords } from './general-search'
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { FolderOpen, RotateCcw } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import {
   getEffectiveHostSetting,
@@ -13,6 +13,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { normalizeWorkspaceDirInput } from '../../../../../shared/worktree/paths/workspace-dir-input'
 import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { HostCombobox } from '../../host-picker/HostCombobox'
@@ -169,16 +170,17 @@ function LocalWorkspaceDirectorySetting({
     }
   }
 
+  const directoryLabel = t(
+    'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
+    'Workspace directory'
+  )
   // Match sidebar multi-host gating; local-only users need no scope picker.
   const showScopePicker = hostOptions.some((host) => host.id !== LOCAL_EXECUTION_HOST_ID)
 
   return (
     <SearchableSetting
       id={GENERAL_SETTING_ANCHORS.folder}
-      title={t(
-        'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
-        'Workspace directory'
-      )}
+      title={directoryLabel}
       description={t(
         'auto.components.settings.GeneralWorkspaceSettingsSection.a246f5ce6f',
         'Where Orca creates workspace folders.'
@@ -187,12 +189,7 @@ function LocalWorkspaceDirectorySetting({
       className="space-y-2 py-3"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Label htmlFor={inputId}>
-          {t(
-            'auto.components.settings.GeneralWorkspaceSettingsSection.9d0ef6a2a6',
-            'Workspace directory'
-          )}
-        </Label>
+        <Label htmlFor={inputId}>{directoryLabel}</Label>
         {showScopePicker && (
           <div className="flex max-w-full flex-wrap items-center gap-1.5">
             <Label htmlFor={scopeId} variant="settings">
@@ -215,32 +212,36 @@ function LocalWorkspaceDirectorySetting({
         )}
       </div>
       <div className="flex gap-2">
-        <Input
-          id={inputId}
-          value={draftValue}
-          onChange={(e) => {
-            setDraft(e.target.value)
-          }}
-          onBlur={handleBlur}
-          onKeyDown={(e) => {
-            // IME candidate-confirming Enter must not commit; wait for a noncomposition Enter.
-            if (isImeCompositionKeyDown(e)) {
-              return
-            }
-            if (e.key === 'Enter') {
-              skipNextBlurCommitRef.current = true
-              commitDraftValue()
-              e.currentTarget.blur()
-              return
-            }
-            if (e.key === 'Escape') {
-              skipNextBlurCommitRef.current = true
-              resetDraftValue()
-              e.currentTarget.blur()
-            }
-          }}
-          className="flex-1 text-xs"
-        />
+        <div className="relative min-w-0 flex-1">
+          <Input
+            id={inputId}
+            value={draftValue}
+            onChange={(e) => {
+              setDraft(e.target.value)
+            }}
+            onBlur={handleBlur}
+            onKeyDown={(e) => {
+              // IME candidate-confirming Enter must not commit; wait for a noncomposition Enter.
+              if (isImeCompositionKeyDown(e)) {
+                return
+              }
+              if (e.key === 'Enter') {
+                skipNextBlurCommitRef.current = true
+                commitDraftValue()
+                e.currentTarget.blur()
+                return
+              }
+              if (e.key === 'Escape') {
+                skipNextBlurCommitRef.current = true
+                resetDraftValue()
+                e.currentTarget.blur()
+              }
+            }}
+            adornment={hasOverride ? 'trailing' : 'none'}
+            density="smallNarrow"
+          />
+          {hasOverride && <FieldResetButton fieldLabel={directoryLabel} onReset={resetOverride} />}
+        </div>
         <Button
           variant="outline"
           size="sm"
@@ -255,31 +256,17 @@ function LocalWorkspaceDirectorySetting({
         </Button>
       </div>
       {editingHost && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">
-            {hasOverride
-              ? t(
-                  'auto.components.settings.WorkspaceDirectorySetting.3c4d5e6f7a',
-                  'Overrides client default'
-                )
-              : t(
-                  'auto.components.settings.WorkspaceDirectorySetting.4d5e6f7a8b',
-                  'Inherits the client default'
-                )}
-          </p>
-          {hasOverride && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-7 gap-1.5 text-xs"
-              onClick={resetOverride}
-            >
-              <RotateCcw className="size-3.5" />
-              {t('auto.components.settings.WorkspaceDirectorySetting.5e6f7a8b9c', 'Reset')}
-            </Button>
-          )}
-        </div>
+        <p className="text-xs text-muted-foreground">
+          {hasOverride
+            ? t(
+                'auto.components.settings.WorkspaceDirectorySetting.3c4d5e6f7a',
+                'Overrides client default'
+              )
+            : t(
+                'auto.components.settings.WorkspaceDirectorySetting.4d5e6f7a8b',
+                'Inherits the client default'
+              )}
+        </p>
       )}
       {/* Describe only the client-default resolver; host creation semantics differ. */}
       {!editingHost && (

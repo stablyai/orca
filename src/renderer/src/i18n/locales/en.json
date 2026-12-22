@@ -10703,7 +10703,6 @@
           "f9f127d664": "Customize the executable, launch arguments and environment.",
           "f95b5c79b8": "Install",
           "fe4d630c94": "Docs",
-          "5200dac9da": "Reset",
           "2e45ca29b6": "Command",
           "1c9a9679ec": "{{value0}} availability",
           "0d9e293a02": "Refresh",
@@ -14494,7 +14493,6 @@
           "2b3c4d5e6f": "Apply to",
           "3c4d5e6f7a": "Overrides client default",
           "4d5e6f7a8b": "Inherits the client default",
-          "5e6f7a8b9c": "Reset",
           "6f7a8b9cad": "Use a relative path like .orca/worktrees per project or an absolute path for a shared folder."
         },
         "agent-awake-copy": {
@@ -16779,7 +16777,6 @@
           "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `{{command}}` is on your {{pathVariable}} (restart Orca if you just installed it), then try again."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "Reset",
           "previewLabel": "Preview",
           "previewBuiltin": "Leave empty to use Orca’s built-in format.",
           "placeholder": {
@@ -17481,7 +17478,6 @@
             "6cefcdfba1": "You can change it later in Source Control AI settings.",
             "c29f9cf266": "Save this prompt and don't show this review next time",
             "ea4788705e": "Cancel",
-            "7ec6abbf2a": "Reset",
             "f4f3c9ca4a": "Prompt template",
             "b99c33cec5": "Settings",
             "15c5d85706": "Agent",
@@ -26148,7 +26144,6 @@
             "builtIn": "Built-in: fix punctuation, numbers and corrections. Keep my wording.",
             "edit": "Edit",
             "emptyHint": "Leave empty for the built-in ones.",
-            "reset": "Reset",
             "cancel": "Cancel",
             "save": "Save"
           },
@@ -26951,6 +26946,10 @@
       "dialog": {
         "cancel": "Cancel",
         "tryAgain": "Try again"
+      },
+      "fieldReset": {
+        "fieldToDefault": "Reset {{field}} to default",
+        "toDefault": "Reset to default"
       }
     },
     "terminal": {

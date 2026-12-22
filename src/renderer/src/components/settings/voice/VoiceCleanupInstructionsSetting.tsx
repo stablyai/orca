@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -44,6 +45,7 @@ export function VoiceCleanupInstructionsSetting({
       />
     )
   }
+  const draftChanged = draft !== BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS
   const save = (): void => {
     const text = draft.trim()
     onSave(text && text !== BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS ? text : undefined)
@@ -60,20 +62,23 @@ export function VoiceCleanupInstructionsSetting({
           )}
         </p>
       </div>
-      <Textarea
-        id={fieldId}
-        value={draft}
-        rows={4}
-        onChange={(event) => setDraft(event.target.value)}
-      />
+      <div className="relative">
+        <Textarea
+          id={fieldId}
+          value={draft}
+          rows={4}
+          adornment={draftChanged ? 'trailing' : 'none'}
+          onChange={(event) => setDraft(event.target.value)}
+        />
+        {draftChanged ? (
+          <FieldResetButton
+            fieldLabel={label}
+            placement="top-right"
+            onReset={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
+          />
+        ) : null}
+      </div>
       <div className="flex justify-end gap-2">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
-        >
-          {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}
-        </Button>
         <Button variant="outline" size="sm" onClick={() => setDraft(null)}>
           {t('components.settings.voice.cleanup.instructions.cancel', 'Cancel')}
         </Button>

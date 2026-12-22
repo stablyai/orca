@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getIntlLocale, i18n, translate } from '@/i18n/i18n'
 import de from '@/i18n/locales/de.json'
 import fr from '@/i18n/locales/fr.json'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { TranslationScopeProvider } from '@/i18n/translation-scope-provider'
 import { useAppStore } from '@/store/index'
 import type {
@@ -96,7 +97,9 @@ it('rebuilds mounted template values and the fixed settings preview when the act
     <TranslationScopeProvider>
       <ProviderSegment p={usage} display="used" />
       <ProviderSegment p={limits(null)} display="used" />
-      <StatusBarUsageFormatSetting format={{ template: TEMPLATE }} onChange={() => {}} />
+      <TooltipProvider>
+        <StatusBarUsageFormatSetting format={{ template: TEMPLATE }} onChange={() => {}} />
+      </TooltipProvider>
     </TranslationScopeProvider>
   )
 

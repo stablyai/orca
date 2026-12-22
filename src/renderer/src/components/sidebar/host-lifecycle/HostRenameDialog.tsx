@@ -159,6 +159,10 @@ export function HostRenameDialog({
                   'Reset {{value0}} to default',
                   { value0: currentOverride }
                 )}
+                tooltip={t(
+                  'auto.components.sidebar.HostRenameDialog.4d5e6f7a8b',
+                  'Reset to default'
+                )}
                 onReset={() => void commit('')}
               />
             ) : null}

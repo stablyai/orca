@@ -5,7 +5,7 @@ import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/stat
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Input } from '../../ui/input'
 import {
   buildUsageFormatValues,
@@ -124,32 +124,26 @@ export function StatusBarUsageFormatSetting({
 
   return (
     <div className="space-y-2">
-      <SettingsRow
-        alignTop
-        label={entry.title}
-        description={entry.description}
-        control={
-          hasTemplate ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onChange({ ...format, template: '' })}
-            >
-              {t('auto.components.settings.StatusBarUsageFormatSetting.reset', 'Reset')}
-            </Button>
-          ) : null
-        }
-      />
+      <SettingsRow alignTop label={entry.title} description={entry.description} control={null} />
       {/* Why full-width: templates run long, and the row's control slot would truncate them. */}
-      <Input
-        aria-label={entry.title}
-        value={template}
-        placeholder={EXAMPLE_TEMPLATE}
-        spellCheck={false}
-        variant="code"
-        className="h-8"
-        onChange={(event) => onChange({ ...format, template: event.target.value })}
-      />
+      <div className="relative">
+        <Input
+          aria-label={entry.title}
+          value={template}
+          placeholder={EXAMPLE_TEMPLATE}
+          spellCheck={false}
+          variant="code"
+          adornment={hasTemplate ? 'trailing' : 'none'}
+          className="h-8"
+          onChange={(event) => onChange({ ...format, template: event.target.value })}
+        />
+        {hasTemplate ? (
+          <FieldResetButton
+            fieldLabel={entry.title}
+            onReset={() => onChange({ ...format, template: '' })}
+          />
+        ) : null}
+      </div>
       <div className="space-y-1 text-[11px] text-muted-foreground">
         <div>
           <span className="text-foreground/80">

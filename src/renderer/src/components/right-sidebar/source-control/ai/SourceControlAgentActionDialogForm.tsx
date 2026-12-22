@@ -4,11 +4,12 @@ import {
   canonicalSourceControlActionSelection,
   type SelectedSourceControlActionRecipe
 } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
-import { Info, RefreshCw, RotateCcw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
+import { Info, RefreshCw, Settings, Sparkles, TriangleAlert } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { sourceControlPickerDraft } from '../../../../lib/source-control/ai/source-control-agent-launch-picker'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
+import { FieldResetButton } from '@/components/ui/field-reset-button'
 import { Label } from '@/components/ui/label'
 import {
   Select,
@@ -120,6 +121,11 @@ export function SourceControlAgentActionDialogForm({
 }: SourceControlAgentActionDialogFormProps): React.JSX.Element {
   const t = useTranslate()
   const defaultCommandTemplate = savedCommandInputTemplate ?? '{basePrompt}'
+  const promptTemplateLabel = t(
+    'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
+    'Prompt template'
+  )
+  const commandTemplateChanged = commandTemplate !== defaultCommandTemplate
   const commandTemplateIncludesBasePrompt = commandTemplate.includes('{basePrompt}')
   const selectedRecipe = recipe
   const selectedSaveTarget = sourceControlLaunchSaveTargetFromValue(saveTargetValue, repo)
@@ -234,43 +240,37 @@ export function SourceControlAgentActionDialogForm({
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <Label htmlFor="source-control-agent-command-input" className="text-xs">
-                {t(
-                  'auto.components.right.sidebar.SourceControlAgentActionDialogForm.f4f3c9ca4a',
-                  'Prompt template'
-                )}
-              </Label>
-              <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
-                {t(
-                  'auto.components.right.sidebar.SourceControlAgentActionDialogForm.5c75b24735',
-                  'Customize what the agent receives before Orca starts it.'
-                )}
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              disabled={commandTemplate === defaultCommandTemplate}
-              onClick={() => onCommandTemplateChange(defaultCommandTemplate)}
-            >
-              <RotateCcw className="size-3.5" />
+          <div>
+            <Label htmlFor="source-control-agent-command-input" className="text-xs">
+              {promptTemplateLabel}
+            </Label>
+            <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
               {t(
-                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.7ec6abbf2a',
-                'Reset'
+                'auto.components.right.sidebar.SourceControlAgentActionDialogForm.5c75b24735',
+                'Customize what the agent receives before Orca starts it.'
               )}
-            </Button>
+            </p>
           </div>
-          <textarea
-            id="source-control-agent-command-input"
-            rows={7}
-            value={commandTemplate}
-            onChange={(event) => onCommandTemplateChange(event.target.value)}
-            className="box-border min-h-[6.5rem] min-w-0 w-full max-w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
-            spellCheck={false}
-          />
+          <div className="relative">
+            <textarea
+              id="source-control-agent-command-input"
+              rows={7}
+              value={commandTemplate}
+              onChange={(event) => onCommandTemplateChange(event.target.value)}
+              className={cn(
+                'box-border min-h-[6.5rem] min-w-0 w-full max-w-full resize-y rounded-md border border-border bg-background px-2.5 py-2 font-mono text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring',
+                commandTemplateChanged && 'pr-10'
+              )}
+              spellCheck={false}
+            />
+            {commandTemplateChanged ? (
+              <FieldResetButton
+                fieldLabel={promptTemplateLabel}
+                placement="top-right"
+                onReset={() => onCommandTemplateChange(defaultCommandTemplate)}
+              />
+            ) : null}
+          </div>
           <SourceControlActionVariableChips
             actionId={actionId}
             variablePreviews={{ basePrompt: baseCommandInput }}

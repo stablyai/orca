@@ -9567,7 +9567,6 @@
           "f9f127d664": "自定义可执行文件、启动参数和环境变量。",
           "f95b5c79b8": "安装",
           "fe4d630c94": "文档",
-          "5200dac9da": "重置",
           "2e45ca29b6": "命令",
           "1c9a9679ec": "{{value0}} 可用性",
           "0d9e293a02": "刷新",
@@ -13518,7 +13517,6 @@
           "2b3c4d5e6f": "应用于",
           "3c4d5e6f7a": "覆盖客户端默认值",
           "4d5e6f7a8b": "继承客户端默认值",
-          "5e6f7a8b9c": "重置",
           "6f7a8b9cad": "使用 .orca/worktrees 等相对路径为各项目设置位置，或使用绝对路径指定共享文件夹。"
         },
         "ProviderHostScopeControl": {
@@ -15612,7 +15610,6 @@
           "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `{{command}}` 位于 {{pathVariable}} 中（如果刚刚安装，请重启 Orca），然后重试。"
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "重置",
           "previewLabel": "预览",
           "previewBuiltin": "留空以使用 Orca 的内置格式",
           "placeholder": {
@@ -16354,7 +16351,6 @@
             "startAgent": "启动智能体"
           },
           "SourceControlAgentActionDialogForm": {
-            "7ec6abbf2a": "重置",
             "f4f3c9ca4a": "提示词模板",
             "b99c33cec5": "设置",
             "15c5d85706": "智能体",
@@ -25032,7 +25028,6 @@
             "builtIn": "内置：修正标点和数字，处理口头更正，保留我的措辞",
             "edit": "编辑",
             "emptyHint": "留空则使用内置指令",
-            "reset": "重置",
             "cancel": "取消",
             "save": "保存"
           },
@@ -25836,6 +25831,10 @@
       "dialog": {
         "cancel": "取消",
         "tryAgain": "重试"
+      },
+      "fieldReset": {
+        "fieldToDefault": "将 {{field}} 重置为默认",
+        "toDefault": "重置为默认值"
       }
     },
     "terminal": {

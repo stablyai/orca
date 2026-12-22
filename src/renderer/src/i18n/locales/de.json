@@ -10676,7 +10676,6 @@
           "f9f127d664": "Ausführbare Datei, Startargumente und Umgebung anpassen.",
           "f95b5c79b8": "Installieren",
           "fe4d630c94": "Dokumentation",
-          "5200dac9da": "Zurücksetzen",
           "2e45ca29b6": "Befehl",
           "1c9a9679ec": "Verfügbarkeit von {{value0}}",
           "0d9e293a02": "Aktualisieren",
@@ -14463,7 +14462,6 @@
           "2b3c4d5e6f": "Anwenden auf",
           "3c4d5e6f7a": "Überschreibt den Client-Standard",
           "4d5e6f7a8b": "Übernimmt den Client-Standard",
-          "5e6f7a8b9c": "Zurücksetzen",
           "6f7a8b9cad": "Einen relativen Pfad wie .orca/worktrees pro Projekt oder einen absoluten Pfad für einen gemeinsamen Ordner verwenden."
         },
         "agent-awake-copy": {
@@ -16761,7 +16759,6 @@
           "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `{{command}}` in deinem {{pathVariable}} liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "Zurücksetzen",
           "previewLabel": "Vorschau",
           "previewBuiltin": "Leer lassen, um Orcas integriertes Format zu verwenden.",
           "placeholder": {
@@ -17450,7 +17447,6 @@
             "6cefcdfba1": "Kann später in den KI-Einstellungen der Quellcodeverwaltung geändert werden.",
             "c29f9cf266": "Diesen Prompt speichern und dieses Review künftig nicht mehr anzeigen",
             "ea4788705e": "Abbrechen",
-            "7ec6abbf2a": "Zurücksetzen",
             "f4f3c9ca4a": "Prompt-Vorlage",
             "b99c33cec5": "Einstellungen",
             "15c5d85706": "Agent",
@@ -26088,7 +26084,6 @@
             "builtIn": "Integriert: Zeichensetzung, Zahlen und Korrekturen berichtigen. Meinen Wortlaut beibehalten.",
             "edit": "Bearbeiten",
             "emptyHint": "Für die integrierten Anweisungen leer lassen.",
-            "reset": "Zurücksetzen",
             "cancel": "Abbrechen",
             "save": "Speichern"
           },
@@ -26953,6 +26948,10 @@
       "dialog": {
         "cancel": "Abbrechen",
         "tryAgain": "Erneut versuchen"
+      },
+      "fieldReset": {
+        "fieldToDefault": "{{field}} auf Standard zurücksetzen",
+        "toDefault": "Auf Standard zurücksetzen"
       }
     },
     "notes": {
