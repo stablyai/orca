@@ -1,5 +1,6 @@
 import { scrubBrowserPasswordReply } from '../../../browser-passwords/browser-password-agent-reply-scrub'
-import type { RpcResponse } from '../core'
+import type { RpcEnvelopeMeta, RpcRequest, RpcResponse, RpcSuccess } from '../core'
+import { successResponse } from './rpc-response'
 
 /**
  * A `browser.*` reply, success or error, with every password `orca browser login` filled replaced by
@@ -29,4 +30,13 @@ export function scrubBrowserPasswordRpcResponse<R extends RpcResponse>(
     return response
   }
   return { ...response, error: { ...error, message, ...(data === undefined ? {} : { data }) } }
+}
+
+/** `successResponse` for a dispatched call, with a `browser.*` result scrubbed as above. */
+export function scrubbedSuccessResponse(
+  request: Pick<RpcRequest, 'id' | 'method'>,
+  meta: RpcEnvelopeMeta,
+  result: unknown
+): RpcSuccess {
+  return scrubBrowserPasswordRpcResponse(request.method, successResponse(request.id, meta, result))
 }

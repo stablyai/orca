@@ -1,3 +1,4 @@
+import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
@@ -11,6 +12,8 @@ import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pan
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 
 export type AutomaticPaneMoveDeps = {
+  paneRestartDispatchId?: (paneKey: string) => string | null | undefined
+  capturePaneRestartWorker?: OrcaRuntimeWithRestartAgentPaneInPlace['capturePaneRestartWorker']
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
@@ -25,6 +28,7 @@ export type AutomaticPaneMoveResult =
   | { moved: false; reason: string }
 
 type MoveOptions = {
+  worker?: PaneRestartWorker
   target?: string | null
   deadline?: number
   now?: () => number
@@ -44,6 +48,14 @@ export class AutomaticPaneMover {
 
   constructor(private readonly deps: AutomaticPaneMoveDeps) {}
 
+  get paneRestartDispatchId() {
+    return this.deps.paneRestartDispatchId
+  }
+
+  get capturePaneRestartWorker() {
+    return this.deps.capturePaneRestartWorker
+  }
+
   clearHolderSnapshots = (provider?: Provider) => this.holders.clear(provider)
 
   notePtyExited = (ptyId: string) => this.holders.notePtyExited(ptyId)
@@ -55,12 +67,20 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const now = options?.now ?? Date.now
-    const move = this.move(provider, terminal, pane, now, options)
+    const worker = options?.worker ?? this.capturePaneRestartWorker?.(pane)
+    const move = this.move(provider, terminal, pane, now, worker, options)
     if (options?.deadline === undefined) {
       return move
     }
     const result = await awaitWithinDeadline(move, options.deadline, now)
-    return result.ok ? result.value : { moved: false, reason: 'timeout' }
+    if (!result.ok) {
+      // Once stopping, the in-place hold's expiry bounds the restart.
+      if (worker?.stopStarted && (await worker.workerBound)) {
+        return move
+      }
+      return { moved: false, reason: 'timeout' }
+    }
+    return result.value
   }
 
   private async move(
@@ -68,6 +88,7 @@ export class AutomaticPaneMover {
     terminal: AutomaticSwitchTerminalAdapter,
     pane: AutomaticSwitchTerminalPane,
     now: () => number,
+    worker: PaneRestartWorker | undefined,
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
@@ -120,18 +141,15 @@ export class AutomaticPaneMover {
         {
           agent: pane.agent,
           providerSession: pane.session,
+          worker,
           alreadyAtRest: true,
           useSelectedAccount: true,
-          assertBeforeCreate: () => {
-            if (!sameAccount()) {
-              throw new Error('pane_restart_account_changed')
-            }
-          },
+          sameAccount,
           ...(followupPrompt && {
             followupPrompt,
             assertBeforeFollowup: () => {
               if (
-                (deadline !== undefined && now() >= deadline) ||
+                (!worker?.dispatched && deadline !== undefined && now() >= deadline) ||
                 options?.canContinue?.() === false ||
                 !this.deps.isSwitchingEnabled() ||
                 !sameAccount()

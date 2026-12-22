@@ -101,18 +101,13 @@ export class SkillCloudService {
         phase: 'upload',
         compressedBytes: request.compressedBytes
       })
+      request.onProgress?.({ phase: 'uploading' })
       try {
         await uploadSkillPackageToSignedPolicy({
           policy: upload.upload.policy,
           archivePath: request.archivePath,
           expectedBytes: request.compressedBytes,
-          signal: request.signal,
-          onProgress: (bytesSent) =>
-            request.onProgress?.({
-              phase: 'uploading',
-              bytesSent,
-              totalBytes: request.compressedBytes
-            })
+          signal: request.signal
         })
         uploadOperation.complete({
           status: 'complete',
@@ -122,11 +117,7 @@ export class SkillCloudService {
         uploadOperation.fail(error)
         throw error
       }
-      request.onProgress?.({
-        phase: 'finalizing',
-        bytesSent: request.compressedBytes,
-        totalBytes: request.compressedBytes
-      })
+      request.onProgress?.({ phase: 'finalizing' })
       const finalizationOperation = startSkillPhaseOperation({
         phase: 'finalization',
         compressedBytes: request.compressedBytes

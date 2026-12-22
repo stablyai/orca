@@ -278,6 +278,9 @@ export function NativeChatComposerField({
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
+              <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
+            ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
               <div

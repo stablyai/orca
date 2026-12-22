@@ -21,7 +21,6 @@ import {
 } from '../../diagnostics/connection/persisted-connection-log-store'
 import {
   createHostClientSelectors,
-  listHostClients,
   notifyAllHostListeners,
   notifyHostStateListeners,
   primeHostProfiles,
@@ -316,7 +315,15 @@ export function RpcClientProvider({ children }: { children: ReactNode }) {
     []
   )
 
-  const getAllClients = useCallback(() => listHostClients(storeRef.current), [])
+  const getAllClients = useCallback(
+    () =>
+      Array.from(storeRef.current, ([hostId, entry]) => ({
+        hostId,
+        client: entry.client,
+        pairedPeerFingerprint: entry.pairedPeerFingerprint
+      })),
+    []
+  )
 
   const subscribeAllHosts = useCallback(
     (listener: () => void) => subscribeAllHostListener(allHostsListenersRef.current, listener),
