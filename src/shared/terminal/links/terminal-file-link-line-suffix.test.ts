@@ -391,4 +391,62 @@ describe('terminal file-link line suffix', () => {
       expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
     }
   )
+
+  it.each([
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      40,
+      '/home/u/app/package.json',
+      8,
+      1
+    ],
+    [
+      'npm error JSON.parse Invalid package.json: JSONParseError: Expected double-quoted property name in JSON at position 122 (line 8 column 1) while parsing near "...\\n<<<<<<< HEAD\\n..."',
+      30,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      `JSONError: Expected ',' or '}' after property value in JSON at position 46 (line 4 column 3) while parsing '{  "main": "./a.js"' in /home/u/my app/package.json`,
+      140,
+      '/home/u/my app/package.json',
+      4,
+      3
+    ],
+    [
+      "Failed to load '/home/u/app/pyproject.toml': Invalid statement (at line 9, column 1)",
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'package.json: Failed to json decode (Expecting value: line 8 column 1 (char 122))',
+      3,
+      'package.json',
+      8,
+      1
+    ],
+    [
+      'Invalid TOML file /home/u/app/pyproject.toml: Empty key at line 9 col 0',
+      20,
+      '/home/u/app/pyproject.toml',
+      9,
+      1
+    ],
+    [
+      'SyntaxError: /home/u/app/src/a.js: /home/u/app/package.json: Expected double-quoted property name in JSON at position 122 (line 8 column 1)',
+      20,
+      '/home/u/app/src/a.js',
+      null,
+      null
+    ],
+    ['see docs/a.md: the table (line 3, column 2)', 8, 'docs/a.md', null, null]
+  ])(
+    'reads the location a JSON or TOML parser prints for the file it names in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
 })

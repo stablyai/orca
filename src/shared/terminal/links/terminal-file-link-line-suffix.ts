@@ -1,7 +1,8 @@
-import { parseLineColumn } from '../../file-links/file-link-location'
+import { oneBasedColumnDigits, parseLineColumn } from '../../file-links/file-link-location'
 import { isPositiveSafeInteger } from '../../validation/positive-safe-integer'
 import type { ParsedTerminalFileLink } from './terminal-links'
 import { withFileLabelLocation } from './terminal-file-link-file-label-location'
+import { createLineEndLocationReader } from './terminal-file-link-line-end-location'
 import { withoutRspecExampleId } from './terminal-rspec-example-id'
 
 // Python `File "path", line 42` (tracemalloc `lineno 42`); PyYAML `in "path", line 12, column 5`;
@@ -14,10 +15,6 @@ const QUOTED_LINE_SUFFIX_REGEX =
   /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$))/y
 const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
-
-function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
-  return zeroBasedDigits === undefined ? undefined : String(Number(zeroBasedDigits) + 1)
-}
 
 // Apache httpd prints `Syntax error on line 12 of path` and gfortran runtime prints `At line 12 of file path`,
 // naming the line before the path. Octave prints `near line 12 of file path` or
@@ -194,53 +191,6 @@ function withEnclosedLineSuffix(
   return location.line === null ? link : { ...withoutPathSuffix(link, swallowed), ...location }
 }
 
-// Babel prints `SyntaxError: path: <message> (<line>:<col>)` with a 0-based column; Prettier prints
-// `path: SyntaxError: <message> (<line>:<col>)` with a 1-based one. Only a location ending the line counts, so
-// prose that merely mentions a range is not read as one.
-const LINE_END_LOCATION_REGEX = /\((\d+):(\d+)\)\s*$/
-const MESSAGE_SEPARATOR = ': '
-const PRETTIER_MESSAGE_SEPARATOR = ': SyntaxError: '
-
-type LineEndLocation = {
-  lineStartIndex: number
-  lineDigits: string
-  columnDigits: string
-}
-
-// Why once per line: rescanning to the line end for every link is quadratic on long lines of `path: ` pairs.
-function readLineEndLocation(lineText: string): LineEndLocation | null {
-  const match = LINE_END_LOCATION_REGEX.exec(lineText)
-  if (!match) {
-    return null
-  }
-  return {
-    lineStartIndex: lineText.lastIndexOf('\n', match.index) + 1,
-    lineDigits: match[1],
-    columnDigits: match[2]
-  }
-}
-
-function withMessageLocationSuffix(
-  link: ParsedTerminalFileLink,
-  lineText: string,
-  lineEnd: LineEndLocation | null
-): ParsedTerminalFileLink {
-  if (
-    link.line !== null ||
-    !lineEnd ||
-    link.endIndex < lineEnd.lineStartIndex ||
-    !lineText.startsWith(MESSAGE_SEPARATOR, link.endIndex)
-  ) {
-    return link
-  }
-  const isPrettierError = lineText.startsWith(PRETTIER_MESSAGE_SEPARATOR, link.endIndex)
-  const location = parseLineColumn(
-    lineEnd.lineDigits,
-    isPrettierError ? lineEnd.columnDigits : oneBasedColumnDigits(lineEnd.columnDigits)
-  )
-  return location.line === null ? link : { ...link, ...location }
-}
-
 // rustdoc names a doc test `path - Item::path (line 12)`, or `path - (line 12)` for crate docs, and strips spaces from
 // the item path; libtest prints the name in `test NAME ... FAILED`, the failures list and `---- NAME stdout ----`.
 const RUST_DOCTEST_LINE_SUFFIX_REGEX = / - (?:\S+ )?\(line (\d+)\)/y
@@ -339,7 +289,7 @@ function withTrailingColumnSuffix(
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
-  const lineEnd = readLineEndLocation(lineText)
+  const withLineEndLocation = createLineEndLocationReader(lineText)
   return (link) => {
     let resolved = withoutRspecExampleId(link, lineText)
     resolved = withOdinLocationSuffix(resolved, lineText)
@@ -371,7 +321,7 @@ export function createTerminalLineSuffixReader(
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)
-    resolved = withMessageLocationSuffix(resolved, lineText, lineEnd)
+    resolved = withLineEndLocation(resolved)
     resolved = withRustDoctestLine(resolved, lineText)
     resolved = withFortranLine(resolved, lineText)
     return withTrailingColumnSuffix(resolved, lineText)
