@@ -1,3 +1,4 @@
+import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
 import { recordedAutomationChatNames } from './bot-chat-automation-origin'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
 import { expect, it, vi } from 'vitest'
@@ -390,64 +391,90 @@ it('rebuilds only the bot whose home record became a look-around run', () => {
   }
 })
 
-it('batches recorded origins and reads only open fallback chats for Activity', () => {
-  const db = new OrchestrationDb(':memory:')
-  const bot = makeTestBot({ id: 'batch' })
-  const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const inputs = { bot, workspaceId, links: [], automationById: new Map(), runs: [] }
-  const records = new Map<string, AgentSessionConversationView>()
-  const closed = new Set<string>()
-  let commit: (ids: readonly string[], tabs: boolean) => void = () => {}
-  const reader = {
-    getRecord: (id: string) => records.get(id) ?? null,
-    listRecords: () => [...records.values()],
-    lineageRevision: () => records,
-    isSessionTabRetired: (id: string) => closed.has(id),
-    onRecordsChanged: (listener: typeof commit) => {
-      commit = listener
-      return () => {}
-    }
-  }
-  const index = createBotChatTreeIndex({
-    bots: () => [bot],
-    records: () => reader,
-    db: () => db,
-    inputs: () => inputs,
-    backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
-    changed: () => {}
-  })
-  try {
-    const base = index.base(bot)
-    const ids = Array.from({ length: 50 }, (_, i) => testOrcaSessionId(`batch-session-${i}`))
-    for (const sessionId of ids) {
-      const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
-      records.set(
-        sessionId,
-        agentSessionConversationView({ ...record, location: { ...record.location, workspaceId } })
+it.each(['added', 'dirty'])(
+  'batches origins for %s chats and skips retained chats in Activity',
+  async (action) => {
+    const io = countIo()
+    try {
+      await expectIoAtScale(
+        (size) => {
+          const db = new OrchestrationDb(':memory:')
+          const bot = makeTestBot({ id: 'batch' })
+          const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+          const inputs = { bot, workspaceId, links: [], automationById: new Map(), runs: [] }
+          const records = new Map<string, AgentSessionConversationView>()
+          const closed = new Set<string>()
+          let commit: (ids: readonly string[], tabs: boolean) => void = () => {}
+          const reader = {
+            getRecord: (id: string) => records.get(id) ?? null,
+            listRecords: () => [...records.values()],
+            lineageRevision: () => records,
+            isSessionTabRetired: (id: string) => closed.has(id),
+            onRecordsChanged: (listener: typeof commit) => {
+              commit = listener
+              return () => {}
+            }
+          }
+          const index = createBotChatTreeIndex({
+            bots: () => [bot],
+            records: () => reader,
+            db: () => db,
+            inputs: () => inputs,
+            backgroundRuns: { botOfLook: () => null, botOfTidyUp: () => null },
+            changed: () => {}
+          })
+          const base = index.base(bot)
+          const ids = Array.from({ length: size }, (_, i) =>
+            testOrcaSessionId(`batch-session-${i}`)
+          )
+          for (const sessionId of ids) {
+            const record = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+            records.set(
+              sessionId,
+              agentSessionConversationView({
+                ...record,
+                location: { ...record.location, workspaceId }
+              })
+            )
+            closed.add(sessionId)
+            db.recordBotConversationActsFor(sessionId, {
+              actsFor: [...OWNER_ACTS_FOR],
+              automationId: 'deleted'
+            })
+          }
+
+          if (action === 'dirty') {
+            commit(ids, false)
+            index.base(bot)
+            closed.delete(ids[0]!)
+            for (const [id, record] of records) {
+              records.set(id, { ...record, conversationName: 'Renamed' })
+            }
+          }
+          io.spy('sql', db, 'listBotConversationActsFor')
+          return { db, index, base, bot, inputs, commit, ids }
+        },
+        ({ base, commit, ids, index, inputs, bot }) => {
+          const visits = vi.spyOn(base.chats, 'values')
+          commit(ids, action === 'dirty')
+          expect([...recordedAutomationChatNames(index, inputs)]).toEqual(
+            action === 'dirty' ? [[ids[0], 'Renamed']] : []
+          )
+          expect(index.base(bot)).toBe(base)
+          expect(visits).not.toHaveBeenCalled()
+        },
+        {
+          n: 5,
+          ceiling: { sql: 1, fs: 0, rpc: 0 },
+          io,
+          cleanup: ({ index, db }) => {
+            index.dispose()
+            db.close()
+          }
+        }
       )
-      closed.add(sessionId)
-      db.recordBotConversationActsFor(sessionId, {
-        actsFor: [...OWNER_ACTS_FOR],
-        automationId: 'deleted'
-      })
+    } finally {
+      io.restore()
     }
-    const queries = vi.spyOn(db, 'listBotConversationActsFor')
-    const visits = vi.spyOn(base.chats, 'values')
-    commit(ids, false)
-    expect(recordedAutomationChatNames(index, inputs).size).toBe(0)
-    expect(queries).toHaveBeenCalledTimes(1)
-    queries.mockClear()
-    closed.delete(ids[0]!)
-    for (const [id, record] of records) {
-      records.set(id, { ...record, conversationName: 'Renamed' })
-    }
-    commit(ids, true)
-    expect([...recordedAutomationChatNames(index, inputs)]).toEqual([[ids[0], 'Renamed']])
-    expect(index.base(bot)).toBe(base)
-    expect(queries).toHaveBeenCalledTimes(1)
-    expect(visits).not.toHaveBeenCalled()
-  } finally {
-    index.dispose()
-    db.close()
   }
-})
+)
