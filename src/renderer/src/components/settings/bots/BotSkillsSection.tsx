@@ -25,6 +25,8 @@ import {
 import { BOT_MAX_SKILL_PROJECTS, type Bot } from '../../../../../shared/bot-types'
 import {
   BOT_AGENTS_LISTING_LINKED_SKILLS,
+  canToggleBotSkillProject,
+  nextLinkedSkillProjects,
   type BotOwnSkillsView,
   type BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
@@ -239,6 +241,7 @@ function LinkProjectRow(props: {
   bot: Bot
   repos: readonly Repo[]
   linked: readonly string[]
+  linkedViews: ReadonlyMap<string, BotSkillProjectView> | null
   onChange: (next: string[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -248,25 +251,17 @@ function LinkProjectRow(props: {
     () => unlistedLinkedSkillProjectIds(props.repos, props.linked),
     [props.linked, props.repos]
   )
-  const scanIds = useMemo(
-    () => [...props.repos.map((repo) => repo.id), ...unlisted],
-    [props.repos, unlisted]
-  )
+  const scanIds = useMemo(() => props.repos.map((repo) => repo.id), [props.repos])
   const views = useBotSkillProjects(props.bot, scanIds, open)
   const shown = useMemo(
-    () => filterBotSkillPickerItems(props.repos, unlisted, query, views),
-    [props.repos, unlisted, query, views]
+    () => filterBotSkillPickerItems(props.repos, unlisted, query, views, props.linkedViews),
+    [props.repos, unlisted, query, views, props.linkedViews]
   )
-  const toggle = (repoId: string, unavailable: boolean): void => {
-    const isLinked = props.linked.includes(repoId)
-    if (!isLinked && unavailable) {
-      return
+  const toggle = (repoId: string, status: BotSkillProjectView['status'] | undefined): void => {
+    const next = nextLinkedSkillProjects(props.linked, repoId, status, BOT_MAX_SKILL_PROJECTS)
+    if (next !== null) {
+      props.onChange(next)
     }
-    props.onChange(
-      isLinked
-        ? props.linked.filter((id) => id !== repoId)
-        : [...props.linked, repoId].slice(0, BOT_MAX_SKILL_PROJECTS)
-    )
   }
   return (
     <Popover
@@ -302,22 +297,22 @@ function LinkProjectRow(props: {
               {t('settings.bots.skills.noMatch', 'No projects match your search.')}
             </CommandEmpty>
             {shown.map((repo) => {
-              const view = views?.get(repo.id)
-              const unavailable = view !== undefined ? view.status !== 'local' : repo.ssh
+              const view = views?.get(repo.id) ?? props.linkedViews?.get(repo.id)
               const linked = props.linked.includes(repo.id)
+              const allowed = canToggleBotSkillProject(linked, view?.status)
               return (
                 <CommandItem
                   key={repo.id}
                   value={repo.id}
-                  // A linked project that is remote or missing on this host can still be unlinked.
-                  disabled={unavailable && !linked}
-                  onSelect={() => toggle(repo.id, unavailable)}
+                  // Only scan-confirmed local projects can be added; already-linked projects stay removable.
+                  disabled={!allowed}
+                  onSelect={() => toggle(repo.id, view?.status)}
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
                     <Checkbox checked={linked} tabIndex={-1} aria-hidden />
                     <span className="min-w-0 flex-1 truncate">{repo.displayName}</span>
                     <span className="shrink-0 text-xs text-muted-foreground">
-                      {views ? botSkillPickerDetail(view) : null}
+                      {view ? botSkillPickerDetail(view) : null}
                     </span>
                   </span>
                 </CommandItem>
@@ -400,7 +395,13 @@ export function BotSkillsSection({
             />
           ))}
         </SettingsGroupScrollRows>
-        <LinkProjectRow bot={bot} repos={repos} linked={linked} onChange={onChange} />
+        <LinkProjectRow
+          bot={bot}
+          repos={repos}
+          linked={linked}
+          linkedViews={views}
+          onChange={onChange}
+        />
       </div>
     </section>
   )

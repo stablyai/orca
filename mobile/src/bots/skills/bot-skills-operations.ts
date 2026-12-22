@@ -1,5 +1,8 @@
 import * as z from 'zod'
+import { chunkBotSkillProjectIds } from '../../../../src/shared/bots/bot-skill-projects'
 import { hostRepoCatalogSchema } from '../../host-screen/host-screen-reply-schema'
+import { hostReadClient } from '../../query/host-read-client'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
@@ -36,6 +39,29 @@ export const botSkillProjectsScan = bindDeferredRpcOperation(
     read: rpcResultVariant('skill-projects', scanSchema)
   })
 )
+
+/** Projects' skills as the bot's host reads them, batched within the RPC cap. */
+export async function scanPhoneBotSkillProjects(
+  client: RpcClient,
+  botId: string,
+  repoIds: readonly string[]
+): Promise<PhoneSkillScan> {
+  const batches = chunkBotSkillProjectIds(repoIds)
+  const reads = await Promise.all(
+    batches.map((batch, index) =>
+      botSkillProjectsScan
+        .request(hostReadClient(client), {
+          repoIds: batch,
+          ...(index === 0 ? { botId } : {})
+        })
+        .then((reply) => botSkillProjectsScan.interpret(reply))
+    )
+  )
+  return {
+    projects: reads.flatMap((part) => part.projects),
+    ...(reads[0]?.own !== undefined ? { own: reads[0].own } : {})
+  }
+}
 
 /** The bot's host's projects, for Link a project. */
 export const botSkillHostRepos = bindDeferredRpcOperation(

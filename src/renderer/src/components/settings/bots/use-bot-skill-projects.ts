@@ -4,7 +4,6 @@ import { callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId,
-  getRepoSshConnectionId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
@@ -15,9 +14,10 @@ import {
   toRepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
 import { skillCount } from './BotSkillRowParts'
-import type {
-  BotOwnSkillsView,
-  BotSkillProjectView
+import {
+  chunkBotSkillProjectIds,
+  type BotOwnSkillsView,
+  type BotSkillProjectView
 } from '../../../../../shared/bots/bot-skill-projects'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 
@@ -39,7 +39,6 @@ export function reposOnBotHost(repos: readonly Repo[], botHostId: ExecutionHostI
 export type BotSkillPickerItem = {
   id: string
   displayName: string
-  ssh: boolean
 }
 
 /** Linked project IDs not present in the bot's host catalog stay selectable so wrong links can be unlinked. */
@@ -56,16 +55,16 @@ export function filterBotSkillPickerItems(
   repos: readonly Repo[],
   unlisted: readonly string[],
   query: string,
-  views: ReadonlyMap<string, BotSkillProjectView> | null
+  views: ReadonlyMap<string, BotSkillProjectView> | null,
+  linkedViews?: ReadonlyMap<string, BotSkillProjectView> | null
 ): BotSkillPickerItem[] {
   const hostItems = searchRepos(repos, query).map((repo) => ({
     id: repo.id,
-    displayName: repo.displayName,
-    ssh: getRepoSshConnectionId(repo) !== null
+    displayName: repo.displayName
   }))
   const needle = toRepoSearchQuery(query)
   const unlistedItems = unlisted.flatMap((id) => {
-    const displayName = views?.get(id)?.name ?? id
+    const displayName = views?.get(id)?.name ?? linkedViews?.get(id)?.name ?? id
     if (
       needle.lower &&
       indexOfRepoSearchText(displayName, needle) === -1 &&
@@ -73,7 +72,7 @@ export function filterBotSkillPickerItems(
     ) {
       return []
     }
-    return [{ id, displayName, ssh: false }]
+    return [{ id, displayName }]
   })
   return [...hostItems, ...unlistedItems]
 }
@@ -94,13 +93,19 @@ export function botSkillPickerDetail(view: BotSkillProjectView | undefined): str
 }
 
 /** The projects' skills as the bot's host reads them: its projects are that host's. */
-export function scanBotSkillProjects(
+export async function scanBotSkillProjects(
   bot: BotOnHost,
   repoIds: readonly string[]
 ): Promise<BotSkillProjectView[]> {
-  return callBotRpc<{ projects: BotSkillProjectView[] }>(bot, 'bots.skillProjects.scan', {
-    repoIds
-  }).then((answer) => answer.projects)
+  const batches = chunkBotSkillProjectIds(repoIds)
+  const answers = await Promise.all(
+    batches.map((batch) =>
+      callBotRpc<{ projects: BotSkillProjectView[] }>(bot, 'bots.skillProjects.scan', {
+        repoIds: batch
+      })
+    )
+  )
+  return answers.flatMap((answer) => answer.projects)
 }
 
 /** The projects' skills, read again whenever the list changes; null until the first read lands. */

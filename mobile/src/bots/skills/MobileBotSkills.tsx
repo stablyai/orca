@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
 import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
-import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/bot-skill-projects'
+import {
+  BOT_AGENTS_LISTING_LINKED_SKILLS,
+  canToggleBotSkillProject,
+  nextLinkedSkillProjects
+} from '../../../../src/shared/bots/bot-skill-projects'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
@@ -29,7 +33,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botSkillsListedNote } from '../mobile-bot-sheet-copy'
 import {
   botSkillHostRepos,
-  botSkillProjectsScan,
+  scanPhoneBotSkillProjects,
   type PhoneSkillProject,
   type PhoneSkillScan
 } from './bot-skills-operations'
@@ -69,23 +73,20 @@ export function useBotSkillScan(
     }
     let live = true
     const ids = key.split('\n').slice(1).filter(Boolean)
-    botSkillProjectsScan
-      .request(hostReadClient(client), { repoIds: ids, botId: bot.id })
-      .then((reply) => botSkillProjectsScan.interpret(reply))
-      .then(
-        (read) => {
-          if (live) {
-            setScan(read)
-            setFailed(false)
-          }
-        },
-        () => {
-          if (live) {
-            setScan((current) => current ?? { projects: [] })
-            setFailed(true)
-          }
+    scanPhoneBotSkillProjects(client, bot.id, ids).then(
+      (read) => {
+        if (live) {
+          setScan(read)
+          setFailed(false)
         }
-      )
+      },
+      () => {
+        if (live) {
+          setScan((current) => current ?? { projects: [] })
+          setFailed(true)
+        }
+      }
+    )
     return () => {
       live = false
     }
@@ -307,6 +308,7 @@ function LinkProjectPage(
   props: SettingsContext & {
     bot: SkillsBot
     linked: readonly string[]
+    scan: PhoneSkillScan | null
     banner: ReactNode
     save: (skillProjects: string[]) => Promise<boolean>
     onBack: () => void
@@ -345,14 +347,16 @@ function LinkProjectPage(
   const scan = useBotSkillScan(
     client,
     props.bot,
-    repos ? [...repos.map((repo) => repo.id), ...unlisted] : null,
+    repos ? repos.map((repo) => repo.id) : null,
     props.reads
   )
   const views = new Map(scan?.projects.map((project) => [project.repoId, project]))
+  const linkedViews = new Map(props.scan?.projects.map((project) => [project.repoId, project]))
+  const viewOf = (repoId: string) => views.get(repoId) ?? linkedViews.get(repoId)
   const needle = toComposedSearchQuery(query.trim())
   const shown = [
     ...(repos ?? []),
-    ...unlisted.map((id) => ({ id, displayName: views.get(id)?.name ?? id }))
+    ...unlisted.map((id) => ({ id, displayName: viewOf(id)?.name ?? id }))
   ].filter((repo) => includesComposedSearchText(repo.displayName.toLowerCase(), needle))
   const detail = (view: PhoneSkillProject | undefined) => {
     if (!view) {
@@ -368,10 +372,11 @@ function LinkProjectPage(
       ? skillCount(t, view.skills.length)
       : t('bots.skills.noneShort', 'No skills')
   }
-  const toggle = (repoId: string) => {
-    const next = picked.includes(repoId)
-      ? picked.filter((id) => id !== repoId)
-      : [...picked, repoId].slice(0, BOT_MAX_SKILL_PROJECTS)
+  const toggle = (repoId: string, status: PhoneSkillProject['status'] | undefined) => {
+    const next = nextLinkedSkillProjects(picked, repoId, status, BOT_MAX_SKILL_PROJECTS)
+    if (next === null) {
+      return
+    }
     setPicked(next)
     const mine = ++sent.current
     const failed = () => mine === sent.current && setPicked(confirmed.current)
@@ -400,9 +405,9 @@ function LinkProjectPage(
             </SettingsEmptyRow>
           ) : null}
           {shown.map((repo) => {
-            const view = views.get(repo.id)
-            const unavailable = view !== undefined && view.status !== 'local'
+            const view = viewOf(repo.id)
             const isLinked = picked.includes(repo.id)
+            const allowed = canToggleBotSkillProject(isLinked, view?.status)
             return (
               <ListRow
                 key={repo.id}
@@ -410,9 +415,9 @@ function LinkProjectPage(
                 value={detail(view)}
                 selected={isLinked}
                 accessibilityRole="checkbox"
-                // A linked project that is remote or missing on this host can still be unlinked.
-                disabled={!props.online || (unavailable && !isLinked)}
-                onPress={() => toggle(repo.id)}
+                // Only scan-confirmed local projects can be added; already-linked projects stay removable.
+                disabled={!props.online || !allowed}
+                onPress={() => toggle(repo.id, view?.status)}
               />
             )
           })}
