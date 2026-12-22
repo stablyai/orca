@@ -32574,6 +32574,13 @@
         "label": "搜尋項目",
         "placeholder": "搜尋項目…",
         "noMatches": "沒有與「{{query}}」符合的項目。"
+      },
+      "commentWait": {
+        "working": "正在處理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在壓縮聊天…",
+        "starting": "正在啟動…",
+        "attention": "在聊天中等你回覆"
       }
     },
     "search": {

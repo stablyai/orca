@@ -13,6 +13,7 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
+import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
 import { useActivityBotCount } from '../activity/use-activity-bot-items'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
@@ -157,6 +158,12 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   useFocusEffect(
     useCallback(() => {
       let stale = false
+      // Revalidate cached bot items on Home focus so unseen relayed count changes refresh on return.
+      void queryClient.invalidateQueries({
+        queryKey: ['orca'],
+        predicate: ({ queryKey }) => queryKey[2] === activityBotItemsQuery.family,
+        refetchType: 'none'
+      })
       setHomeFocused(true)
       void loadHostCatalog()
         // A failed read proves nothing about the desktops; keep the ones already shown.
@@ -191,14 +198,25 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
         stale = true
         setHomeFocused(false)
       }
-    }, [router])
+    }, [queryClient, router])
   )
 
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
   const sortedHostCatalog = useMemo(() => sortHostsByLastConnected(hostCatalog), [hostCatalog])
   // One clock for every agent count, so Feed, the Agents badge and each desktop agree.
   const now = useNow(30_000, homeFocused)
-  const { refreshAgents, refetchWrittenAgents } = useHomeAgentRefetch(allClientsRef)
+  const { refreshAgents: refreshHomeAgents, refetchWrittenAgents } =
+    useHomeAgentRefetch(allClientsRef)
+  const refreshAgents = useCallback(async (): Promise<void> => {
+    // Mark unobserved past-cap bot-item entries stale; refreshHomeAgents refetches active ones.
+    await queryClient.invalidateQueries({
+      queryKey: ['orca'],
+      predicate: ({ queryKey }) => queryKey[2] === activityBotItemsQuery.family,
+      type: 'inactive',
+      refetchType: 'none'
+    })
+    await refreshHomeAgents()
+  }, [queryClient, refreshHomeAgents])
   const agentActivity = useAgentActivityWrites(allClients, refetchWrittenAgents)
   const { pendingActivity } = agentActivity
   const agentList = useMemo<AgentListInput>(
@@ -257,6 +275,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     now,
     ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
+  // Omit unfetchedItemsByBot; needsYou.unfetchedAsks already counts every bot's unread items.
   const botAsks = useMemo(
     () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]

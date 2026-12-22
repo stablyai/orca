@@ -164,6 +164,7 @@ export function MobileHomeBotsTab(props: {
   const listedRows = useWhileActive(rows, props.active)
   const folderSource = useWhileActive(data.bots.folderSource, props.active)
   const activeAsks = useWhileActive(data.needsYou.asks, props.active)
+  const activeUnfetchedItemsByBot = useWhileActive(data.needsYou.unfetchedItemsByBot, props.active)
   const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
   const activeNow = useWhileActive(data.agentList.now, props.active)
   const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
@@ -175,6 +176,7 @@ export function MobileHomeBotsTab(props: {
   const { askLines, askCount } = useHomeBotAskLines({
     asks: activeAsks,
     rows: listedRows,
+    unfetchedItemsByBot: activeUnfetchedItemsByBot,
     now: activeNow,
     onOpenBot
   })

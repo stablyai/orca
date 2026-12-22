@@ -32421,6 +32421,13 @@
         "label": "Elemente suchen",
         "placeholder": "Elemente suchen…",
         "noMatches": "Keine Elemente passen zu „{{query}}“."
+      },
+      "commentWait": {
+        "working": "Arbeitet daran…",
+        "busy": "Beendet noch etwas…",
+        "compacting": "Komprimiert den Chat…",
+        "starting": "Startet…",
+        "attention": "Wartet im Chat auf dich"
       }
     },
     "search": {

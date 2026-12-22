@@ -32725,6 +32725,13 @@
         "label": "項目を検索",
         "placeholder": "項目を検索…",
         "noMatches": "「{{query}}」に一致する項目はありません。"
+      },
+      "commentWait": {
+        "working": "対応中…",
+        "busy": "別の作業を完了中…",
+        "compacting": "チャットを圧縮中…",
+        "starting": "起動中…",
+        "attention": "チャットで返答待ち"
       }
     },
     "search": {
