@@ -8,7 +8,6 @@ import {
   type LocalGitExecOptions
 } from '../../git/refs/resolution/repo-default-base-ref'
 import {
-  listCachedRemoteNames,
   readSignedCachedRemoteNames,
   rememberSignedRemoteNames
 } from '../../git/remotes/remote-name-listing'
@@ -20,6 +19,39 @@ import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fet
 
 function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
   return { remote, branch, ref: `refs/remotes/${remote}/${branch}`, base: `${remote}/${branch}` }
+}
+
+// A stale unsigned listing can point a new checkout at the wrong remote.
+async function verifiedRemoteNames(
+  repoPath: string,
+  gitOptions: LocalGitExecOptions
+): Promise<string[]> {
+  const listingOptions = {
+    ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
+    ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {})
+  }
+  const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
+    repoPath,
+    listingOptions
+  )
+  if (cached !== null) {
+    return cached
+  }
+  if (gitOptions.canStart && !gitOptions.canStart()) {
+    return []
+  }
+  const { stdout } = await withRepositoryGitCause(
+    repoPath,
+    gitOptions,
+    { family: 'refs', reason: 'remote-probe', cache: 'miss' },
+    () => gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
+  )
+  const remotes = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+  await rememberSignedRemoteNames(repoPath, remotes, configSignature, listingOptions)
+  return remotes
 }
 
 export async function resolveRemoteTrackingBase(
@@ -42,33 +74,7 @@ export async function resolveRemoteTrackingBase(
     return null
   }
   try {
-    const listingOptions = {
-      ...(gitOptions.wslDistro ? { wslDistro: gitOptions.wslDistro } : {}),
-      ...(gitOptions.admissionTier ? { admissionTier: gitOptions.admissionTier } : {})
-    }
-    const { remotes: cached, configSignature } = await readSignedCachedRemoteNames(
-      repoPath,
-      listingOptions
-    )
-    let remotes: string[]
-    if (cached !== null) {
-      remotes = cached
-    } else {
-      if (gitOptions.canStart && !gitOptions.canStart()) {
-        return null
-      }
-      const { stdout } = await withRepositoryGitCause(
-        repoPath,
-        gitOptions,
-        { family: 'refs', reason: 'remote-probe', cache: 'miss' },
-        () => gitExecFileAsync(['remote'], gitExecOptions(repoPath, gitOptions))
-      )
-      remotes = stdout
-        .split(/\r?\n/)
-        .map((line) => line.trim())
-        .filter(Boolean)
-      await rememberSignedRemoteNames(repoPath, remotes, configSignature, listingOptions)
-    }
+    const remotes = await verifiedRemoteNames(repoPath, gitOptions)
     const remote = remotes
       .filter((candidate) => shortBaseBranch.startsWith(`${candidate}/`))
       .sort((a, b) => b.length - a.length)[0]
@@ -114,7 +120,7 @@ export async function resolveRemoteOnlyBase(
   if (tag.status === 'present') {
     return null
   }
-  const remotes = (await listCachedRemoteNames(repoPath, null, gitOptions)) ?? []
+  const remotes = await verifiedRemoteNames(repoPath, gitOptions)
   // A single-branch clone can have the fork's tracking ref before it has origin's.
   const remote = remotes.includes('origin') ? 'origin' : remotes[0]
   if (!remote) {
