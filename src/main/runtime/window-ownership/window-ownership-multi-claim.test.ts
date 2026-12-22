@@ -461,13 +461,17 @@ describe('multi-claim windows', () => {
     expect(service.ownerOf(workspaceIdentityOf(HOST, BOT_2_HOME))).toBe(botWin.windowKey)
     expect(service.ownerOf(workspaceIdentityOf(HOST, groupHome))).toBe(botWin.windowKey)
 
-    // Mismatched kinds are still refused.
+    // Project claims are still refused on sidebar windows (and vice versa).
     expect(
-      await service.claim(wsClaim(WS_1), { windowKey: botWin.windowKey }, { cause: 'user' })
+      await service.claim(
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
+        { windowKey: botWin.windowKey },
+        { cause: 'user' }
+      )
     ).toEqual({ ok: false, code: 'invalid_target' })
     expect(
       await service.claim(
-        { kind: 'bot', hostId: HOST, homeWorkspaceKey: BOT_1_HOME, botId: 'bot-1' },
+        { kind: 'project', hostId: HOST, repoId: REPO_A },
         { windowKey: wsWin.windowKey },
         { cause: 'user' }
       )

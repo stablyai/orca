@@ -109,6 +109,12 @@ describe('resolveBotBatchMenuPlan', () => {
         windowKey: 'win-bot',
         label: 'Lark',
         action: 'claim'
+      },
+      {
+        kind: 'workspace',
+        windowKey: 'win-ws',
+        label: 'Alpha · main',
+        action: 'claim'
       }
     ])
   })

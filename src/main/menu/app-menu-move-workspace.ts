@@ -4,6 +4,7 @@ import {
   type WindowClaim,
   type WindowWorkspaceRef
 } from '../../shared/window-ownership/window-claims'
+import { isSoleNonFloatingClaim } from '../../shared/window-ownership/window-move-planner'
 import {
   folderWorkspaceKey,
   parseWorkspaceKey
@@ -26,6 +27,16 @@ export function resolveLocalBotForWorkspaceRef(
   )
   return bot ? { botId: bot.id } : null
 }
+
+const claimMatchesActive =
+  (active: WindowWorkspaceRef) =>
+  (claim: WindowClaim): boolean =>
+    (claim.kind === 'bot' &&
+      claim.hostId === active.hostId &&
+      claim.homeWorkspaceKey === active.workspaceKey) ||
+    (claim.kind === 'workspace' &&
+      claim.hostId === active.hostId &&
+      claim.workspaceKey === active.workspaceKey)
 
 /** Whether "Move Workspace to New Window" can pop out the focused window's active workspace. */
 export function canMoveWorkspaceToNewWindowFromFocused(params: {
@@ -54,21 +65,10 @@ export function canMoveWorkspaceToNewWindowFromFocused(params: {
   if (!active) {
     return false
   }
-  const primary = ownership
+  const windowClaims = ownership
     .claimsSnapshot()
-    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims[0]
-  if (
-    primary?.kind === 'bot' &&
-    primary.hostId === active.hostId &&
-    primary.homeWorkspaceKey === active.workspaceKey
-  ) {
-    return false
-  }
-  return !(
-    primary?.kind === 'workspace' &&
-    primary.hostId === active.hostId &&
-    primary.workspaceKey === active.workspaceKey
-  )
+    .claims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
+  return !isSoleNonFloatingClaim(windowClaims, claimMatchesActive(active))
 }
 
 /** Execute "Move Workspace to New Window" and surface refusal feedback instead of silently doing nothing. */
@@ -114,17 +114,9 @@ export async function executeMoveWorkspaceToNewWindowFromMenu(params: {
     return false
   }
   const snapshotClaims = ownership.claimsSnapshot?.().claims ?? []
-  const primaryClaim = snapshotClaims.find((entry) => entry.windowKey === focusedWindowKey)
-    ?.claims[0]
-  if (
-    (primaryClaim?.kind === 'bot' &&
-      primaryClaim.hostId === activeWorkspace.hostId &&
-      primaryClaim.homeWorkspaceKey === activeWorkspace.workspaceKey) ||
-    (primaryClaim?.kind === 'workspace' &&
-      primaryClaim.hostId === activeWorkspace.hostId &&
-      primaryClaim.workspaceKey === activeWorkspace.workspaceKey)
-  ) {
-    // Already viewing this window's own primary workspace.
+  const windowClaims = snapshotClaims.find((entry) => entry.windowKey === focusedWindowKey)?.claims
+  if (isSoleNonFloatingClaim(windowClaims, claimMatchesActive(activeWorkspace))) {
+    // Already viewing this window's sole non-floating claim.
     return false
   }
   // Reuse any matching live bot/group claim (including paired groups) before falling back to local catalogs.
