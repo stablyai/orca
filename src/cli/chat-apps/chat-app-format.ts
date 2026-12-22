@@ -65,7 +65,7 @@ export function formatCoreActionResult(
           ),
           ...(message.files ?? []).map(
             (file) =>
-              `[Quibo: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
+              `[Orca: file ${file.id}: ${authorName(file.name)}${file.type ? `, ${file.type}` : ''}${file.size === undefined ? '' : `, ${formatFileSize(file.size)}`}; --download ${file.id} saves it]`
           )
         ].join('\n')
       )

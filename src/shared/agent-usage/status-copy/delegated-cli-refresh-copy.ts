@@ -40,6 +40,6 @@ export function getDelegatedCliRefreshLabel(
 export function getMistralVibeRefreshMessage(t: UsageCopyTranslate): string {
   return t(
     'auto.components.status.bar.tooltip.mistralVibe.refresh.message',
-    'Run vibe in a terminal on the computer running Quibo and wait for it to start, then retry usage.'
+    'Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage.'
   )
 }

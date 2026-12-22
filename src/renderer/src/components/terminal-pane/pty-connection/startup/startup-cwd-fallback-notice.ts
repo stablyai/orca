@@ -1,5 +1,6 @@
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
+import { brandDisplayText } from '../../../../../../shared/quibo/display-text'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
@@ -14,7 +15,7 @@ export function writeStartupCwdFallbackNotice(
   if (!result.startupCwdFallback) {
     return
   }
-  writeTerminalOutput(session.pane.terminal, STARTUP_CWD_FALLBACK_NOTICE, {
+  writeTerminalOutput(session.pane.terminal, brandDisplayText(STARTUP_CWD_FALLBACK_NOTICE), {
     foreground: shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)
   })
 }

@@ -132,7 +132,7 @@ export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
   {
     id: 'question',
     turns: [
-      { message: "what's the difference between a worktree and a folder workspace in Quibo?" }
+      { message: "what's the difference between a worktree and a folder workspace in Orca?" }
     ],
     state: EMPTY_WORLD,
     checks: [[noStart]]

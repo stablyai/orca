@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { brandName } from '../../../shared/quibo/branding'
 import { KNOWN_RATE_LIMIT_ERRORS_C } from '../../../shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog-c'
 import {
   formatRateLimitUserFacingError,
@@ -123,7 +124,7 @@ const CASES: Case[] = [
   [
     AG,
     'antigravityUsageCommandUnsupported',
-    `${NA} This version of the Antigravity CLI answers \`/usage\` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update \`agy\` and restart Quibo.`
+    `${NA} This version of the Antigravity CLI answers \`/usage\` as a prompt instead of a command, so Orca stopped asking rather than spend quota on it. Update \`agy\` and restart Orca.`
   ],
   [
     AG,
@@ -256,7 +257,9 @@ describe('rate-limit provider error catalog C', () => {
     const english = translatorFor(readJson(`${dir}/en.json`))
     const zhHant = readJson(`${dir}/zh-Hant.json`)
     for (const [, key, message] of CASES) {
-      expect(formatRateLimitUserFacingError(message, english), key).toBe(message)
+      expect([message, brandName(message)], key).toContain(
+        formatRateLimitUserFacingError(message, english)
+      )
       expect(lookup(zhHant, fullKey(key)), key).toBeDefined()
       const translated = formatRateLimitUserFacingError(message, translatorFor(zhHant))
       expect(translated, key).not.toBe(message)

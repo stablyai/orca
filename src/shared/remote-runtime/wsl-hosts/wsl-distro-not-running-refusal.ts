@@ -9,7 +9,7 @@ export function wslDistroStoppedMessage(distro: string, retryStartsIt = true): s
 }
 
 export function wslDistroUnverifiableMessage(distro: string): string {
-  return `WSL didn't answer whether '${distro}' is running, so Quibo left it alone. Retry in a moment.`
+  return `WSL didn't answer whether '${distro}' is running, so Orca left it alone. Retry in a moment.`
 }
 
 /** The stable code an offline-bridge refusal carries in its text (only text crosses IPC and RPC). */
@@ -30,11 +30,11 @@ export function wslBridgeOfflineMessage(
   driveProject = false
 ): string {
   if (driveProject && !drive) {
-    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Quibo no longer opens from Windows. Remove it from Quibo (its files stay in WSL), or open it from a WSL terminal.`
+    return `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_PROJECT_MARK}: this workspace is inside WSL, which Orca no longer opens from Windows. Remove it from Orca (its files stay in WSL), or open it from a WSL terminal.`
   }
   return drive
-    ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Quibo.`
-    : `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Quibo.`
+    ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`
+    : `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca.`
 }
 
 const escapeMark = (mark: string): string => mark.replace(/[()]/g, '\\$&')

@@ -4,12 +4,14 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { isProtectedPluginTranslationPath } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
+import { mergeLocaleOverlay } from '../../../shared/quibo/locale-overlay'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type * as FsPromises from 'node:fs/promises'
 
 const ENGLISH_PATH = resolve('src/renderer/src/i18n/locales/en.json')
+const QUIBO_ENGLISH_PATH = resolve('src/renderer/src/i18n/quibo/en.json')
 
 const english = vi.hoisted(() => {
   const texts: (string | null)[] = []
@@ -74,7 +76,12 @@ function tree(entries: [string, string][]): Record<string, unknown> {
   return root
 }
 
-const ENGLISH_LEAVES = leafPaths(JSON.parse(readFileSync(ENGLISH_PATH, 'utf8')))
+const ENGLISH_LEAVES = leafPaths(
+  mergeLocaleOverlay(
+    JSON.parse(readFileSync(ENGLISH_PATH, 'utf8')),
+    JSON.parse(readFileSync(QUIBO_ENGLISH_PATH, 'utf8'))
+  )
+)
 const ELIGIBLE = ENGLISH_LEAVES.filter(
   ([path, value]) => value.length > 0 && !isProtectedPluginTranslationPath(path)
 )

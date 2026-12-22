@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { i18n } from '@/i18n/i18n'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { brandName } from '../../../../shared/quibo/branding'
 import {
   CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE,
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
@@ -57,7 +58,7 @@ afterEach(async () => {
 describe('getClaudeAccountErrorDescription missing Claude Code CLI', () => {
   it('renders the exact English producer text through every IPC wrapper', () => {
     for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
-      expect(getClaudeAccountErrorDescription(error)).toBe(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+      expect(getClaudeAccountErrorDescription(error)).toBe(brandName(CLAUDE_CLI_NOT_FOUND_MESSAGE))
     }
   })
 
@@ -84,7 +85,9 @@ describe('getClaudeAccountErrorDescription missing Claude Code CLI', () => {
 describe('getClaudeOnboardingSignInErrorDescription', () => {
   it('renders the exact English producer text through every IPC wrapper', () => {
     for (const error of viaIpc(CLAUDE_CLI_NOT_FOUND_MESSAGE)) {
-      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+      expect(getClaudeOnboardingSignInErrorDescription(error)).toBe(
+        brandName(CLAUDE_CLI_NOT_FOUND_MESSAGE)
+      )
     }
   })
 

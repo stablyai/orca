@@ -1,3 +1,4 @@
+import { brandDisplayText } from '../../../../../../../shared/quibo/display-text'
 import { Fragment, useId, useLayoutEffect, useRef } from 'react'
 import { Zap } from 'lucide-react'
 import { cn } from '@/lib/class-names'
@@ -83,7 +84,7 @@ function LevelSegment(props: {
         translateClaudeBuiltinModelDescription(choice.value, choice.description, t),
         t
       )
-    : choice.description
+    : choice.description && brandDisplayText(choice.description)
   // What the segment's text leaves out: the full name behind an abbreviation, and the description.
   const detail = [label === shortLabel ? null : label, description].filter(Boolean).join(' ')
   // A choice with its own short text keeps its full label as the name, not only as a description.

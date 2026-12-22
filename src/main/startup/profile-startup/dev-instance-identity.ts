@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
-const BASE_APP_NAME = 'Quibo'
+const BASE_APP_NAME = APP_NAME
 const BASE_APP_USER_MODEL_ID = 'dev.quibo.app'
 const MAX_LABEL_LENGTH = 80
 

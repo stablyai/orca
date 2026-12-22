@@ -7,6 +7,7 @@ import process from 'node:process'
 import ts from 'typescript-api'
 
 import { LOCALIZATION_SURFACES, readLocalizationSurface } from './localization-surfaces.mjs'
+import { readCatalogTexts, readMergedCatalog, writeMergedCatalog } from './quibo-locale-overlay.mjs'
 import {
   collectGenericTermRegressions,
   collectGlossaryViolations,
@@ -390,16 +391,17 @@ function collectDuplicateCatalogKeys(fileName, text) {
   return duplicates
 }
 
-async function readCatalogFile(catalogPath) {
-  const text = await fs.readFile(catalogPath, 'utf8')
-  const duplicates = collectDuplicateCatalogKeys(path.basename(catalogPath), text)
+async function readCatalogFile(root, surface, catalogPath) {
+  const duplicates = (await readCatalogTexts(root, surface, catalogPath)).flatMap((text) =>
+    collectDuplicateCatalogKeys(path.basename(catalogPath), text)
+  )
   if (duplicates.length > 0) {
     console.error('Localization catalog has duplicate keys; JSON keeps only the last value.')
     console.error('')
     console.error(duplicates.map((duplicate) => `- ${duplicate}`).join('\n'))
     return undefined
   }
-  return JSON.parse(text)
+  return readMergedCatalog(root, surface, catalogPath)
 }
 
 function verifyLocaleCatalog(enCatalog, localeName, localeCatalog) {
@@ -538,7 +540,7 @@ export async function main(
   const localesDir = path.join(root, surface.localesDir)
   const catalogPath = path.join(localesDir, 'en.json')
   const enCatalogLabel = normalizePath(root, catalogPath)
-  const catalog = await readCatalogFile(catalogPath)
+  const catalog = await readCatalogFile(root, surface, catalogPath)
   if (catalog === undefined) {
     return 1
   }
@@ -585,7 +587,7 @@ export async function main(
     const missingFallbacks = referencesMissingFallbacks(missing)
     if (options.fix && missingFallbacks.length === 0) {
       const added = applyMissingEnglishEntries(catalog, missing)
-      await fs.writeFile(catalogPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8')
+      await writeMergedCatalog(root, surface, catalogPath, catalog)
       catalogKeys = new Set(flattenCatalogKeys(catalog))
       console.log(`Added ${added} missing localization key(s) to en.json.`)
     } else {
@@ -635,12 +637,17 @@ export async function main(
   for (const fileName of localeFiles) {
     const localeName = fileName.replace(/\.json$/, '')
     const localeCatalogPath = path.join(localesDir, fileName)
-    let localeCatalog = await readCatalogFile(localeCatalogPath)
+    let localeCatalog = await readCatalogFile(root, surface, localeCatalogPath)
     if (localeCatalog === undefined || reportDottedCatalogKeys(fileName, localeCatalog) !== 0) {
       return 1
     }
     if (surface.fillsPluralForms) {
-      const plural = await syncLocalePluralForms(localeCatalogPath, localeCatalog, options.fix)
+      const plural = await syncLocalePluralForms(
+        localeCatalogPath,
+        localeCatalog,
+        options.fix,
+        (filled) => writeMergedCatalog(root, surface, localeCatalogPath, filled)
+      )
       if (!plural.ok) {
         console.error(
           `Run \`${surface.syncCatalogCommand}\` to copy them from each \`_other\` form.`

@@ -1,3 +1,4 @@
+import { brandDisplayText } from '../../../../../../src/shared/quibo/display-text'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type {
   SessionOptionDescriptor,
@@ -131,7 +132,7 @@ export function mobileSessionOptionChoiceCopy(
           translateClaudeBuiltinModelDescription(choice.value, choice.description, t),
           t
         )
-      : choice.description
+      : choice.description && brandDisplayText(choice.description)
   return {
     label: nativeChatSessionChoiceLabel(choice, mobileNativeChatSessionOptionSay(t), descriptor.id),
     ...(description ? { description } : {})

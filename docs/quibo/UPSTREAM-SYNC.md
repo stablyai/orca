@@ -30,15 +30,18 @@ Merge, never rebase or cherry-pick.
 
 `ours` is Quibo, `theirs` is upstream. Resolve hunk by hunk. `git checkout --theirs <file>` replaces the whole file and silently drops every Quibo change in it.
 
-| Conflict                                          | Rule                                                                                                                                             |
-| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `src/packages/quibo`, `docs/quibo`, Quibo plugins | Keep ours.                                                                                                                                       |
-| User-visible text                                 | Take upstream's new wording and behavior, then re-apply the Quibo name. Keep the MIT credit. Don't rename internal identifiers.                  |
-| Updater, reporting, star prompts, plugin catalogs | Keep the gates in `src/shared/upstream-services.ts`.                                                                                             |
-| Locale JSON                                       | Keep upstream's new keys and our Quibo wording. Then run `pnpm sync:localization-catalog` and `pnpm verify:localization-catalogs` (needs `bun`). |
-| Tests                                             | Match the resolved code.                                                                                                                         |
-| `pnpm-lock.yaml`                                  | Take upstream's, then run `pnpm install` to re-add our dependencies.                                                                             |
-| Unsure                                            | Stop and ask. `git merge --abort` costs nothing but the resolutions not yet recorded.                                                            |
+| Conflict                                          | Rule                                                                                                                            |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `src/packages/quibo`, `docs/quibo`, Quibo plugins | Keep ours.                                                                                                                      |
+| Text in `src/cli`, `src/shared`                   | Take upstream's, name included. See [BRANDING.md](./BRANDING.md) for where the Quibo name is added.                             |
+| User-visible text elsewhere                       | Take upstream's new wording and behavior, then re-apply the Quibo name. Keep the MIT credit. Don't rename internal identifiers. |
+| Updater, reporting, star prompts, plugin catalogs | Keep the gates in `src/shared/upstream-services.ts`.                                                                            |
+| Locale JSON in `i18n/locales`                     | Take upstream's whole file. Quibo's text lives in `i18n/quibo`; then run the commands below the table.                          |
+| Tests                                             | Match the resolved code.                                                                                                        |
+| `pnpm-lock.yaml`                                  | Take upstream's, then run `pnpm install` to re-add our dependencies.                                                            |
+| Unsure                                            | Stop and ask. `git merge --abort` costs nothing but the resolutions not yet recorded.                                           |
+
+After taking upstream's locale files, run `pnpm sync:localization-catalog`, `pnpm sync:localization-runtime-catalog` and `pnpm verify:localization-catalogs` (needs `bun`). They read Orca's catalogs with Quibo's on top and write only to `src/renderer/src/i18n/quibo`.
 
 Then `git add` the resolved files and `git commit`.
 
@@ -47,9 +50,11 @@ Then `git add` the resolved files and `git commit`.
 A clean merge can still bring back the Orca name or a new call to an upstream service. Review these:
 
 ```sh
-# New "Orca" text and new upstream URLs
+# New "Orca" text that needs an entry in src/renderer/src/i18n/quibo, and new upstream URLs
 git diff HEAD^1 HEAD -- src/renderer/src/i18n/locales/en.json | grep -E '^\+.*Orca'
 git diff -U0 HEAD^1 HEAD -- src ':!*.test.*' | grep -E '^\+.*(stablyai|onorca)'
+# Name-only edits to files whose text stays upstream's (must find none)
+node config/quibo-branding/verify-upstream-text.mjs upstream/main src/cli src/shared src/renderer/src/i18n/locales src/renderer/src/i18n/en-runtime-required.json
 # New or changed workflows, which may run on the fork
 git diff --stat HEAD^1 HEAD -- .github/workflows
 # Fork changes outside Quibo-owned paths (report only, never fails)

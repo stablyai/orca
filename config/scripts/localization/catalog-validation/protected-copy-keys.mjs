@@ -6,6 +6,8 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
+import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
+import { readMergedCatalog } from './quibo-locale-overlay.mjs'
 import { collectSourceFiles, LOCALIZATION_SOURCE_ROOTS } from './verify-localization-catalog.mjs'
 import { collectKeyLiterals } from '../source-extraction/verify-localization-extraction.mjs'
 
@@ -206,7 +208,11 @@ async function readSources(root) {
 }
 
 export async function main(root = process.cwd(), args = process.argv.slice(2)) {
-  const english = JSON.parse(await fs.readFile(path.join(root, EN_CATALOG_PATH), 'utf8'))
+  const english = await readMergedCatalog(
+    root,
+    LOCALIZATION_SURFACES.desktop,
+    path.join(root, EN_CATALOG_PATH)
+  )
   const englishPaths = flattenCatalog(english)
   const sources = await readSources(root)
   const generated = collectProtectedCopyKeys(sources, englishPaths)

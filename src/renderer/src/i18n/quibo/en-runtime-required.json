@@ -1,0 +1,594 @@
+{
+  "accounts": {
+    "antigravity": {
+      "switchSessions": {
+        "bodyFreshCount_one": "{{count}} of them starts a new conversation, because Quibo doesn't know which one it was in.",
+        "bodyFreshCount_other": "{{count}} of them start new conversations, because Quibo doesn't know which ones they were in.",
+        "freshRestarts_one": "{{count}} starts a new conversation, because Quibo doesn't know which one it was in.",
+        "freshRestarts_other": "{{count}} start new conversations, because Quibo doesn't know which ones they were in."
+      }
+    },
+    "hostSignIn": {
+      "errors": {
+        "noPrompt": "The server's login command didn't show a sign-in link within a minute. Update Quibo on the server, then try again."
+      }
+    }
+  },
+  "agentLaunch": {
+    "opencode": {
+      "versionUnreadable": "Quibo could not read the OpenCode version. Run the configured OpenCode command with --version to check its output, or omit the model choice."
+    }
+  },
+  "aiVault": {
+    "scanIssues": {
+      "orcaJournalScanIncomplete": "Quibo chat history scan incomplete: {{detail}}",
+      "orcaJournalScannerUnavailable": "Quibo chat history was skipped because its scanner could not start.",
+      "scannerMissing": "The session scanner is missing from this Quibo install. Reinstalling Quibo restores it.",
+      "wslTranscriptFsCapacity": "WSL transcript discovery is temporarily unavailable because too many filesystem requests are already waiting. Try again shortly or restart Quibo if the issue continues.",
+      "wslTranscriptFsProcessFailed": "WSL transcript files are temporarily unavailable because the filesystem helper process failed ({{detail}}). Try again shortly or restart Quibo if the issue continues.",
+      "wslTranscriptFsSlow": "WSL transcript files are temporarily unavailable because filesystem access is taking too long. Try again shortly or restart Quibo if the issue continues."
+    }
+  },
+  "auto": {
+    "components": {
+      "NativeChatResumeToast": {
+        "stoppedRestart_one": "{{count}} agent stopped when Quibo closed.",
+        "stoppedRestart_other": "{{count}} agents stopped when Quibo closed.",
+        "stoppedUpdate_one": "{{count}} agent stopped when Quibo updated.",
+        "stoppedUpdate_other": "{{count}} agents stopped when Quibo updated."
+      },
+      "editor": {
+        "editor": {
+          "save": {
+            "bytesUpdateRequired": "Saving binary files here requires a newer Quibo server. Update the Quibo server and try again."
+          }
+        }
+      },
+      "right": {
+        "sidebar": {
+          "checks": {
+            "panel": {
+              "review": {
+                "auth_required": {
+                  "body": "{{provider}} must be connected in this environment before Quibo can create a {{reviewLabel}}."
+                },
+                "cli": {
+                  "body": "Quibo could not run {{provider}} CLI in this environment. Set it up here, then retry."
+                },
+                "fork": {
+                  "body": "Quibo cannot create a {{reviewLabel}} from this fork head here."
+                },
+                "skipped": {
+                  "archived": {
+                    "body": "This repository is archived, so Quibo is not refreshing {{reviewLabel}} status."
+                  },
+                  "disconnected": {
+                    "body": "This repository's execution host is disconnected, so Quibo cannot refresh {{reviewLabel}} status."
+                  },
+                  "host_off": {
+                    "body": "Quibo refreshes {{reviewLabel}} status through this project’s WSL host, which is off. Reconnect it to refresh."
+                  },
+                  "not_git": {
+                    "body": "Quibo could not treat this folder as a Git repository for {{reviewLabel}} status."
+                  },
+                  "remote": {
+                    "body": "Quibo could not refresh {{reviewLabel}} status for this remote context. Retry after the host is available."
+                  }
+                },
+                "unsupported": {
+                  "body": "This repository provider does not support creating a {{reviewLabel}} from Quibo."
+                }
+              }
+            }
+          }
+        }
+      },
+      "settings": {
+        "PluginConsentDialog": {
+          "capability": {
+            "automationWrite": "Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Quibo asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)",
+            "historyRead": "Read the list of your past agent sessions on this computer, from the history files of the coding agents Quibo supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
+          }
+        },
+        "agent-status-hooks-copy": {
+          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Quibo’s hooks."
+        },
+        "restartServer": {
+          "terminalsRunning_one": "{{count}} terminal is still running on this host. Close it, then restart Quibo’s server.",
+          "terminalsRunning_other": "{{count}} terminals are still running on this host. Close them, then restart Quibo’s server."
+        },
+        "sshHostServer": {
+          "automationsLeftDisabled_one": "This host’s Quibo server took over {{count}} automation but couldn’t turn it back on. Turn it on in Automations.",
+          "automationsLeftDisabled_other": "This host’s Quibo server took over {{count}} automations but couldn’t turn them back on. Turn them on in Automations.",
+          "linkedProjects": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
+          "linkedProjects_one": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automation there were not moved, and worktrees it created there show as external worktrees.",
+          "linkedProjects_other": "This host’s Quibo server already had {{paths}}, so this desktop now uses the server’s copy. This desktop’s tabs and {{count}} automations there were not moved, and worktrees it created there show as external worktrees.",
+          "olderTerminals": "{{count}} terminals started by an older version of Quibo are still running on this host, and they don’t stop on their own. Close them in that version of Quibo or end them on the host, then reconnect.",
+          "olderTerminals_one": "{{count}} terminal started by an older version of Quibo is still running on this host, and it doesn’t stop on its own. Close it in that version of Quibo or end it on the host, then reconnect.",
+          "olderTerminals_other": "{{count}} terminals started by an older version of Quibo are still running on this host, and they don’t stop on their own. Close them in that version of Quibo or end them on the host, then reconnect."
+        }
+      },
+      "sidebar": {
+        "AddRemoteHostDialog": {
+          "sshImportSynced": "Added {{value0}} host{{value1}} to Quibo.",
+          "sshImportSynced_one": "Added {{count}} host to Quibo.",
+          "sshImportSynced_other": "Added {{count}} hosts to Quibo."
+        },
+        "DeleteWorktreeDialog": {
+          "removeBatchFolder_one": "Remove <target>{{count}} workspace</target> from Quibo. Project folders on disk will not be deleted.",
+          "removeBatchFolder_other": "Remove <target>{{count}} workspaces</target> from Quibo. Project folders on disk will not be deleted.",
+          "removeBatchMixed_one": "Remove <target>{{count}} workspace</target> from Quibo. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Quibo workspace entry.",
+          "removeBatchMixed_other": "Remove <target>{{count}} workspaces</target> from Quibo. Git worktrees will also be removed from git and disk; folder workspaces will only remove the Quibo workspace entry.",
+          "removeWithChildrenFolder_one": "Removes this workspace and {{count}} child from Quibo. Folders on disk are kept.",
+          "removeWithChildrenFolder_other": "Removes this workspace and {{count}} children from Quibo. Folders on disk are kept.",
+          "removeWithChildrenMixed_one": "Removes this workspace and {{count}} child from Quibo. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk.",
+          "removeWithChildrenMixed_other": "Removes this workspace and {{count}} children from Quibo. Git worktrees and merged branches are deleted from disk; folder workspaces stay on disk."
+        },
+        "HostRemoveDialog": {
+          "alsoRemoveWorkspaces_one": "Also remove this workspace from Quibo",
+          "alsoRemoveWorkspaces_other": "Also remove these {{count}} workspaces from Quibo",
+          "hostKeepsWorkspaces_one": "Removes {{host}} and its credentials from this computer. Its {{count}} workspace stays in Quibo — remote files are not touched.",
+          "hostKeepsWorkspaces_other": "Removes {{host}} and its credentials from this computer. Its {{count}} workspaces stay in Quibo — remote files are not touched."
+        },
+        "RemoveFolderDialog": {
+          "linkedWorkspaceWarning_one": "{{count}} workspace in this project will also be removed from Quibo.",
+          "linkedWorkspaceWarning_other": "{{count}} workspaces in this project will also be removed from Quibo."
+        },
+        "SidebarSettingsHelpMenu": {
+          "c4f8e1b72a": "X",
+          "eb9884e55b": "Discord"
+        },
+        "local": {
+          "base": {
+            "ref": {
+              "suggestion": {
+                "toast": {
+                  "promptBody_one": "Local {{branch}} is <count>{{count}} commit behind</count>. Quibo can sync it so AI diffs stay accurate.",
+                  "promptBody_other": "Local {{branch}} is <count>{{count}} commits behind</count>. Quibo can sync it so AI diffs stay accurate."
+                }
+              }
+            }
+          }
+        }
+      },
+      "skills": {
+        "SkillFreshnessNudge": {
+          "title_one": "{{count}} installed Quibo skill is out of date",
+          "title_other": "{{count}} installed Quibo skills are out of date"
+        }
+      },
+      "status": {
+        "bar": {
+          "tooltip": {
+            "a37e8c15d4": "Run kimi in a terminal on the computer running Quibo and wait for it to start, then retry usage.",
+            "cursor": {
+              "expired": {
+                "message": "Run cursor-agent login in a terminal on the computer running Quibo, then retry usage."
+              }
+            },
+            "d1b7f509ac": "Run grok in a terminal on the computer running Quibo and wait for it to start. If prompted, complete sign-in, then retry usage. You do not need to send a chat message.",
+            "mistralVibe": {
+              "refresh": {
+                "message": "Run vibe in a terminal on the computer running Quibo and wait for it to start, then retry usage."
+              }
+            }
+          }
+        }
+      },
+      "tab": {
+        "bar": {
+          "nativeChatCliFork": {
+            "queuedPromptsDescription_one": "This chat has {{count}} queued prompt. Terminal sessions can't carry over Quibo's prompt queue — it stays in the chat and may still run there.",
+            "queuedPromptsDescription_other": "This chat has {{count}} queued prompts. Terminal sessions can't carry over Quibo's prompt queue — they stay in the chat and may still run there."
+          }
+        }
+      },
+      "terminal": {
+        "pane": {
+          "TerminalErrorToast": {
+            "hostTerminalCap": "The host is already running as many terminals as Quibo allows. Close a terminal you no longer need, then try again.",
+            "ptyAllocationLimit": "Your system cannot allocate any more pty devices. Close some terminals you are not using, in Quibo or another program, then try again."
+          }
+        }
+      }
+    },
+    "hooks": {
+      "useGlobalFileDrop": {
+        "nativeDropTempCopyFailed": "Quibo couldn't copy {{count}} dropped files.",
+        "nativeDropTempCopyFailed_one": "Quibo couldn't copy {{count}} dropped file.",
+        "nativeDropTempCopyFailed_other": "Quibo couldn't copy {{count}} dropped files."
+      }
+    },
+    "lib": {
+      "browser": {
+        "cookie": {
+          "import": {
+            "toast": {
+              "partitionSkipped_one": "{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Quibo.",
+              "partitionSkipped_other": "{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Quibo.",
+              "undecryptableUnrecognizedReason_one": "{{value0}} cookie could not be decrypted and was skipped for a reason this version of Quibo does not recognize. Update Quibo to see the details, then try the import again.",
+              "undecryptableUnrecognizedReason_other": "{{value0}} cookies could not be decrypted and were skipped for a reason this version of Quibo does not recognize. Update Quibo to see the details, then try the import again."
+            }
+          }
+        }
+      },
+      "cli": {
+        "detail": {
+          "appImagePayloadStale": "{{commandPath}} does not point to the current Quibo AppImage payload.",
+          "launcherMissing": "The bundled CLI launcher is missing from this Quibo build.",
+          "notOrcaLauncherScript": "{{path}} exists but is not a Quibo launcher script.",
+          "notOrcaSymlink": "{{path}} exists but is not a Quibo symlink.",
+          "olderLauncher": "{{path}} contains an older Quibo launcher.",
+          "readlinkPermissionDenied": "Quibo does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
+          "windowsLauncherMissing": "The Windows Quibo CLI launcher is missing.",
+          "windowsPathCheckFailed": "The Quibo launcher exists, but Quibo could not check your Windows user PATH.",
+          "wslInteropUnavailable": "WSL Windows interop is unavailable; Quibo cannot launch the Windows CLI from WSL."
+        }
+      },
+      "rateLimits": {
+        "errors": {
+          "antigravityUsageCommandUnsupported": "Antigravity usage is not available. This version of the Antigravity CLI answers `/usage` as a prompt instead of a command, so Quibo stopped asking rather than spend quota on it. Update `agy` and restart Quibo.",
+          "kimiSessionExpiredLocal": "Kimi session expired — run kimi on the computer running Quibo, then retry usage."
+        }
+      }
+    },
+    "web": {
+      "preloadApi": {
+        "cliManagedOnServer": "CLI registration is managed on the Quibo server, not in the web browser."
+      }
+    }
+  },
+  "automations": {
+    "extraAgentArgs": {
+      "hostUpdateRequired": "Update Quibo on this host to use extra arguments."
+    },
+    "runFailures": {
+      "agentResultNotRecorded": "Quibo restarted before this run's result was recorded. Open {{agent}}'s chat to see how it ended.",
+      "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Quibo restarted. Open its workspace before running again.",
+      "botPaused": "{{bot}} is paused, so Quibo skipped this run.",
+      "botsOff": "Bots are turned off in Settings, so Quibo skipped this run.",
+      "botsOffByTeam": "Bots are turned off by your team, so Quibo skipped this run.",
+      "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Quibo skipped this one.",
+      "legacyTwinHosts": "This automation was saved before Quibo tracked which host it runs on, and its project is on more than one host. Open the automation and pick the host it should run on.",
+      "missedGraceWindow": "This run was past its missed-run grace window when Quibo next checked.",
+      "noDispatchHost": "No Quibo window was available to launch the automation.",
+      "remoteSchedulingUnavailable": "Remote-server automation scheduling is not available from this Quibo client yet. Run this automation on the remote server or update Quibo when durable remote scheduling is available.",
+      "runCancelled": "Cancelled before Quibo saw it finish.",
+      "unevaluableSchedule": "Quibo could not evaluate this automation and skipped the occurrence.",
+      "watchTimedOut": "Quibo stopped watching this run after 6h without a completion signal.",
+      "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Quibo cannot tell which one to run it on.",
+      "wslBridgeOffline": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Quibo.",
+      "wslBridgeOfflineDrive": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Quibo.",
+      "wslMoveInProgress": "This automation's project is moving to its WSL host, so Quibo skipped this run. Runs resume when the move finishes.",
+      "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Quibo no longer runs this local copy."
+    }
+  },
+  "bots": {
+    "accessRequest": {
+      "notOwner": "This request is for another Quibo account. Sign in as the bot’s owner to review it."
+    },
+    "failures": {
+      "composioKeyMissingPermission": "This Composio key is missing a permission Quibo needs.",
+      "groupPeerTooOld": "Update Quibo on {{host}} to add its bots to a group.",
+      "itemsReadOnly": "This Quibo is older than the one that last changed your items. Update Quibo to edit them.",
+      "lookInterrupted": "Quibo stopped during the last look.",
+      "tidyUpAllSkipped": "Quibo skipped every change the last tidy-up asked for, so nothing changed. ({{detail}})",
+      "tidyUpBadTopic": "The last tidy-up named a topic file Quibo can't write, so nothing changed.",
+      "tidyUpMovedOnly": "The last tidy-up moved status lines to memory/journal/, but Quibo could not use the rest of its reply. ({{detail}})",
+      "tidyUpNoOps": "The last tidy-up's reply wasn't a list of changes Quibo could read.",
+      "toolCredentialsRaced": "The bot’s tool credentials changed in another Quibo. Try again.",
+      "toolSignInAgentUnsupported": "Quibo signs {{name}} in only for Claude Code and Codex. Add it with its sign-in values instead.",
+      "toolSignInManaged": "Quibo signs in to this tool. Sign it in or out instead.",
+      "toolSourceManaged": "Quibo manages this tool. Change it where you set it up."
+    },
+    "firstScreen": {
+      "projectsNone": "No projects in Quibo yet",
+      "projectsReading": "Projects: looking at what you have in Quibo…"
+    },
+    "slack": {
+      "postAs": {
+        "line": "When you reply to a Slack thread from Quibo, it posts as <picker>{{name}}</picker>"
+      }
+    },
+    "tools": {
+      "signInFailure": {
+        "desktopOnly": "Sign in from Quibo on {{host}}."
+      }
+    }
+  },
+  "browser": {
+    "cookieImport": {
+      "errors": {
+        "macFullDiskAccess": "macOS denied access to {{browser}} cookies. Grant Full Disk Access to Quibo in System Settings → Privacy & Security → Full Disk Access, then restart Quibo.",
+        "safariFullDiskAccess": "macOS denied access to Safari cookies. Grant Full Disk Access to Quibo in System Settings → Privacy & Security → Full Disk Access."
+      }
+    },
+    "cookieRefresh": {
+      "toast": {
+        "keptChanged_one": "Kept {{count}} site that changed in Quibo: {{sites}}",
+        "keptChanged_other": "Kept {{count}} sites that changed in Quibo: {{sites}}"
+      }
+    }
+  },
+  "codeHost": {
+    "errors": {
+      "gitlab": {
+        "issueSearchUpdateRequired": "Searching issues requires a newer Quibo server. Update the server and try again.",
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Quibo server. Update the server and try again.",
+        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Quibo server. Update the server and try again."
+      }
+    }
+  },
+  "components": {
+    "native-chat": {
+      "failureWords": {
+        "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Quibo can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
+        "botToolsGatewayOutdated": "{{agent}}'s gateway is still running an older copy of Quibo's plugin, so this bot's tools can't act as the bot. Run `hermes gateway stop`, then start a new chat.",
+        "hostFault": "Quibo ran into a problem, so this didn't go through.",
+        "hostFaultTryAgain": "Quibo ran into a problem, so this didn't go through. Try again.",
+        "hostRestarted": "Quibo restarted before this message was sent.",
+        "hostStopped": "{{agent}} never finished starting, so Quibo stopped it.",
+        "launchPreparationFailed": "Quibo couldn't prepare {{agent}} to start on the computer running this chat.",
+        "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Quibo.",
+        "writeFailed": "Quibo couldn't hand this message to the agent, so it was not sent."
+      },
+      "goalControl": {
+        "workloadUnconfirmed": "Codex accepted Stop. Quibo could not verify that all background work ended. Check for running commands before continuing."
+      },
+      "notices": {
+        "orcaStopCrash": "Quibo on {{machine}} stopped unexpectedly while this response was in progress.",
+        "orcaStopQuit": "Quibo on {{machine}} was closed while this response was in progress.",
+        "orcaStopRemote": "Quibo on {{machine}} stopped while this response was in progress.",
+        "orcaStopUpdate": "Quibo on {{machine}} restarted for an update while this response was in progress.",
+        "restartContinueRefused": "Quibo couldn't continue this chat after the restart. Send a message to continue it.",
+        "restartContinueUnconfirmed": "Quibo asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
+        "restartContinued": "Quibo asked the agent to continue after the restart.",
+        "restartNotConnected": "Quibo couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+      },
+      "slackMirror": {
+        "detailChannel": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Quibo.",
+        "detailExternal": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Quibo.",
+        "detailOwnDm": "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Quibo.",
+        "detailSomeonesDm": "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Quibo.",
+        "detailTheirDm": "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Quibo.",
+        "detailThread": "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Quibo.",
+        "off": "Only in Quibo",
+        "offNotInChannel": "Only in Quibo · not in channel",
+        "offUnavailable": "Only in Quibo · thread unavailable"
+      },
+      "writeNotice": {
+        "cannotRunHere": "Quibo can't run this agent in a chat here.",
+        "capacity": "Quibo on the computer running this chat has hit a request limit. Update Quibo there, then try again.",
+        "chatNotFound": "Quibo can't find this chat.",
+        "chatSavedByNewerOrca": "This chat was saved by a newer Quibo.",
+        "historyUnavailable": "Quibo couldn't open this chat's history right now.",
+        "historyUnreadable": "Quibo couldn't read this chat's saved history.",
+        "hostReconciling": "Quibo is still checking on this chat after restarting.",
+        "mailOwnerUnconfirmed": "Quibo couldn't confirm this message is still meant for this chat.",
+        "outcomeUnknown": "Quibo couldn't confirm what happened. Check the chat.",
+        "recordFailed": "Quibo couldn't save this to the chat's history.",
+        "recordUnreadable": "Quibo couldn't read this chat's saved state.",
+        "savedByNewerOrca": "Chats were saved by a newer Quibo.",
+        "sendOutcomeLost": "Quibo couldn't confirm your message reached the agent. Check the chat, then send it again if needed.",
+        "unreachable": "Quibo couldn't reach the agent.",
+        "unsupported": "This needs a newer Quibo on the computer running this chat. Update Quibo there, then try again.",
+        "updateOrcaToKeepUsing": "Update Quibo to keep using them.",
+        "updateOrcaToOpenChat": "Update Quibo to open it."
+      }
+    },
+    "onboarding": {
+      "integrations": {
+        "capabilities": {
+          "browseIssues": "Browse GitHub issues and pull requests in the Tasks view without leaving Quibo",
+          "managePullRequests": "Read, comment on, and merge pull requests without leaving Quibo"
+        }
+      }
+    }
+  },
+  "dashboard": {
+    "sidebar": {
+      "projects": "Projects"
+    }
+  },
+  "ephemeralVm": {
+    "errors": {
+      "provisionInterrupted": "Quibo stopped while this VM was being created. Destroy it to release any provider resources.",
+      "recipeResultPairingCodeInvalid": "Recipe result pairingCode is not a valid Quibo pairing code.",
+      "recipeTimedOut": "The recipe {{mode}} step did not finish within {{timeout}}, so Quibo stopped it. Check the recipe output, or raise timeoutSeconds in orca.yaml if it needs longer."
+    }
+  },
+  "hostCopy": {
+    "antigravityKeychainDenied": "Quibo was denied access to agy's login in the keychain. Allow it when asked to show or switch accounts.",
+    "claudeUnrenderableContent": "Claude sent content Quibo cannot display yet",
+    "googleClientFileSavedSignIn": "This is a saved Google sign-in, not a client file. Don't share it; Quibo signs you in itself. {{steps}}",
+    "googleSignInExpired": "The Google sign-in expired. Start again in Quibo.",
+    "googleSignInFailed": "The Google sign-in failed. Start again in Quibo.",
+    "googleSignInInvalidClient": "Google rejected this app’s client secret. Download the client file again and import it in Quibo.",
+    "googleSignInInvalidGrant": "Google says this sign-in was already used or has expired. Start again in Quibo.",
+    "googleSignInNetwork": "Quibo couldn’t reach Google from this computer. Check your VPN, proxy or HTTPS inspection, then try again.",
+    "googleSignInPortUnavailable": "Quibo couldn't open a local port for Google to return to.",
+    "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Quibo.",
+    "googleSignInSaveFailed": "Quibo couldn’t save the Google account on this computer. Try again.",
+    "mcpServerRemoved": "Quibo removed this server. Your next message restarts the chat without it.",
+    "orcaAccountCertificateFailed": "Quibo couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
+    "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Quibo cancelled it."
+  },
+  "mcpServers": {
+    "paste": {
+      "badCommand": "Put the values themselves in the mcp add command: Quibo can’t fill in $VARIABLES or other shell expressions.",
+      "none": "Quibo found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.",
+      "unsupported": "Quibo can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment."
+    }
+  },
+  "menu": {
+    "about": "About Quibo",
+    "hide": "Hide Quibo"
+  },
+  "perfNotices": {
+    "orcaChatHistory": {
+      "confirmDescription_one": "Deletes {{count, number}} chat from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay.",
+      "confirmDescription_other": "Deletes {{count, number}} chats from workspaces you've already deleted. Quibo will also delete them automatically from now on (you can turn it off in <settingsLink>Settings > Agents</settingsLink>). Chats in your current workspaces stay."
+    }
+  },
+  "plugins": {
+    "displayText": {
+      "tb0b38488": "GitHub Themes for Quibo",
+      "tb8aa98fc": "VS Code Default Themes for Quibo"
+    }
+  },
+  "projectViews": {
+    "error": {
+      "tooLargeCount_one": "This view has {{count}} item — too large to render in Quibo. Narrow the view's filter on GitHub.",
+      "tooLargeCount_other": "This view has {{count}} items — too large to render in Quibo. Narrow the view's filter on GitHub."
+    }
+  },
+  "quibo": {
+    "shell": {
+      "computers": {
+        "count_one": "{{count}} computer",
+        "count_other": "{{count}} computers"
+      },
+      "fleet": {
+        "hosts_one": "{{count}} host",
+        "hosts_other": "{{count}} hosts"
+      },
+      "sidebar": {
+        "repos_one": "{{count}} repo",
+        "repos_other": "{{count}} repos"
+      },
+      "statusBar": {
+        "agents_one": "{{count}} agent",
+        "agents_other": "{{count}} agents"
+      }
+    }
+  },
+  "runtime": {
+    "remoteServerPairingErrors": {
+      "alreadyPairedAddAgain": "This server is already paired as \"{{name}}\". To update its connection, add it again under Settings > Remote Quibo Servers.",
+      "alreadyPairedManagedDeployment": "This server is already paired as \"{{name}}\". Quibo runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Quibo on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
+      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Unlink this server's SSH access under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Quibo cannot read.",
+      "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Quibo manages it as a WSL host, so its pairing cannot be replaced here.",
+      "hostSaveFailed": "Quibo verified the host but could not save it. Check local settings storage and try again.",
+      "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Quibo.",
+      "managedDeployment": "Quibo runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Quibo on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
+      "repairSaveFailed": "Quibo verified the server but could not save the new pairing. Check local settings storage and try again.",
+      "selfPairingCode": "This pairing code is for this Quibo itself. Generate the code on the other computer instead.",
+      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Quibo Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "wslHostDeployment": "Quibo runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Quibo, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro."
+    }
+  },
+  "runtimeRpc": {
+    "startupFailure": {
+      "guidance": {
+        "addressInUse": "Another process may be holding the port. Restart Quibo to try again.",
+        "invalidPath": "Quibo's data folder may be missing, moved, or at a path that is too long. Restore it or use a shorter path, then restart Quibo.",
+        "permissionDenied": "Quibo couldn't write its runtime file. Check permissions on Quibo's data folder, then restart.",
+        "storageUnavailable": "Your disk may be full or read-only. Free up space, then restart Quibo.",
+        "unknown": "Restart Quibo to try again."
+      }
+    }
+  },
+  "settings": {
+    "bots": {
+      "memoryHistory": {
+        "kept": "Quibo · {{chat}} wrote over it"
+      }
+    },
+    "deleteAccount": {
+      "dialogDescription": "This permanently deletes your Quibo account (<email>{{email}}</email>) and its cloud data. You can’t undo it."
+    },
+    "mcpServers": {
+      "found": {
+        "movedMany_one": "Moved {{count}} server to Quibo",
+        "movedMany_other": "Moved {{count}} servers to Quibo"
+      },
+      "move": {
+        "allTitle": "Move {{count}} servers to Quibo?",
+        "allTitle_one": "Move {{count}} server to Quibo?",
+        "allTitle_other": "Move {{count}} servers to Quibo?"
+      },
+      "toast": {
+        "staleTerminalsAllBusy_one": "{{count}} running session is still working. Restart it when idle to reconnect Quibo’s MCP servers.",
+        "staleTerminalsAllBusy_other": "{{count}} running sessions are still working. Restart them when idle to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestartManual_one": "Restart it yourself to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestartManual_other": "Restart them yourself to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestart_one": "Restart it to reconnect Quibo’s MCP servers.",
+        "staleTerminalsRestart_other": "Restart them to reconnect Quibo’s MCP servers."
+      }
+    }
+  },
+  "sidebar": {
+    "wslHosts": {
+      "addErrors": {
+        "sshManaged": "{{distro}} already runs the Quibo server for “{{server}}”, which this computer reaches over SSH. Remove that server first; moving it to a WSL host isn’t supported yet.",
+        "wsl1": "{{distro}} runs WSL 1, which Quibo no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
+      },
+      "statusDetails": {
+        "guestUnanswered": "The distro is running but didn’t answer Quibo’s check.",
+        "installLockWaitGivesUp_one": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minute.",
+        "installLockWaitGivesUp_other": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo stops waiting in about {{count}} minutes.",
+        "installLockWaitHolderGone": "The other Quibo install in this distro stopped. Quibo takes over in a few seconds.",
+        "installLockWait_one": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minute.",
+        "installLockWait_other": "Waiting for another Quibo install in this distro to finish. If it doesn’t, Quibo takes over in about {{count}} minutes.",
+        "orcadUnanswered": "Quibo’s server in the distro didn’t answer.",
+        "peerCheckFailed": "Quibo couldn’t ask the WSL host whether another Quibo on this computer still uses it: {{detail}}",
+        "removalUnrecorded": "Quibo couldn’t record what this Remove left running: {{detail}}",
+        "restartGaveUp_one": "Could not restart the Quibo server in {{distro}} after {{count}} attempt",
+        "restartGaveUp_other": "Could not restart the Quibo server in {{distro}} after {{count}} attempts"
+      }
+    }
+  },
+  "sourceControl": {
+    "createReviewFailure": {
+      "stacked": {
+        "stackHeadAmbiguous": "Quibo found multiple open pull requests for the current branch {{head}}.",
+        "stackParentAmbiguous": "Quibo found multiple open pull requests for the parent branch {{base}}.",
+        "stackParentUnverified": "Quibo could not verify the parent pull request. Retry in a moment."
+      }
+    },
+    "textGeneration": {
+      "errors": {
+        "kimiUnreadableOutput": "Kimi returned output Quibo couldn't read. Try again.",
+        "windowsBatchUnsafeArguments": "{{label}} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Quibo sends the prompt on stdin."
+      }
+    }
+  },
+  "tabHoverCard": {
+    "namingFailure": {
+      "errors": {
+        "agentNotRun": "Quibo could not run the chat-name agent."
+      }
+    }
+  },
+  "updates": {
+    "failure": {
+      "automaticInstallCheckpointFailed": "Quibo could not save the current window before restarting. Try installing the update again.",
+      "automaticInstallTerminalBusy": "Some terminals would end on restart. Quibo will try again on a later update check.",
+      "daemonProtocolDowngrade": "This build may run an older terminal service than this copy of Quibo, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Quibo, and install it manually from its release page.",
+      "installerStartFailed": "Could not start the update installer. Quibo remains open.",
+      "linuxPackageExternallyManaged": "This copy of Quibo is managed by your system package manager, so Quibo cannot install updates itself. Update Quibo through your distribution instead.",
+      "linuxPackageHashMismatch": "The downloaded package no longer matches the verified release, so Quibo will not hand it to a package manager. Download the update again, or get it from the official release page.",
+      "linuxPackageInvalidPath": "The downloaded package is not at a usable path, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageManualInstall": "Quit Quibo before running the system package install command.",
+      "linuxPackageMarkerUnusable": "Quibo could not verify the installed Linux package format, so it will not install this update automatically. Download the update from the official release page and install it manually.",
+      "linuxPackageMetadataUnusable": "The downloaded package metadata could not be verified. Quit Quibo before downloading and installing the update from the official release page.",
+      "linuxPackageNoPackageManager": "No supported package manager was found in the system directories, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageNoSudo": "No sudo command was found in the system directories, so Quibo cannot build a safe install command. Show the package and install it with your package manager.",
+      "linuxPackageReadFailed": "Quibo could not read the downloaded package. Download the update again, or get it from the official release page.",
+      "macStagingTimeout": "macOS is still preparing the update. If this persists, quit and reopen Quibo.",
+      "profileStateRollbackRequired": "This build predates SQLite profile storage. Quit Quibo and run the current CLI’s “{{command}}” for each profile before installing it manually.",
+      "rateLimitedInMinuteSignedOut": "GitHub rate limit reached. Try again in about a minute, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "rateLimitedSoonSignedOut": "GitHub rate limit reached. Try again in a few minutes, or run `gh auth login` so Quibo can use your account's higher limit.",
+      "restartToInstallFailedMac": "Could not restart to install the update. Quit and reopen Quibo, then try again.",
+      "runningInstancesCheckFailed": "Could not check for other running Quibo instances. Quibo remains open. Try again. If the check keeps failing, close the other Quibo instances and background orca serve servers, then quit Quibo to let the update install on exit. Reopen Quibo afterwards.",
+      "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Quibo through its service manager.",
+      "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Quibo remains running.",
+      "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Quibo's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable."
+    }
+  }
+}

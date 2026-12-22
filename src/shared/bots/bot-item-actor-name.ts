@@ -31,7 +31,7 @@ export function botItemActorName(
       return looking ? (looking.ownerName ?? t('bots.items.filter.owner', 'Owner')) : you
     }
     case 'orca':
-      return 'Quibo'
+      return 'Orca'
     case 'bot':
       if (event.actor.botId === item.owner.botId) {
         return item.owner.name ?? ''

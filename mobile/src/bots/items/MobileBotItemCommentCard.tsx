@@ -1,6 +1,7 @@
 // One comment in an item's Activity, on its own card: a face, who and when on one line, the reply it
 // quotes, its words at the body size with its images and files, a question's lines, and for a comment
 // sent from the box, Sending… while it's on its way and Not sent · Retry · Discard if it didn't arrive.
+import { brandActorName } from '../../../../src/shared/quibo/display-text'
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { Animated, Pressable, Text, View, type HostInstance } from 'react-native'
 import { CircleAlert, UserRound } from 'lucide-react-native'
@@ -128,7 +129,9 @@ export function MobileBotItemCommentCard({
   const shape = botItemQuestionShape(event.data)
   const text = mobileBotItemCommentWords({ ...event.data, text: entry.beside ?? shape.body })
   const showSender = showsBotItemSenderHeader(event.actor)
-  const name = showSender ? botItemActorName(event, item, t, viewer) : undefined
+  const name = showSender
+    ? brandActorName(botItemActorName(event, item, t, viewer), event.actor)
+    : undefined
   return (
     <View ref={ref} style={[styles.card, !showSender && styles.systemRow]}>
       {flash ? <CommentFlash key={flash.at} still={flash.still} end={flash.end} /> : null}

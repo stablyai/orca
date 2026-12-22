@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { brandName } from '../quibo/branding'
 import { BOT_TEMPLATES } from './bot-templates'
 import { BOT_TEMPLATE_SKILL_LINES } from './bot-template-view'
 import { botTemplateBotName, botTemplatePartWords, botTemplateTextKeys } from './bot-template-text'
@@ -40,12 +41,13 @@ describe('template words in the English catalogs', () => {
     return words
   }
 
-  it.each(['src/renderer/src/i18n/locales/en.json', 'mobile/src/i18n/locales/en.json'])(
-    '%s holds exactly the templates’ English',
-    (catalog) => {
-      expect(catalogWords(catalog)).toEqual(expected)
-    }
-  )
+  it('the desktop and phone catalogs hold exactly the templates’ English', () => {
+    expect(catalogWords('src/renderer/src/i18n/locales/en.json')).toEqual(expected)
+    // The phone's catalogs hold Quibo's name directly.
+    expect(catalogWords('mobile/src/i18n/locales/en.json')).toEqual(
+      JSON.parse(brandName(JSON.stringify(expected)))
+    )
+  })
 })
 
 // A translator over the shipped zh catalog, as i18next resolves it: the catalog value, else the fallback.

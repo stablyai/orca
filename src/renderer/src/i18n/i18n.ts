@@ -2,6 +2,8 @@ import type { TOptions } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 
 import enRuntimeRequired from './en-runtime-required.json'
+import quiboEnRuntimeRequired from './quibo/en-runtime-required.json'
+import { QUIBO_LOCALE_URLS } from './quibo/locale-urls'
 import deCatalogUrl from './locales/de.json?url'
 import esCatalogUrl from './locales/es.json?url'
 import frCatalogUrl from './locales/fr.json?url'
@@ -23,6 +25,8 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { brandName } from '../../../shared/quibo/branding'
+import { mergeLocaleOverlay } from '../../../shared/quibo/locale-overlay'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -59,19 +63,24 @@ function loadLocaleCatalog(language: string): Promise<Record<string, unknown>> |
   if (pending || !url) {
     return pending
   }
-  const request = fetchLocaleCatalog(url).finally(() => {
-    if (catalogRequests.get(language) === request) {
+  const quiboUrl = QUIBO_LOCALE_URLS.get(language)
+  const request = Promise.all([
+    fetchLocaleCatalog(url),
+    quiboUrl ? fetchLocaleCatalog(quiboUrl) : {}
+  ]).then(([catalog, overlay]) => mergeLocaleOverlay(catalog, overlay))
+  const shared = request.finally(() => {
+    if (catalogRequests.get(language) === shared) {
       catalogRequests.delete(language)
     }
   })
-  catalogRequests.set(language, request)
-  return request
+  catalogRequests.set(language, shared)
+  return shared
 }
 
 const orcaI18n = createOrcaI18n({
   loadCatalog: loadLocaleCatalog,
   // Inline defaults cover most English; sync:localization-runtime-catalog retains plural/dynamic/edited entries. en.json remains the translator source for lazy catalogs.
-  englishResources: enRuntimeRequired,
+  englishResources: mergeLocaleOverlay(enRuntimeRequired, quiboEnRuntimeRequired),
   modules: [initReactI18next],
   initOptions: { react: { useSuspense: false } }
 })
@@ -122,7 +131,7 @@ export function subscribeTranslationScope(listener: () => void): () => void {
 
 export function translate(key: string, fallback: string, options?: TOptions): string {
   if (options !== undefined) {
-    return orcaI18n.translate(key, fallback, options)
+    return orcaI18n.translate(key, brandName(fallback), options)
   }
   const scope = `${i18n.isInitialized}\0${i18n.language}\0${getTranslationResourceVersion()}`
   if (
@@ -137,7 +146,7 @@ export function translate(key: string, fallback: string, options?: TOptions): st
   if (cached !== undefined) {
     return cached
   }
-  const value = orcaI18n.translate(key, fallback)
+  const value = orcaI18n.translate(key, brandName(fallback))
   plainTranslationCache.set(cacheKey, value)
   return value
 }

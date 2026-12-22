@@ -4,6 +4,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import type { EnglishSourceLookup } from '../../../shared/plugins/languages/plugin-translation-string-policy'
 import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
 import { isCatalogObject } from '../../../shared/i18n/i18n-catalog-object'
+import { mergeLocaleOverlay } from '../../../shared/quibo/locale-overlay'
 import { PLUGIN_LANGUAGE_PACK_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { PluginArtifactPackRegistry } from './plugin-artifact-pack-registry'
@@ -46,14 +47,25 @@ function assertValidEnglishCatalogTree(root: unknown): asserts root is Record<st
 
 async function buildEnglishSource(): Promise<EnglishSource> {
   // Why ?asset: main builds subset plain locale imports, so coverage and policy need the shipped full file.
-  const [{ default: englishCatalogPath }, { translatableCatalogPaths }, { englishSourceLookup }] =
-    await Promise.all([
-      import('../../../renderer/src/i18n/locales/en.json?asset'),
-      import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
-      import('../../../shared/plugins/languages/plugin-translation-string-policy')
-    ])
+  const [
+    { default: englishCatalogPath },
+    { default: quiboEnglish },
+    { translatableCatalogPaths },
+    { englishSourceLookup }
+  ] = await Promise.all([
+    import('../../../renderer/src/i18n/locales/en.json?asset'),
+    import('../../../renderer/src/i18n/quibo/en.json?raw'),
+    import('../../../shared/plugins/languages/plugin-language-pack-coverage'),
+    import('../../../shared/plugins/languages/plugin-translation-string-policy')
+  ])
   let english: unknown = parseEnglishCatalog(await readFile(englishCatalogPath, 'utf8'))
   await yieldToEvents()
+  assertValidEnglishCatalogTree(english)
+  // The overlay would hide an empty upstream catalog, so check that alone first.
+  if (translatableCatalogPaths(english).size === 0) {
+    throw new Error('English catalog has no translatable strings')
+  }
+  english = mergeLocaleOverlay(english, JSON.parse(quiboEnglish))
   assertValidEnglishCatalogTree(english)
   const translatablePaths = translatableCatalogPaths(english)
   if (translatablePaths.size === 0) {

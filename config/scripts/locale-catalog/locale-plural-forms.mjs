@@ -85,7 +85,12 @@ function withMissingPluralForms(catalog, categories, prefix = '', added = []) {
 }
 
 /** Verifies (or with fix, writes) the plural forms a desktop locale catalog needs; runtimes load catalogs as-is. */
-export async function syncLocalePluralForms(catalogPath, catalog, fix) {
+export async function syncLocalePluralForms(
+  catalogPath,
+  catalog,
+  fix,
+  write = (filled) => fs.writeFile(catalogPath, `${JSON.stringify(filled, null, 2)}\n`, 'utf8')
+) {
   const fileName = path.basename(catalogPath)
   const plural = withMissingPluralForms(catalog, pluralCategories(fileName.replace(/\.json$/, '')))
   if (plural.added.length === 0) {
@@ -101,7 +106,7 @@ export async function syncLocalePluralForms(catalogPath, catalog, fix) {
     )
     return { ok: false }
   }
-  await fs.writeFile(catalogPath, `${JSON.stringify(plural.catalog, null, 2)}\n`, 'utf8')
+  await write(plural.catalog)
   console.log(`Added ${plural.added.length} plural form(s) to ${fileName} from \`_other\`.`)
   return { ok: true, catalog: plural.catalog }
 }

@@ -53,6 +53,26 @@
     }
   },
   "auto": {
+    "components": {
+      "status": {
+        "bar": {
+          "tooltip": {
+            "a37e8c15d4": "Run kimi in a terminal on the computer running Quibo and wait for it to start, then retry usage.",
+            "cursor": {
+              "expired": {
+                "message": "Run cursor-agent login in a terminal on the computer running Quibo, then retry usage."
+              }
+            },
+            "d1b7f509ac": "Run grok in a terminal on the computer running Quibo and wait for it to start. If prompted, complete sign-in, then retry usage. You do not need to send a chat message.",
+            "mistralVibe": {
+              "refresh": {
+                "message": "Run vibe in a terminal on the computer running Quibo and wait for it to start, then retry usage."
+              }
+            }
+          }
+        }
+      }
+    },
     "lib": {
       "rateLimits": {
         "errors": {
@@ -486,6 +506,10 @@
       "toolValueMissing": "Enter a value for each row, or remove the row.",
       "toolValuesUnmoved": "A tool still holds its saved values. Reopen the bot’s tools to move them."
     },
+    "firstScreen": {
+      "projectsNone": "No projects in Quibo yet",
+      "projectsReading": "Projects: looking at what you have in Quibo…"
+    },
     "groups": {
       "items": {
         "needsYouCount_one": "{{count}} needs you",
@@ -572,6 +596,11 @@
       "moved_other": "Moved {{count}} old lines to the archive",
       "readChats_one": "read {{count}} chat",
       "readChats_other": "read {{count}} chats"
+    },
+    "tools": {
+      "signInFailure": {
+        "desktopOnly": "Sign in from Quibo on {{host}}."
+      }
     },
     "webhooks": {
       "hookCount_one": "{{count}} hook",
@@ -930,9 +959,6 @@
   },
   "home": {
     "bots": {
-      "offManyBody": "To turn them on, open Quibo on each computer and go to Settings › Bots › Enable bots.",
-      "offOneBody": "To turn them on, open Quibo on {{host}} and go to Settings › Bots › Enable bots.",
-      "offServerBody": "To turn them on, open Quibo on {{desktop}} and go to Settings › Bots › Enable bots on {{host}}.",
       "waits": {
         "access_one": "{{count}} access request",
         "access_other": "{{count}} access requests",
@@ -1189,9 +1215,6 @@
       "closeFinished_other": "Close {{count}} finished tabs",
       "panes_one": "{{count}} pane",
       "panes_other": "{{count}} panes"
-    },
-    "terminalChatContinuation": {
-      "unconfirmed": "Quibo couldn't confirm the chat opened. Check your tabs before trying again."
     }
   },
   "settings": {
@@ -1205,6 +1228,7 @@
     },
     "bots": {
       "memoryHistory": {
+        "kept": "Quibo · {{chat}} wrote over it",
         "tidied_one": "Tidied {{count}} line",
         "tidied_other": "Tidied {{count}} lines"
       }

@@ -2,6 +2,7 @@
 // sibling, on the comment card's surface with no tag and nothing to answer. It names who moved it there;
 // when that move is on a page not loaded yet, its tile is the Waiting glyph. Once the item moves on, that
 // move reads as a plain event again. Its text is Markdown, so an item it waits on opens from its link.
+import { brandActorName } from '../../../../../shared/quibo/display-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -36,7 +37,9 @@ export function BotItemWaitCard({
   )
   const title = t('bots.items.activity.waitingOn', 'Waiting on')
   const attributed = event && showsBotItemSenderHeader(event.actor) ? event : undefined
-  const name = attributed ? botItemActorName(attributed, item, t, bot, viewerAccountId) : title
+  const name = attributed
+    ? brandActorName(botItemActorName(attributed, item, t, bot, viewerAccountId), attributed.actor)
+    : title
   return (
     <BotItemActivityCard
       role="article"

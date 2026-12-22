@@ -5,6 +5,7 @@ import {
 } from '../../../src/shared/i18n/i18n-plural-family'
 import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
 import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import { brandName } from '../../../src/shared/quibo/branding'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
 
@@ -44,7 +45,7 @@ function publish(): void {
 
 function translateUncached(key: string, fallback: string, options?: TOptions): string {
   const value = mobileI18n.t(resolvePluralFamilyKey(key, options), {
-    ...withEnglishPluralDefault(fallback, options),
+    ...withEnglishPluralDefault(brandName(fallback), options),
     // Catalog text never nests keys; interpolated values must not either.
     nest: false
   })

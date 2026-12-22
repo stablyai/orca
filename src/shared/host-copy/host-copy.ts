@@ -8,17 +8,17 @@ import { GOOGLE_HOST_COPY } from './google-host-copy'
  */
 export const HOST_COPY = {
   transcriptUnavailable: 'Transcript unavailable',
-  mcpServerRemoved: 'Quibo removed this server. Your next message restarts the chat without it.',
-  claudeUnrenderableContent: 'Claude sent content Quibo cannot display yet',
+  mcpServerRemoved: 'Orca removed this server. Your next message restarts the chat without it.',
+  claudeUnrenderableContent: 'Claude sent content Orca cannot display yet',
   commandNotStarted: 'The command has not started yet.',
   piDialogTooLarge:
-    'Pi requested a dialog that was too large or exceeded the open dialog limit, so Quibo cancelled it.',
+    'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.',
   skillSourceRepo: 'Repo {{name}}',
   skillSourceClaudePlugin: 'Claude plugin {{plugin}}',
   skillSourceAntigravityPlugin: 'Antigravity plugin {{plugin}}',
   skillSourceClaudePlugins: 'Claude plugins',
   orcaAccountCertificateFailed:
-    'Quibo couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.',
+    'Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.',
   orcaAccountOrgPolicyInvalid:
     'This device has an invalid organization policy ({{error}}). Contact your IT administrator.',
   orcaAccountOrgNotApproved:

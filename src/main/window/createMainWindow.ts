@@ -6,6 +6,7 @@ import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-s
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
+import { APP_NAME } from '../../shared/quibo/branding'
 import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
@@ -135,7 +136,7 @@ export function createMainWindow(
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    title: opts?.title ?? 'Quibo',
+    title: opts?.title ?? APP_NAME,
     show: initiallyShown,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,

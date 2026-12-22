@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { basename, resolve } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
 import { SUPPORTED_UI_LOCALES } from '../../src/shared/i18n/ui-locale'
 import { isDaemonHostEntry } from './built-main-entry-isolation'
@@ -248,11 +248,19 @@ export function createMainChunkGrouping(): MainChunkGrouping {
   return {
     plugin,
     codeSplitting: {
-      groups: MAIN_CHUNK_TIERS.map(({ name, priority }) => ({
-        name,
-        priority,
-        test: (id: string) => chunkNameByModuleId.get(id) === name
-      }))
+      groups: [
+        // One chunk per language: Orca's catalog with Quibo's entries beside it.
+        ...SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').map((locale) => ({
+          name: `locale-${locale}`,
+          priority: 100,
+          test: (id: string) => isMainLocaleCatalog(id) && basename(id, '.json') === locale
+        })),
+        ...MAIN_CHUNK_TIERS.map(({ name, priority }) => ({
+          name,
+          priority,
+          test: (id: string) => chunkNameByModuleId.get(id) === name
+        }))
+      ]
     },
     chunkFileNames: (chunkInfo) => {
       if (chunkInfo.name === 'rolldown-runtime') {

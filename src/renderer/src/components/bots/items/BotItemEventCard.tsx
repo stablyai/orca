@@ -1,6 +1,7 @@
 // One event in an item's Activity as its card: the sentence, its actor first, heads it (each locale's
 // words are written around the actor); a status note and an edit's before and after go in its body.
 // Orca's own events stay one muted line on the rail, with no card.
+import { brandActorName } from '../../../../../shared/quibo/display-text'
 import { useContext, useState } from 'react'
 import {
   AlarmClock,
@@ -335,7 +336,8 @@ export function BotItemEventCard({
     return null
   }
   const name =
-    otherBotName(event, item, botNames) ?? botItemActorName(event, item, t, bot, viewerAccountId)
+    otherBotName(event, item, botNames) ??
+    brandActorName(botItemActorName(event, item, t, bot, viewerAccountId), event.actor)
   const orca = !showsBotItemSenderHeader(event.actor)
   const card = {
     avatar: <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />,

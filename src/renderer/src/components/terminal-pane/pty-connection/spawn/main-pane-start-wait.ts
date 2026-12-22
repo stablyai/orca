@@ -1,5 +1,6 @@
 // Wait for main’s terminal start and attach, or show its failure; the window cannot spawn a replacement.
 
+import { brandDisplayText } from '../../../../../../shared/quibo/display-text'
 import { useAppStore } from '@/store/index'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import type { PaneStartStatus } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -141,7 +142,7 @@ export function showPaneStartFailure(
       session.pane.id,
       // A paired host's held pane has no local Start: the sentence, which the banner localizes.
       hold
-        ? wslDistroHoldUserMessage(hold)
+        ? brandDisplayText(wslDistroHoldUserMessage(hold))
         : translate(
             'auto.components.terminal.pane.startFailedWithReason',
             'The terminal could not start: {{reason}}',

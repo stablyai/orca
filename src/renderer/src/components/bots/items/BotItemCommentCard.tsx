@@ -5,6 +5,7 @@
 // an open ask's context reads muted over the bold question and its reply rows, a Needs you tag by its name.
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
+import { brandActorName } from '../../../../../shared/quibo/display-text'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -142,7 +143,9 @@ export function BotItemCommentCard({
     (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
   )
   const showSender = showsBotItemSenderHeader(event.actor)
-  const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
+  const name = showSender
+    ? brandActorName(botItemActorName(event, item, t, bot, viewerAccountId), event.actor)
+    : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'

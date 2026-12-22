@@ -1,4 +1,5 @@
 // Non-comment Activity event and worker lines on mobile (status moves, edits, links, snoozes, workers).
+import { brandActorName } from '../../../../src/shared/quibo/display-text'
 import { useCallback, useState } from 'react'
 import { Platform, Pressable, Text, View, type HostInstance } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
@@ -67,7 +68,7 @@ export function MobileBotItemEventLine({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const by = botItemActorName(event, item, t, viewer)
+  const by = brandActorName(botItemActorName(event, item, t, viewer), event.actor)
   const { data } = event
   switch (event.kind) {
     case 'commented':

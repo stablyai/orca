@@ -1,5 +1,6 @@
 import { withInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import type { CommandSpec } from './command-spec'
+import { brandName } from '../../shared/quibo/branding'
 import {
   findCommandSpec,
   isCommandGroup,
@@ -15,7 +16,7 @@ import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
 const ROOT_HELP_TEXT = [ROOT_HELP_TEXT_PRIMARY, ROOT_HELP_TEXT_SECONDARY].join('\n')
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
-  console.log(formatHelp(specs, commandPath))
+  console.log(brandName(formatHelp(specs, commandPath)))
 }
 
 function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
@@ -136,7 +137,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--terminal-state <state> Terminal accounting filter: active, reclaimable, retained, release_pending, release_unknown, or released'
   }
   if (command.startsWith('orchestration ') && flag === 'full') {
-    return '--full                 Print the full record Quibo returned instead of the concise view'
+    return '--full                 Print the full record Orca returned instead of the concise view'
   }
   if (command.startsWith('orchestration ') && flag === 'from') {
     return '--from <handle>        Caller handle (optional; defaults to the current chat session or ORCA_TERMINAL_HANDLE)'

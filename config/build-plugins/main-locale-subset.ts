@@ -5,6 +5,7 @@ import type { Plugin } from 'rolldown'
 
 // Main only localizes menus, dialogs and notifications; whole renderer catalogs cost ~1 MB per locale.
 const LOCALES_DIR = resolve('src/renderer/src/i18n/locales')
+const QUIBO_LOCALES_DIR = resolve('src/renderer/src/i18n/quibo')
 const KEY_SOURCE_ROOTS = ['src/main', 'src/shared']
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts'])
 const PLURAL_SUFFIX_RE = /_(?:zero|one|two|few|many|other)$/
@@ -24,8 +25,10 @@ export function isMainLocaleCatalog(id: string): boolean {
   if (!id.endsWith('.json')) {
     return false
   }
-  const relativePath = relative(LOCALES_DIR, id)
-  return !relativePath.startsWith('..') && !relativePath.includes(sep)
+  return [LOCALES_DIR, QUIBO_LOCALES_DIR].some((dir) => {
+    const relativePath = relative(dir, id)
+    return !relativePath.startsWith('..') && !relativePath.includes(sep)
+  })
 }
 
 function isNamed(key: string, evidence: KeyEvidence): boolean {
@@ -117,10 +120,14 @@ export function createMainLocaleSubsetPlugin(): Plugin {
           collectKeyLiterals(await readFile(id, 'utf8'), outside)
         }
       }
-      const english: Catalog = JSON.parse(await readFile(join(LOCALES_DIR, 'en.json'), 'utf8'))
+      const [english, quiboEnglish]: Catalog[] = await Promise.all(
+        [LOCALES_DIR, QUIBO_LOCALES_DIR].map(async (dir) =>
+          JSON.parse(await readFile(join(dir, 'en.json'), 'utf8'))
+        )
+      )
       const outsideNames = stripPluralLiterals(outside)
       const shipped = evidence
-      const dropped = catalogKeys(english).filter(
+      const dropped = [...new Set([...catalogKeys(english), ...catalogKeys(quiboEnglish)])].filter(
         (key) => isNamed(key, outsideNames) && !isNamed(key, shipped)
       )
       if (dropped.length > 0) {

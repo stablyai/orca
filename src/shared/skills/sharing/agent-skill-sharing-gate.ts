@@ -9,10 +9,10 @@ export function agentSkillSharingDisabledError(server: string | null): {
 } {
   if (server === null) {
     return {
-      message: 'Publishing skill links from agents and the Quibo CLI is off for this device.',
+      message: 'Publishing skill links from agents and the Orca CLI is off for this device.',
       nextSteps: [
-        'Open Settings → Share Skills in the Quibo desktop app on this device.',
-        'Turn on "Allow agents and the Quibo CLI to publish skill links".',
+        'Open Settings → Share Skills in the Orca desktop app on this device.',
+        'Turn on "Allow agents and the Orca CLI to publish skill links".',
         'Run the share command again.'
       ]
     }
@@ -20,7 +20,7 @@ export function agentSkillSharingDisabledError(server: string | null): {
   return {
     message: `Skill sharing is off for ${server}.`,
     nextSteps: [
-      `In Quibo Settings > Share Skills, select ${server} and turn on "Allow agents and the Quibo CLI to publish skill links".`,
+      `In Orca Settings > Share Skills, select ${server} and turn on "Allow agents and the Orca CLI to publish skill links".`,
       'Run the command again.'
     ]
   }

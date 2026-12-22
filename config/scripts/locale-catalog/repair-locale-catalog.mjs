@@ -3,6 +3,11 @@ import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
+import { LOCALIZATION_SURFACES } from '../localization/catalog-validation/localization-surfaces.mjs'
+import {
+  readMergedCatalog,
+  writeMergedCatalog
+} from '../localization/catalog-validation/quibo-locale-overlay.mjs'
 import { repairCacheMap, repairCatalog } from './locale-translation-policy.mjs'
 
 const LOCALES_DIR = path.join('src', 'renderer', 'src', 'i18n', 'locales')
@@ -41,14 +46,14 @@ export async function repairLocale(root, locale) {
   const localePath = path.join(root, LOCALES_DIR, `${locale}.json`)
   const cachePath = path.join(root, LOCALES_DIR, LOCALE_CACHE_FILES[locale])
 
-  const enCatalog = JSON.parse(await fs.readFile(enPath, 'utf8'))
-  const localeCatalog = JSON.parse(await fs.readFile(localePath, 'utf8'))
+  const enCatalog = await readMergedCatalog(root, LOCALIZATION_SURFACES.desktop, enPath)
+  const localeCatalog = await readMergedCatalog(root, LOCALIZATION_SURFACES.desktop, localePath)
   const cache = await loadCache(cachePath)
 
   const catalogRepairs = repairCatalog(enCatalog, localeCatalog, locale)
   const cacheRepairs = repairCacheMap(cache, locale)
 
-  await fs.writeFile(localePath, `${JSON.stringify(localeCatalog, null, 2)}\n`, 'utf8')
+  await writeMergedCatalog(root, LOCALIZATION_SURFACES.desktop, localePath, localeCatalog)
   await saveCache(cachePath, cache)
 
   console.log(`Repaired ${locale}.json (${catalogRepairs} leaf updates)`)

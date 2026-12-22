@@ -1,5 +1,7 @@
 import { basename } from 'node:path'
+import { getPackagedAppRoot } from '../../runtime/app-launch/packaged-cli-interpreter'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { quiboCliCommand } from '../../../shared/quibo/branding'
 
 // A packaged launcher and a shared tool process publish ORCA_CLI_COMMAND as their executable's path.
 function compatibilityCommand(
@@ -28,7 +30,7 @@ export function resolvePackagedWindowsCompatibilityCommand(): 'orca' | 'orca-ide
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    'The packaged Quibo launcher did not provide a valid resume command. No question was created.'
+    'The packaged Orca launcher did not provide a valid resume command. No question was created.'
   )
 }
 
@@ -56,7 +58,7 @@ export function isDevCliInvocation(): boolean {
 // SSH/headless Node CLIs stay `orca`.
 export function resolveInvokedCliCommand(): string {
   if (process.platform !== 'linux') {
-    return 'orca'
+    return quiboCliCommand(process.platform, getPackagedAppRoot() ?? process.argv[1]) ?? 'orca'
   }
   const configured = process.env.ORCA_CLI_COMMAND?.trim()
   if (configured) {

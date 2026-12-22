@@ -11,16 +11,21 @@ import {
   translatableCatalogPaths
 } from '../../../shared/plugins/languages/plugin-language-pack-coverage'
 import { englishSourceLookup } from '../../../shared/plugins/languages/plugin-translation-string-policy'
+import { mergeLocaleOverlay } from '../../../shared/quibo/locale-overlay'
 import { pluginManifestSchema } from '../../../shared/plugins/manifest/plugin-manifest'
 import { PluginContentVerifier } from '../artifacts/plugin-content-integrity'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { PluginLanguagePackRegistry } from './plugin-language-pack-registry'
 
 const ENGLISH_PATH = resolve('src/renderer/src/i18n/locales/en.json')
+const QUIBO_ENGLISH_PATH = resolve('src/renderer/src/i18n/quibo/en.json')
 const LOADING_CELL = 'csv.loadingCell'
 const MULTILINE = 'auto.components.settings.TerminalPane.f58cb71f53'
 
-const full: Record<string, unknown> = JSON.parse(readFileSync(ENGLISH_PATH, 'utf8'))
+const full = mergeLocaleOverlay(
+  JSON.parse(readFileSync(ENGLISH_PATH, 'utf8')),
+  JSON.parse(readFileSync(QUIBO_ENGLISH_PATH, 'utf8'))
+)
 const fullLookup = englishSourceLookup(full)
 const fullPaths = [...translatableCatalogPaths(full)].sort()
 let subset: Record<string, unknown>
@@ -55,7 +60,12 @@ beforeAll(async () => {
   // The non-watch main build prunes plain locale imports to what main source names.
   const plugin = createMainLocaleSubsetPlugin()
   await callHook(plugin.buildStart, { meta: { watchMode: false } })
-  subset = JSON.parse(String(await callHook(plugin.load, {}, ENGLISH_PATH)))
+  const [orca, quibo] = await Promise.all(
+    [ENGLISH_PATH, QUIBO_ENGLISH_PATH].map(async (file) =>
+      JSON.parse(String(await callHook(plugin.load, {}, file)))
+    )
+  )
+  subset = mergeLocaleOverlay(orca, quibo)
   mainPaths = translatableCatalogPaths(subset)
   rootDir = await mkdtemp(join(tmpdir(), 'orca-language-coverage-'))
   await mkdir(join(rootDir, 'locales'))

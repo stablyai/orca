@@ -1,3 +1,4 @@
+import { brandDisplayText } from '../../../../src/shared/quibo/display-text'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Platform, useWindowDimensions, View } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -120,7 +121,7 @@ export function showToast(options: ToastOptions): void {
     return
   }
   lastId += 1
-  publish({ ...options, id: lastId })
+  publish({ ...options, message: brandDisplayText(options.message), id: lastId })
 }
 
 /**

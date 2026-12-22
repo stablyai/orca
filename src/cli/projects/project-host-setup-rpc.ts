@@ -28,7 +28,7 @@ export async function callProjectHostSetup<TResult>(
     if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Quibo server does not support project host setup yet. Update Quibo on the server and try again.'
+        'This Orca server does not support project host setup yet. Update Orca on the server and try again.'
       )
     }
     throw error
@@ -78,7 +78,7 @@ export async function assertCliCanSetUpFolder(
   if (!ownSetup) {
     throw new RuntimeClientError(
       'invalid_argument',
-      'This project has no folder set up at that path on this host. Run `orca project setups` with the same --project and --host to see its folders. To link a folder project to another host, use the Quibo app.'
+      'This project has no folder set up at that path on this host. Run `orca project setups` with the same --project and --host to see its folders. To link a folder project to another host, use the Orca app.'
     )
   }
 }

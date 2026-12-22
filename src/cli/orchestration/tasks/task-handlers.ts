@@ -156,7 +156,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       ) {
         throw new RuntimeClientError(
           'unsupported_capability',
-          "This Quibo doesn't support task-update --note yet."
+          "This Orca doesn't support task-update --note yet."
         )
       }
     }

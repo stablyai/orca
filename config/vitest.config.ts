@@ -125,7 +125,7 @@ const transforms = {
             `export default require.resolve(${JSON.stringify(`@vscode/tree-sitter-wasm/wasm/${fileName}`)})`
           ].join('\n')
         }
-        if (/\/i18n\/locales\/[A-Za-z-]+\.json\?url$/.test(id)) {
+        if (/\/i18n\/(?:locales|quibo)\/[A-Za-z-]+\.json\?url$/.test(id)) {
           const catalog = readFileSync(id.slice(0, -4)).toString('base64')
           return `export default ${JSON.stringify(`data:application/json;base64,${catalog}`)}`
         }

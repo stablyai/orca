@@ -72,7 +72,7 @@ export async function withCliAgentLaunchRecovery<T>(
         ? error.message.trim()
         : ''
     const message =
-      'Quibo could not confirm the launch outcome; the agent may already be running and the prompt may already be submitted.'
+      'Orca could not confirm the launch outcome; the agent may already be running and the prompt may already be submitted.'
     throw new RuntimeClientError(
       'agent_session_operation_unknown',
       refusal ? `${message} ${refusal}` : message,

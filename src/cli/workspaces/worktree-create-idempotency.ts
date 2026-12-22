@@ -75,7 +75,7 @@ export async function createWorktreeIdempotently(args: {
             if (capabilities === null) {
               throw new RuntimeClientError(
                 'invalid_runtime_response',
-                'The Quibo host returned an invalid status response.',
+                'The Orca host returned an invalid status response.',
                 { effectsApplied: false, requestSent: false }
               )
             }
@@ -83,14 +83,14 @@ export async function createWorktreeIdempotently(args: {
               const cli = resolveOrchestrationCliExecutable()
               throw new RuntimeClientError(
                 'incompatible_runtime',
-                `This Quibo host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
+                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
                 {
                   effectsApplied: false,
                   requestSent: false,
                   requires: WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
                   nextSteps: [
                     `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
-                    'Update Quibo on the execution host before relying on --retry-request for worktree create.'
+                    'Update Orca on the execution host before relying on --retry-request for worktree create.'
                   ]
                 }
               )

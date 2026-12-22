@@ -56,9 +56,14 @@ export function prunedAwayEnglishSignature(root = process.cwd()) {
     flatten(JSON.parse(fs.readFileSync(path.join(root, ...relative.split('/')), 'utf8')))
   const full = read('src/renderer/src/i18n/locales/en.json')
   const runtimeRequired = read('src/renderer/src/i18n/en-runtime-required.json')
+  const quiboRuntimeRequired = read('src/renderer/src/i18n/quibo/en-runtime-required.json')
   let longest = ''
   for (const [key, value] of full) {
-    if (!runtimeRequired.has(key) && value.length > longest.length) {
+    if (
+      !runtimeRequired.has(key) &&
+      !quiboRuntimeRequired.has(key) &&
+      value.length > longest.length
+    ) {
       longest = value
     }
   }

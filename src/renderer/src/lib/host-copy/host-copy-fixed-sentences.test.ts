@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { brandName } from '../../../../shared/quibo/branding'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import { hostCopyMessageText, hostCopyStatusRowText } from './host-copy-text'
@@ -11,18 +12,18 @@ describe('fixed journal and command sentences', () => {
   })
 
   it('keeps the English hosts stored and sent before', () => {
-    expect(HOST_COPY.claudeUnrenderableContent).toBe('Claude sent content Quibo cannot display yet')
+    expect(HOST_COPY.claudeUnrenderableContent).toBe('Claude sent content Orca cannot display yet')
     expect(HOST_COPY.commandNotStarted).toBe('The command has not started yet.')
     expect(HOST_COPY.piDialogTooLarge).toBe(
-      'Pi requested a dialog that was too large or exceeded the open dialog limit, so Quibo cancelled it.'
+      'Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.'
     )
   })
 
   it('reads the fallback row and the Pi warning in the UI language', async () => {
     const fallbackRow = { text: HOST_COPY.claudeUnrenderableContent, providerFrame: PROVIDER_FRAME }
     const piWarning = { text: HOST_COPY.piDialogTooLarge, tone: 'warning' }
-    expect(hostCopyStatusRowText(fallbackRow)).toBe(HOST_COPY.claudeUnrenderableContent)
-    expect(hostCopyStatusRowText(piWarning)).toBe(HOST_COPY.piDialogTooLarge)
+    expect(hostCopyStatusRowText(fallbackRow)).toBe(brandName(HOST_COPY.claudeUnrenderableContent))
+    expect(hostCopyStatusRowText(piWarning)).toBe(brandName(HOST_COPY.piDialogTooLarge))
     await setRendererUiLanguage('zh-Hant')
     expect(hostCopyStatusRowText(fallbackRow)).toBe('Claude 傳送了 Quibo 目前還無法顯示的內容')
     expect(hostCopyStatusRowText(piWarning)).toBe(

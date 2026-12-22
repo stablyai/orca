@@ -1,5 +1,6 @@
 // The ::orca-webhook card: the hook's URL, masked, with Copy fetching the key-bearing one from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
+import { brandDisplayText } from '../../../../../../src/shared/quibo/display-text'
 import { useContext, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Copy, Webhook } from 'lucide-react-native'
@@ -126,8 +127,10 @@ export function MobileBotWebhookCard({
     }
     return (
       <Text style={text}>
-        {webhookCardFallbackText(
-          hook && hookBot ? { automationName: hook.automationName, botName: hookBot.name } : null
+        {brandDisplayText(
+          webhookCardFallbackText(
+            hook && hookBot ? { automationName: hook.automationName, botName: hookBot.name } : null
+          )
         )}
       </Text>
     )

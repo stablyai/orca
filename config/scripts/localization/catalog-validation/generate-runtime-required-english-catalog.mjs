@@ -8,6 +8,7 @@ import {
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
 import { readLocalizationSurface } from './localization-surfaces.mjs'
+import { readMergedCatalog, writeMergedCatalog } from './quibo-locale-overlay.mjs'
 
 // i18next resolves CLDR plural suffixes only from catalog, never defaultValue.
 const PLURAL_SUFFIX_RE = /_(zero|one|two|few|many|other)$/
@@ -109,7 +110,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2), s
   const fix = argv.includes('--fix')
   const surface = readLocalizationSurface(argv)
   const catalogEntries = flattenCatalogEntries(
-    JSON.parse(await fs.readFile(path.join(root, surface.localesDir, 'en.json'), 'utf8'))
+    await readMergedCatalog(root, surface, path.join(root, surface.localesDir, 'en.json'))
   )
   const references =
     sharedReferences ?? (await collectLocalizationReferences(root, surface.sourceRoots))
@@ -125,15 +126,22 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2), s
   const outputLabel = path.relative(root, outputPath).split(path.sep).join('/')
 
   if (fix) {
+    if (surface.overlayDir) {
+      // Orca's file stays, so an entry it ships must also carry the text Quibo shows.
+      const base = flattenCatalogEntries(JSON.parse(await fs.readFile(outputPath, 'utf8')))
+      for (const key of base.keys()) {
+        requiredKeys.add(key)
+      }
+    }
     const catalog = buildRuntimeRequiredCatalog(catalogEntries, requiredKeys)
-    await fs.writeFile(outputPath, `${JSON.stringify(catalog, null, 2)}\n`, 'utf8')
+    await writeMergedCatalog(root, surface, outputPath, catalog)
     console.log(
       `Wrote ${requiredKeys.size} of ${catalogEntries.size} English entries to ${outputLabel}.`
     )
     return 0
   }
 
-  const shipped = flattenCatalogEntries(JSON.parse(await fs.readFile(outputPath, 'utf8')))
+  const shipped = flattenCatalogEntries(await readMergedCatalog(root, surface, outputPath))
   const { missing, contradicting, superfluous } = collectRuntimeRequiredCatalogProblems(
     catalogEntries,
     requiredKeys,

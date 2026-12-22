@@ -31,11 +31,11 @@ export async function readPublishingServerName(
 export async function publishingHostSignInError(ctx: HandlerContext): Promise<RuntimeClientError> {
   const server = await readPublishingServerName(ctx)
   if (server == null) {
-    return new RuntimeClientError('authentication_required', 'Sign in to Quibo and try again.')
+    return new RuntimeClientError('authentication_required', 'Sign in to Orca and try again.')
   }
-  return new RuntimeClientError('authentication_required', `${server} isn't signed in to Quibo.`, {
+  return new RuntimeClientError('authentication_required', `${server} isn't signed in to Orca.`, {
     nextSteps: [
-      `In Quibo Settings > Quibo Account, select ${server} and sign in, or run \`orca auth login\` on ${server}.`
+      `In Orca Settings > Orca Account, select ${server} and sign in, or run \`orca auth login\` on ${server}.`
     ]
   })
 }

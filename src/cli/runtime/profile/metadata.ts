@@ -16,7 +16,7 @@ export function readMetadata(userDataPath: string): RuntimeMetadata {
     if (!metadata || !findTransport(metadata, 'unix', 'named-pipe') || !metadata.authToken) {
       throw new RuntimeClientError(
         'runtime_unavailable',
-        `Quibo runtime metadata is incomplete at ${metadataPath}`
+        `Orca runtime metadata is incomplete at ${metadataPath}`
       )
     }
     return metadata
@@ -29,7 +29,7 @@ export function readMetadata(userDataPath: string): RuntimeMetadata {
       denied ??
       new RuntimeClientError(
         'runtime_unavailable',
-        `Could not read Quibo runtime metadata at ${metadataPath}.`
+        `Could not read Orca runtime metadata at ${metadataPath}.`
       )
     )
   }
@@ -105,7 +105,7 @@ function getPlatformAppDataPath(platform: NodeJS.Platform, homeDir: string): str
     if (!appData) {
       throw new RuntimeClientError(
         'runtime_unavailable',
-        'APPDATA is not set, so the Quibo runtime metadata path cannot be resolved.'
+        'APPDATA is not set, so the Orca runtime metadata path cannot be resolved.'
       )
     }
     return appData

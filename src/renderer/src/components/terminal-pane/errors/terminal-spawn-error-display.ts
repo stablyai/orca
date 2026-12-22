@@ -10,6 +10,7 @@ import {
   TERMINAL_PROCESS_LIMIT_HINT,
   TERMINAL_SPAWN_ISSUE_REQUEST
 } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-error-copy'
+import { brandDisplayText } from '../../../../../shared/quibo/display-text'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 
 /** Localizes recognized host spawn errors for the viewer. */
@@ -34,12 +35,13 @@ export function localizeTerminalSpawnHints(error: string, t: Translate = transla
   )
   // Why a replacer: a translation containing `$&` would otherwise be read as a substitution.
   // The cap's counts are for agents; the toast keeps its translated hint.
-  return withoutTerminalHostCapCounts(error)
+  const localized = withoutTerminalHostCapCounts(error)
     .replaceAll(LEGACY_PTY_ALLOCATION_HINT, () => ptyAllocation)
     .replaceAll(PTY_ALLOCATION_HINT, () => ptyAllocation)
     .replaceAll(LEGACY_TERMINAL_PROCESS_LIMIT_HINT, () => processLimit)
     .replaceAll(TERMINAL_PROCESS_LIMIT_HINT, () => processLimit)
     .replaceAll(TERMINAL_HOST_CAP_HINT, () => hostCap)
+  return brandDisplayText(localized)
 }
 
 /** Drops the host's plain-text issue request where the toast renders its own linked one. */

@@ -1,3 +1,4 @@
+import { brandDisplayText } from '../../../src/shared/quibo/display-text'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { StructuredSessionOpenFailure } from '../../../src/shared/agent-session/view/open-structured-agent-session'
 import { BOT_ACCESS_LINK_COPY } from '../../../src/shared/bots/bot-access-link-copy'
@@ -140,12 +141,12 @@ export function accessRequestRefusalLine(
 ): string {
   switch (refusal.kind) {
     case 'not-owner':
-      return BOT_ACCESS_LINK_COPY.notOwner
+      return brandDisplayText(BOT_ACCESS_LINK_COPY.notOwner)
     case 'expired':
-      return BOT_ACCESS_LINK_COPY.expired
+      return brandDisplayText(BOT_ACCESS_LINK_COPY.expired)
     case 'failed':
-      return BOT_ACCESS_LINK_COPY.failed
+      return brandDisplayText(BOT_ACCESS_LINK_COPY.failed)
     case 'unsupported':
-      return BOT_ACCESS_LINK_COPY.unsupportedFromPhone
+      return brandDisplayText(BOT_ACCESS_LINK_COPY.unsupportedFromPhone)
   }
 }

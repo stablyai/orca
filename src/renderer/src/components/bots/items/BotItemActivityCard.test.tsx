@@ -10,7 +10,7 @@ import { BotItemActivityList } from './BotItemActivityList'
 afterEach(cleanup)
 
 const agent = { kind: 'bot', botId: fixtureCos.id, chatId: 'chat-home' } as const
-it("shows Quibo's own status move as a plain row, not an avatar card", () => {
+it("shows Orca's own status move as a plain row, not an avatar card", () => {
   const move: BotItemEvent = {
     id: 'o1',
     kind: 'status',
@@ -31,7 +31,7 @@ it("shows Quibo's own status move as a plain row, not an avatar card", () => {
   expect(container.querySelector('[data-item-activity-card]')).toBeNull()
 })
 
-it('hides the sender header on Quibo-authored comments while keeping person and agent headers', () => {
+it('hides the sender header on Orca-authored comments while keeping person and agent headers', () => {
   const at = new Date(2026, 11, 10, 4, 39).getTime()
   const events: BotItemEvent[] = [
     {

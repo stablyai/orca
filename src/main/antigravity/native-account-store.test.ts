@@ -626,7 +626,7 @@ describe('protected Antigravity account snapshots', () => {
     const unnamed = refreshedWithoutIdToken(1, 'refresh-1', null)
     const h = harness(unnamed)
     await expect(h.service.addCurrentAccount()).rejects.toThrow(
-      "Orca can't tell which Google account agy is signed in to."
+      "Quibo can't tell which Google account agy is signed in to."
     )
     expect(h.getVault().accounts).toEqual([])
     await h.service.addCurrentAccount({ keepUnidentified: true })

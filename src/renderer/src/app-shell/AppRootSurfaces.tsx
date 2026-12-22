@@ -1,3 +1,4 @@
+import { installBrandedToasts } from '../components/quibo-extensions/brand-toasts'
 import { shouldUseQuiboShell } from '../components/quibo-shell/QuiboWorkspaceHost'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { LazyBackgroundService } from './LazyBackgroundService'
@@ -86,6 +87,8 @@ const WorkspaceCleanupSetupDialog = lazyWithRetry(
 )
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
+installBrandedToasts()
+
 export const AppRootSurfaces = memo(function AppRootSurfaces({
   floatingWorkspace,
   onboardingGate

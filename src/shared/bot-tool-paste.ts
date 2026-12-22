@@ -237,7 +237,7 @@ function mcpAddLineServer(
     throw new Error(
       t(
         'mcpServers.paste.badCommand',
-        'Put the values themselves in the mcp add command: Quibo can’t fill in $VARIABLES or other shell expressions.'
+        'Put the values themselves in the mcp add command: Orca can’t fill in $VARIABLES or other shell expressions.'
       )
     )
   }
@@ -248,7 +248,7 @@ function mcpAddLineServer(
       throw new Error(
         t(
           'mcpServers.paste.unsupported',
-          'Quibo can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment.'
+          'Orca can’t add this server as written: it uses SSE, its own OAuth client, or a value read from the environment.'
         )
       )
     }
@@ -314,7 +314,7 @@ export function parseMcpServersPaste(
     throw new Error(
       t(
         'mcpServers.paste.none',
-        'Quibo found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.'
+        'Orca found no server it can add. SSE servers, servers with their own OAuth client or tool filters, and values read from the environment (${VAR}) aren’t supported.'
       )
     )
   }

@@ -1,4 +1,4 @@
-// A host without Quibo cloud services predates them; refuse by name so clients can say so (#33593).
+// A host without Orca cloud services predates them; refuse by name so clients can say so (#33593).
 export const SHARING_UNAVAILABLE_ON_HOST_CODE = 'sharing_unavailable_on_host' as const
 
 const FEATURE_ACTION = { artifacts: 'publish artifacts', skills: 'share skills' } as const
@@ -10,8 +10,8 @@ export function sharingUnavailableOnHostError(
   host: string
 ): { message: string; nextSteps: string[] } {
   return {
-    message: `${host} needs a newer Quibo to ${FEATURE_ACTION[feature]}.`,
-    nextSteps: [`Update Quibo on ${host}.`]
+    message: `${host} needs a newer Orca to ${FEATURE_ACTION[feature]}.`,
+    nextSteps: [`Update Orca on ${host}.`]
   }
 }
 

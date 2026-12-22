@@ -351,7 +351,7 @@ describe('HTML preview artifact sharing', () => {
 
     expect(toastMocks.error).toHaveBeenCalledWith('Could not share artifact', {
       description:
-        "Orca couldn't read this file. Check that it still exists and you can open it, then try again."
+        "Quibo couldn't read this file. Check that it still exists and you can open it, then try again."
     })
     expect(consoleError).toHaveBeenCalledWith('Failed to publish artifact:', {
       code: 'unreadable',

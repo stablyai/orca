@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { brandName } from '../../../../../shared/quibo/branding'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import {
   automationRunFailure,
@@ -48,7 +49,7 @@ const SENT_ENGLISH: [AutomationAgentNamedFailureCode, string, string][] = [
   ],
   [
     'agentResultNotRecorded',
-    `Quibo restarted before this run's result was recorded. Open ${agent}'s chat to see how it ended.`,
+    `Orca restarted before this run's result was recorded. Open ${agent}'s chat to see how it ended.`,
     `Quibo 在記錄此次執行的結果前已重新啟動。請開啟 ${agent} 的聊天，查看執行結果。`
   ],
   [
@@ -58,7 +59,7 @@ const SENT_ENGLISH: [AutomationAgentNamedFailureCode, string, string][] = [
   ],
   [
     'agentUnconfirmedAfterRestart',
-    `${agent} could not confirm this run after Quibo restarted. Open its workspace before running again.`,
+    `${agent} could not confirm this run after Orca restarted. Open its workspace before running again.`,
     `Quibo 重新啟動後，${agent} 無法確認此次執行。請先開啟其工作區，再重新執行。`
   ],
   [
@@ -83,7 +84,7 @@ describe('automation run outcomes that name the agent', () => {
 
   it.each(SENT_ENGLISH)('%s reads in the UI language', async (code, english, zhHant) => {
     const run = automationRunFailure(code, { agent })
-    expect(automationRunErrorText(run)).toBe(english)
+    expect(automationRunErrorText(run)).toBe(brandName(english))
     await setRendererUiLanguage('zh-Hant')
     expect(automationRunErrorText(run)).toBe(zhHant)
   })

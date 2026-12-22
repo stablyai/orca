@@ -58,6 +58,8 @@ const NATIVE_CHAT_SHARED_FORMATTERS = [
 export const LOCALIZATION_SURFACES = {
   desktop: {
     localesDir: path.join('src', 'renderer', 'src', 'i18n', 'locales'),
+    // Quibo's entries over the catalogs above and the runtime-required file.
+    overlayDir: path.join('src', 'renderer', 'src', 'i18n', 'quibo'),
     sourceRoots: [
       path.join('src', 'renderer', 'src'),
       path.join('src', 'main'),

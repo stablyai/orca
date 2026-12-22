@@ -6,7 +6,7 @@ export function botNameLine(name: string): string {
 }
 
 export const BOT_RULES_UPDATE_COPY =
-  '[Quibo rules update: your name and the Quibo instructions below replace all earlier Quibo instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
+  '[Orca rules update: your name and the Orca instructions below replace all earlier Orca instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
 
 /** What an update sends: the launch prompt's name line, then the block. */
 export const formatBotRulesText = ({ block, name }: { block: string; name: string }): string =>

@@ -1,5 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { brandDisplayText } from '../../../../shared/quibo/display-text'
 import { HOST_COPY, hostCopyStatusRowCode } from '../../../../shared/host-copy/host-copy'
 import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
 import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
@@ -18,7 +19,7 @@ export function hostCopyMessageText(message: string, t: Translate = translate): 
     case HOST_COPY.commandNotStarted:
       return t('hostCopy.commandNotStarted', HOST_COPY.commandNotStarted)
     default:
-      return message
+      return brandDisplayText(message)
   }
 }
 
@@ -43,7 +44,7 @@ export function hostCopyCodeText(
  *  else the message as the host sent it. */
 export function hostRpcErrorText(error: Error, t: Translate = translate): string {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+  return hostCopyCodeText(hostCopyDataCode(data), t) ?? brandDisplayText(error.message)
 }
 
 /** A host result's coded sentence in the UI language; no code or an unknown one keeps the host's English. */
@@ -61,7 +62,7 @@ export function hostCopyCodedText(
       return t('hostCopy.rebaseStateChanged', HOST_COPY.rebaseStateChanged)
     case undefined:
     default:
-      return english
+      return brandDisplayText(english)
   }
 }
 

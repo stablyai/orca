@@ -10,6 +10,7 @@ import {
   loadPluginSchemaModule,
   REPO_ROOT
 } from '../generated-contracts/plugin-schema-module-loader.mjs'
+import { mergeLocaleOverlay } from '../../../../src/shared/quibo/locale-overlay.ts'
 
 const { validatePluginFile, pluginManifestWarnings, parsePluginFileText } = loadPluginSchemaModule(
   'installation/plugin-file-validation.ts'
@@ -38,14 +39,18 @@ const { englishSourceLookup } = loadPluginSchemaModule(
 let englishSource = null
 // Why Orca's English: pack strings are capped relative to the text they translate.
 function englishLookup() {
-  englishSource ??= englishSourceLookup(
+  if (englishSource) {
+    return englishSource
+  }
+  const [orca, quibo] = ['locales', 'quibo'].map((folder) =>
     JSON.parse(
       readFileSync(
-        path.join(REPO_ROOT, 'src', 'renderer', 'src', 'i18n', 'locales', 'en.json'),
+        path.join(REPO_ROOT, 'src', 'renderer', 'src', 'i18n', folder, 'en.json'),
         'utf8'
       )
     )
   )
+  englishSource = englishSourceLookup(mergeLocaleOverlay(orca, quibo))
   return englishSource
 }
 

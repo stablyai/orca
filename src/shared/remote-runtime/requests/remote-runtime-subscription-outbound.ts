@@ -99,7 +99,7 @@ export class RemoteRuntimeSubscriptionOutbound {
     this.options.fail(
       new RemoteRuntimeClientError(
         'remote_runtime_unavailable',
-        'Remote Quibo runtime outbound memory admission failed; reconnecting.'
+        'Remote Orca runtime outbound memory admission failed; reconnecting.'
       )
     )
     return false
@@ -135,7 +135,7 @@ export class RemoteRuntimeSubscriptionOutbound {
           this.options.fail(
             new RemoteRuntimeClientError(
               'remote_runtime_unavailable',
-              'Remote Quibo runtime send buffer overflow; reconnecting.'
+              'Remote Orca runtime send buffer overflow; reconnecting.'
             )
           ),
         ...this.options.binaryQueue,
