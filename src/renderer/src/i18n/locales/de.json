@@ -3418,10 +3418,6 @@
           "bots": "bots",
           "items": "Einträge"
         }
-      },
-      "threadsView": {
-        "title": "Thread-Ansicht",
-        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {

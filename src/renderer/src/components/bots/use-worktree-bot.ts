@@ -16,7 +16,7 @@ export { selectFolderAncestorsByIdentity }
 /** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
 export function useBotOwnerMatcher(
   enabled: boolean
-): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown) | undefined {
+): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => { bot: Bot } | undefined) | undefined {
   const bots = useBots(enabled)
   const installationKey = useAppStoreWithHostStatusesWhen(
     bots.length > 0,
@@ -31,6 +31,7 @@ export function useBotOwnerMatcher(
     const installationIds = installationKey.split('\n')
     return createBotOwnerMatcher(
       bots.map((bot, index) => ({
+        bot,
         botId: bot.id,
         hostId: bot.hostId,
         installationId: installationIds[index] || undefined
@@ -39,18 +40,21 @@ export function useBotOwnerMatcher(
   }, [bots, installationKey])
 }
 
-type BotWorkerRow = Pick<Worktree, 'id' | 'hostId'>
+type BotWorkerRow = Pick<Worktree, 'id' | 'hostId' | 'botOwner'>
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
-/** The bot whose home this workspace sits under, while Hide bot workspaces is off and it shows in its project too. */
+/** A stamped owner can exist without a parent folder. */
 export function useWorktreeBot(worktree: BotWorkerRow, enabled: boolean): Bot | null {
+  const stamped = Boolean(worktree.botOwner)
   const folders = useAppStoreWithHostStatusesWhen(
-    enabled,
+    enabled && !stamped,
     (s, statuses) => selectFolderAncestors(s, statuses, worktree),
     NO_FOLDERS
   )
-  return botOfFolders(folders, useBots(folders.length > 0))
+  const matchOwner = useBotOwnerMatcher(enabled && stamped && !worktree.botOwner?.released)
+  const bots = useBots(enabled && folders.length > 0)
+  return stamped ? (matchOwner?.(worktree)?.bot ?? null) : botOfFolders(folders, bots)
 }
 
 /** The bot owning the nearest of `folders` that is a bot's home. */

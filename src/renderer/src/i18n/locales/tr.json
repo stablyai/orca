@@ -3418,10 +3418,6 @@
           "bots": "botlar",
           "items": "öğeler"
         }
-      },
-      "threadsView": {
-        "title": "İleti dizisi görünümü",
-        "description": "Tüm çalışma alanlarındaki ajan konuşmalarını kenar çubuğunda göster."
       }
     },
     "recoverServer": {

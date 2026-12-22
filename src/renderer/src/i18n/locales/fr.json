@@ -3049,10 +3049,6 @@
           "bots": "bots",
           "items": "éléments"
         }
-      },
-      "threadsView": {
-        "title": "Vue des fils",
-        "description": "Afficher dans la barre latérale les conversations avec les agents de tous les espaces de travail."
       }
     },
     "recoverServer": {

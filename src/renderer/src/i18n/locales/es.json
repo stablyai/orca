@@ -2393,10 +2393,6 @@
           "bots": "bots",
           "items": "elementos"
         }
-      },
-      "threadsView": {
-        "title": "Vista de hilos",
-        "description": "Mostrar en la barra lateral las conversaciones con agentes de todos los espacios de trabajo."
       }
     },
     "recoverServer": {

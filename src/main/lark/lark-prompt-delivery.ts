@@ -4,7 +4,12 @@ import type { ConversationEvent } from '../external-conversations/external-conve
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
-import { buildNoteCard, buildPromptCard, buildResolvedPromptCard } from './lark-cards'
+import {
+  buildNoteCard,
+  buildPromptCard,
+  buildResolvedPromptCard,
+  larkPlainWords
+} from './lark-cards'
 import {
   deliverLarkMessage,
   resolveLarkDeliveryTarget,
@@ -71,7 +76,7 @@ export async function postLarkPromptCard(
       client,
       target,
       'text',
-      { text: fallbackText },
+      { text: larkPlainWords(fallbackText) },
       { replyInThreadDisabled }
     )
     return null

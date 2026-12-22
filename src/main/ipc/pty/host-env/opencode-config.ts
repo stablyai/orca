@@ -12,7 +12,6 @@ import { selectOpenCodeHookAgent } from '../../../../shared/agent-launch/startup
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveOpenCodeConfigDirectory } from '../../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readSessionShellStartupEnvVar } from '../../../pty/shell-startup/shell-startup-env'
-import { lastHookOutcome } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
 import type { PtyHookSelection } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
 
@@ -39,10 +38,10 @@ export function captureOpenCodeSourceConfig(
   }
   // A daemon or sibling shell can retain a retired path that main no longer sees.
   if (isAgentHookAllowed?.('opencode') ?? true) {
-    openCodeHookService.refreshLegacySharedPlugin()
+    openCodeHookService.refreshLegacySharedPlugin(!!isAgentHookAllowed)
   }
   if (isAgentHookAllowed?.('opencode2') ?? true) {
-    openCode2HookService.refreshLegacySharedPlugin()
+    openCode2HookService.refreshLegacySharedPlugin(!!isAgentHookAllowed)
   }
   const directory = resolveOpenCodeSourceConfigDir(env, inheritedEnv)
   return { inheritedEnv, directory: isLegacyDirectory(directory) ? undefined : directory }
@@ -92,17 +91,7 @@ export function applyOpenCodeStatusPluginEnv(
     return null
   }
   const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
-  // Both plugins share the default folder. A pending shell cannot predict which one will be enabled.
-  if (
-    selected ||
-    config.directory ||
-    options.launchAgent ||
-    command ||
-    !options.agentsOnPath?.has('opencode2') ||
-    !options.agentsOnPath.has('opencode')
-  ) {
-    env.ORCA_OPENCODE_AGENT = agent
-  }
+  env.ORCA_OPENCODE_AGENT = agent
   // WSL owns its config writes; only the guest overlay may enter a WSL pane.
   if (!options.isWsl) {
     const executionEnv = { ...process.env, ...env }
@@ -117,8 +106,7 @@ export function applyOpenCodeStatusPluginEnv(
         id,
         config.directory,
         defaultConfigDir,
-        (options.awaitingHookDecision && !options.allowLocalHook?.(agent)) ||
-          (!!options.allowLocalHook && lastHookOutcome(agent)?.errorCode === 'EEXIST')
+        !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
       )
     )
   }

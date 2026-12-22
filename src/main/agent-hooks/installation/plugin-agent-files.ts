@@ -1,5 +1,5 @@
-import { readdir, readFile, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, resolve } from 'node:path'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
@@ -17,52 +17,38 @@ import {
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 import { errorStatus } from './managed-agent-hook-status-report'
 import type { ManagedHookSettings } from './managed-agent-hook-controls'
-import { OPENCODE_MARKER, OPENCODE_PLUGIN_FILES } from './opencode-pi-plugin-hook-files'
-import {
-  getOpenCodePluginSource,
-  getOpenCode2PluginSource
-} from '../../opencode/status-hooks/plugin-source/status-plugin-module-source'
-import {
-  openCodeTuiPluginDirName,
-  resolveOpenCodeTuiSource
-} from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import type { BARE_SHELL_PLUGIN_AGENTS } from './local-agent-cli-presence'
 
 type PluginAgent = (typeof BARE_SHELL_PLUGIN_AGENTS)[number]
 const services = { opencode: openCodeHookService, opencode2: openCode2HookService }
+type OpenCodeCopy = { agent: keyof typeof services; dir: string; source: string; real: string }
 
-async function copies(agent: keyof typeof services) {
-  const root = services[agent].getOverlayRoot()
-  if ((await inspectSourceDirectory(root)) !== 'present') {
-    return []
-  }
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => [])
-  return entries
-    .filter((entry) => entry.isDirectory() && /^[a-f0-9]{32}$/.test(entry.name))
-    .map((entry) => join(root, entry.name))
+async function realDirectory(dir: string) {
+  return (await realpath(dir).catch(missing)) ?? resolve(dir)
 }
 
-function openCodeFiles(agent: keyof typeof services) {
-  const file = OPENCODE_PLUGIN_FILES[agent === 'opencode' ? 0 : 1]
-  const source = agent === 'opencode' ? getOpenCodePluginSource() : getOpenCode2PluginSource()
-  const dir = openCodeTuiPluginDirName(file)
-  return [
-    [file, source],
-    [join(dir, 'tui.js'), resolveOpenCodeTuiSource(source, dir).tuiSource]
-  ] as const
-}
-
-async function checkPlugins(dir: string, files: ReturnType<typeof openCodeFiles>) {
-  let current = true
-  for (const [name, source] of files) {
-    const path = join(dir, 'plugins', name)
-    const installed = await readFile(path, 'utf8').catch(missing)
-    if (installed !== undefined && !installed.includes(OPENCODE_MARKER)) {
-      throw Object.assign(new Error('Plugin already exists'), { path, code: 'EEXIST' })
+async function openCodeCopies() {
+  const copiesByAgent: OpenCodeCopy[] = []
+  for (const agent of ['opencode', 'opencode2'] as const) {
+    const root = services[agent].getOverlayRoot()
+    if ((await inspectSourceDirectory(root)) !== 'present') {
+      continue
     }
-    current &&= installed === source
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^[a-f0-9]{32}$/.test(entry.name)) {
+        continue
+      }
+      const dir = join(root, entry.name)
+      const path = join(dir, OPENCODE_OVERLAY_MANIFEST_FILE)
+      const source: unknown = await readFile(path, 'utf8')
+        .then((text) => JSON.parse(text)?.sourceConfigDir)
+        .catch(() => undefined)
+      if (typeof source === 'string' && isAbsolute(source)) {
+        copiesByAgent.push({ agent, dir, source, real: await realDirectory(source) })
+      }
+    }
   }
-  return current
+  return copiesByAgent
 }
 
 function missing(error: unknown) {
@@ -81,14 +67,15 @@ export async function installPluginAgents(
   if (!agents.some((agent) => allowed?.(agent) !== false)) {
     return []
   }
-  const { HOME, SHELL, XDG_CONFIG_HOME } = process.env
+  const { HOME, SHELL, XDG_CONFIG_HOME, OPENCODE_CONFIG_DIR } = process.env
   const shell = await readShellStartupEnvVarsAsync(
-    ['XDG_CONFIG_HOME', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR'],
+    ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR', 'PI_CONFIG_DIR', 'PI_CODING_AGENT_DIR'],
     HOME,
     SHELL,
     XDG_CONFIG_HOME
   )
   const results: AgentHookInstallStatus[] = []
+  let overlays: OpenCodeCopy[] | undefined
   for (const agent of agents) {
     const active = () => allowed?.(agent) !== false
     if (!active()) {
@@ -120,44 +107,28 @@ export async function installPluginAgents(
         }
       } else {
         const service = services[agent]
-        const files = openCodeFiles(agent)
+        overlays ??= await openCodeCopies()
         const home = shell.XDG_CONFIG_HOME?.at(-1) ?? env.XDG_CONFIG_HOME ?? XDG_CONFIG_HOME
         const config = resolveOpenCodeConfigDirectory({ XDG_CONFIG_HOME: home })
-        for (const dir of [config, ...(await copies(agent))]) {
-          if (!active()) {
-            break
-          }
+        const real = await realDirectory(config)
+        const custom =
+          env.OPENCODE_CONFIG_DIR ?? OPENCODE_CONFIG_DIR ?? shell.OPENCODE_CONFIG_DIR?.at(-1)
+        const isCustomSource =
+          overlays.some((copy) => copy.real === real) ||
+          (custom && (await realDirectory(custom)) === real)
+        if (!isCustomSource && active()) {
           try {
-            const current = await checkPlugins(dir, files)
-            if (!active()) {
-              break
-            }
-            if (dir === config) {
-              service.writePluginToConfigDir(dir)
-              continue
-            }
-            if (current) {
-              continue
-            }
-            const manifest = await readFile(
-              join(dir, OPENCODE_OVERLAY_MANIFEST_FILE),
-              'utf8'
-            ).catch(missing)
-            if (!manifest) {
-              continue
-            }
-            const source: unknown = JSON.parse(manifest)?.sourceConfigDir
-            // An offline source must not make a plugin-free copy eligible for cleanup.
-            if (
-              typeof source === 'string' &&
-              isAbsolute(source) &&
-              (await stat(source).catch(missing))?.isDirectory() &&
-              active()
-            ) {
-              service.installIntoSourceOverlay(dir, source, service, report)
-            }
+            service.writePluginToDirectory(config, 'canonical', true)
           } catch (error) {
             report(error)
+          }
+        }
+        for (const copy of overlays) {
+          if (copy.agent !== agent || !active()) {
+            continue
+          }
+          if ((await stat(copy.source).catch(missing))?.isDirectory() && active()) {
+            service.installIntoSourceOverlay(copy.dir, copy.source, service, report)
           }
         }
       }

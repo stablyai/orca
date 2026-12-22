@@ -116,7 +116,11 @@ function retireFailure(agents: readonly TuiAgent[]): void {
   if (shownFailure) {
     const { failed, retry } = shownFailure
     const left = failed.filter(({ agent }) => retry === 'saved' && !agents.includes(agent))
-    return left.length ? showFailure({ ...shownFailure, failed: left }) : dismissFailure()
+    if (left.length === 0) {
+      dismissFailure()
+    } else if (left.length < failed.length) {
+      showFailure({ ...shownFailure, failed: left })
+    }
   }
 }
 
@@ -144,7 +148,14 @@ function tryAgain({ failed, enabled, origin, retry }: AgentHookFailure): void {
 /** Turns these agents' hooks on or off and shows one toast for those that failed. */
 export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
   const { agents, enabled, origin } = edit
-  pendingEdits.forEach((older) => agents.forEach((agent) => older.delete(agent)))
+  for (const older of pendingEdits) {
+    // The main switch waits with no agents of its own, so only a set emptied here goes.
+    const waiting = older.size
+    agents.forEach((agent) => older.delete(agent))
+    if (waiting > 0 && older.size === 0) {
+      pendingEdits.delete(older)
+    }
+  }
   const pending = new Set(agents)
   pendingEdits.add(pending)
   retireFailure(agents)
