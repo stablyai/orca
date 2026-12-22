@@ -34,6 +34,7 @@ import {
 } from './first-work-native-first-message'
 import {
   folderRetryPrompt,
+  rememberFolderRetryPrompt,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
   type FirstWorkAttempt
@@ -170,6 +171,18 @@ async function lookupContext(
     }
     // A new chat may have been created after the terminal's first attempt failed.
     if (native.kind === 'found' && (!retained || native.submittedAt < retained.observedAt)) {
+      if (
+        retained &&
+        !signal.aborted &&
+        attempt.isCurrent() &&
+        deps.getSettings().autoRenameBranchFromWork &&
+        deps.isPendingFirstAgentMessageRename?.(worktreeId)
+      ) {
+        rememberFolderRetryPrompt(incarnation, {
+          prompt: native.prompt,
+          observedAt: native.submittedAt
+        })
+      }
       return { kind: 'context', context: { firstPrompt: native.prompt } }
     }
   }

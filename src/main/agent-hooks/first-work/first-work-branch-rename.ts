@@ -105,6 +105,7 @@ export async function maybeAutoRenameBranchOnFirstWork(
   if (
     (outcome.kind === 'failed' || outcome.kind === 'deferred') &&
     deps.getFolderProject?.(worktreeId) &&
+    deps.getSettings().autoRenameBranchFromWork &&
     deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
     deps.readIncarnation(worktreeId) === incarnation
   ) {

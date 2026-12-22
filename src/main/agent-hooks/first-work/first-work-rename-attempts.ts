@@ -75,7 +75,8 @@ type FolderPrompt = { prompt: string; observedAt: number }
 const folderRetryPrompts = new BoundedMap<string, FolderPrompt>({ maxEntries: 32 })
 
 export function rememberFolderRetryPrompt(incarnation: string, first: FolderPrompt): void {
-  if (!folderRetryPrompts.has(incarnation)) {
+  const current = folderRetryPrompts.get(incarnation)
+  if (!current || first.observedAt < current.observedAt) {
     folderRetryPrompts.set(incarnation, {
       prompt: structuredClone(clampConversationNameFirstPrompt(first.prompt)),
       observedAt: first.observedAt
