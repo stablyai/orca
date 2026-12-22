@@ -1,3 +1,4 @@
+import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -39,4 +40,13 @@ export async function injectTerminalProjectEnv(args: {
     timeoutMs: 3_500
   })
   mergeProjectEnvDefaults(projectEnv, args.spawnOptions, args.env)
+  const keys = Object.keys(projectEnv).filter((key) => key !== 'WSLENV')
+  if (process.platform === 'win32' && keys.length > 0) {
+    // Why: wsl.exe imports only the variables WSLENV names, so a WSL shell would otherwise lose project env.
+    for (const env of [args.spawnOptions.env, args.env]) {
+      if (env) {
+        addWslEnvKeys(env, keys)
+      }
+    }
+  }
 }

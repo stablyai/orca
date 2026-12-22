@@ -354,3 +354,31 @@ describe('Windows native ORIGINAL_PATH cleanup', () => {
     expect(posix.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
   })
 })
+
+describe('Windows project env in WSL shells', () => {
+  it('names project variables in WSLENV so a WSL shell receives them', async () => {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    vi.stubEnv('WSLENV', 'KEEP/p')
+
+    const result = await assemble({
+      launchCommand: undefined,
+      shellOverride: 'wsl.exe',
+      codexRuntime: 'wsl',
+      expectedWslDistro: 'Ubuntu',
+      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
+      store: {
+        getRepo: () => undefined,
+        getProjects: () => [{ id: 'proj-1', config: { envVars: { APP_ENV: 'staging' } } }],
+        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
+      } as never
+    })
+
+    // Why: wsl.exe imports only the Windows variables WSLENV names.
+    const wslenv = result.spawnOptions.env?.WSLENV?.split(':') ?? []
+    expect(result.spawnOptions.env?.APP_ENV).toBe('staging')
+    expect(wslenv).toContain('APP_ENV')
+    expect(wslenv).toContain('KEEP/p')
+  })
+})
