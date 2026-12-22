@@ -90,6 +90,7 @@ export const FORK_FALLBACK_VALUES = [
   'bootstrap-refused',
   'exited-before-ready',
   'endpoint-taken',
+  'disabled',
   'os-too-old',
   'not-eligible',
   'unknown'
