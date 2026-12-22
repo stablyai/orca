@@ -57,11 +57,12 @@ export const useWorkspaceChatSplitStore = create<{ split: WorkspaceChatSplit | n
   split: null
 }))
 
-function canSplitChat(worktreeId: string, owner: ExecutionHostId): boolean {
+function canSplitChat(state: SplitState, worktreeId: string, owner: ExecutionHostId): boolean {
   return (
     !shareIdOfSharedHostId(owner) &&
     unscopeSharedFolderWorkspaceKey(worktreeId) === worktreeId &&
-    !!structuredAgentSessionTargetForHost(owner)
+    !!structuredAgentSessionTargetForHost(owner) &&
+    findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId, owner) === null
   )
 }
 
@@ -75,14 +76,13 @@ export function selectedWorkspaceChat(
     tab?.contentType !== 'agent-session' ||
     !tab.agentSessionAgent ||
     tab.worktreeId !== worktreeId ||
-    tab.groupId !== state.activeGroupIdByWorktree[worktreeId] ||
-    findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null
+    tab.groupId !== state.activeGroupIdByWorktree[worktreeId]
   ) {
     return null
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   return owner &&
-    canSplitChat(worktreeId, owner) &&
+    canSplitChat(state, worktreeId, owner) &&
     isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
     ? { worktreeId, tabId: tab.id, groupId: tab.groupId, owner }
     : null
@@ -112,6 +112,7 @@ export function createWorkspaceChatSplitSelector(
     }
     const nextInputs = [
       activeId,
+      state.pendingWorktreeCreations,
       ...split.panes.flatMap(({ worktreeId }) => [
         state.unifiedTabsByWorktree[worktreeId],
         state.groupsByWorktree[worktreeId],
@@ -140,7 +141,7 @@ export function createWorkspaceChatSplitSelector(
         !tab.agentSessionAgent ||
         structuredAgentSessionOwnerForTab(state, tab) !== pane.owner ||
         !isTabOwnedByThisWindow(pane.worktreeId, pane.tabId, pane.owner, ownership) ||
-        !canSplitChat(pane.worktreeId, pane.owner)
+        !canSplitChat(state, pane.worktreeId, pane.owner)
       ) {
         entries = null
         return entries
