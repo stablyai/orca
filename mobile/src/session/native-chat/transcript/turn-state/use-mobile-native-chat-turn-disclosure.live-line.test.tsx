@@ -288,16 +288,43 @@ describe('where the turn line draws', () => {
     }
     expect(drawn(disclose([ask, task, reply]))).toEqual([ask.id, 'line', task.id, reply.id])
     // Orca writes the start row itself, so the journal gives it no turn.
-    const item = (row: NativeChatMessage, turnScope: AgentJournalRenderItem['turnScope']) =>
-      ({
-        itemId: row.id,
-        body: { kind: 'message', role: row.role },
-        turnScope
-      }) as AgentJournalRenderItem
-    const inTurn = { kind: 'turn', turnItemId: ask.id } as const
+    const item = (
+      itemId: string,
+      body: AgentJournalRenderItem['body'],
+      turnScope: AgentJournalRenderItem['turnScope']
+    ): AgentJournalRenderItem => ({
+      itemId,
+      body,
+      turnScope,
+      revision: 1,
+      sequence: 1,
+      observedAt: 1_000
+    })
+    const inTurn = { kind: 'turn', turnItemId: 'turn-1' } as const
+    const says = (role: 'user' | 'assistant'): AgentJournalRenderItem['body'] => ({
+      kind: 'message',
+      role,
+      blocks: []
+    })
     const turnJournal = {
-      items: [item(ask, inTurn), item(start, { kind: 'thread' }), item(reply, inTurn)],
-      submissions: []
+      items: [
+        item(ask.id, says('user'), inTurn),
+        item(
+          'turn-1',
+          {
+            kind: 'turn',
+            turnId: 'turn-1',
+            state: 'running',
+            userItemId: ask.id,
+            startedAt: 1_000
+          },
+          inTurn
+        ),
+        item(start.id, { kind: 'status', text: 'Started a worker' }, { kind: 'thread' }),
+        item(reply.id, says('assistant'), inTurn)
+      ],
+      submissions: [],
+      working: true
     }
     expect(drawn(disclose([ask, start, reply], { turnJournal }))).toEqual([
       ask.id,
