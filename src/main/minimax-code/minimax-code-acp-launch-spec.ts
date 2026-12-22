@@ -4,6 +4,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -14,15 +15,29 @@ const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
     error.code === 401 || /sign in to minimax|mcode login/i.test(error.message)
 }
 
+function resolveMiniMaxDataDir(homePath: string, env: NodeJS.ProcessEnv): string {
+  return (
+    readEnvironmentVariable(env, 'MINIMAX_DATA_DIR')?.trim() ||
+    readEnvironmentVariable(env, 'MAVIS_DATA_DIR')?.trim() ||
+    join(homePath, '.minimax')
+  )
+}
+
 const MINIMAX_CODE_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: [],
   resumeAgents: ['minimax-code'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
+  parseResumeArgs: (args) => {
+    const invocation = resumeInvocationFromOptions(args, {
       targetless: ['-c', '--continue'],
-      markers: ['--session']
+      markers: ['--session', '--resume']
     })
+    if (!invocation) {
+      return null
+    }
+    const trimmed = invocation.target?.trim()
+    return { target: trimmed ? trimmed : null }
+  }
 }
 
 export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
@@ -32,7 +47,7 @@ export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   env: {},
   dialect: MINIMAX_CODE_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('minimax-code')?.loginCommand ?? ['mcode', 'login'],
-  account: directoryAccountBinding('MINIMAX_HOME', (homePath) => join(homePath, '.minimax')),
+  account: directoryAccountBinding('MINIMAX_DATA_DIR', resolveMiniMaxDataDir),
   installDirectories: ({ homePath }) => [
     join(homePath, '.minimax-code', 'bin'),
     join(homePath, '.local', 'bin'),
@@ -43,7 +58,9 @@ export const MINIMAX_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
     kind: 'session',
     listingNamesConfiguredModel: true
   },
-  modelConfigFiles: ({ homePath }) => [join(homePath, '.minimax', 'config.yaml')],
+  modelConfigFiles: ({ env, homePath }) => [
+    join(resolveMiniMaxDataDir(homePath, env), 'config.yaml')
+  ],
   instructions: deliverAppendSystemPromptFileInstructions,
   compaction: true,
   transcriptImport: null,
