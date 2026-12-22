@@ -21,13 +21,14 @@ it('ends a refused retry timer on a final refusal and lets a ready mark release 
   const marked = new StructuredMailStartRetry((mailbox) => rechecks.push(mailbox), undefined, {
     agentReady: () => true
   })
-  marked.statusEdge(SESSION, true)
+  marked.statusEdge(SESSION, true, 1)
   vi.setSystemTime(Date.now() + 61_000)
   marked.forMailbox('m', SESSION)?.final([{ ...row, operation_id: 'old' }])
   // The per-chat index of final holds goes with the mailbox's state.
   marked.forget('m')
   const indexed = Reflect.get(marked, 'finalMailboxes')?.size
-  marked.statusEdge(SESSION, true)
+  // Relaunched under a new fence.
+  marked.statusEdge(SESSION, true, 2)
   marked.forMailbox('m', SESSION)?.final([{ ...row, operation_id: 'new' }])
   expect([indexed, rechecks]).toEqual([0, ['m']])
 })

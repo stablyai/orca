@@ -59,6 +59,7 @@ export function spawnBackendChild(args: {
   onExited: (child: UtilityProcess) => void
 }) {
   const msg = backendRoleMessages(args.role)
+  const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
   // Desktop Bun AOT bundles only the production usage role; dev runtime role falls back to Electron utilityProcess.
   const desktopAotRuntime = args.role === 'usage' ? resolveDesktopBunAotRuntimePath() : null
@@ -88,7 +89,13 @@ export function spawnBackendChild(args: {
             })
           )
         } catch (error) {
-          recordBunAotStartupFailure('backend', 'startup_failed')
+          const code =
+            error instanceof Error && 'code' in error && typeof error.code === 'string'
+              ? error.code
+              : null
+          recordBunAotStartupFailure('backend', code ? `spawn_error_${code}` : 'spawn_error', {
+            elapsedMs: performance.now() - startedAt
+          })
           throw error
         }
       })()
@@ -113,7 +120,7 @@ export function spawnBackendChild(args: {
     disposed = false,
     exitHandled = false,
     startupFailureRecorded = false
-  const recordUnexpectedAotStartupFailure = (): void => {
+  const recordUnexpectedAotStartupFailure = (reason: string, exitCode?: number | null): void => {
     if (
       bridge !== null &&
       !isReady &&
@@ -123,7 +130,10 @@ export function spawnBackendChild(args: {
       args.isDesiredRunning()
     ) {
       startupFailureRecorded = true
-      recordBunAotStartupFailure('backend', 'startup_failed')
+      recordBunAotStartupFailure('backend', reason, {
+        elapsedMs: performance.now() - startedAt,
+        exitCode
+      })
     }
   }
   let incarnation: string | undefined
@@ -153,7 +163,11 @@ export function spawnBackendChild(args: {
   const clearAll = (): void => (startupTimer.clear(), exitWatcher.clear(), closeOwnerWatch?.())
   const startupTimer = createResettableTimer(
     args.startupTimeoutMs,
-    () => (failed(new Error(msg.unavailableTimeout)), killAndWatch())
+    () => (
+      recordUnexpectedAotStartupFailure('startup_timeout'),
+      failed(new Error(msg.unavailableTimeout)),
+      killAndWatch()
+    )
   )
   const control = new BackendPortRpc(
     backendMessagePort(port1),
@@ -187,7 +201,7 @@ export function spawnBackendChild(args: {
     exitHandled = true
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()
-    recordUnexpectedAotStartupFailure()
+    recordUnexpectedAotStartupFailure('exit_before_ready', bridge ? bridge.rawExitCode : code)
     recordDurableCrashBreadcrumb('backend_process_exited', {
       pid: childPid ?? null,
       incarnation: incarnation ?? null,
@@ -205,7 +219,7 @@ export function spawnBackendChild(args: {
         return
       }
       settled = true
-      recordUnexpectedAotStartupFailure()
+      recordUnexpectedAotStartupFailure('startup_failed')
       startupTimer.clear()
       args.onDisposer(child, ready, () =>
         exitWatcher.ensureDeadForRetry()
@@ -231,6 +245,11 @@ export function spawnBackendChild(args: {
         args.onReady(child, incarnation)
         resolve()
       } else if (message.type === 'failed') {
+        const detail =
+          typeof message.errorCode === 'string' && message.errorCode.length > 0
+            ? `failed_${message.errorCode}`
+            : 'child_failed'
+        recordUnexpectedAotStartupFailure(detail)
         failed(new Error(msg.startFailed))
         killAndWatch()
       }
@@ -240,7 +259,15 @@ export function spawnBackendChild(args: {
   child.stderr?.on('data', (chunk: Buffer) =>
     console.warn(`[backend] ${chunk.toString().slice(0, 16_384)}`)
   )
-  child.on('error', () => (failed(new Error(msg.startFailed)), killAndWatch()))
+  child.on('error', (error: unknown) => {
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null
+    recordUnexpectedAotStartupFailure(code ? `child_error_${code}` : 'child_error')
+    failed(new Error(msg.startFailed))
+    killAndWatch()
+  })
   child.once('exit', (code) => finalizeExit(code))
   closeOwnerWatch = sendBackendBootstrap(child, port2, () => args.isCurrent(child), args.role)
   const stop = (deadlineMs: number): Promise<void> =>

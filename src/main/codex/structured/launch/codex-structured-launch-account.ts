@@ -1,5 +1,13 @@
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { fileStatSignature } from '../../../filesystem/file-stat-signature'
+import { join } from 'node:path'
+import { open, type FileHandle } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   agentSessionAccountHome,
+  agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome,
   type AgentSessionLaunchedAccountRoute
@@ -13,6 +21,12 @@ import type {
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
+import {
+  bindReplayAccountIdentity,
+  hasReplayAccountIdentity,
+  replayAccountIdentityCurrent
+} from '../../../native-chat/agent-session-wire/startup/structured-agent-session-replay-identity'
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 
 export type CodexPreparedLaunchAccount = {
@@ -93,5 +107,129 @@ export function codexRunAccount(
       ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, codexHome) }
       : {}),
     ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {})
+  }
+}
+
+async function replayFileVersion(path: string): Promise<string | null> {
+  let handle: FileHandle | undefined
+  let version: string | null = null
+  try {
+    handle = await open(
+      path,
+      constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOCTTY ?? 0)
+    )
+    const file = await handle.stat({ bigint: true })
+    if (file.isFile()) {
+      version = fileStatSignature(file)
+    }
+  } catch (error) {
+    version = isDefinitiveAbsence(error) ? 'absent' : null
+  } finally {
+    if (handle !== undefined) {
+      try {
+        await handle.close()
+      } catch {
+        version = null
+      }
+    }
+  }
+  return version
+}
+
+type ReplayLaunch = { codexHome: string | null; env?: NodeJS.ProcessEnv; cwd?: string }
+const replayHome = (launch: ReplayLaunch) =>
+  launch.codexHome || launch.env?.CODEX_HOME || getSystemCodexHomePath()
+
+export function codexAcquireReplayAccount(
+  launch: ReplayLaunch,
+  acquire: { accountFence?: AgentSessionAccountHome; startedFor?: string }
+): Promise<AgentSessionAccountHome> | AgentSessionAccountHome {
+  if (acquire.accountFence) {
+    return acquire.accountFence
+  }
+  return acquire.startedFor !== undefined
+    ? codexReplayAccount(launch)
+    : bindReplayAccountIdentity(
+        agentSessionAccountHome(CODEX_STRUCTURED_AGENT, replayHome(launch)),
+        () => false,
+        launch.cwd
+      )
+}
+
+export async function codexReplayAccount(launch: ReplayLaunch): Promise<AgentSessionAccountHome> {
+  const path = replayHome(launch)
+  const epoch = codexReplayAuthEpochForHome(path)
+  const system = getSystemCodexHomePath()
+  const files = [
+    ...new Set([
+      join(path, 'auth.json'),
+      ...[path, system].flatMap((home) =>
+        ['config.toml', 'hooks.json'].map((leaf) => join(home, leaf))
+      )
+    ])
+  ]
+  const versions = codexAuthIdentityCurrent(path, epoch)
+    ? await Promise.all(files.map(replayFileVersion))
+    : null
+  return bindReplayAccountIdentity(
+    agentSessionAccountHome(CODEX_STRUCTURED_AGENT, path),
+    async () => {
+      if (
+        !versions ||
+        !codexAuthIdentityCurrent(path, epoch) ||
+        versions[0] === 'absent' ||
+        versions.some((version) => version === null)
+      ) {
+        return false
+      }
+      const current = await Promise.all(files.map(replayFileVersion))
+      return (
+        codexAuthIdentityCurrent(path, epoch) &&
+        current.every((version, index) => version === versions[index])
+      )
+    },
+    launch.cwd
+  )
+}
+
+export async function codexReplayAccountMatches(
+  fence: AgentSessionAccountHome,
+  launch: ReplayLaunch
+): Promise<boolean> {
+  if (
+    !agentSessionAccountHomesEqual(
+      fence,
+      agentSessionAccountHome(CODEX_STRUCTURED_AGENT, replayHome(launch))
+    )
+  ) {
+    return false
+  }
+  return replayAccountIdentityCurrent(fence)
+}
+
+type PrepareHome = NonNullable<RuntimeConstructionDependencies['prepareCodexStructuredLaunch']>
+export function fencedCodexLaunchPreparer(
+  prepare: PrepareHome | null,
+  fence?: AgentSessionAccountHome
+): PrepareHome | null {
+  if (!fence) {
+    return prepare
+  }
+  if (!prepare) {
+    throw launchAccountFencedError()
+  }
+  const assertHome = async (path: string | null) => {
+    if (!(await codexReplayAccountMatches(fence, { codexHome: path }))) {
+      throw launchAccountFencedError()
+    }
+  }
+  return async (input) => {
+    const home = await prepare({
+      ...input,
+      assertHome,
+      reusePreparedLaunch: hasReplayAccountIdentity(fence)
+    })
+    await assertHome(home)
+    return home
   }
 }

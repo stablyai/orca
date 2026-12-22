@@ -41,6 +41,14 @@ export function mobileSessionAccessTarget(accessRequestId: string): string {
   return JSON.stringify({ accessRequestId })
 }
 
+/** Rides the access request's one-shot param: the bot's Items list, not one request. No real
+ *  request id starts with `*`. */
+export const BOT_ITEMS_LIST_REQUEST = '*items'
+
+export function mobileSessionItemsListTarget(): string {
+  return mobileSessionAccessTarget(BOT_ITEMS_LIST_REQUEST)
+}
+
 /** The access request a route asks to review; null for anything else. */
 export function parseMobileSessionAccessTarget(value: string | undefined): string | null {
   try {
