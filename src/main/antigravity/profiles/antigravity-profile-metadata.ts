@@ -15,6 +15,7 @@ export const row = lazyZodSchema(() =>
     needsReauth: z.boolean(),
     retiring: z.string().optional(),
     pending: z.literal(true).optional(),
+    importedName: z.string().optional(),
     project: z.string().optional(),
     usage: z.unknown().transform(sanitizeStoredAntigravityUsage).optional(),
     signedOutAt: z.number().optional(),
