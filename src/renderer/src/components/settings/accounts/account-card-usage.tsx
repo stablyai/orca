@@ -1,18 +1,14 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useNowSnapshot } from '@/lib/window-activity/use-now'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import {
   getProviderDisplayName,
   getUsageWindowSections,
-  isSpendWithoutLimit,
-  WEEKLY_WINDOW_MINUTES
+  isSpendWithoutLimit
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -25,22 +21,21 @@ import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCred
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
   getUsageHeadlineSection,
-  shortUsageLabel,
-  type UsageSection,
   usedSections
 } from '../../status-bar/usage/usage-headline-sections'
 import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-extra-usage'
-import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
-import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
-import { UsageBar } from '../../status-bar/usage/usage-meter'
-import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
-import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
 import { UsageUnitLabel } from '../../status-bar/usage/usage-unit-label'
-import { formatBlockedUsageReason } from '../../status-bar/usage/usage-blocked-reason'
-import { useCurrentUsage } from '../../status-bar/usage/useCurrentUsage'
+import { formatResetAtCaption } from '../../status-bar/usage/usage-reset-caption'
+import { useCurrentUsage, type CurrentUsage } from '../../status-bar/usage/useCurrentUsage'
 import { AccountRowActionButton } from './provider-account-list'
+import {
+  AccountLimit,
+  accountUsageWindows,
+  LastResetUsage,
+  useUsageDisplay
+} from './usage/account-usage-limits'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
 const RESET_WAKE_SLACK_MS = 50
@@ -119,10 +114,6 @@ export function canOfferAccountReset({
   )
 }
 
-function useUsageDisplay(): ReturnType<typeof normalizeUsagePercentageDisplay> {
-  return normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
-}
-
 export function AccountUsageDetails({
   limits
 }: {
@@ -143,24 +134,36 @@ export const AccountRowsShown = createContext(true)
 
 export function AccountUsageSummary({
   limits: observed,
-  currentLimits,
+  currentUsage,
   refreshing = false
 }: {
   limits: ProviderRateLimits | null
-  /** `limits` from the caller's own useCurrentUsage, so one reading runs one clock. */
-  currentLimits?: ProviderRateLimits | null
+  /** The caller's own useCurrentUsage of `limits`, so one reading runs one clock. */
+  currentUsage?: CurrentUsage
   refreshing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const display = useUsageDisplay()
   const shown = useContext(AccountRowsShown)
-  const ownCurrent = useCurrentUsage(observed, shown && currentLimits === undefined)
-  const current = currentLimits === undefined ? ownCurrent : currentLimits
-  const currentHeadline = current && getUsageHeadlineSection(current, t)
-  // Once no limit is left, the reading's own rows stay up as Stale.
-  const allReset = current !== observed && !currentHeadline
-  const limits = allReset ? observed : current
-  const headline = allReset ? observed && getUsageHeadlineSection(observed, t) : currentHeadline
+  const ownUsage = useCurrentUsage(observed, shown && !currentUsage)
+  const { limits: current, lastReset, now } = currentUsage ?? ownUsage
+  // A failed read says Stale on every row it kept, so a passed reset changes nothing there.
+  const limits = observed?.status === 'error' ? observed : current
+  const headline = limits && getUsageHeadlineSection(limits, t)
+  if (!headline && lastReset) {
+    return (
+      <LastResetUsage
+        label={lastReset.label}
+        window={lastReset.window}
+        now={now}
+        className={cn(
+          'w-48 max-w-full justify-end @max-[340px]/providers:w-full',
+          refreshing && 'motion-safe:animate-pulse'
+        )}
+      />
+    )
+  }
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
     if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
       return <AccountUsageNotChecked provider={limits.provider} />
@@ -185,7 +188,7 @@ export function AccountUsageSummary({
       </span>
     )
   }
-  const windows = accountUsageWindows(limits, headline)
+  const windows = accountUsageWindows(limits, headline, observed, now)
   const blocked = getBlockedUsageWindows(limits)
   return (
     <span
@@ -200,9 +203,8 @@ export function AccountUsageSummary({
             key={section.window.windowMinutes}
             limits={limits}
             section={section}
-            stale={allReset || limits.status === 'error'}
             display={display}
-            blocker={allReset ? undefined : blocked.get(section.window)}
+            blocker={blocked.get(section.window)}
           />
         ) : (
           <span
@@ -210,103 +212,15 @@ export function AccountUsageSummary({
             className="col-span-3 flex justify-between text-muted-foreground"
           >
             <span>{section.label}</span>
-            <span>—</span>
+            {section.reset ? (
+              <span className="text-right text-foreground">
+                {formatResetAtCaption(section.reset, now, intlLocale, t)}
+              </span>
+            ) : (
+              <span>—</span>
+            )}
           </span>
         )
-      )}
-    </span>
-  )
-}
-
-function accountUsageWindows(
-  limits: ProviderRateLimits,
-  headline: UsageSection
-): (UsageSection | { label: string; window: null })[] {
-  if (limits.provider === 'antigravity' && limits.buckets?.length) {
-    // Keep each period in place even when agy omits one. Account details show all pools.
-    const periods = [300, WEEKLY_WINDOW_MINUTES]
-    const pools = selectAntigravitySummaryBuckets(limits.buckets)
-      .filter((bucket) => periods.includes(bucket.windowMinutes))
-      .sort((a, b) => b.usedPercent - a.usedPercent)
-    const first = pools[0]
-    if (!first) {
-      return [headline]
-    }
-    const group = formatSummaryPoolGroupLabel(limits, first)
-    return periods.map((minutes) => {
-      const window = pools.find((bucket) => bucket.windowMinutes === minutes)
-      return window
-        ? { window, label: window.name }
-        : { window: null, label: `${group ?? ''} ${formatWindowLabel(minutes)}`.trim() }
-    })
-  }
-  return limits.weekly && limits.session
-    ? [
-        { window: limits.weekly, label: '' },
-        { window: limits.session, label: '' }
-      ]
-    : [headline]
-}
-
-function AccountLimit({
-  limits,
-  section,
-  stale: readingStale,
-  display,
-  blocker
-}: {
-  limits: ProviderRateLimits
-  section: UsageSection
-  stale: boolean
-  display: ReturnType<typeof useUsageDisplay>
-  blocker: UsageSection['window'] | undefined
-}) {
-  const t = useTranslate()
-  const blockedReason = useNowSnapshot(
-    60_000,
-    (now) => formatBlockedUsageReason(limits, blocker, now, t),
-    blocker !== undefined
-  )
-  const { usedPercent } = section.window
-  const stale = readingStale || !Number.isFinite(usedPercent)
-  const tone = getUsageHealthTone(usedPercent)
-  const period =
-    section.window === limits.weekly
-      ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
-      : shortUsageLabel(limits, section, false, t)
-  return (
-    <span
-      className={cn(
-        'col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left',
-        blocker && 'opacity-50'
-      )}
-      title={blockedReason ?? undefined}
-    >
-      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
-      {stale ? (
-        <span className="col-span-2 text-right text-status-warning-foreground">
-          {t('resourceManager.stale', 'Stale')}
-        </span>
-      ) : (
-        <>
-          <UsageBar
-            usedPercent={usedPercent}
-            display={display}
-            tone={blocker ? 'plain' : 'health'}
-            className="h-1 w-full motion-reduce:[&>span]:transition-none"
-            trackClassName="bg-foreground/10"
-          />
-          <span
-            className={cn(
-              'text-right font-medium [overflow-wrap:anywhere]',
-              tone === 'healthy' && 'text-foreground',
-              tone === 'warning' && 'text-status-warning-foreground',
-              tone === 'urgent' && 'text-destructive'
-            )}
-          >
-            {formatUsagePercentageLabel(usedPercent, display, t)}
-          </span>
-        </>
       )}
     </span>
   )

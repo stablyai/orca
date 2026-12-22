@@ -13,6 +13,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
 import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
+import { LastResetUsage } from '../usage/account-usage-limits'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 
@@ -100,8 +101,9 @@ export function CursorAccountsSection(): React.JSX.Element {
   const signedIn = status?.signedIn === true
   const tokenFresh = status?.tokenFresh === true
   const sourceLabel = credentialSourceLabel(status?.credentialSource ?? null, t)
-  const pools = currentUsage?.buckets ?? []
-  const monthly = currentUsage?.monthly ?? null
+  const pools = currentUsage.limits?.buckets ?? []
+  const monthly = currentUsage.limits?.monthly ?? null
+  const lastReset = pools.length === 0 && !monthly ? currentUsage.lastReset : null
   // Explain unknown/failed usage rather than hiding the signed-in account or implying healthy allowance.
   const unavailableReason =
     signedIn && pools.length === 0 && !monthly
@@ -121,7 +123,7 @@ export function CursorAccountsSection(): React.JSX.Element {
       usageOnly
       name="Cursor"
       limits={cursorUsage}
-      currentLimits={currentUsage}
+      currentUsage={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">
@@ -217,7 +219,7 @@ export function CursorAccountsSection(): React.JSX.Element {
         </Button>
       </div>
 
-      {pools.length > 0 || monthly ? (
+      {pools.length > 0 || monthly || lastReset ? (
         <SearchableSetting
           title={t('auto.components.settings.CursorAccountsSection.usageTitle', 'Plan usage')}
           description={t(
@@ -228,6 +230,17 @@ export function CursorAccountsSection(): React.JSX.Element {
           className="py-3"
         >
           <div className="space-y-1">
+            {lastReset ? (
+              <LastResetUsage
+                label={
+                  lastReset.window === cursorUsage?.monthly
+                    ? t('auto.components.settings.CursorAccountsSection.planTotal', 'Plan')
+                    : lastReset.label
+                }
+                window={lastReset.window}
+                now={currentUsage.now}
+              />
+            ) : null}
             {pools.map((pool) => (
               <div key={pool.name} className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">

@@ -15,6 +15,8 @@ export function MobileHomeUsageMeter(props: {
   label: string
   limits: ProviderRateLimits | null
   usageWindow: RateLimitWindow | null
+  /** Takes the bar and number's place once the limit has reset. */
+  resetAtText: string | null
   fetching: boolean
   wide?: boolean
   now: number
@@ -37,6 +39,21 @@ export function MobileHomeUsageMeter(props: {
 
   const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
   const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
+
+  if (props.resetAtText) {
+    return (
+      <View
+        style={props.wide ? styles.meterStacked : styles.meter}
+        accessible
+        accessibilityLabel={`${props.label}, ${props.resetAtText}`}
+      >
+        <Text style={props.wide ? styles.meterLabelWide : styles.meterLabel} numberOfLines={1}>
+          {props.label}
+        </Text>
+        <Text style={styles.reset}>{props.resetAtText}</Text>
+      </View>
+    )
+  }
 
   return (
     <View

@@ -18,7 +18,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { collectZcodeUsageWindows, ZcodeUsageWindowView } from './zcode-plan-usage-windows'
+import { collectZcodeUsageWindows, ZcodeUsageWindows } from './zcode-plan-usage-windows'
 import { useZcodePlanCredentials } from './use-zcode-plan-credentials'
 import { ZcodeCliSetupSection } from '../../agents/launch/ZcodeCliSetupSection'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
@@ -102,7 +102,8 @@ export function ZcodePlanAccountsSection({
   }
 
   const currentUsage = useCurrentUsage(usage)
-  const usageWindows = collectZcodeUsageWindows(currentUsage)
+  const usageWindows = collectZcodeUsageWindows(currentUsage.limits)
+  const { lastReset } = currentUsage
   // The plan stays listed after every limit it was read with resets.
   const showsPlan = Boolean(usage?.planType) && collectZcodeUsageWindows(usage).length > 0
   const staleUsageError = usage?.status === 'error' ? (usage.error ?? null) : null
@@ -113,7 +114,7 @@ export function ZcodePlanAccountsSection({
       usageOnly
       name="GLM Coding Plan ZCode"
       limits={usage}
-      currentLimits={currentUsage}
+      currentUsage={currentUsage}
       configured={apiKeyConfigured}
       title={
         <span className="flex items-center gap-2">
@@ -385,7 +386,7 @@ export function ZcodePlanAccountsSection({
 
       {!webClient && hostLabel === null ? <ZcodeCliSetupSection /> : null}
 
-      {usageWindows.length > 0 || showsPlan ? (
+      {usageWindows.length > 0 || lastReset || showsPlan ? (
         <SearchableSetting
           title={t('auto.components.settings.ZcodePlanAccountsSection.usageTitle', 'Plan usage')}
           description={t(
@@ -396,9 +397,7 @@ export function ZcodePlanAccountsSection({
           className="py-3"
         >
           <div className="space-y-1">
-            {usageWindows.map((row) => (
-              <ZcodeUsageWindowView key={row.kind} row={row} now={now} />
-            ))}
+            <ZcodeUsageWindows rows={usageWindows} usage={currentUsage} now={now} />
             {usage?.planType ? (
               <p className="text-xs text-muted-foreground">
                 {t(

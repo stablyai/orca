@@ -9,6 +9,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { AccountSignInTransition } from './sign-in/AccountSignInTransition'
 import { AccountRowsShown, AccountUsageSummary } from './account-card-usage'
 import { ProviderName, useAccountFilter } from './account-filter'
+import type { CurrentUsage } from '../../status-bar/usage/useCurrentUsage'
 export { useAccountFilter }
 
 export const ProviderDirectory = createContext<{
@@ -29,7 +30,7 @@ export function AccountProvider({
   count,
   matchedCount,
   limits,
-  currentLimits,
+  currentUsage,
   usageOnly = false,
   configured = !usageOnly,
   matches,
@@ -47,8 +48,8 @@ export function AccountProvider({
   count?: number
   matchedCount?: number
   limits?: ProviderRateLimits | null
-  /** `limits` from the section's own useCurrentUsage, when it shows meters itself. */
-  currentLimits?: ProviderRateLimits | null
+  /** The section's own useCurrentUsage of `limits`, when it shows meters itself. */
+  currentUsage?: CurrentUsage
   usageOnly?: boolean
   configured?: boolean
   matches?: boolean
@@ -110,7 +111,7 @@ export function AccountProvider({
       )}
       {!open && limits && (
         <span className="col-start-2 row-start-2 flex min-w-0 justify-end @max-[340px]/providers:col-span-2 @max-[340px]/providers:col-start-1 @max-[340px]/providers:row-start-3 @max-[340px]/providers:justify-start font-normal text-muted-foreground @min-[596px]/providers:col-start-3 @min-[596px]/providers:row-start-1">
-          <AccountUsageSummary limits={limits} currentLimits={currentLimits} />
+          <AccountUsageSummary limits={limits} currentUsage={currentUsage} />
         </span>
       )}
       <span className="col-start-2 row-start-1 flex w-24 justify-end justify-self-end pr-1.5 @max-[250px]/providers:-mr-3 @min-[596px]/providers:col-start-4">

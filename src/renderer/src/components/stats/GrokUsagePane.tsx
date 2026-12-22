@@ -5,6 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { useCurrentUsage } from '../status-bar/usage/useCurrentUsage'
+import { formatResetAtCaption } from '../status-bar/usage/usage-reset-caption'
 import { StatCard } from './StatCard'
 import { formatUpdatedAt } from './usage-formatters'
 import { formatRateLimitUserFacingError } from '../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
@@ -14,7 +15,8 @@ export function GrokUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const grok = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.grok)
-  const weekly = useCurrentUsage(grok)?.weekly
+  const { limits, lastReset, now } = useCurrentUsage(grok)
+  const weekly = limits?.weekly
   const grokAuthConfigured = useAppStoreKey(
     'rateLimits',
     (rateLimits) => rateLimits.grokAuthConfigured
@@ -75,6 +77,10 @@ export function GrokUsagePane(): React.JSX.Element {
 
   const weeklyPercent =
     weekly && typeof weekly.usedPercent === 'number' ? Math.round(weekly.usedPercent) : null
+  const weeklyReset =
+    !weekly && lastReset && lastReset.window === grok?.weekly
+      ? formatResetAtCaption(lastReset.window, now, intlLocale, t)
+      : null
   const isFetching = isRefreshing || grok?.status === 'fetching'
 
   return (
@@ -122,12 +128,12 @@ export function GrokUsagePane(): React.JSX.Element {
       <div className="grid gap-3 md:grid-cols-2">
         <StatCard
           label={t('auto.components.stats.GrokUsagePane.e5a6b7c8d9', 'Weekly credits used')}
-          value={weeklyPercent !== null ? `${weeklyPercent}%` : '—'}
+          value={weeklyPercent !== null ? `${weeklyPercent}%` : (weeklyReset ?? '—')}
           icon={<Sparkles className="size-4" />}
         />
         <StatCard
           label={t('auto.components.stats.GrokUsagePane.f6b7c8d9e0', 'Billing period reset')}
-          value={weekly?.resetDescription ?? '—'}
+          value={grok?.weekly?.resetDescription ?? '—'}
           icon={<CalendarClock className="size-4" />}
         />
       </div>

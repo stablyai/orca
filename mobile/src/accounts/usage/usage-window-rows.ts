@@ -11,6 +11,7 @@ import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
 } from '../../../../src/shared/agent-usage/display/grouped-usage-pool'
+import { getLastResetWindow } from '../../../../src/shared/agent-usage/display/last-reset-window'
 import { withoutResetWindows } from '../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
 import type { ProviderRateLimits, RateLimitWindow } from '../accounts-snapshot'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -27,6 +28,8 @@ export type UsageWindowRow = {
   key: string
   label: string
   window: RateLimitWindow | null
+  /** Set on the one row that stands in once every limit has reset: when this one did. */
+  resetAt: number | null
   wide: boolean
 }
 
@@ -81,12 +84,19 @@ export function resolveUsageWindowRows(
   t: Translate,
   options: { showEmptyWindows?: boolean } = {}
 ): UsageWindowRow[] {
-  const limits = observed && withoutResetWindows(observed, now)
+  const current = observed && withoutResetWindows(observed, now)
+  const lastReset =
+    observed && current && !hasWindowsOrPrepaidBalance(current)
+      ? // The phone shows no spend that could stand in for the reset.
+        getLastResetWindow({ ...observed, extraUsage: null }, now)
+      : null
+  const limits = lastReset ? observed : current
   const showEmptyWindows =
     options.showEmptyWindows === true && (!limits || !hasWindowsOrPrepaidBalance(limits))
   const poolLabels = createPoolGroupLabelIndex(limits?.buckets ?? [])
   const sections = (limits ? getUsageWindowSections(limits) : EMPTY_SECTIONS).filter(
-    (section) => showEmptyWindows || section.window !== null
+    (section) =>
+      showEmptyWindows || (lastReset ? section.window === lastReset : section.window !== null)
   )
   // Pool names can repeat when a provider leaves a window unnamed, so count each name's occurrences.
   const seen = new Map<string, number>()
@@ -97,7 +107,8 @@ export function resolveUsageWindowRows(
     return {
       key: `${name}:${occurrence}`,
       label: getWindowLabel(section, poolLabels, t),
-      window: section.window,
+      window: lastReset ? null : section.window,
+      resetAt: lastReset?.resetsAt ?? null,
       wide: section.kind === 'bucket'
     }
   })

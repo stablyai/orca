@@ -10,7 +10,9 @@ import {
 } from '../../../../src/shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { mobileUsageLimitClock } from '../../bots/mobile-usage-limit-copy'
 
 /** A meter's fill: the shown percent (used or left) and its consumption colour, shared by every usage meter. */
 export function usageBarFill(
@@ -51,6 +53,18 @@ export function formatUsageBarValue(
     : `${shown}%`
 }
 
+/** Words "Reset at 3:40 PM" for the time a limit reset, where its bar and number were. */
+export function useResetAtText(now: number): (resetAt: number | null) => string | null {
+  const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
+  return (resetAt) =>
+    resetAt === null
+      ? null
+      : t('accounts.usage.resetAt', 'Reset at {{time}}', {
+          time: mobileUsageLimitClock(resetAt, now, locale)
+        })
+}
+
 // Match desktop/harness consumption meters: fresh empty/green, depleted full/red.
 export function UsageBar({
   label,
@@ -58,6 +72,7 @@ export function UsageBar({
   unavailable,
   loading,
   resetText,
+  resetAtText,
   wideLabel = false,
   style
 }: {
@@ -66,6 +81,8 @@ export function UsageBar({
   unavailable: boolean
   loading?: boolean
   resetText?: string | null
+  /** Takes the bar and number's place once the limit has reset. */
+  resetAtText?: string | null
   /** For long pool names: the label sits on its own line above the track. */
   wideLabel?: boolean
   style?: StyleProp<ViewStyle>
@@ -75,6 +92,16 @@ export function UsageBar({
   const t = useMobileTranslation()
   const display = useUsagePercentageDisplay()
   const { shown, color } = usageBarFill(usedPercent, unavailable, display, colors)
+  if (resetAtText) {
+    return (
+      <View style={[wideLabel ? styles.usageBarStack : styles.usageBarRow, style]}>
+        <Text style={styles.usageLabel} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={styles.usageResetText}>{resetAtText}</Text>
+      </View>
+    )
+  }
   return (
     <View style={[wideLabel ? styles.usageBarStack : styles.usageBarRow, style]}>
       <Text style={styles.usageLabel} numberOfLines={1}>

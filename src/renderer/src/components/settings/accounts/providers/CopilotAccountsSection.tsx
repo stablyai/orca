@@ -18,6 +18,7 @@ import { clampUsedPercent } from '../../../../../../shared/agent-usage/display/u
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { AccountProvider } from '../account-provider'
 import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
+import { LastResetUsage } from '../usage/account-usage-limits'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 import { CopilotCachedUsageNote } from './CopilotCachedUsageNote'
@@ -126,7 +127,8 @@ export function CopilotAccountsSection(): React.JSX.Element {
   }
 
   const signedIn = status?.signedIn === true
-  const buckets = currentUsage?.buckets ?? []
+  const buckets = currentUsage.limits?.buckets ?? []
+  const lastReset = buckets.length === 0 ? currentUsage.lastReset : null
   const aicBucket = buckets.find((bucket) => bucket.name === COPILOT_AIC_BUCKET_NAME) ?? null
   const secondaryBuckets = buckets.filter((bucket) => bucket.name !== COPILOT_AIC_BUCKET_NAME)
   const planType = status?.planType ?? copilotUsage?.planType ?? null
@@ -155,7 +157,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
       usageOnly
       name="GitHub Copilot"
       limits={copilotUsage}
-      currentLimits={currentUsage}
+      currentUsage={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">
@@ -261,7 +263,7 @@ export function CopilotAccountsSection(): React.JSX.Element {
         </Button>
       </div>
 
-      {buckets.length > 0 ? (
+      {buckets.length > 0 || lastReset ? (
         <SearchableSetting
           title={t('auto.components.settings.CopilotAccountsSection.usageTitle', 'AI credits')}
           description={t(
@@ -272,6 +274,17 @@ export function CopilotAccountsSection(): React.JSX.Element {
           className="py-3"
         >
           <div className="space-y-1.5">
+            {lastReset ? (
+              <LastResetUsage
+                label={
+                  lastReset.label === COPILOT_AIC_BUCKET_NAME
+                    ? undefined
+                    : secondaryBucketLabel(lastReset.label, t)
+                }
+                window={lastReset.window}
+                now={currentUsage.now}
+              />
+            ) : null}
             {aicBucket ? (
               <div className="flex items-center gap-2 text-xs">
                 <Badge variant="secondary">

@@ -573,6 +573,7 @@
       "usageSignInLabel": "Signed out"
     },
     "usage": {
+      "resetAt": "Reset at {{time}}",
       "percentLeft": "{{value}}% left",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",

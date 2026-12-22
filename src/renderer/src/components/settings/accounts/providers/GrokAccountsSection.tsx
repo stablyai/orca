@@ -12,6 +12,7 @@ import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { AccountProvider } from '../account-provider'
 import { useCurrentUsage } from '../../../status-bar/usage/useCurrentUsage'
+import { LastResetUsage } from '../usage/account-usage-limits'
 import { ACCOUNTS_SECTION_IDS, getAccountsGrokSearchEntries } from '../accounts-search'
 import { appStoreActions } from '@/store/actions'
 const GROK_CLI_DOCS_URL = 'https://docs.x.ai/build/overview'
@@ -63,8 +64,9 @@ export function GrokAccountsSection(): React.JSX.Element {
   const usageUnsupported =
     status?.usageSupported === false || grokUsage?.usageMetadata?.unsupportedUsage === true
   // Unified billing has monthly included usage instead of weekly credits; keep its usage row visible.
-  const usageIsWeekly = Boolean(currentUsage?.weekly)
-  const usageWindow = currentUsage?.weekly ?? currentUsage?.monthly ?? null
+  const liveWindow = currentUsage.limits?.weekly ?? currentUsage.limits?.monthly ?? null
+  const usageWindow = liveWindow ?? currentUsage.lastReset?.window ?? null
+  const usageIsWeekly = usageWindow !== null && usageWindow === grokUsage?.weekly
   // Explain unreported usage instead of hiding the row or implying healthy allowance (#15740).
   const unavailableReason =
     signedIn && !usageWindow && grokUsage?.status === 'unavailable'
@@ -77,7 +79,7 @@ export function GrokAccountsSection(): React.JSX.Element {
       usageOnly
       name="Grok (xAI)"
       limits={grokUsage}
-      currentLimits={currentUsage}
+      currentUsage={currentUsage}
       configured={signedIn}
       title={
         <span className="flex items-center gap-2">
@@ -193,13 +195,17 @@ export function GrokAccountsSection(): React.JSX.Element {
           className="py-3"
         >
           <div className="flex items-center gap-2 text-xs">
-            <Badge variant="secondary" className="tabular-nums">
-              {Math.round(usageWindow.usedPercent)}%
-            </Badge>
-            {usageWindow.resetDescription ? (
+            {liveWindow ? (
+              <Badge variant="secondary" className="tabular-nums">
+                {Math.round(liveWindow.usedPercent)}%
+              </Badge>
+            ) : (
+              <LastResetUsage window={usageWindow} now={currentUsage.now} />
+            )}
+            {liveWindow?.resetDescription ? (
               <span className="text-muted-foreground">
                 {t('auto.components.settings.GrokAccountsSection.c6d1a8f4e2', 'Resets {{when}}', {
-                  when: usageWindow.resetDescription
+                  when: liveWindow.resetDescription
                 })}
               </span>
             ) : null}

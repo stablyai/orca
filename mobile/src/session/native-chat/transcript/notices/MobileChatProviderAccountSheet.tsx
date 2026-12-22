@@ -28,7 +28,8 @@ import {
   usageResetTimes,
   withoutResetWindows
 } from '../../../../../../src/shared/agent-usage/rate-limits/without-reset-windows'
-import { usageBarFill } from '../../../../accounts/usage/UsageBar'
+import { resolveUsageWindowRows } from '../../../../accounts/usage/usage-window-rows'
+import { usageBarFill, useResetAtText } from '../../../../accounts/usage/UsageBar'
 import { useUsagePercentageDisplay } from '../../../../accounts/usage/usage-percentage-display-preference'
 import type { ProviderRateLimits } from '../../../../accounts/accounts-snapshot'
 import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
@@ -252,6 +253,7 @@ function AccountUsageLine({
   const t = useMobileTranslation()
   const locale = intlLocaleFor(useMobileUiLocale())
   const display = useUsagePercentageDisplay()
+  const formatResetAt = useResetAtText(now)
   const limits = observed && withoutResetWindows(observed, now)
   const used = limits
     ? Math.max(
@@ -261,7 +263,18 @@ function AccountUsageLine({
       )
     : -1
   if (!limits || used < 0) {
-    return null
+    // Model-only windows stay out of this line, reset or not.
+    const lastReset =
+      observed &&
+      resolveUsageWindowRows({ ...observed, fableWeekly: null }, now, t).find(
+        (row) => row.resetAt !== null
+      )
+    return lastReset ? (
+      <View style={styles.line}>
+        <Text style={styles.words}>{lastReset.label}</Text>
+        <Text style={styles.words}>{formatResetAt(lastReset.resetAt)}</Text>
+      </View>
+    ) : null
   }
   const { shown, color } = usageBarFill(used, false, display, colors)
   // The phone does not read extra usage's balance, so any enabled overage keeps "Out until" off.

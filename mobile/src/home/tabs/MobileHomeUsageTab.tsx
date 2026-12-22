@@ -5,6 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated'
 import { ProviderBalanceRows } from '../../accounts/usage/ProviderBalanceRows'
 import { UsageStatusNote } from '../../accounts/usage/UsageStatusNote'
 import { getUsageResetTimes, hasRenderableUsage } from '../../accounts/usage/usage-selectors'
+import { useResetAtText } from '../../accounts/usage/UsageBar'
 import { resolveUsageWindowRows } from '../../accounts/usage/usage-window-rows'
 import type { AccountsSnapshot } from '../../accounts/accounts-snapshot'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
@@ -285,6 +286,7 @@ function UsageCard(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const [pressed, setPressed] = useState(false)
+  const formatResetAt = useResetAtText(props.now)
   const { card } = props
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
@@ -349,6 +351,7 @@ function UsageCard(props: {
             label={windowRow.label}
             limits={card.limits}
             usageWindow={windowRow.window}
+            resetAtText={formatResetAt(windowRow.resetAt)}
             fetching={card.fetching}
             wide={windowRow.wide}
             now={props.now}
