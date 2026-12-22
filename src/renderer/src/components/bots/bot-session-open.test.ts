@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     shownChat: vi.fn<() => { entityId: string; id: string } | null>(() => null),
     unavailable: vi.fn(),
     callBotRpc: vi.fn(),
+    callRuntimeRpc: vi.fn(),
     revealPane: vi.fn(),
     openAutomation: vi.fn(),
     /** The user shows another workspace, as a workspace switch writes the store. */
@@ -81,6 +82,7 @@ vi.mock('@/lib/agent-session/open/chat-open-failure-toast', () => ({
 }))
 vi.mock('@/lib/open-orchestration-worker', () => ({ revealWorkerPane: mocks.revealPane }))
 vi.mock('./bot-automation-open', () => ({ openBotAutomation: mocks.openAutomation }))
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
 vi.mock('@/i18n/i18n', () => ({
   translate: (_key: string, fallback: string) => fallback
 }))
@@ -483,8 +485,10 @@ describe('openBotChatRun', () => {
     paneKey: 'tab-1:11111111-1111-4111-8111-111111111111'
   }
   const pairedBot = serverBot as unknown as Bot
+  const paneGone = new Error('terminal_not_found')
 
   beforeEach(() => {
+    mocks.callRuntimeRpc.mockReset().mockResolvedValue({ terminal: {} })
     mocks.revealPane.mockReset()
     mocks.openAutomation.mockReset()
   })
@@ -493,5 +497,40 @@ describe('openBotChatRun', () => {
     const link = pendingThreadLink('link')
     openBotChatRun(pairedBot, run)
     expect(link.signal.aborted).toBe(true)
+  })
+
+  it('reveals a pane the paired server still holds', async () => {
+    openBotChatRun(pairedBot, run)
+    await vi.waitFor(() =>
+      expect(mocks.revealPane).toHaveBeenCalledWith(run.worktreeId, run.paneKey, 'runtime:env-1')
+    )
+    expect(mocks.openAutomation).not.toHaveBeenCalled()
+  })
+
+  it('opens the run record when the paired server no longer holds the pane', async () => {
+    mocks.callRuntimeRpc.mockRejectedValue(paneGone)
+    openBotChatRun(pairedBot, run)
+    await vi.waitFor(() =>
+      expect(mocks.openAutomation).toHaveBeenCalledWith('runtime:env-1', 'daily', 'run-1')
+    )
+    expect(mocks.revealPane).not.toHaveBeenCalled()
+  })
+
+  it('still reveals when the lookup fails without saying the pane is gone', async () => {
+    mocks.callRuntimeRpc.mockRejectedValue(new Error('timed out'))
+    openBotChatRun(pairedBot, run)
+    await vi.waitFor(() => expect(mocks.revealPane).toHaveBeenCalled())
+    expect(mocks.openAutomation).not.toHaveBeenCalled()
+  })
+
+  it('leaves the window where the user moved during the lookup', async () => {
+    let answer = (): void => {}
+    mocks.callRuntimeRpc.mockReturnValue(new Promise<void>((resolve) => (answer = resolve)))
+    openBotChatRun(pairedBot, run)
+    mocks.show('folder:other')
+    answer()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(mocks.revealPane).not.toHaveBeenCalled()
+    expect(mocks.openAutomation).not.toHaveBeenCalled()
   })
 })

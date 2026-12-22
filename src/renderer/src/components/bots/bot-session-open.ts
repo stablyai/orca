@@ -15,6 +15,8 @@ import {
   type ChatOpenIntent
 } from '@/lib/agent-session/open/chat-open-intent'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
@@ -266,7 +268,7 @@ export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
   const host = parseExecutionHostId(bot.hostId)
   // Paired terminals use mirrored tab IDs here, so only local runs can check the recorded ID.
   if (host?.kind === 'runtime' && worktreeId && paneKey) {
-    revealWorkerPane(worktreeId, paneKey, host.id)
+    void openPairedBotRun(bot, run, host.id, { worktreeId, paneKey })
     return
   }
   const pane = parsePaneKey(paneKey)
@@ -281,6 +283,32 @@ export function openBotChatRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
     revealWorkerPane(worktreeId, paneKey)
   } else {
     openBotAutomation(bot.hostId, run.automationId, run.runId)
+  }
+}
+
+/** A paired pane is mirrored here only once opened, so its host says whether it still exists. */
+async function openPairedBotRun(
+  bot: Bot,
+  run: NonNullable<BotChatTreeChat['run']>,
+  hostId: `runtime:${string}`,
+  pane: { worktreeId: string; paneKey: string }
+): Promise<void> {
+  const intent = watchChatOpenIntent()
+  let gone = false
+  try {
+    await callRuntimeRpc(botTarget(bot), 'terminal.resolvePane', pane, { timeoutMs: 5000 })
+  } catch (error) {
+    gone = hasRuntimeRpcErrorCode(error, 'terminal_not_found')
+  }
+  const moved = intent.moved()
+  intent.stop()
+  if (moved) {
+    return
+  }
+  if (gone) {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+  } else {
+    revealWorkerPane(pane.worktreeId, pane.paneKey, hostId)
   }
 }
 
