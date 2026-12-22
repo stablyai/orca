@@ -75,11 +75,11 @@ describe('activeTab scripting security boundary', () => {
     rmSync(dir, { recursive: true, force: true })
   })
   it('enforces grant scope, permission requirement, and revocation lifecycle', async () => {
+    const c = mkCaller(dir, ['activeTab', 'scripting'])
+    const noPerm = mkCaller(dir, ['scripting'], OTHER)
     const t1 = mkTab(101, 'http://localhost:8080/a')
     mkTab(102, 'http://localhost:8080/b')
     const s2 = mkTab(103, 'https://example.com/other', S2)
-    const c = mkCaller(dir, ['activeTab', 'scripting'])
-    const noPerm = mkCaller(dir, ['scripting'], OTHER)
     await expect(exec(c, 101)).rejects.toThrow(HOST_ERR)
     activeTab.grantBrowserExtensionActiveTab(noPerm.extension, 101)
     await expect(exec(noPerm, 101)).rejects.toThrow(HOST_ERR)

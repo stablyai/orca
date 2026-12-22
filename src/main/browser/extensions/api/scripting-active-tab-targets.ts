@@ -9,6 +9,7 @@ import {
 } from '../../../../shared/browser/extensions/browser-extension-worker-api'
 import {
   BrowserExtensionApiError,
+  extensionHasPermission,
   type BrowserExtensionCaller
 } from '../api-runtime/browser-extension-namespace-registry'
 import {
@@ -40,7 +41,7 @@ const STRICT_PROLOGUE =
   /^\s*(?:(?:\/\/[^\n]*(?:\n|$)|\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/)\s*)*(['"])use strict\1[ \t]*(?:;|\/\/[^\n]*(?:\r?\n|$)|\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/[ \t]*(?:;|\r?\n|$)|\r?\n|$)/
 const originMismatch = (origin: string): string => {
   const o = JSON.stringify(origin)
-  return `location.origin!==${o}&&(window===top||location.href!=='about:blank'&&location.href!=='about:srcdoc'||origin!==${o})`
+  return `location.origin!==${o}&&(window===top||location.href!=='about:blank'&&location.href!=='about:srcdoc'||window.origin!==${o})`
 }
 export const guardIife = (expr: string, origin: string): string =>
   `(()=>{if(${originMismatch(origin)})return ${JSON.stringify(ORIGIN_MISMATCH_SENTINEL)};return ${expr}})()`
@@ -85,7 +86,9 @@ export const isFrameAllowed = (frame: Electron.WebFrameMain, origin: string): bo
   ((Boolean(frame.parent) && (frame.url === 'about:blank' || frame.url === 'about:srcdoc')) ||
     activeTab.getActiveTabScriptableOrigin(frame.url) === origin)
 const getGrant = (c: BrowserExtensionCaller, id: number) =>
-  activeTab.getBrowserExtensionActiveTabScriptGrant(c.extension, c.session, id)
+  extensionHasPermission(c.extension, 'scripting', c.session)
+    ? activeTab.getBrowserExtensionActiveTabScriptGrant(c.extension, c.session, id)
+    : null
 export function requireActiveTabGrant(
   caller: BrowserExtensionCaller,
   tabId: number
@@ -122,13 +125,10 @@ export function resolveFrames(
   const live = main.framesInSubtree.filter((f) => !f.isDestroyed())
   const keys = documentIds ?? frameIds
   if (!keys) {
-    if (allFrames) {
-      return live.filter((f) => isFrameAllowed(f, origin))
-    }
-    if (!isFrameAllowed(main, origin)) {
+    if (!allFrames && !isFrameAllowed(main, origin)) {
       throw activeTabDenied(extId, main.url)
     }
-    return [main]
+    return allFrames ? live.filter((f) => isFrameAllowed(f, origin)) : [main]
   }
   const byDoc = documentIds !== undefined
   const byKey = new Map<number | string, Electron.WebFrameMain>(
