@@ -12,12 +12,6 @@ import * as t from './scripting-active-tab-targets'
 
 // Limits: ISOLATED exposes runtime.id/getURL only (messaging/storage reject); ISOLATED/CSS target main frame only; files run in one guarded block; CSS lacks renderer origin guard.
 type TargetFiles = { target: t.ActiveTabTarget; files?: string[] }
-type ScriptInjection = TargetFiles & {
-  funcSource?: string
-  args?: unknown[]
-  world?: 'MAIN' | 'ISOLATED'
-}
-type CssInjection = TargetFiles & { css?: string; origin?: 'AUTHOR' | 'USER' }
 let nextWorldId = 10_000
 const isolatedWorlds = new WeakMap<Electron.Session, Map<string, number>>()
 const insertedCssByTabId = new Map<
@@ -30,15 +24,13 @@ const worldIdFor = (sess: Electron.Session, extId: string): number => {
   return (isolatedWorlds.set(sess, map.set(extId, id)), id)
 }
 function installIsolatedApi(extId: string, base: string, key: string): void {
-  Reflect.deleteProperty(globalThis, key)
   const ch: unknown = Reflect.get(globalThis, 'chrome')
   const rt: unknown = ch && typeof ch === 'object' ? Reflect.get(ch, 'runtime') : null
   if (rt && typeof rt === 'object' && Reflect.get(rt, 'id') === extId) {
     return
   }
   const fail = (api: string) => () => {
-    Reflect.set(globalThis, key, api)
-    throw new Error(api)
+    throw Object.assign(new Error(api), { [key]: api })
   }
   const ev = (api: string) => ({
     addListener: fail(api),
@@ -61,21 +53,15 @@ function installIsolatedApi(extId: string, base: string, key: string): void {
   Reflect.set(globalThis, 'chrome', api)
   Reflect.set(globalThis, 'browser', api)
 }
-const bootstrapCode = (extId: string, origin: string): string =>
-  t.guardIife(
-    `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)})`,
-    origin
-  )
 const deny = (c: BrowserExtensionCaller, g: { contents: Electron.WebContents }) =>
   t.activeTabDenied(c.extension.id, g.contents.isDestroyed() ? '' : g.contents.getURL())
 const runIso = (c: Electron.WebContents, w: number, code: string, g: boolean, url?: string) =>
   c.executeJavaScriptInIsolatedWorld(w, [url ? { code, url } : { code }], g)
 const dropCss = (c: Electron.WebContents, k: string) =>
   c.isDestroyed() ? Promise.resolve() : c.removeInsertedCSS(k).catch(() => {})
-const PROBE_CODE = `(()=>{const g=globalThis,u=g.${t.UNSUPPORTED_KEY}??null;delete g.${t.UNSUPPORTED_KEY};return u})()`
 export async function executeActiveTabScript(
   caller: BrowserExtensionCaller,
-  inj: ScriptInjection
+  inj: TargetFiles & { funcSource?: string; args?: unknown[]; world?: 'MAIN' | 'ISOLATED' }
 ): Promise<chrome.scripting.InjectionResult[]> {
   if ((inj.files !== undefined) === (inj.funcSource !== undefined)) {
     throw new BrowserExtensionApiError("Exactly one of 'files' and 'func' must be specified.")
@@ -86,21 +72,25 @@ export async function executeActiveTabScript(
   const grant = t.requireActiveTabGrant(caller, inj.target.tabId)
   const { contents, origin } = grant
   const extId = caller.extension.id
-  const world = inj.world ?? 'ISOLATED'
-  const scripts =
+  const iso = (inj.world ?? 'ISOLATED') === 'ISOLATED'
+  const script =
     inj.files !== undefined
-      ? t.wrapFilesWithOriginGuard(await t.readExtensionFiles(caller.extension, inj.files), origin)
-      : [{ code: t.buildFunctionCode(inj.funcSource ?? '', inj.args, origin), url: '' }]
+      ? t.wrapFilesWithOriginGuard(
+          await t.readExtensionFiles(caller.extension, inj.files),
+          origin,
+          iso
+        )
+      : { code: t.buildFunctionCode(inj.funcSource ?? '', inj.args, origin, iso), url: '' }
   if (!t.grantMatches(caller, grant)) {
     throw deny(caller, grant)
   }
   const frames = t.resolveFrames(extId, contents, inj.target, origin)
-  const iso = world === 'ISOLATED'
   if (iso && (inj.target.frameIds || inj.target.documentIds) && frames.some((f) => f.parent)) {
     throw new BrowserExtensionApiError(
       'Isolated-world activeTab scripting into subframes is not supported.'
     )
   }
+  const requestedDocs = inj.target.documentIds ? new Set(inj.target.documentIds) : null
   const race = <T>(p: Promise<T>) => t.raceTabLifetime(contents, p)
   const gesture = hasBrowserExtensionUserGesture(caller)
   const results: chrome.scripting.InjectionResult[] = []
@@ -118,41 +108,43 @@ export async function executeActiveTabScript(
       continue
     }
     const [frameId, documentId] = [chromeFrameId(frame), getBrowserExtensionDocumentId(frame)]
+    if (requestedDocs && !requestedDocs.has(documentId)) {
+      throw new BrowserExtensionApiError(
+        `No document with id ${documentId} in tab ${inj.target.tabId}`
+      )
+    }
     const worldId = iso ? worldIdFor(caller.session, extId) : 0
+    const bootCode = t.guardIife(
+      `(${installIsolatedApi.toString()})(${JSON.stringify(extId)},${JSON.stringify(`chrome-extension://${extId}/`)},${JSON.stringify(t.UNSUPPORTED_KEY)})`,
+      origin
+    )
     let value: unknown = null
     let aborted =
       iso &&
-      (await race(runIso(contents, worldId, bootstrapCode(extId, origin), false)).then(
+      (await race(runIso(contents, worldId, bootCode, false)).then(
         (res) => res === t.ORIGIN_MISMATCH_SENTINEL || !t.grantMatches(caller, grant),
         () => true
       ))
-    for (const s of aborted ? [] : scripts) {
-      if (!t.grantMatches(caller, grant)) {
-        aborted = true
-        break
-      }
+    if (!aborted) {
       try {
-        const run = iso
-          ? runIso(contents, worldId, s.code, gesture, s.url || undefined)
-          : frame.executeJavaScript(s.url ? `${s.code}\n//# sourceURL=${s.url}` : s.code, gesture)
-        value = await race(run)
+        const mainCode = script.url ? `${script.code}\n//# sourceURL=${script.url}` : script.code
+        value = await race(
+          iso
+            ? runIso(contents, worldId, script.code, gesture, script.url || undefined)
+            : frame.executeJavaScript(mainCode, gesture)
+        )
         if (value === t.ORIGIN_MISMATCH_SENTINEL) {
           aborted = true
-          break
-        }
-      } catch {
-        if (frame.isDestroyed() || contents.isDestroyed() || !t.grantMatches(caller, grant)) {
-          aborted = true
-          break
-        }
-        const bad: unknown = iso
-          ? await race(runIso(contents, worldId, PROBE_CODE, false)).catch(() => null)
-          : null
-        if (typeof bad === 'string') {
+        } else if (iso && typeof value === 'string' && value.startsWith(t.UNSUPPORTED_PREFIX)) {
           throw new BrowserExtensionApiError(
-            `activeTab isolated-world scripts cannot use ${bad} in Electron; declare host_permissions or use world: "MAIN".`
+            `activeTab isolated-world scripts cannot use ${value.slice(t.UNSUPPORTED_PREFIX.length)} in Electron; declare host_permissions or use world: "MAIN".`
           )
         }
+      } catch (err) {
+        if (err instanceof BrowserExtensionApiError) {
+          throw err
+        }
+        aborted = frame.isDestroyed() || contents.isDestroyed() || !t.grantMatches(caller, grant)
         value = null
       }
     }
@@ -168,7 +160,7 @@ export async function executeActiveTabScript(
 }
 export async function applyActiveTabCss(
   caller: BrowserExtensionCaller,
-  inj: CssInjection,
+  inj: TargetFiles & { css?: string; origin?: 'AUTHOR' | 'USER' },
   mode: 'insert' | 'remove'
 ): Promise<void> {
   if ((inj.files !== undefined) === (inj.css !== undefined)) {
@@ -202,24 +194,34 @@ export async function applyActiveTabCss(
         void (key !== null ? drop(key) : insert.then(drop, () => {}))
         throw deny(caller, grant)
       }
-      const tabState = insertedCssByTabId.get(tabId) ?? {
-        session: caller.session,
-        entries: new Map<string, string[]>()
-      }
-      const list = tabState.entries.get(id) ?? []
+      const st = insertedCssByTabId.get(tabId) ?? { session: caller.session, entries: new Map() }
+      const list = st.entries.get(id) ?? []
       list.push(key)
-      tabState.entries.set(id, list)
-      insertedCssByTabId.set(tabId, tabState)
+      insertedCssByTabId.set(tabId, (st.entries.set(id, list), st))
       continue
     }
     const state = insertedCssByTabId.get(tabId)
     const keys = state?.entries.get(id)
     if (state && keys) {
-      state.entries.delete(id)
-      if (state.entries.size === 0) {
-        insertedCssByTabId.delete(tabId)
+      const drop = new Set<string>()
+      const res = await Promise.allSettled(
+        [...keys].map((k) =>
+          (contents.isDestroyed() ? Promise.resolve() : contents.removeInsertedCSS(k)).then(() =>
+            drop.add(k)
+          )
+        )
+      )
+      if (insertedCssByTabId.get(tabId) === state) {
+        const rest = (state.entries.get(id) ?? []).filter((k) => !drop.has(k))
+        if (rest.length > 0 && !contents.isDestroyed()) {
+          state.entries.set(id, rest)
+        } else if ((state.entries.delete(id), state.entries.size === 0)) {
+          insertedCssByTabId.delete(tabId)
+        }
       }
-      await Promise.all(keys.map((k) => dropCss(contents, k)))
+      if (!contents.isDestroyed() && res.some((r) => r.status === 'rejected')) {
+        throw new BrowserExtensionApiError('Could not remove inserted CSS.')
+      }
     }
   }
 }

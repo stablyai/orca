@@ -1,5 +1,6 @@
 import { readBrowserExtensionProfileGrants } from '../permissions/browser-extension-session-permissions'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
+import { forgetBrowserExtensionInsertedCssInSession } from './scripting-active-tab'
 import { hasBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
@@ -130,6 +131,7 @@ async function remove(
   )
   if (plan.removed.permissions.includes('activeTab')) {
     revokeBrowserExtensionActiveTabInSession(caller.session, caller.extension.id)
+    forgetBrowserExtensionInsertedCssInSession(caller.session, caller.extension.id)
   }
   await getDnrSessionRuntime(caller.session)?.reconcilePermissions(extension)
   emitChange(caller, 'onRemoved', plan.removed)

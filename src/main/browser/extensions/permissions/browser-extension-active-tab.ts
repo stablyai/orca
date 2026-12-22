@@ -4,34 +4,28 @@ import { extensionHasPermission } from '../api-runtime/browser-extension-namespa
 import { getBrowserExtensionDocumentId } from '../tabs-and-windows/browser-extension-document-ids'
 
 // activeTab: invoking an extension on a tab grants temporary access to its current document until navigation/reload, crash, close, unload, or permission removal.
-const grantsByTabId = new Map<
-  number,
-  Map<string, { session: Electron.Session; origin: string | null; documentId: string | null }>
->()
+let nextGrantId = 1
+type ActiveTabEntry = {
+  grantId: number
+  session: Electron.Session
+  origin: string | null
+  documentId: string | null
+}
+const grantsByTabId = new Map<number, Map<string, ActiveTabEntry>>()
 
-const parseUrl = (raw: string): URL | null => {
-  try {
-    return new URL(raw)
-  } catch {
-    return null
-  }
-}
-const isStoreUrl = (u: URL): boolean =>
-  u.origin === CHROME_WEB_STORE_ORIGIN ||
-  (/^https?:$/.test(u.protocol) &&
-    (u.hostname === 'chromewebstore.google.com' || u.hostname === 'chrome.google.com'))
-export const isRestrictedChromeWebStoreUrl = (raw: string): boolean => {
-  const u = parseUrl(raw)
-  return Boolean(u && isStoreUrl(u))
-}
+const isStoreUrl = (u: URL | null): boolean =>
+  u !== null &&
+  (u.origin === CHROME_WEB_STORE_ORIGIN ||
+    (/^https?:$/.test(u.protocol) &&
+      (u.hostname === 'chromewebstore.google.com' || u.hostname === 'chrome.google.com')))
+export const isRestrictedChromeWebStoreUrl = (raw: string): boolean => isStoreUrl(URL.parse(raw))
 const scriptableOriginOf = (u: URL | null): string | null =>
   u && /^https?:$/.test(u.protocol) && u.origin !== 'null' && !isStoreUrl(u) ? u.origin : null
 export const getActiveTabScriptableOrigin = (raw: string): string | null =>
-  scriptableOriginOf(parseUrl(raw))
+  scriptableOriginOf(URL.parse(raw))
 const mainDocId = (c: Electron.WebContents): string | null =>
   c.mainFrame && !c.mainFrame.isDestroyed() ? getBrowserExtensionDocumentId(c.mainFrame) : null
 const originOf = (u: URL | null): string | null => (u && u.origin !== 'null' ? u.origin : null)
-
 function deleteGrant(tabId: number, extensionId: string): void {
   const grants = grantsByTabId.get(tabId)
   grants?.delete(extensionId)
@@ -39,7 +33,6 @@ function deleteGrant(tabId: number, extensionId: string): void {
     grantsByTabId.delete(tabId)
   }
 }
-
 function readLiveGrant(extensionId: string, tabId: number) {
   const grant = grantsByTabId.get(tabId)?.get(extensionId)
   if (!grant) {
@@ -47,7 +40,7 @@ function readLiveGrant(extensionId: string, tabId: number) {
   }
   const contents = webContents.fromId(tabId)
   const url = contents && !contents.isDestroyed() ? contents.getURL() : ''
-  const parsed = parseUrl(url)
+  const parsed = URL.parse(url)
   if (
     !contents ||
     contents.isDestroyed() ||
@@ -60,7 +53,6 @@ function readLiveGrant(extensionId: string, tabId: number) {
   }
   return { grant, contents, parsed }
 }
-
 export function grantBrowserExtensionActiveTab(extension: Electron.Extension, tabId: number): void {
   const contents = webContents.fromId(tabId)
   if (
@@ -70,10 +62,11 @@ export function grantBrowserExtensionActiveTab(extension: Electron.Extension, ta
   ) {
     return
   }
-  const grants = grantsByTabId.get(tabId) ?? new Map()
+  const grants = grantsByTabId.get(tabId) ?? new Map<string, ActiveTabEntry>()
   grants.set(extension.id, {
+    grantId: nextGrantId++,
     session: contents.session,
-    origin: originOf(parseUrl(contents.getURL())),
+    origin: originOf(URL.parse(contents.getURL())),
     documentId: mainDocId(contents)
   })
   grantsByTabId.set(tabId, grants)
@@ -90,8 +83,9 @@ export function getBrowserExtensionActiveTabScriptGrant(
     ? readLiveGrant(extension.id, tabId)
     : null
   const origin = live?.contents.session === session ? scriptableOriginOf(live.parsed) : null
-  return live && origin && origin === live.grant.origin && live.grant.documentId !== null
-    ? { tabId, contents: live.contents, origin, documentId: live.grant.documentId }
+  const g = live?.grant
+  return live && g && origin && origin === g.origin && g.documentId !== null
+    ? { grantId: g.grantId, tabId, contents: live.contents, origin, documentId: g.documentId }
     : null
 }
 export function browserExtensionActiveTabCovers(
@@ -103,7 +97,7 @@ export function browserExtensionActiveTabCovers(
   return Boolean(
     live?.grant.origin &&
     scriptableOriginOf(live.parsed) === live.grant.origin &&
-    scriptableOriginOf(parseUrl(url)) === live.grant.origin
+    scriptableOriginOf(URL.parse(url)) === live.grant.origin
   )
 }
 export function revokeBrowserExtensionActiveTab(tabId: number): void {

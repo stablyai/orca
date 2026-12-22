@@ -172,16 +172,15 @@ export function registerWebNavigationNamespace(): void {
               caller.session,
               entry.contents.id
             )
-        return !hasNav && !grant
-          ? []
-          : (entry.contents.mainFrame?.framesInSubtree ?? [])
-              .filter((f) =>
-                hasNav ? !/^file:/i.test(f.url) : grant !== null && isFrameAllowed(f, grant.origin)
-              )
-              .map((f) => ({
-                frameId: chromeFrameId(f),
-                documentId: getBrowserExtensionDocumentId(f)
-              }))
+        if (!hasNav && !grant) {
+          return []
+        }
+        const frames = entry.contents.mainFrame?.framesInSubtree ?? []
+        return frames
+          .filter((f) =>
+            hasNav ? !/^file:/i.test(f.url) : grant !== null && isFrameAllowed(f, grant.origin)
+          )
+          .map((f) => ({ frameId: chromeFrameId(f), documentId: getBrowserExtensionDocumentId(f) }))
       })
     },
     events: []

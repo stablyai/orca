@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BROWSER_EXTENSION_WORKER_TOKEN_FILE } from '../../../../shared/browser/extensions/browser-extension-worker-api'
-
 const tabs = new Map<number, ReturnType<typeof mkTab>>()
 vi.mock('electron', () => ({ webContents: { fromId: (id: number) => tabs.get(id) } }))
 vi.mock('../tabs-and-windows/browser-extension-tab-model', () => ({
@@ -36,7 +35,7 @@ const mkFrame = (url: string, parent: unknown = null, id = 1, origin?: string) =
     parent,
     frameTreeNodeId: id,
     url,
-    origin: origin ?? (URL.canParse(url) ? new URL(url).origin : 'null'),
+    origin: origin ?? (URL.parse(url)?.origin || 'null'),
     framesInSubtree,
     isDestroyed: () => false,
     executeJavaScript: vi.fn(async (code: string) => code)
@@ -75,7 +74,6 @@ describe('activeTab scripting security boundary', () => {
     tabs.clear()
     rmSync(dir, { recursive: true, force: true })
   })
-
   it('enforces grant scope, permission requirement, and revocation lifecycle', async () => {
     const t1 = mkTab(101, 'http://localhost:8080/a')
     mkTab(102, 'http://localhost:8080/b')
@@ -86,6 +84,9 @@ describe('activeTab scripting security boundary', () => {
     activeTab.grantBrowserExtensionActiveTab(noPerm.extension, 101)
     await expect(exec(noPerm, 101)).rejects.toThrow(HOST_ERR)
     activeTab.grantBrowserExtensionActiveTab(c.extension, 101)
+    const firstGrant = targets.requireActiveTabGrant(c, 101)
+    activeTab.grantBrowserExtensionActiveTab(c.extension, 101)
+    expect(targets.grantMatches(c, firstGrant)).toBe(false)
     expect(String((await exec(c, 101))[0].result)).toContain(
       '\'use strict\';\nif(location.origin!=="http://localhost:8080"'
     )
@@ -108,7 +109,6 @@ describe('activeTab scripting security boundary', () => {
     }
     expect(activeTab.hasBrowserExtensionActiveTab(EXT, s2.id)).toBe(true)
   })
-
   it('blocks restricted URLs, cross-origin frames, path escapes, hoisting/splice, and leaks', async () => {
     const c = mkCaller(dir, ['activeTab', 'scripting'])
     for (const [url, err] of [
@@ -130,6 +130,8 @@ describe('activeTab scripting security boundary', () => {
       await expect(exec(c, 401)).rejects.toThrow(err)
     }
     const tab = mkTab(501, 'https://app.example/index.html')
+    const run = (target: { tabId: number; allFrames?: boolean; frameIds?: number[] }) =>
+      scripting.executeActiveTabScript(c, { target, funcSource: '()=>1', world: 'MAIN' })
     tab.mainFrame.framesInSubtree = [
       tab.mainFrame,
       mkFrame('https://app.example/child.html', tab.mainFrame, 2),
@@ -138,8 +140,6 @@ describe('activeTab scripting security boundary', () => {
       mkFrame('about:srcdoc', tab.mainFrame, 5, 'null')
     ]
     activeTab.grantBrowserExtensionActiveTab(c.extension, 501)
-    const run = (target: { tabId: number; allFrames?: boolean; frameIds?: number[] }) =>
-      scripting.executeActiveTabScript(c, { target, funcSource: '()=>1', world: 'MAIN' })
     expect((await run({ tabId: 501, allFrames: true })).map((r) => r.frameId)).toEqual([0, 2, 3])
     await expect(run({ tabId: 501, frameIds: [4] })).rejects.toThrow(HOST_ERR)
     await expect(exec(c, 501, ['../escape.js'])).rejects.toThrow('Could not load')
@@ -155,23 +155,26 @@ describe('activeTab scripting security boundary', () => {
       const w: Record<string, unknown> = { location: loc, origin: o, fetch: realFetch }
       return createContext(Object.assign(w, { window: w, top: w }))
     }
-    const wrap = (codes: string[]) =>
+    const wrap = (codes: string[], iso = false) =>
       targets.wrapFilesWithOriginGuard(
         codes.map((code) => ({ code, url: '' })),
-        'https://a.example'
-      )[0].code
+        'https://a.example',
+        iso
+      ).code
     const M = targets.ORIGIN_MISMATCH_SENTINEL
     const [aCtx, bCtx] = [mkCtx('https://a.example'), mkCtx('https://b.example')]
     const blank = mkCtx('https://a.example', { origin: 'null', href: 'about:blank' })
+    const badIso = `throw Object.assign(new Error('x'),{${targets.UNSUPPORTED_KEY}:'chrome.storage'})`
     expect([
       runInContext(wrap(['function fetch(){}\nlet s=1;\n"ok";']), bCtx),
       bCtx.fetch === realFetch,
       runInContext('let s=7;s', bCtx),
       runInContext(wrap(['let v=41;', 'v+1;']), aCtx),
       runInContext(wrap(['let emptyCompletion=1;']), aCtx),
+      runInContext(wrap([badIso], true), aCtx),
       runInContext(wrap(['"hit";']), blank),
       wrap([`${' '.repeat(5_000)}${'/*a*/'.repeat(100)}1;`]).includes('location.origin!==')
-    ]).toEqual([M, true, 7, 42, undefined, M, true])
+    ]).toEqual([M, true, 7, 42, undefined, `${targets.UNSUPPORTED_PREFIX}chrome.storage`, M, true])
     const em = new EventEmitter()
     const raced = targets.raceTabLifetime(stub<Electron.WebContents>(em), new Promise(() => {}))
     em.emit('did-navigate')

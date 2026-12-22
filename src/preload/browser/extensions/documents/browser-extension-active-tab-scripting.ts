@@ -1,8 +1,6 @@
 import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-main-world'
-
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown
-
 // Falls back to main's activeTab scripting handler when Electron rejects for missing host permissions. Self-contained for executeInMainWorld.
 export function installBrowserExtensionActiveTabScripting(
   bridge: BrowserExtensionMainWorldBridge,
@@ -16,18 +14,6 @@ export function installBrowserExtensionActiveTabScripting(
   if (!isObj(root.chrome) || !runtime) {
     return
   }
-  const callInner = (owner: ApiObject, fn: ExtensionCallable, args: unknown[]) =>
-    new Promise<unknown>((resolve, reject) => {
-      try {
-        fn.call(owner, ...args, (result: unknown) =>
-          isObj(runtime.lastError)
-            ? reject(new Error(String(runtime.lastError.message ?? 'Extension API error')))
-            : resolve(result)
-        )
-      } catch (err) {
-        reject(err instanceof Error ? err : new Error(String(err)))
-      }
-    })
   const serialize = (method: string, raw: unknown): ApiObject | null => {
     if (
       !isObj(raw) ||
@@ -56,12 +42,23 @@ export function installBrowserExtensionActiveTabScripting(
       }
       const last = args.at(-1)
       const cb = isFn(last) ? (args.pop(), last) : undefined
-      const promise = callInner(owner, inner, args).catch(async (nativeError: unknown) => {
+      const promise = new Promise<unknown>((resolve, reject) => {
+        try {
+          inner.call(owner, ...args, (res: unknown) =>
+            isObj(runtime.lastError)
+              ? reject(new Error(String(runtime.lastError.message ?? 'Extension API error')))
+              : resolve(res)
+          )
+        } catch (err) {
+          reject(err instanceof Error ? err : new Error(String(err)))
+        }
+      }).catch(async (nativeError: unknown) => {
         const msg = errMsg(nativeError)
-        const hostErr =
+        const payload =
           msg.includes('Cannot access contents of ') ||
           msg.includes('Extension manifest must request permission')
-        const payload = hostErr ? serialize(name, args[0]) : null
+            ? serialize(name, args[0])
+            : null
         if (!payload) {
           throw nativeError
         }
@@ -101,11 +98,9 @@ export function installBrowserExtensionActiveTabScripting(
     })
   }
   for (const api of new Set([root.chrome, root.browser].filter(isObj))) {
-    const scripting = api.scripting
-    if (isObj(scripting)) {
-      for (const m of ['executeScript', 'insertCSS', 'removeCSS']) {
-        wrapMethod(scripting, m)
-      }
+    const s = api.scripting
+    if (isObj(s)) {
+      ;['executeScript', 'insertCSS', 'removeCSS'].forEach((m) => wrapMethod(s, m))
     }
   }
 }
