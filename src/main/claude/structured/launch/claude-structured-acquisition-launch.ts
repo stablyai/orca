@@ -1,7 +1,12 @@
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { checkClaudeTarget } from './claude-launch-account'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../lifecycle/claude-structured-acquisition-message'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import {
+  AgentSessionPreSpawnError,
   launchAccountFencedError,
   launchPreparationFailure
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -106,10 +111,15 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           )
         }
       : input.identity
+    const target = input.targetAccount
+    if (target && !target.current()) {
+      throw launchAccountFencedError()
+    }
     const launch = await deps
       .resolveLaunch({
         identity: launchIdentity,
         spawnToken: input.spawnToken,
+        ...(target ? { targetAccount: target, accountFence: input.accountFence } : {}),
         ...(input.permissionMode ? { permissionMode: input.permissionMode } : {})
       })
       .catch((error: unknown) => {
@@ -147,6 +157,38 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     // Each suggestion is a model request only this launch option stops, so no reader leaves it out.
     if (!callbacks.promptSuggestionsRead?.(sessionId)) {
       delete sdkOptions.promptSuggestions
+    }
+    if (target) {
+      const recipe = launch.accountRecipe
+      if (
+        !recipe ||
+        recipe.home !== launch.claudeConfigDir ||
+        (recipe.route === 'managed' ? recipe.accountId : null) !== target.accountId
+      ) {
+        throw launchAccountFencedError()
+      }
+      const check = (env: Record<string, string>) => {
+        input.signal?.throwIfAborted()
+        acquisitions.assertCurrent(sessionId, attempt)
+        checkClaudeTarget(target, getClaudeProfileRouter(), recipe.home)
+        if (
+          launch.configuredProgram ||
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((key) =>
+            readEnvironmentVariable(env, key, process.platform)?.trim()
+          )
+        ) {
+          throw new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
+            reason: 'managedAccountEnvOverride'
+          })
+        }
+      }
+      check(launch.env ?? {})
+      const beforeSpawn = launch.beforeSpawn
+      launch.beforeSpawn = async (cwd, env) => {
+        check(env)
+        await beforeSpawn?.(cwd, env)
+        check(env)
+      }
     }
     return {
       ...launch,

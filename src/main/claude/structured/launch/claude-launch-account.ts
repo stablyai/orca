@@ -1,4 +1,23 @@
-import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
+import { claudeProbeEnvAsync, type ClaudeChildEnvSources } from './claude-structured-child-env'
+import {
+  claudeProfileMissing,
+  claudeProfileSetupFailed
+} from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
+import { isClaudeFolderLoginForAccount } from '../../../claude-accounts/selection/observed-claude-managed-login'
+import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'
+import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
+import {
+  agentSessionAccountHome,
+  agentSessionAccountHomesEqual
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
+import {
+  defaultClaudeConfigDir,
+  claudeConfigDirEnvPatch,
+  withoutInheritedClaudeConfigDir
+} from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { applyClaudeLaunchPreparation } from '../../../claude-accounts/runtime-auth/environment'
@@ -74,4 +93,122 @@ export async function claudeLaunchAccountHome(
     })
   }
   return followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
+}
+
+function requireClaudeLogin(router: ClaudeProfileRouter, accountId: string): void {
+  const saved = router.savedAccount(accountId)
+  if (!saved || saved.managedAuthRuntime === 'wsl' || saved.signedOutAt !== undefined) {
+    throw claudeProfileMissing()
+  }
+  const login = router.accountLogin(accountId)
+  if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)) {
+    throw claudeProfileMissing()
+  }
+}
+
+export function checkClaudeTarget(
+  target: TargetAccount,
+  router: ClaudeProfileRouter | undefined,
+  home: string
+): void {
+  if (!target.current() || !router || !home.trim()) {
+    throw launchAccountFencedError()
+  }
+  const { accountId } = target
+  if (accountId === null) {
+    if (home !== router.systemDefaultHome()) {
+      throw launchAccountFencedError()
+    }
+  } else {
+    requireClaudeLogin(router, accountId)
+    if (home !== router.accountHome(accountId)) {
+      throw launchAccountFencedError()
+    }
+  }
+}
+
+export async function prepareClaudeTarget(
+  router: ClaudeProfileRouter | undefined,
+  basis: StructuredAgentLaunchBasis,
+  kept: boolean,
+  followDesktopSelection: boolean
+): Promise<ClaudeAccountRecipe | undefined> {
+  const target = basis.targetAccount
+  if (!target) {
+    return undefined
+  }
+  if (
+    !router ||
+    kept ||
+    followDesktopSelection ||
+    basis.record.location.wslDistro !== null ||
+    basis.record.provider !== 'claude' ||
+    !target.current() ||
+    !validAccountId(target.accountId)
+  ) {
+    throw launchAccountFencedError()
+  }
+  const { accountId } = target
+  if (accountId !== null) {
+    requireClaudeLogin(router, accountId)
+  }
+  const home = accountId === null ? router.systemDefaultHome() : router.accountHome(accountId)
+  if (
+    basis.accountFence &&
+    !agentSessionAccountHomesEqual(
+      basis.accountFence,
+      agentSessionAccountHome(CLAUDE_STRUCTURED_AGENT, home)
+    )
+  ) {
+    throw launchAccountFencedError()
+  }
+  if (accountId !== null) {
+    const prepared = await router.prepareAccount(accountId).catch(() => {
+      throw claudeProfileSetupFailed()
+    })
+    if (prepared !== home) {
+      throw launchAccountFencedError()
+    }
+  }
+  checkClaudeTarget(target, router, home)
+  return accountId === null
+    ? {
+        route: 'system',
+        home,
+        configDir: claudeConfigDirEnvPatch(home, { env: {} }).CLAUDE_CONFIG_DIR ?? null
+      }
+    : { route: 'managed', accountId, home }
+}
+
+export function claudeTargetEnv(
+  env: Record<string, string>,
+  recipe: ClaudeAccountRecipe
+): Record<string, string> {
+  const pinned = withoutInheritedClaudeConfigDir(env)
+  applyClaudeLaunchPreparation(
+    pinned,
+    recipe.route === 'managed'
+      ? { provenance: `profile:${recipe.accountId}`, envPatch: { CLAUDE_CONFIG_DIR: recipe.home } }
+      : { provenance: 'system', envPatch: { CLAUDE_CONFIG_DIR: recipe.configDir ?? undefined } }
+  )
+  return pinned
+}
+
+export async function claudeAccountProbe(
+  sources: ClaudeChildEnvSources,
+  cwd: string,
+  router: ClaudeProfileRouter | undefined,
+  recordHome: string,
+  followDesktopSelection: boolean,
+  bound: ClaudeAccountRecipe | undefined
+) {
+  const env = await claudeProbeEnvAsync(sources)
+  return {
+    command: sources.command,
+    prefixArgs: sources.prefixArgs,
+    cwd,
+    env: bound
+      ? claudeTargetEnv(env, bound)
+      : await withClaudeLaunchAccountPin(router, env, recordHome, followDesktopSelection)
+  }
 }
