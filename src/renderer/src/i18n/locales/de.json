@@ -2481,6 +2481,13 @@
         "runAfter": "Ausführen nach",
         "neverAnyTime": "Noch nicht. Der erste Lauf erfolgt nach neuen Chats."
       },
+      "timeZone": {
+        "title": "Zeitzone",
+        "computerClock": "Uhr des Computers",
+        "search": "Zeitzonen suchen…",
+        "memoryUpkeepToo": "Gilt auch für die Gedächtnispflege.",
+        "lookAroundToo": "Gilt auch für das Umsehen."
+      },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {
         "noAccount": "Orca-Konto",

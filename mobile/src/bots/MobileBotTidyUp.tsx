@@ -64,7 +64,9 @@ export function MobileTidyUpSection(props: {
     <SettingsSection
       first
       footer={
-        setting.on ? t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.') : undefined
+        setting.on && !setting.timezone
+          ? t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')
+          : undefined
       }
     >
       <SwitchRow
@@ -233,7 +235,11 @@ export function MobileTidyUpPage(props: {
         <>
           <SettingsSection
             first
-            footer={t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')}
+            footer={
+              setting.timezone
+                ? undefined
+                : t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')
+            }
           >
             <PickerRow
               label={t('bots.tidyUp.repeat', 'Repeat')}

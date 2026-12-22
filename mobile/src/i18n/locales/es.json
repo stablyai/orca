@@ -8268,6 +8268,11 @@
       "repeat": "Repetir",
       "runAfter": "Ejecutar después de"
     },
+    "timeZone": {
+      "computerClock": "Reloj del equipo",
+      "memoryUpkeepToo": "También se aplica al mantenimiento de la memoria.",
+      "lookAroundToo": "También se aplica a la revisión."
+    },
     "items": {
       "chat": {
         "opensInItems": "Se abre en Elementos",

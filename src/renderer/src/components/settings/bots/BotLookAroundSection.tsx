@@ -35,6 +35,7 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
+import { BotTimeZoneRow } from './BotTimeZoneRow'
 import { useSaveOnClose } from './use-save-on-close'
 
 function isEvery(value: string): value is LookAroundEvery {
@@ -158,6 +159,14 @@ export function BotLookAroundSection({
             label={t('settings.bots.lookAround.weekdaysOnly', 'Weekdays only')}
             checked={setting.weekdaysOnly}
             onChange={() => change({ weekdaysOnly: !setting.weekdaysOnly })}
+          />
+          <BotTimeZoneRow
+            bot={bot}
+            description={t(
+              'settings.bots.timeZone.memoryUpkeepToo',
+              'Also applies to Memory upkeep.'
+            )}
+            update={update}
           />
           <div className="space-y-2 py-3">
             <Label htmlFor={`bot-look-for-${bot.id}`}>

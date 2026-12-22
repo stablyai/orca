@@ -1269,6 +1269,13 @@
         "runAfter": "Ejecutar después de",
         "neverAnyTime": "Todavía no. La primera vez se ejecuta tras nuevos chats."
       },
+      "timeZone": {
+        "title": "Zona horaria",
+        "computerClock": "Reloj del equipo",
+        "search": "Buscar zonas horarias…",
+        "memoryUpkeepToo": "También se aplica al mantenimiento de la memoria.",
+        "lookAroundToo": "También se aplica a la revisión."
+      },
       "notifyCouldNotFinishOnHostDescription": "Falla una ejecución de automatización o un trabajador. Solo los teléfonos emparejados con {{host}} reciben el aviso.",
       "group": {
         "noAccount": "Cuenta de Orca",

@@ -8071,6 +8071,11 @@
       "repeat": "繰り返し",
       "runAfter": "実行時刻"
     },
+    "timeZone": {
+      "computerClock": "コンピュータの時計",
+      "memoryUpkeepToo": "メモリーのメンテナンスにも適用されます。",
+      "lookAroundToo": "見回りにも適用されます。"
+    },
     "items": {
       "chat": {
         "opensInItems": "「アイテム」で開きます",

@@ -3443,6 +3443,13 @@
         "runAfter": "Executar após",
         "neverAnyTime": "Ainda não. A primeira execução ocorre após novos chats."
       },
+      "timeZone": {
+        "title": "Fuso horário",
+        "computerClock": "Relógio do computador",
+        "search": "Pesquisar fusos horários…",
+        "memoryUpkeepToo": "Também se aplica à manutenção da memória.",
+        "lookAroundToo": "Também se aplica a “Dar uma olhada”."
+      },
       "teamDisabled": "Os bots foram desativados pela sua equipe.",
       "lookAround": {
         "title": "Dar uma olhada",

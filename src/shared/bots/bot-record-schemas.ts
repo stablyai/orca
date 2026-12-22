@@ -249,6 +249,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Nightly Tidy-up of its memory, once turned off (by its owner, or after it kept failing);
      *  absent is on. Older hosts drop it. */
     tidyUp: BotTidyUpSchema.optional().catch(undefined),
+    /** The IANA zone Look around's hours and Memory upkeep's start are read in; absent is its host's
+     *  clock. Older hosts drop it. */
+    timezone: z.string().min(1).optional().catch(undefined),
     /** Days an untouched item waits before it moves to Stale, or never;
      *  absent is 5. Older hosts drop it. */
     itemsStale: BotItemsStaleSchema.optional().catch(undefined),

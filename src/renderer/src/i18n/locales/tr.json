@@ -2371,6 +2371,13 @@
         "runAfter": "Şu saatten sonra çalıştır",
         "neverAnyTime": "Henüz değil. İlk çalışma yeni sohbetlerden sonra gerçekleşir."
       },
+      "timeZone": {
+        "title": "Saat dilimi",
+        "computerClock": "Bilgisayar saati",
+        "search": "Saat dilimi ara…",
+        "memoryUpkeepToo": "Bellek bakımı için de geçerlidir.",
+        "lookAroundToo": "Etrafa göz at özelliği için de geçerlidir."
+      },
       "lookAround": {
         "title": "Etrafa göz at",
         "firstLook": "İlk inceleme: {{time}}",

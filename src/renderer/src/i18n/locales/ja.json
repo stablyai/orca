@@ -1419,6 +1419,13 @@
         "runAfter": "実行時刻",
         "neverAnyTime": "まだ実行されていません。新規チャット後に初回が実行されます。"
       },
+      "timeZone": {
+        "title": "タイムゾーン",
+        "computerClock": "コンピュータの時計",
+        "search": "タイムゾーンを検索…",
+        "memoryUpkeepToo": "メモリーのメンテナンスにも適用されます。",
+        "lookAroundToo": "見回りにも適用されます。"
+      },
       "notifyCouldNotFinishOnHostDescription": "オートメーションの実行またはワーカーが失敗したとき。{{host}} とペアリングされているスマートフォンにのみ通知されます。",
       "group": {
         "noAccount": "Orca アカウント",

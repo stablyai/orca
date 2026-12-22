@@ -22,6 +22,7 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
 import type { UpNextState } from '../../../../shared/bots/bot-look-around'
 import { botTidyUp, formatTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
+import { scheduleInZone } from '../../../../shared/bots/bot-timezone'
 import {
   deleteAutomationForTarget,
   runAutomationNowForTarget,
@@ -81,10 +82,12 @@ function TidyUpRow({ bot, folded }: { bot: Bot; folded: boolean }): React.JSX.El
         state: rowState,
         facts: [
           {
-            text:
+            text: scheduleInZone(
               setting.every === 'night'
                 ? t('bots.upcoming.tidyEveryDayAfter', 'Every day after {{time}}', { time })
-                : t('bots.upcoming.tidyEveryWeekAfter', 'Every 7 days after {{time}}', { time })
+                : t('bots.upcoming.tidyEveryWeekAfter', 'Every 7 days after {{time}}', { time }),
+              setting.timezone
+            )
           }
         ]
       }}

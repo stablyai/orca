@@ -8095,6 +8095,11 @@
       "repeat": "重複",
       "runAfter": "執行時間"
     },
+    "timeZone": {
+      "computerClock": "電腦時鐘",
+      "memoryUpkeepToo": "也適用於記憶維護。",
+      "lookAroundToo": "也適用於四處檢視。"
+    },
     "search": {
       "pausedMatches_other": "{{count}} 個已暫停的符合項目",
       "showPausedAction": "顯示已暫停",

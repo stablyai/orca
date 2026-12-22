@@ -8565,6 +8565,11 @@
       "repeat": "반복",
       "runAfter": "실행 시각"
     },
+    "timeZone": {
+      "computerClock": "컴퓨터 시계",
+      "memoryUpkeepToo": "메모리 관리에도 적용됩니다.",
+      "lookAroundToo": "둘러보기에도 적용됩니다."
+    },
     "items": {
       "chat": {
         "opensInItems": "항목에서 열립니다",

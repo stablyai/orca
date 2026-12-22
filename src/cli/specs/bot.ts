@@ -277,7 +277,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Change what a bot looks for, how often, or turn Look around on or off',
     usage:
-      'orca bot look-around set [--bot <name>] [--on|--off] [--every every-4h|every-2h|twice-daily|mornings] [--weekdays-only|--every-day] [--focus <text>] [--json]',
+      'orca bot look-around set [--bot <name>] [--on|--off] [--every every-4h|every-2h|twice-daily|mornings] [--weekdays-only|--every-day] [--timezone <IANA zone>|none] [--focus <text>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'bot',
@@ -286,6 +286,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
       'every',
       'weekdays-only',
       'every-day',
+      'timezone',
       'focus'
     ],
     booleanFlags: ['on', 'off', 'weekdays-only', 'every-day'],
@@ -293,6 +294,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     valueFlags: ['focus'],
     notes: [
       'Run from a bot’s chat it changes that bot; the chat shows what changed.',
+      'Hours and weekdays are the host’s local time unless --timezone names a zone, such as Asia/Hong_Kong. The bot’s Memory upkeep follows it too. --timezone none goes back to the host’s clock.',
       '--focus "" clears it, so the bot looks for anything waiting on its owner.'
     ]
   }

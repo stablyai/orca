@@ -5,8 +5,9 @@ import { hasAutomationSchedule } from '../../../../shared/automation-event-trigg
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotActivity } from '../../../../shared/bots/bot-activity-model'
 import type { BotAutomationRow } from '../../../../shared/bots/bot-automation-rows'
+import { automationScheduleCalendar } from '../../../../shared/automations/scheduling/automation-schedule-calendar'
 import { shownNextRunAt } from '../../../../shared/automations/scheduling/automation-schedule-spread'
-import { botTidyUp, parseTidyUpTime } from '../../../../shared/bots/bot-tidy-up'
+import { botTidyUp, parseTidyUpTime, type TidyUpStart } from '../../../../shared/bots/bot-tidy-up'
 import { botUpcomingRows, type BotUpcomingRow } from './bot-upcoming-rows'
 
 /** Automations shown before "All N automations"; Look around, Tidy memory and waits always show. */
@@ -40,15 +41,11 @@ function startingOrAhead(nextRunAt: number, now: number): number | null {
   return shown === now ? now : ahead(shown, now)
 }
 
-function nextTidyAt(now: number, startAt: string): number {
-  const { hour, minute } = parseTidyUpTime(startAt)
-  const at = new Date(now)
-  at.setHours(hour, minute, 0, 0)
-  if (at.getTime() <= now) {
-    at.setDate(at.getDate() + 1)
-    at.setHours(hour, minute, 0, 0)
-  }
-  return at.getTime()
+function nextTidyAt(now: number, { at, timezone }: TidyUpStart): number {
+  const { hour, minute } = parseTidyUpTime(at)
+  const calendar = automationScheduleCalendar(timezone)
+  const today = calendar.atTime(now, hour, minute)
+  return today > now ? today : calendar.atTime(calendar.addDays(now, 1), hour, minute)
 }
 
 function automationFacts(
@@ -94,7 +91,7 @@ export function botAutomationCardRows(
           ...row,
           failed: false,
           running: false,
-          nextAt: setting.every === 'night' ? nextTidyAt(now, setting.at) : null,
+          nextAt: setting.every === 'night' ? nextTidyAt(now, setting) : null,
           exactNext: false,
           mark: null,
           runFacts: ''

@@ -1,6 +1,7 @@
 // Tidy-up: a bot tidies its own memory overnight. The setting lives on the bot; absent means on,
 // each night. A run's summary and the Home Chat line it leaves are read by desktop and phone alike.
 import * as z from 'zod'
+import { automationScheduleCalendar } from '../automations/scheduling/automation-schedule-calendar'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type {
   AgentJournalItemBody,
@@ -38,16 +39,15 @@ export function parseTidyUpTime(at: string | undefined): { hour: number; minute:
   return { hour: Number(at.slice(0, 2)), minute: Number(at.slice(3, 5)) }
 }
 
-/** The latest scheduled start at or before `now` on the host's local clock. */
-export function tidyUpSlot(now: number, at: string = TIDY_UP_DEFAULT_AT): number {
+/** A time of day, on the clock of the bot's time zone or, without one, of its host. */
+export type TidyUpStart = Pick<BotTidyUp, 'at' | 'timezone'>
+
+/** The latest scheduled start at or before `now`. */
+export function tidyUpSlot(now: number, { at, timezone }: TidyUpStart): number {
   const { hour, minute } = parseTidyUpTime(at)
-  const day = new Date(now)
-  day.setHours(hour, minute, 0, 0)
-  if (day.getTime() > now) {
-    day.setDate(day.getDate() - 1)
-    day.setHours(hour, minute, 0, 0)
-  }
-  return day.getTime()
+  const calendar = automationScheduleCalendar(timezone)
+  const today = calendar.atTime(now, hour, minute)
+  return today <= now ? today : calendar.atTime(calendar.addDays(now, -1), hour, minute)
 }
 
 /** Half-hour choices including `current` in order, so a non-half-hour saved time stays selectable. */
@@ -77,7 +77,7 @@ export const BotTidyUpSchema = lazyZodSchema(() =>
     at: z.string().regex(TIDY_UP_TIME_PATTERN).catch(TIDY_UP_DEFAULT_AT).optional(),
     /** When it was last turned on; absent, it has been on since the bot was made. */
     since: z.number().optional(),
-    /** When `at` was last changed; the slot already open then waits for the next one. */
+    /** When `at` or the bot's time zone last changed; the slot already open then waits for the next one. */
     atSince: z.number().optional()
   })
 )
@@ -88,9 +88,14 @@ export type BotTidyUp = {
   at: string
   since?: number
   atSince?: number
+  /** The bot's time zone, which `at` is read in; absent, its host's clock. */
+  timezone?: string
 }
 
-export function botTidyUp(bot: { tidyUp?: z.infer<typeof BotTidyUpSchema> }): BotTidyUp {
+export function botTidyUp(bot: {
+  tidyUp?: z.infer<typeof BotTidyUpSchema>
+  timezone?: string
+}): BotTidyUp {
   const since = bot.tidyUp?.since
   const at = bot.tidyUp?.at
   const atSince = bot.tidyUp?.atSince
@@ -99,7 +104,8 @@ export function botTidyUp(bot: { tidyUp?: z.infer<typeof BotTidyUpSchema> }): Bo
     every: bot.tidyUp?.every ?? 'night',
     at: at && TIDY_UP_TIME_PATTERN.test(at) ? at : TIDY_UP_DEFAULT_AT,
     ...(since !== undefined ? { since } : {}),
-    ...(atSince !== undefined ? { atSince } : {})
+    ...(atSince !== undefined ? { atSince } : {}),
+    ...(bot.timezone !== undefined ? { timezone: bot.timezone } : {})
   }
 }
 

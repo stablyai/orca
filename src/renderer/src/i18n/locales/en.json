@@ -2419,6 +2419,13 @@
         "runAfter": "Run after",
         "neverAnyTime": "Not yet. The first runs after new chats."
       },
+      "timeZone": {
+        "title": "Time zone",
+        "computerClock": "Computer’s clock",
+        "search": "Search time zones…",
+        "memoryUpkeepToo": "Also applies to Memory upkeep.",
+        "lookAroundToo": "Also applies to Look around."
+      },
       "notifyCouldNotFinishOnHostDescription": "An automation run or worker fails. Only phones paired to {{host}} hear of it.",
       "group": {
         "noAccount": "Orca account",

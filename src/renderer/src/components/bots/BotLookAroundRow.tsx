@@ -6,6 +6,7 @@ import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../shared/bot-types'
 import { botLookAround, type UpNextState } from '../../../../shared/bots/bot-look-around'
+import { scheduleInZone } from '../../../../shared/bots/bot-timezone'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from './bot-automation-card'
 import { openBotSettings } from './bot-settings-open'
@@ -77,7 +78,7 @@ export function LookAroundRow({
   if (folded && !isBotRowTrouble(rowState)) {
     return null
   }
-  const every = everyText(setting)
+  const every = scheduleInZone(everyText(setting), setting.timezone)
   const dueNow = setting.on && !looking && state?.dueNow === true
   // Due or looking, its next is the panel's clock standing in until the host says: no time to say.
   const nextAt = setting.on && !looking && state?.dueNow !== true ? row.nextAt : null

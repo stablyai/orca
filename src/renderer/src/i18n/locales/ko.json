@@ -1217,6 +1217,13 @@
         "runAfter": "실행 시각",
         "neverAnyTime": "아직 없음. 새 채팅 후 처음 실행됩니다."
       },
+      "timeZone": {
+        "title": "시간대",
+        "computerClock": "컴퓨터 시계",
+        "search": "시간대 검색…",
+        "memoryUpkeepToo": "메모리 관리에도 적용됩니다.",
+        "lookAroundToo": "둘러보기에도 적용됩니다."
+      },
       "notifyCouldNotFinishOnHostDescription": "자동화 실행이나 워커가 실패할 때. {{host}}에 페어링된 휴대폰만 알림을 받습니다.",
       "group": {
         "noAccount": "Orca 계정",

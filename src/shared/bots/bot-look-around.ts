@@ -62,9 +62,16 @@ export const LOOK_AROUND_DEFAULTS: BotLookAround = {
   focus: ''
 }
 
+/** The setting as its schedule reads it: with the bot's time zone, absent on its host's clock. */
+export type LookAroundSetting = BotLookAround & { timezone?: string }
+
 /** The bot's setting, or the defaults when it has never been changed. */
-export function botLookAround(bot: { lookAround?: BotLookAround }): BotLookAround {
-  return bot.lookAround ?? LOOK_AROUND_DEFAULTS
+export function botLookAround(bot: {
+  lookAround?: BotLookAround
+  timezone?: string
+}): LookAroundSetting {
+  const setting = bot.lookAround ?? LOOK_AROUND_DEFAULTS
+  return bot.timezone === undefined ? setting : { ...setting, timezone: bot.timezone }
 }
 
 /** Which day a look was, on the viewer's wall clock, for "Looked yesterday 4:12 PM". */
@@ -92,7 +99,7 @@ export function patchLookAround(
   }
 }
 
-/** The schedule as a cron line the automation scheduler evaluates, on the host's wall clock. */
+/** The schedule as a cron line the automation scheduler evaluates, in the setting's time zone. */
 export function lookAroundSchedule(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>): string {
   return `0 ${LOOK_AROUND_EVERY[setting.every].join(',')} * * ${setting.weekdaysOnly ? '1-5' : '*'}`
 }

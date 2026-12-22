@@ -12,7 +12,7 @@ import {
   botLookAround,
   lookAroundSupported,
   LOOK_AROUND_EVERY_LABELS,
-  type BotLookAround
+  type LookAroundSetting
 } from '../../../../shared/bots/bot-look-around'
 import type { Bot } from '../../../../shared/bot-types'
 import { resolve, suggest } from '../../../bots/bot-look-around-state'
@@ -39,7 +39,7 @@ function botById(context: RpcContext, botId: string): Bot {
 }
 
 /** What changed, in the words the chat line shows. */
-export function lookAroundChangeText(before: BotLookAround, after: BotLookAround): string {
+export function lookAroundChangeText(before: LookAroundSetting, after: LookAroundSetting): string {
   if (before.on !== after.on) {
     return after.on ? 'Look around turned on' : 'Look around turned off'
   }
@@ -50,6 +50,11 @@ export function lookAroundChangeText(before: BotLookAround, after: BotLookAround
   if (before.every !== after.every || before.weekdaysOnly !== after.weekdaysOnly) {
     parts.push(
       `${LOOK_AROUND_EVERY_LABELS[after.every]}${after.weekdaysOnly ? ', weekdays' : ', every day'}`
+    )
+  }
+  if (before.timezone !== after.timezone) {
+    parts.push(
+      `on ${after.timezone ? `${after.timezone} time` : 'the computer’s clock'}, Memory upkeep too`
     )
   }
   return parts.length > 0 ? `Look around updated: ${parts.join('; ')}` : 'Look around unchanged'
@@ -74,12 +79,12 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   if (!lookAroundSupported(bot.agent)) {
     throw new InvalidArgumentError('Look around needs a Claude Code or Codex bot.')
   }
-  const { on, every, weekdaysOnly, focus } = params
+  const { on, every, weekdaysOnly, focus, timezone } = params
   // Read as saved, inside the update queue, so an owner's edit in Settings is not undone.
   let before = botLookAround(bot)
   const saved = await runtime.bots.update(bot.id, (current) => {
     before = botLookAround(current)
-    return { lookAround: { on, every, weekdaysOnly, focus } }
+    return { lookAround: { on, every, weekdaysOnly, focus }, timezone }
   })
   const change = lookAroundChangeText(before, botLookAround(saved))
   noteInChat(caller, change)

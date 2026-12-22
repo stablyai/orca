@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { BOTS_TIDY_UP_TIME_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import { tidyUpSupported, type Bot } from '../../../../../shared/bot-types'
+import { lookAroundSupported } from '../../../../../shared/bots/bot-look-around'
 import {
   botTidyUp,
   formatTidyUpTime,
@@ -28,6 +29,7 @@ import {
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { SettingsRow, SettingsSubsectionHeader } from '../form-controls/SettingsFormControls'
+import { BotTimeZoneRow } from './BotTimeZoneRow'
 
 function isEvery(value: string): value is TidyUpEvery {
   return TIDY_UP_EVERY_CHOICES.some((choice) => choice === value)
@@ -98,7 +100,11 @@ export function BotTidyUpSection({
         <>
           <SettingsRow
             label={t('settings.bots.tidyUp.schedule', 'Schedule')}
-            description={t('settings.bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')}
+            description={
+              setting.timezone
+                ? undefined
+                : t('settings.bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')
+            }
             control={
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Select
@@ -153,6 +159,15 @@ export function BotTidyUpSection({
                 </Select>
               </div>
             }
+          />
+          <BotTimeZoneRow
+            bot={bot}
+            description={
+              lookAroundSupported(bot.agent)
+                ? t('settings.bots.timeZone.lookAroundToo', 'Also applies to Look around.')
+                : undefined
+            }
+            update={update}
           />
           <SettingsRow
             label={t('settings.bots.tidyUp.lastTidied', 'Last tidied')}

@@ -40,6 +40,7 @@ export const phoneBotSchema = z.looseObject({
   google: BotSchema.shape.google,
   lookAround: BotSchema.shape.lookAround,
   tidyUp: BotSchema.shape.tidyUp,
+  timezone: BotSchema.shape.timezone,
   // The projects whose skills it loads, for Settings › Skills.
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
   // When eligible items go stale, so the Stale group matches the desktop's.

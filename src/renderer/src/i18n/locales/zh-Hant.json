@@ -2138,6 +2138,13 @@
         "runAfter": "執行時間",
         "neverAnyTime": "尚未執行。首次會在有新聊天後執行。"
       },
+      "timeZone": {
+        "title": "時區",
+        "computerClock": "電腦時鐘",
+        "search": "搜尋時區…",
+        "memoryUpkeepToo": "也適用於記憶維護。",
+        "lookAroundToo": "也適用於四處檢視。"
+      },
       "notifyCouldNotFinishOnHostDescription": "自動化執行或工作者失敗時通知。只有與 {{host}} 配對的手機會收到。",
       "group": {
         "noAccount": "Orca 帳戶",

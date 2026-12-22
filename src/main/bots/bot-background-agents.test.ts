@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { BOT_AGENTS, type Bot } from '../../shared/bot-types'
+import { BOT_AGENTS, BotSchema, type Bot } from '../../shared/bot-types'
 import { lookAroundSupported } from '../../shared/bots/bot-look-around'
 import {
   BotTidyUpSchema,
@@ -7,6 +7,7 @@ import {
   TIDY_UP_DEFAULT_AT,
   TIDY_UP_HALF_HOURS,
   botTidyUp,
+  tidyUpSlot,
   tidyUpTimeChoices
 } from '../../shared/bots/bot-tidy-up'
 import { BotUpdate, applyBotUpdates } from '../../shared/rpc-contract/bots-params'
@@ -18,7 +19,6 @@ import {
   tidyUpDue,
   tidyUpOfferedNow,
   tidyUpOwed,
-  tidyUpSlot,
   tidyUpStartOffset
 } from './bot-memory-tidy-up'
 
@@ -111,25 +111,33 @@ describe('custom memory upkeep schedule time', () => {
     // Due at 2:30 PM + offset.
     expect(tidyUpOwed(bot, ranYesterday, at(21, 14, 30) + offset)).toBe(true)
     // Past the 5-hour window (after 7:30 PM), catches up regardless of offset.
-    expect(tidyUpDue(ranYesterday, at(21, 20, 0), 'night', at(1, 9), 59 * 60_000, '14:30')).toBe(
-      true
-    )
+    expect(
+      tidyUpDue(ranYesterday, at(21, 20, 0), 'night', at(1, 9), 59 * 60_000, { at: '14:30' })
+    ).toBe(true)
   })
 
   it('handles late-evening times wrapping past midnight without losing spread or catch-up', () => {
-    expect(tidyUpSlot(at(22, 0, 15), '23:30')).toBe(at(21, 23, 30))
-    expect(tidyUpSlot(at(21, 23, 45), '23:30')).toBe(at(21, 23, 30))
-    expect(tidyUpSlot(at(21, 23, 29), '23:30')).toBe(at(20, 23, 30))
+    expect(tidyUpSlot(at(22, 0, 15), { at: '23:30' })).toBe(at(21, 23, 30))
+    expect(tidyUpSlot(at(21, 23, 45), { at: '23:30' })).toBe(at(21, 23, 30))
+    expect(tidyUpSlot(at(21, 23, 29), { at: '23:30' })).toBe(at(20, 23, 30))
 
     const ranPrev = { runs: [], checkedAt: at(21, 0, 30) }
     const offset45m = 45 * 60_000
     // 23:30 + 45m = 00:15 next day: spread still enforced past midnight inside the 5h window.
-    expect(tidyUpDue(ranPrev, at(22, 0, 14), 'night', at(1, 9), offset45m, '23:30')).toBe(false)
-    expect(tidyUpDue(ranPrev, at(22, 0, 15), 'night', at(1, 9), offset45m, '23:30')).toBe(true)
+    expect(tidyUpDue(ranPrev, at(22, 0, 14), 'night', at(1, 9), offset45m, { at: '23:30' })).toBe(
+      false
+    )
+    expect(tidyUpDue(ranPrev, at(22, 0, 15), 'night', at(1, 9), offset45m, { at: '23:30' })).toBe(
+      true
+    )
     // Past 23:30 + 5h (= 04:30), catches up on wake.
-    expect(tidyUpDue(ranPrev, at(22, 5, 0), 'night', at(1, 9), offset45m, '23:30')).toBe(true)
+    expect(tidyUpDue(ranPrev, at(22, 5, 0), 'night', at(1, 9), offset45m, { at: '23:30' })).toBe(
+      true
+    )
     // Enabled after 23:30 does not catch up past 04:30 for that already-started cycle.
-    expect(tidyUpDue({ runs: [] }, at(22, 5, 0), 'night', at(22, 0, 10), 0, '23:30')).toBe(false)
+    expect(tidyUpDue({ runs: [] }, at(22, 5, 0), 'night', at(22, 0, 10), 0, { at: '23:30' })).toBe(
+      false
+    )
   })
 
   it.each([
@@ -298,5 +306,67 @@ describe('custom memory upkeep schedule time', () => {
     expect(tidyUpTimeChoices('03:00')).toHaveLength(48)
     expect(tidyUpTimeChoices('14:15')).toContain('14:15')
     expect(tidyUpTimeChoices('14:15')).toHaveLength(49)
+  })
+})
+
+describe('memory upkeep in the bot’s time zone', () => {
+  const offset = tidyUpStartOffset(BASE_BOT.id)
+  const utc = (time: string): number => Date.parse(`${time}Z`)
+
+  it('starts at 3 AM and stops catching up a new bot at 8 AM on that zone’s clock', () => {
+    // 3 AM to 8 AM on December 3 in Hong Kong.
+    const [from, until] = [utc('2026-12-02T19:00'), utc('2026-12-03T00:00')]
+    const bot = { ...BASE_BOT, timezone: 'Asia/Hong_Kong' }
+    const checkedLastNight = { runs: [], checkedAt: utc('2026-12-01T20:00') }
+    expect(tidyUpOwed(bot, checkedLastNight, from + offset - 1)).toBe(false)
+    expect(tidyUpOwed(bot, checkedLastNight, from + offset)).toBe(true)
+
+    const madeThatNight = { ...bot, createdAt: from + 60_000 }
+    expect(tidyUpOwed(madeThatNight, { runs: [] }, until - 1)).toBe(true)
+    expect(tidyUpOwed(madeThatNight, { runs: [] }, until)).toBe(false)
+  })
+
+  it('keeps one start a day across that zone’s daylight saving change', () => {
+    const start = { at: '02:30', timezone: 'America/New_York' }
+    const slots = ['2027-03-13T20:00', '2027-03-14T20:00', '2027-03-15T20:00'].map((now) =>
+      new Date(tidyUpSlot(utc(now), start)).toISOString()
+    )
+    // 2:30 AM doesn't exist on March 14, so that night starts at 3:30 AM.
+    expect(slots).toEqual([
+      '2027-03-13T07:30:00.000Z',
+      '2027-03-14T07:30:00.000Z',
+      '2027-03-15T06:30:00.000Z'
+    ])
+  })
+
+  it('does not run a second time that day when the zone moves its start later', () => {
+    vi.useFakeTimers()
+    try {
+      const inUtc = { ...BASE_BOT, timezone: 'UTC' }
+      const ranAt = utc('2026-12-02T03:20')
+      const ran = endTidyUp(beginTidyUp({ runs: [] }, 's1', ranAt, inUtc), 's1', ranAt + 30_000, {
+        through: ranAt
+      })
+      // It was 12:20 AM in São Paulo (UTC-3), where 3 AM of the same day is still ahead.
+      vi.setSystemTime(utc('2026-12-02T04:20'))
+      const moved = applyBotUpdates(inUtc, { timezone: 'America/Sao_Paulo' })
+      expect(tidyUpOwed(moved, ran, utc('2026-12-02T06:00') + offset)).toBe(false)
+      expect(tidyUpOwed(moved, ran, utc('2026-12-03T06:00') + offset)).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('saves a known zone, refuses an unknown one, and drops it on null', () => {
+    const update = (timezone: string | null) =>
+      BotUpdate.safeParse({ botId: 'bot-1', updates: { timezone } })
+    expect(update('Mars/Olympus').error?.issues[0]?.message).toBe(
+      'Unknown time zone "Mars/Olympus"; use an IANA name like America/New_York.'
+    )
+    expect(update(null).success).toBe(true)
+
+    const zoned = applyBotUpdates(BASE_BOT, { timezone: 'Asia/Hong_Kong' })
+    expect(BotSchema.parse(zoned).timezone).toBe('Asia/Hong_Kong')
+    expect(applyBotUpdates(zoned, { timezone: null })).not.toHaveProperty('timezone')
   })
 })

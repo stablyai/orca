@@ -7571,6 +7571,11 @@
       "repeat": "Repeat",
       "runAfter": "Run after"
     },
+    "timeZone": {
+      "computerClock": "Computer’s clock",
+      "memoryUpkeepToo": "Also applies to Memory upkeep.",
+      "lookAroundToo": "Also applies to Look around."
+    },
     "search": {
       "pausedMatches_one": "{{count}} paused match",
       "pausedMatches_other": "{{count}} paused matches",

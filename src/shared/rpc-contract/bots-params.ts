@@ -224,6 +224,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     addMembers,
     lookAround,
     tidyUp,
+    timezone,
     offerAnswer,
     cancelledWait,
     lookAtRevision,
@@ -255,8 +256,19 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   if (lookAround) {
     next.lookAround = patchLookAround(botLookAround(bot), lookAround, Date.now())
   }
-  if (tidyUp) {
-    next.tidyUp = patchTidyUp(botTidyUp(bot), tidyUp, Date.now())
+  if (timezone === null) {
+    delete next.timezone
+  } else if (timezone !== undefined) {
+    next.timezone = timezone
+  }
+  const zoneChanged = next.timezone !== bot.timezone
+  if (tidyUp || zoneChanged) {
+    const now = Date.now()
+    next.tidyUp = {
+      ...patchTidyUp(botTidyUp(bot), tidyUp ?? {}, now),
+      // A new zone moves the start like a new time, so a tidy-up already done today isn't repeated.
+      ...(zoneChanged ? { atSince: now } : {})
+    }
   }
   next.members = applyBotMemberUpdates(next.members, { removeMember, removeMembers, addMembers })
   // `slack` and `linear` mirror the first of their lists, for readers that know one workspace.

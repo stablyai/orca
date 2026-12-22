@@ -1870,6 +1870,13 @@
         "runAfter": "Exécuter après",
         "neverAnyTime": "Pas encore. La première exécution a lieu après de nouveaux chats."
       },
+      "timeZone": {
+        "title": "Fuseau horaire",
+        "computerClock": "Horloge de l’ordinateur",
+        "search": "Rechercher des fuseaux horaires…",
+        "memoryUpkeepToo": "S’applique aussi à l’entretien de la mémoire.",
+        "lookAroundToo": "S’applique aussi au tour d’horizon."
+      },
       "notifyCouldNotFinishOnHostDescription": "L’exécution d’une automatisation ou un worker échoue. Seuls les téléphones associés à {{host}} en sont informés.",
       "group": {
         "noAccount": "Compte Orca",

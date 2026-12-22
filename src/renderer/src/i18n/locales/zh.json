@@ -1334,6 +1334,13 @@
         "runAfter": "运行时间",
         "neverAnyTime": "尚未运行。首次将在有新聊天后运行。"
       },
+      "timeZone": {
+        "title": "时区",
+        "computerClock": "电脑时钟",
+        "search": "搜索时区…",
+        "memoryUpkeepToo": "也适用于记忆维护。",
+        "lookAroundToo": "也适用于巡视。"
+      },
       "fileChangedOnDisk": "{{file}} 已在磁盘上更改",
       "pictureCurrent": "当前头像",
       "agent": "智能体",

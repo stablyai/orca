@@ -8039,6 +8039,11 @@
       "repeat": "重复",
       "runAfter": "运行时间"
     },
+    "timeZone": {
+      "computerClock": "电脑时钟",
+      "memoryUpkeepToo": "也适用于记忆维护。",
+      "lookAroundToo": "也适用于巡视。"
+    },
     "search": {
       "pausedMatches_one": "{{count}} 个已暂停的匹配项",
       "pausedMatches_other": "{{count}} 个已暂停的匹配项",

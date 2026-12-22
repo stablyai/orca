@@ -6,6 +6,7 @@ import {
   SUGGESTION_LIMITS
 } from '../bots/bot-look-around'
 import { OFFER_SOURCES } from '../bots/bot-connector-offer'
+import { BotTimezoneEditSchema } from '../bots/bot-timezone'
 import { OptionalString, requiredString } from './rpc-param-primitives'
 
 const text = (max: number, missing: string) => z.string().trim().min(1, missing).max(max)
@@ -51,7 +52,9 @@ export const BotLookAroundSet = lazyZodSchema(() =>
     on: z.boolean().optional(),
     every: z.enum(LOOK_AROUND_EVERY_CHOICES).optional(),
     weekdaysOnly: z.boolean().optional(),
-    focus: z.string().trim().max(LOOK_AROUND_FOCUS_MAX_LENGTH).optional()
+    focus: z.string().trim().max(LOOK_AROUND_FOCUS_MAX_LENGTH).optional(),
+    /** The bot's own, so Memory upkeep follows it too. */
+    timezone: BotTimezoneEditSchema.optional()
   })
 )
 

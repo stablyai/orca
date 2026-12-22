@@ -8592,6 +8592,11 @@
       "repeat": "Yinele",
       "runAfter": "Şu saatten sonra çalıştır"
     },
+    "timeZone": {
+      "computerClock": "Bilgisayar saati",
+      "memoryUpkeepToo": "Bellek bakımı için de geçerlidir.",
+      "lookAroundToo": "Etrafa göz at özelliği için de geçerlidir."
+    },
     "search": {
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",
       "pausedMatches_other": "{{count}} duraklatılmış eşleşme",
