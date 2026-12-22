@@ -86,6 +86,22 @@ export function composeOrchestrationDispatch(
       : undefined
   const selfSession = dispatch.assignee_orca_session_id
   const selfPane = selfSession ? scope.resolve(selfSession) : paneKey
+  // Closing the terminal unbinds the Run, but does not turn its dispatched chat into an owner's chat.
+  const workerOfClosedCoordinator = Boolean(
+    selfSession &&
+    owningRun?.legacy === 0 &&
+    !owningRun.coordinator_handle &&
+    !owningRun.coordinator_pane_key &&
+    !owningRun.coordinator_orca_session_id &&
+    owningRun.consumer_generation === dispatch.consumer_generation + 1 &&
+    !dispatch.creator_orca_session_id &&
+    dispatch.creator_handle &&
+    dispatch.creator_pane_key &&
+    task &&
+    task.created_by_terminal_handle === dispatch.creator_handle &&
+    task.created_by_pane_key === dispatch.creator_pane_key &&
+    task.created_by_run_generation === dispatch.consumer_generation
+  )
   const coordinatorSession =
     owningRun?.legacy === 0 ? currentRunCoordinatorOrcaSessionId(owningRun) : null
   // Why: a chat party nests by its visible row; its handle and minted pane key match no row.
@@ -133,6 +149,7 @@ export function composeOrchestrationDispatch(
     ...(display.displayName ? { displayName: display.displayName } : {}),
     ...(parent.handle ? { parentTerminalHandle: parent.handle } : {}),
     ...(parent.paneKey ? { parentPaneKey: parent.paneKey } : {}),
+    ...(workerOfClosedCoordinator ? { workerOfClosedCoordinator: true } : {}),
     ...(coordinator.handle ? { coordinatorHandle: coordinator.handle } : {}),
     ...(orchestrationRunId ? { orchestrationRunId } : {}),
     ...(attention ? { attention } : {})

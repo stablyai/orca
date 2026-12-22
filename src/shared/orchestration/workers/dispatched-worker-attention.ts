@@ -29,7 +29,11 @@ export function isCoordinatorOnlyChatNews(
   readOrchestration: ReadOrchestration
 ): boolean {
   const leavesPrompt = edge.type === 'completion' && edge.completion.awaitingUser === true
-  return !leavesPrompt && isCoordinatorOnlyNews(agentState, readOrchestration)
+  if (leavesPrompt || agentState !== 'done') {
+    return false
+  }
+  const orchestration = readOrchestration()
+  return orchestration?.workerOfClosedCoordinator === true || reportsToCoordinator(orchestration)
 }
 
 /** A title waiting for approval outranks the hook row's state, whatever the hooks last said. */
