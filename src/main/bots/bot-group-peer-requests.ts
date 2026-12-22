@@ -177,8 +177,7 @@ export function reserveGroupMailTurn(
   const ownRequest = ownRequestMail(first, member)
   const fromItems = ownRequest === 'items'
   const asker = first.sourceSessionId === member.sessionId
-  // Mail about the member's own work (its workers, items or a paired computer's answer), whatever its
-  // type: the finished reply posts where it ends, not under a request that newer posts may follow.
+  // A reply about the member's own work posts where it ends, not under a request newer posts may follow.
   const mailFollowUp = roots.every(
     (root) => root.sourceSessionId === member.sessionId && root.targetSessionId === member.sessionId
   )

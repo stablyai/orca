@@ -1,12 +1,11 @@
-import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { expect, it, vi } from 'vitest'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import { readBotGroupTranscript } from '../../shared/bots/bot-group-transcript'
 import { BOT_GROUP_METHODS } from '../runtime/rpc/methods/bot-groups'
 import { noteBotGroupMemberReply } from './bot-group-latest'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { room, setup } from './bot-group-recovery.test-fixture'
-import { journalSubmission } from './bot-journal-submission.test-fixture'
+import { groupTurnSnapshot } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 vi.mock('./bot-structured-host', async (load) => ({
@@ -16,29 +15,6 @@ vi.mock('./bot-structured-host', async (load) => ({
 
 const SCOUT = 'bot-group-member-release'
 const WRITER = 'bot-group-member-writer'
-const NOW = 2_000_000_000_000
-
-afterEach(() => {
-  vi.useRealTimers()
-})
-
-function finishedTurn(operationId: string, completedAt: number, text: string) {
-  const bodies: AgentJournalItemBody[] = [
-    { kind: 'turn', turnId: operationId, state: 'completed', userItemId: 'prompt', completedAt },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Mail' }] },
-    { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
-  ]
-  const items = bodies.map((body, index) => ({
-    itemId: ['turn', 'prompt', 'reply'][index],
-    revision: 1,
-    sequence: index + 1,
-    observedAt: completedAt,
-    ...(index ? { turnScope: { kind: 'turn', turnItemId: 'turn' } } : {}),
-    body
-  }))
-  const submission = journalSubmission({ clientMessageId: operationId, providerItemId: 'prompt' })
-  return { snapshot: { items, submissions: [submission] } }
-}
 
 it.each([
   { place: 'the room', threadId: undefined, elsewhere: 'thread-notes' },
@@ -46,7 +22,6 @@ it.each([
 ])(
   "posts the reply to any mail from a member's own worker below newer posts in $place, its hand-off chain after it",
   async ({ threadId, elsewhere }) => {
-    vi.useFakeTimers({ toFake: ['Date'], now: NOW })
     const bots = {
       enabled: () => true,
       assertEnabled: () => {},
@@ -112,13 +87,19 @@ it.each([
       body: { from: { orchestration: { message: 'mail-notice', messages } } }
     } as never)
 
-    const finish = async (sessionId: string, operationId: string, at: number, text: string) => {
-      journal.mockResolvedValueOnce(finishedTurn(operationId, at, text))
+    const finish = async (sessionId: string, operationId: string, text: string) => {
+      journal.mockResolvedValueOnce({
+        snapshot: groupTurnSnapshot(operationId, 'success', {
+          kind: 'message',
+          role: 'assistant',
+          blocks: [{ type: 'text', text }]
+        })
+      })
       await noteBotGroupMemberReply(groups.runtime, sessionId, operationId)
     }
-    await finish(SCOUT, 'report', NOW + 1_000, '@Writer finish')
+    await finish(SCOUT, 'report', '@Writer finish')
     const handedOff = store.message('handoff:report:writer')!.turns[0]!.operationId
-    await finish(WRITER, handedOff, NOW + 2_000, '@Scout check')
+    await finish(WRITER, handedOff, '@Scout check')
 
     const read = BOT_GROUP_METHODS.find((method) => method.name === 'bots.groups.read')!
     const page = await readBotGroupTranscript(
