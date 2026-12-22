@@ -96,14 +96,6 @@ function* iterateRemoteErrorLines(message: string): Generator<string> {
   }
 }
 
-function resolveSubmodulePushFailureMessage(
-  message: string,
-  operation: PushLikeOperation
-): string | null {
-  const detail = translateSubmodulePushFailureDetail(message)
-  return detail ? operationFailedWithDetail(operation, truncateDetail(detail)) : null
-}
-
 export function isNonFastForwardRemoteError(error: unknown): boolean {
   if (!(error instanceof Error)) {
     return false
@@ -209,31 +201,34 @@ export function resolveRemoteOperationErrorMessage(
     return mergeConflictsMessage(pullLikeOperation)
   }
 
-  if (options?.publish) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'publish')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isSync) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'sync')
-    if (submoduleMessage) {
-      return submoduleMessage
+  const submoduleOperation = options?.publish
+    ? 'publish'
+    : options?.isSync
+      ? 'sync'
+      : options?.isForcePush
+        ? 'forcePush'
+        : options?.isPush
+          ? 'push'
+          : null
+  if (submoduleOperation) {
+    const detail = translateSubmodulePushFailureDetail(message)
+    if (detail) {
+      return operationFailedWithDetail(submoduleOperation, truncateDetail(detail))
     }
   }
 
   if (options?.isForcePush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'forcePush')
-    if (submoduleMessage) {
-      return submoduleMessage
-    }
-  }
-
-  if (options?.isPush) {
-    const submoduleMessage = resolveSubmodulePushFailureMessage(message, 'push')
-    if (submoduleMessage) {
-      return submoduleMessage
+    switch (message) {
+      case 'Could not verify the push destination. Set the branch upstream or choose an explicit destination, then refresh and review.':
+        return translate(
+          'sourceControl.remoteError.forcePushDestinationUnverified',
+          'Set an upstream branch or choose an explicit push destination, then refresh and review the remote branch.'
+        )
+      case 'The push destination changed. Refresh and review the remote branch.':
+        return translate(
+          'sourceControl.remoteError.forcePushDestinationChanged',
+          'The push destination changed. Refresh and review the remote branch.'
+        )
     }
   }
 
