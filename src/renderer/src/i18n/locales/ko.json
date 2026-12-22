@@ -23213,6 +23213,8 @@
         "confirmWithFiles": "채팅 및 파일 되돌리기",
         "restoreFilesLabel": "워크스페이스 파일도 함께 되돌리기",
         "restoreFilesDescription": "이 턴 이후에 에이전트와 사용자가 직접 수정한 파일 변경 사항을 모두 되돌립니다.",
+        "rememberFilesChoiceFailed": "다음 되돌리기를 위한 작업 공간 파일 선택을 저장하지 못했습니다.",
+        "rememberFilesChoiceRetry": "다시 시도",
         "checkingSnapshot": "파일 스냅샷 확인 중...",
         "checkpointUnavailable": "이 메시지의 파일 스냅샷을 더 이상 사용할 수 없습니다. 변경된 사항은 없습니다.",
         "workspaceBusy": "이 워크스페이스에서 다른 채팅이 실행 중입니다. 파일을 되돌리려면 먼저 해당 채팅을 중지하거나 파일 변경 사항을 유지하세요.",

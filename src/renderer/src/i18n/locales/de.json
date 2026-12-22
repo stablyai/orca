@@ -24102,6 +24102,8 @@
         "confirmWithFiles": "Chat & Dateien zurücksetzen",
         "restoreFilesLabel": "Auch Arbeitsbereichsdateien zurücksetzen",
         "restoreFilesDescription": "Macht sowohl Agenten- als auch manuelle Dateiänderungen seit diesem Schritt rückgängig.",
+        "rememberFilesChoiceFailed": "Deine Auswahl für Arbeitsbereichsdateien konnte für das nächste Zurücksetzen nicht gespeichert werden.",
+        "rememberFilesChoiceRetry": "Erneut versuchen",
         "checkingSnapshot": "Datei-Snapshot wird geprüft…",
         "checkpointUnavailable": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar. Es wurde nichts geändert.",
         "workspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen, oder behalte die Dateiänderungen.",

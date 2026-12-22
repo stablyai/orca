@@ -24146,6 +24146,8 @@
         "confirmWithFiles": "Rewind chat & files",
         "restoreFilesLabel": "Also rewind workspace files",
         "restoreFilesDescription": "Undoes both agent and manual file edits made since this turn.",
+        "rememberFilesChoiceFailed": "Couldn't save your workspace files choice for the next rewind.",
+        "rememberFilesChoiceRetry": "Retry",
         "checkingSnapshot": "Checking file snapshot...",
         "checkpointUnavailable": "The file snapshot for this message is no longer available. Nothing was changed.",
         "workspaceBusy": "Another chat is active in this workspace. Stop it first to rewind files, or keep file changes.",

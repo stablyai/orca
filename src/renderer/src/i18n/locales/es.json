@@ -23517,6 +23517,8 @@
         "confirmWithFiles": "Rebobinar chat y archivos",
         "restoreFilesLabel": "Rebobinar también los archivos del espacio de trabajo",
         "restoreFilesDescription": "Deshace los cambios de archivos realizados por el agente y de forma manual desde este turno.",
+        "rememberFilesChoiceFailed": "No se pudo guardar tu elección sobre los archivos del espacio de trabajo para el próximo rebobinado.",
+        "rememberFilesChoiceRetry": "Reintentar",
         "checkingSnapshot": "Comprobando instantánea de archivos...",
         "checkpointUnavailable": "La instantánea de archivos de este mensaje ya no está disponible. No se cambió nada.",
         "workspaceBusy": "Hay otro chat activo en este espacio de trabajo. Detenlo primero para rebobinar archivos o conserva los cambios de archivos.",

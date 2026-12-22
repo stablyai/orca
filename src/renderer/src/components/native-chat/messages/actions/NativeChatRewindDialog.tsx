@@ -12,10 +12,12 @@ import {
 import { DialogCancel } from '@/components/ui/dialog-parts'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentSessionRewindCheckpointAvailability } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import { useNativeChatSlackMirrorContext } from '../../slack-mirror/native-chat-slack-mirror'
 import { sayNativeChatRewindCheckpointUnavailable } from './native-chat-rewind-copy'
+import { rememberNativeChatRewindRestoresFiles } from './native-chat-rewind-files-choice'
 
 type PendingRewindPrompt = {
   id: number
@@ -113,7 +115,11 @@ function NativeChatRewindDialog({
   const checkboxId = useId()
   const slackPosted = useNativeChatSlackMirrorContext()?.anyPosted === true
   const [availability, setAvailability] = useState<CheckpointCheckState>('checking')
-  const [restoreFiles, setRestoreFiles] = useState(true)
+  const rememberedRestoreFiles = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatRewindRestoresFiles ?? true
+  )
+  const [restoreFiles, setRestoreFiles] = useState(rememberedRestoreFiles)
 
   useEffect(() => {
     const abortController = new AbortController()
@@ -207,9 +213,13 @@ function NativeChatRewindDialog({
             size="sm"
             variant={willRestoreFiles ? 'destructive' : 'default'}
             disabled={isChecking}
-            onClick={() =>
+            onClick={() => {
+              // Remember only a choice the user could make; a disabled checkbox says nothing.
+              if (canRestoreFiles) {
+                rememberNativeChatRewindRestoresFiles(restoreFiles)
+              }
               controller.settle(prompt.id, { confirmed: true, restoreFiles: willRestoreFiles })
-            }
+            }}
           >
             {willRestoreFiles
               ? t('components.native-chat.rewind.confirmWithFiles', 'Rewind chat & files')
