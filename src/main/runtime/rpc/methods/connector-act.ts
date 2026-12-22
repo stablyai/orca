@@ -102,45 +102,45 @@ export async function actAsBot(
       'connector_not_connected',
       cloudStatus === 'ok' && cloud?.isIdle()
         ? 'No bot on this host is connected to Slack, Linear, or GitHub yet. Run `orca bot connectors --offer <slack|linear|github>` to link one.'
-        : "Quibo isn't connected to Quibo Cloud: sign in to Quibo Cloud and connect a bot to Slack, Linear or GitHub, then try again."
+        : "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
     )
   }
   if (!features.has('actions' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_actions',
-      "Quibo Cloud doesn't take connector actions yet. Update Quibo and try again later."
+      "Orca Cloud doesn't take connector actions yet. Update Orca and try again later."
     )
   }
   const cloudSupportsScopedSource = features.has(CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE)
   if (source && source !== 'slack' && isChatAppSource(source) && !cloudSupportsScopedSource) {
     throw new ConnectorActError(
       'cloud_lacks_actions',
-      `Quibo Cloud doesn't support scoped ${CONNECTOR_SOURCE_NAMES[source]} actions yet. Nothing sent. Update Quibo and try again later.`
+      `Orca Cloud doesn't support scoped ${CONNECTOR_SOURCE_NAMES[source]} actions yet. Nothing sent. Update Orca and try again later.`
     )
   }
   if (verb === 'places' && !features.has('places' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_places',
-      "Quibo Cloud can't list the bot's workspaces yet. Update Quibo, and find Slack channels with `orca slack find <name|link>`."
+      "Orca Cloud can't list the bot's workspaces yet. Update Orca, and find Slack channels with `orca slack find <name|link>`."
     )
   }
   // A titled post is an issue; a canvas or a list is titled too, and needs only Slack's verbs.
   if (verb === 'post' && args.title && !features.has('create' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_create',
-      "Quibo Cloud can't make issues yet. Say what the issue should be instead, and try again after Quibo Cloud updates."
+      "Orca Cloud can't make issues yet. Say what the issue should be instead, and try again after Orca Cloud updates."
     )
   }
   if (verb === 'set' && !features.has('set' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_set',
-      "Quibo Cloud can't change issues yet. Say what should change instead, and try again after Quibo Cloud updates."
+      "Orca Cloud can't change issues yet. Say what should change instead, and try again after Orca Cloud updates."
     )
   }
   if (args.search && !features.has('find.search' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_search',
-      "Quibo Cloud can't search yet. Find a channel by its name or link with `orca slack find`."
+      "Orca Cloud can't search yet. Find a channel by its name or link with `orca slack find`."
     )
   }
   if (
@@ -149,19 +149,19 @@ export async function actAsBot(
   ) {
     throw new ConnectorActError(
       'cloud_lacks_slack_tools',
-      "Quibo Cloud can't do that in Slack yet; nothing was changed. Try again after Quibo Cloud updates."
+      "Orca Cloud can't do that in Slack yet; nothing was changed. Try again after Orca Cloud updates."
     )
   }
   if (args.postAt && !features.has(CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE)) {
     throw new ConnectorActError(
       'cloud_lacks_schedule',
-      "Quibo Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Quibo Cloud updates."
+      "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
   if ((args.stage || args.files) && !features.has('reply.files' satisfies ConnectorCloudFeature)) {
     throw new ConnectorActError(
       'cloud_lacks_reply_files',
-      "Quibo Cloud can't post several files in one reply yet; each file goes as its own message."
+      "Orca Cloud can't post several files in one reply yet; each file goes as its own message."
     )
   }
   // An older cloud refuses the field outright; this says what to do instead.
@@ -176,7 +176,7 @@ export async function actAsBot(
   ) {
     throw new ConnectorActError(
       'cloud_lacks_direct_files',
-      "Quibo Cloud can't take files from this version of Quibo yet; nothing was sent. Try again after Quibo Cloud updates."
+      "Orca Cloud can't take files from this version of Orca yet; nothing was sent. Try again after Orca Cloud updates."
     )
   }
   const signal = context.signal ?? new AbortController().signal
@@ -203,7 +203,7 @@ export async function actAsBot(
   if (args.postAt && !cloud.cloudFeatures()?.has(CONNECTOR_CLOUD_POST_SCHEDULE_FEATURE)) {
     throw new ConnectorActError(
       'cloud_lacks_schedule',
-      "Quibo Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Quibo Cloud updates."
+      "Orca Cloud can't post later yet; nothing was scheduled. Post it now, or try again after Orca Cloud updates."
     )
   }
   if (args.card) {
@@ -263,7 +263,7 @@ export async function actAsBot(
       console.warn('[bots] could not note a post for a bot request', error)
     )
   }
-  // A reply lands in the conversation that woke the run, which the bot names as Quibo does.
+  // A reply lands in the conversation that woke the run, which the bot names as Orca does.
   return verb === 'reply' && scoped.ok && target
     ? { ...scoped, result: { ...scoped.result, place: target.place } }
     : scoped

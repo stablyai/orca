@@ -17,6 +17,7 @@ import { rollbackProfileState } from '../../persistence/profile-state/recovery/p
 import { applyBackgroundActivationPolicy } from '../../window/activation/foreground-activation-policy'
 import { relaunchWithoutNoNewPrivs } from '../quit/relaunch-without-no-new-privs'
 import { acquireSingleInstanceLock } from './single-instance-lock'
+import { brandDisplayText } from '../../../shared/quibo/display-text'
 
 /** The process owning both locks performs recovery before Electron can initialize a runtime. */
 export function runProfileStateRecoveryPreflight(argv: readonly string[] = process.argv): boolean {
@@ -80,15 +81,15 @@ function runDesktopRecovery(argv: readonly string[]): void {
         buttons: [translateMain('profileState.recoveryNotApplied.quitButton', 'Quit')],
         title: translateMain(
           'profileState.recoveryNotApplied.title',
-          'Quibo could not finish recovering this profile'
+          'Orca could not finish recovering this profile'
         ),
         message: translateMain(
           'profileState.recoveryNotApplied.message',
-          'Quibo could not apply the selected profile state.'
+          'Orca could not apply the selected profile state.'
         ),
-        detail: `${response.message}\n\n${translateMain(
+        detail: `${brandDisplayText(response.message)}\n\n${translateMain(
           'profileState.recoveryNotApplied.reopenDetail',
-          'Reopen Quibo to choose again.'
+          'Reopen Orca to choose again.'
         )}`
       })
     )
@@ -120,7 +121,7 @@ function runRecoveryRequest(payload: string | undefined): ProfileStateRecoveryRe
       if (!acquireSingleInstanceLock(app, () => {})) {
         throw new ProfileStateRecoveryCommandError(
           'runtime_error',
-          'Stop Quibo before profile-state rollback so no process can write the SQLite database.'
+          'Stop Orca before profile-state rollback so no process can write the SQLite database.'
         )
       }
       return {

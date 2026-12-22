@@ -1,15 +1,19 @@
 # Branding
 
-Users see "Quibo", but Orca-owned files keep upstream's text, "Orca" included, so upstream changes merge without rename conflicts. Nothing rewrites source at build time. The Quibo name is added in four places.
+Users see "Quibo", but Orca-owned files keep upstream's text, "Orca" included, so upstream changes merge without rename conflicts. Nothing rewrites source at build time. The Quibo name is added in six places.
 
 | What users see                      | Where the name comes from                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | App name, window title, About, menu | `APP_NAME` in [`src/shared/quibo/branding.ts`](../../src/shared/quibo/branding.ts), and `productName` and `appId` in `config/electron-builder.config.cjs` |
 | Desktop UI text, in every language  | [`src/renderer/src/i18n/quibo/`](../../src/renderer/src/i18n/quibo), merged over Orca's `locales/` when a language loads                                  |
 | CLI help                            | `brandName` and `quiboCliCommand` in `branding.ts`, applied when help is printed                                                                          |
+| Main's own text (menus, dialogs)    | `translateMain` in `src/main/i18n/main-i18n.ts`, which brands its English defaults and reads the overlay                                                  |
+| Main's messages shown as is         | [`brand-window-messages.ts`](../../src/main/quibo/brand-window-messages.ts), applied as they leave main for a window                                      |
 | Orca's untranslated messages        | `brandDisplayText` in [`display-text.ts`](../../src/shared/quibo/display-text.ts), applied only where text is shown                                       |
 
 `appId`, `productName`, the data folder, Keychain names, `quibo://`, env vars and RPC names identify existing installs. Never change them.
+
+Four lines in `src/main` keep "Quibo" where upstream says "Orca", because installs have that text on disk and Quibo later matches it: the Amp and Hermes plugin markers, the Codex hook status message and the browser extension worker header. `KEPT` in `verify-upstream-text.mjs` lists them.
 
 ## Locale overlay
 
@@ -21,12 +25,18 @@ Users see "Quibo", but Orca-owned files keep upstream's text, "Orca" included, s
 
 ## Untranslated messages
 
-Many messages in `src/shared` (host errors, refusals, notices) are plain English with no catalog entry. `display-text.ts` lists the exact phrases that say "Orca" and swaps the name when the app shows them, so a path, project or bot called Orca is never renamed.
+Many messages in `src/shared` and `src/main` (host errors, refusals, notices) are plain English with no catalog entry. `display-text.ts` (with `main-display-phrases.json` for `src/main`) lists the exact phrases that say "Orca" and swaps the name when the app shows them, so a path, project or bot called Orca is never renamed.
 
 - It runs in toasts, the shared IPC and host error readers, terminal notices, chat option descriptions, bot activity, and phone toasts and bot cards. Inline `translate` defaults go through `brandName`.
 - Never brand a message before it is shown: code compares the original text.
 - A component that shows `error.message` itself, without the shared readers, still shows "Orca". Use `extractIpcErrorMessage`, or wrap the text in `brandDisplayText`.
 - A test fails when upstream rewords a listed phrase.
+
+### Text that leaves `src/main`
+
+- When a component prints a message from main as is, add its IPC channel or runtime method to `brand-window-messages.ts`. It brands only message fields (`detail`, `error`, `reason`…) in a copy, so main still compares the original.
+- Text that never passes through a window or `translateMain` has a hook where it is shown: window and tray titles, phone notifications, Slack, Telegram, Lark and iMessage replies, OAuth client names, startup error boxes and notices saved in a chat. Use `APP_NAME`, or `brandName` around static text only.
+- Logs, prompts to agents and text for the CLI still say Orca.
 
 ## CLI
 
@@ -38,4 +48,4 @@ Help says Quibo. It names the `quibo` command only when run from the packaged Ma
 node config/quibo-branding/verify-upstream-text.mjs <last synced upstream commit> [folder or file…]
 ```
 
-It fails on any line that differs from upstream only by name, in `src/cli` and `src/shared` by default. The last sync (#348) is `53042fb6dba`.
+It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared` and `src/main` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (#348) is `53042fb6dba`.

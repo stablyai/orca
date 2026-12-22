@@ -12,7 +12,7 @@ export const STRUCTURED_AGENT_SESSION_DELETE_METHOD = defineLayoutWriteMethod({
   params: OptionsParams,
   handler: async (params, ctx) => {
     requireStructuredCapability(ctx)
-    ownerOnly(ctx, 'Only the owner deletes chats, in Quibo.')
+    ownerOnly(ctx, 'Only the owner deletes chats, in Orca.')
     return deleteOrcaChat(ctx.runtime, params.sessionId)
   }
 })

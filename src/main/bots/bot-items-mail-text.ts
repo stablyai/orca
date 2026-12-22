@@ -72,7 +72,7 @@ export function botItemChangeMail(
           ? 'Your other chat'
           : (reassignedFromName(lead?.event, actor.botId) ?? 'Another agent')
         : actor?.kind === 'orca'
-          ? 'Quibo'
+          ? 'Orca'
           : null
   const lines = changes.flatMap((change) => {
     const what = changeWords(change.event)

@@ -22,6 +22,7 @@ import {
   type OneHopRunResult,
   type WindowsBridgeOneHopOutcome
 } from './trigger'
+import { brandName } from '../../../shared/quibo/branding'
 
 export type { OneHopRunnerDeps } from './config'
 export type { OneHopAutoUpdater, OneHopRunResult, WindowsBridgeOneHopOutcome } from './trigger'
@@ -278,7 +279,7 @@ export async function runWindowsBridgeOneHop<
 
     clearTimers()
     handedOffToInstaller = true
-    getFinishingWindow()?.setProgress('Installing… Quibo will reopen in a moment', null)
+    getFinishingWindow()?.setProgress(brandName('Installing… Orca will reopen in a moment'), null)
     const handoff = await invokeInstallAndAwaitQuit(
       updater,
       deps,

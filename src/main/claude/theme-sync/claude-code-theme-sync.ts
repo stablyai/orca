@@ -21,6 +21,7 @@ import {
   withClaudeThemeOwnership,
   type ClaudeThemeOwnership
 } from './claude-code-theme-ownership'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
 const THEME_SETTING = 'custom:orca'
 // Why only these: colorblind and ANSI-only themes, and the user's own custom ones, were picked on purpose.
@@ -128,7 +129,7 @@ async function applyToConfigDir(
       throw error
     }
   }).catch((error: unknown) => {
-    console.warn(`[claude-theme] Could not select the Quibo theme in ${settingsPath}:`, error)
+    console.warn(`[claude-theme] Could not select the Orca theme in ${settingsPath}:`, error)
   })
   return replaced
 }
@@ -138,7 +139,7 @@ function releasedTheme(previousTheme: string | null, terminalBase: string): Clau
   // Claude Code's own default is dark; `auto` follows the terminal background.
   const base =
     previousTheme === null ? 'dark' : previousTheme === 'auto' ? terminalBase : previousTheme
-  return { name: 'Quibo', base, overrides: {} }
+  return { name: APP_NAME, base, overrides: {} }
 }
 
 /** Writes the replaced theme back into settings.json; the theme to show running sessions, if it reverted. */
@@ -233,7 +234,7 @@ export async function syncClaudeCodeThemeConfigDirs(
   const result: ClaudeCodeThemeSyncResult = { replaced: [], restorePending: false }
   const owned = await readClaudeThemeOwnership()
   if (!owned) {
-    console.warn('[claude-theme] Skipping sync: Quibo cannot read its record of replaced themes')
+    console.warn('[claude-theme] Skipping sync: Orca cannot read its record of replaced themes')
     return { ...result, restorePending: !target.enabled }
   }
   if (target.enabled) {

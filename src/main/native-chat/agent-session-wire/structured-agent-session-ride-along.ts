@@ -151,9 +151,9 @@ export function structuredAgentSessionRideAlong(
       const text = plan?.text || null
       const source =
         body.origin === 'automation-run'
-          ? '[Quibo sent this automation run. No person sent a new message.]'
+          ? '[Orca sent this automation run. No person sent a new message.]'
           : body.memorySource && !body.origin && !body.from
-            ? '[Quibo sent this background update. No person sent a new message.]'
+            ? '[Orca sent this background update. No person sent a new message.]'
             : null
       const ahead = [
         handoff,

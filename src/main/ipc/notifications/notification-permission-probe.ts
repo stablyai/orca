@@ -38,10 +38,10 @@ export function probeNotificationDelivery(): Promise<NotificationDeliveryProbeRe
   permissionDialogTriggeredThisSession = true
 
   const probe = new Notification({
-    title: translateMain('notifications.test.title', 'Quibo notifications are on'),
+    title: translateMain('notifications.test.title', 'Orca notifications are on'),
     body: translateMain(
       'notifications.permissionProbe.body',
-      'Quibo will alert you when agents finish or terminals need attention.'
+      'Orca will alert you when agents finish or terminals need attention.'
     ),
     silent: true
   })

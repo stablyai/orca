@@ -77,7 +77,7 @@ function unseal(envelope: string): string {
 export function refuseUnsealedSecrets(hasSecret: boolean): void {
   if (hasSecret && !canSeal()) {
     throw new Error(
-      'Quibo can’t lock saved tool values on this computer because it has no system keyring, so it won’t save them.'
+      'Orca can’t lock saved tool values on this computer because it has no system keyring, so it won’t save them.'
     )
   }
 }

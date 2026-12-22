@@ -101,7 +101,7 @@ function reportAt(root, filePath, sourceFile, node, key, fallback) {
     line: position.line + 1,
     column: position.character + 1,
     key,
-    fallback
+    fallback: rawElements.shownDefault(normalizePath(root, filePath), fallback)
   }
 }
 

@@ -567,7 +567,7 @@ describe('Telegram reply drain', () => {
     }
   })
 
-  it('takes the buttons off a Telegram prompt that was answered in Quibo', async () => {
+  it('takes the buttons off a Telegram prompt that was answered in Orca', async () => {
     const h = await harness()
     let emit!: (e: ConversationEvent | ConversationSnapshot) => void
     const seam: Pick<ExternalConversationSeam, 'watch'> = {

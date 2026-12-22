@@ -14,6 +14,7 @@ import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/m
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
+import { brandName } from '../../shared/quibo/branding'
 
 export type GoogleSetupKeyDownloadDeps = {
   runs: () => GoogleSetupRun[]
@@ -26,11 +27,11 @@ export type GoogleSetupKeyDownloadDeps = {
 }
 
 /** Where the person is told a claimed key download went, on every kind of page. */
-const GOOGLE_SETUP_DOWNLOAD_LABEL = 'Google setup in Quibo'
+const GOOGLE_SETUP_DOWNLOAD_LABEL = brandName('Google setup in Orca')
 
 /** The bot's line when a download from its setup page isn't a key Orca can use. */
 export function googleSetupKeyRefusedLine(reason: string): string {
-  return `The key download didn't reach Quibo: ${reason}`
+  return `The key download didn't reach Orca: ${reason}`
 }
 
 /** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's

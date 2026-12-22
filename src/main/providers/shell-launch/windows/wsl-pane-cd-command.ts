@@ -1,5 +1,6 @@
 import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { APP_NAME } from '../../../../shared/quibo/branding'
 
 const DRIVE_PATH = /^([A-Za-z]):[/\\]/
 
@@ -26,6 +27,6 @@ export function buildWslPaneCdCommand(cwd: string | null): string {
     `{ orca_drive=$(wslpath -u '${letter.toUpperCase()}:\\' 2>/dev/null) && ` +
     `case "$orca_drive" in /*) ;; *) false ;; esac && cd "\${orca_drive%/}"${quotePosixShell(tail)} 2>/dev/null || ` +
     `cd ${quotePosixShell(defaultPath)} 2>/dev/null || ` +
-    `{ echo "Quibo could not open the project folder in this WSL distro; starting in your home folder." >&2; ${HOME_FALLBACK}; }; }`
+    `{ echo "${APP_NAME} could not open the project folder in this WSL distro; starting in your home folder." >&2; ${HOME_FALLBACK}; }; }`
   )
 }

@@ -74,6 +74,8 @@ import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-d
 import { installNativeSha256Digest } from './startup/native-sha256'
 import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
 import { ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT } from './window/electron-emitter-listener-budget'
+import { brandDisplayText } from '../shared/quibo/display-text'
+import { installBrandedWindowMessages } from './quibo/brand-window-messages'
 
 // Before anything spawns, so no daemon, PTY or agent inherits it outside e2e.
 dropE2eSpawnLogOutsideE2e()
@@ -81,6 +83,7 @@ dropE2eSpawnLogOutsideE2e()
 installFatalSignalListenerGuard()
 // A dead terminal or full log volume must not turn a console line into a modal crash dialog.
 installStdioWriteErrorSink()
+installBrandedWindowMessages(app, ipcMain)
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
 // Each subsystem registers its own will-quit cleanup, more than Node's default cap of 10.
@@ -238,7 +241,7 @@ if (preflightReady) {
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error)
       const message =
-        formatProfileStateStartupFailure(error) ?? `Quibo could not finish starting: ${detail}`
+        formatProfileStateStartupFailure(error) ?? `Orca could not finish starting: ${detail}`
       const failureClass = profileStateStartupFailureClass(error)
       if (failureClass !== undefined) {
         recordDurableCrashBreadcrumb(
@@ -303,8 +306,8 @@ if (preflightReady) {
               formatProfileStateStartupFailure(error, translateMain) ??
               translateMain(
                 'startupFailure.finishFailed',
-                'Quibo could not finish starting: {{detail}}',
-                { detail }
+                'Orca could not finish starting: {{detail}}',
+                { detail: brandDisplayText(detail) }
               ),
             ...(failureClass === 'recovery-required' || failureClass === 'ambiguous-authority'
               ? { recoveryCommand: 'orca profile state exports' }

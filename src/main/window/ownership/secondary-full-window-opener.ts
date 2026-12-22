@@ -36,6 +36,7 @@ import { installSecondaryWindowQuitCloseLifecycle } from './secondary-window-qui
 import { watchBrowserWindowReadiness } from '../../browser/guest-lifecycle/browser-main-window-readiness'
 import { mainProcessState } from '../../startup/main-process-state'
 import { closingWindowQuitsApp } from '../../startup/quit/window-all-closed-quit-policy'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
 function countOtherOpenBrowserWindows(window: BrowserWindow): number | null {
   if (typeof BrowserWindow?.getAllWindows !== 'function') {
@@ -249,8 +250,8 @@ export function createSecondaryFullWindowOpener(deps: {
     const defaults = DEFAULT_SECONDARY_WINDOW_SIZE[params.kind]
     const trimmedTitle = params.title?.trim()
     const resolvedTitle = trimmedTitle
-      ? translateMain('menu.windowTitleFormat', '{{title}} — Quibo', { title: trimmedTitle })
-      : 'Quibo'
+      ? translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: trimmedTitle })
+      : APP_NAME
     const win = openAppWindow({
       kind: params.kind,
       windowKey: params.windowKey,

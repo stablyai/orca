@@ -15,6 +15,7 @@ import { connectorPostAttempts } from './connector-post-attempts'
 import { parseTelegramConversationExternalId } from '../telegram/telegram-addressing'
 import { telegramReplyAccount } from '../telegram/telegram-bridge-delivery'
 import { larkReplyAccount, parseLarkConversationExternalId } from '../lark/lark-message-text'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 type Filled = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -207,7 +208,7 @@ export function localFailureText(
 export function localReplyText(
   fill: Filled['fill'],
   botName?: string,
-  hostName = 'Quibo'
+  hostName: string = APP_NAME
 ): string | null {
   const { outcome, prose, toolsRan } = fill
   if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {

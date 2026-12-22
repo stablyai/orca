@@ -78,7 +78,7 @@ export async function lookupCodexHookAnswer(
     const answer = zeroWait
       ? readMemoizedCodexHookAnswerSync(codexPath, command, fingerprint)
       : await readMemoizedCodexHookAnswer(codexPath, command, fingerprint)
-    return answer ?? { kind: 'pending', failure: 'Quibo has not asked Codex yet' }
+    return answer ?? { kind: 'pending', failure: 'Orca has not asked Codex yet' }
   }
   return dedupeInFlightRun(derivations, fingerprint, () =>
     askCodexForHookHashes(codexPath, command, fingerprint)
@@ -204,7 +204,7 @@ export const CODEX_ANSWER_AWAITED: CodexHookAnswer = {
 function codexNotFound(codexPath: string): CodexHookAnswer {
   return {
     kind: 'pending',
-    failure: `Quibo could not find Codex at ${codexPath}`,
+    failure: `Orca could not find Codex at ${codexPath}`,
     codexMissing: true
   }
 }

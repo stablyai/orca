@@ -16,7 +16,7 @@ import { isOwnersView } from '../../../bots/team-share/teammate-view-caller'
 import type { RpcContext } from '../core'
 import { ownerOnly } from './bots-caller-gates'
 
-const REFUSAL = 'Only your owner changes items this way, in Quibo.'
+const REFUSAL = 'Only your owner changes items this way, in Orca.'
 
 function pairedPersonOf(context: RpcContext): BotChatPerson | null {
   const { caller } = context

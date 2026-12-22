@@ -19,6 +19,7 @@ import {
   type WindowTitleStatusLevel,
   type WindowTitleStatusPorts
 } from './window-title-status-coordinator'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 export {
   WindowTitleStatusCoordinator,
@@ -62,8 +63,8 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
 
 const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
   windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
-    ? 'Quibo'
-    : translateMain('menu.windowTitleFormat', '{{title}} — Quibo', { title: ownedTitle })
+    ? APP_NAME
+    : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 
 export type WindowTitleSource = {
   describeWindowTitle(windowKey: string): string
@@ -89,7 +90,7 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
-      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, 'Quibo']])
+      const titles = new Map<string, string>([[MAIN_WINDOW_KEY, APP_NAME]])
       for (const [windowKey, ownedTitle] of source.describeAllWindowTitles()) {
         titles.set(windowKey, formatFullWindowBaseTitle(windowKey, ownedTitle))
       }

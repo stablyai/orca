@@ -132,7 +132,7 @@ export async function prepareTeammateViewBrowserPlacement(
   if (!status.ok) {
     throw new RemoteRuntimeClientError(status.error.code, status.error.message)
   }
-  const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Quibo')
+  const environment = linkTeammateView(args.selector, status.result.machineName ?? 'Orca')
   return prepareBrowserClientHostPlacement({
     selector: environment.id,
     expectedPairingRevision: args.expectedPairingRevision,

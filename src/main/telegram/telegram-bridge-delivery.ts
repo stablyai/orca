@@ -31,6 +31,7 @@ import {
 } from './telegram-format'
 import { sendReplyDocument } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
+import { APP_NAME, brandName } from '../../shared/quibo/branding'
 
 export type PendingTelegramPrompt = {
   token: string
@@ -92,7 +93,7 @@ export async function postTelegramPrompt(
   // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
   const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
   const text = masked
-    ? 'Needs attention in Quibo.'
+    ? brandName('Needs attention in Orca.')
     : isApproval
       ? prompt.summary
         ? `${prompt.tool}\n\n${prompt.summary}`
@@ -212,8 +213,8 @@ export async function retireTelegramPrompts(
         ? 'This prompt is no longer pending.'
         : `✓ ${
             why.answeredWith
-              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Quibo`
-              : 'Answered in Quibo'
+              ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in ${APP_NAME}`
+              : brandName('Answered in Orca')
           }`
     await client
       .editMessageText({

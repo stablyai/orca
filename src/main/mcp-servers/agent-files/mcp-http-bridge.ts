@@ -307,7 +307,7 @@ export class HttpBridge {
     // and every message waiting behind it, for good.
     const { expired, cancel } = deadline(
       HANDSHAKE_TIMEOUT_MS,
-      'The server didn’t answer after Quibo restarted.'
+      'The server didn’t answer after Orca restarted.'
     )
     const answered = new Promise<JSONRPCMessage>((resolve, reject) => {
       this.replies.set(id, { upstream, resolve, reject })

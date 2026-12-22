@@ -12,6 +12,7 @@ import {
   isTerminalBackgroundLight,
   parseTerminalColor
 } from '../../../shared/terminal-themes/terminal-title-contrast'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
 /** Claude Code's custom theme file: a built-in base plus color overrides, keyed by its own color names. */
 export type ClaudeCodeTheme = {
@@ -90,7 +91,7 @@ export function claudeCodeThemeFromTerminal(palette: ITheme | null): ClaudeCodeT
     selectionBg: selection && contrastRatio(text, selection) >= MIN_TEXT_CONTRAST ? selection : null
   }
   return {
-    name: 'Quibo',
+    name: APP_NAME,
     base: light ? 'light' : 'dark',
     overrides: Object.fromEntries(
       Object.entries(overrides).flatMap(([key, value]) =>

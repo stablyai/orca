@@ -279,7 +279,7 @@ export const GOOGLE_SETUP_METHODS = [
     handler: async ({ botId, card, values }, context) => {
       // Card buttons run in the owner's Orca; an agent's CLI never answers for them.
       if (isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Only your owner answers setup cards, in Quibo.')
+        throw new InvalidArgumentError('Only your owner answers setup cards, in Orca.')
       }
       const { actor } = whose({ botId }, context)
       await requireSetupCaller(context, 'google', botId)
@@ -296,7 +296,7 @@ export const GOOGLE_SETUP_METHODS = [
     handler: async ({ botId, from, newApp }, context) => {
       // Set up Google is a button in the owner's Orca; a bot starts its own run with the CLI.
       if (isAgentRpcCaller(context.caller)) {
-        throw new InvalidArgumentError('Only your owner starts Google setup from Quibo.')
+        throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
       }
       const { actor } = whose({ botId }, context)
       const current = googleSetupRuns().get(botId)

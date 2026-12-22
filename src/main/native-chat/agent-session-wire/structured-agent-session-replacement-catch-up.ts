@@ -13,6 +13,7 @@ import type { JournalContinuationContext } from '../agent-session-journal/journa
 import { writeContinuationContext } from './recovery/structured-agent-session-continuation-context'
 import { formatAgentTypeLabel } from '../../../shared/agent-status/presentation/agent-type-label'
 import { portableRewindOfContext } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { brandName } from '../../../shared/quibo/branding'
 
 export function replacementOwingCatchUp(record: AgentSessionRecord | null | undefined) {
   const chain = record?.providerHandleChain
@@ -65,7 +66,7 @@ const MAX_CATCH_UP_BYTES = 16 * 1024 * 1024
 const MAX_CATCH_UP_FAILURES = 3
 const MAX_TRACKED_FAILED_LINKS = 1_024
 const CATCH_UP_SKIPPED_WARNING_TEXT =
-  'Earlier messages could not be included right now. Restart Quibo to retry loading them.'
+  'Earlier messages could not be included right now. Restart Orca to retry loading them.'
 
 export function createReplacementCatchUpFailureTracker(): BoundedMap<string, number> {
   return new BoundedMap<string, number>({ maxEntries: MAX_TRACKED_FAILED_LINKS })
@@ -219,7 +220,7 @@ export async function markReplacementCaughtUp(
         kind: 'status',
         tone: 'warning',
         presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
-        text: CATCH_UP_SKIPPED_WARNING_TEXT
+        text: brandName(CATCH_UP_SKIPPED_WARNING_TEXT)
       }
       await journal
         .appendItem(

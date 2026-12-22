@@ -6,6 +6,7 @@ import type {
   ToolRelayFrontGrant,
   ToolRelayFrontKept
 } from '../daemon/protocol/daemon-tool-relay-front-protocol'
+import { brandName } from '../../shared/quibo/branding'
 
 /**
  * A launch's daemon start, from its tool front, with what that start must hold for the agent's tools
@@ -178,9 +179,9 @@ export function takeProviderRelayFrontPin(
 }
 
 const FRONT_MOVED_DETAIL =
-  "Quibo's background service restarted while this chat was starting, so nothing ran. Send again."
+  "Orca's background service restarted while this chat was starting, so nothing ran. Send again."
 const FRONT_UNUSED_DETAIL =
-  "Quibo couldn't start this chat under its background service, so nothing ran. Send again."
+  "Orca couldn't start this chat under its background service, so nothing ran. Send again."
 
 /** The daemon start changed between the launch's tools and its spawn; the next send starts afresh. */
 export class ProviderRelayFrontMovedError extends Error {
@@ -192,7 +193,7 @@ export class ProviderRelayFrontMovedError extends Error {
   ) {
     super('agent_tool_front_moved')
     this.name = 'ProviderRelayFrontMovedError'
-    this.providerDiagnostic = providerDiagnostic(detail, 'person')
+    this.providerDiagnostic = providerDiagnostic(brandName(detail), 'person')
   }
 }
 

@@ -80,7 +80,7 @@ export function buildBrowserExtensionWorkerShimInjection(
   manifest: Manifest
 ): BrowserExtensionWorkerShimInjection | null {
   if (manifest.manifest_version !== 3) {
-    throw new Error('Quibo supports Manifest V3 extensions only')
+    throw new Error('Orca supports Manifest V3 extensions only')
   }
   const background = asRecord(manifest.background)
   const worker = background?.service_worker

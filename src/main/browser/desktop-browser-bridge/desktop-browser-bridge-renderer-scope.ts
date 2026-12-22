@@ -16,7 +16,7 @@ export function rendererResolveRemoteCliWorkspace(
     return Promise.reject(
       new BrowserError(
         DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
-        'The Quibo desktop has no open window to check which workspaces this host may use. Open Quibo on the desktop and try again.'
+        'The Orca desktop has no open window to check which workspaces this host may use. Open Orca on the desktop and try again.'
       )
     )
   }
@@ -54,7 +54,7 @@ export function rendererResolveRemoteCliWorkspace(
         finish({
           error: new BrowserError(
             'browser_timeout',
-            `The Quibo desktop window did not answer within ${SCOPE_REPLY_TIMEOUT_MS / 1000} seconds, so nothing ran. Try again.`
+            `The Orca desktop window did not answer within ${SCOPE_REPLY_TIMEOUT_MS / 1000} seconds, so nothing ran. Try again.`
           )
         }),
       SCOPE_REPLY_TIMEOUT_MS

@@ -161,7 +161,7 @@ export const BOT_CONNECTORS_METHOD = defineMethod({
               ? places.message
               : places && !places.ok
                 ? places.message
-                : 'Quibo Cloud could not list them.'
+                : 'Orca Cloud could not list them.'
         }
     const googleConnect = await resolveGoogleConnect()
     return {

@@ -86,7 +86,7 @@ export class RuntimeSkillCommands
       const assertWritable = async (): Promise<void> => {
         this.assertAgentSkillSharingAllowed()
         if ((await this.activeCloudAccount()) !== account) {
-          throw new Error('The signed-in Quibo account changed during the skill request.')
+          throw new Error('The signed-in Orca account changed during the skill request.')
         }
       }
       const preparations = new SkillSharePreparationService(

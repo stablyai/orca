@@ -23,7 +23,7 @@ function unwatchableDownloadsMessage(): string {
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return translate(
     'bots.google.setup.unwatchableDownloads',
-    "Quibo can't watch your Downloads folder. Add the file instead."
+    "Orca can't watch your Downloads folder. Add the file instead."
   )
 }
 

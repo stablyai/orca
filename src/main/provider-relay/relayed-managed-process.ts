@@ -10,21 +10,22 @@ import type {
   ProviderRelayFailure
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { RELAYED_CHILD_HANDED_OFF, type RelayedProviderChild } from './relayed-provider-child'
+import { brandName } from '../../shared/quibo/branding'
 
 /** Past the daemon's own stdin-end, SIGTERM and SIGKILL ladder. */
 const RELAY_CLOSE_WAIT_MS = 15_000
 
 const RELAY_FAILURE_WORDS: Record<ProviderRelayFailure, string> = {
   'line-too-large':
-    'The agent sent a message too large to relay (over 256 MiB), so Quibo stopped it.',
-  'line-unreadable': "Quibo couldn't read the agent's output, so it stopped the agent.",
-  'line-undeliverable': "Quibo couldn't keep the agent's output, so it stopped the agent.",
-  'spool-unreadable': "Quibo lost the agent's saved output, so it stopped the agent."
+    'The agent sent a message too large to relay (over 256 MiB), so Orca stopped it.',
+  'line-unreadable': "Orca couldn't read the agent's output, so it stopped the agent.",
+  'line-undeliverable': "Orca couldn't keep the agent's output, so it stopped the agent.",
+  'spool-unreadable': "Orca lost the agent's saved output, so it stopped the agent."
 }
 
 /** Visible words for why the terminal host ended a chat's agent itself; null for an ordinary exit. */
 export function providerRelayFailureWords(error: ProviderRelayFailure | undefined): string | null {
-  return error ? RELAY_FAILURE_WORDS[error] : null
+  return error ? brandName(RELAY_FAILURE_WORDS[error]) : null
 }
 
 function relayStopReason(exit: ProviderRelayExit | null): ProviderRelayStopReason | undefined {

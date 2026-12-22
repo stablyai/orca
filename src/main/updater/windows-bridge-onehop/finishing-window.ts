@@ -4,8 +4,9 @@ import installerIcon from '../../../../resources/build/icon.ico?asset'
 import classicIcon from '../../../../resources/icon.png?asset'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 import { isQuittingForUpdate } from '../updater-service-slot'
+import { brandName } from '../../../shared/quibo/branding'
 
-export const FINISHING_UPDATE_WINDOW_TITLE = 'Quibo Setup'
+export const FINISHING_UPDATE_WINDOW_TITLE = brandName('Orca Setup')
 
 const WINDOW_WIDTH = 383
 const WINDOW_HEIGHT = 154

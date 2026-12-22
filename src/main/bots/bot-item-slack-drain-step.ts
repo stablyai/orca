@@ -73,7 +73,7 @@ async function sendAndSettle(
         rt,
         i,
         num,
-        perm ? (res.error ?? 'Slack refused it') : "Quibo Cloud couldn't post it"
+        perm ? (res.error ?? 'Slack refused it') : "Orca Cloud couldn't post it"
       )
     }
     return false
@@ -82,7 +82,7 @@ async function sendAndSettle(
   const openOk = req.state === 'open' && (status === 'posted' || status === 'queued')
   if (status !== 'retired' && status !== 'stale' && !openOk) {
     if (recordRetry(rt, rKey, null) && num !== undefined) {
-      await noteOnce(rt, i, num, error ?? "Quibo Cloud couldn't post it")
+      await noteOnce(rt, i, num, error ?? "Orca Cloud couldn't post it")
     }
     return false
   }
@@ -201,7 +201,7 @@ export async function executeOpenIntent(ctx: DrainPassCtx, i: Intent): Promise<b
         rt,
         i,
         item.number,
-        'redacting local paths made choices indistinguishable — answer it in Quibo'
+        'redacting local paths made choices indistinguishable — answer it in Orca'
       )
     }
     if (i.ackedRevision > 0) {

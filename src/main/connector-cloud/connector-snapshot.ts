@@ -9,6 +9,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
+import { brandName } from '../../shared/quibo/branding'
 
 type Snapshot = Extract<ConnectorEvent, { kind: 'snapshot' }>
 
@@ -136,7 +137,7 @@ export function capUtf8(text: string, maxBytes: number): string {
   return bytes.subarray(0, end).toString('utf8')
 }
 
-export const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Quibo._'
+export const ANSWER_CUT_NOTE = brandName('_… cut short here. The full answer is in Orca._')
 
 // The longest fence a cut answer is given room to close; a longer opener is rare enough to share it.
 const CLOSING_FENCE_ROOM = '\n```'

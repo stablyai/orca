@@ -128,7 +128,7 @@ export async function installCodexHooksRemote(
           break
         }
         if (attempt === 2) {
-          throw new Error(`${remoteTomlPath} kept changing while Quibo updated it`)
+          throw new Error(`${remoteTomlPath} kept changing while Orca updated it`)
         }
       }
     } catch (error) {

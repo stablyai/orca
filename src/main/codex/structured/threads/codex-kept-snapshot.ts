@@ -35,12 +35,13 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHistoryJournal } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import { brandName } from '../../../../shared/quibo/branding'
 
 const PRIMARY_RETRY_MS = 500
 const LOADED_TURN_TIMEOUT_MS = 10_000
 const SKIPPED_READ_CONCURRENCY = 8
 const KEPT_UNREACHABLE_DETAIL =
-  "Quibo couldn't reconnect to this chat's agent, which is still running. Send again to reconnect."
+  "Orca couldn't reconnect to this chat's agent, which is still running. Send again to reconnect."
 
 type Connection = Pick<CodexAppServerConnection, 'request'>
 
@@ -325,7 +326,7 @@ export async function openKeptCodexState(input: {
       new KeptProviderRelayUnreachableError(input.chatKey),
       'never',
       agentSessionFailureFact('startFailed', {
-        detail: providerDiagnostic(KEPT_UNREACHABLE_DETAIL, 'person'),
+        detail: providerDiagnostic(brandName(KEPT_UNREACHABLE_DETAIL), 'person'),
         neverReachedAgent: true
       })
     )

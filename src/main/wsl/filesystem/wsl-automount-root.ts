@@ -130,7 +130,7 @@ export function settleWslAutomountRoot(
     }
     if (!readSinceStart.has(key)) {
       throw new Error(
-        `Quibo couldn't read where WSL distro ${distro} mounts Windows drives. Try again in a moment.`
+        `Orca couldn't read where WSL distro ${distro} mounts Windows drives. Try again in a moment.`
       )
     }
   })()

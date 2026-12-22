@@ -39,7 +39,7 @@ describe('bots.tools.setHostMcpServers', () => {
       const { context, update } = contextFor(caller)
       await expect(
         setHostMcpServers!.handler({ botId: BOT.id, enabled: true }, context)
-      ).rejects.toThrow('Change which servers a bot gets in Quibo.')
+      ).rejects.toThrow('Change which servers a bot gets in Orca.')
       expect(update).not.toHaveBeenCalled()
     }
     const { context, update } = contextFor({ kind: 'desktop' })

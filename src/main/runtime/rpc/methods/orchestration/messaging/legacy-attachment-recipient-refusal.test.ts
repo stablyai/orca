@@ -16,7 +16,7 @@ const DISPATCH = 'ctx_legacy_home'
 const WORKTREE = 'repo::shared'
 const REFUSED = { effectsApplied: false }
 
-describe('mail to a terminal working another Quibo Task', () => {
+describe('mail to a terminal working another Orca Task', () => {
   const harness = createOrchestrationRpcHarness()
   let db: OrchestrationDb
   let runtime: OrcaRuntimeService
@@ -77,7 +77,7 @@ describe('mail to a terminal working another Quibo Task', () => {
     attachLegacy()
     await expect(send(LEGACY)).rejects.toMatchObject({
       code: 'capability_unsupported',
-      message: `${LEGACY} is working a Task for another Quibo; mail can't reach it there. Message that Task's coordinator. Nothing was sent.`,
+      message: `${LEGACY} is working a Task for another Orca; mail can't reach it there. Message that Task's coordinator. Nothing was sent.`,
       data: REFUSED
     })
     delete livePanes[LEGACY]
@@ -121,7 +121,7 @@ describe('mail to a terminal working another Quibo Task', () => {
       warnings: expect.arrayContaining([
         expect.objectContaining({
           recipient: LEGACY,
-          message: expect.stringContaining('working a Task for another Quibo')
+          message: expect.stringContaining('working a Task for another Orca')
         })
       ])
     })
@@ -208,7 +208,7 @@ describe('mail to a terminal working another Quibo Task', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the access check reads only kind and peerRun.
     const peer = {
       kind: 'peer',
-      peerRun: { run_id: 'run-home', home_label: 'Home Quibo' }
+      peerRun: { run_id: 'run-home', home_label: 'Home Orca' }
     } as unknown as RpcContext['orchestrationCaller']
     await expect(
       harness.call(

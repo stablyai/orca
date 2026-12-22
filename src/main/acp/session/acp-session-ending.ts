@@ -16,6 +16,7 @@ import {
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import type { AcpStructuredSession } from './acp-structured-session-contract'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
 /** An agent that never ran names its missing CLI or folder; any other end while starting is its exit. */
 function acpStartupEndFailure(session: AcpStructuredChild): SubmissionRejectionFact {
@@ -69,7 +70,7 @@ export function closeAcpCompactingJournal(
 ): void {
   closeAcpSessionJournal(
     session,
-    `${session.spec.agent} ACP agent ${exited ? 'exited' : 'closed by Quibo'}`,
+    `${session.spec.agent} ACP agent ${exited ? 'exited' : 'closed by Orca'}`,
     undefined,
     exited && !session.closeRequested ? { state: 'interrupted', completedAt: at } : undefined,
     at
@@ -115,9 +116,12 @@ export function endAcpStructuredSession(
   const stderr = session.connection.stderrTail()
   const how = providerExitStatusText(session.connection.exitStatus)
   // Orca's own close (stream loss, refusal) names the cause; the agent's stderr stays beside it.
-  const lead = failureClose ?? session.journalClosed ?? `${session.spec.agent} ACP agent exited`
+  const lead =
+    failureClose?.replace(/^Orca(?= stopped )/, APP_NAME) ??
+    session.journalClosed ??
+    `${session.spec.agent} ACP agent exited`
   const reason = session.closeRequested
-    ? `${session.spec.agent} ACP agent closed by Quibo`
+    ? `${session.spec.agent} ACP agent closed by Orca`
     : `${lead}${how ? ` ${how}` : ''}${stderr ? `: ${stderr}` : ''}`
   // Spontaneous exit interrupts now; requested close leaves the host to revise an unverifiable turn.
   closeAcpSessionJournal(

@@ -18,6 +18,7 @@ import {
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
 import type { SelfRow } from './chat-db-reader'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 type Seam = Pick<
   ExternalConversationSeam,
@@ -39,7 +40,7 @@ function clip(text: string): string {
   return `${Buffer.from(text)
     .subarray(0, 4050)
     .toString()
-    .replace(/\uFFFD$/u, '')}… Open Quibo for the rest.`
+    .replace(/\uFFFD$/u, '')}… Open ${APP_NAME} for the rest.`
 }
 
 function choice(prompt: ConnectorPrompt) {

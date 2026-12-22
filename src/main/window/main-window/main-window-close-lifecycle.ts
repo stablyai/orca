@@ -19,6 +19,7 @@ import {
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
 import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
+import { APP_NAME } from '../../../shared/quibo/branding'
 
 export function installMainWindowCloseLifecycle(args: {
   focus: MainWindowFocusLifecycle
@@ -131,10 +132,10 @@ export function installMainWindowCloseLifecycle(args: {
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: 'Quibo',
+          title: APP_NAME,
           body: translateMain(
             'tray.minimizeNotice.body',
-            'Quibo is still running in the system tray'
+            'Orca is still running in the system tray'
           )
         }).show()
       } catch {

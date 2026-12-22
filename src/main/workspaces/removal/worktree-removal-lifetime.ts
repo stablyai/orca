@@ -16,15 +16,13 @@ class WorktreeRemovalLifetime {
 
   prepare(load: () => Promise<void>, stop: () => void, drain: () => Promise<void>): Promise<void> {
     if (this.closing) {
-      throw new Error('Quibo is stopping. Reconnect or restart Quibo, then retry deletion.')
+      throw new Error('Orca is stopping. Reconnect or restart Orca, then retry deletion.')
     }
     this.stop = stop
     this.drain = drain
     this.ready = load().then(() => {
       if (this.closing) {
-        throw new Error(
-          'Quibo stopped while preparing workspace deletion. Restart Quibo and retry.'
-        )
+        throw new Error('Orca stopped while preparing workspace deletion. Restart Orca and retry.')
       }
     })
     return this.ready
@@ -32,7 +30,7 @@ class WorktreeRemovalLifetime {
 
   acquirePreparation(): () => void {
     if (this.closing) {
-      throw new Error('Quibo is stopping. Reconnect or restart Quibo, then retry deletion.')
+      throw new Error('Orca is stopping. Reconnect or restart Orca, then retry deletion.')
     }
     let release!: () => void
     const preparation = new Promise<void>((resolve) => {

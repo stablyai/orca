@@ -38,7 +38,7 @@ export function deliverQuestionAnswer(
   return dispatchWaiting
 }
 
-const ASKED_QUESTION_NEXT = 'End your turn; Quibo wakes you with the answer.'
+const ASKED_QUESTION_NEXT = 'End your turn; Orca wakes you with the answer.'
 
 /** The question is recorded and stays pending; its answer arrives as Dispatch mail. */
 export function askedQuestionReceipt(

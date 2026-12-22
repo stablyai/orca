@@ -92,7 +92,7 @@ describe('bot turn rules update across preamble layouts', () => {
       memFs
     )
     const hiddenNeedles = [
-      "Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Quibo's note names)",
+      "Where you were woken (the GitHub issue or pull request, Linear issue or Slack thread Orca's note names)",
       'Slack is always you, the bot: `orca slack`',
       'Where woken: `orca bot reply --text',
       'Leave a Slack thread (`orca bot reply --leave-thread`)'

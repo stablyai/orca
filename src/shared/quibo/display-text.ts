@@ -1,8 +1,9 @@
 import { APP_NAME, brandName } from './branding'
+import mainPhrases from './main-display-phrases.json'
 
 // Fixed parts of Orca's untranslated messages that the apps show. Exact phrases, so a path, project or bot
 // that happens to be called Orca is never renamed.
-export const ORCA_DISPLAY_PHRASES = [
+export const ORCA_DISPLAY_PHRASES: readonly string[] = [
   // Remote hosts
   'Remote Orca runtime',
   'remote Orca runtime',
@@ -65,14 +66,18 @@ export const ORCA_DISPLAY_PHRASES = [
   'is reserved for official Orca plugins',
   'Orca refuses URLs that carry credentials',
   'Orca has not checked it',
-  'this plugin is not from Orca and Orca has not checked this repository'
-] as const
+  'this plugin is not from Orca and Orca has not checked this repository',
+  // Wordings many src/main messages share
+  ...mainPhrases
+]
 
 const BRANDED = new Map<string, string>(ORCA_DISPLAY_PHRASES.map((p) => [p, brandName(p)]))
-const PHRASES = new RegExp(
-  ORCA_DISPLAY_PHRASES.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
-  'g'
-)
+const ALTERNATIVES = [...ORCA_DISPLAY_PHRASES]
+  .sort((a, b) => b.length - a.length)
+  .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  .join('|')
+// "Orca can't be deleted" is about something the user named Orca.
+const PHRASES = new RegExp(`(?:${ALTERNATIVES})(?! be\\b)`, 'g')
 
 /** A message as the user reads it. Call it only where text is shown: code compares and stores the original. */
 export function brandDisplayText(text: string): string {

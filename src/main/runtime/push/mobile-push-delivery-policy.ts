@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { PushSendNotification } from './push-gateway-client'
+import { APP_NAME, brandName } from '../../../shared/quibo/branding'
 
 export type MobilePushDeliveryMode = 'full' | 'redacted' | 'disabled'
 
@@ -34,10 +35,10 @@ function redactedMobilePushBody(
 ): string {
   if (content.source === 'agent-task-complete') {
     return content.agentState === 'needs-input'
-      ? 'An agent needs your attention. Open Quibo to view.'
-      : 'An agent finished. Open Quibo to view.'
+      ? 'An agent needs your attention. Open Orca to view.'
+      : 'An agent finished. Open Orca to view.'
   }
-  return 'New notification. Open Quibo to view.'
+  return 'New notification. Open Orca to view.'
 }
 
 /** Shapes the outbound push payload according to the host's privacy mode (redacted omits paths/output). */
@@ -60,8 +61,8 @@ export function buildMobilePushNotificationPayload(
       ...(event.notificationId
         ? { notificationId: redactedMobilePushNotificationId(event.notificationId) }
         : {}),
-      title: 'Quibo',
-      body: redactedMobilePushBody(content)
+      title: APP_NAME,
+      body: brandName(redactedMobilePushBody(content))
     }
   }
   return {

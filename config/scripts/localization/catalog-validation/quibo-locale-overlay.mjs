@@ -6,6 +6,7 @@ import {
   diffLocaleOverlay,
   mergeLocaleOverlay
 } from '../../../../src/shared/quibo/locale-overlay.ts'
+import { brandName } from '../../../../src/shared/quibo/branding.ts'
 
 function overlayPath(root, surface, fileName) {
   return surface.overlayDir ? path.join(root, surface.overlayDir, fileName) : undefined
@@ -51,4 +52,9 @@ export async function writeMergedCatalog(root, surface, basePath, merged) {
   const temporary = `${target}.${process.pid}.tmp`
   await fs.writeFile(temporary, `${JSON.stringify(content, null, 2)}\n`, 'utf8')
   await fs.rename(temporary, target)
+}
+
+/** A call's inline default as users read it: src/main keeps Orca's text and translateMain brands it. */
+export function shownDefault(relativePath, fallback) {
+  return fallback && relativePath.startsWith('src/main/') ? brandName(fallback) : fallback
 }

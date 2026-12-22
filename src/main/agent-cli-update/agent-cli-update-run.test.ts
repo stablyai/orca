@@ -363,7 +363,7 @@ describe('runAgentCliUpdate', () => {
     expect(await runAgentCliUpdate('opencode', {})).toEqual({ ok: true })
   })
 
-  it('names the CLI Quibo reads when the update landed in a copy shadowed by it', async () => {
+  it('names the CLI Orca reads when the update landed in a copy shadowed by it', async () => {
     onDisk = new Map([
       ['/npm/bin/claude', '1.0.0'],
       ['/home/bin/claude', '1.0.0']
@@ -375,7 +375,7 @@ describe('runAgentCliUpdate', () => {
 
     expect(failed).toMatchObject({ ok: false })
     expect(failed.ok ? '' : failed.output).toContain(
-      'Quibo reads Claude Code 1.0.0 from /npm/bin/claude; the latest release is 2.0.0.'
+      'Orca reads Claude Code 1.0.0 from /npm/bin/claude; the latest release is 2.0.0.'
     )
     // The user drops the shadowing PATH entry; the check now reads the updated copy at its latest release.
     found = '/home/bin/claude'

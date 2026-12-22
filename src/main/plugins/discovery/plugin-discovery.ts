@@ -134,7 +134,7 @@ async function readManifestDir(
     return {
       pluginKey,
       rootDir,
-      error: `requires Quibo ${manifest.engines.orca} (this is ${hostVersion})`,
+      error: `requires Orca ${manifest.engines.orca} (this is ${hostVersion})`,
       isDev
     }
   }

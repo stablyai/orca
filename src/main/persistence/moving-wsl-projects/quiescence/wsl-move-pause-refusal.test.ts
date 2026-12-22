@@ -15,7 +15,7 @@ describe('wslMoveQuiesceRefusal', () => {
       outcome: 'refused',
       code: 'wsl_move_pause_failed',
       detail: 'sleep-failed',
-      reasons: ['Quibo could not pause /home/me/src/app/.claude/worktrees/old.']
+      reasons: ['Orca could not pause /home/me/src/app/.claude/worktrees/old.']
     })
   })
 })

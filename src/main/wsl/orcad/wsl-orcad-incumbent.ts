@@ -86,7 +86,7 @@ function wakeBlockedReason(
 ): string | null {
   if (wake.outcome === 'unverifiable') {
     return (
-      `Quibo could not tell whether orcad ${version} is still running on the host: its PID ` +
+      `Orca could not tell whether orcad ${version} is still running on the host: its PID ` +
       'check was inconclusive, or another process still runs that build.'
     )
   }
@@ -119,7 +119,7 @@ const DEFAULT_DEPENDENCIES: WslOrcadIncumbentDependencies = {
       distro: target.distro,
       remotePort,
       localPort: 0,
-      label: `Quibo server in WSL: ${target.label} (update check)`
+      label: `Orca server in WSL: ${target.label} (update check)`
     }),
   census: requestOrcadTerminalCensus,
   provenStopped: slotProvenStopped

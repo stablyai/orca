@@ -21,7 +21,7 @@ import { cleanBotWorkText } from './bot-work-turn-note'
 export const BOT_ACTIVE_WORK = { rows: 12, chars: 1_500, titleChars: 60, prsPerItem: 3 } as const
 /** The key of the section that says nothing is live. */
 export const NOTHING_LIVE_KEY = '[]'
-export const NOTHING_LIVE = '[Quibo: you have no live work now: no open items or running workers.]'
+export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or running workers.]'
 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])

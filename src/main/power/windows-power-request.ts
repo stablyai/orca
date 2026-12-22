@@ -3,6 +3,7 @@ import { createRequire } from 'node:module'
 import type * as WindowsPower from '@orca/windows-power'
 import { holdPowerSaveBlocker } from './power-save-blocker-hold'
 import { onSystemResume } from './system-power-lifecycle'
+import { brandName } from '../../shared/quibo/branding'
 
 const requireFromMain = createRequire(__filename)
 
@@ -180,7 +181,7 @@ function onAcPower(listener: () => void): () => void {
   }
 }
 
-const KEEP_AWAKE_REASON = 'Quibo is keeping this computer awake'
+const KEEP_AWAKE_REASON = brandName('Orca is keeping this computer awake')
 const RETRY_MS = 30_000
 // Consecutive refusals double the retry delay up to this many base delays.
 const MAX_RETRY_BACKOFF_FACTOR = 16

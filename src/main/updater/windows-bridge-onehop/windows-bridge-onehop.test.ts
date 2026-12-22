@@ -62,8 +62,8 @@ function makeEligibilityInput(
 function makeUpdateInfo(version: string): UpdateInfo {
   return {
     version,
-    files: [{ url: `Quibo-${version}-x64.exe`, sha512: 'abc', size: 1000 }],
-    path: `Quibo-${version}-x64.exe`,
+    files: [{ url: `Orca-${version}-x64.exe`, sha512: 'abc', size: 1000 }],
+    path: `Orca-${version}-x64.exe`,
     sha512: 'abc',
     releaseDate: '2026-12-12T00:00:00.000Z'
   }
@@ -171,7 +171,7 @@ function makeRunnerHarness(overrides: Partial<OneHopRunnerDeps<FakeToken>> = {})
     prepareUpdaterProxy: async () => true,
     loadAutoUpdater: () => updater,
     createUpdaterLogger: () => null,
-    resolveInstallDirectory: () => 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Quibo',
+    resolveInstallDirectory: () => 'C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca',
     createFinishingWindow: () => fakeWindow.handle,
     setStartupUpdateInstallInProgress,
     armExitWatchdog,
@@ -335,7 +335,7 @@ describe('runWindowsBridgeOneHop', () => {
       const result = await runWindowsBridgeOneHop(h.deps)
       expect(result).toEqual({ action: 'installing', targetVersion: '1.4.308' })
       expect(h.updater.feedOptions).toMatchObject({ provider: 'generic', channel: expectedChannel })
-      expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Quibo')
+      expect(h.updater.installDirectory).toBe('C:\\Users\\Alice\\AppData\\Local\\Programs\\Orca')
       expect(h.updater.receivedDownloadToken).toBe(h.token)
       expect(h.updater.quitAndInstallCalls).toEqual([[false, true]])
       expect(h.fakeWindow.progress).toEqual([

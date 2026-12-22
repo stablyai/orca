@@ -15,19 +15,19 @@ export function agentCliVersionReadNote(
   if (!version) {
     return translate(
       'agentCliUpdate.unreadAfterUpdate',
-      'Quibo could not read the version of {{location}} after the update.',
+      'Orca could not read the version of {{location}} after the update.',
       { location }
     )
   }
   return !latest
     ? translate(
         'agentCliUpdate.readsVersion',
-        'Quibo reads {{agent}} {{version}} from {{location}}.',
+        'Orca reads {{agent}} {{version}} from {{location}}.',
         { agent: product, version, location }
       )
     : translate(
         'agentCliUpdate.readsBehindLatest',
-        'Quibo reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.',
+        'Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.',
         { agent: product, version, location, latest }
       )
 }
@@ -39,7 +39,7 @@ export function agentCliUnwritableInstallNote(
   const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return translate(
     'agentCliUpdate.unwritableInstall',
-    "Quibo can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    "Orca can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
     { agent: AGENT_CLI_PRODUCT_NAMES[agent], directory }
   )
 }

@@ -32,7 +32,7 @@ const FreeBusySchema = lazyZodSchema(() =>
 )
 
 const REASONS: Record<string, string> = {
-  notFound: "Quibo can't see their calendar",
+  notFound: "Orca can't see their calendar",
   groupTooBig: 'that group is too big to check',
   tooManyCalendarsRequested: 'too many people at once'
 }

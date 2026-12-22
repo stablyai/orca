@@ -124,7 +124,7 @@ beforeEach(async () => {
   vi.stubEnv('HOME', home)
   vi.stubEnv('USERPROFILE', home)
   Object.defineProperty(process, 'platform', { value: 'darwin' })
-  process.execPath = '/Applications/Quibo.app/Contents/MacOS/Quibo'
+  process.execPath = '/Applications/Orca.app/Contents/MacOS/Orca'
   vi.useFakeTimers({ now: 0, toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   vi.clearAllMocks()
   policy = undefined
@@ -152,7 +152,7 @@ beforeEach(async () => {
   library.downloadUpdate = () =>
     library.updateDownloaded(
       { url: new URL('https://example.invalid/Orca.zip'), info: { size: 1, sha512: 'same' } },
-      { downloadedFile: 'Quibo.zip', version: '1.1.0' }
+      { downloadedFile: 'Orca.zip', version: '1.1.0' }
     )
   orca = new UpdaterSetup()
   orca.setupAutoUpdater(null, {
@@ -203,7 +203,7 @@ function leave(...names: ('ShipItState.plist' | 'update.abc')[]): void {
   for (const name of names) {
     if (name === 'update.abc') {
       mkdirSync(join(cache, name))
-      writeFileSync(join(cache, name, 'Quibo'), '')
+      writeFileSync(join(cache, name, 'Orca'), '')
     } else {
       writeFileSync(join(cache, name), '{}')
     }

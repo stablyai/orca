@@ -99,13 +99,13 @@ describe('orca bot connectors', () => {
       state: 'a signed-out host',
       account: null,
       linked: false,
-      note: "This computer isn't signed in to Orca Cloud: sign in to Quibo Cloud on this computer, then try again."
+      note: "This computer isn't signed in to Orca Cloud: sign in to Orca Cloud on this computer, then try again."
     },
     {
       state: 'a linked bot waiting for a connection',
       account: 'owner',
       linked: true,
-      note: "Quibo isn't connected to Quibo Cloud: sign in to Quibo Cloud and connect a bot to Slack, Linear or GitHub, then try again."
+      note: "Orca isn't connected to Orca Cloud: sign in to Orca Cloud and connect a bot to Slack, Linear or GitHub, then try again."
     }
   ])('explains missing workspace refs on $state', async ({ account, linked, note }) => {
     expect((await connectorsText(false, account, linked)).split('\n').at(-1)).toBe(note)

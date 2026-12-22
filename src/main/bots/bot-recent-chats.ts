@@ -148,7 +148,7 @@ export async function readBotRecentChats(
   const chats = botRecentChatsSection(bot.name, rowsWithWorkers, now, agent)
   return partial && chats
     ? {
-        text: `[Quibo: Worker status is unavailable. Earlier workers may still be running.]\n${chats.text}`,
+        text: `[Orca: Worker status is unavailable. Earlier workers may still be running.]\n${chats.text}`,
         key: `workers-unavailable:${chats.key}`
       }
     : chats

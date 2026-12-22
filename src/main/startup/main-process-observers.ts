@@ -44,6 +44,7 @@ import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data
 import { mainProcessState as state } from './main-process-state'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
+import { brandName } from '../../shared/quibo/branding'
 
 const TELEMETRY_CLIENT_START_FALLBACK_MS = 15_000
 
@@ -73,7 +74,7 @@ export function initializeMainProcessObservers(store: Store): void {
       return () => {}
     }
     return process.platform === 'win32'
-      ? holdWindowsAwakeWithFallback('A Quibo bot is working')
+      ? holdWindowsAwakeWithFallback(brandName('An Orca bot is working'))
       : holdPowerSaveBlocker('prevent-app-suspension')
   })
   state.stopDesktopPresenceReporter = startDesktopPresenceReporter({

@@ -205,7 +205,7 @@ describe('paired-server durable workspace botOwner forwarding', () => {
         }),
         stub({ runtime: {}, orchestrationCaller: undefined })
       )
-    ).rejects.toThrow(/Only the paired Quibo/)
+    ).rejects.toThrow(/Only the paired Orca/)
 
     expect(
       await resolveWorkerWorktreeCreationTarget({

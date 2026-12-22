@@ -19,6 +19,7 @@ import type { ConnectorConversation } from '../../shared/connectors/connector-cl
 import type { ConnectorResult } from '../connector-cloud/connector-cloud-request'
 import type { ConnectorTransport } from '../connector-cloud/connector-machine'
 import { postWithRetries } from '../connector-cloud/connector-replies'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 export type SlackMirrorCloud = ConnectorTransport & {
   cloudFeatures(): ReadonlySet<string> | null
@@ -151,7 +152,7 @@ export async function postSlackMirrorMessage(
     text,
     ...(staged.fileIds.length > 0 ? { files: staged.fileIds } : {}),
     author: {
-      orcaName: sliceAtCodeUnitLimit(message.orcaName, 80) || 'Quibo',
+      orcaName: sliceAtCodeUnitLimit(message.orcaName, 80) || APP_NAME,
       ...slackMirrorTypist(message.body)
     }
   }

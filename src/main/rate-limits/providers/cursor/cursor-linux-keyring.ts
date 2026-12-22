@@ -1,5 +1,6 @@
 import { runProcess } from '@orca/process-host'
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
+import { brandName } from '../../../../shared/quibo/branding'
 
 // cursor-agent's Secret Service item: service "<domain>-credentials", account "<domain>-user", domain "cursor".
 const ITEM_ATTRIBUTES = ['service', 'cursor-credentials', 'account', 'cursor-user']
@@ -11,7 +12,7 @@ export type CursorLinuxKeyringRead =
 
 const READ_ERROR = 'Unable to read the Cursor login from the Linux keyring'
 const LOCKED_ERROR =
-  "Quibo couldn't read the Cursor login from your Linux keyring (locked or access not granted)."
+  "Orca couldn't read the Cursor login from your Linux keyring (locked or access not granted)."
 
 /** Returns cursor-agent's stored credentials JSON without asking the keyring to unlock. */
 export async function readCursorLinuxKeyringSecret(): Promise<CursorLinuxKeyringRead> {
@@ -35,7 +36,7 @@ export async function readCursorLinuxKeyringSecret(): Promise<CursorLinuxKeyring
     }
     // A matched item prints without its secret while it is locked or access was not granted.
     return /^\[/m.test(result.stdout)
-      ? { status: 'error', error: LOCKED_ERROR }
+      ? { status: 'error', error: brandName(LOCKED_ERROR) }
       : { status: 'missing' }
   } catch {
     // Spawn errors may carry paths; keep them out of account state.

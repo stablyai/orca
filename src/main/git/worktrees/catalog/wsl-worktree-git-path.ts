@@ -43,7 +43,7 @@ export async function resolveWslWorktreeGitPath(
 
 function wslWorktreeGitPathError(worktreePath: string, cause?: unknown): Error {
   return new Error(
-    `Quibo couldn't find this WSL worktree's Git folder to write its setup script. Check that ${worktreePath} is a Git worktree.`,
+    `Orca couldn't find this WSL worktree's Git folder to write its setup script. Check that ${worktreePath} is a Git worktree.`,
     cause === undefined ? undefined : { cause }
   )
 }

@@ -155,7 +155,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
                 gone: {
                   from: candidate.terminalHandle,
                   reason: 'lost',
-                  cause: 'its terminal was gone when Quibo restarted',
+                  cause: 'its terminal was gone when Orca restarted',
                   lastOutput
                 },
                 settle: () => settled

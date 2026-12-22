@@ -29,7 +29,7 @@ export const BOT_ACCESS_METHODS = [
     share: 'not-shared',
     params: BotAccessDecide,
     handler: async (params, context) => {
-      ownerOnly(context, 'Only your owner answers access requests, in Quibo.')
+      ownerOnly(context, 'Only your owner answers access requests, in Orca.')
       const { runtime, pairedDeviceId } = context
       const result = await decideHostAccessRequest(
         accessHost(runtime),

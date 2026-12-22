@@ -6,6 +6,7 @@ import { mainProcessState as state } from './main-process-state'
 import { SINGLE_INSTANCE_ALREADY_RUNNING_EXIT_CODE } from '../../shared/app-lifecycle/launch/single-instance-exit-code'
 import { setJournalRetirementDesktop } from '../native-chat/agent-session-journal/journal-legacy-retirement-desktop'
 import { acquireDesktopProfileInstanceLock } from './profile-startup/desktop-profile-instance-lock'
+import { brandDisplayText } from '../../shared/quibo/display-text'
 
 /** False when orcad holds the profile; unlike a second desktop, nothing else would say why. */
 export function acquireDesktopProfileLockOrExplain(userDataPath: string): boolean {
@@ -44,7 +45,10 @@ export function handleMainProcessPreflightFailure(error: unknown, exitCode = 1):
       const message =
         formatProfileStateStartupFailure(error, translateMain) ??
         (error instanceof Error ? error.message : String(error))
-      dialog.showErrorBox(translateMain('startupFailure.title', 'Quibo could not start'), message)
+      dialog.showErrorBox(
+        translateMain('startupFailure.title', 'Orca could not start'),
+        brandDisplayText(message)
+      )
     } catch (dialogError) {
       console.warn('[startup] Could not show startup failure:', dialogError)
     } finally {

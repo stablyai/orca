@@ -18,6 +18,7 @@ import {
   markMacMenuBarHelperUnavailable,
   reportMenuBarHost
 } from './mac-menu-bar-host'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 export type SystemTray = Tray | MacMenuBarTray
 
@@ -61,9 +62,9 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
-    return 'Quibo'
+    return APP_NAME
   }
-  return devIndicator.label ? `Quibo DEV (${devIndicator.label})` : 'Quibo DEV'
+  return devIndicator.label ? `${APP_NAME} DEV (${devIndicator.label})` : `${APP_NAME} DEV`
 }
 
 // Downscale the app image for Windows' 16px notification-area slot.
@@ -97,7 +98,7 @@ function applyTrayImage(): void {
         tray.setToolTip(
           devIndicator
             ? `${baseTooltip()} - ${translateMain('tray.activityWaitingSuffix', 'activity waiting')}`
-            : translateMain('tray.activityWaiting', 'Quibo - activity waiting')
+            : translateMain('tray.activityWaiting', 'Orca - activity waiting')
         )
         return
       } catch (error) {

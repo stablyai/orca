@@ -66,7 +66,7 @@ export function botTurnListsUpdate(before: BotListReceipt, lists: BotTurnLists, 
   const chats = listUpdate(
     before.chats,
     lists.chats,
-    '[Quibo: no other chats active in the last 48 h are currently listed as reachable.]'
+    '[Orca: no other chats active in the last 48 h are currently listed as reachable.]'
   )
   const work = listUpdate(before.work, lists.work, NOTHING_LIVE, lists.scope)
   if (!chats && !work) {

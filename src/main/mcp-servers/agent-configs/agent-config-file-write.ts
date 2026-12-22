@@ -61,7 +61,7 @@ async function assertHardLinks(target: string): Promise<void> {
     await link(target, probe)
   } catch (error) {
     if (isHardLinkUnsupported(error)) {
-      throw Object.assign(new Error(`Quibo can't edit ${target} safely on this drive`), {
+      throw Object.assign(new Error(`Orca can't edit ${target} safely on this drive`), {
         code: errnoCodeOrUnknown(error)
       })
     }
@@ -106,7 +106,7 @@ export async function readAgentConfigText(
           return null
         }
         if (attempt >= 5) {
-          throw new Error(`${target} is currently being updated by another Quibo instance`)
+          throw new Error(`${target} is currently being updated by another Orca instance`)
         }
         await pause(20)
       }

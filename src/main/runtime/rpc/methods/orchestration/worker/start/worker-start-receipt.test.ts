@@ -201,7 +201,7 @@ describe('a worker start cut before its agent ran', () => {
     const failed = settleRestartCutStart(db, dispatch.id, runtime as never)
     expect(failed?.state).toBe('failed')
     expect(failed?.last_error).toBe(
-      'Quibo restarted while its Setup was still running, so it never sent its brief.'
+      'Orca restarted while its Setup was still running, so it never sent its brief.'
     )
     await vi.waitFor(() => expect(closedChats).toEqual(['chat-session-1']))
   })

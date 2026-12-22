@@ -60,7 +60,7 @@ export function getOrcaCloudAuthConfig(
   if (!apiBaseUrl || !clientId) {
     return {
       configured: false,
-      setupMessage: 'Quibo Cloud sign-in is not configured for this build.'
+      setupMessage: 'Orca Cloud sign-in is not configured for this build.'
     }
   }
 

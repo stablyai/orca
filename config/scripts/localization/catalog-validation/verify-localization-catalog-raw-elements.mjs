@@ -286,3 +286,5 @@ export function reportRawElementTranslationViolations(references) {
   )
   return true
 }
+
+export { shownDefault } from './quibo-locale-overlay.mjs'

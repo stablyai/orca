@@ -145,7 +145,7 @@ describe('Lark prompt lifecycle', () => {
     return { server, service, stateStore, fake }
   }
 
-  it('posts prompts without an in-memory turn and masks Quibo-raised prompts in groups', async () => {
+  it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
     const { server, stateStore, fake } = await createHarness()
     const dmExternalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_no_turn')
     stateStore.upsertThread({
@@ -258,7 +258,7 @@ describe('Lark prompt lifecycle', () => {
     ).toHaveLength(1)
   })
 
-  it('greys out open cards when answered in Quibo, superseded, turn-ended, or clicked while stale', async () => {
+  it('greys out open cards when answered in Orca, superseded, turn-ended, or clicked while stale', async () => {
     const { server, service, fake } = await createHarness()
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_retire')
     const base = {
@@ -452,7 +452,7 @@ describe('Lark prompt lifecycle', () => {
       service.router.promptCards.find(`${APP_SCOUT}:${staleOpenOp.messageId}`) !== undefined
     ).toBe(false)
   })
-  it('closes a card answered in Quibo mid-post and refuses stale taps without reopening', async () => {
+  it('closes a card answered in Orca mid-post and refuses stale taps without reopening', async () => {
     const { server, fake } = await createHarness()
     const externalId = larkConversationExternalId(APP_SCOUT, 'oc_dm_race')
     const base = {

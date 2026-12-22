@@ -168,7 +168,7 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
       if (!usage) {
         throw new Error(
           isRuntime
-            ? 'Quibo backend is still starting. Try again shortly.'
+            ? 'Orca backend is still starting. Try again shortly.'
             : 'Usage is still starting. Try again shortly.'
         )
       }

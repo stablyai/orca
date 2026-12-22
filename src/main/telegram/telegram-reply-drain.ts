@@ -17,6 +17,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
 export type TelegramFinishedSlot = { startedAt: number; meta: { replyToMessageId: number } }
 import type { TelegramStateStore } from './telegram-state-store'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 const PAGE_ROWS = 50
 const REMEMBERED_ANSWERS = 500
@@ -123,7 +124,7 @@ export async function handleTelegramTurnEndReply(input: {
       externalId,
       target,
       markdown: ownedReply,
-      botName: bot?.name ?? 'Quibo'
+      botName: bot?.name ?? APP_NAME
     }).then(
       () => true,
       () => false
@@ -204,7 +205,7 @@ async function drainAnswer(
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
-    const botName = p.getBot()?.name ?? 'Quibo'
+    const botName = p.getBot()?.name ?? APP_NAME
     const sentence = progress.posted ? null : localReplyText(fill, botName, botName)
     if (sentence) {
       const durationSec =

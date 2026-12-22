@@ -25,6 +25,7 @@ import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
 import { larkConnectorOn } from './lark-switch'
 import { LarkWsManager } from './lark-ws-manager'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 export type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 
@@ -68,7 +69,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getClient: (appId) => this.clients.get(appId) ?? null,
       listConnectedAppIds: () => [...this.clients.keys()],
-      getBotNameForApp: (appId) => localBotName(appId) ?? 'Quibo',
+      getBotNameForApp: (appId) => localBotName(appId) ?? APP_NAME,
       resolveLocalBotName: localBotName,
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {

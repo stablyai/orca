@@ -7,6 +7,8 @@ describe('brandDisplayText', () => {
   it('leaves user names, paths and ids alone', () => {
     for (const text of [
       "Couldn't delete Orca",
+      "Orca can't be deleted while a terminal runs",
+      'Moved the task from Orca to Orca web',
       '/Users/me/Orca/file.ts not found',
       'orca auth login',
       'Pull request "Update Orca docs" failed'
@@ -22,15 +24,18 @@ describe('brandDisplayText', () => {
     expect(brandDisplayText('The desktop needs an Orca version that supports it.')).toBe(
       'The desktop needs a Quibo version that supports it.'
     )
+    expect(brandDisplayText("Orca couldn't open /srv/Orca/a.ts. Restart Orca.")).toBe(
+      "Quibo couldn't open /srv/Orca/a.ts. Restart Quibo."
+    )
   })
 
   // An upstream rewording would silently show "Orca" again.
   it('matches phrases that still exist upstream', () => {
     const source = execFileSync(
       'git',
-      ['grep', '-hF', 'Orca', '--', '.', ':!quibo', ':!*.test.*'],
+      ['grep', '-hF', 'Orca', '--', 'shared', 'main', ':!shared/quibo', ':!*.test.*'],
       {
-        cwd: join(import.meta.dirname, '..'),
+        cwd: join(import.meta.dirname, '../..'),
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024
       }

@@ -1,5 +1,6 @@
 import { spawnProcess } from '@orca/process-host'
 import { isOwnSleepLockObeyed } from './linux-sleep-lock-support'
+import { APP_NAME } from '../../shared/quibo/branding'
 
 export const LINUX_LID_SLEEP_ASSERTION_RETRY_MS = 30_000
 // Consecutive failures double the retry delay up to this many base delays.
@@ -98,7 +99,7 @@ export class LinuxLidSleepAssertion {
         'systemd-inhibit',
         [
           '--what=sleep:handle-lid-switch',
-          '--who=Quibo',
+          `--who=${APP_NAME}`,
           '--why=Agents are working',
           '--mode=block',
           // EOF releases the inhibitor even when Orca is killed without running cleanup.

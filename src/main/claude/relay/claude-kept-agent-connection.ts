@@ -23,6 +23,7 @@ import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { brandName } from '../../../shared/quibo/branding'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -63,7 +64,7 @@ export function noteClaudeAgentReplaced(session: {
     {
       kind: 'status',
       tone: 'neutral',
-      text: 'Quibo restarted this chat\u2019s agent to send your message.'
+      text: brandName('Orca restarted this chat\u2019s agent to send your message.')
     },
     { turnScope: { kind: 'thread' } }
   )

@@ -126,7 +126,7 @@ async function assertNotManagedServerHost(targetId: string): Promise<void> {
 
 function managedServerHostRemovalError(): Error {
   return new Error(
-    'Quibo runs on this host. Use Stop… under Settings › Quibo on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+    'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
   )
 }
 

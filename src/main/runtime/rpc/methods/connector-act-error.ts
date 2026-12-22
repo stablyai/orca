@@ -43,7 +43,7 @@ export function requireCardCapability(
         )
       : new ConnectorActError(
           'cloud_lacks_reply_card',
-          "Quibo Cloud can't post cards yet; nothing was posted. Put it in --text instead."
+          "Orca Cloud can't post cards yet; nothing was posted. Put it in --text instead."
         )
   }
 }
@@ -55,13 +55,13 @@ export function requireChoicesCapability(
   if (args.choices && !features?.has(CONNECTOR_CLOUD_REPLY_CHOICES_FEATURE)) {
     throw new ConnectorActError(
       'cloud_lacks_reply_choices',
-      "Quibo Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
+      "Orca Cloud can't put buttons on a reply yet; nothing was posted. List the options in --text and ask them to answer in words."
     )
   }
   if (args.clearChoices && !features?.has(CONNECTOR_CLOUD_REPLY_CHOICES_REF_FEATURE)) {
     throw new ConnectorActError(
       'cloud_lacks_reply_choices',
-      "Quibo Cloud can't clear reply buttons on edit yet."
+      "Orca Cloud can't clear reply buttons on edit yet."
     )
   }
 }
@@ -91,8 +91,8 @@ export function signedOutError(host: {
   return new ConnectorActError(
     'connector_not_connected',
     steps
-      ? `${hostNotSignedIn(host.server)}, so it can't reach Quibo Cloud. ${steps} Then try again.`
-      : `${hostNotSignedIn(host.server)}: sign in to Quibo Cloud on this computer, then try again.`
+      ? `${hostNotSignedIn(host.server)}, so it can't reach Orca Cloud. ${steps} Then try again.`
+      : `${hostNotSignedIn(host.server)}: sign in to Orca Cloud on this computer, then try again.`
   )
 }
 
@@ -110,39 +110,39 @@ export function actFailure(
     if (verb === 'set') {
       return new ConnectorActError(
         'connector_set_unknown',
-        `Quibo Cloud didn't answer, so the change may have been made. Read ${ref ?? 'the issue'} before trying again.`
+        `Orca Cloud didn't answer, so the change may have been made. Read ${ref ?? 'the issue'} before trying again.`
       )
     }
     if (verb === 'post' || verb === 'attach' || verb === 'reply') {
       return new ConnectorActError(
         'connector_post_unknown',
-        `Quibo Cloud didn't answer, so the ${verb === 'post' ? 'post' : 'file'} may have gone. Read ${ref ?? (verb === 'reply' ? 'the thread that woke you' : 'the place')} before trying again.`
+        `Orca Cloud didn't answer, so the ${verb === 'post' ? 'post' : 'file'} may have gone. Read ${ref ?? (verb === 'reply' ? 'the thread that woke you' : 'the place')} before trying again.`
       )
     }
     if (verb === 'canvas' || verb === 'list') {
       return new ConnectorActError(
         'connector_post_unknown',
-        `Quibo Cloud didn't answer, so the ${verb} may have been created. Check ${ref ?? 'the channel'} before trying again.`
+        `Orca Cloud didn't answer, so the ${verb} may have been created. Check ${ref ?? 'the channel'} before trying again.`
       )
     }
     return new ConnectorActError(
       'connector_unavailable',
       verb === 'edit' || verb === 'delete'
-        ? `Quibo Cloud didn't answer, so the ${verb} may have gone through. Read ${ref ?? 'the message'} before trying again.`
-        : "Quibo Cloud didn't answer; nothing was done. Try again in a moment."
+        ? `Orca Cloud didn't answer, so the ${verb} may have gone through. Read ${ref ?? 'the message'} before trying again.`
+        : "Orca Cloud didn't answer; nothing was done. Try again in a moment."
     )
   }
   if (failure.status === 404 && failure.error === 'unknown_bot') {
     return new ConnectorActError(
       'bot_not_in_cloud',
-      "This bot isn't on Quibo Cloud from this machine yet: connect it to Slack, Linear or GitHub, or wait a moment after connecting it."
+      "This bot isn't on Orca Cloud from this machine yet: connect it to Slack, Linear or GitHub, or wait a moment after connecting it."
     )
   }
   const reason = failure.error ?? `HTTP ${failure.status}`
   return failure.status === 400
     ? new ConnectorActError(
         'connector_invalid_request',
-        `Quibo Cloud refused the request (${reason}).`
+        `Orca Cloud refused the request (${reason}).`
       )
-    : new ConnectorActError('connector_refused', `Quibo Cloud refused it (${reason}).`)
+    : new ConnectorActError('connector_refused', `Orca Cloud refused it (${reason}).`)
 }

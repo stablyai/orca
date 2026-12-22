@@ -1,4 +1,5 @@
 import type { JournalConnectorReplyOutcome } from '../../shared/agent-session/journal/journal-connector-reply'
+import { APP_NAME, brandName } from '../../shared/quibo/branding'
 
 // The kill-switch drain's own words for a row with no prose; the cloud words the outbox's.
 const NO_ANSWER = 'No reply was written. Ask again if you still need one.'
@@ -24,9 +25,9 @@ export function outcomeSentence(
     case 'stop_covered':
       return `Stopped on ${hostName}.`
     case 'cleared':
-      return 'The chat was cleared in Quibo before this was answered. Ask again.'
+      return brandName('The chat was cleared in Orca before this was answered. Ask again.')
     case 'not_found':
-      return `Quibo on ${hostName} no longer has this request. Ask again.`
+      return `${APP_NAME} on ${hostName} no longer has this request. Ask again.`
     case 'unattributed':
       return `Done on ${hostName}, answered together with the earlier messages.`
   }
