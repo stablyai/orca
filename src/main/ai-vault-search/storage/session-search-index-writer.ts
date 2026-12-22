@@ -10,13 +10,12 @@ import { SessionSearchWriteBuffer, SessionSearchStagingBudget } from './session-
 import { EMPTY_CONTENT_HASH, foldContentHash } from './session-search-content-hash'
 import {
   PARTIAL_FILE_CURSOR,
+  matchesFileCursor,
+  type SessionSearchFileCursor,
   type SessionSearchFileIdentity,
   type SessionSearchIndexedFile
 } from './session-search-file-cursor'
-import {
-  SessionSearchFileRecords,
-  type SessionSearchFileCursor
-} from './session-search-file-records'
+import { SessionSearchFileRecords } from './session-search-file-records'
 import {
   commitSessionSearchBatchTransaction,
   DIRECT_SESSION_SEARCH_COMMIT_CHARS,
@@ -187,7 +186,8 @@ export class SessionSearchIndexWriter {
     let fenced = false
 
     // A missing cursor cannot distinguish a first read from its removed source.
-    const current = (): boolean => !lifetime.removed && this.records.matchesCursor(path, expected)
+    const current = (): boolean =>
+      !lifetime.removed && matchesFileCursor(this.records.cursor(path), expected)
 
     const write = (
       outcome: TranscriptReadOutcome | null,

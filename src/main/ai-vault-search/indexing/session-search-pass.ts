@@ -21,9 +21,12 @@ import {
 import { ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES } from '../../ai-vault/scanners/antigravity/antigravity-history-prompt'
 import {
   antigravityMetadataFingerprint,
-  backfillAntigravitySessionCwds,
   type AntigravityWorkspaceSearchCache
-} from './session-search-antigravity-cwd-backfill'
+} from './session-search-antigravity-workspace-cache'
+import {
+  backfillAntigravitySessionCwds,
+  backfillAntigravitySessionTitles
+} from './session-search-antigravity-backfill-columns'
 import {
   collectAdmittedAntigravityWindow,
   createAdmittedAntigravityPrefetchState
@@ -86,11 +89,10 @@ export async function runSessionSearchPass(
   args: SessionSearchPassArgs
 ): Promise<SessionSearchPassResult> {
   const { store, signal } = args
-  await store.prepare?.()
-  if (args.full && !args.skipPurge) {
-    // Apply narrowed retention before the new instance’s first discovery.
-    await store.purgeOlderThan(store.retentionCutoff, signal)
-  }
+  // Purge prepares the writer itself and can enforce retention even if repair startup fails.
+  await (args.full && !args.skipPurge
+    ? store.purgeOlderThan(store.retentionCutoff, signal)
+    : store.prepare?.())
   return withCursorChatMetaScan(args.roots, async () => {
     const swept = await discoverSessionSearchCandidates(args.roots, {
       limitPerAgent: args.full ? Number.POSITIVE_INFINITY : args.recentPerAgent,
@@ -139,7 +141,7 @@ export async function runSessionSearchPass(
           indexCache: args.antigravityWorkspaceCache?.indexCache,
           maxRetainedIndexBytes: ANTIGRAVITY_WORKSPACE_INDEX_BUDGET_BYTES
         },
-        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure }) => {
+        async ({ createFreshResolver, sawTransientFailure, sawSummaryFailure, titles }) => {
           const read = await withSessionParseCacheTrace('index', () =>
             runSessionSearchIndexPass(store, candidates, {
               signal,
@@ -158,22 +160,28 @@ export async function runSessionSearchPass(
           for (const path of read.retired) {
             rows.delete(path)
           }
+          const backfill = {
+            store,
+            candidates,
+            rows,
+            readPaths: read.readPaths,
+            retiredPaths,
+            full: args.full,
+            cache: args.antigravityWorkspaceCache,
+            overdue,
+            signal
+          }
           if (!outOfTime) {
-            const backfill = await backfillAntigravitySessionCwds({
-              store,
-              candidates,
-              rows,
-              readPaths: read.readPaths,
-              retiredPaths,
+            const cwds = await backfillAntigravitySessionCwds({
+              ...backfill,
               createResolver: createFreshResolver,
               sawTransientFailure,
-              sawSummaryFailure,
-              full: args.full,
-              cache: args.antigravityWorkspaceCache,
-              overdue,
-              signal
+              sawSummaryFailure
             })
-            outOfTime ||= backfill.outOfTime
+            outOfTime = cwds.outOfTime
+          }
+          if (!outOfTime) {
+            outOfTime = (await backfillAntigravitySessionTitles({ ...backfill, titles })).outOfTime
           }
         }
       )

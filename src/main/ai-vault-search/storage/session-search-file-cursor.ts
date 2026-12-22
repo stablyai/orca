@@ -30,3 +30,21 @@ export function fileIdentity(file: FileWithMtime): SessionSearchFileIdentity {
     ? { dev: file.dev, ino: file.ino }
     : null
 }
+
+export type SessionSearchFileCursor = {
+  session_row_id: number | null
+  byte_offset: number
+  repair?: number
+}
+
+// A legacy writer can advance the physical offset while the repair ticket is still present.
+export function matchesFileCursor(
+  row: SessionSearchFileCursor | undefined,
+  expected: SessionSearchFileCursor | undefined
+): boolean {
+  return (
+    row?.session_row_id === expected?.session_row_id &&
+    row?.byte_offset === expected?.byte_offset &&
+    Boolean(row?.repair) === Boolean(expected?.repair)
+  )
+}

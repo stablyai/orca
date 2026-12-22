@@ -1,4 +1,7 @@
 import '../worker/session-search-worker.test-fixture'
+import { isolatedScanRoots } from '../../ai-vault/scanner-fixtures/session-scanner-test-fixtures'
+import { SessionSearchDirectoryListings } from '../discovery/session-search-directory-listings'
+import { runSessionSearchPass } from '../indexing/session-search-pass'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import { createScannerSearchStore } from './session-search-scanner-store'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -297,4 +300,49 @@ it('fences an in-flight repair after a legacy writer advances the physical curso
   expect(matches(index.db, 'messages_fts', 'retainedtail')).toBe(1)
   expect(matches(index.db, 'messages_fts', 'stale')).toBe(0)
   expect(index.db.prepare('SELECT byte_offset FROM files').get()).toEqual({ byte_offset: 8192 })
+})
+
+it('purges expired rows on a scheduled sweep even when the repair worker stays offline', async () => {
+  replayTranscriptRead({ messages: userMessages('expiredtail', 2) })
+  store.close()
+  index.db.exec("DELETE FROM meta WHERE key = 'cjk_search_files_version'")
+  const writer = createScannerSearchStore({
+    databasePath: index.path,
+    onError: (error) => errors.push(error),
+    onInvalidated: () => {}
+  })
+  const unavailable = new Error('repair worker unavailable')
+  vi.spyOn(SessionSearchWorkerStore.prototype, 'prepare').mockRejectedValue(unavailable)
+  const sweep = (signal?: AbortSignal) =>
+    runSessionSearchPass({
+      store: writer,
+      roots: isolatedScanRoots(index.path),
+      full: true,
+      recentPerAgent: 1,
+      listings: new SessionSearchDirectoryListings(),
+      signal
+    })
+  try {
+    const mtime = syntheticCandidate().file.mtimeMs
+    await writer.prepare('initialize')
+    writer.setRetentionCutoffMs(mtime)
+    await expect(sweep()).rejects.toBe(unavailable)
+    expect(matches(index.db, 'messages_fts', 'expiredtail')).toBe(2)
+    writer.setRetentionCutoffMs(mtime + 1)
+    index.db.exec("UPDATE meta SET value='future' WHERE key='schema_version'")
+    await expect(sweep()).rejects.toBe(unavailable)
+    expect(matches(index.db, 'messages_fts', 'expiredtail')).toBe(2)
+    index.db.exec("UPDATE meta SET value='8' WHERE key='schema_version'")
+    await expect(sweep(AbortSignal.abort())).rejects.toBe(unavailable)
+    expect(matches(index.db, 'messages_fts', 'expiredtail')).toBe(2)
+    await expect(sweep()).rejects.toBe(unavailable)
+    expect(counts(index.db)).toEqual({ sessions: 0, messages: 0, files: 0, full: 0 })
+    expect(
+      index.db.prepare("SELECT 1 FROM meta WHERE key='cjk_search_files_version'").get()
+    ).toBeUndefined()
+    expect(errors).toEqual([unavailable])
+  } finally {
+    writer.close()
+    await writer.retired()
+  }
 })

@@ -63,6 +63,7 @@ export type GitLabApi = {
       page?: number
       perPage?: number
       query?: string
+      wakeWslDistro?: boolean
     }
   ) => Promise<ListMergeRequestsResult>
   issue: (args: GitLabRepoSelectorArgs & { number: number }) => Promise<GitLabIssueInfo | null>

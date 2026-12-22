@@ -11,7 +11,7 @@ import {
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
-import { hasCjk, stripCjkTokenSeparator } from '../storage/session-search-cjk'
+import { CJK_TOKEN_SEPARATOR, hasCjk } from '../storage/session-search-cjk'
 import { buildCjkProseSnippet } from './session-search-cjk-snippet'
 
 // Private markers avoid treating literal transcript brackets as highlights.
@@ -66,31 +66,35 @@ export function sessionSearchSnippet(
     const proseIndex = [0, 1, 2].findIndex(
       (_column, at) => row[`c${at}`] !== undefined && row[`c${at}`] !== row[`p${at}`]
     )
-    if (terms.some(hasCjk)) {
+    const shadowOnly = proseIndex === -1 && row.c3 !== undefined && row.c3 !== row.p3
+    // An ASCII query can hit a mixed token such as 用react写 only in the shadow column.
+    if (terms.some(hasCjk) || (shadowOnly && hasCjk(row.p3!))) {
       const cjkSnippet = readProseSnippet(db, scope, rowid, terms, proseIndex)
       if (cjkSnippet) {
         return cjkSnippet
       }
     }
-    const index =
-      proseIndex !== -1 ? proseIndex : row.c3 !== undefined && row.c3 !== row.p3 ? 3 : -1
-    if (index === -1) {
+    if (proseIndex === -1 && !shadowOnly) {
       return EMPTY_SNIPPET
     }
-    const pieces = splitMarks(row[`c${index}`]!, row[`p${index}`]!)
-    if (pieces === null) {
+    const index = shadowOnly ? 3 : proseIndex
+    // Camel-case fragments may have no prose match. Keep only the identifier prefix
+    // before the first barrier, never the overlapping bigrams from the search index.
+    const marked = shadowOnly ? identifierPrefix(row.c3!) : row[`c${index}`]!
+    const plain = shadowOnly ? identifierPrefix(row.p3!) : row[`p${index}`]!
+    if (marked === plain || (shadowOnly && hasCjk(plain))) {
       return EMPTY_SNIPPET
     }
-    const cleaned =
-      columns[index] === -1
-        ? pieces.map((piece) =>
-            piece.kind === 'text' ? { ...piece, value: stripCjkTokenSeparator(piece.value) } : piece
-          )
-        : pieces
-    return renderSnippet(cleaned)
+    const pieces = splitMarks(marked, plain)
+    return pieces ? renderSnippet(pieces) : EMPTY_SNIPPET
   } catch {
     return EMPTY_SNIPPET
   }
+}
+
+function identifierPrefix(snippet: string): string {
+  const barrier = snippet.indexOf(CJK_TOKEN_SEPARATOR)
+  return barrier === -1 ? snippet : snippet.slice(0, barrier).trimEnd()
 }
 
 function readProseSnippet(

@@ -4,6 +4,7 @@ import type SyncDatabase from '../../sqlite/sync-database'
 import { openVersionedCacheDatabase } from '../../sqlite/versioned-cache-database'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
 import { MAX_TEXT_TASK_REQUEST_MESSAGES } from '../../ai-vault/parsing/text-task-request-sessions'
+import { hasCjk } from './session-search-cjk'
 import { PARTIAL_FILE_CURSOR } from './session-search-file-cursor'
 import { quoteFtsTerm } from '../query/session-search-query-planner'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -143,6 +144,10 @@ const FILES_REPAIR_SQL =
     'codex_request_context_files_version',
     `sessions.agent = 'codex' AND (sessions.title LIKE '#%' OR sessions.title LIKE '<%')`
   ) +
+  sessionFilesRepairSql(
+    'codex_environment_context_files_version',
+    `sessions.agent = 'codex' AND sessions.title GLOB '<environment_context> <cwd>*'`
+  ) +
   // Claude titles taken from harness markup such as <command-name> or <local-command-caveat>.
   sessionFilesRepairSql(
     'claude_harness_title_files_version',
@@ -169,6 +174,14 @@ const FILES_REPAIR_SQL =
     WHERE messages_fts MATCH 'assistant_text: "USER_REQUEST_WAIT_END"'
   )`
   ) +
+  // Antigravity subagent transcripts indexed as top-level sessions, which have no user turn; the
+  // reread drops them.
+  sessionFilesRepairSql(
+    'antigravity_subagent_files_version',
+    `sessions.agent = 'antigravity' AND NOT EXISTS (
+    SELECT 1 FROM messages WHERE messages.session_row_id = sessions.id AND messages.role = 'user'
+  )`
+  ) +
   // One-shot text task runs indexed before search skipped them; the reread drops them. Match the
   // first user message, not the title: agents such as OpenCode store a generated title.
   sessionFilesRepairSql(
@@ -182,14 +195,12 @@ const FILES_REPAIR_SQL =
   )`
   )
 
-// Includes supplementary Kana, ideographs and compatibility forms accepted by the writer.
-const CJK_SQL_GLOB =
-  '*[\u1100-\u11FF\u2E80-\uD7FF\uF900-\uFAFF\uFF65-\uFFDC\u{16FE0}-\u{16FFF}\u{1AFF0}-\u{1B16F}\u{1F200}\u{20000}-\u{3FFFF}]*'
-
-// SQLite GLOB stops at NUL. JSON quoting escapes that delimiter while leaving
-// CJK code points intact. Avoid copying ordinary transcripts during migration.
-function hasCjk(field: 'f.user_text' | 'f.assistant_text' | 's.title' | 'sessions.title'): string {
-  return `(CASE WHEN instr(${field}, char(0)) THEN json_quote(${field}) ELSE ${field} END GLOB '${CJK_SQL_GLOB}')`
+// Node 22 truncates SQLite function arguments at NUL. JSON escaping the
+// affected fields retains every CJK character for the writer's predicate.
+function cjkRepairMatch(
+  field: 'f.user_text' | 'f.assistant_text' | 's.title' | 'sessions.title'
+): string {
+  return `search_has_cjk(CASE WHEN instr(${field}, char(0)) THEN json_quote(${field}) ELSE ${field} END)`
 }
 
 export const CJK_SCHEDULE_PENDING_SQL = `
@@ -200,8 +211,8 @@ INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
   CROSS JOIN messages_fts f
   WHERE m.id = p.id AND f.rowid = m.id
     AND EXISTS (SELECT 1 FROM sessions s WHERE s.id = m.session_row_id
-      AND (${hasCjk('f.user_text')} OR ${hasCjk('f.assistant_text')}
-        OR ${hasCjk('s.title')}));
+      AND (${cjkRepairMatch('f.user_text')} OR ${cjkRepairMatch('f.assistant_text')}
+        OR ${cjkRepairMatch('s.title')}));
 DELETE FROM cjk_unchecked_messages;
 `
 
@@ -229,7 +240,7 @@ INSERT OR IGNORE INTO cjk_unchecked_messages(id)
 INSERT OR REPLACE INTO cjk_rebuild_sessions(id)
   SELECT sessions.id FROM (SELECT 1 WHERE NOT EXISTS (
     SELECT 1 FROM meta WHERE key = 'cjk_search_files_version' AND value = '3'
-  )) AS pending CROSS JOIN sessions WHERE ${hasCjk('sessions.title')};
+  )) AS pending CROSS JOIN sessions WHERE ${cjkRepairMatch('sessions.title')};
 ${CJK_SCHEDULE_PENDING_SQL}
 INSERT OR REPLACE INTO meta(key, value) VALUES ('cjk_search_files_version', '3');
 COMMIT;
@@ -238,16 +249,14 @@ COMMIT;
 export function openSessionSearchDatabase(path: string): SyncDatabase {
   return openVersionedCacheDatabase(path, {
     version: SESSION_SEARCH_SCHEMA_VERSION,
-    sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}${CJK_SEARCH_REPAIR_SQL}`,
+    sql: `${SCHEMA_SQL}${FILES_REPAIR_SQL}`,
     afterSchema: (db) => {
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_incarnation',
-        randomUUID()
-      )
-      db.prepare('INSERT OR IGNORE INTO meta(key, value) VALUES (?, ?)').run(
-        'index_maintenance_generation',
-        '0'
-      )
+      db.function('search_has_cjk', (text) => (typeof text === 'string' && hasCjk(text) ? 1 : 0))
+      db.exec(CJK_SEARCH_REPAIR_SQL)
+      db.prepare(
+        `INSERT OR IGNORE INTO meta(key, value) VALUES
+          ('index_incarnation', ?), ('index_maintenance_generation', '0')`
+      ).run(randomUUID())
       // Each small commit adds an FTS segment; wider merges mean fewer levels rewriting it (#36666).
       db.prepare("INSERT INTO messages_fts(messages_fts, rank) VALUES ('automerge', 8)").run()
       // Older Cursor rows omitted the file-time fallback; repair metadata without rereading transcripts.

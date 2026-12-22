@@ -6,6 +6,8 @@ import type {
 } from '../indexing/session-search-indexer-options'
 import { SessionSearchWorkerStore } from '../worker/session-search-worker-store'
 import { createAiVaultScanCancelledError } from '../../ai-vault/scan-lifecycle/ai-vault-scan-cancellation'
+import { deleteExpiredSearchFiles } from './session-search-retention-delete'
+import { SESSION_SEARCH_SCHEMA_VERSION } from './session-search-schema'
 import { SessionSearchDirectStore } from './session-search-direct-store'
 
 // Large repairs must publish atomically. Keep that transaction off the scanner IPC thread.
@@ -29,6 +31,27 @@ function needsRepairWorker(path: string): boolean {
   }
 }
 
+type RetentionSweep = { cutoff: number | null; signal?: AbortSignal }
+
+async function purgeExistingCache(
+  path: string,
+  cutoff: number,
+  stopped: () => boolean
+): Promise<void> {
+  if (stopped() || !existsSync(path)) {
+    return
+  }
+  const db = new SyncDatabase(path, { fileMustExist: true, timeout: 0 })
+  try {
+    const version = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get()
+    if (version?.value === String(SESSION_SEARCH_SCHEMA_VERSION)) {
+      await deleteExpiredSearchFiles(db, cutoff, stopped)
+    }
+  } finally {
+    db.close()
+  }
+}
+
 export const createScannerSearchStore: SessionSearchStoreFactory = ({
   databasePath,
   onError,
@@ -40,7 +63,7 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
   let active: SessionSearchManagedStore = direct
   let closed = false
   let preparing: Promise<void> | undefined
-  async function prepareStore(): Promise<void> {
+  async function prepareStore(sweep?: RetentionSweep): Promise<void> {
     if (closed) {
       throw createAiVaultScanCancelledError()
     }
@@ -57,10 +80,21 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
       onInvalidated()
       await direct.retired()
     }
-    await active.prepare()
+    try {
+      await active.prepare()
+    } catch (error) {
+      if (sweep && sweep.cutoff !== null && !closed && !active.acceptingReads) {
+        // Never open a second writer alongside a repair or run migrations on the scanner.
+        await active.retired()
+        const stopped = () =>
+          closed || sweep.signal?.aborted === true || sweep.cutoff !== active.retentionCutoff
+        await purgeExistingCache(databasePath, sweep.cutoff, stopped).catch(onError)
+      }
+      throw error
+    }
   }
-  async function prepare(phase?: 'initialize'): Promise<void> {
-    preparing ??= prepareStore().finally(() => {
+  async function prepare(phase?: 'initialize' | RetentionSweep): Promise<void> {
+    preparing ??= prepareStore(phase === 'initialize' ? undefined : phase).finally(() => {
       preparing = undefined
     })
     try {
@@ -104,9 +138,9 @@ export const createScannerSearchStore: SessionSearchStoreFactory = ({
     setFileState: (...args) => active.setFileState(...args),
     stateCounts: (...args) => active.stateCounts(...args),
     removeFile: (path) => active.removeFile(path),
-    updateSessionCwds: (updates) => active.updateSessionCwds(updates),
+    updateAntigravitySessions: (update) => active.updateAntigravitySessions(update),
     async purgeOlderThan(cutoff, signal) {
-      await prepare()
+      await prepare({ cutoff, signal })
       await active.purgeOlderThan(cutoff, signal)
     },
     flush: () => active.flush(),

@@ -219,7 +219,3 @@ export function cjkQueryParts(token: string): CjkQueryParts {
   }
   return { kind: 'shadow-phrase', parts }
 }
-
-export function stripCjkTokenSeparator(text: string): string {
-  return text.replaceAll(` ${CJK_TOKEN_SEPARATOR} `, ' ').replaceAll(CJK_TOKEN_SEPARATOR, ' ')
-}

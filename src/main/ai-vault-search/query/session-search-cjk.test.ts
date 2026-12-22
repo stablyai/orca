@@ -213,6 +213,9 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     expect(engine.search({ query: 'docs/浙小智' }).hits.map((h) => h.sessionId)).toEqual(['2'])
     expect(engine.search({ query: '浙小智-计划' }).hits.map((h) => h.sessionId)).toEqual(['2'])
     expect(engine.search({ query: 'react' }).hits.map((h) => h.sessionId)).toEqual(['1'])
+    expect(engine.search({ query: 'react' }).hits[0]?.evidence?.snippet).toBe(
+      '用[[react]]写一个浙小智API接口'
+    )
 
     const exactMixed = engine.search({ query: '整理浙小智API接口文档' })
     expect(exactMixed.hits.map((h) => h.sessionId)).toEqual(['3'])
@@ -282,6 +285,20 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
     expect(engine.search({ query: 'foo', scope: 'all' }).hits.map((h) => h.sessionId)).toEqual([
       '1'
     ])
+    expect(engine.search({ query: 'foo', scope: 'all' }).hits[0]?.evidence?.snippet).toBe(
+      '[[foo]]_bar 整理浙小智工作计划'
+    )
+  })
+
+  it('keeps identifier-only highlights free of CJK index tokens', async () => {
+    const { db, engine } = await createHarness('orca-cjk-identifiers')
+    addSyntheticSession(db, { id: 1, text: 'serverConfig 整理工作计划' })
+    addSyntheticSession(db, { id: 2, text: 'serverConfig' })
+    bumpIndexGeneration(db)
+    const snippets = engine
+      .search({ query: 'config', scope: 'all' })
+      .hits.map((hit) => hit.evidence?.snippet)
+    expect(snippets).toEqual(['serverconfig server [[config]]', 'serverconfig server [[config]]'])
   })
 
   it('skips nonsensical typo repair on zero-hit CJK terms and preserves pagination snippets', async () => {
@@ -386,6 +403,10 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       seed('/nul-assistant', 'A', 'assistant', '', 'a\0東京', '')
       seed('/nul-title', 'api\0接口', 'user', 'text', '', '')
       seed('/nul-english', 'x\0y', 'user', 'text\0test', '', '')
+      seed('/vai', 'A', 'user', 'a\0\uA500', '', '')
+      seed('/lisu', 'A', 'assistant', '', '\uA4D0', '')
+      seed('/javanese', '\uA980', 'user', 'text', '', '')
+      seed('/mark', 'A', 'user', '\uFF70', '', '')
       seed('/kana.jsonl', 'Supplementary kana', 'user', '𛀀𛀀𛀀𛀀', '', '')
       db.prepare('DELETE FROM meta WHERE key = ?').run('cjk_search_files_version')
       db.close()
@@ -402,6 +423,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
         '/ja.jsonl',
         '/kana.jsonl',
         '/ko.jsonl',
+        '/mark',
         '/mixed-body.jsonl',
         '/mixed-title.jsonl',
         '/nul-assistant',
@@ -413,8 +435,11 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
       expect(db.prepare('SELECT path, byte_offset FROM files ORDER BY path').all()).toEqual([
         { path: '/en.jsonl', byte_offset: 100 },
         { path: '/ja.jsonl', byte_offset: 100 },
+        { path: '/javanese', byte_offset: 100 },
         { path: '/kana.jsonl', byte_offset: 100 },
         { path: '/ko.jsonl', byte_offset: 100 },
+        { path: '/lisu', byte_offset: 100 },
+        { path: '/mark', byte_offset: 100 },
         { path: '/mixed-body.jsonl', byte_offset: 100 },
         { path: '/mixed-title.jsonl', byte_offset: 100 },
         { path: '/nul-assistant', byte_offset: 100 },
@@ -422,6 +447,7 @@ describe('CJK substring indexing, retrieval, snippets, and repair', () => {
         { path: '/nul-title', byte_offset: 100 },
         { path: '/nul-user', byte_offset: 100 },
         { path: '/tool-zh.jsonl', byte_offset: 100 },
+        { path: '/vai', byte_offset: 100 },
         { path: '/zh.jsonl', byte_offset: 100 }
       ])
 
