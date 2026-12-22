@@ -155,7 +155,9 @@ it.skipIf(process.platform === 'win32')(
 it.skipIf(process.platform === 'win32')(
   'reads a record from another boot as gone even when its PID now answers EPERM',
   async () => {
-    const bootNow = (await readSystemBootId())!
+    const bootNow = await readSystemBootId()
+    // Without a readable boot id there is no proof to test; fail loudly rather than pass vacuously.
+    expect(bootNow).toEqual(expect.any(String))
     using _kill = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
     })
@@ -172,6 +174,6 @@ it.skipIf(process.platform === 'win32')(
       )
 
     expect(await inspect('boot-before-power-cut')).toBe('mismatch')
-    expect(await inspect(bootNow)).toBe('unknown')
+    expect(await inspect(bootNow!)).toBe('unknown')
   }
 )
