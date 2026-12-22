@@ -1,5 +1,5 @@
 import React from 'react'
-import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
+import { ChevronDown, FileText, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
@@ -51,6 +51,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onRevealInExplorer,
   connectionId,
   onOpen,
+  onOpenFile,
   onStage,
   onResolveConflict,
   onUnstage,
@@ -72,6 +73,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  onOpenFile: (entry: GitStatusEntry) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   onUnstage: (filePath: string, oldPath?: string) => Promise<void>
@@ -99,15 +101,19 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   // Parent Git cannot unstage submodule-internal files; match bulk gating.
   const canUnstage = canUnstageStatusEntry(entry)
   const conflictResolutions = getConflictResolutions(entry)
+  const hasWorkingTreeFile = entry.status !== 'deleted' && !workingFileAbsent
+  // A submodule row is a commit pointer, not a file.
+  const canOpenFile = hasWorkingTreeFile && entry.submodule == null
 
   return (
     <SourceControlEntryContextMenu
       currentWorktreeId={currentWorktreeId}
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
-      hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
+      hasWorkingTreeFile={hasWorkingTreeFile}
       connectionId={connectionId}
       onView={() => onOpen(entry)}
+      onOpenFile={canOpenFile ? () => onOpenFile(entry) : undefined}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
       onRevealInExplorer={onRevealInExplorer}
@@ -220,6 +226,16 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           </>
         )}
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+          {canOpenFile && (
+            <ActionButton
+              icon={FileText}
+              title={t('auto.components.editor.EditorPanelHeader.a10d9b8337', 'Open file')}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpenFile(entry)
+              }}
+            />
+          )}
           {conflictResolutions.map((resolution) => (
             <ActionButton
               key={resolution}

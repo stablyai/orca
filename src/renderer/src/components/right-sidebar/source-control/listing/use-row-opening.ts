@@ -5,6 +5,7 @@ import {
 } from '../panel/worktree-scope'
 import { useCallback, useMemo } from 'react'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { joinGitFilePath } from '@/lib/path'
 import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
@@ -149,6 +150,26 @@ export function useSourceControlRowOpening({
     ]
   )
 
+  const handleOpenWorkingTreeFile = useCallback(
+    (entry: GitStatusEntry) => {
+      if (!activeWorktreeId || !worktreePath) {
+        return
+      }
+      useAppStore.getState().openFile(
+        {
+          filePath: joinGitFilePath(worktreePath, entry.path),
+          relativePath: entry.path,
+          worktreeId: activeWorktreeId,
+          language: detectLanguage(entry.path),
+          mode: 'edit',
+          runtimeEnvironmentId
+        },
+        { placementWorkspaceId, executionHostId }
+      )
+    },
+    [placementWorkspaceId, executionHostId, runtimeEnvironmentId, activeWorktreeId, worktreePath]
+  )
+
   const openCommittedDiff = useCallback(
     (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => {
       if (
@@ -188,5 +209,11 @@ export function useSourceControlRowOpening({
     ]
   )
 
-  return { resolveSplitTargetGroupId, activeOpenRowKeys, handleOpenDiff, openCommittedDiff }
+  return {
+    resolveSplitTargetGroupId,
+    activeOpenRowKeys,
+    handleOpenDiff,
+    handleOpenWorkingTreeFile,
+    openCommittedDiff
+  }
 }

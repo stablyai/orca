@@ -48,6 +48,7 @@ export function SourceControlPanelContent({
     filteredBranchEntries,
     handleContextMenu,
     handleOpenDiff,
+    handleOpenWorkingTreeFile,
     handleResolveConflictsWithAI,
     handleSelect,
     handleResolveConflict,
@@ -235,6 +236,7 @@ export function SourceControlPanelContent({
           revealInExplorer={revealInExplorer}
           activeConnectionId={activeConnectionId}
           handleOpenDiff={handleOpenDiff}
+          handleOpenWorkingTreeFile={handleOpenWorkingTreeFile}
           handleStage={handleStage}
           handleResolveConflict={handleResolveConflict}
           handleUnstage={handleUnstage}
