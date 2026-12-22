@@ -74,3 +74,11 @@ it.each<ModelPick>([
   )
   expect(updates.agentLaunchChoices?.[agent] ?? {}).toEqual(kept)
 })
+
+it('picking the saved model again keeps its tier while the model list is missing', () => {
+  const model = 'gpt-6.2-sol'
+  const saved = { model, options: { serviceTier: 'priority' } }
+  expect(withoutUnofferedSpeed({ agent: 'codex', listing: undefined, saved }, { model })).toEqual({
+    model
+  })
+})
