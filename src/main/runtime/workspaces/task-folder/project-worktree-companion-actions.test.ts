@@ -242,7 +242,7 @@ it.each([
   expect(result.compareUrl).toBe(expected)
 })
 
-it('refuses to replace a teammate’s commit fetched after the task reviewed its lease', async () => {
+it('binds the reviewed task lease to both the remote branch and the reviewed tip', async () => {
   const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-lease-')))
   tempDirs.push(parent)
   const remote = path.join(parent, 'remote.git')
@@ -274,6 +274,16 @@ it('refuses to replace a teammate’s commit fetched after the task reviewed its
   await expect(push('remotes/origin/topic', current)).rejects.toThrow()
   expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('teammate')
   git(root, 'remote', 'remove', 'remotes')
+
+  const other = path.join(parent, 'other.git')
+  git(parent, 'clone', '-q', '--bare', remote, other)
+  git(root, 'remote', 'add', 'remotes/origin', other)
+  git(root, 'config', 'branch.topic.pushRemote', 'remotes/origin')
+  await expect(push('remotes/origin/topic', current)).rejects.toThrow()
+  expect(git(other, 'rev-parse', 'topic').trim()).toBe(current)
+
+  git(root, 'config', '--unset', 'branch.topic.pushRemote')
+  git(root, 'remote', 'remove', 'remotes/origin')
   await push('remotes/origin/topic', current)
   expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('local')
 })

@@ -64,7 +64,7 @@ function extractDestinationBranch(refspec: string, fallbackBranch: string): stri
   return dest || fallbackBranch
 }
 
-async function isDisambiguatedUpstream(
+async function matchesConfiguredUpstream(
   cwd: string,
   sourceRef: string,
   remote: string,
@@ -72,22 +72,24 @@ async function isDisambiguatedUpstream(
   name: string
 ): Promise<boolean> {
   const destination = `${remote}/${branch}`
-  if (name !== `remotes/${destination}`) {
+  const disambiguated = name === `remotes/${destination}`
+  if (!disambiguated && name !== destination) {
     return false
   }
-  // Git can add "remotes/" for a shadowing branch or tag. Never strip a real remote's name.
+  // The same short name can refer to a different remote when pushRemote contains a slash.
   const [tracking, remotes] = await Promise.all([
     runTaskFolderGit(cwd, [
       'for-each-ref',
       '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(upstream:short)',
       sourceRef
     ]),
-    runTaskFolderGit(cwd, ['remote'])
+    disambiguated ? runTaskFolderGit(cwd, ['remote']) : ''
   ])
   return (
     tracking ===
       [sourceRef, remote, `refs/heads/${branch}`, `refs/remotes/${destination}`, name].join('\0') &&
-    !remotes.split(/\r?\n/).some((candidate) => name.startsWith(`${candidate}/`))
+    (!disambiguated ||
+      !remotes.split(/\r?\n/).some((candidate) => name.startsWith(`${candidate}/`)))
   )
 }
 
@@ -167,15 +169,15 @@ export async function pushFoundCompanionMember(
     if (
       !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(upstreamOid) ||
       pushFlags.some((flag) => flag.startsWith('--force-with-lease')) ||
-      (upstreamName !== `${effectiveRemote}/${destinationBranch}` &&
-        (pushTarget ||
-          !(await isDisambiguatedUpstream(
+      (pushTarget
+        ? upstreamName !== `${effectiveRemote}/${destinationBranch}`
+        : !(await matchesConfiguredUpstream(
             member.checkoutPath,
             sourceRef,
             effectiveRemote,
             destinationBranch,
             upstreamName
-          ))))
+          )))
     ) {
       throw new Error('The push destination changed. Refresh and review the remote branch.')
     }
