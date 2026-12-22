@@ -158,19 +158,17 @@ function jsonExtractIfValid(column: string, path: string): string {
   return `CASE WHEN json_valid(${column}) THEN json_extract(${column}, '${path}') END`
 }
 
-function getAssistantSessionMessageCount(db: Database.Database): number {
+function hasAssistantSessionUsage(db: Database.Database): boolean {
   if (!tableExists(db, 'session_message')) {
-    return 0
+    return false
   }
   const hasInputTokens = `${jsonExtractIfValid('data', '$.tokens.input')} IS NOT NULL`
   const assistantPredicate = columnExists(db, 'session_message', 'type')
     ? `type = 'assistant' AND ${hasInputTokens}`
     : hasInputTokens
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite aggregate rows are validated by the typed count field below.
-  const row = db
-    .prepare(`SELECT COUNT(*) AS count FROM session_message WHERE ${assistantPredicate}`)
-    .get() as { count?: number } | undefined
-  return row?.count ?? 0
+  return Boolean(
+    db.prepare(`SELECT 1 FROM session_message WHERE ${assistantPredicate} LIMIT 1`).get()
+  )
 }
 
 // One generation’s usage columns suffice because merging fills each column independently.
@@ -182,16 +180,10 @@ function hasSessionUsageColumns(db: Database.Database, tables: readonly string[]
   )
 }
 
-function getSessionUsageRowCount(db: Database.Database, sessionSource: string): number {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SQLite aggregate rows are validated by the typed count field below.
-  const row = db
-    .prepare(
-      `SELECT COUNT(*) AS count
-       FROM ${sessionSource} s
-       WHERE ${SESSION_TOKEN_TOTAL} > 0`
-    )
-    .get() as { count?: number } | undefined
-  return row?.count ?? 0
+function hasSessionUsageRows(db: Database.Database, sessionSource: string): boolean {
+  return Boolean(
+    db.prepare(`SELECT 1 FROM ${sessionSource} s WHERE ${SESSION_TOKEN_TOTAL} > 0 LIMIT 1`).get()
+  )
 }
 
 // ACP sessions leave session.model NULL until an explicit switch; assistant rows carry one unless
@@ -260,13 +252,13 @@ export function selectUsageRows(db: Database.Database): OpenCodeUsageRow[] {
   const sessionSource = buildSessionSource(db, sessionTables)
 
   // Session aggregates avoid parsing every message blob.
-  if (hasSessionUsageColumns(db, sessionTables) && getSessionUsageRowCount(db, sessionSource) > 0) {
+  if (hasSessionUsageColumns(db, sessionTables) && hasSessionUsageRows(db, sessionSource)) {
     return selectSessionUsageRows(db, sessionSource)
   }
 
   const projectJoin = getProjectJoin(db)
 
-  if (getAssistantSessionMessageCount(db) > 0) {
+  if (hasAssistantSessionUsage(db)) {
     const assistantPredicate = columnExists(db, 'session_message', 'type')
       ? "sm.type = 'assistant'"
       : `${jsonExtractIfValid('sm.data', '$.tokens.input')} IS NOT NULL`

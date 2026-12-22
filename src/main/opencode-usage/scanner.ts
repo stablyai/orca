@@ -75,7 +75,7 @@ export async function parseOpenCodeUsageDatabase(
   const db = new Database(dbPath, { readonly: true, fileMustExist: true })
   try {
     db.pragma('query_only = ON')
-    const events: OpenCodeUsageAttributedEvent[] = []
+    const accumulator = openCodeUsageAggregation.createAccumulator()
     const claimedBySessionId = new Map<string, boolean>()
     let hasDeferredClaims = false
     for (const row of selectUsageRows(db)) {
@@ -95,12 +95,12 @@ export async function parseOpenCodeUsageDatabase(
       }
       const attributed = await attributeOpenCodeUsageEvent(parsed, resolveWorktree)
       if (attributed) {
-        events.push(attributed)
+        accumulator.add(attributed)
       }
     }
     return {
       ...processedDatabase,
-      ...openCodeUsageAggregation.aggregate(events),
+      ...accumulator.finalize(),
       ownedSessionIds: [...claimedBySessionId.entries()]
         .filter(([, owned]) => owned)
         .map(([sessionId]) => sessionId),
