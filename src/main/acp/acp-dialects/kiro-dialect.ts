@@ -100,6 +100,7 @@ function modelErrorWithoutSignOut(error: AcpAgentError): boolean {
 export const KIRO_ACP_DIALECT: AcpDialect = {
   authenticationRequired: (error) => error.code === -32000 && !modelErrorWithoutSignOut(error),
   sessionAuthenticationRequired: (error) => !modelErrorWithoutSignOut(error),
+  reopenRefusedKeepSession: modelErrorWithoutSignOut,
   normalizeToolUpdate,
   notification: contextUsage,
   skillDescription: (command) =>

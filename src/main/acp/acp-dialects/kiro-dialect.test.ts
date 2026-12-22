@@ -124,11 +124,13 @@ it('does not treat a Kiro model transport error as a sign-out', () => {
   expect(settled.caught).toBe(reset)
   expect(settled.caught).not.toBeInstanceOf(AcpAuthRequiredError)
   expect(settled.answered).toEqual([])
+  expect(KIRO_ACP_DIALECT.reopenRefusedKeepSession?.(reset)).toBe(true)
 
   const auth = new AcpAgentError(-32000, 'Authentication required')
   const signedOut = settleKiroError(auth)
   expect(signedOut.caught).toBeInstanceOf(AcpAuthRequiredError)
   expect(signedOut.answered).toEqual([false])
+  expect(KIRO_ACP_DIALECT.reopenRefusedKeepSession?.(auth)).toBe(false)
 
   const registry = new AcpAgentError(-32000, 'Authentication required', {
     errorType: 'ModelRegistryUnauthenticatedError',
