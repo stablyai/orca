@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DeferredProviderOwner } from './deferred-provider-owner'
 import type { ProviderSpawnSpec } from './provider-process-supervisor'
 import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
+import { ProviderOwnerListener } from './provider-owner-channels'
 import type * as WorkerChildModule from '../worker-thread-child-process/worker-thread-child-process'
 import { WorkerThreadChildProcessHost } from '../worker-thread-child-process/worker-thread-child-process'
 import { serveWorkerThreadChildProcesses } from '../worker-thread-child-process/worker-thread-child-process-server'
@@ -11,7 +12,7 @@ import type { WorkerRequestTransport } from '../worker-threads/worker-thread-tra
 
 const workerMock: {
   readyNow: boolean
-  host: WorkerThreadChildProcessHost | null
+  host: Pick<WorkerThreadChildProcessHost, 'spawnProviderOwner'> | null
 } = vi.hoisted(() => ({
   readyNow: false,
   host: null
@@ -186,5 +187,68 @@ describe.skipIf(process.platform === 'win32')('launchProviderOwnerOnWorker', () 
     expect(spawnHere).toHaveBeenCalledTimes(1)
     expect(errors.map((error) => error.message)).toEqual(['fallback-ran'])
     expect(owner.pid).toBeUndefined()
+  })
+})
+
+describe('launchProviderOwnerOnWorker expired deadline', () => {
+  const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!
+
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', originalPlatform)
+    workerMock.readyNow = false
+    workerMock.host = null
+    vi.restoreAllMocks()
+  })
+
+  it('consumes a late worker failure when the deadline is spent and falls back to spawnHere', async () => {
+    // Windows launches on main before the deadline path; exercise the POSIX branch on every host.
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    workerMock.readyNow = true
+    const late = Promise.withResolvers<never>()
+    workerMock.host = { spawnProviderOwner: () => late.promise }
+    vi.spyOn(ProviderOwnerListener.prototype, 'listen').mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      return '/tmp/orca-provider-owner.sock'
+    })
+    vi.spyOn(ProviderOwnerListener.prototype, 'close').mockResolvedValue(undefined)
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown): void => {
+      unhandled.push(reason)
+    }
+    process.on('unhandledRejection', onUnhandled)
+    try {
+      const owner = new DeferredProviderOwner()
+      for (const stream of owner.stdio) {
+        stream?.on('error', () => {})
+      }
+      const spawnHere = vi.fn(() => {
+        throw new Error('fallback-ran')
+      })
+      const errors: Error[] = []
+      owner.on('error', (error: Error) => errors.push(error))
+      const spec: ProviderSpawnSpec = {
+        program: process.execPath,
+        args: ['-e', 'process.exit(0)'],
+        command: process.execPath,
+        env: process.env,
+        cwd: process.cwd(),
+        detached: true,
+        supervised: true,
+        lifetime: 'one-shot',
+        closeRequest: 'stdin-end-and-sigterm',
+        stdinEndGraceMs: 1_000,
+        sigtermGraceMs: 3_000
+      }
+
+      await launchProviderOwnerOnWorker(owner, spec, spawnHere, 5)
+      late.reject(new Error('Provider owner connection failed'))
+      await new Promise<void>((resolve) => setImmediate(resolve))
+
+      expect(spawnHere).toHaveBeenCalledTimes(1)
+      expect(errors.map((error) => error.message)).toEqual(['fallback-ran'])
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', onUnhandled)
+    }
   })
 })

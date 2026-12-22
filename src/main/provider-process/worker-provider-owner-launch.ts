@@ -12,6 +12,8 @@ const WORKER_READY_WAIT_MS = 500
 
 function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
   if (timeoutMs <= 0) {
+    // The work may already be in flight; consume its late rejection so only the timeout surfaces.
+    void promise.catch(() => {})
     return Promise.reject(new Error('Worker provider launch timed out'))
   }
   let timer: NodeJS.Timeout | undefined
