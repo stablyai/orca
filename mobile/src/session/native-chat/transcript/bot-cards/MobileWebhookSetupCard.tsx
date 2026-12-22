@@ -2,7 +2,7 @@
 // sample call one tap away. Drawn in place of the saved row, so the URL is never folded away.
 import { useContext, useEffect, useRef, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
-import { Check, ChevronDown, ChevronRight, Webhook } from 'lucide-react-native'
+import { Webhook } from 'lucide-react-native'
 import {
   webhookAdapterName,
   webhookStatusFact
@@ -21,16 +21,15 @@ import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
-import { spacing, typography } from '../../../../theme/mobile-theme'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
-import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { BOT_CARD_GLYPH_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { MobileBotCardBlocker, MobileBotCardFooter } from './MobileBotCardParts'
 import { mobileWebhookStatus } from './MobileBotWebhookCard'
-import { MobileGoogleSetupReceipt } from './MobileGoogleSetupCardParts'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 const MASK = '••••••••'
@@ -41,7 +40,7 @@ type Hook = {
   lastCall: { at: number; signatureValid: boolean } | null
 }
 
-// Hooks whose URL was copied here this session, so the receipt survives the row scrolling away.
+// Hooks whose URL was copied here this session, so Copied survives the row scrolling away.
 const copiedHooks = new Set<string>()
 
 export function MobileWebhookSetupCard({
@@ -187,90 +186,85 @@ export function MobileWebhookSetupCard({
     : hook && hook.state !== 'live'
       ? { label: mobileWebhookStatus(webhookStatusFact(hook), now, t), on: false }
       : null
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = chatMetaType(fontScale)
   return (
-    <View style={styles.wrap}>
-      <MobileBotCardFrame
-        avatar={<Webhook size={14} color={colors.textMuted} />}
-        heading={t('chat.botCards.webhookSetup.heading', 'Set up a webhook')}
-        trailing={
-          status ? (
-            <Text style={[status.on ? styles.on : styles.muted, meta]}>{`· ${status.label}`}</Text>
-          ) : null
-        }
-        title={name}
-        meta={
-          <MobileBotCardMeta fontScale={fontScale}>
-            {called && hook
-              ? mobileWebhookStatus(webhookStatusFact(hook), now, t)
-              : t('chat.botCards.webhookSetup.hint', 'Point your service at this URL')}
-          </MobileBotCardMeta>
-        }
-        fontScale={fontScale}
-        testID={`webhook-setup-card:${hookId}`}
-      >
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={
-              pending
+    <MobileBotCardFrame
+      tile={<Webhook size={BOT_CARD_GLYPH_SIZE} color={colors.textSecondary} strokeWidth={2} />}
+      title={name}
+      why={
+        called && hook
+          ? mobileWebhookStatus(webhookStatusFact(hook), now, t)
+          : t('chat.botCards.webhookSetup.hint', 'Point your service at this URL')
+      }
+      accessory={
+        status ? (
+          <Text style={[status.on ? styles.on : styles.muted, meta]}>{status.label}</Text>
+        ) : null
+      }
+      footer={
+        <MobileBotCardFooter
+          actions={[
+            {
+              label: pending
                 ? t('chat.botCards.webhookSetup.gettingUrl', 'Getting the URL…')
                 : copied
                   ? t('chat.botCards.webhook.copied', 'Copied')
-                  : t('chat.botCards.webhook.copyUrl', 'Copy URL')
-            }
-            Icon={copied && !pending ? Check : undefined}
-            primary={!called}
-            disabled={pending || busy || !client}
-            onPress={() => copy('url')}
-          />
-          {pending || !hook ? null : (
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.webhookSetup.keyAndSecret', 'Key and signing secret')}
-              TrailingIcon={open ? ChevronDown : ChevronRight}
-              onPress={() => setOpen((value) => !value)}
-            />
-          )}
-        </MobileBotCardActions>
-        {open && hook ? (
-          <View>
-            <Field
-              label={t('chat.botCards.webhookSetup.headerKey', 'Header key')}
-              value={`Bearer ${MASK}`}
-              action={t('chat.botCards.webhookSetup.copy', 'Copy')}
-              onPress={busy ? undefined : () => copy('key')}
-              fontScale={fontScale}
-            />
-            <Field
-              label={t('chat.botCards.webhookSetup.signingSecret', 'Signing secret')}
-              value={
-                hook.adapter
-                  ? webhookAdapterName(hook.adapter)
-                  : t('chat.botCards.webhookSetup.noSecret', 'None')
-              }
-              fontScale={fontScale}
-            />
-            <Field
-              label={t('chat.botCards.webhookSetup.sampleCall', 'Sample call')}
-              value={t('chat.botCards.webhookSetup.sampleNote', 'Starts a real run')}
-              action={t('chat.botCards.webhookSetup.send', 'Send')}
-              onPress={busy || hook.state !== 'live' ? undefined : sendSample}
-              fontScale={fontScale}
-            />
-          </View>
-        ) : null}
-        {note ? (
-          <Text style={[note.failed ? styles.error : styles.muted, meta]}>
-            {note.hostUpdate ? <WebhookHostUpdateLine /> : note.text}
-          </Text>
-        ) : null}
-      </MobileBotCardFrame>
-      {copied ? (
-        <MobileGoogleSetupReceipt
-          text={t('chat.botCards.webhookSetup.copiedReceipt', '✓ URL copied')}
+                  : t('chat.botCards.webhook.copyUrl', 'Copy URL'),
+              disabled: pending || busy || !client,
+              onPress: () => copy('url')
+            },
+            pending || !hook
+              ? null
+              : {
+                  label: t('chat.botCards.webhookSetup.keyAndSecret', 'Key and signing secret'),
+                  onPress: () => setOpen((value) => !value)
+                }
+          ]}
           fontScale={fontScale}
         />
+      }
+      fontScale={fontScale}
+      testID={`webhook-setup-card:${hookId}`}
+    >
+      {open && hook ? (
+        <View>
+          <Field
+            label={t('chat.botCards.webhookSetup.headerKey', 'Header key')}
+            value={`Bearer ${MASK}`}
+            action={t('chat.botCards.webhookSetup.copy', 'Copy')}
+            onPress={busy ? undefined : () => copy('key')}
+            fontScale={fontScale}
+          />
+          <Field
+            label={t('chat.botCards.webhookSetup.signingSecret', 'Signing secret')}
+            value={
+              hook.adapter
+                ? webhookAdapterName(hook.adapter)
+                : t('chat.botCards.webhookSetup.noSecret', 'None')
+            }
+            fontScale={fontScale}
+          />
+          <Field
+            label={t('chat.botCards.webhookSetup.sampleCall', 'Sample call')}
+            value={t('chat.botCards.webhookSetup.sampleNote', 'Starts a real run')}
+            action={t('chat.botCards.webhookSetup.send', 'Send')}
+            onPress={busy || hook.state !== 'live' ? undefined : sendSample}
+            fontScale={fontScale}
+          />
+        </View>
       ) : null}
-    </View>
+      {note?.failed ? (
+        <MobileBotCardBlocker
+          tone="red"
+          text={note.hostUpdate ? <WebhookHostUpdateLine /> : note.text}
+          fontScale={fontScale}
+        />
+      ) : note ? (
+        <MobileBotCardMeta fontScale={fontScale} lines={2}>
+          {note.text}
+        </MobileBotCardMeta>
+      ) : null}
+    </MobileBotCardFrame>
   )
 }
 
@@ -288,7 +282,7 @@ function Field({
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = chatMetaType(fontScale)
   return (
     <View style={styles.field}>
       <Text style={[styles.fieldLabel, meta]}>{label}</Text>
@@ -309,10 +303,8 @@ function Field({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  wrap: { gap: spacing.xs },
-  on: { color: colors.statusGreen },
+  on: { color: colors.statusGreen, fontWeight: '500' },
   muted: { color: colors.textMuted },
-  error: { color: colors.statusRed },
   field: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -323,7 +315,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   fieldLabel: { width: 100, color: colors.textMuted },
   fieldValue: { flex: 1, color: colors.textPrimary },
-  fieldAction: { color: colors.textPrimary, fontWeight: '600' },
+  fieldAction: { color: colors.textPrimary, fontWeight: '500' },
   disabled: { opacity: 0.4 }
 }))
 

@@ -1363,7 +1363,6 @@
           "adminBlocked": "会社の Google 管理者が {{services}} をブロックしています。",
           "checkFailed": "Orca は {{services}} を確認できませんでした。"
         },
-        "ownerStep": "3 ステップ中 {{step}} ステップ目",
         "adminRequest": "管理コンソール（セキュリティ › API の制御 › サードパーティ製アプリのアクセスを管理）で、この Google アプリを「信頼できる」に設定してください: {{clientId}}"
       },
       "importDone": {
@@ -1446,7 +1445,6 @@
         "browse": "その他のアプリを見る"
       },
       "webhookSetup": {
-        "heading": "Webhook を設定",
         "on": "オン",
         "hint": "サービスの送信先をこの URL に設定してください",
         "gettingUrl": "URL を取得中…",
@@ -1457,8 +1455,7 @@
         "noSecret": "なし",
         "sampleCall": "サンプル呼び出し",
         "sampleNote": "実際の実行が始まります",
-        "send": "送信",
-        "copiedReceipt": "✓ URL をコピーしました"
+        "send": "送信"
       }
     },
     "eventRow": {
@@ -7509,7 +7506,6 @@
       "google": "Gmail、カレンダー、Drive でボットに作業させ、新着メールでオートメーションを開始します。",
       "linear": "@メンションまたは割り当てでボットに Issue を任せ、Linear のイベントでオートメーションを開始します。",
       "github": "@メンションでボットに作業を任せ、GitHub のイベントでオートメーションを開始します。",
-      "heading": "サービスを接続",
       "connect": "{{service}} に接続"
     },
     "groups": {
@@ -8615,8 +8611,6 @@
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
       "retryFailed": "再試行できませんでした。少し待ってからお試しください。",
-      "subtitle": "新規ボット · {{agent}} で動作",
-      "setup": "設定",
       "failed": "設定を完了できませんでした",
       "tryAgain": "再試行",
       "reading": "環境を把握しています…",

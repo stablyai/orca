@@ -13,7 +13,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { BOT_CARD_AVATAR_SIZE, MobileBotCardActions } from './MobileBotCardFrame'
+import { BOT_CARD_AVATAR_SIZE, MobileBotCardActions } from './MobileBotCardLegacyFrame'
 import {
   composioAppRead,
   composioCancelConnect,

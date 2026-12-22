@@ -1421,7 +1421,6 @@
           "adminBlocked": "你公司的 Google 管理员已阻止 {{services}}",
           "checkFailed": "Orca 无法检查 {{services}}"
         },
-        "ownerStep": "第 {{step}} 步，共 3 步",
         "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}"
       },
       "importDone": {
@@ -1504,7 +1503,6 @@
         "browse": "浏览更多应用"
       },
       "webhookSetup": {
-        "heading": "设置 Webhook",
         "on": "已开启",
         "hint": "将你的服务指向此 URL",
         "gettingUrl": "正在获取 URL…",
@@ -1515,8 +1513,7 @@
         "noSecret": "无",
         "sampleCall": "示例调用",
         "sampleNote": "会启动一次真实运行",
-        "send": "发送",
-        "copiedReceipt": "✓ 已复制 URL"
+        "send": "发送"
       }
     },
     "eventRow": {
@@ -7468,7 +7465,6 @@
       "google": "让 bot 在你的 Gmail、日历和云端硬盘中工作，并在收到新邮件时启动自动化",
       "linear": "通过 @ 提及 bot 或将议题分配给它来移交议题，并在发生 Linear 事件时启动自动化",
       "github": "通过 @ 提及把工作交给 bot，并在发生 GitHub 事件时启动自动化",
-      "heading": "连接服务",
       "connect": "连接 {{service}}"
     },
     "section": {
@@ -8654,8 +8650,6 @@
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",
       "retryFailed": "无法重试。请稍后再试",
-      "subtitle": "你的新 bot · 由你的 {{agent}} 驱动",
-      "setup": "初始设置",
       "failed": "无法完成设置",
       "tryAgain": "重试",
       "reading": "正在了解你的工作环境…",

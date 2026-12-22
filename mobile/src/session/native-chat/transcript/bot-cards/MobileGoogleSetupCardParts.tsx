@@ -15,7 +15,7 @@ import { pressedStyle, spacing, typography } from '../../../../theme/mobile-them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardLegacyFrame'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 

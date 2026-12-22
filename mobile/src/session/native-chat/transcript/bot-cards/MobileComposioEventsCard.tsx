@@ -11,7 +11,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardActions } from './MobileBotCardLegacyFrame'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
 import {
   composioEventsByHand,

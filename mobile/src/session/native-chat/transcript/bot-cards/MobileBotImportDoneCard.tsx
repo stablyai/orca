@@ -1,13 +1,14 @@
 // What an import brought over (`orca bot import done`), as the desktop's card: each thing made, with Open
 // where the phone has its page, what stayed in the old app, and when to turn the paused automations on.
 import { Pressable, Text, View } from 'react-native'
-import { Check, ChevronRight, CirclePause } from 'lucide-react-native'
+import { ChevronRight, CircleCheck, CirclePause } from 'lucide-react-native'
 import type { BotImportDone } from '../../../../../../src/shared/bots/bot-import-cards'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import { BOT_CARD_GLYPH_SIZE, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { MobileBotCardBlocker } from './MobileBotCardParts'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { useBotPanelOpener } from '../../../../bots/bot-item-open'
 import { MobileGoogleSetupOnComputer } from './MobileGoogleSetupCardParts'
@@ -37,24 +38,22 @@ export function MobileBotImportDoneCard({
       ? () => panel.open({ settings: kind })
       : null
   }
-  const meta = scaledType(typography.metaSize, fontScale, 4)
+  const meta = chatMetaType(fontScale)
   return (
     <MobileBotCardFrame
-      avatar={<Check size={14} color={colors.textMuted} />}
-      heading={t('chat.botCards.importDone.heading', 'Import finished')}
+      tile={<CircleCheck size={BOT_CARD_GLYPH_SIZE} color={colors.textSecondary} strokeWidth={2} />}
       title={t('chat.botCards.importDone.title', '{{name}} came over from {{app}}', {
         name: done.name,
         app: done.app
       })}
+      why={t('chat.botCards.importDone.heading', 'Import finished')}
       fontScale={fontScale}
     >
       {done.created.map((entry) => {
         const open = opener(entry)
         const text = (
           <View style={styles.text}>
-            <Text style={[styles.what, scaledType(typography.bodySize, fontScale, 4)]}>
-              {entry.what}
-            </Text>
+            <Text style={[styles.what, chatRowType(fontScale)]}>{entry.what}</Text>
             {entry.detail ? <Text style={[styles.detail, meta]}>{entry.detail}</Text> : null}
           </View>
         )
@@ -87,16 +86,16 @@ export function MobileBotImportDoneCard({
             })}
       </MobileBotCardMeta>
       {done.paused ? (
-        <View style={styles.paused}>
-          <CirclePause size={14} color={colors.statusAmber} />
-          <Text style={[styles.pausedText, meta]}>
-            {t(
-              'chat.botCards.importDone.paused',
-              'Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in {{app}}.',
-              { app: done.app }
-            )}
-          </Text>
-        </View>
+        <MobileBotCardBlocker
+          tone="amber"
+          icon={CirclePause}
+          text={t(
+            'chat.botCards.importDone.paused',
+            'Automations are paused so nothing runs twice. Turn them on once the old bot is switched off in {{app}}.',
+            { app: done.app }
+          )}
+          fontScale={fontScale}
+        />
       ) : null}
       {!panel && done.created.some((entry) => entry.kind === 'soul' || entry.kind === 'memory') ? (
         <MobileGoogleSetupOnComputer
@@ -114,9 +113,7 @@ export function MobileBotImportDoneCard({
 const stylesSheet = themedStyleSheet((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, minHeight: 36 },
   text: { flex: 1, minWidth: 0, gap: 1 },
-  what: { color: colors.textPrimary, fontWeight: '600' },
+  what: { color: colors.textPrimary, fontWeight: '500' },
   detail: { color: colors.textMuted },
-  open: { color: colors.textPrimary, fontWeight: '600' },
-  paused: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
-  pausedText: { flex: 1, color: colors.textSecondary }
+  open: { color: colors.textPrimary, fontWeight: '500' }
 }))

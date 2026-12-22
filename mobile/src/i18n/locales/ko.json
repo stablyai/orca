@@ -634,7 +634,6 @@
           "adminBlocked": "회사의 Google 관리자가 {{services}}을(를) 차단했습니다.",
           "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다."
         },
-        "ownerStep": "3단계 중 {{step}}단계",
         "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
       },
       "importDone": {
@@ -717,7 +716,6 @@
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {
-        "heading": "웹훅 설정",
         "on": "켜짐",
         "hint": "서비스가 이 URL을 호출하도록 설정하세요",
         "gettingUrl": "URL 가져오는 중…",
@@ -728,8 +726,7 @@
         "noSecret": "없음",
         "sampleCall": "샘플 호출",
         "sampleNote": "실제 실행이 시작됩니다",
-        "send": "보내기",
-        "copiedReceipt": "✓ URL 복사됨"
+        "send": "보내기"
       }
     },
     "pairedServerAsk": {
@@ -7994,7 +7991,6 @@
       "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
       "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
       "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
-      "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
     "section": {
@@ -9139,8 +9135,6 @@
       "stepCreate": "봇 만들기",
       "stepReply": "첫 메시지",
       "retryFailed": "다시 시도할 수 없습니다. 잠시 후 시도하세요.",
-      "subtitle": "새 봇 · {{agent}} 실행",
-      "setup": "설정",
       "failed": "설정을 마치지 못했습니다",
       "tryAgain": "다시 시도",
       "reading": "설정을 파악하는 중…",

@@ -11,11 +11,16 @@ import {
 } from '../../../../../../src/shared/bots/bot-import-cards'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import {
+  BOT_CARD_GLYPH_SIZE,
+  MobileBotCardCapsule,
+  MobileBotCardFrame,
+  MobileBotCardMeta
+} from './MobileBotCardFrame'
+import { MobileBotCardBlocker, MobileBotCardFooter } from './MobileBotCardParts'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
@@ -48,6 +53,8 @@ export function MobileBotImportPlanCard({
   const t = useMobileTranslation()
   const answer = useMobileBotOfferAnswer(plan.botId, cardId)
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set())
+  // Not now leaves a capsule; tapping it brings the plan back, which can still be imported.
+  const [reopened, setReopened] = useState(false)
   const items = plan.items.map((item, index) => ({ ...item, index }))
   const bringable = items.filter((item) => ticks(item.group))
   const { sent } = answer
@@ -67,17 +74,70 @@ export function MobileBotImportPlanCard({
     }
     setUnticked(next)
   }
-  const meta = scaledType(typography.metaSize, fontScale, 4)
-  const body = scaledType(typography.bodySize, fontScale, 4)
+  const meta = chatMetaType(fontScale)
+  const body = chatRowType(fontScale)
+  if (sent !== null) {
+    return (
+      <MobileBotCardCapsule
+        label={`${plan.name} · ${
+          chosen.length === 1
+            ? t('chat.botCards.importPlan.askedOne', 'Asked to import 1 item')
+            : t('chat.botCards.importPlan.askedMany', 'Asked to import {{count}} items', {
+                count: chosen.length
+              })
+        }`}
+        fontScale={fontScale}
+        testID={`bot-import-plan-card:${cardId}`}
+      />
+    )
+  }
+  if (answer.dismissed && !reopened) {
+    return (
+      <MobileBotCardCapsule
+        label={t('chat.botCards.importPlan.dismissedCapsule', 'Import from {{app}} not now', {
+          app: plan.app
+        })}
+        onPress={() => setReopened(true)}
+        fontScale={fontScale}
+        testID={`bot-import-plan-card:${cardId}`}
+      />
+    )
+  }
   return (
     <MobileBotCardFrame
-      avatar={<Download size={14} color={colors.textMuted} />}
-      heading={
+      tile={<Download size={BOT_CARD_GLYPH_SIZE} color={colors.textSecondary} strokeWidth={2} />}
+      title={plan.name}
+      why={
         plan.again
           ? t('chat.botCards.importPlan.fromAgain', 'From {{app}}, again', { app: plan.app })
           : t('chat.botCards.importPlan.from', 'From {{app}}', { app: plan.app })
       }
-      title={plan.name}
+      footer={
+        <MobileBotCardFooter
+          actions={[
+            {
+              label:
+                chosen.length === 1
+                  ? t('chat.botCards.importPlan.importOne', 'Import 1 item')
+                  : t('chat.botCards.importPlan.importMany', 'Import {{count}} items', {
+                      count: chosen.length
+                    }),
+              disabled: chosen.length === 0 || !answer.ready,
+              onPress: () =>
+                answer.send(
+                  botImportAnswer(plan, leftOut),
+                  chosen.map((item) => String(item.index))
+                )
+            },
+            !answer.dismissed && {
+              label: t('chat.botCards.offer.notNow', 'Not now'),
+              disabled: !answer.ready,
+              onPress: answer.dismiss
+            }
+          ]}
+          fontScale={fontScale}
+        />
+      }
       fontScale={fontScale}
       testID={`bot-import-plan-card:${cardId}`}
     >
@@ -125,55 +185,16 @@ export function MobileBotImportPlanCard({
           </View>
         )
       })}
-      {sent === null ? (
-        <>
-          <MobileBotCardMeta fontScale={fontScale} lines={2}>
-            {t(
-              'chat.botCards.importPlan.selected',
-              '{{chosen}} of {{total}} selected · keys and logins are never copied',
-              { chosen: chosen.length, total: bringable.length }
-            )}
-          </MobileBotCardMeta>
-          {answer.error ? <Text style={[styles.error, meta]}>{answer.error}</Text> : null}
-          <MobileBotCardActions>
-            {answer.dismissed ? null : (
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.offer.notNow', 'Not now')}
-                disabled={!answer.ready}
-                onPress={answer.dismiss}
-              />
-            )}
-            <MobileNativeChatNoticePill
-              label={
-                chosen.length === 1
-                  ? t('chat.botCards.importPlan.importOne', 'Import 1 item')
-                  : t('chat.botCards.importPlan.importMany', 'Import {{count}} items', {
-                      count: chosen.length
-                    })
-              }
-              primary
-              disabled={chosen.length === 0 || !answer.ready}
-              onPress={() =>
-                answer.send(
-                  botImportAnswer(plan, leftOut),
-                  chosen.map((item) => String(item.index))
-                )
-              }
-            />
-          </MobileBotCardActions>
-        </>
-      ) : (
-        <View style={styles.asked}>
-          <Check size={12} color={colors.textMuted} />
-          <MobileBotCardMeta fontScale={fontScale}>
-            {chosen.length === 1
-              ? t('chat.botCards.importPlan.askedOne', 'Asked to import 1 item')
-              : t('chat.botCards.importPlan.askedMany', 'Asked to import {{count}} items', {
-                  count: chosen.length
-                })}
-          </MobileBotCardMeta>
-        </View>
-      )}
+      <MobileBotCardMeta fontScale={fontScale} lines={2}>
+        {t(
+          'chat.botCards.importPlan.selected',
+          '{{chosen}} of {{total}} selected · keys and logins are never copied',
+          { chosen: chosen.length, total: bringable.length }
+        )}
+      </MobileBotCardMeta>
+      {answer.error ? (
+        <MobileBotCardBlocker tone="red" text={answer.error} fontScale={fontScale} />
+      ) : null}
     </MobileBotCardFrame>
   )
 }
@@ -182,7 +203,7 @@ const BOX = 16
 
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { gap: spacing.xs },
-  groupTitle: { color: colors.textSecondary, fontWeight: '600' },
+  groupTitle: { color: colors.textSecondary, fontWeight: '500' },
   item: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 3 },
   box: {
     width: BOX,
@@ -200,7 +221,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
   what: { color: colors.textPrimary },
   whatOff: { color: colors.textMuted },
   to: { color: colors.textMuted },
-  why: { color: colors.textMuted },
-  asked: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  error: { color: colors.statusRed }
+  why: { color: colors.textMuted }
 }))

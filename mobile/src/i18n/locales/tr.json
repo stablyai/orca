@@ -1429,7 +1429,6 @@
           "adminBlocked": "Şirketinizin Google yöneticisi şu hizmetleri engelledi: {{services}}.",
           "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}."
         },
-        "ownerStep": "3 adımdan {{step}}. adım",
         "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}"
       },
       "importDone": {
@@ -1512,7 +1511,6 @@
         "browse": "Daha fazla uygulamaya göz at"
       },
       "webhookSetup": {
-        "heading": "Webhook kur",
         "on": "Açık",
         "hint": "Servisinizi bu URL’ye yönlendirin",
         "gettingUrl": "URL alınıyor…",
@@ -1523,8 +1521,7 @@
         "noSecret": "Yok",
         "sampleCall": "Örnek çağrı",
         "sampleNote": "Gerçek bir çalıştırma başlatır",
-        "send": "Gönder",
-        "copiedReceipt": "✓ URL kopyalandı"
+        "send": "Gönder"
       }
     },
     "eventRow": {
@@ -8025,7 +8022,6 @@
       "google": "Botun Gmail, Takvim ve Drive'ınızda çalışmasını sağlayın ve yeni e-postalarda otomasyon başlatın.",
       "linear": "Botu @ ile anarak veya atayarak ona sorun verin ve Linear olaylarında otomasyon başlatın.",
       "github": "Botu @ ile anarak ona iş verin ve GitHub olaylarında otomasyon başlatın.",
-      "heading": "Bir hizmet bağla",
       "connected": "Bağlandı",
       "paused": "{{host}} üzerinde Orca oturumu açılana kadar duraklatıldı.",
       "onComputer": "Bağlantıyı kurmak için bilgisayarınızda Orca’yı açıp bu sohbetteki kartı kullanın.",
@@ -9047,8 +9043,6 @@
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
-      "subtitle": "Yeni botunuz · {{agent}} ile çalışır",
-      "setup": "Kurulum",
       "failed": "Kurulum tamamlanamadı",
       "tryAgain": "Tekrar dene",
       "reading": "Kurulumunuz tanınıyor…",

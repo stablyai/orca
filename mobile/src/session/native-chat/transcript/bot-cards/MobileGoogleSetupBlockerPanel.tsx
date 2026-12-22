@@ -13,7 +13,7 @@ import { spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardActions } from './MobileBotCardLegacyFrame'
 import { googleStatusRead } from './mobile-bot-card-operations'
 import { answerMobileGoogleSetup } from './mobile-google-setup-store'
 import {

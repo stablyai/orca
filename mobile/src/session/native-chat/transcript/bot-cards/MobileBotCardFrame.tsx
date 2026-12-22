@@ -1,90 +1,127 @@
-import type { ReactNode } from 'react'
+// One anatomy for every bot setup card: a tile with the service or bot, a title, one line of why and
+// a step chip; then the card's body; then one filled button and at most one quiet text action, with
+// anything else behind a ⋯. A finished or dismissed card leaves a capsule instead.
+import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import type { LucideIcon } from 'lucide-react-native'
+import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { stylesSheet } from '../agent-messages/mobile-agent-message-card-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import {
+  CHAT_CARD_GAP,
+  CHAT_CARD_INSET,
+  CHAT_CARD_SLOT,
+  chatCardEdge
+} from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
+import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 
-export const BOT_CARD_AVATAR_SIZE = 24
+/** A logo or a bot's face inside the tile. */
+export const BOT_CARD_AVATAR_SIZE = 22
+/** A lucide glyph inside the tile. */
+export const BOT_CARD_GLYPH_SIZE = 16
 
-/** Every phone bot card: the compact chat card, a 24 pt avatar, a heading over a 14 pt title, and its
- *  body. `onToggle` makes the head fold the card open. */
+/** Whether a card's body draws anything: an empty fragment would still open a gap above the buttons. */
+function drawsSomething(node: ReactNode): boolean {
+  return Children.toArray(node).some((child) =>
+    isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment
+      ? drawsSomething(child.props.children)
+      : true
+  )
+}
+
 export function MobileBotCardFrame({
-  avatar,
-  heading,
-  trailing,
+  tile,
   title,
-  titleLines = 1,
-  meta,
+  titleLines = 2,
+  why,
+  step,
+  accessory,
+  footer,
   fontScale,
   onToggle,
   expanded,
   testID,
   children
 }: {
-  avatar: ReactNode
-  heading?: string
-  trailing?: ReactNode
-  title?: string
+  tile: ReactNode
+  title: string
   titleLines?: number
-  meta?: ReactNode
+  /** One line of why under the title: a string, or the card's own meta line. */
+  why?: ReactNode
+  /** "3 of 4", in a chip on the right. */
+  step?: string | null
+  /** On the right when there's no step, e.g. the fold's chevron. */
+  accessory?: ReactNode
+  footer?: ReactNode
   fontScale: number
+  /** Folds the card's details open from the header. */
   onToggle?: () => void
   expanded?: boolean
   testID?: string
   children?: ReactNode
 }): React.JSX.Element {
-  const card = useThemedStyles(stylesSheet)
   const styles = useThemedStyles(stylesThemedSheet)
   const head = (
     <View style={styles.head}>
-      <View style={styles.avatar}>{avatar}</View>
-      <View style={styles.text}>
-        {heading || trailing ? (
-          <View style={styles.headingLine}>
-            {heading ? (
-              <Text
-                numberOfLines={1}
-                style={[styles.heading, scaledType(typography.metaSize, fontScale, 4)]}
-              >
-                {heading}
-              </Text>
-            ) : null}
-            {trailing}
-          </View>
-        ) : null}
-        {title ? (
-          <Text
-            numberOfLines={titleLines}
-            style={[styles.title, scaledType(typography.bodySize, fontScale, 4)]}
-          >
-            {title}
-          </Text>
-        ) : null}
-        {meta}
+      <View style={styles.tile}>{tile}</View>
+      <View style={styles.words}>
+        <Text numberOfLines={titleLines} style={[styles.title, chatRowType(fontScale)]}>
+          {title}
+        </Text>
+        {typeof why === 'string' ? (
+          <MobileBotCardWhy fontScale={fontScale}>{why}</MobileBotCardWhy>
+        ) : (
+          why
+        )}
       </View>
+      {step ? (
+        <Text style={[styles.step, { fontSize: 12 * fontScale, lineHeight: 18 * fontScale }]}>
+          {step}
+        </Text>
+      ) : (
+        accessory
+      )}
     </View>
   )
   return (
-    <View style={card.compactCard} testID={testID}>
+    <View style={styles.card} testID={testID}>
       {onToggle ? (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: expanded === true }}
           onPress={onToggle}
-          style={styles.toggle}
         >
           {head}
         </Pressable>
       ) : (
         head
       )}
-      {children ? <View style={styles.body}>{children}</View> : null}
+      {drawsSomething(children) ? <View style={styles.body}>{children}</View> : null}
+      {footer ? <View style={styles.column}>{footer}</View> : null}
     </View>
   )
 }
 
-/** A card's meta line under its title, 12 pt. */
+/** The line of why under a card's title. */
+export function MobileBotCardWhy({
+  children,
+  fontScale,
+  lines = 2
+}: {
+  children: ReactNode
+  fontScale: number
+  lines?: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(stylesThemedSheet)
+  return (
+    <Text numberOfLines={lines} style={[styles.why, chatMetaType(fontScale)]}>
+      {children}
+    </Text>
+  )
+}
+
+/** A quiet line in a card's body. */
 export function MobileBotCardMeta({
   children,
   fontScale,
@@ -96,46 +133,101 @@ export function MobileBotCardMeta({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   return (
-    <Text
-      numberOfLines={lines}
-      style={[styles.meta, scaledType(typography.metaSize, fontScale, 4)]}
-    >
+    <Text numberOfLines={lines} style={[styles.meta, chatMetaType(fontScale)]}>
       {children}
     </Text>
   )
 }
 
-/** The card's left-aligned row of pills. */
+/** A left-aligned row of pills, for a card outside the setup anatomy (a tool the bot added). */
 export function MobileBotCardActions({ children }: { children: ReactNode }): React.JSX.Element {
   const styles = useThemedStyles(stylesThemedSheet)
   return <View style={styles.actions}>{children}</View>
 }
 
+/** What a finished or dismissed card leaves: a centred capsule. Tapping it reopens the choice. */
+export function MobileBotCardCapsule({
+  label,
+  onPress,
+  accessibilityLabel,
+  fontScale,
+  testID
+}: {
+  label: string
+  onPress?: () => void
+  accessibilityLabel?: string
+  fontScale: number
+  testID?: string
+}): React.JSX.Element {
+  return (
+    <MobileNativeChatCapsules>
+      <MobileNativeChatCapsule
+        label={label}
+        {...(onPress ? { onPress } : {})}
+        {...(accessibilityLabel ? { accessibilityLabel } : {})}
+        fontScale={fontScale}
+        {...(testID ? { testID } : {})}
+      />
+    </MobileNativeChatCapsules>
+  )
+}
+
+/** A card this phone can't draw: what it is, and where to finish it. The host's own line is read
+ *  out with it. */
+export function MobileBotCardFallback({
+  icon,
+  title,
+  meta,
+  fallback,
+  fontScale
+}: {
+  icon: LucideIcon
+  title: string
+  meta: string
+  fallback?: string
+  fontScale: number
+}): React.JSX.Element {
+  return (
+    <View accessible accessibilityLabel={[title, meta, fallback].filter(Boolean).join(', ')}>
+      <MobileNativeChatStatusCard
+        icon={icon}
+        tone="neutral"
+        title={title}
+        meta={meta}
+        fontScale={fontScale}
+      />
+    </View>
+  )
+}
+
 const stylesThemedSheet = themedStyleSheet((colors) => ({
-  toggle: { borderRadius: radii.surface },
-  head: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    minHeight: 44
-  },
-  avatar: {
-    width: BOT_CARD_AVATAR_SIZE,
-    height: BOT_CARD_AVATAR_SIZE,
-    borderRadius: BOT_CARD_AVATAR_SIZE / 4,
+  card: { padding: CHAT_CARD_INSET, ...chatCardEdge(colors) },
+  // The slot sits by a title and one line of why; more lines grow down, not around it.
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: CHAT_CARD_GAP },
+  tile: {
+    width: CHAT_CARD_SLOT,
+    height: CHAT_CARD_SLOT,
+    marginTop: spacing.xs,
+    borderRadius: radii.tile,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginTop: 2
+    backgroundColor: colors.translucentFill
   },
-  text: { flex: 1, minWidth: 0, gap: 1 },
-  headingLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  heading: { flexShrink: 1, color: colors.textMuted },
-  title: { color: colors.textPrimary, fontWeight: '600' },
+  words: { flex: 1, minWidth: 0 },
+  title: { color: colors.textPrimary, fontWeight: '500' },
+  why: { color: colors.textSecondary },
   meta: { color: colors.textMuted },
-  body: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, gap: spacing.sm },
+  step: {
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.pill,
+    overflow: 'hidden',
+    backgroundColor: colors.translucentFill,
+    color: colors.textSecondary,
+    fontWeight: '500'
+  },
+  // Everything under the head starts where the title does, so the card has one left edge.
+  body: { marginTop: spacing.md, marginLeft: CHAT_CARD_SLOT + CHAT_CARD_GAP, gap: spacing.sm },
+  column: { marginLeft: CHAT_CARD_SLOT + CHAT_CARD_GAP },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }
 }))

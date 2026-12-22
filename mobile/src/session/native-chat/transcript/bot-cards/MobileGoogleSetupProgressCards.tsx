@@ -16,7 +16,7 @@ import { pressedStyle, radii, spacing, typography, type } from '../../../../them
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardActions } from './MobileBotCardLegacyFrame'
 import { googleSetupStepNotes, googleSetupStepTitle } from './mobile-google-setup-copy'
 import {
   MobileGoogleSetupError,

@@ -1367,7 +1367,6 @@
           "adminBlocked": "Der Google-Administrator deines Unternehmens hat {{services}} blockiert.",
           "checkFailed": "Orca konnte {{services}} nicht prüfen."
         },
-        "ownerStep": "Schritt {{step}} von 3",
         "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}"
       },
       "importDone": {
@@ -1450,7 +1449,6 @@
         "browse": "Weitere Apps durchsuchen"
       },
       "webhookSetup": {
-        "heading": "Webhook einrichten",
         "on": "Ein",
         "hint": "Diese URL in deinem Dienst als Ziel eintragen",
         "gettingUrl": "URL wird abgerufen…",
@@ -1461,8 +1459,7 @@
         "noSecret": "Keines",
         "sampleCall": "Beispielaufruf",
         "sampleNote": "Startet einen echten Lauf",
-        "send": "Senden",
-        "copiedReceipt": "✓ URL kopiert"
+        "send": "Senden"
       }
     },
     "eventRow": {
@@ -7513,7 +7510,6 @@
       "google": "Lass den Bot in deinem Gmail, Kalender und Drive arbeiten und starte Automatisierungen bei neuen E-Mails.",
       "linear": "Gib dem Bot Issues, indem du ihn @erwähnst oder zuweist, und starte Automatisierungen bei Linear-Ereignissen.",
       "github": "Gib dem Bot Arbeit, indem du ihn @erwähnst, und starte Automatisierungen bei GitHub-Ereignissen.",
-      "heading": "Dienst verbinden",
       "connect": "{{service}} verbinden"
     },
     "groups": {
@@ -8618,8 +8614,6 @@
       "stepCreate": "Bot erstellen",
       "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",
-      "subtitle": "Dein neuer Bot · nutzt dein {{agent}}",
-      "setup": "Einrichtung",
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Lerne dein Setup kennen…",

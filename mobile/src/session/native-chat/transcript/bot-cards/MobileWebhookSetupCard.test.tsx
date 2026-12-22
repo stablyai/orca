@@ -32,6 +32,8 @@ vi.mock('react-native', () => ({
   },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
 }))
+// The footer's ⋯ sheet slides with reanimated; this card never puts anything behind it.
+vi.mock('../../../../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: () => null }))
 // The update line reads routes and the host catalog; the card only shows its text.
 vi.mock('../../../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: 'Needs a newer Orca on Mac', action: null })
@@ -94,7 +96,7 @@ const pill = (label: string) =>
   )[0]
 const text = () => JSON.stringify(tree!.toJSON())
 
-it('copies the key-bearing URL from the setup card and keeps a receipt', async () => {
+it('copies the key-bearing URL from the setup card', async () => {
   const client = mount(HOOK)
   client.requests[0]?.resolve(card('live'))
   await flush()
@@ -106,7 +108,6 @@ it('copies the key-bearing URL from the setup card and keeps a receipt', async (
   client.requests[1]?.resolve(revealed)
   await flush()
   expect(written).toEqual([URL])
-  expect(text()).toContain('✓ URL copied')
 })
 
 it('says the key was copied, and a card gone before the host answers copies nothing', async () => {

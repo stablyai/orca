@@ -13,7 +13,7 @@ import { useRouteCapability } from '../../../../worktree/execution-hosts/use-rou
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions } from './MobileBotCardFrame'
+import { MobileBotCardActions } from './MobileBotCardLegacyFrame'
 import { googleStatusRead } from './mobile-bot-card-operations'
 import { googleServicesList, googleSetupOwnerStep } from './mobile-google-setup-copy'
 import {

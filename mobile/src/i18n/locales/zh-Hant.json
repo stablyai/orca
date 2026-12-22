@@ -1382,7 +1382,6 @@
           "adminBlocked": "你公司的 Google 管理員已阻止 {{services}}。",
           "checkFailed": "Orca 無法檢查 {{services}}。"
         },
-        "ownerStep": "第 {{step}} 步，共 3 步",
         "adminRequest": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：{{clientId}}"
       },
       "importDone": {
@@ -1465,7 +1464,6 @@
         "browse": "瀏覽更多應用程式"
       },
       "webhookSetup": {
-        "heading": "設定 Webhook",
         "on": "已開啟",
         "hint": "將你的服務指向此 URL",
         "gettingUrl": "正在取得 URL…",
@@ -1476,8 +1474,7 @@
         "noSecret": "無",
         "sampleCall": "呼叫範例",
         "sampleNote": "會啟動一次實際執行",
-        "send": "傳送",
-        "copiedReceipt": "✓ 已複製 URL"
+        "send": "傳送"
       }
     },
     "eventRow": {
@@ -7556,7 +7553,6 @@
       "google": "讓機器人使用你的 Gmail、日曆和雲端硬碟，並在收到新郵件時啟動自動化。",
       "linear": "透過 @ 提及機器人或將議題分配給它來交辦工作，並在 Linear 事件發生時啟動自動化。",
       "github": "透過 @ 提及機器人來交辦工作，並在 GitHub 事件發生時啟動自動化。",
-      "heading": "連線服務",
       "connect": "連線 {{service}}"
     },
     "section": {
@@ -8741,8 +8737,6 @@
       "stepCreate": "建立機器人",
       "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",
-      "subtitle": "你的新機器人 · 執行你的 {{agent}}",
-      "setup": "設定",
       "failed": "無法完成設定",
       "tryAgain": "重試",
       "reading": "正在瞭解你的環境…",

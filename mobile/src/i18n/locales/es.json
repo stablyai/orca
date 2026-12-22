@@ -1348,7 +1348,6 @@
           "adminBlocked": "El administrador de Google de tu empresa bloqueó {{services}}.",
           "checkFailed": "Orca no pudo comprobar {{services}}."
         },
-        "ownerStep": "Paso {{step}} de 3",
         "adminRequest": "Por favor, marca esta app de Google como De confianza en la Consola de administración (Seguridad › Controles de API › Gestionar el acceso de aplicaciones de terceros): {{clientId}}"
       },
       "importDone": {
@@ -1431,7 +1430,6 @@
         "browse": "Explorar más apps"
       },
       "webhookSetup": {
-        "heading": "Configurar un webhook",
         "on": "Activado",
         "hint": "Dirige tu servicio a esta URL",
         "gettingUrl": "Obteniendo la URL…",
@@ -1442,8 +1440,7 @@
         "noSecret": "Ninguno",
         "sampleCall": "Llamada de muestra",
         "sampleNote": "Inicia una ejecución real",
-        "send": "Enviar",
-        "copiedReceipt": "✓ URL copiada"
+        "send": "Enviar"
       }
     },
     "messageTime": {
@@ -7695,7 +7692,6 @@
       "google": "Deja que el bot trabaje en tu Gmail, Calendar y Drive, e inicia automatizaciones con correo nuevo.",
       "linear": "Pásale issues al bot mencionándolo con @ o asignándoselos, e inicia automatizaciones con eventos de Linear.",
       "github": "Pásale trabajo al bot mencionándolo con @ e inicia automatizaciones con eventos de GitHub.",
-      "heading": "Conectar un servicio",
       "connect": "Conectar {{service}}"
     },
     "groups": {
@@ -8817,8 +8813,6 @@
       "stepCreate": "Crear bot",
       "stepReply": "Primer mensaje",
       "retryFailed": "No se pudo reintentar. Prueba en un momento.",
-      "subtitle": "Tu nuevo bot · usa tu {{agent}}",
-      "setup": "Configuración",
       "failed": "No se pudo terminar la configuración",
       "tryAgain": "Probar de nuevo",
       "reading": "Conociendo tu configuración…",

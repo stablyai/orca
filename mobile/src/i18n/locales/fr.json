@@ -1374,7 +1374,6 @@
           "adminBlocked": "L’administrateur Google de votre entreprise a bloqué {{services}}.",
           "checkFailed": "Orca n’a pas pu vérifier {{services}}."
         },
-        "ownerStep": "Étape {{step}} sur 3",
         "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
       },
       "importDone": {
@@ -1457,7 +1456,6 @@
         "browse": "Parcourir d’autres apps"
       },
       "webhookSetup": {
-        "heading": "Configurer un webhook",
         "on": "Activé",
         "hint": "Faites pointer votre service vers cette URL",
         "gettingUrl": "Récupération de l’URL…",
@@ -1468,8 +1466,7 @@
         "noSecret": "Aucun",
         "sampleCall": "Appel d’exemple",
         "sampleNote": "Lance une vraie exécution",
-        "send": "Envoyer",
-        "copiedReceipt": "✓ URL copiée"
+        "send": "Envoyer"
       }
     },
     "eventRow": {
@@ -7695,7 +7692,6 @@
       "google": "Laissez le bot travailler dans votre Gmail, Agenda et Drive, et lancez des automatisations à la réception d’e-mails.",
       "linear": "Confiez des issues au bot en le @mentionnant ou en les lui assignant, et lancez des automatisations sur des événements Linear.",
       "github": "Confiez du travail au bot en le @mentionnant, et lancez des automatisations sur des événements GitHub.",
-      "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
     "groups": {
@@ -8817,8 +8813,6 @@
       "stepCreate": "Créer le bot",
       "stepReply": "Premier message",
       "retryFailed": "Impossible de réessayer. Réessayez dans un instant.",
-      "subtitle": "Votre nouveau bot · utilise votre {{agent}}",
-      "setup": "Configuration",
       "failed": "Impossible de terminer la configuration",
       "tryAgain": "Réessayer",
       "reading": "Découverte de votre configuration…",
