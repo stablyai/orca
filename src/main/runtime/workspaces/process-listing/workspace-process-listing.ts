@@ -131,7 +131,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      chatTabs: { host: chatHost, mirroredWorktreeIdByTabId },
+      chatHost,
       orchestrationByPaneKey: this.agentOrchestrationByPaneKey(),
       getSummary,
       conversationName: this.orchestrationSenderNames.agentRowNamer(),

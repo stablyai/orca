@@ -113,10 +113,7 @@ export function runtimeWorktreeAgentRowNames<T extends Pick<RuntimeWorktreeAgent
 
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
-  chatTabs?: {
-    host: StructuredAgentSessionHost | null
-    mirroredWorktreeIdByTabId: ReadonlyMap<string, string>
-  }
+  chatHost?: StructuredAgentSessionHost | null
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
   terminalTitleEvidenceByRow: ReadonlyMap<
     RuntimeWorktreePsSummary,
@@ -216,23 +213,19 @@ export function attachRuntimeWorktreeAgentRows(args: {
     }
   }
   // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
-  const tabs = args.chatTabs
-  if (tabs?.host) {
-    for (const sessionId of tabs.host.deps.store.listVisibleSessionIds()) {
-      const chat = tabs.host.readStatusSummary(sessionId)
+  const { chatHost } = args
+  if (chatHost) {
+    for (const sessionId of chatHost.deps.store.listVisibleSessionIds()) {
+      const chat = chatHost.readStatusSummary(sessionId)
       if (
         chat?.status !== null ||
         chat.sessionId !== sessionId ||
-        agentSessionStatusSleptAt(chat) !== null
+        agentSessionStatusSleptAt(chat) !== null ||
+        listedChats.has(structuredAgentSessionTabId(sessionId))
       ) {
         continue
       }
-      const tabId = structuredAgentSessionTabId(sessionId)
-      if (listedChats.has(tabId)) {
-        continue
-      }
-      const workspace = tabs.mirroredWorktreeIdByTabId.get(tabId) ?? chat.workspaceId
-      const summary = args.getSummary(workspace, connectionEvidenceHostId(null))
+      const summary = args.getSummary(chat.workspaceId, connectionEvidenceHostId(null))
       if (!summary || summary.botHome || summary.botOwner) {
         continue
       }
