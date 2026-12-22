@@ -1,5 +1,8 @@
+import {
+  signInSnapshot,
+  loginRevision
+} from '../../../../antigravity/profiles/agy-launch-selection'
 import { isAbsolute } from 'node:path'
-import { agyProfileRoutingEnabled } from '../../../../../shared/shell/launch/agents/agy-shell-function'
 import type {
   AntigravityAccountState,
   AntigravityAccountTarget
@@ -50,7 +53,8 @@ async function hostAgyInput(runtime: OrcaRuntimeService): Promise<AcpHostBackend
 /** Where new chats on this host run, and agy's own sign-in for those on its home. */
 async function hostChatRoute(
   runtime: OrcaRuntimeService,
-  input?: Awaited<ReturnType<typeof hostAgyInput>>
+  input?: Awaited<ReturnType<typeof hostAgyInput>>,
+  readSelected?: ReturnType<typeof signInSnapshot>
 ) {
   const settings = runtime.requireStore().getSettings()
   const orcaHome = !savedChatAuthIsPersonal(settings.antigravityChatAuth)
@@ -59,7 +63,7 @@ async function hostChatRoute(
     return { agy: false as const, orcaHome }
   }
   const agy = input === undefined ? await hostAgyInput(runtime) : input
-  const revision = agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() : null
+  const revision = loginRevision()
   const isCurrent = () =>
     Boolean(
       agy &&
@@ -70,18 +74,36 @@ async function hostChatRoute(
   return {
     agy:
       agy && isCurrent()
-        ? await antigravityAgySignIn(agy, undefined, isCurrent)
+        ? await antigravityAgySignIn(agy, undefined, isCurrent, readSelected)
         : ('unknown' as const),
     orcaHome
   }
 }
 
+const background = new WeakMap<
+  OrcaRuntimeService,
+  { revision: number | null; signature: string; read: ReturnType<typeof signInSnapshot> }
+>()
+
 /** Asks agy's sign-in for Google-account chats without waiting, so every surface that subscribes
  *  to it (a chat, Settings) gets an answer, not only the one that asked first. */
-export function readAgySignInInBackground(runtime: OrcaRuntimeService): void {
-  void hostChatRoute(runtime).catch((error: unknown) =>
-    console.warn("[antigravity] agy's sign-in couldn't be read:", error)
-  )
+export function readAgySignInInBackground(runtime: OrcaRuntimeService) {
+  const revision = loginRevision()
+  const signature = antigravityLaunchSettingsSignature(runtime.requireStore().getSettings())
+  const active = background.get(runtime)
+  if (revision !== null && active?.revision === revision && active.signature === signature) {
+    return active.read
+  }
+  const entry = { revision, signature, read: signInSnapshot() }
+  background.set(runtime, entry)
+  void hostChatRoute(runtime, undefined, entry.read)
+    .catch((error: unknown) => console.warn("[antigravity] agy's sign-in couldn't be read:", error))
+    .finally(() => {
+      if (background.get(runtime) === entry) {
+        background.delete(runtime)
+      }
+    })
+  return entry.read
 }
 
 /** The HOME new host agy chats launch with, when it shares the login an account switch changes;

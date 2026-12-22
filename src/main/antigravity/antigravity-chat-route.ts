@@ -275,7 +275,8 @@ export const lastAntigravityAgySignedOut = (): boolean | null =>
 export async function antigravityAgySignIn(
   input: AcpHostBackendInput,
   now: () => number = Date.now,
-  isCurrent?: () => boolean
+  isCurrent?: () => boolean,
+  readSelected = selectedAgySignIn
 ): Promise<AntigravityAgySignIn> {
   const invocationKey = agyInvocationKey(input)
   if (latestSignInInvocationKey !== invocationKey) {
@@ -283,7 +284,7 @@ export async function antigravityAgySignIn(
   }
   const invocationSeq = activeInvocationSeq
   const generation = agyLoginGeneration
-  const selected = await selectedAgySignIn(input.homePath)
+  const selected = await readSelected(input.homePath)
   const context = selected ? null : agyAuthContext(input.settings.antigravityChatAuth, input)
   if (await hasLiveSignInProof(input.command, context, now)) {
     return isCurrent?.() === false ? 'unknown' : 'signedIn'

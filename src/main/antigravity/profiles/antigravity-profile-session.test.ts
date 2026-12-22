@@ -663,3 +663,23 @@ it('checks the first private login for chats, Google method detection and pictur
   await check(false)
   noteAgyLoginChanged()
 })
+
+it('drops a computer login answer when a saved account is picked during detection', async () => {
+  const { detectAntigravityChatAuth } = await import('../antigravity-chat-auth-detect')
+  const { home, add } = await terminalFixture()
+  await add('a', 1)
+  await profileAccounts().select(null)
+  const detected = await detectAntigravityChatAuth({
+    config: () => null,
+    launchEnv: async () => ({ HOME: home }),
+    apiKeyStatus: async () => ({ saved: false, inEnvironment: false }),
+    agyLogin: async () => {
+      await profileAccounts().select('a')
+      return false
+    },
+    agyGateway: async () => true
+  })
+  expect(detected.googleSignIn.personal).toBe(true)
+  expect(detected.gateway?.available).toBe(false)
+  expect(detected.agySignedOut).toBe(false)
+})
