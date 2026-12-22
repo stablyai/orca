@@ -2,29 +2,54 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key>
-  <string>com.quibo.orcad.qb-personal</string>
-  <key>ProcessType</key>
-  <string>Background</string>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>ORCA_PROFILE_ID</key>
-    <string>qb-personal</string>
-    <key>ORCA_CLOUD_DISABLED</key>
-    <string>1</string>
-    <key>QUIBO_ENGINE_URL</key>
-    <string>http://127.0.0.1:7741</string>
-    <key>QUIBO_ORCAD_PORT</key>
-    <string>17742</string>
-  </dict>
-  <key>KeepAlive</key>
-  <dict>
-    <key>SuccessfulExit</key>
-    <false/>
-  </dict>
-  <key>RunAtLoad</key>
-  <false/>
-  <key>ThrottleInterval</key>
-  <integer>30</integer>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>ORCA_CLOUD_DISABLED</key>
+		<string>1</string>
+		<key>ORCA_PROFILE_ID</key>
+		<string>qb-personal</string>
+		<key>ORCA_USER_DATA</key>
+		<string>__HOME__/Library/Application Support/Quibo Orcad/qb-personal</string>
+		<key>ORCA_USER_DATA_PATH</key>
+		<string>__HOME__/Library/Application Support/Quibo Orcad/qb-personal</string>
+		<key>PATH</key>
+		<string>__NODE_BIN_DIR__:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+		<key>QUIBO_ENGINE_URL</key>
+		<string>http://127.0.0.1:7741</string>
+		<key>QUIBO_ORCAD_PORT</key>
+		<string>17742</string>
+	</dict>
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+	<key>Label</key>
+	<string>com.quibo.orcad.qb-personal</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>__QUIBO_ORCAD_NODE_BIN__</string>
+		<string>__HOME__/Library/Application Support/Quibo Orcad/runtime/orcad.js</string>
+		<string>--port</string>
+		<string>17742</string>
+		<string>--bind</string>
+		<string>127.0.0.1</string>
+		<string>--no-pairing</string>
+		<string>--refuse-public</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>__HOME__/Library/Logs/Quibo Orcad/qb-personal.log</string>
+	<key>StandardOutPath</key>
+	<string>__HOME__/Library/Logs/Quibo Orcad/qb-personal.log</string>
+	<key>ThrottleInterval</key>
+	<integer>30</integer>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>WorkingDirectory</key>
+	<string>__HOME__/Library/Application Support/Quibo Orcad/qb-personal</string>
 </dict>
 </plist>
