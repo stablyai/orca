@@ -6,6 +6,12 @@ function paneGroupId(paneKey: string): string {
   return `pane:${paneKey}`
 }
 
+export function macosPaneNotificationGroup(
+  paneKey: string
+): Pick<NotificationConstructorOptions, 'groupId'> {
+  return process.platform === 'darwin' ? { groupId: paneGroupId(paneKey) } : {}
+}
+
 export function macosNotificationIdentity(
   request: NotificationDispatchRequest
 ): Pick<NotificationConstructorOptions, 'id' | 'groupId'> {
@@ -18,7 +24,7 @@ export function macosNotificationIdentity(
     return request.notificationId ? { id: request.notificationId } : {}
   }
   // Reused IDs bind clicks to the first shown Electron object, even after release.
-  return { groupId: paneGroupId(request.paneKey) }
+  return macosPaneNotificationGroup(request.paneKey)
 }
 
 // Remove without a live object; close cannot work after eviction or restart.

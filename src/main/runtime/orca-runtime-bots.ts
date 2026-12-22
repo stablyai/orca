@@ -242,6 +242,7 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     store: () => this.store,
     // Closed items also go to each bot's memory/journal/.
     notify: (scope) => this.botJournal(scope),
+    announcedQuestions: this.mobileNotifications,
     sendMail: (mail) => this.botSessions.sendItemMail(mail),
     orchestrationDb: () => this.getExistingOrchestrationDb()
   })
@@ -307,14 +308,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   )
 
   private syncProjectBoundBotMcpScopesSnapshot(): void {
-    if (!this.bots.enabled()) {
-      this.lastProjectBoundBotMcpScopes = null
-      return
-    }
-    this.lastProjectBoundBotMcpScopes = snapshotProjectBoundBotMcpScopes(
-      this.bots.list(),
-      this.store ?? undefined
-    )
+    this.lastProjectBoundBotMcpScopes = this.bots.enabled()
+      ? snapshotProjectBoundBotMcpScopes(this.bots.list(), this.store ?? undefined)
+      : null
   }
 
   /** Project/repo catalog changes can shift a project-bound bot's MCP workspace key and checklist exclusions. */

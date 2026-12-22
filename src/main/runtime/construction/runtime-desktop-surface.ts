@@ -37,6 +37,8 @@ export type RuntimeDesktopSurface = {
     paneKey?: string
     botId?: string
   }): boolean
+  /** Takes down a bot item's banners; on macOS also those from before a restart. */
+  removeNotifications?(paneKey: string): void
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void
   /** Whether this window is open; its renderer may already be gone during teardown. */
