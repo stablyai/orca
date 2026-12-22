@@ -18,7 +18,6 @@ export type LimitedAgent = {
 export type LimitedAgentSwitch = {
   accountLabel: string
   switchedAt: number
-  excludedOrchestrationWorkerCount: number
   agents: LimitedAgent[]
   action: 'none' | 'continue' | 'offer'
 }

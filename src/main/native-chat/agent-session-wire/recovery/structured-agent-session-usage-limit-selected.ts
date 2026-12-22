@@ -1,4 +1,3 @@
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
@@ -16,7 +15,6 @@ type Selection = {
   switchedAt: number
   current: () => boolean
   cutIds?: ReadonlySet<string>
-  worker?: (key: string) => boolean
   usable: (source: string | null, model?: string) => boolean
 }
 
@@ -77,7 +75,6 @@ export class SelectedAccountChats {
       holds.movedAndDue(id, cut, now())
     return {
       id,
-      paneKey: chatPaneKey(id),
       source: launch.accountId ?? null,
       workspaceId: record.location.workspaceId,
       title: record.conversationName,
@@ -120,7 +117,7 @@ export class SelectedAccountChats {
     if (!selection) {
       return
     }
-    const { provider, switchedAt, current, cutIds, usable, worker } = selection
+    const { provider, switchedAt, current, cutIds, usable } = selection
     const finish = () => {
       if (this.pending.get(id) === selection) {
         this.pending.delete(id)
@@ -148,12 +145,7 @@ export class SelectedAccountChats {
           id,
           cut,
           eligible,
-          selected: () => {
-            if (worker?.(chatPaneKey(id))) {
-              finish()
-            }
-            return this.pending.get(id) === selection && eligible(id, cut)
-          },
+          selected: () => this.pending.get(id) === selection && eligible(id, cut),
           switched: true,
           onAccepted: finish,
           onTerminalFailure: finish

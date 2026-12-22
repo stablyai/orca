@@ -1,10 +1,3 @@
-import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
-import { chatPaneKeySessionId } from '../../../../shared/agent-session/view/chat-pane-address'
-import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
-import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
-import { sessionIdFromStructuredWorkerIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { selectedAccountRoom } from './switch-target-hold'
 import { basename } from 'node:path'
 import type { OrcaRuntimeService as Runtime } from '../../orca-runtime'
@@ -23,52 +16,6 @@ import { isOwnerFiled } from '../../terminal/records/pty-audience'
 
 type Selection = { provider: limited.SwitchProvider; accountId: string | null }
 type Choice = { switchedAt: number; cutIds?: string[] }
-const paneId = (key: string) => parsePaneKey(key)?.leafId ?? `pane:${key}`
-function workerCheck(runtime: Runtime, listing: boolean) {
-  const keys = new Set<string>()
-  const root = createChatOrcaSessionIdResolver()
-  const db = listing ? runtime.getExistingOrchestrationDb() : null
-  const rows = db?.db
-    .prepare(`SELECT assignee_pane_key, assignee_handle, assignee_orca_session_id,
-    coalesce(d.process_incarnation, w.process_incarnation) AS process_incarnation
-    FROM dispatch_contexts d LEFT JOIN worker_terminal_resources w ON w.terminal_handle = d.assignee_handle
-    WHERE d.status IN ('pending', 'dispatched')`)
-    .all()
-  for (const row of rows ?? []) {
-    if (row.assignee_pane_key) {
-      keys.add(paneId(String(row.assignee_pane_key)))
-    }
-    const id =
-      row.assignee_orca_session_id ??
-      parseOrcaSessionAddress(String(row.assignee_handle)) ??
-      sessionIdFromStructuredWorkerIncarnation(String(row.process_incarnation))
-    if (typeof id === 'string') {
-      keys.add(`chat:${id}`)
-    }
-  }
-  return (key: string) => {
-    const task = runtime.agentTransitions.latestRow(key)?.orchestration
-    if (task && (!task.dispatchStatus || ['pending', 'dispatched'].includes(task.dispatchStatus))) {
-      return true
-    }
-    const chat = chatPaneKeySessionId(key)
-    if (listing) {
-      return keys.has(paneId(key)) || !!(chat && keys.has(`chat:${root(chat)}`))
-    }
-    const live = runtime.getExistingOrchestrationDbForReceipts()
-    if (!chat || !live) {
-      return !!live?.getActiveDispatchForPane(key)
-    }
-    return !!(
-      live.getActiveDispatchForPane(key) ||
-      chatWorkerDispatches(chat, live).length ||
-      live.db
-        .prepare(`SELECT 1 FROM dispatch_contexts WHERE assignee_orca_session_id = ?
-        AND status IN ('pending', 'dispatched') LIMIT 1`)
-        .get(root(chat))
-    )
-  }
-}
 async function stoppedTerminals(
   runtime: Runtime,
   provider: limited.SwitchProvider,
@@ -117,7 +64,6 @@ async function stoppedTerminals(
     return [
       {
         id: paneKey,
-        paneKey,
         workspaceId: pty.worktreeId,
         title: row.prompt?.trim(),
         source: source ?? null,
@@ -164,7 +110,6 @@ export async function usageLimitedAgents(
     switchedAt,
     accountLabel: '',
     agents: [],
-    excludedOrchestrationWorkerCount: 0,
     action: 'none'
   }
   if (!choice && auto) {
@@ -207,17 +152,13 @@ export async function usageLimitedAgents(
       hasRoom(demand, now)
     )
   }
-  if (!auto && current()) {
-    await loadOrchestrationDbClassIfPresent(store)
-  }
   if (!current()) {
     return result
   }
-  const worker = choice && !auto ? workerCheck(runtime, false) : undefined
   const selected = getStructuredAgentSessionHost()?.usageLimitContinue.selected
   const cutIds = choice?.cutIds && new Set(choice.cutIds)
   if (choice) {
-    await selected?.enqueue({ provider, switchedAt, current, usable, cutIds, worker })
+    await selected?.enqueue({ provider, switchedAt, current, usable, cutIds })
   }
   const chats = choice ? [] : ((await selected?.list(provider, switchedAt, current)) ?? [])
   if (!current()) {
@@ -239,24 +180,19 @@ export async function usageLimitedAgents(
         if (!current()) {
           break
         }
-        const allowed = () => usable(pane.source, pane.model, pane.group) && !worker?.(pane.paneKey)
+        const allowed = () => usable(pane.source, pane.model, pane.group)
         if (pane.eligible && (!cutIds || cutIds.has(pane.cutId))) {
           await pane.run(allowed)
         }
       }
       return { ...result, action: 'continue' }
     }
-    const isWorker = workerCheck(runtime, true)
     const label = (id: string) => AGY_HOST_SELECTION.label(id)
     const names = limited.limitedAgentLabels(provider, settings, store, label, basename)
     result.accountLabel = names.account(accountId)
     for (const item of [...chats, ...panes]) {
-      const { id, paneKey, workspaceId, source, model, cutId } = item
+      const { id, workspaceId, source, model, cutId } = item
       if (source === accountId) {
-        continue
-      }
-      if (isWorker(paneKey)) {
-        result.excludedOrchestrationWorkerCount++
         continue
       }
       result.agents.push({

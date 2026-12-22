@@ -1,5 +1,3 @@
-import { hasOrchestrationState } from '../../orchestration/db/orchestration-state-probe'
-import * as database from '../../orchestration/db/orchestration-db-class'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { createEmptyRateLimitState } from '../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { Store } from '../../../persistence/loading-store/store'
@@ -30,7 +28,6 @@ import { indexAccountUsageObservations } from '../../../../shared/agent-usage/ra
 import { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
-import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { makePty, makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
@@ -81,7 +78,6 @@ function setup(auto: boolean) {
   terminal.paneAccount = () => 'a'
   terminal.paneStillMoves = () => true
   const sent: string[] = []
-  const prepare = vi.fn<() => void>()
   const onMove = vi.fn<(id: string) => void>()
   const phaseOf = (key: string) => (key === 'busy' ? 'working' : 'done')
   vi.spyOn(runtime.agentTransitions, 'phaseOf').mockImplementation(phaseOf)
@@ -106,7 +102,6 @@ function setup(auto: boolean) {
     phaseOf,
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: async (ptyId, args, _current, beforeStop) => {
-      prepare()
       if (!beforeStop(makePty(ptyId))) {
         return { ok: false, reason: 'busy' }
       }
@@ -117,7 +112,7 @@ function setup(auto: boolean) {
     }
   })
   settings.automaticAccountSwitchFloors = { codex: 200 }
-  return { settings, runtime, sent, terminal, panes, usage, workers, onMove, prepare }
+  return { settings, runtime, sent, terminal, panes, usage, workers, onMove }
 }
 
 it('resumes only a checked conversation and leaves the manual floor in place for its siblings', async () => {
@@ -125,7 +120,9 @@ it('resumes only a checked conversation and leaves the manual floor in place for
   const offer = await usageLimitedAgents(runtime, query)
   expect(offer.action).toBe('offer')
   expect(offer.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual(['one', 'two'])
-  const cutIds = offer.agents.slice(1).map((a) => a.cutId)
+  const unknown = offer.agents.find((a) => a.id === 'unknown')
+  expect(unknown?.eligible).toBe(false)
+  const cutIds = [offer.agents.find((a) => a.id === 'two')!.cutId, unknown!.cutId]
   const choose = () => usageLimitedAgents(runtime, query, { switchedAt: offer.switchedAt, cutIds })
   settings.codexShareHistoryAcrossAccounts = false
   await choose()
@@ -139,160 +136,119 @@ it('resumes only a checked conversation and leaves the manual floor in place for
   expect(sent).toHaveLength(1)
 })
 
-function assignWorkers(db: OrchestrationDb, key: string, count = 1) {
-  const run = db.createRun({ objective: 'test', coordinatorHandle: null, coordinatorPaneKey: null })
-  for (let i = 0; i < count; i++) {
-    db.createDispatchContext({
-      taskId: db.createTask({ runId: run.id, spec: 'worker' }).id,
-      assigneeHandle: `worker-${i}`,
-      assigneePaneKey: i ? `other-${i}` : key,
-      creator: { kind: 'system' },
-      maxDepth: 1
-    })
-  }
-}
-
 it.each([100, 1000])(
-  'lists workers once and uses keyed reads for %i manual restarts with as many workers',
+  'discovers, continues, and stops on supersession in O(1) scans across %i worker and user panes',
   async (n) => {
-    const { runtime, terminal, panes, sent, onMove, settings } = setup(false)
-    const db = new OrchestrationDb(':memory:')
-    assignWorkers(db, 'old:11111111-1111-4111-8111-111111111111', n)
-    const load = vi
-      .spyOn(database, 'loadOrchestrationDbClassIfPresent')
-      .mockImplementation(async () => {
-        await Promise.resolve()
-        runtime['_orchestrationDb'] = db
-        vi.mocked(runtime.getExistingOrchestrationDb).mockReturnValue(db)
-      })
-    try {
-      const prepare = vi.spyOn(db.db, 'prepare')
-      const batch: AutomaticSwitchTerminalPane[] = Array.from({ length: n + 1 }, (_, i) => {
-        const id = i ? String(i) : 'new:11111111-1111-4111-8111-111111111111'
-        return { ...panes[0], paneKey: id, pty: makePty(id), session: { key: 'session_id', id } }
-      })
-      terminal.panes = async () => batch
-      terminal.paneForKey = (key) => batch[Number(key)]
-      const result = await usageLimitedAgents(runtime, query)
-      expect(result.agents).toHaveLength(n)
-      expect(result.excludedOrchestrationWorkerCount).toBe(1)
-      expect(runtime.getExistingOrchestrationDb).toHaveBeenCalledTimes(1)
-      expect(prepare).toHaveBeenCalledTimes(1)
-      prepare.mockClear()
-      const selection = { switchedAt: 200, cutIds: result.agents.map((a) => a.cutId) }
-      await usageLimitedAgents(runtime, query, selection)
-      expect(sent).toHaveLength(n)
-      expect(prepare.mock.calls.length).toBeGreaterThanOrEqual(n)
-      expect(prepare.mock.calls.length).toBeLessThanOrEqual(5 * n)
-      expect(prepare.mock.calls.every(([sql]) => sql.includes('LIMIT 1'))).toBe(true)
-      const reads = vi.spyOn(runtime.getAutomaticSwitchRuntime(), 'readCooldowns')
-      onMove.mockImplementationOnce(() => settings.automaticAccountSwitchFloors.codex++)
-      await usageLimitedAgents(runtime, query, selection)
-      expect(reads).toHaveBeenCalledTimes(1)
-    } finally {
-      load.mockRestore()
-      db.close()
-    }
+    const { runtime, terminal, panes, sent, onMove, settings, workers } = setup(false)
+    const batch: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
+      const id = String(i)
+      if (i % 2 === 0) {
+        workers.set(id, 'dispatched')
+      }
+      return { ...panes[0], paneKey: id, pty: makePty(id), session: { key: 'session_id', id } }
+    })
+    const scan = vi.fn(async () => batch)
+    terminal.panes = scan
+    terminal.paneForKey = (key) => batch[Number(key)] ?? null
+    const result = await usageLimitedAgents(runtime, query)
+    expect(result.agents).toHaveLength(n)
+    expect(result.agents.every((a) => a.eligible)).toBe(true)
+    expect(scan).toHaveBeenCalledTimes(1)
+    expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
+    const selection = { switchedAt: 200, cutIds: result.agents.map((a) => a.cutId) }
+    await usageLimitedAgents(runtime, query, selection)
+    expect(sent).toHaveLength(n)
+    expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
+    const reads = vi.spyOn(runtime.getAutomaticSwitchRuntime(), 'readCooldowns')
+    onMove.mockImplementationOnce(() => settings.automaticAccountSwitchFloors.codex++)
+    await usageLimitedAgents(runtime, query, selection)
+    expect(reads).toHaveBeenCalledTimes(1)
   }
 )
 
-it.each(['before stop', 'before prompt', 'between restarts'])(
-  'skips a worker assigned %s',
-  async (when) => {
-    const { runtime, sent, prepare, onMove } = setup(false)
-    const key = when === 'between restarts' ? 'two' : 'one'
-    const offer = await usageLimitedAgents(runtime, query)
-    const db = new OrchestrationDb(':memory:')
-    expect(hasOrchestrationState(db)).toBe(false)
-    runtime['_orchestrationDb'] = when === 'between restarts' ? db : null
-    const sql = vi.spyOn(db.db, 'prepare')
+it.each([false, true])(
+  'includes dispatched chat and terminal orchestration workers when auto-switch is %s while keeping un-resumable panes excluded',
+  async (auto) => {
+    let selected = 'a'
+    const home = () => ({ variable: 'CODEX_HOME' as const, path: `/homes/${selected}` })
+    const rig = await createQueuedMessageTestRig({
+      restartable: true,
+      attach: { accountHome: home() },
+      acquiredAccountHome: home,
+      accountKey: () => selected,
+      now: () => NOW + 1000,
+      usageLimitAutoContinue: {
+        accountWitness: () => selected,
+        isEnabled: () => false,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        manualSwitchAt: () => NOW + 1000
+      }
+    })
     try {
-      const boundary = when === 'before stop' ? prepare : onMove
-      boundary.mockImplementationOnce(() => {
-        runtime['_orchestrationDb'] = db
-        assignWorkers(db, key)
+      const { host, store } = rig
+      await vi.waitFor(() =>
+        expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+      )
+      host.deps.launchAccountHome = async () => home()
+      // Tabless background worker chat (no visible tab).
+      await store.setSessionTabVisibility(SESSION, false)
+      vi.spyOn(store, 'listBackgroundSessionIds').mockReturnValue([SESSION])
+      vi.spyOn(store, 'isSessionInBackground').mockImplementation((id) => id === SESSION)
+      const { journal } = await host.conversation(SESSION)
+      await appendUsageLimitedTurn(journal, {
+        fence: store.getRecord(SESSION)!.lease.runtimeFence,
+        resetsAt: NOW + 60000
       })
-      await usageLimitedAgents(runtime, query, {
-        switchedAt: offer.switchedAt,
-        cutIds: offer.agents.map((agent) => agent.cutId)
+      selected = 'b'
+      await vi.waitFor(async () => {
+        const stopped = await host.usageLimitContinue.selected.list('codex', NOW + 1000, () => true)
+        expect(stopped.map((row) => row.eligible)).toEqual([true])
       })
-      expect(sql.mock.calls.some(([query]) => query.includes('sqlite_master'))).toBe(false)
-      expect(onMove.mock.calls.flat().includes('one')).toBe(when !== 'before stop')
-      expect(sent).toEqual(key === 'one' ? ['two/two/Continue'] : ['one/one/Continue'])
+      const { runtime, settings, workers, sent } = setup(auto)
+      const hostRead = vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(host)
+      try {
+        settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
+        workers.set('one', 'dispatched')
+        workers.set('two', 'completed')
+        workers.set('unknown', 'dispatched')
+        workers.set(chatPaneKey(SESSION), 'dispatched')
+        if (!auto) {
+          const result = await usageLimitedAgents(runtime, query)
+          expect(result.action).toBe('offer')
+          expect(result.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual([
+            SESSION,
+            'one',
+            'two'
+          ])
+          expect(result.agents.find((a) => a.id === 'unknown')?.eligible).toBe(false)
+          const scan = vi.spyOn(runtime.getAutomaticSwitchRuntime().paneMover.holders, 'scan')
+          vi.spyOn(host.usageLimitContinue.selected, 'list').mockImplementationOnce(async () => {
+            settings.automaticAccountSwitchFloors.codex++
+            return []
+          })
+          await usageLimitedAgents(runtime, query)
+          expect(scan).not.toHaveBeenCalled()
+          settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
+          await usageLimitedAgents(runtime, query, {
+            switchedAt: result.switchedAt,
+            cutIds: result.agents.map((a) => a.cutId)
+          })
+        } else {
+          await usageLimitedAgents(runtime, query, { switchedAt: NOW + 1000 })
+        }
+        expect(sent).toEqual(['one/one/Continue', 'two/two/Continue'])
+        expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
+      } finally {
+        hostRead.mockRestore()
+      }
+      const pending = await journal.reads.pendingSubmissions()
+      expect(pending.filter((x) => x.origin === 'host')).toHaveLength(1)
     } finally {
-      db.close()
+      await rig.dispose()
     }
   }
 )
-
-it('excludes dispatched chat and terminal workers from offers and supports direct chat continuation', async () => {
-  let selected = 'a'
-  const home = () => ({ variable: 'CODEX_HOME' as const, path: `/homes/${selected}` })
-  const rig = await createQueuedMessageTestRig({
-    restartable: true,
-    attach: { accountHome: home() },
-    acquiredAccountHome: home,
-    accountKey: () => selected,
-    now: () => NOW + 1000,
-    usageLimitAutoContinue: {
-      accountWitness: () => selected,
-      isEnabled: () => false,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {},
-      manualSwitchAt: () => NOW + 1000
-    }
-  })
-  try {
-    const { host, store } = rig
-    await vi.waitFor(() =>
-      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
-    )
-    host.deps.launchAccountHome = async () => home()
-    await store.setSessionTabVisibility(SESSION, true)
-    const { journal } = await host.conversation(SESSION)
-    await appendUsageLimitedTurn(journal, {
-      fence: store.getRecord(SESSION)!.lease.runtimeFence,
-      resetsAt: NOW + 60000
-    })
-    selected = 'b'
-    const rows = await vi.waitFor(async () => {
-      const stopped = await host.usageLimitContinue.selected.list('codex', NOW + 1000, () => true)
-      expect(stopped.map((row) => row.eligible)).toEqual([true])
-      return stopped
-    })
-    const { runtime, settings, workers } = setup(false)
-    const hostRead = vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(host)
-    try {
-      settings.automaticAccountSwitchFloors = { codex: NOW + 1000 }
-      workers.set('one', 'dispatched')
-      workers.set('two', 'completed')
-      workers.set(chatPaneKey(SESSION), 'dispatched')
-      const result = await usageLimitedAgents(runtime, query)
-      expect(result.excludedOrchestrationWorkerCount).toBe(2)
-      const scan = vi.spyOn(runtime.getAutomaticSwitchRuntime().paneMover.holders, 'scan')
-      vi.mocked(runtime.getExistingOrchestrationDb).mockClear()
-      vi.spyOn(host.usageLimitContinue.selected, 'list').mockImplementationOnce(async () => {
-        settings.automaticAccountSwitchFloors.codex++
-        return []
-      })
-      await usageLimitedAgents(runtime, query)
-      expect(scan).not.toHaveBeenCalled()
-      expect(runtime.getExistingOrchestrationDb).not.toHaveBeenCalled()
-      expect(result.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual(['two'])
-    } finally {
-      hostRead.mockRestore()
-    }
-    await host.usageLimitContinue.selected.enqueue({
-      ...choice,
-      switchedAt: NOW + 1000,
-      cutIds: new Set([rows[0].cutId])
-    })
-    const pending = await journal.reads.pendingSubmissions()
-    expect(pending.filter((x) => x.origin === 'host')).toHaveLength(1)
-  } finally {
-    await rig.dispose()
-  }
-})
 
 it('offers stops from every other account with their own labels', async () => {
   const { runtime, settings, terminal } = setup(false)
