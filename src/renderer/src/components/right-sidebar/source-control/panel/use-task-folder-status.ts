@@ -90,7 +90,7 @@ export function useTaskFolderStatus(
     let aggregateHost = false
     let burstDeadline = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    let commandPending = false
+    let pending: 'command' | 'status' | undefined
     const environment = route.target.kind === 'environment' ? route.target.environmentId : null
     // One in-flight scan plus one trailing read even during sustained agent writes.
     async function read(reason: 'event' | 'load' | 'wake'): Promise<void> {
@@ -102,7 +102,7 @@ export function useTaskFolderStatus(
       }
       clearTimeout(timer)
       timer = undefined
-      commandPending = false
+      pending = undefined
       reading = true
       const readGeneration = generation.current
       setRefreshing(true)
@@ -216,14 +216,18 @@ export function useTaskFolderStatus(
       }
       // Only the anchor's ordinary observer receives the task shell signal.
       const { isAnchor } = eventScope()
-      commandPending = isAnchor
-      if (!isAnchor || timer !== undefined) {
+      if (!isAnchor || timer !== undefined || pending === 'status') {
         schedule()
+      } else {
+        pending = 'command'
       }
     }
     notify.current = () => {
-      if (commandPending) {
+      // A long command can publish its Git changes before it exits.
+      if (pending === 'command') {
         schedule()
+      } else {
+        pending = 'status'
       }
     }
     const repoChange = ({ repoId }: { repoId: string }): void => {
