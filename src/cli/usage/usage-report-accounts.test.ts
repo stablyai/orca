@@ -66,6 +66,15 @@ describe('usage report accounts', () => {
       ['claude', 'c-active', true, 'ok', null, 2],
       ['claude', 'c-fetching', false, 'fetching', null, 0],
       ['claude', 'c-cold', false, 'unread', null, 0],
+      // The host never reads an account selected in WSL, so it has no reading here.
+      [
+        'claude',
+        'c-wsl',
+        false,
+        'unread',
+        "Selected in WSL Ubuntu, which this reading doesn't cover",
+        0
+      ],
       ['codex', 'x-cold', false, 'unread', null, 0],
       ['antigravity', 'g1', false, 'unread', 'Sign in to this account again to read its usage', 0],
       ['antigravity', 'g2', false, 'unread', null, 0]
@@ -120,6 +129,60 @@ describe('usage report accounts', () => {
   it('leaves selection unknown for other providers and older hosts', () => {
     const report = buildUsageReport(state({ antigravity: limits('antigravity') }), NOW)
     expect(report.providers[0]?.selected).toBeNull()
+  })
+
+  it('keeps the selected account while its first reading is in flight', () => {
+    const fetching = { status: 'fetching' as const, session: null, weekly: null }
+    const report = buildUsageReport(
+      state({
+        claude: limits('claude', fetching),
+        codex: limits('codex', fetching),
+        antigravity: limits('antigravity', fetching),
+        antigravityAccounts: [
+          { accountId: 'g-live', email: null, active: true, selected: true, rateLimits: null }
+        ]
+      }),
+      NOW,
+      {
+        claude: { accounts: [{ id: 'c-sel' }, { id: 'c-other' }], activeAccountId: 'c-sel' },
+        // No saved selection: the provider's own sign-in, which isn't proven set up yet.
+        codex: { accounts: [{ id: 'x-other' }], activeAccountId: null }
+      }
+    )
+    expect(
+      report.providers.map((entry) => [
+        entry.provider,
+        entry.accountId,
+        entry.active,
+        entry.selected,
+        entry.status
+      ])
+    ).toEqual([
+      ['claude', 'c-sel', true, null, 'fetching'],
+      ['claude', 'c-other', false, null, 'unread'],
+      ['codex', 'x-other', false, null, 'unread'],
+      ['antigravity', 'g-live', true, true, 'fetching']
+    ])
+  })
+
+  it('marks inactive Antigravity accounts unselected when the roster names the selection', () => {
+    const roster = (selected: boolean | undefined) => [
+      { accountId: 'chosen', email: null, active: false, selected, rateLimits: null },
+      // The host sets `selected` only on the selected account.
+      { accountId: 'other', email: null, active: false, rateLimits: limits('antigravity') }
+    ]
+    const selectedOf = (selected: boolean | undefined) =>
+      buildUsageReport(state({ antigravityAccounts: roster(selected) }), NOW).providers.map(
+        (entry) => [entry.accountId, entry.selected]
+      )
+    expect(selectedOf(true)).toEqual([
+      ['chosen', true],
+      ['other', false]
+    ])
+    expect(selectedOf(undefined)).toEqual([
+      ['chosen', null],
+      ['other', null]
+    ])
   })
 
   it('stays on this host when a remote host is selected in the environment', () => {

@@ -401,7 +401,7 @@ Search rules:
 
 ## Usage limits
 
-`ORCA usage --json` reports the agent usage limits the Usage view shows on this host. Each `result.providers[]` entry is one provider and account (`active`, `accountId`; Antigravity adds `selected`, the account Orca launches with), with `windows[]` holding `kind` (`session`, `weekly`, `monthly`, `bucket` and others), `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time is unknown or `resetPassed`). A saved account with no reading yet has `status` `unread` or `fetching` and empty `windows`. Freshness is best effort, so check `stale` and `updatedAt` before pacing work on a reading. Read it before starting costly workers when the user asked you to stay within their limits.
+`ORCA usage --json` reports the agent usage limits the Usage view shows on this host. Each `result.providers[]` entry is one provider and account (`active`, `accountId`; Antigravity adds `selected`, the saved account Orca tries to restore at launch), with `windows[]` holding `kind` (`session`, `weekly`, `monthly`, `bucket` and others), `remainingPercent`, `resetsAt`, `expectedRemainingPercent` and `pace` (`under_pace`, `on_pace` or `over_pace`; null when the reset time is unknown or `resetPassed`). A saved account with no reading yet has `status` `unread` or `fetching` and empty `windows`; an active account whose first read failed has `status` `error`, its `error` and empty `windows`. Freshness is best effort, so check `stale` and `updatedAt` before pacing work on a reading. Read it before starting costly workers when the user asked you to stay within their limits.
 
 ## Conditional references
 
