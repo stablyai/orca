@@ -1,8 +1,5 @@
-import {
-  credentialFileExists,
-  inCredentialFileOrder,
-  stageCredentialFile
-} from '../credentials/credential-file-io'
+import { privateEntry, readPrivateBytes } from './antigravity-private-file'
+import * as files from '../credentials/credential-file-io'
 import { lstat, mkdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import {
@@ -61,7 +58,7 @@ export type AntigravityAccountVault = {
   verifiedLogin?: VerifiedAntigravityLogin
 }
 export type AntigravityAccountStore = {
-  read(): Promise<AntigravityAccountVault>
+  read(options?: { upgrade: true }): Promise<AntigravityAccountVault>
   write(vault: AntigravityAccountVault): Promise<void>
 }
 
@@ -167,9 +164,10 @@ export function createEncryptedAntigravityAccountStore(
   cryptoTimeoutMs = ASYNC_VAULT_CRYPTO_TIMEOUT_MS
 ): AntigravityAccountStore {
   return {
-    async read() {
-      return inCredentialFileOrder(`${path}.mutation`, async () => {
-        if (!(await credentialFileExists(path))) {
+    async read(options) {
+      return files.inCredentialFileOrder(`${path}.mutation`, async () => {
+        const upgrade = options?.upgrade ? await privateEntry(path) : undefined
+        if (options?.upgrade ? !upgrade : !(await files.credentialFileExists(path))) {
           return { accounts: [], selectedAccountId: null }
         }
         const secrets = getSecretStore()
@@ -177,18 +175,20 @@ export function createEncryptedAntigravityAccountStore(
         let stage: 'file access' | 'decryption' | 'JSON parsing' | 'account validation' =
           'file access'
         try {
-          const stat = await lstat(path)
+          const stat = upgrade ?? (await lstat(path))
           if (
             !stat.isFile() ||
             stat.size > MAX_VAULT_BYTES ||
-            (process.platform !== 'win32' && (stat.mode & 0o077) !== 0)
+            (process.platform !== 'win32' && (Number(stat.mode) & 0o077) !== 0)
           ) {
             throw new Error('unsafe vault')
           }
           const raw =
             process.platform === 'win32'
               ? await readPrivateWindowsCredentialFile(path, MAX_VAULT_BYTES)
-              : await readFile(path)
+              : upgrade
+                ? await readPrivateBytes(path, upgrade, MAX_VAULT_BYTES)
+                : await readFile(path)
           if (!raw) {
             throw new Error('vault disappeared')
           }
@@ -298,7 +298,7 @@ export function createEncryptedAntigravityAccountStore(
       })
     },
     async write(vault) {
-      return inCredentialFileOrder(`${path}.mutation`, async () => {
+      return files.inCredentialFileOrder(`${path}.mutation`, async () => {
         const secrets = getSecretStore()
         const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
@@ -311,8 +311,8 @@ export function createEncryptedAntigravityAccountStore(
             throw new Error('vault exceeds readable size')
           }
           await (vault.pendingAutomaticSelection
-            ? inCredentialFileOrder(path, () =>
-                stageCredentialFile(path, encrypted, {
+            ? files.inCredentialFileOrder(path, () =>
+                files.stageCredentialFile(path, encrypted, {
                   durable: true,
                   requirePrivateWindowsFile: true
                 })

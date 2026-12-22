@@ -44,7 +44,7 @@ export const AntigravityAccountSelectParams = lazyZodSchema(() =>
   z
     .object({
       target: AntigravityAccountTargetParams,
-      accountId: z.string().min(1).max(128),
+      accountId: z.string().min(1).max(128).nullable(),
       // The switching window restarts its own terminals; the host only lists them.
       movesRunningSessions: z.literal(true).optional(),
       // The switching client's choice for the host's running terminals.
@@ -68,6 +68,7 @@ export const AntigravityUnheldTerminalsParams = lazyZodSchema(() =>
 
 export const AntigravityChatSignInStartParams = lazyZodSchema(() =>
   z.strictObject({
+    accountId: z.string().min(1).max(128).optional(),
     intent: z.enum(['signIn', 'changeAccount']).optional()
   })
 )

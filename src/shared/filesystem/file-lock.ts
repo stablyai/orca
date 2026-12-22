@@ -1,3 +1,4 @@
+import type { privateDirectoryLock } from './private-directory-lock'
 import { mkdir, realpath, rm, stat, utimes } from 'node:fs/promises'
 
 export type FileLockRetryOptions = {
@@ -10,6 +11,7 @@ export type FileLockRetryOptions = {
 }
 
 export type FileLockOptions = {
+  guard?: (lockPath: string) => ReturnType<typeof privateDirectoryLock>
   stale?: number
   update?: number
   retries?: number | FileLockRetryOptions
@@ -89,9 +91,14 @@ async function resolveLockPath(filePath: string, options: FileLockOptions): Prom
   return `${resolved}.lock`
 }
 
-async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<boolean> {
+async function tryAcquireDirectory(
+  lockPath: string,
+  staleMs: number,
+  guard?: ReturnType<typeof privateDirectoryLock>
+): Promise<boolean> {
+  const acquire = guard ? () => guard.acquire(staleMs) : () => mkdir(lockPath)
   try {
-    await mkdir(lockPath)
+    await acquire()
     return true
   } catch (error) {
     const code = getErrorCode(error)
@@ -103,12 +110,15 @@ async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<b
 
   let info
   try {
-    info = await stat(lockPath)
+    if (guard && !(await guard.stale(staleMs))) {
+      return false
+    }
+    info = guard ? undefined : await stat(lockPath)
   } catch (error) {
     if (getErrorCode(error) === 'ENOENT') {
       // Released concurrently; try acquiring once more immediately.
       try {
-        await mkdir(lockPath)
+        await acquire()
         return true
       } catch (retryError) {
         const retryCode = getErrorCode(retryError)
@@ -121,13 +131,14 @@ async function tryAcquireDirectory(lockPath: string, staleMs: number): Promise<b
     throw error
   }
 
-  if (Date.now() - info.mtimeMs <= staleMs) {
-    return false
+  if (info) {
+    if (Date.now() - info.mtimeMs <= staleMs) {
+      return false
+    }
+    await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
   }
-
-  await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
   try {
-    await mkdir(lockPath)
+    await acquire()
     return true
   } catch (error) {
     const code = getErrorCode(error)
@@ -156,9 +167,10 @@ export async function lock(
   const retryConfig = normalizeRetries(options.retries)
   const startMs = Date.now()
 
+  const guard = options.guard?.(lockPath)
   let acquired = false
   for (let attempt = 0; attempt <= retryConfig.retries; attempt += 1) {
-    if (await tryAcquireDirectory(lockPath, staleMs)) {
+    if (await tryAcquireDirectory(lockPath, staleMs, guard)) {
       acquired = true
       break
     }
@@ -182,7 +194,7 @@ export async function lock(
 
   let released = false
   let compromised = false
-  const initialStat = await stat(lockPath)
+  const initialStat = guard ? guard.initial() : await stat(lockPath)
   let expectedMtimeMs = initialStat.mtimeMs
   const initialIno = process.platform === 'win32' ? 0 : initialStat.ino
   let refreshTimer: ReturnType<typeof setTimeout> | undefined
@@ -214,7 +226,7 @@ export async function lock(
       }
       void (async () => {
         try {
-          const current = await stat(lockPath)
+          const current = guard ? await guard.stat() : await stat(lockPath)
           const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
           const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
           if (inoChanged || mtimeUnexpected) {
@@ -228,8 +240,15 @@ export async function lock(
             return
           }
           const now = new Date()
-          await utimes(lockPath, now, now)
-          expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          if (released) {
+            return
+          }
+          if (guard) {
+            expectedMtimeMs = (await guard.refresh(now)).mtimeMs
+          } else {
+            await utimes(lockPath, now, now)
+            expectedMtimeMs = (await stat(lockPath)).mtimeMs
+          }
           scheduleRefresh()
         } catch (error) {
           const message =
@@ -252,7 +271,10 @@ export async function lock(
     released = true
     stopRefresh()
     if (compromised) {
-      return
+      return guard?.release().catch(() => {})
+    }
+    if (guard) {
+      return guard.release()
     }
     await rm(lockPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 })
   }

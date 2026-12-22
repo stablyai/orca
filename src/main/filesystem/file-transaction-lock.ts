@@ -1,6 +1,7 @@
 import { chmod, mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { lock } from '../../shared/filesystem/file-lock'
+import { privateDirectoryLock } from '../../shared/filesystem/private-directory-lock'
 
 const LOCK_RETRIES = {
   retries: 20,
@@ -14,14 +15,18 @@ const LOCK_RETRIES = {
 export async function withFileTransactionLock<T>(
   filePath: string,
   apply: () => Promise<T>,
-  options: { retries?: number } = {}
+  options: { retries?: number; checkParent?: () => Promise<void> } = {}
 ): Promise<T> {
   const directory = dirname(filePath)
-  await mkdir(directory, { recursive: true, mode: 0o700 })
-  await chmod(directory, 0o700)
+  if (!options.checkParent) {
+    await mkdir(directory, { recursive: true, mode: 0o700 })
+    await chmod(directory, 0o700)
+  }
   let compromised: Error | undefined
+  const { checkParent } = options
   const release = await lock(filePath, {
     realpath: false,
+    guard: checkParent && ((lockPath) => privateDirectoryLock(lockPath, checkParent)),
     retries: options.retries ?? LOCK_RETRIES,
     // Track compromised locks so the transaction fails cleanly instead of assuming lock ownership.
     onCompromised: (error) => {
@@ -38,9 +43,6 @@ export async function withFileTransactionLock<T>(
     }
     return result
   } finally {
-    // A compromised lock is already released and may belong to another process now.
-    if (!compromised) {
-      await release()
-    }
+    await release()
   }
 }
