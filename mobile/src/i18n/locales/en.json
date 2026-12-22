@@ -260,6 +260,11 @@
       "title": "Shared links",
       "bots": "Bots",
       "description": "Links you’ve published."
+    },
+    "voiceLanguage": {
+      "title": "Language",
+      "phone": "Phone language",
+      "footer": "The language this phone transcribes. Automatic uses the computer when this phone cannot, and the computer uses its own dictation language."
     }
   },
   "common": {

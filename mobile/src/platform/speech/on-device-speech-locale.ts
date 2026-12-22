@@ -1,10 +1,12 @@
 import { readDeviceUiLocaleTags } from '../../i18n/system-ui-locale'
+import { DICTATION_LANGUAGE_PHONE, speechLocaleFor } from './dictation-language-choice'
 
 // The phone's first language, read the same way in the shell's settings and the page, so both ask about one locale.
 export function phoneSpeechLocale(): string | undefined {
   return readDeviceUiLocaleTags()[0]
 }
 
-export function onDeviceSpeechLocale(): string {
-  return phoneSpeechLocale() ?? 'en-US'
+// The locale for the phone's Language choice; Phone language follows the phone's first language.
+export function onDeviceSpeechLocale(language: string = DICTATION_LANGUAGE_PHONE): string {
+  return speechLocaleFor(language, phoneSpeechLocale())
 }
