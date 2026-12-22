@@ -252,6 +252,6 @@ function posixStepBody(script: string): string[] {
       }
     }
   }
-  // Bash rejects an empty subshell, including one containing only comments.
-  return [...(commands.length ? commands : [':']), stripLeadingShebangLine(script)]
+  // Parse one command at a time so shopt -s extglob can affect later lines inside the subshell.
+  return [...commands, `builtin eval -- ${shellSingleQuote(stripLeadingShebangLine(script))}`]
 }

@@ -100,6 +100,22 @@ describe('companion-setup-script', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
+    'parses shell options in sequence without expanding quoted text in a chained script',
+    async () => {
+      const root = await makeTempDir('orca-extglob-')
+      const script = buildChainedTaskFolderSetupScript({
+        anchorScript: "shopt -s extglob\ncase app in !(node_modules)) echo '$HOME' >marker ;; esac",
+        companionSteps: [
+          { memberId: 'web', displayName: 'web', sourcePath: root, checkoutPath: root, script: ':' }
+        ],
+        resolveRunner: () => ({ family: 'posix', toShellPath: (value) => value })
+      })
+      execFileSync('bash', [], { cwd: root, input: buildPosixRunnerScript(script ?? '') })
+      expect(await fs.readFile(path.join(root, 'marker'), 'utf8')).toBe('$HOME\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'stops a setup chain at a failed pipeline with a sh named option',
     async () => {
       const root = await makeTempDir('orca-pipefail-')
