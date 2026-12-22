@@ -1,4 +1,4 @@
-import { BaseWindow, WebContentsView } from 'electron'
+import { BaseWindow, BrowserWindow, screen, WebContentsView } from 'electron'
 import {
   isBackgroundLaunch,
   revealWindowsAwaitingAppActive,
@@ -46,6 +46,35 @@ function clampPopupContentSize(options: PopupChildWindowOptions): {
   return {
     width: Math.max(MIN_POPUP_CONTENT_WIDTH, options.width ?? DEFAULT_POPUP_CONTENT_WIDTH),
     height: Math.max(MIN_POPUP_CONTENT_HEIGHT, options.height ?? DEFAULT_POPUP_CONTENT_HEIGHT)
+  }
+}
+
+/** Center on the opener's display; Electron otherwise centers new windows on the primary display. */
+export function resolvePopupWindowPosition(options: PopupChildWindowOptions): {
+  x?: number
+  y?: number
+} {
+  if (typeof options.x === 'number' && typeof options.y === 'number') {
+    return { x: options.x, y: options.y }
+  }
+  try {
+    const opener = options.webContents ?? options.nativeWindow?.webContents
+    const window = opener ? BrowserWindow.fromWebContents(opener.hostWebContents ?? opener) : null
+    if (!window) {
+      return {}
+    }
+    const workArea = screen.getDisplayMatching(window.getBounds()).workArea
+    if (!workArea) {
+      return {}
+    }
+    const { width, height } = clampPopupContentSize(options)
+    return {
+      x: Math.round(workArea.x + (workArea.width - width) / 2),
+      y: Math.round(workArea.y + (workArea.height - height - POPUP_ORIGIN_BAR_HEIGHT) / 2)
+    }
+  } catch {
+    // Screen queries can throw before app ready or in headless test harnesses.
+    return {}
   }
 }
 
@@ -126,9 +155,7 @@ export function openPopupWithOriginBar(
     height: height + POPUP_ORIGIN_BAR_HEIGHT,
     // window.open requests content dimensions, excluding the native frame.
     useContentSize: true,
-    ...(typeof options.x === 'number' && typeof options.y === 'number'
-      ? { x: options.x, y: options.y }
-      : {}),
+    ...resolvePopupWindowPosition(options),
     minWidth: MIN_POPUP_CONTENT_WIDTH,
     minHeight: MIN_POPUP_CONTENT_HEIGHT + POPUP_ORIGIN_BAR_HEIGHT,
     title: 'about:blank',
