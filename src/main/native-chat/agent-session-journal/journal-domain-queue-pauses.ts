@@ -188,9 +188,9 @@ export function protectDraftsOnMailRelease(
     failedTurnLimitFacts(db, target, turnItemId, commandTurn, releasedMailTurn).released
   ) {
     // Earlier readers require an explicit personal flag to keep legacy drafts held after mail.
-    db.prepare(`UPDATE journal_queue_cards INDEXED BY journal_queue_order
+    db.prepare(`UPDATE journal_queue_cards
       SET payload_json=json_set(payload_json,'$.unattended',json('false'))
-      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+      WHERE session_id=? AND epoch=? AND queue_state IN ('waiting','returned')
         AND json_type(payload_json,'$.unattended') IS NULL AND json_type(payload_json,'$.body.from') IS NULL`).run(
       target.sessionId,
       target.epoch

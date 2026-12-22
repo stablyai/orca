@@ -32,8 +32,8 @@ export function readJournalDomainWaitingCardCount(
   epoch: string
 ): number {
   const row = db
-    .prepare(`SELECT COUNT(*) AS count FROM journal_queue_cards INDEXED BY journal_queue_order
-      WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') AND state='waiting'`)
+    .prepare(`SELECT COUNT(*) AS count FROM journal_queue_cards
+      WHERE session_id=? AND epoch=? AND queue_state IN ('waiting','returned') AND queue_state='waiting'`)
     .get(sessionId, epoch)
   return Number(row?.count ?? 0)
 }

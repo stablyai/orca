@@ -13,10 +13,22 @@ import {
 // populated upgrades can exceed the chat-host startup deadline on slower disks (#53792, #57489).
 const JOURNAL_DEFERRED_INDEX_SPECS = [
   {
-    name: 'journal_queue_agent_cards',
-    sql: `CREATE INDEX IF NOT EXISTS journal_queue_agent_cards
+    name: 'journal_queue_agent_cards_v2',
+    sql: `CREATE INDEX IF NOT EXISTS journal_queue_agent_cards_v2
   ON journal_queue_cards(session_id, epoch, position, message_id)
-  WHERE state IN ('waiting','returned') AND ${QUEUE_CARD_SENDER_KIND_SQL}='agent';`
+  WHERE queue_state IN ('waiting','returned') AND ${QUEUE_CARD_SENDER_KIND_SQL}='agent';`
+  },
+  {
+    name: 'journal_queue_order_v2',
+    sql: `CREATE INDEX IF NOT EXISTS journal_queue_order_v2
+      ON journal_queue_cards(session_id, epoch, position, message_id)
+      WHERE queue_state IN ('waiting','returned')`
+  },
+  {
+    name: 'journal_queue_returned_commands_v2',
+    sql: `CREATE INDEX IF NOT EXISTS journal_queue_returned_commands_v2
+      ON journal_queue_cards(session_id, epoch, command_turn_item_id)
+      WHERE queue_state='returned'`
   },
   { name: 'journal_items_producer_ordinal', sql: JOURNAL_PRODUCER_ORDINAL_INDEX },
   {

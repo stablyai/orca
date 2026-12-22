@@ -4,7 +4,7 @@ import { migrateJournalDomainSchema } from '../journal-domain-schema'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from './journal-domain-schema-001'
 import { startJournalDeferredIndexes } from './journal-deferred-indexes'
 
-const hasIndex = (db: Database.Database, name = 'journal_queue_agent_cards') =>
+const hasIndex = (db: Database.Database, name = 'journal_queue_agent_cards_v2') =>
   db.prepare(`SELECT 1 FROM sqlite_master WHERE type='index' AND name=?`).get(name) !== undefined
 
 afterEach(() => {
@@ -41,7 +41,7 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db)).toBe(false)
     busy = false
     vi.advanceTimersByTime(60_000)
-    expect(hasIndex(db, 'journal_queue_agent_cards')).toBe(true)
+    expect(hasIndex(db, 'journal_queue_agent_cards_v2')).toBe(true)
     expect(hasIndex(db, 'journal_items_producer_ordinal')).toBe(false)
     expect(afterBuilds).toBe(1)
     vi.advanceTimersByTime(10_000)
@@ -53,7 +53,9 @@ it('builds deferred indexes incrementally after startup, when the writer is idle
     expect(hasIndex(db, 'journal_items_prediction_denied_status')).toBe(true)
     expect(hasIndex(db, 'journal_items_usage_limit_status')).toBe(false)
     expect(hasIndex(db, 'journal_items_turn_work_position')).toBe(false)
-    expect(afterBuilds).toBe(7)
+    expect(hasIndex(db, 'journal_queue_order_v2')).toBe(true)
+    expect(hasIndex(db, 'journal_queue_returned_commands_v2')).toBe(true)
+    expect(afterBuilds).toBe(9)
     stop()
   } finally {
     db.close()

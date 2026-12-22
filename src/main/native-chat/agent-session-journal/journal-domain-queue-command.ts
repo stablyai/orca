@@ -218,8 +218,8 @@ export function applyJournalDomainQueueCommand(
     case 'queue-move': {
       // Only a move reads the ordered unsettled headers; dispatched cards keep their reserved slots.
       const unsettled = db
-        .prepare(`SELECT message_id, state, position FROM journal_queue_cards
-          WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+        .prepare(`SELECT message_id, queue_state AS state, position FROM journal_queue_cards
+          WHERE session_id=? AND epoch=? AND queue_state IN ('waiting','returned')
           ORDER BY position, message_id`)
         .all(target.sessionId, target.epoch)
         .map((row) => ({

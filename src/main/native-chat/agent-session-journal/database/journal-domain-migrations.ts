@@ -44,14 +44,22 @@ const ADDITIVE_COLUMNS = [
   ['journal_items', 'output_blob', 'BLOB'],
   ['journal_items', 'wire_blob', 'BLOB'],
   ['journal_items', 'item_owner_json', 'TEXT'],
-  ['journal_queue_cards', 'item_owner_json', 'TEXT']
+  ['journal_queue_cards', 'item_owner_json', 'TEXT'],
+  // A rollback sees protected queue entries as withdrawn. Older writers name columns
+  // explicitly, so ordinary rows continue to follow state on both versions.
+  ['journal_queue_cards', 'daybreak_state', 'TEXT'],
+  [
+    'journal_queue_cards',
+    'queue_state',
+    'TEXT GENERATED ALWAYS AS (coalesce(daybreak_state,state)) VIRTUAL'
+  ]
 ] as const
 
 /** Added without a user_version change: released builds name their columns and never read them. */
 function ensureJournalAdditiveColumns(db: Database.Database): void {
   for (const [table, column, type] of ADDITIVE_COLUMNS) {
     const present = db
-      .prepare(`SELECT 1 FROM pragma_table_info('${table}') WHERE name='${column}'`)
+      .prepare(`SELECT 1 FROM pragma_table_xinfo('${table}') WHERE name='${column}'`)
       .get()
     if (!present) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)

@@ -225,7 +225,7 @@ function holdUnsent(
         const queuedBytes = Number(
           db
             .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
-              FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
+              FROM journal_queue_cards WHERE session_id=? AND epoch=? AND queue_state IN ('waiting','returned')`)
             .get(target.sessionId, target.epoch)!.bytes
         )
         if (
