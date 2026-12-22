@@ -1,6 +1,10 @@
 import { setImmediate } from 'node:timers/promises'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { BrowserError } from '../../browser-error'
+import {
+  extractBatchSteps,
+  resolveBatchOutcomeTokens
+} from '../observation/agent-browser-passthrough-frame-scope'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 
 export async function interceptPatterns(patterns: unknown): Promise<string[]> {
@@ -78,6 +82,7 @@ export async function forgetUnroutedPatterns(
   if (args[0] === 'network' && args[1] === 'unroute') {
     forget(args[2])
   } else if (args[0] === 'batch' && Array.isArray(result)) {
+    let batch: ReturnType<typeof extractBatchSteps> | undefined
     for (let i = 0; i < result.length && enabled.size; i++) {
       if (i && i % 1024 === 0) {
         await setImmediate()
@@ -89,7 +94,19 @@ export async function forgetUnroutedPatterns(
         isRecord(step.result) &&
         typeof step.result.unrouted === 'string'
       ) {
-        forget(step.result.unrouted === 'all' ? undefined : step.result.unrouted)
+        // The helper reports "all" for both a literal pattern and an unqualified unroute.
+        if (!Array.isArray(step.command)) {
+          batch ??= extractBatchSteps(args)
+        }
+        const command = resolveBatchOutcomeTokens(
+          step,
+          i,
+          batch?.rawSteps ?? [],
+          batch?.nonEmptySteps ?? []
+        )
+        if (command[0] === 'network' && command[1] === 'unroute') {
+          forget(command[2])
+        }
       }
     }
   }

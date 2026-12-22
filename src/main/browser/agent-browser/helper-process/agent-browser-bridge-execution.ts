@@ -19,10 +19,7 @@ import {
 } from '../protocol/agent-browser-batch-command'
 import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-tabs'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
-import {
-  assertExpectedPageUrlForStep,
-  runWithoutExpectedPageUrl
-} from '../../cdp/input/browser-expected-page-url'
+import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   canSkipAgentBrowserSessionReset,
@@ -178,15 +175,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       await route(requested)
     }
     if (active.size < enabled.size) {
-      // Restore the page's existing routes before the first URL-guarded action.
-      try {
-        await runWithoutExpectedPageUrl(() => route(enabled, active))
-      } catch (error) {
-        // Retry missing routes on the next command unless the helper itself was retired.
-        if (this.sessions.get(sessionName) !== session) {
-          throw error
-        }
-      }
+      await route(enabled, active)
     }
   }
 
