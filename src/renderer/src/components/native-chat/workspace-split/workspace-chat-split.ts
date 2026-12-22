@@ -3,6 +3,7 @@ import {
   getWindowOwnershipSnapshot,
   isTabOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import {
@@ -32,6 +33,7 @@ export const workspaceChatSplitFields = [
   'activeWorkspaceKey',
   'activeView',
   'activePendingCreationId',
+  'pendingWorktreeCreations',
   SEAM_TAB_MAP_FIELDS[1],
   SEAM_WORKSPACE_RECORD_FIELDS[0],
   SEAM_WORKSPACE_RECORD_FIELDS[2]
@@ -75,7 +77,8 @@ export function selectedWorkspaceChat(
     tab?.contentType !== 'agent-session' ||
     !tab.agentSessionAgent ||
     tab.worktreeId !== worktreeId ||
-    tab.groupId !== state.activeGroupIdByWorktree[worktreeId]
+    tab.groupId !== state.activeGroupIdByWorktree[worktreeId] ||
+    findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null
   ) {
     return null
   }
