@@ -162,6 +162,7 @@ it('reuses the listing during watcher downtime and reconciles on recovery', asyn
   expect(listings).toBe(3)
 })
 
+// PR #76743: local file changes must update link candidates without relisting the workspace.
 it('keeps link candidates current across local changes without relisting the tree', async () => {
   const { result } = await mount('/repo/docs/a.md')
   const paths = () => result.current.markdownDocuments.map((d) => d.relativePath)
@@ -184,6 +185,7 @@ it('keeps link candidates current across local changes without relisting the tre
   expect(listings).toBe(1)
 })
 
+// PR #76743: hidden panes must skip scans on clean reveals and listed saves, refreshing only on missed changes.
 it('does not scan hidden panes and refreshes only after missed changes', async () => {
   const pane = renderHook(
     (visible: boolean) =>
@@ -198,13 +200,38 @@ it('does not scan hidden panes and refreshes only after missed changes', async (
   )
   await settle()
   pane.rerender(false)
+  await act(async () => {
+    await pane.result.current.mdSave('save listed doc while hidden')
+  })
   pane.rerender(true)
   await settle()
   expect(listings).toBe(1)
   pane.rerender(false)
   await watchEvent({ kind: 'create', absolutePath: '/repo/new.md', isDirectory: false })
+  expect(listings).toBe(1)
+  pane.rerender(true)
+  await settle()
+  expect(listings).toBe(2)
+})
+
+// PR #76743: saving an unlisted document while hidden must still refresh link candidates on reveal.
+it('refreshes on reveal after saving an unlisted document while hidden', async () => {
+  const pane = renderHook(
+    (visible: boolean) =>
+      useMarkdownDocuments(
+        openMarkdown('/repo/unlisted.md'),
+        true,
+        'source',
+        async () => true,
+        visible
+      ),
+    { initialProps: true }
+  )
+  await settle()
+  expect(listings).toBe(1)
+  pane.rerender(false)
   await act(async () => {
-    await pane.result.current.mdSave('save while hidden')
+    await pane.result.current.mdSave('save unlisted doc while hidden')
   })
   expect(listings).toBe(1)
   pane.rerender(true)

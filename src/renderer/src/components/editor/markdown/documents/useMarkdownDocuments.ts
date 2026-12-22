@@ -269,15 +269,15 @@ export function useMarkdownDocuments(
         ? relativePathInsideRoot(worktreePath, activeFile.filePath)
         : null
       // Saving a listed document cannot change membership; only a new one needs a listing.
+      if (relativePath && isListed(relativePath)) {
+        return true
+      }
       if (visibleScope.current !== scopeKey) {
         if (visibleScope.current !== null) {
           return true
         }
         invalidate()
         hiddenSaveAt.current = performance.now()
-        return true
-      }
-      if (relativePath && isListed(relativePath)) {
         return true
       }
       if (
