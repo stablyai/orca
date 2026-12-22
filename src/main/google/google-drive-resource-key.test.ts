@@ -12,6 +12,7 @@ vi.mock('node:os', async (actual) => ({
 
 const { saveGoogleAccount } = await import('./google-credential-store')
 const { googleApi } = await import('./google-api-client')
+const { searchDrive } = await import('./google-drive')
 const { downloadDrive, readDrive } = await import('./google-drive-read')
 
 const NOW = 1_800_000_000_000
@@ -19,11 +20,13 @@ const EMAIL = 'reader@example.com'
 const ID = '1AbCdEfGhIjKlMnOpQrStUvWxYz'
 const KEY = '0-AbC_dEf-123'
 const SHORTCUT = `${ID}shortcut`
+const FOLDER = `${ID}folder`
 const FILES: Record<
   string,
   { mimeType: string; name: string; body: string; shortcutDetails?: unknown }
 > = {
   [ID]: { mimeType: 'text/plain', name: 'notes.txt', body: 'shared text' },
+  [FOLDER]: { mimeType: 'application/vnd.google-apps.folder', name: 'Reports', body: '' },
   [`${ID}long`]: { mimeType: 'text/plain', name: 'long.txt', body: `${'a'.repeat(16_000)}end` },
   [`${ID}doc`]: {
     mimeType: 'application/vnd.google-apps.document',
@@ -66,6 +69,13 @@ async function linkOnlyDrive() {
       const file = FILES[id]
       const keys = new Headers(init?.headers).get('x-goog-drive-resource-keys')
       sentKeys.push(keys)
+      if (
+        url.pathname === '/drive/v3/files' &&
+        url.searchParams.get('q')?.includes(`'${FOLDER}' in parents`)
+      ) {
+        const files = keys === `${FOLDER}/${KEY}` ? [{ id: ID, ...FILES[ID] }] : []
+        return Response.json({ files })
+      }
       if (!file || (id !== SHORTCUT && keys !== `${id}/${KEY}`)) {
         return Response.json({ error: { code: 404 } }, { status: 404 })
       }
@@ -96,6 +106,15 @@ it('reads and downloads a link-shared file with the resource key from its link',
     `https://docs.google.com/document/d/${ID}doc/edit?resourcekey=${KEY}`
   )
   expect(Buffer.from(doc.data, 'base64').toString()).toBe('# Plan')
+})
+
+it('lists a shared folder with the key in its link, keeping the key out of the folder summary', async () => {
+  const { api } = await linkOnlyDrive()
+  const result = await searchDrive(api, {
+    in: `https://drive.google.com/drive/folders/${FOLDER}?usp=sharing&resourcekey=${KEY}`
+  })
+  expect(result.folder).toEqual({ id: FOLDER, name: 'Reports' })
+  expect(result.files.map((file) => file.name)).toEqual(['notes.txt'])
 })
 
 it('keeps the resource key in the link it hands back for the next page', async () => {

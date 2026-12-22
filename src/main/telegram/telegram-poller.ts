@@ -1,5 +1,7 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { abortableDelay } from './telegram-abortable-delay'
+import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
   redactTelegramTokenFromText,
   TelegramApiError,
@@ -161,6 +163,9 @@ export class TelegramPollerManager {
     let attempt = 0
     let consecutiveFailures = 0
     let hasConnected = false
+    let albumWaits: TelegramAlbumWaits = new Map()
+    // Telegram repeats these while an open album holds the offset below them.
+    const handled = new Set<number>()
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -184,7 +189,10 @@ export class TelegramPollerManager {
             this.transition(entry, 'connected', 'poll_ok')
           }
           let retry = false
-          for (const update of updates) {
+          const fresh = updates.filter((u) => !handled.has(u.update_id))
+          const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
+          albumWaits = waits
+          for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
             }
@@ -209,10 +217,21 @@ export class TelegramPollerManager {
             if (entry.controller.signal.aborted) {
               break
             }
-            await this.stateStore.setOffset(entry.target.telegramBotId, update.update_id + 1)
+            const ids = open.get(update.update_id) ?? [update.update_id]
+            ids.forEach((id) => handled.add(id))
+            open.delete(update.update_id)
+            // Telegram forgets everything below the offset, so it stays at an album still open.
+            await this.stateStore.setOffset(
+              entry.target.telegramBotId,
+              Math.min(update.update_id + 1, ...[...open.values()].flat())
+            )
           }
-          if (retry) {
-            await abortableDelay(this.baseBackoffMs, entry.controller.signal)
+          if (open.size === 0) {
+            handled.clear()
+          }
+          if (retry || open.size > 0) {
+            const pauseMs = retry ? this.baseBackoffMs : ALBUM_POLL_MS
+            await abortableDelay(pauseMs, entry.controller.signal)
           }
         } catch (error) {
           if (entry.controller.signal.aborted) {
@@ -303,21 +322,4 @@ export class TelegramPollerManager {
       entry.apiErrors.splice(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY)
     }
   }
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 }

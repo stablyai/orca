@@ -38,8 +38,11 @@ import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
+import { botAskCount, feedAskRows } from './feed-ask-rows'
+import { useFeedAsks } from './use-feed-asks'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
 import { projectHomeHostConnections } from './home-host-connection-projection'
+import { useCalmHomeHostStates } from './use-calm-home-host-states'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
@@ -77,7 +80,10 @@ export function useMobileHomeData() {
   const [homeFocused, setHomeFocused] = useState(false)
   const hosts = useMemo(() => selectConnectableHostProfiles(hostCatalog), [hostCatalog])
   const connections = useMobileHomeHostConnections(hosts, hostCatalog)
-  const { allClients, hostLastConnected, hostStates } = connections
+  const { allClients, hostLastConnected, hostStates: rawHostStates } = connections
+  const hostConnections = useMemo(() => projectHomeHostConnections(allClients), [allClients])
+  // Calm transient drops and background suspension before Home's rows, agents, and Tasks project them.
+  const hostStates = useCalmHomeHostStates(rawHostStates, hostLastConnected, hostConnections)
   const allClientsRef = useRef(allClients)
   // Every paired desktop keeps its last counts and totals on Home, connected or not.
   const homeHosts = useMemo((): HomeHost[] => {
@@ -248,7 +254,6 @@ export function useMobileHomeData() {
   )
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
-  const hostConnections = useMemo(() => projectHomeHostConnections(allClients), [allClients])
   const { autoConnectHostIds, hostAttempts } = connections
   const unreachableHosts = useHomeUnreachableHosts(
     hosts,
@@ -276,12 +281,27 @@ export function useMobileHomeData() {
     subscribed: homeFocused
   })
 
+  const needsYou = useFeedAsks({
+    agents: agentsNeedingYou,
+    bots: bots.rows,
+    clients: allClients,
+    active: homeFocused,
+    now
+  })
+  const botAsks = useMemo(
+    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)),
+    [needsYou.asks, bots.rows]
+  )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
 
   return {
     ...connections,
+    hostStates,
     activityNeedsYou,
+    needsYou,
+    /** The Bots tab's badge: the asks its Needs you lists. */
+    botAsks,
     accountsByHost,
     applyAgentActivity: agentActivity.apply,
     activeAgents,

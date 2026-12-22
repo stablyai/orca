@@ -17,7 +17,9 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
       'C:\\Users\\Zoë & Co\\.orca\\agent-hooks\\claude-hook.cmd'
     ).command
 
-    expect(encoded).toMatch(/^\S+powershell\.exe -NoProfile -EncodedCommand \S+$/)
+    expect(encoded).toMatch(
+      /cmd\.exe \/d\/v:off\/c "\(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE \(echo \{\}& exit 0\)\) & \S+powershell\.exe -NoProfile -EncodedCommand \S+"$/
+    )
     expect(detects(encoded)).toBe(true)
     expect(detects(getRemoteManagedEventCommand('Stop', posix))).toBe(true)
     expect(detects(getRemoteManagedEventCommand('PostCompact', posix))).toBe(true)

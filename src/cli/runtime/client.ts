@@ -43,7 +43,6 @@ import {
 } from '../orchestration/recovery/orchestration-recovery-command'
 import {
   loadOpenLocalOrca,
-  loadRecordRuntimeEnvironmentUsage,
   loadRemoteRuntimeCompatGate,
   loadResolveRemoteConnection,
   loadWebSocketTransport
@@ -169,10 +168,9 @@ export class RuntimeClient {
       compatibilityEnvelope
     )
     if (this.remoteSelected) {
-      const [transport, remoteCompat, recordRuntimeEnvironmentUsage] = await Promise.all([
+      const [transport, remoteCompat] = await Promise.all([
         loadWebSocketTransport(),
-        this.getRemoteCompat(),
-        loadRecordRuntimeEnvironmentUsage()
+        this.getRemoteCompat()
       ])
       let response
       try {
@@ -192,12 +190,6 @@ export class RuntimeClient {
       }
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
-      }
-      // A relayed reply names the WSL host's runtime; the gate records its machine's own.
-      if (this.environmentSelector && !this.relayed) {
-        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
       }
       return response
     }
