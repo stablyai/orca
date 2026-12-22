@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
-import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { useBotOwnsChat } from '@/lib/bot-own-work'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { botChatIsOthers } from '../../../../shared/bots/bot-others-work'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -76,8 +75,7 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
-  const scope = useBotOthersWorkScope(bot)
-  const isOwn = useCallback((chat: BotChatTreeChat) => !botChatIsOthers(chat, scope), [scope])
+  const isOwn = useBotOwnsChat(bot)
   const childrenOf = useCallback(
     (line: Worktree) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
     [lineageChildrenByParentIdentity]

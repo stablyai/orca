@@ -2,9 +2,10 @@
 // the work that is someone else's. Read once per host for every agent's row (then only for the agents
 // a change names). Every status count of an agent reads it through here, so it shows only the
 // reader's own work. The desktop sidebar uses that same scope for live chats without tabs.
-import { useMemo, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
 import type { BotRowLineChat } from '../../../shared/bots/bot-row-line'
 import {
+  botChatIsOthers,
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork,
@@ -45,6 +46,8 @@ type Answer = {
   chats: Record<string, BotRowLineChat[]>
   othersWork?: Record<string, BotOthersWork>
 }
+
+type OwnableChat = Parameters<typeof botChatIsOthers>[0]
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 
@@ -106,6 +109,16 @@ export function readBotOwnChats(bot: BotRef): readonly BotRowLineChat[] | undefi
 export function useBotOthersWorkScope(bot: BotRef | null): BotOthersWorkScope {
   const others = ownWork.useValue(bot)?.others
   return useMemo(() => botOthersWorkScope(others), [others])
+}
+
+/** Whether a chat is known to be the reader's own: none is until the bot's host has answered. */
+export function useBotOwnsChat(bot: BotRef | null) {
+  const answered = ownWork.useAnswered(bot)
+  const scope = useBotOthersWorkScope(bot)
+  return useCallback(
+    (chat: OwnableChat) => answered && !botChatIsOthers(chat, scope),
+    [answered, scope]
+  )
 }
 
 const placeOf = (worker: Pick<Worktree, 'id' | 'hostId'>) => ({
