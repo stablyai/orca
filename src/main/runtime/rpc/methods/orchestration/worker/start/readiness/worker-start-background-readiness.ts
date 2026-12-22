@@ -10,12 +10,9 @@ import type {
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { TerminalRecordsPart } from '../../../../../../terminal/records/terminal-records-part'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
-import {
-  reportBlockedWorkerStart,
-  reportNeverReadyWorkerStart,
-  readWorkerStartScreen
-} from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
+import { reportBlockedWorkerStart } from '../../../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { workerAgentFallbackHandOff } from '../../../../../../orchestration/workers/turn-stops/worker-agent-fallback-handoff'
+import { agentExitedBeforeReady, failNeverReady } from './worker-start-never-ready'
 import {
   freshLaunchPtyId,
   waitForWorkerAgentReady
@@ -148,6 +145,8 @@ async function watch(
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
   let blocked = start.blockedReason
+  // Whether a screen only a person answers is up now; one answered no longer holds the agent.
+  let screenUp = blocked !== undefined
   const reportBlocked = (reason: RuntimeTerminalWaitBlockedReason) =>
     reportBlockedWorkerStart(
       runtime,
@@ -169,15 +168,21 @@ async function watch(
     }
     const hold = await readReusedTerminalPersonHold(start, shown)
     if (!hold) {
-      await failNeverReady(start, blocked === undefined)
+      await failNeverReady(start, !screenUp, `Its agent wasn't ready within ${deadlineText()}`)
       return undefined
     }
     clock.restart()
+    screenUp = true
     if (awaiting()) {
       await reportBlocked(hold)
     }
     return hold
   }
+  // An agent that exited before it was ready fails its start as one that never got ready.
+  const exited = () => failNeverReady(start, true, 'Its agent exited before it was ready')
+  // A reused terminal's agent was not launched by this start, so its exit is an ordinary failure.
+  const launchExited = (outcome: Parameters<typeof agentExitedBeforeReady>[0]) =>
+    !start.reusedProcess && agentExitedBeforeReady(outcome)
   try {
     if (setupEnd) {
       try {
@@ -235,6 +240,7 @@ async function watch(
           await repaint
           clearTimeout(quietTimer)
           if (gone) {
+            screenUp = false
             break
           }
           quietReadOwed = !quiet.signal.aborted
@@ -263,7 +269,7 @@ async function watch(
         }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
         if (!clock.expired.aborted && !readinessStillPending({ error })) {
-          await start.fail(error, 'agent_readiness')
+          await (launchExited({ error }) ? exited() : start.fail(error, 'agent_readiness'))
           return
         }
         blocked = await expire()
@@ -282,10 +288,12 @@ async function watch(
         return
       }
       if (!held) {
-        await start.fail(
-          terminalExitError(`Agent did not become ready (${wait.status}).`, wait.exitCause),
-          'agent_readiness'
-        )
+        await (launchExited({ wait })
+          ? exited()
+          : start.fail(
+              terminalExitError(`Agent did not become ready (${wait.status}).`, wait.exitCause),
+              'agent_readiness'
+            ))
         return
       }
       // An earlier screen was reported and answered; a sign-in after it is still news.
@@ -293,36 +301,9 @@ async function watch(
         await reportBlocked(held)
       }
       blocked = held
+      screenUp = true
     }
   } finally {
     clock.dispose()
   }
-}
-
-/** Ten minutes on, the start fails once with what its screen shows; the terminal stays for a look. */
-async function failNeverReady(start: AwaitingWorkerStart, unresponsive: boolean): Promise<void> {
-  const { runtime, db, dispatchId, terminalHandle } = start
-  const screen = await readWorkerStartScreen(runtime.parts.queries, terminalHandle)
-  if (!isAwaitingAgent(db, dispatchId)) {
-    return
-  }
-  // The terminal stays open, so worker-release must find it as this worker's to close it.
-  try {
-    start.bindTerminal()
-  } catch (error) {
-    console.warn('[orchestration] could not bind a never-ready worker terminal', dispatchId, error)
-  }
-  const failed = db.workerDispatches.failWorkerStart(
-    dispatchId,
-    'agent_readiness',
-    `Its agent wasn't ready within ${deadlineText()}, so Orca never typed its brief.`
-  )
-  // An agent that never answered moves to a fallback agent; one held on a person's screen does not.
-  reportNeverReadyWorkerStart(
-    db,
-    failed,
-    screen,
-    (handle, type) => runtime.parts.mail.notifyMessageArrived(handle, type),
-    unresponsive ? workerAgentFallbackHandOff(runtime) : undefined
-  )
 }
