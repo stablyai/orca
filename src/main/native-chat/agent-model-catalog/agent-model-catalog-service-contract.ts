@@ -47,6 +47,9 @@ export type AgentModelCatalogService = {
   retireContext: (workspaceId?: string) => void
   peek: (sessionId: string, verifiedOnly?: boolean) => AgentModelCatalogEntry | null
   read: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
+  /** The saved list, however old, once its account, CLI and inputs are checked unchanged; `unknown`
+   *  otherwise. A re-list that check finds due starts, but is not waited on. */
+  readVerified: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>
   /** Starts or joins the refresh a read needs and answers once it checked its inputs; waits at
    *  most AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS, then reports a still-unchecked refresh as listing. */
   demandAndRead: (params: AgentModelCatalogReadParams) => Promise<AgentSessionModelCatalogResult>

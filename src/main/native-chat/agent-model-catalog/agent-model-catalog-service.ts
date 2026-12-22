@@ -156,6 +156,17 @@ export function createAgentModelCatalogService(
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
       return { ...answer, waitExpired: true }
     },
+    async readVerified(params) {
+      const operation = params.operation ?? captureRead(params)
+      let checked = false
+      const inputs = lookup.request(params, operation)?.listing.then(() => {
+        checked = true
+      })
+      await waitWithinAgentModelCatalogRead(operation, inputs)
+      return checked && operation.current() && memoryBinding(params)?.exact
+        ? snapshot({ ...params, savedOnly: true, verifiedOnly: true })
+        : { origin: 'unknown' }
+    },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)
       const refresh = lookup.request(params, operation)

@@ -13,6 +13,7 @@ import { keptSetupCatalog } from '../../shared/agent-launch/picker/agent-launch-
 import { getAgentSessionOptionLaunchCatalog } from '../../shared/agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import { readAgentSessionUnavailable } from '../../shared/agent-session/failures/agent-session-availability'
+import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
   hostBotAgentChoices,
@@ -111,15 +112,20 @@ async function loadCatalogContext(
 ): Promise<CatalogContext> {
   const catalogAgent = optionCatalogAgent(agent)
   const service = await runtime.structuredAgentModelCatalog()
-  const raw: AgentSessionModelCatalogResult = service
-    ? await service.read({
-        agent: catalogAgent,
-        waitForListing: true,
-        workspacePath,
-        progress: false,
-        ...(opts.selectedModel ? { selectedModel: opts.selectedModel } : {})
-      })
-    : { origin: 'unknown' }
+  const { selectedModel } = opts
+  const request = {
+    agent: catalogAgent,
+    workspacePath,
+    progress: false,
+    deadline: Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS,
+    ...(selectedModel ? { selectedModel } : {})
+  }
+  // An old list still proves a model it names; only an unproven pick waits for a new list.
+  const saved = selectedModel ? await service?.readVerified(request) : undefined
+  const raw: AgentSessionModelCatalogResult =
+    saved && selectedModel && finishedListingIds(saved)?.includes(selectedModel)
+      ? saved
+      : ((await service?.read({ ...request, waitForListing: true })) ?? { origin: 'unknown' })
   const verifiedIds =
     raw.origin !== 'unknown' && !raw.waitExpired ? finishedListingIds(raw) : undefined
   const staticCatalog = verifiedIds?.length

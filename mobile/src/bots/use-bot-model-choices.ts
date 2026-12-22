@@ -45,7 +45,8 @@ async function readHostCatalog(
   client: RpcClient,
   agent: string,
   worktree: string | undefined,
-  selectedModel?: string
+  selectedModel?: string,
+  onUsable?: (catalog: AgentSessionModelCatalogResult) => void
 ): Promise<AgentSessionModelCatalogResult> {
   const read = (waitForListing: boolean) =>
     callAgentSession<AgentSessionModelCatalogResult>(
@@ -61,6 +62,9 @@ async function readHostCatalog(
     )
   // A listing still running answers when it lands, as the desktop's picker waits for it.
   let catalog = await read(false)
+  if (catalog.listingInProgress && catalog.origin !== 'unknown' && catalog.models.length > 0) {
+    onUsable?.(catalog)
+  }
   for (let wait = 0; catalog.listingInProgress && wait < CATALOG_WAITS; wait += 1) {
     catalog = await read(true)
   }
@@ -71,10 +75,10 @@ async function readHostChoices(
   client: RpcClient,
   agent: string,
   worktree: string | undefined,
-  selectedModel?: string
+  selectedModel: string | undefined,
+  onUsable: (host: HostModelChoices) => void
 ): Promise<HostModelChoices> {
-  const [catalog, support] = await Promise.all([
-    readHostCatalog(client, agent, worktree, selectedModel),
+  const seeding = (
     worktree
       ? callAgentSession<{ seedOptions?: Record<string, string> }>(
           client,
@@ -82,8 +86,18 @@ async function readHostChoices(
           { worktree, agent }
         ).catch(() => undefined)
       : Promise.resolve(undefined)
-  ])
-  return { catalog, seed: parseStructuredLaunchSeedOptions(support?.seedOptions) }
+  ).then((support) => parseStructuredLaunchSeedOptions(support?.seedOptions))
+  let landed = false
+  const catalog = await readHostCatalog(client, agent, worktree, selectedModel, (usable) => {
+    void seeding.then((seed) => {
+      if (!landed) {
+        onUsable({ catalog: usable, seed })
+      }
+    })
+  })
+  const seed = await seeding
+  landed = true
+  return { catalog, seed }
 }
 
 export function useHostTargetModelChoices(
@@ -125,7 +139,12 @@ export function useHostTargetModelChoices(
     const baseState = { loading: true, attempted: new Set<string>() }
     baseStateRef.current = baseState
     const initialModel = selectedModelRef.current
-    void readHostChoices(client, agent, worktree, initialModel).then(
+    const showUsable = (usable: HostModelChoices): void => {
+      if (live) {
+        setAnswer({ key, host: usable })
+      }
+    }
+    void readHostChoices(client, agent, worktree, initialModel, showUsable).then(
       (nextHost) => {
         if (!live) {
           return
