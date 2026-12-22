@@ -97,6 +97,14 @@ export async function resolveRemoteOnlyBase(
   ) {
     return null
   }
+  // The caller already ruled out a local branch. Don't mistake a broken tag for a remote base.
+  const tag = await probeLocalExactCommitRef(repoPath, `refs/tags/${branch}`, gitOptions)
+  if (tag.status === 'unknown') {
+    throw new Error(`Could not verify base ref "refs/tags/${branch}".`)
+  }
+  if (tag.status === 'present') {
+    return null
+  }
   const remotes = (await listCachedRemoteNames(repoPath, null, gitOptions)) ?? []
   // A single-branch clone can have the fork's tracking ref before it has origin's.
   const remote = remotes.includes('origin') ? 'origin' : remotes[0]
@@ -121,10 +129,14 @@ export async function resolveRemoteOnlyBase(
   if (info.status === 'present') {
     return base
   }
-  if (info.status === 'absent' && (await refresh(base)).ok) {
-    return base
+  if (info.status === 'absent') {
+    // The broad origin fetch can still bring in a tag or an abbreviated commit.
+    if (!(await refresh(base)).ok) {
+      return null
+    }
+    if ((await probeLocalExactCommitRef(repoPath, base.ref, gitOptions)).status === 'present') {
+      return base
+    }
   }
-  throw new Error(
-    `Could not verify base "${base.base}". Choose a base branch and remote explicitly.`
-  )
+  throw new Error(`Could not verify base ref "${base.ref}". Check your repository and try again.`)
 }
