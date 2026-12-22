@@ -29,7 +29,7 @@ export class ClipboardPublisherBusyError extends Error {
 
 export type ClipboardTextWriteKind = 'terminal' | 'ordinary'
 
-type ConfirmationOwner = { senderId: number; signal: AbortSignal }
+type ConfirmationOwner = { senderId: number; signal: AbortSignal; ticket?: number }
 
 type ClipboardTextPublisherDeps = {
   isWayland: () => boolean
@@ -45,6 +45,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
   let sequence = 0
   let publicationFence = 0
+  let lastSuccessfulCopy = 0
+  function published(request: number) {
+    publicationFence = request
+    lastSuccessfulCopy = request
+  }
+  const reserve = () => ++sequence
   const senders = new Map<number, { count: number; bytes: number }>()
   let confirmingBytes = 0
   let confirmingCount = 0
@@ -62,7 +68,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   }
   function publish<T extends void | { ok: boolean }>(
     retainedBytes: number,
-    operation: () => T | Promise<T>
+    operation: (markPublished: () => void) => T | Promise<T>
   ): Promise<T> {
     if (
       operationCount >= MAX_PENDING_CLIPBOARD_WRITES ||
@@ -75,10 +81,12 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     operationBytes += retainedBytes
     return enqueue(async () => {
       try {
-        const result = await operation()
+        const result = await operation(() => {
+          publicationFence = request
+        })
         // File copies can report failure without rejecting.
         if (result === undefined || result.ok) {
-          publicationFence = request
+          published(request)
         }
         return result
       } finally {
@@ -88,7 +96,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     })
   }
   async function write(
-    request: number,
+    request: number | undefined,
     safeText: string,
     kind: ClipboardTextWriteKind,
     program?: string
@@ -107,7 +115,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     })
     // Input, library and missing-display errors happen before either backend
     // can claim the selection. Other failures may follow a compositor handoff.
-    if (result.timedOut || ![65, 69, 78].includes(result.code ?? -1)) {
+    if (request !== undefined && (result.timedOut || ![65, 69, 78].includes(result.code ?? -1))) {
       publicationFence = request
     }
     if (result.code !== 0 || result.timedOut) {
@@ -137,7 +145,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     ) {
       throw new ClipboardPublisherBusyError()
     }
-    const request = ++sequence
+    const request = owner?.ticket ?? reserve()
     senders.set(senderId, sender)
     sender.count += 1
     sender.bytes += text.length
@@ -174,7 +182,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
             return
           }
           await write(request, safeText, kind, program)
-          publicationFence = request
+          published(request)
         })
         return
       }
@@ -208,6 +216,10 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     if (confirmWrite) {
       return publishConfirmed(text, kind, confirmWrite, owner)
     }
+    return queueText(text, kind)
+  }
+
+  function queueText(text: string, kind: ClipboardTextWriteKind, cleanup?: () => Promise<boolean>) {
     // Native writes are async too, so every queued write counts against the cap.
     if (
       count >= MAX_PENDING_CLIPBOARD_WRITES ||
@@ -215,22 +227,34 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     ) {
       return Promise.reject(new Error('Too many pending clipboard writes'))
     }
-    const request = ++sequence
+    const request = cleanup ? undefined : reserve()
     count += 1
     queuedCodeUnits += text.length
     const wayland = deps.isWayland()
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        await write(request, safeText, kind, wayland ? await deps.helperPath() : undefined)
-        publicationFence = request
+        const program = wayland ? await deps.helperPath() : undefined
+        if (cleanup && !(await cleanup())) {
+          return
+        }
+        await write(request, safeText, kind, program)
+        if (request !== undefined) {
+          published(request)
+        }
       } finally {
         count -= 1
         queuedCodeUnits -= text.length
       }
     })
   }
-  return { publish, publishText }
+  // Capture the successful user copy, not the timer firing. Cleanup never supersedes a user request.
+  function captureCleanup() {
+    const owner = lastSuccessfulCopy
+    return (matches: () => Promise<boolean>) =>
+      queueText('', 'ordinary', async () => owner === lastSuccessfulCopy && (await matches()))
+  }
+  return { publish, publishText, reserve, captureCleanup }
 }
 
 let stagedPublisher: Promise<string> | undefined
@@ -267,13 +291,17 @@ function publisherPath(): string | Promise<string> {
   return stagedPublisher
 }
 
-export const { publish: publishClipboardOperation, publishText: publishClipboardText } =
-  createClipboardPublisher({
-    isWayland: isCurrentLinuxWaylandSession,
-    helperPath: publisherPath,
-    run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
-    clearCache: () => clipboard.clear(),
-    write: (text, kind) =>
-      kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
-    validate: assertClipboardTextWriteWithinLimitWithYield
-  })
+export const {
+  publish: publishClipboardOperation,
+  publishText: publishClipboardText,
+  reserve: reserveClipboardCopy,
+  captureCleanup: captureClipboardCleanup
+} = createClipboardPublisher({
+  isWayland: isCurrentLinuxWaylandSession,
+  helperPath: publisherPath,
+  run: (spec) => runProcess({ ...spec, env: envWithoutAppImageRuntime(process.env) }),
+  clearCache: () => clipboard.clear(),
+  write: (text, kind) =>
+    kind === 'terminal' ? writeClipboardTextAndVerify(text) : clipboard.writeText(text),
+  validate: assertClipboardTextWriteWithinLimitWithYield
+})

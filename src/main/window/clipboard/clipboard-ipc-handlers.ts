@@ -1,4 +1,4 @@
-import { publishRendererClipboardText } from './clipboard-write-confirmation'
+import { beginClipboardCopy, publishRendererClipboardText } from './clipboard-write-confirmation'
 import {
   clipboardFormatSnapshot,
   writeClipboardBuffer,
@@ -129,6 +129,7 @@ export function registerClipboardHandlers(
     ipcMain.removeHandler('clipboard:readText')
     ipcMain.removeHandler('clipboard:readPasteContent')
     ipcMain.removeHandler('clipboard:readSelectionText')
+    ipcMain.removeHandler('clipboard:beginCopy')
     ipcMain.removeHandler('clipboard:writeText')
     ipcMain.removeHandler('clipboard:writeTerminalText')
     ipcMain.removeHandler('clipboard:writeSecretText')
@@ -231,11 +232,12 @@ export function registerClipboardHandlers(
           return { ok: false, reason: isENOENT(error) ? 'not-found' : 'invalid-path' }
         }
       }
-      return publishClipboardOperation(request.filePath.length * 2, () =>
+      return publishClipboardOperation(request.filePath.length * 2, (onUncertainWrite) =>
         writeFileToClipboard(request.filePath, {
           platform: process.platform,
           desktop: process.env.XDG_CURRENT_DESKTOP,
           resolveFilePath,
+          onUncertainWrite,
           writeBuffer: writeClipboardBuffer,
           runProcess
         })
@@ -247,10 +249,14 @@ export function registerClipboardHandlers(
       })
     }
   )
-  ipc.handle('clipboard:writeText', async (event, text: string, id?: string) => {
+  ipc.handle('clipboard:beginCopy', (event) => {
+    assertTrustedClipboardTextSender(event)
+    return beginClipboardCopy(event.sender)
+  })
+  ipc.handle('clipboard:writeText', async (event, text: string, id?: string, ticket?: number) => {
     assertTrustedClipboardTextSender(event)
     try {
-      await publishRendererClipboardText(event, text, id)
+      await publishRendererClipboardText(event, text, id, ticket)
     } catch (error) {
       // Native failures can name paths or platform state, so they stay here; the renderer
       // only renders a vetted reason (describeClipboardWriteFailure).

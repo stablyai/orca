@@ -1,3 +1,5 @@
+import { resolve } from 'node:path'
+import { writeFileToClipboard } from './clipboard-file-copy'
 import { expect, it } from 'vitest'
 import { createClipboardPublisher } from './clipboard-text-publisher'
 
@@ -233,3 +235,87 @@ it('partitions retained text as well as request counts between senders', async (
     await held
   }
 })
+
+it.each(['link', 'secret'])(
+  'does not clear a queued replacement copy of %s',
+  async (replacement) => {
+    const { publisher, writes } = fixture()
+    await publisher.publishText('secret')
+    const clear = publisher.captureCleanup()
+    const copy = publisher.publishText(replacement)
+    await clear(async () => true)
+    await copy
+    expect(writes).toEqual(['secret', replacement])
+  }
+)
+
+it.each(['success', 'cancel', 'failure'])(
+  'keeps pending approval after cleanup %s',
+  async (outcome) => {
+    const { publisher, writes } = fixture()
+    await publisher.publishText('secret')
+    const clear = publisher.captureCleanup()
+    const started = Promise.withResolvers<void>()
+    const answer = Promise.withResolvers<boolean>()
+    const link = publisher.publishText('link', 'ordinary', () => {
+      started.resolve()
+      return answer.promise
+    })
+    await started.promise
+    const cleanup = clear(async () => {
+      if (outcome === 'failure') {
+        throw new Error('read failed')
+      }
+      return outcome === 'success'
+    })
+    await (outcome === 'failure' ? expect(cleanup).rejects.toThrow('read failed') : cleanup)
+    answer.resolve(true)
+    await link
+    expect(writes).toEqual(outcome === 'success' ? ['secret', '', 'link'] : ['secret', 'link'])
+  }
+)
+
+it.each(['timeout', 'invalid', 'path'])(
+  'orders delayed Git against a later %s copy',
+  async (outcome) => {
+    const { publisher, writes } = fixture()
+    await publisher.publishText('secret')
+    const clear = publisher.captureCleanup()
+    const ticket = publisher.reserve()
+    if (outcome === 'path') {
+      await publisher.publishText('path')
+    } else {
+      const result = await publisher.publish(0, (onUncertainWrite) =>
+        writeFileToClipboard(outcome === 'invalid' ? 'relative' : resolve('fixture'), {
+          platform: 'win32',
+          resolveFilePath: async (path) => ({ ok: true, path }),
+          writeBuffer: () => {
+            throw new Error('unexpected buffer')
+          },
+          runProcess: async () => ({
+            code: null,
+            signal: null,
+            timedOut: true,
+            stdout: '',
+            stderr: ''
+          }),
+          onUncertainWrite
+        })
+      )
+      expect(result.ok).toBe(false)
+    }
+    await clear(async () => true)
+    await publisher.publishText('link', 'ordinary', async () => true, {
+      ticket,
+      senderId: 1,
+      signal: new AbortController().signal
+    })
+    expect(writes).toEqual(
+      outcome === 'path'
+        ? ['secret', 'path']
+        : outcome === 'timeout'
+          ? ['secret', '']
+          : ['secret', '', 'link']
+    )
+  }
+)

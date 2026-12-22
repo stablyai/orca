@@ -136,7 +136,12 @@ export const uiClipboardAndWindowControlsApi = {
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
-  async writeClipboardText(text: string, isCurrent?: () => boolean): Promise<void> {
+  beginClipboardCopy: (): Promise<number> => ipcRenderer.invoke('clipboard:beginCopy'),
+  async writeClipboardText(
+    text: string,
+    isCurrent?: () => boolean,
+    ticket?: number
+  ): Promise<void> {
     if (!isCurrent) {
       return ipcRenderer.invoke('clipboard:writeText', text)
     }
@@ -155,7 +160,7 @@ export const uiClipboardAndWindowControlsApi = {
       }
     })
     try {
-      await ipcRenderer.invoke('clipboard:writeText', text, id)
+      await ipcRenderer.invoke('clipboard:writeText', text, id, ticket)
     } finally {
       unsubscribe()
     }

@@ -128,6 +128,10 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
       }
     }
     try {
+      const ticket = await window.api.ui.beginClipboardCopy?.()
+      if (ticket === undefined || !isCurrent()) {
+        return
+      }
       // The editor RPC requires a line. All supported hosts put it in the fragment.
       const url = await getRuntimeGitRemoteFileUrl(resolved.git, {
         relativePath: resolved.relativePath,
@@ -144,7 +148,7 @@ export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Pro
         throw new Error('Invalid remote URL')
       }
       link.hash = ''
-      await window.api.ui.writeClipboardText(link.href, isCurrent)
+      await window.api.ui.writeClipboardText(link.href, isCurrent, ticket)
     } catch {
       if (!isCurrent()) {
         return
