@@ -207,10 +207,11 @@ export function needsFallbackEntries(entries: readonly FallbackAgentEntry<string
   )
 }
 
-type CurrentTarget = { agent: string; model?: string | undefined }
+type CurrentTarget = { agent: string; model?: string | undefined; effort?: string | undefined }
 
-/** Whether a move to `entry` would leave a chat on `current` where it is: same agent and model. An
- *  entry without a model names the agent itself, as lists saved before models did. */
+/** Whether a move to `entry` would leave a chat on `current` where it is: same agent and model,
+ *  as another effort of one model runs into the same limit. An entry without a model names the
+ *  agent itself, as lists saved before models did. */
 export function isCurrentFallbackEntry(
   entry: FallbackAgentEntry<string>,
   current: CurrentTarget
@@ -220,16 +221,19 @@ export function isCurrentFallbackEntry(
   )
 }
 
-/** Where `current` sits in `order`: its agent and model, else its agent alone (a chat whose
- *  default model was written out). -1 when its agent is not in the order. */
+/** Where `current` sits in `order`: its agent, model and effort, else its agent and model, else its
+ *  agent alone (a chat whose default model was written out). -1 when its agent is not in the order. */
 export function fallbackOrderIndex(
   order: readonly FallbackAgentEntry<string>[],
   current: CurrentTarget
 ): number {
+  const sameModel = (entry: FallbackAgentEntry<string>) =>
+    entry.agent === current.agent && (entry.model ?? '') === (current.model ?? '')
   const exact = order.findIndex(
-    (entry) => entry.agent === current.agent && (entry.model ?? '') === (current.model ?? '')
+    (entry) => sameModel(entry) && (entry.effort ?? '') === (current.effort ?? '')
   )
-  return exact !== -1 ? exact : order.findIndex((entry) => entry.agent === current.agent)
+  const model = exact !== -1 ? exact : order.findIndex(sameModel)
+  return model !== -1 ? model : order.findIndex((entry) => entry.agent === current.agent)
 }
 
 /** The send target a move to `entry` carries: its agent, and its model and effort when set. */

@@ -14,7 +14,7 @@ import {
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
-import type { UsageLimitFallbackFrom } from './structured-agent-session-usage-limit-fallback-types'
+import { keepMovedModel, runsOnEntry } from './structured-agent-session-usage-limit-fallback-model'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { usageLimitContinueMutation } from './structured-agent-session-usage-limit-continue-message'
 import {
@@ -74,7 +74,7 @@ export async function sendUsageLimitProviderFallback(args: {
     return 'waiting'
   }
   const refused = prior?.refused ?? []
-  const runsOn = { agent: record.provider, model: record.options?.model }
+  const runsOn = runsOnEntry(record)
   const to = fallback
     .candidates(record)
     .find(
@@ -132,6 +132,9 @@ export async function sendUsageLimitProviderFallback(args: {
       }
     })
     if (result.ok) {
+      if (to.agent === record.provider) {
+        await keepMovedModel(deps, id, to)
+      }
       fallback.sent?.(record, mutation.envelope.clientOperationId)
       attempts.set(id, { ...attempt, sent: true })
       deps.publish(id)
@@ -166,16 +169,6 @@ export async function sendUsageLimitProviderFallback(args: {
     attempts.set(id, { ...attempt, sent: true })
     deps.publish(id)
     return 'waiting'
-  }
-}
-
-/** What the chat runs on before its move: its agent, and the model and effort it chose. */
-function runsOnEntry(record: AgentSessionRecord): UsageLimitFallbackFrom {
-  const { model, effort } = record.options ?? {}
-  return {
-    agent: record.provider,
-    ...(model ? { model } : {}),
-    ...(model && effort ? { effort } : {})
   }
 }
 
