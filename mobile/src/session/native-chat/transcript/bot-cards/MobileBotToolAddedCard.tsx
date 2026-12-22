@@ -4,6 +4,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { KeyRound, Wrench } from 'lucide-react-native'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { botToolAddedCardView } from '../../../../../../src/shared/bots/bot-tool-added-card-view'
+import { findBotOwnTool } from '../../../../../../src/shared/bot-tools'
+import {
+  botChangeConcerns,
+  readBotChangeScope
+} from '../../../../../../src/shared/bots/bot-change-scope'
+import { subscribeRuntimeClientEvents } from '../../../../transport/runtime-client-event-subscription'
 import { botToolSubtitle, botToolTitle } from '../../../../../../src/shared/bots/bot-tool-labels'
 import {
   botToolSignInFace,
@@ -51,6 +57,8 @@ function needsYouTitle(face: BotToolSignInFace | null, tool: string, t: Translat
   }
 }
 
+// Past the host's 15s naming deadline, so a rename after a sign-in has landed by then.
+const RENAME_WATCH_MS = 20_000
 export function MobileBotToolAddedCard({
   added,
   fontScale
@@ -79,7 +87,34 @@ export function MobileBotToolAddedCard({
   useEffect(() => {
     void read().catch(() => {})
   }, [read])
-  const live = own?.find((entry) => entry.name === tool.name)
+  // After a sign-in the host may rename the tool from its server: its settings notice reads again.
+  const [watching, setWatching] = useState(false)
+  useEffect(() => {
+    if (!watching || !client) {
+      return
+    }
+    const unsubscribe = subscribeRuntimeClientEvents(client, {
+      onReady: () => {},
+      onEvent: (event) => {
+        const changed = event.type === 'botsChanged' ? readBotChangeScope(event) : null
+        if (changed !== null && botChangeConcerns(changed, { botId, kinds: ['settings'] })) {
+          void read().catch(() => {})
+        }
+      }
+    })
+    // A relayed host's notices may not reach here; one last read covers it.
+    const timer = setTimeout(() => {
+      setWatching(false)
+      void read().catch(() => {})
+    }, RENAME_WATCH_MS)
+    return () => {
+      clearTimeout(timer)
+      unsubscribe()
+    }
+  }, [watching, client, botId, read])
+  // The tool as the host has it now, even renamed by its sign-in; never another tool.
+  const live = own ? findBotOwnTool(own, tool) : undefined
+  const name = live?.name ?? tool.name
   const signIn = useBotToolPhoneSignIn({
     client,
     botId,
@@ -88,6 +123,7 @@ export function MobileBotToolAddedCard({
     onSignedIn: () => {
       setAddress('')
       void read().catch(() => {})
+      setWatching(true)
     }
   })
   const attempt = signIn.attempt
@@ -98,7 +134,7 @@ export function MobileBotToolAddedCard({
   const subtitle = botToolSubtitle(live ?? tool)
   const line = botToolSignInLine(face, t, hostName)
   const view = botToolAddedCardView(own === null ? null : live !== undefined, subtitle, line, say)
-  const title = botToolTitle(tool.name)
+  const title = botToolTitle(name)
   const action = botToolSignInActionLabel(face, t)
   const remove = () => {
     if (!client) {
@@ -106,12 +142,26 @@ export function MobileBotToolAddedCard({
     }
     setBusy(true)
     setError(null)
-    void botToolRemove
-      .request(client, { botId, name: tool.name })
+    // Resolved again by id, which the host also removes by; an older host goes by the fresh name.
+    void botToolsListRead
+      .request(client, { botId })
       .then((response) => {
-        botToolRemove.interpret(response)
+        const current = findBotOwnTool(botToolsListRead.interpret(response).own ?? [], tool)
+        // Already gone: nothing to remove.
+        return current
+          ? botToolRemove.request(client, {
+              botId,
+              name: current.name,
+              ...(current.id ? { id: current.id } : {})
+            })
+          : null
+      })
+      .then((response) => {
+        if (response) {
+          botToolRemove.interpret(response)
+        }
         // The host took it off, so the row says so now rather than after another read.
-        setOwn((tools) => (tools ?? []).filter((entry) => entry.name !== tool.name))
+        setOwn((tools) => (tools ?? []).filter((entry) => !findBotOwnTool([entry], tool)))
         sheet.close()
       })
       .catch((caught: unknown) => {

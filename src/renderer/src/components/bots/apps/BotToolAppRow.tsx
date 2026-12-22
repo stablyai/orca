@@ -70,7 +70,7 @@ export function BotToolAppRow({
       confirmVariant: 'destructive'
     })
     if (confirmed) {
-      run(() => removeBotTool(bot, tool.name))
+      run(() => removeBotTool(bot, tool.name, tool.id))
     }
   }
   const checkAgain: BotConnectorFix = {
@@ -165,6 +165,7 @@ export function BotToolAppRow({
       <AddBotToolDialog
         bot={bot}
         name={tool.name}
+        toolId={tool.id}
         open={editing}
         onOpenChange={setEditing}
         onSaved={(saved) => {
@@ -207,9 +208,11 @@ export function BotToolAppRow({
         ]}
       />
       {keyFix?.entering ? (
-        <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
+        <BotToolKeyEntry bot={bot} name={tool.name} toolId={tool.id} onClose={keyFix.close} />
       ) : null}
-      {signInAction.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
+      {signInAction.pasteBack ? (
+        <BotToolFinishSignIn bot={bot} name={tool.name} toolId={tool.id} openAgain />
+      ) : null}
       {!owned && !keyFix && problemText && !botToolProblemOwnWords(problem) ? (
         <p
           className={cn(

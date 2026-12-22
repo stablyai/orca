@@ -15,7 +15,9 @@ import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 export const started = new Set<string>()
 // Connects still waiting on the host's answer: a status read now may predate this try.
 export const connecting = new Set<string>()
-export const startedKey = (bot: BotRef, name: string) => `${botRefKey(bot)}\0${name}`
+// By the tool's id when the host gives one, so a rename or a successor under the name is another key.
+export const startedKey = (bot: BotRef, name: string, id?: string) =>
+  id ? `${botRefKey(bot)}\0\0${id}` : `${botRefKey(bot)}\0${name}`
 // How each ended sign-in went, as the host last said: done, failed, or still pending past the watch.
 export const outcomes = new Map<string, string>()
 // Why a sign-in Orca ran itself failed, when the host said; `needs-update`: the host's Orca predates
@@ -23,18 +25,18 @@ export const outcomes = new Map<string, string>()
 export const failures = new Map<string, BotToolSignInFailure | 'needs-update'>()
 
 /** How the tool's last sign-in from this window ended; undefined while it runs or if none did. */
-export function botToolSignInOutcome(bot: BotRef, name: string): string | undefined {
-  return outcomes.get(startedKey(bot, name))
+export function botToolSignInOutcome(bot: BotRef, name: string, id?: string): string | undefined {
+  return outcomes.get(startedKey(bot, name, id))
 }
 
 /** Why the last sign-in Orca ran for the tool from this window failed; undefined if it didn't. */
 export function botToolSignInFailure(
   bot: BotRef,
-  name: string
+  name: string,
+  id?: string
 ): BotToolSignInFailure | 'needs-update' | undefined {
-  return outcomes.get(startedKey(bot, name)) === 'failed'
-    ? failures.get(startedKey(bot, name))
-    : undefined
+  const key = startedKey(bot, name, id)
+  return outcomes.get(key) === 'failed' ? failures.get(key) : undefined
 }
 
 // The newest start for each tool from this window; an older one answering later steps aside.
@@ -78,8 +80,12 @@ export type BotToolHostSignInView = {
 }
 
 /** How a host-run sign-in of the tool stands for this window; null when none is under way. */
-export function useBotToolHostSignIn(bot: BotRef, name: string): BotToolHostSignInView | null {
-  const attempt = useSyncExternalStore(subscribe, () => hostAttempts.get(startedKey(bot, name)))
+export function useBotToolHostSignIn(
+  bot: BotRef,
+  name: string,
+  id?: string
+): BotToolHostSignInView | null {
+  const attempt = useSyncExternalStore(subscribe, () => hostAttempts.get(startedKey(bot, name, id)))
   if (!attempt || (attempt.view.state !== 'waiting' && attempt.view.state !== 'finishing')) {
     return null
   }

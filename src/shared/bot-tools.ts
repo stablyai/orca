@@ -195,6 +195,30 @@ export type BotOwnTool = {
   signIn?: BotToolSignInStatus
   /** Its saved key is missing or doesn't open on this computer, and its server offers no sign-in. */
   keyMissing?: true
+  /** Opaque and kept across renames; only a tool with a credential has one. */
+  id?: string
+}
+
+/** What a chat's tool card keeps of a tool: enough to find it again, even renamed. */
+export function botToolCardRef(
+  tool: BotOwnTool
+): Pick<BotOwnTool, 'name' | 'detail' | 'remote' | 'id'> {
+  return {
+    name: tool.name,
+    detail: tool.detail,
+    remote: tool.remote,
+    ...(tool.id ? { id: tool.id } : {})
+  }
+}
+
+/** The tool `ref` was: by `id` when it has one (it survives a rename), else by name and detail. */
+export function findBotOwnTool<T extends { name: string; detail: string; id?: string }>(
+  own: readonly T[],
+  ref: { name: string; detail: string; id?: string }
+): T | undefined {
+  return ref.id
+    ? own.find((tool) => tool.id === ref.id)
+    : own.find((tool) => tool.name === ref.name && tool.detail === ref.detail)
 }
 
 /** A tool the bot gets from its owner's own config; read-only here. */
@@ -228,7 +252,7 @@ const NAME_NOISE = new Set([
   'ai'
 ])
 
-const meaningful = (words: readonly string[]): string =>
+export const meaningful = (words: readonly string[]): string =>
   words
     .map((word) => word.toLowerCase().replace(/[^a-z0-9]/g, ''))
     .filter((word) => word && !NAME_NOISE.has(word))

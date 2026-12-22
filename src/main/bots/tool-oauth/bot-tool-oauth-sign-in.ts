@@ -32,6 +32,7 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
+import { keepBotToolNaming } from './bot-tool-naming-flag'
 import {
   authorizableScope,
   declaresNoScope,
@@ -290,7 +291,8 @@ function makeAttempt(
             return undefined
           }
           seen.replaced = current.record
-          return { url: current.url, grant: current.grant + 1, record }
+          const kept = keepBotToolNaming(current.record, record)
+          return { url: current.url, grant: current.grant + 1, record: kept }
         })
       )
       if (!committed) {

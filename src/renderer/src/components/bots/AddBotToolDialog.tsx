@@ -18,12 +18,15 @@ import {
 import { useBotTools } from './bot-tool-checks'
 import { BotToolEditor } from './BotToolEditor'
 import { useBotHostLabel } from './use-bot-host-label'
+import { botHostTakes } from './bot-host-capability'
+import { BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 
 /** The tool editor once the bot's tool context (and a saved tool) is read; Add by URL hosts it too. */
 export function LoadedEditor({
   heading,
   bot,
   name,
+  toolId,
   close,
   onSaved,
   onSavingChange
@@ -31,6 +34,8 @@ export function LoadedEditor({
   bot: Bot
   name?: string
   heading?: React.ReactNode
+  /** The edited tool's opaque id: its details and save follow it, never a tool at its old name. */
+  toolId?: string
   close: () => void
   /** After a save, with the tool as the host keeps it; defaults to close. */
   onSaved?: (tool: BotOwnTool) => void
@@ -45,15 +50,19 @@ export function LoadedEditor({
   const [error, setError] = useState<string | null>(null)
   const { hostId, id: botId } = bot
   const host = useBotHostLabel(hostId)
+  // Only a host whose update takes an id gets one, so the read and the save agree.
+  const byId =
+    toolId && botHostTakes(bot, BOTS_TOOLS_SERVER_NAME_RUNTIME_CAPABILITY) ? toolId : undefined
   useEffect(() => {
     let live = true
     void Promise.all([
       readBotToolContext({ hostId, id: botId }),
-      name ? readBotToolDetails({ hostId, id: botId }, name) : undefined
+      name ? readBotToolDetails({ hostId, id: botId }, name, byId) : undefined
     ]).then(
       ([context, saved]) => {
         if (live) {
-          setLoaded({ context, saved })
+          // A rename rereads the same tool by id: the draft keeps the version it was read at.
+          setLoaded((previous) => (previous?.saved && byId ? previous : { context, saved }))
         }
       },
       (caught: unknown) => {
@@ -65,7 +74,7 @@ export function LoadedEditor({
     return () => {
       live = false
     }
-  }, [hostId, botId, name])
+  }, [hostId, botId, name, byId])
   if (!loaded || view.status !== 'ready') {
     return (
       <div className="scrollbar-sleek min-h-0 overflow-y-auto wrap-anywhere">
@@ -95,11 +104,14 @@ export function LoadedEditor({
       taken={taken}
       onCancel={close}
       onSavingChange={onSavingChange}
-      onSave={async (config) => {
+      onSave={async (config, { generatedName }) => {
         const tool = await saveBotTool(
           bot,
           config,
-          loaded.saved && name ? { name, version: loaded.saved.version } : undefined
+          loaded.saved && name
+            ? { name, version: loaded.saved.version, ...(byId ? { id: byId } : {}) }
+            : undefined,
+          generatedName
         )
         if (onSaved) {
           onSaved(tool)
@@ -116,12 +128,14 @@ export function AddBotToolDialog({
   open,
   onOpenChange,
   name,
+  toolId,
   onSaved
 }: {
   bot: Bot
   open: boolean
   onOpenChange: (open: boolean) => void
   name?: string
+  toolId?: string
   /** After a save, with the saved tool; the host closes the dialog. Defaults to closing it. */
   onSaved?: (tool: BotOwnTool) => void
 }): React.JSX.Element {
@@ -153,9 +167,10 @@ export function AddBotToolDialog({
         </DialogHeader>
         {open ? (
           <LoadedEditor
-            key={name ?? 'new'}
+            key={toolId ?? name ?? 'new'}
             bot={bot}
             name={name}
+            toolId={toolId}
             close={() => onOpenChange(false)}
             onSaved={onSaved}
             onSavingChange={setSaving}

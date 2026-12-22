@@ -48,7 +48,7 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
     case 'composio-problem':
       return entry.problem === 'key' ? { kind: 'composio-key' } : { kind: 'list' }
     case 'app':
-      return { kind: 'tool', name: entry.tool.name, signIn: false }
+      return { kind: 'tool', name: entry.tool.name, id: entry.tool.id, signIn: false }
     case 'discord':
     case 'telegram':
     case 'imessage':

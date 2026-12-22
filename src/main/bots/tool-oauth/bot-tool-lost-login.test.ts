@@ -122,7 +122,12 @@ async function signInServer(
 /** The list once its servers have answered: a problems check waits for them, a list doesn't. */
 async function probedList(folder: string) {
   await botToolProblems(home(folder))
-  return (await listBotTools(home(folder))).own
+  return await ownTools(folder)
+}
+
+/** The bot's own tools, less the opaque ids these cases don't look at. */
+async function ownTools(folder: string) {
+  return (await listBotTools(home(folder))).own.map(({ id: _id, ...tool }) => tool)
 }
 
 function releasable(): { held: Promise<void>; release: () => void } {
@@ -178,7 +183,7 @@ it('a missing saved login at a server with sign-in reads as a lost sign-in, whic
   writeToolsFile(folder, { 'cred-lost-0001': app.url })
 
   expect(await botToolProblems(home(folder))).toEqual({ 'tool-0': { kind: 'sign-in' } })
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await ownTools(folder)).toEqual([
     { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
   ])
   // An agent calling it is told why, not that the endpoint doesn't exist.
@@ -195,7 +200,7 @@ it('a missing saved login at a server with sign-in reads as a lost sign-in, whic
     credentialId: 'cred-lost-0001'
   })
   expect(readBotToolOAuth(folder, 'cred-lost-0001')).toMatchObject({ url: app.url, grant: 0 })
-  expect((await listBotTools(home(folder))).own[0]!.signIn).toEqual({ state: 'signed-out' })
+  expect((await ownTools(folder))[0]!.signIn).toEqual({ state: 'signed-out' })
 })
 
 it("lists at once while a lost login's server is silent, and its clients read again once it answers", async () => {
@@ -207,8 +212,8 @@ it("lists at once while a lost login's server is silent, and its clients read ag
   const stop = onBotToolSignInChanged((at) => changed.push(at))
 
   const started = performance.now()
-  const first = (await listBotTools(home(folder))).own
-  const second = (await listBotTools(home(folder))).own
+  const first = await ownTools(folder)
+  const second = await ownTools(folder)
   expect(performance.now() - started).toBeLessThan(1_000)
   expect(first).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
   expect(second).toEqual(first)
@@ -216,7 +221,7 @@ it("lists at once while a lost login's server is silent, and its clients read ag
   release()
   await expect.poll(() => changed).toEqual([resolve(folder)])
   stop()
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await ownTools(folder)).toEqual([
     { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
   ])
   // Two lists shared one probe.
@@ -240,7 +245,7 @@ it('a cancelled problems check stops at once without stopping the probe another 
 
   release()
   expect(await staying).toEqual({ 'tool-0': { kind: 'sign-in' } })
-  expect((await listBotTools(home(folder))).own).toEqual([
+  expect(await ownTools(folder)).toEqual([
     { name: 'tool-0', detail: app.url, remote: false, signIn: { state: 'lost' } }
   ])
   expect(app.seen.filter((entry) => entry.path === '/mcp')).toHaveLength(1)
@@ -280,9 +285,7 @@ it('a settled "server can\'t say" stays shown while the next probe runs, not the
   // Its failure kept 30 s; the next probe hangs, and the list shows the last answer meanwhile.
   mode = 'silent'
   clock += 31_000
-  expect((await listBotTools(home(folder))).own).toEqual([
-    { name: 'tool-0', detail: app.url, remote: false }
-  ])
+  expect(await ownTools(folder)).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
 })
 
 it('a refreshed answer re-reads every folder that listed it, including one that read it settled', async () => {
@@ -297,7 +300,7 @@ it('a refreshed answer re-reads every folder that listed it, including one that 
 
   expect((await probedList(first))[0]!.signIn).toEqual({ state: 'lost' })
   // Read after the answer settled.
-  expect((await listBotTools(home(second))).own[0]!.signIn).toEqual({ state: 'lost' })
+  expect((await ownTools(second))[0]!.signIn).toEqual({ state: 'lost' })
   const changed: string[] = []
   const stop = onBotToolSignInChanged((at) => changed.push(at))
 
@@ -309,7 +312,7 @@ it('a refreshed answer re-reads every folder that listed it, including one that 
     .poll(() => [...new Set(changed)].sort())
     .toEqual([resolve(first), resolve(second)].sort())
   stop()
-  expect((await listBotTools(home(second))).own[0]).toMatchObject({ keyMissing: true })
+  expect((await ownTools(second))[0]).toMatchObject({ keyMissing: true })
 })
 
 it('an unreadable saved key at a key-only server asks for the key, and saving it makes the tool work', async () => {
@@ -348,9 +351,7 @@ it('an unreadable saved key at a key-only server asks for the key, and saving it
     headers: [{ key: 'X-Api-Key', value: 'fresh-key' }]
   })
 
-  expect((await listBotTools(home(folder))).own).toEqual([
-    { name: 'tool-0', detail: app.url, remote: false }
-  ])
+  expect(await ownTools(folder)).toEqual([{ name: 'tool-0', detail: app.url, remote: false }])
   const answer = await callThroughRelay(folder, 'cred-lost-0002')
   expect(answer.status).toBe(200)
   expect(JSON.parse(answer.body)).toMatchObject({ result: { serverInfo: { name: 'keyed' } } })
@@ -374,7 +375,7 @@ it('leaves tools with a working key or no saved login as they were, without aski
     })
   )
 
-  expect(JSON.stringify((await listBotTools(home(folder))).own)).toBe(
+  expect(JSON.stringify(await ownTools(folder))).toBe(
     JSON.stringify([
       { name: 'keyed', detail: app.url, remote: false },
       { name: 'open', detail: app.url, remote: true }
@@ -465,9 +466,7 @@ it('caches failed discovery across back-to-back list and problems checks, recove
   const folder = tempDir('lost-login-offline-')
   writeToolsFile(folder, { 'cred-down-0001': server.url })
 
-  expect((await listBotTools(home(folder))).own).toEqual([
-    { name: 'tool-0', detail: server.url, remote: false }
-  ])
+  expect(await ownTools(folder)).toEqual([{ name: 'tool-0', detail: server.url, remote: false }])
   expect(await botToolProblems(home(folder))).toEqual({
     'tool-0': { kind: 'failed', reason: 'lost-login', detail: BOT_TOOL_LOST_LOGIN }
   })

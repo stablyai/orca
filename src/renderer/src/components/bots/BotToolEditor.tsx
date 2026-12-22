@@ -5,15 +5,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
-import {
-  freeBotToolName,
-  type BotToolContext,
-  type BotToolDetails,
-  type BotToolInput,
-  type BotToolServer
+import type {
+  BotToolContext,
+  BotToolDetails,
+  BotToolInput,
+  BotToolServer
 } from '../../../../shared/bot-tools'
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { parseBotToolPaste } from '../../../../shared/bot-tool-paste'
+import { useGeneratedBotToolName } from './use-generated-bot-tool-name'
 import { botToolErrorMessage } from './bot-tools-client'
 import { botAgentLabel } from './bot-presentation'
 import {
@@ -56,7 +56,8 @@ export function BotToolEditor({
   host: string | null
   saved?: BotToolDetails
   taken: ReadonlySet<string>
-  onSave: (input: BotToolInput) => Promise<void>
+  /** `generatedName`: the name is still the one made up from a pasted URL, not one the user chose. */
+  onSave: (input: BotToolInput, meta: { generatedName: boolean }) => Promise<void>
   onCancel: () => void
   onSavingChange?: (saving: boolean) => void
   words?: BotToolEditorWords
@@ -100,6 +101,7 @@ export function BotToolEditor({
     found?.filter((server) => checked.has(server.name) && !taken.has(server.name)) ?? []
   const many = found !== null && onSaveMany !== undefined
   const collision = !many && taken.has(draft.name)
+  const generated = useGeneratedBotToolName(draft, taken)
   const invalid = many
     ? picked.length === 0
       ? t('settings.mcpServers.custom.noneChecked', 'Check a server to add.')
@@ -117,6 +119,7 @@ export function BotToolEditor({
     setManual(false)
     setError(null)
     setFound(null)
+    generated.pasted(text, undefined)
     try {
       const servers = parsePaste ? parsePaste(text) : [parseBotToolPaste(text, context.platform, t)]
       if (servers.length > 1) {
@@ -126,6 +129,7 @@ export function BotToolEditor({
       } else {
         const nextDraft = servers[0] ? draftFromServer(servers[0]) : emptyBotToolDraft()
         setDraft(nextDraft)
+        generated.pasted(text, servers[0]?.name)
         if (servers[0] && botToolDraftError(nextDraft, context.platform, t, saved)) {
           setExpanded(true)
           setTouched(true)
@@ -169,7 +173,7 @@ export function BotToolEditor({
         const saving =
           many && found
             ? onSaveMany(picked.map((server) => botToolDraftInput(draftFromServer(server))))
-            : onSave(botToolDraftInput(draft))
+            : onSave(botToolDraftInput(draft), { generatedName: generated.isGenerated })
         void saving
           .catch((caught: unknown) => setError(botToolErrorMessage(caught)))
           .finally(() => {
@@ -315,6 +319,7 @@ export function BotToolEditor({
                 focusName={Boolean(saved)}
                 onChange={(next) => {
                   setDraft(next)
+                  generated.typed(next.name)
                   setManual(true)
                   setTouched(true)
                   if (!pending) {
@@ -342,14 +347,15 @@ export function BotToolEditor({
                 variant="secondary"
                 size="sm"
                 onClick={() => {
-                  setDraft({ ...draft, name: freeBotToolName(draft.name, taken) })
+                  generated.tookFree()
+                  setDraft({ ...draft, name: generated.free })
                   setManual(true)
                   setTouched(true)
                   setExpanded(true)
                 }}
               >
                 {t('settings.bots.tools.details.useName', 'Use {{name}}', {
-                  name: freeBotToolName(draft.name, taken)
+                  name: generated.free
                 })}
               </Button>
             </div>

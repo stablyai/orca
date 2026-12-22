@@ -128,7 +128,11 @@ export function MobileBotToolPage(props: {
             setBusy(true)
             setError(null)
             void botToolRemove
-              .request(client, { botId: bot.id, name: tool.name }, { failWhenDisconnected: true })
+              .request(
+                client,
+                { botId: bot.id, name: tool.name, ...(tool.id ? { id: tool.id } : {}) },
+                { failWhenDisconnected: true }
+              )
               .then((response) => {
                 botToolRemove.interpret(response)
                 props.onChanged(false)

@@ -153,7 +153,13 @@ function OwnToolRow(props: {
         >
           {t('settings.bots.edit', 'Edit')}
         </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
+        <AddBotToolDialog
+          bot={bot}
+          name={tool.name}
+          toolId={tool.id}
+          open={editing}
+          onOpenChange={setEditing}
+        />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -161,7 +167,7 @@ function OwnToolRow(props: {
               size="icon-xs"
               aria-label={t('settings.bots.tools.remove', 'Remove')}
               disabled={busy}
-              onClick={() => run(() => removeBotTool(bot, tool.name))}
+              onClick={() => run(() => removeBotTool(bot, tool.name, tool.id))}
             >
               <Trash2 />
             </Button>
@@ -170,9 +176,11 @@ function OwnToolRow(props: {
         </Tooltip>
       </div>
       {keyFix?.entering ? (
-        <BotToolKeyEntry bot={bot} name={tool.name} onClose={keyFix.close} />
+        <BotToolKeyEntry bot={bot} name={tool.name} toolId={tool.id} onClose={keyFix.close} />
       ) : null}
-      {signIn.pasteBack ? <BotToolFinishSignIn bot={bot} name={tool.name} openAgain /> : null}
+      {signIn.pasteBack ? (
+        <BotToolFinishSignIn bot={bot} name={tool.name} toolId={tool.id} openAgain />
+      ) : null}
       {otherText ? (
         <p
           className={cn(
@@ -331,7 +339,8 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
           <ComposioToolRow bot={bot} />
           {ownTools.map((tool) => (
             <OwnToolRow
-              key={tool.name}
+              // By id, so a sign-in's rename keeps the row, and an editor open on it, mounted.
+              key={tool.id ?? tool.name}
               bot={bot}
               tool={tool}
               problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
