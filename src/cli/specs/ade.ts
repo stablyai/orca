@@ -11,10 +11,38 @@ const ADE_FLAGS = [
   'bind',
   'command',
   'unit-dir',
-  'dry-run'
+  'dry-run',
+  'mobile',
+  'address',
+  'relay',
+  'grant-desktop-control',
+  'rotate',
+  'device-id'
 ]
 
 export const ADE_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['ade', 'pair'],
+    summary: 'Create an access link for the isolated Persistant ADE',
+    usage:
+      'orca ade pair [--mobile] [--address <host>] [--relay] [--grant-desktop-control] [--rotate] [--json]',
+    allowedFlags: ADE_FLAGS,
+    notes: [
+      'This creates a pairing offer from the ADE profile and never uses the official Orca profile.'
+    ]
+  },
+  {
+    path: ['ade', 'pair', 'devices'],
+    summary: 'List devices paired with Persistant ADE',
+    usage: 'orca ade pair devices [--json]',
+    allowedFlags: ADE_FLAGS
+  },
+  {
+    path: ['ade', 'pair', 'revoke'],
+    summary: 'Revoke a Persistant ADE pairing',
+    usage: 'orca ade pair revoke --device-id <id> [--json]',
+    allowedFlags: ADE_FLAGS
+  },
   {
     path: ['ade', 'profile'],
     summary: 'Show the isolated Persistant ADE profile and provider environment',

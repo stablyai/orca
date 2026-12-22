@@ -50,7 +50,41 @@ function renderFromFlags(flags: ReadonlyMap<string, string | boolean>) {
   return renderAdeSystemdUnit({ ...profile, command, systemdUnitDir })
 }
 
+async function delegatePairing(
+  key: 'pair' | 'pair devices' | 'pair revoke',
+  ctx: Parameters<CommandHandler>[0]
+): Promise<void> {
+  const profile = profileFromFlags(ctx.flags)
+  const environment = buildAdeEnvironment(profile)
+  const previous = new Map<string, string | undefined>()
+  for (const [name, value] of Object.entries(environment)) {
+    previous.set(name, process.env[name])
+    process.env[name] = value
+  }
+  try {
+    const { PAIR_HANDLERS } = await import('../server/pair.js')
+    await PAIR_HANDLERS[key]({
+      flags: ctx.flags,
+      client: ctx.client,
+      cwd: ctx.cwd,
+      json: ctx.json,
+      rawArgs: ctx.rawArgs
+    })
+  } finally {
+    for (const [name, value] of previous) {
+      if (value === undefined) {
+        delete process.env[name]
+      } else {
+        process.env[name] = value
+      }
+    }
+  }
+}
+
 export const ADE_HANDLERS: Record<string, CommandHandler> = {
+  'ade pair': async (ctx) => delegatePairing('pair', ctx),
+  'ade pair devices': async (ctx) => delegatePairing('pair devices', ctx),
+  'ade pair revoke': async (ctx) => delegatePairing('pair revoke', ctx),
   'ade profile': async ({ flags, json }) => {
     const profile = profileFromFlags(flags)
     emit({ ...profile, environment: buildAdeEnvironment(profile) }, json)

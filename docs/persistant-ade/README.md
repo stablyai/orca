@@ -60,6 +60,14 @@ orca ade doctor --json
 ss -ltnp | grep ':6810'
 ```
 
+生成 ADE 自己的桌面或手机配对链接。它会读取 ADE 的运行时元数据，不会读取官方 Orca 的配对密钥。
+
+```bash
+orca ade pair
+orca ade pair --mobile
+orca ade pair devices
+```
+
 停止和移除 ADE 时只执行下面的命令。它不会停止官方 Orca。
 
 ```bash
