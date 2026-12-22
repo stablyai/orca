@@ -121,9 +121,12 @@ export function botRequestRefusal(check: BotRequestCheck): BotRequestRefusal | n
         }
   }
   if (target.paused) {
+    const hint = /^[a-zA-Z0-9_][a-zA-Z0-9_:-]*$/.test(target.id)
+      ? ` Its owner can run \`orca bot set --bot ${target.id} --resume\` on the bot’s host.`
+      : ''
     return {
       code: 'bot_paused',
-      message: `${target.name} is paused, so do the work yourself or tell the asker to try again once its owner unpauses it.`
+      message: `${target.name} is paused, so do the work yourself or tell the asker to try again once its owner unpauses it.${hint}`
     }
   }
   if (!isBotRequestPurpose(check.type)) {
