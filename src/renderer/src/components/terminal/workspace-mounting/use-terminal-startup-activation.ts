@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useReducer, useRef } from 'react'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -33,6 +33,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     createTab
   } = controller
   const startupActivationKeysRef = useRef(new Set<string>())
+  const [retryGeneration, retryStartup] = useReducer((count: number) => count + 1, 0)
   // Subscribe so host answers rerun the passes; retain owner resolution to avoid repeating catalog walks on every store write (STA-3363).
   const hostAuthoritySelector = useMemo(
     () => createWorkspaceTerminalHostAuthoritySelector(activeWorktreeId),
@@ -108,7 +109,18 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
           useAppStore.getState,
           activeWorktreeId,
           createInitialTab,
-          () => startupActivationKeysRef.current.delete(key)
+          () => {
+            startupActivationKeysRef.current.delete(key)
+            // A return before the refusal skipped this key. Never loop on a refusal in the same activation.
+            const current = useAppStore.getState()
+            if (
+              cancelled &&
+              current.activeWorktreeId === activeWorktreeId &&
+              current.activeWorkspaceExecutionHostId === activeHostId
+            ) {
+              retryStartup()
+            }
+          }
         )
         if (!requested) {
           createInitialTab()
@@ -123,6 +135,7 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     activeWorktreeHostAuthority,
     activeWorktreeCreationPending,
     activeHostId,
+    retryGeneration,
     createTab,
     reconcileWorktreeTabModel,
     terminalStartupRestorationReady,
