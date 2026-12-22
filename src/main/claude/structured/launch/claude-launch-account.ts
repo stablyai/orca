@@ -131,17 +131,15 @@ export async function claudeLaunchAccountHome(
   recordHome: string,
   followDesktopSelection: boolean,
   pinTarget: ClaudeLaunchPinTarget = {}
-): Promise<string> {
-  return (
-    await resolveClaudeLaunchAccount(
-      router,
-      env,
-      recordHome,
-      followDesktopSelection,
-      pinTarget,
-      true
-    )
-  ).home
+): Promise<{ home: string; pinnedSystemDefault: boolean }> {
+  return resolveClaudeLaunchAccount(
+    router,
+    env,
+    recordHome,
+    followDesktopSelection,
+    pinTarget,
+    true
+  )
 }
 
 async function claudeTargetId(

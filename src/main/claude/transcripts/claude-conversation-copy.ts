@@ -5,7 +5,6 @@ import { AgentConversationCopyError } from '../../native-chat/conversation-adopt
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionConversationCopyInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-conversation-copy-input'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
-import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../shared/agent-accounts/agent-account-pin'
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   claudeLaunchAccountHome,
@@ -39,18 +38,20 @@ export async function copyClaudeConversation(
   const router = getClaudeProfileRouter()
   // A branch is a new chat: write its fork where its launch will look.
   let destinationHome: string
-  let pinned = false
+  let pinnedManaged = false
   try {
     // A fork launches in its source chat's workspace, under that workspace's pin.
     const pinTarget = claudeLaunchPinTarget(router, input.identity.workspaceId)
-    pinned = Boolean(pinTarget.probedPin) && pinTarget.probedPin !== SYSTEM_DEFAULT_ACCOUNT_PIN
-    destinationHome = await claudeLaunchAccountHome(
+    const route = await claudeLaunchAccountHome(
       router,
       launchEnv,
       recordHome,
       await followsDesktopClaudeSelection(launchEnv),
       pinTarget
     )
+    destinationHome = route.home
+    // System default may lack its folder; only a pinned managed account's folder was checked.
+    pinnedManaged = Boolean(pinTarget.probedPin) && !route.pinnedSystemDefault
   } catch (error) {
     // A pin that cannot run must say why rather than fail as a generic copy error.
     throw isAgentSessionPreSpawnError(error) ? new AgentConversationCopyError(error.message) : error
@@ -80,7 +81,7 @@ export async function copyClaudeConversation(
         checkpoint,
         destinationDirectory: join(destinationHome, 'projects', basename(dirname(sourcePath))),
         // The pin's folder was checked; an account removed since must not get it back.
-        ...(pinned ? { existingRoot: destinationHome } : {}),
+        ...(pinnedManaged ? { existingRoot: destinationHome } : {}),
         title: input.title,
         signal
       })) ?? Promise.reject(unavailable())
