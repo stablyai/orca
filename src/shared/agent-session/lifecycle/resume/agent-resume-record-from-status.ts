@@ -238,7 +238,14 @@ export function capturedResumeRecord(args: {
       capturedAt,
       launchConfig: args.launchConfigOf()
     })
-    return record && !recoveryRecordTargetsSameSession(existing, record) ? record : null
+    return record &&
+      !(
+        recoveryRecordTargetsSameSession(existing, record) &&
+        existing?.providerSession.model === record.providerSession.model &&
+        existing?.providerSession.effort === record.providerSession.effort
+      )
+      ? record
+      : null
   }
   const worktreeId = args.worktreeIdOf()
   if (!worktreeId) {
