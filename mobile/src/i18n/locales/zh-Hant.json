@@ -8986,7 +8986,7 @@
         "readyTitle": "你的 Slack 應用程式已就緒",
         "prepare": "請繼續設定此機器人的 Slack 應用程式，然後在 Slack 中核准。",
         "continue": "繼續設定",
-        "readyDetail": "在 Slack 中核准即可完成。如果你的工作區需要管理員核准新應用程式，{{name}} 會在管理員核准後加入。",
+        "readyDetail": "在 Slack 中核准即可完成。Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處再次核准。",
         "approve": "在 Slack 中核准",
         "waiting": "正在等待 Slack…",
         "newLink": "取得新連結",
