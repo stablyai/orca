@@ -15,7 +15,7 @@ import {
 import { isAcpEditInsideScratchFolder } from './acp-scratch-edit-approval'
 import {
   ACP_SESSION_ALLOW_OPTION_ID,
-  acpSessionAllowKey,
+  acpSessionAllowScope,
   withAcpSessionAllowOption
 } from './acp-session-approval'
 import type { AcpStructuredPrompts } from './acp-structured-prompts'
@@ -205,8 +205,8 @@ export function acpStructuredPermissionHandler(
     }
     if (sessionAllowEligible(activeChild)) {
       const allow = request.options.find((option) => option.kind === 'allow_once')
-      const sessionKey = allow ? acpSessionAllowKey(request, { cwd: activeChild.cwd }) : null
-      if (allow && sessionKey !== null) {
+      const sessionScope = allow ? acpSessionAllowScope(request, { cwd: activeChild.cwd }) : null
+      if (allow && sessionScope !== null) {
         const modeSignature = `${activeChild.permission}:${activeRunning ?? ''}:${activeModeValue ?? ''}`
         const modeTransitionVersion = activeChild.options.modeTransitionVersion ?? 0
         const pickVersion = acpPermissionPickVersion(activeChild)
@@ -215,7 +215,7 @@ export function acpStructuredPermissionHandler(
           sessionAllowState.modeSignature === modeSignature &&
           sessionAllowState.modeTransitionVersion === modeTransitionVersion &&
           sessionAllowState.pickVersion === pickVersion &&
-          sessionAllowState.keys.has(sessionKey)
+          sessionAllowState.keys.has(sessionScope.matchKey)
         ) {
           return { outcome: { outcome: 'selected', optionId: allow.optionId } }
         }
@@ -265,7 +265,9 @@ export function acpStructuredPermissionHandler(
                   keys: new Set()
                 }
               }
-              sessionAllowState.keys.add(sessionKey)
+              for (const key of sessionScope.grantKeys) {
+                sessionAllowState.keys.add(key)
+              }
             }
           })
           .then((reply) => RequestPermissionResponseSchema.parse(reply))
