@@ -1,6 +1,9 @@
 // Which scopes a stored client registration can be asked for. Servers that bind a client to its
 // registered scopes reject an authorize request outside them (`invalid_scope`).
-import type { OAuthClientInformationMixed } from '@modelcontextprotocol/sdk/shared/auth.js'
+import type {
+  AuthorizationServerMetadata,
+  OAuthClientInformationMixed
+} from '@modelcontextprotocol/sdk/shared/auth.js'
 
 export const scopeTokens = (scope: string): string[] => scope.split(/\s+/).filter(Boolean)
 
@@ -9,12 +12,27 @@ function registeredScope(client: OAuthClientInformationMixed): string | undefine
   return 'scope' in client && typeof client.scope === 'string' ? client.scope : undefined
 }
 
-/** A registration is reusable only if every scope now wanted was registered with it. */
+/**
+ * Whether Orca registers without naming a scope and only asks at sign-in. A server that takes client
+ * ID metadata documents serves clients that declare none, and may lock a declared one on its consent
+ * screen.
+ */
+export const declaresNoScope = (metadata: AuthorizationServerMetadata): boolean =>
+  metadata.client_id_metadata_document_supported === true
+
+/**
+ * A registration is reusable only if every scope now wanted was registered with it, or none was
+ * where Orca declares none.
+ */
 export function registrationCovers(
   client: OAuthClientInformationMixed,
-  wanted: string | undefined
+  wanted: string | undefined,
+  declaresNone = false
 ): boolean {
   const registered = registeredScope(client)
+  if (declaresNone) {
+    return registered === undefined
+  }
   if (!wanted || registered === undefined) {
     return true
   }

@@ -31,6 +31,7 @@ import {
 import { revokeTokens } from './bot-tool-oauth-revoke'
 import {
   authorizableScope,
+  declaresNoScope,
   registrationCovers,
   scopeTokens,
   withRegisteredScope
@@ -90,8 +91,8 @@ function requestedScope(server: BotToolAuthServer): string | undefined {
 }
 
 /**
- * Registers Orca for `scope`. A server that answers a scoped registration with an OAuth error
- * (e.g. `invalid_client_metadata`) is registered without one, as before scopes were sent.
+ * Registers Orca, naming `scope` unless `declaresNoScope`. A server that answers a scoped
+ * registration with an OAuth error (e.g. `invalid_client_metadata`) is registered without one.
  */
 async function registerOrcaClient(
   server: BotToolAuthServer,
@@ -111,9 +112,13 @@ async function registerOrcaClient(
       fetchFn
     })
   try {
+    if (declaresNoScope(server.metadata)) {
+      // A default scope it answers with is no limit on what sign-in may ask for.
+      return { ...(await register()), scope: undefined }
+    }
     return withRegisteredScope(await register(scope), scope)
   } catch (error) {
-    if (!scope || !(error instanceof OAuthError)) {
+    if (!scope || declaresNoScope(server.metadata) || !(error instanceof OAuthError)) {
       throw new BotToolSignInError('unsupported')
     }
   }
@@ -166,7 +171,7 @@ export async function beginBotToolSignIn(
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
     stored.redirectUri === redirectUri &&
-    registrationCovers(stored.client, wanted)
+    registrationCovers(stored.client, wanted, declaresNoScope(need.metadata))
       ? stored.client
       : undefined
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
