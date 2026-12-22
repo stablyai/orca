@@ -1,7 +1,7 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getDiffSectionRowEstimatedHeight } from '@/components/editor/diff/sections/diff-section-layout'
@@ -269,7 +269,7 @@ function GitLabMRFilesDiffSections({
     },
     [sections]
   )
-  const virtualizer = useVirtualizer({
+  const { virtualizer } = useSidebarRowsVirtualizer<Element>({
     count: sections.length,
     getScrollElement: () => scrollContainerRef.current,
     estimateSize: (index) => {
