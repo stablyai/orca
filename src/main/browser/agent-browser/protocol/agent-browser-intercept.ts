@@ -65,12 +65,14 @@ export async function routeInterceptPatterns(
   }
 }
 
-// Inspection and cleanup must still work if a saved route can no longer be installed.
+// Inspection and route repair must still work if a saved route can no longer be installed.
 export async function isInterceptRecovery(args: readonly string[]): Promise<boolean> {
   const isRecoveryStep = (tokens: readonly string[]) =>
     tokens[0] === 'console' ||
     tokens[0] === 'errors' ||
-    (tokens[0] === 'network' && (tokens[1] === 'requests' || tokens[1] === 'unroute'))
+    tokens[0] === 'get' ||
+    tokens[0] === 'is' ||
+    (tokens[0] === 'network' && ['requests', 'request', 'route', 'unroute'].includes(tokens[1]))
   if (args[0] !== 'batch') {
     return isRecoveryStep(args)
   }
@@ -90,51 +92,20 @@ export async function isInterceptRecovery(args: readonly string[]): Promise<bool
   return true
 }
 
-// A later successful enable defines the scope to restore after guest replacement.
-export async function retainInterceptPatterns(
-  enabled: Set<string>,
-  active: Set<string>,
-  keep: ReadonlySet<string> | undefined,
-  assertCurrent: () => void
-): Promise<void> {
-  if (!keep || keep.size === enabled.size) {
-    return
-  }
-  if (!keep.size) {
-    enabled.clear()
-    active.clear()
-    return
-  }
-  let checked = 0
-  for (const pattern of enabled) {
-    if (++checked % 1024 === 0) {
-      await setImmediate()
-      assertCurrent()
-    }
-    if (!keep.has(pattern)) {
-      enabled.delete(pattern)
-      active.delete(pattern)
-    }
-  }
-}
-
 export async function forgetUnroutedPatterns(
   args: readonly string[],
   result: unknown,
   enabled: Set<string>,
   active: Set<string>,
   assertCurrent: () => void
-): Promise<void> {
-  const forget = (pattern: string): void => {
-    enabled.delete(pattern)
-    active.delete(pattern)
-  }
+): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
+  const removed = new Set<string>()
   const reinstalled = new Set<string>()
   if (args[0] === 'network' && args[1] === 'unroute') {
     if (args[2] === undefined) {
-      return retainInterceptPatterns(enabled, active, reinstalled, assertCurrent)
+      return { enabled: reinstalled }
     }
-    forget(args[2])
+    removed.add(args[2])
   } else if (args[0] === 'batch' && Array.isArray(result)) {
     // Read backwards so a later plain route protects its earlier unroute in the same batch.
     let batch: ReturnType<typeof extractBatchSteps> | undefined
@@ -163,21 +134,45 @@ export async function forgetUnroutedPatterns(
         batch?.nonEmptySteps ?? []
       )
       const [verb, action, pattern] = command
-      if (verb !== 'network') {
+      if (verb !== 'network' || removed.has(pattern)) {
         continue
       }
       if (action === 'route' && command.length === 3 && pattern && enabled.has(pattern)) {
         reinstalled.add(pattern)
       } else if (action === 'unroute') {
         if (pattern === undefined) {
-          return retainInterceptPatterns(enabled, active, reinstalled, assertCurrent)
+          return { enabled: reinstalled }
         }
-        if (!reinstalled.has(pattern)) {
-          forget(pattern)
+        if (enabled.has(pattern) && !reinstalled.has(pattern)) {
+          removed.add(pattern)
         }
       }
     }
   }
+  // Do not yield with a half-pruned page. A guest swap can replay the saved routes at any yield.
+  if (removed.size <= 1024) {
+    for (const pattern of removed) {
+      enabled.delete(pattern)
+      active.delete(pattern)
+    }
+    return enabled.size ? undefined : { enabled }
+  }
+  const keep = new Set<string>()
+  const installed = new Set<string>()
+  let visited = 0
+  for (const pattern of enabled) {
+    if (++visited % 1024 === 0) {
+      await setImmediate()
+      assertCurrent()
+    }
+    if (!removed.has(pattern)) {
+      keep.add(pattern)
+      if (active.has(pattern)) {
+        installed.add(pattern)
+      }
+    }
+  }
+  return { enabled: keep, active: installed }
 }
 
 export async function toInterceptList(output: unknown): Promise<{ requests: unknown[] }> {

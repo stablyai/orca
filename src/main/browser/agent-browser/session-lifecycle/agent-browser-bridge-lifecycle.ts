@@ -1,3 +1,8 @@
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { classifyErrorCode } from '../helper-process/agent-browser-command-errors'
+import { agentBrowserBatchInput } from '../protocol/agent-browser-batch-command'
+import { routeInterceptPatterns } from '../protocol/agent-browser-intercept'
+import type { SessionState } from './agent-browser-session-state'
 import { CdpWsProxy } from '../../cdp/transport/cdp-ws-proxy'
 import { BrowserError } from '../../browser-error'
 import { ORCA_TAB_SESSION_PREFIX } from './agent-browser-session-name'
@@ -40,6 +45,60 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     const session = this.sessions.get(sessionName)
     return session?.activeCapture === true || this.pageInterceptPatterns.has(sessionName)
+  }
+
+  protected async syncRoutes(name: string, routes?: string[], signal?: AbortSignal): Promise<void> {
+    const session = this.requireLiveSession(name)
+    const assertCurrent = () => this.requireLiveSession(name, session)
+    const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
+    const latest = routes && enabled.size ? new Set<string>() : undefined
+    await routeInterceptPatterns(
+      routes ?? enabled,
+      (commands) => {
+        assertCurrent()
+        throwIfSignalAborted(signal)
+        return this.execAgentBrowser(name, ['batch', '--bail'], {
+          cliArgv: true,
+          signal,
+          skipInterceptRestore: true,
+          stdinText: agentBrowserBatchInput(...commands)
+        })
+      },
+      (message) => this.createCommandError(name, message, classifyErrorCode(message)),
+      (pattern) => {
+        assertCurrent().activeInterceptPatterns.add(pattern)
+        latest?.add(pattern)
+        enabled.add(pattern)
+        this.pageInterceptPatterns.set(name, enabled)
+      },
+      routes ? undefined : session.activeInterceptPatterns
+    )
+    // A partial replay can cross the idle deadline after skipping previously installed globs.
+    if (assertCurrent().activeInterceptPatterns.size < (latest ?? enabled).size) {
+      throw this.createCommandError(
+        name,
+        'The browser helper restarted while installing routes. Retry the command or run orca intercept disable.',
+        'browser_error'
+      )
+    }
+    if (latest) {
+      this.replaceRoutes(name, session, latest)
+    }
+  }
+
+  protected replaceRoutes(
+    name: string,
+    session: SessionState,
+    keep: Set<string>,
+    active = keep
+  ): void {
+    // Publish the whole replacement at once so a guest swap never sees a partially pruned set.
+    this.requireLiveSession(name, session).activeInterceptPatterns = active
+    if (keep.size) {
+      this.pageInterceptPatterns.set(name, keep)
+    } else {
+      this.pageInterceptPatterns.delete(name)
+    }
   }
 
   async onProcessSwap(

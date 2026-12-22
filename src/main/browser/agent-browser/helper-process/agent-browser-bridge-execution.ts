@@ -1,13 +1,11 @@
 import { execFile } from 'node:child_process'
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import * as interception from '../protocol/agent-browser-intercept'
+import { isInterceptRecovery } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import {
-  classifyErrorCode,
   isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
@@ -38,6 +36,12 @@ import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-brow
 const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 'focus'])
 
 export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs {
+  protected abstract syncRoutes(
+    name: string,
+    routes?: string[],
+    signal?: AbortSignal
+  ): Promise<void>
+
   protected abstract destroySession(
     sessionName: string,
     options?: AgentBrowserCleanupOptions
@@ -69,7 +73,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (!this.isDaemonIdledOut(session)) {
       return
     }
-    session.activeInterceptPatterns.clear()
+    // A confirmed enable shares its set with the page until the helper needs a fresh restore.
+    session.activeInterceptPatterns = new Set()
     session.hasDeltaBaseline = false
   }
 
@@ -100,7 +105,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     this.reinitializeIfDaemonIdledOut(session)
     const savedCount = this.pageInterceptPatterns.get(sessionName)?.size ?? 0
     if (!execOptions?.skipInterceptRestore && session.activeInterceptPatterns.size < savedCount) {
-      const recovery = await interception.isInterceptRecovery(commandArgs)
+      const recovery = await isInterceptRecovery(commandArgs)
       this.requireLiveSession(sessionName, session)
       if (!recovery) {
         await this.syncRoutes(sessionName)
@@ -150,37 +155,6 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
 
     return translated.result
-  }
-
-  protected async syncRoutes(name: string, routes?: string[], signal?: AbortSignal): Promise<void> {
-    const session = this.requireLiveSession(name)
-    const assertCurrent = () => this.requireLiveSession(name, session)
-    const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
-    const active = session.activeInterceptPatterns
-    const latest = routes && enabled.size ? new Set<string>() : undefined
-    await interception.routeInterceptPatterns(
-      routes ?? enabled,
-      (commands) => {
-        assertCurrent()
-        throwIfSignalAborted(signal)
-        return this.execAgentBrowser(name, ['batch', '--bail'], {
-          cliArgv: true,
-          signal,
-          skipInterceptRestore: true,
-          stdinText: agentBrowserBatchInput(...commands)
-        })
-      },
-      (message) => this.createCommandError(name, message, classifyErrorCode(message)),
-      (pattern) => {
-        assertCurrent()
-        active.add(pattern)
-        latest?.add(pattern)
-        enabled.add(pattern)
-        this.pageInterceptPatterns.set(name, enabled)
-      },
-      routes ? undefined : active
-    )
-    return interception.retainInterceptPatterns(enabled, active, latest, assertCurrent)
   }
 
   private runAgentBrowserCommand(
