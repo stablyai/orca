@@ -14,13 +14,13 @@ vi.mock(
     readNativeChatQuotableSelection: () =>
       page.selected === null || document.querySelector('[data-testid="quote-tab"]')
         ? null
-        : { text: page.selected }
+        : { text: page.selected, source: document.createElement('div') }
   })
 )
 
 function QuoteTab() {
   const quote = useMobileNativeChatSelectionQuote()
-  return quote === null ? null : <div data-testid="quote-tab">{quote}</div>
+  return quote === null ? null : <div data-testid="quote-tab">{quote.text}</div>
 }
 
 it('keeps offering a quote whose text its own tab hides from layout', () => {
@@ -41,7 +41,7 @@ it('does not render a quote cached before the last tab unmounted', () => {
   const rendered: (string | null)[] = []
   function RecordingTab() {
     const quote = useMobileNativeChatSelectionQuote()
-    rendered.push(quote)
+    rendered.push(quote?.text ?? null)
     return null
   }
   const root = createRoot(document.createElement('div'))

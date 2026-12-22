@@ -1115,7 +1115,10 @@
     },
     "selectionQuote": {
       "action": "Citar",
-      "hint": "Añade el texto seleccionado al mensaje como cita"
+      "hint": "Añade el texto seleccionado al mensaje como cita",
+      "copyHint": "Copia el texto seleccionado",
+      "reply": "Responder",
+      "replyHint": "Cita el texto seleccionado en el mensaje y abre el teclado"
     },
     "botCards": {
       "request": {
