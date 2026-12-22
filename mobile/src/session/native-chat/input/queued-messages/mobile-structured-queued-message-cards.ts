@@ -1,5 +1,4 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -7,7 +6,10 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionVisibleFailureFacts } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
+import {
+  agentSessionVisibleFailureRows,
+  type VisibleAgentSessionFailure
+} from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
@@ -33,7 +35,7 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
 function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
-  statedFailures: readonly AgentSessionFailureFact[],
+  statedFailures: readonly VisibleAgentSessionFailure[],
   t: Translate,
   hostUpdate: string | undefined,
   agentWorking: boolean
@@ -95,7 +97,7 @@ export function mobileQueuedMessageCards(
     nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string
-    statedFailures?: readonly AgentSessionFailureFact[]
+    statedFailures?: readonly VisibleAgentSessionFailure[]
     /** The chat's computer's shared update line, so a returned card's update notice names it. */
     hostUpdate?: string
   } = {}
@@ -121,13 +123,13 @@ export function mobileQueuedMessageCards(
   }))
 }
 
-const NO_FACTS: readonly AgentSessionFailureFact[] = []
+const NO_FACTS: readonly VisibleAgentSessionFailure[] = []
 
 /** A returned card's caption reads the transcript: streamed text keeps the same facts, so the cards stay. */
 export function createStatedFailureFacts() {
   let last = NO_FACTS
   return (items: readonly AgentJournalRenderItem[] | undefined) => {
-    const next = items ? agentSessionVisibleFailureFacts(items) : NO_FACTS
+    const next = items ? agentSessionVisibleFailureRows(items) : NO_FACTS
     last = structuralValuesEqual(next, last) ? last : next
     return last
   }

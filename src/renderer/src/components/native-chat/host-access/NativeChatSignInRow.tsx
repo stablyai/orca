@@ -85,6 +85,7 @@ export function NativeChatTranscriptSignInNotice({
   account,
   rowId,
   sent = false,
+  historical = false,
   fallback,
   details,
   className
@@ -95,6 +96,8 @@ export function NativeChatTranscriptSignInNotice({
   rowId?: string
   /** The row reports a message that wasn't sent; a start failure never sent one. */
   sent?: boolean
+  /** A previous agent failed, so the current sign-in cannot fix it. */
+  historical?: boolean
   /** Today's row, kept where this chat has no Sign in, since its sentence says how. */
   fallback: (resolved: boolean) => React.ReactNode
   /** The provider's own words, under the line. */
@@ -105,7 +108,8 @@ export function NativeChatTranscriptSignInNotice({
   const setup = useNativeChatHostSetupView()
   const agent = agentName ?? sayAgentSessionFailureTranslated('theAgent')
   // A resolved failure is history, and the composer's Sign in already fixes a current one.
-  const plain = setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
+  const plain =
+    historical || setup?.signInInComposer || isNativeChatFailureRowResolved(setup, rowId)
   const view = plain
     ? null
     : nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, account, setup }, t)

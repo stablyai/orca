@@ -1,15 +1,10 @@
 import { agentSessionFailureDetailText } from '../../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import {
-  readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../../../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureStatedByRow } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import type { VisibleAgentSessionFailure } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { classifyDispatchRejection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionRejectionParts } from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
+import { structuredAgentSessionRecordedRejection } from '../../../../../../../shared/agent-session/failures/structured-agent-session-rejection-words'
 import { structuredAgentSessionRejectedShownInPlace } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { agentSessionWriteNotDoneParts } from '../../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { translate } from '@/i18n/i18n'
 import { agentSessionWriteNoticeText } from '../../../messages/notices/agent-session-write-notice-text'
@@ -71,7 +66,8 @@ export function structuredAgentSessionDeliveryNotices(args: {
   pending: readonly StructuredAgentSessionPendingSend[]
   submissions: readonly AgentJournalSubmission[]
   agentName: string
-  startFailures: readonly AgentSessionFailureFact[]
+  hostAgentName?: string
+  startFailures: readonly VisibleAgentSessionFailure[]
   commandItemIds?: ReadonlySet<string>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
   const { agentName, submissions } = args
@@ -114,24 +110,29 @@ export function structuredAgentSessionDeliveryNotices(args: {
       )
     } else if (submission.dispatchState === 'rejected' && shown.has(id)) {
       // A failed start's words, unless its row carries them; other sentences quote their own.
-      const fact = readWholeAgentSessionFailureFact(submission.rejection)
-      const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
+      const { fact, parts, previousAgentName } = structuredAgentSessionRecordedRejection(
+        submission,
+        { agentName },
+        args.startFailures,
+        args.hostAgentName
+      )
       const detail =
         fact &&
-        classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
-        !statedByRow
+        classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed'
           ? agentSessionFailureDetailText(fact)
           : undefined
       notices.set(id, {
-        failureKind: statedByRow ? undefined : fact?.kind,
-        ...(fact?.kind === 'notSignedIn' && !statedByRow
-          ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
+        failureKind: fact?.kind,
+        ...(fact?.kind === 'notSignedIn'
+          ? {
+              signIn: {
+                agentName: previousAgentName ?? agentName,
+                ...(previousAgentName ? { historical: true } : {}),
+                ...(fact.account ? { account: fact.account } : {})
+              }
+            }
           : {}),
-        text: agentSessionWriteNoticeText(
-          statedByRow
-            ? agentSessionWriteNotDoneParts('send')
-            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, { agentName })
-        ),
+        text: agentSessionWriteNoticeText(parts),
         ...(detail ? { detail } : {})
       })
     }

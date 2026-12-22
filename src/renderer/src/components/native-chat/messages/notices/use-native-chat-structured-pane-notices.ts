@@ -1,3 +1,4 @@
+import { agentHostName } from '../../../../../../shared/agent-launch/catalog/agent-host-name'
 import type { AgentSessionAccountKind } from '../../../../../../shared/agent-session/failures/agent-session-availability'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useShallow } from '@/store/shallow'
@@ -28,9 +29,10 @@ import type { useNativeChatInstallSlot } from '../../host-access/NativeChatInsta
 import type { useNativeChatHostSendGate } from '../../host-access/use-native-chat-host-send-gate'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import {
-  readAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../../../../../../shared/agent-session/failures/agent-session-failure'
+  agentSessionRejectionForAgent,
+  failureFactsForAgent,
+  type VisibleAgentSessionFailure
+} from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
@@ -39,7 +41,7 @@ export function useNativeChatStructuredPaneNotices({
   ownerWorktreeId,
   provisionalLaunch,
   submits,
-  startFailures,
+  failureRows,
   controller,
   continuation,
   deliveryNotices,
@@ -57,7 +59,7 @@ export function useNativeChatStructuredPaneNotices({
   ownerWorktreeId: string | null
   provisionalLaunch: ReturnType<typeof useNativeChatProvisionalLaunch>
   submits: ReturnType<typeof useStructuredNativeChatSubmitReveal>
-  startFailures: readonly AgentSessionFailureFact[]
+  failureRows: readonly VisibleAgentSessionFailure[]
   controller: ReturnType<typeof useStructuredAgentSession>
   continuation: NativeChatInterruptedContinuation
   deliveryNotices: Parameters<typeof useNativeChatAvailabilityNotice>[0]['deliveryNotices']
@@ -116,25 +118,34 @@ export function useNativeChatStructuredPaneNotices({
   // The host names which account is signed out; a managed-account sign-in can't fix the system one.
   // Failures are status and turn rows, so a streamed reply's text revision keeps the last walk.
   const structureRows = rowsBesideStreamedText(controller.journalItems)
+  const hostName = agentHostName(props.agent)
   const account = useMemo(
     () =>
       nativeChatSignInAccount({
+        agentName: hostName,
         unavailable,
         launchDetails: details,
         items: structureRows,
         submissions: controller.submissions,
         kickoff: kickoffSignIn
       }),
-    [unavailable, details, structureRows, controller.submissions, kickoffSignIn]
+    [hostName, unavailable, details, structureRows, controller.submissions, kickoffSignIn]
   )
   const latestSubmission = controller.submissions.at(-1)
-  const hasSignInNotice =
-    account !== undefined ||
-    unavailable?.reason === 'notSignedIn' ||
-    details?.reason === 'notSignedIn' ||
-    startFailures.some((fact) => fact.kind === 'notSignedIn') ||
-    (latestSubmission?.dispatchState === 'rejected' &&
-      readAgentSessionFailureFact(latestSubmission.rejection)?.kind === 'notSignedIn')
+  const startFailures = useMemo(
+    () => failureFactsForAgent(failureRows, hostName),
+    [failureRows, hostName]
+  )
+  const hasSignInNotice = useMemo(
+    () =>
+      account !== undefined ||
+      unavailable?.reason === 'notSignedIn' ||
+      details?.reason === 'notSignedIn' ||
+      startFailures.some((fact) => fact.kind === 'notSignedIn') ||
+      (latestSubmission?.dispatchState === 'rejected' &&
+        agentSessionRejectionForAgent(latestSubmission, hostName)?.kind === 'notSignedIn'),
+    [account, unavailable, details, startFailures, latestSubmission, hostName]
+  )
   const setup = useNativeChatHostSetup({
     ...props,
     worktreeId: ownerWorktreeId,

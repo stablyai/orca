@@ -239,7 +239,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     accountUsage: options.accountUsage,
     compactInstructions: options.compactInstructions,
     ...structuredConversationCommandRunner({
-      agentName,
+      agent,
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:

@@ -1,3 +1,4 @@
+import { previousSignInAgentName } from './agent-session-availability-sentences'
 import {
   agentSessionWriteNoticeEnglish,
   agentSessionWriteNotDoneParts
@@ -9,7 +10,11 @@ import {
 } from './agent-session-failure'
 import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
-import { agentSessionFailureStatedByRow } from './agent-session-visible-failures'
+import {
+  failureMatchesAgent,
+  sameAgentSessionFailureFact,
+  type VisibleAgentSessionFailure
+} from './agent-session-visible-failures'
 import { classifyDispatchRejection } from '../requests/structured-agent-session-dispatch-rejection'
 
 /** Show provider content refusals verbatim, but replace internal transport markers with actionable copy across desktop/mobile.
@@ -43,20 +48,35 @@ export function structuredAgentSessionRejectionParts(
 }
 
 /** Deduplicate against visible start-failure facts so one recorded rejection says its reason once. */
-export function structuredAgentSessionRecordedRejectionParts(
-  submission: AgentJournalSubmission,
+export function structuredAgentSessionRecordedRejection(
+  submission: Pick<AgentJournalSubmission, 'reason' | 'rejection'>,
   context: AgentSessionFailureWordsContext,
-  startFailures: readonly AgentSessionFailureFact[]
-): AgentSessionWriteNoticePart[] {
-  if (agentSessionFailureStatedByRow(submission.rejection, startFailures)) {
-    return agentSessionWriteNotDoneParts('send')
+  startFailures: readonly VisibleAgentSessionFailure[],
+  hostAgentName = context.agentName
+): {
+  parts: AgentSessionWriteNoticePart[]
+  fact?: AgentSessionFailureFact
+  previousAgentName?: string
+} {
+  const fact = readWholeAgentSessionFailureFact(submission.rejection)
+  const previousAgentName = previousSignInAgentName(submission.reason, fact, hostAgentName)
+  const owner = previousAgentName ?? hostAgentName
+  if (
+    fact &&
+    startFailures.some(
+      (row) => failureMatchesAgent(row, owner) && sameAgentSessionFailureFact(row.fact, fact)
+    )
+  ) {
+    return { parts: agentSessionWriteNotDoneParts('send') }
   }
-  return structuredAgentSessionRejectionParts(
-    submission.reason,
-    'send',
-    readWholeAgentSessionFailureFact(submission.rejection),
-    context
-  )
+  return {
+    fact,
+    previousAgentName,
+    parts: structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+      ...context,
+      agentName: previousAgentName ?? context.agentName
+    })
+  }
 }
 
 function rejectionFactParts(
@@ -72,14 +92,4 @@ function rejectionFactParts(
   return kind
     ? [{ failure: { ...fact, kind }, surface: 'rejection', context }]
     : agentSessionWriteNotDoneParts(write)
-}
-
-/** What a returned queue card says about why the host rejected its message. */
-export function structuredAgentSessionAttemptFailureParts(
-  failure: { kind: 'rejected'; reason: string | null },
-  context: AgentSessionFailureWordsContext = {},
-  /** The journal's whole fact for the rejection, when the host sent one this build can read. */
-  recorded?: AgentSessionFailureFact
-): AgentSessionWriteNoticePart[] {
-  return structuredAgentSessionRejectionParts(failure.reason, 'send', recorded, context)
 }

@@ -10,7 +10,7 @@ import { structuredAgentSessionDeliveryNotices } from './structured-agent-sessio
 import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
-import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+import type { VisibleAgentSessionFailure } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import { rowsBesideStreamedText } from '../../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** The structured chat's delivery notices, by the message id each row renders under. */
@@ -19,11 +19,12 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   submissions: readonly AgentJournalSubmission[]
   journalItems: readonly AgentJournalRenderItem[]
   agentName: string
-  startFailures?: readonly AgentSessionFailureFact[]
+  hostAgentName?: string
+  startFailures?: readonly VisibleAgentSessionFailure[]
   /** A shared agent's held messages' own lines, by the same row ids. */
   heldNotices?: ReadonlyMap<string, NativeChatDeliveryNotice>
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, pending, submissions } = args
+  const { agentName, hostAgentName = agentName, pending, submissions } = args
   // Only rejection wording needs journal items; pending delivery comes from submissions alone.
   const hasRejected = submissions.some(
     (submission) => submission.dispatchState === 'rejected' && !dispatchWasWithdrawn(submission)
@@ -43,11 +44,20 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         pending,
         submissions,
         agentName,
+        hostAgentName,
         startFailures,
         commandItemIds
       }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
-    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
+    [
+      pending,
+      submissions,
+      agentName,
+      hostAgentName,
+      startFailures,
+      commandItemIds,
+      languageRevision
+    ]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.
@@ -107,6 +117,7 @@ function sameNoticesKept(
       before.failureKind === notice.failureKind &&
       before.signIn?.agentName === notice.signIn?.agentName &&
       before.signIn?.account === notice.signIn?.account &&
+      before.signIn?.historical === notice.signIn?.historical &&
       before.waiting === notice.waiting &&
       (before.onRetry === undefined) === (notice.onRetry === undefined) &&
       (before.onSendAgain === undefined) === (notice.onSendAgain === undefined) &&

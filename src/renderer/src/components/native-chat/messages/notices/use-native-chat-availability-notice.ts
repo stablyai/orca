@@ -1,3 +1,5 @@
+import { agentSessionRejectionForAgent } from '../../../../../../shared/agent-session/failures/agent-session-visible-failures'
+import { agentHostName } from '../../../../../../shared/agent-launch/catalog/agent-host-name'
 import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useMemo, useState } from 'react'
@@ -16,6 +18,7 @@ import { isStructuredAgentSessionStartFailureRow } from '../../../../../../share
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
+  previousSignInAgentName,
   cliMissingSentence,
   notSignedInSentence
 } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
@@ -28,28 +31,35 @@ import type { NativeChatComposerNotice } from '../../composer/controls/native-ch
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Why the chat's latest start failed, unless a turn has run since. */
-function failedStartReason(items: readonly AgentJournalRenderItem[] | undefined): string | null {
-  let reason: string | null = null
-  for (const item of items ?? []) {
+function failedStartReason(
+  items: readonly AgentJournalRenderItem[],
+  agentName: string
+): string | null {
+  for (let index = items.length - 1; index >= 0; index -= 1) {
+    const item = items[index]!
     if (item.body.kind === 'turn') {
-      reason = null
-    } else if (item.body.kind === 'status') {
+      break
+    }
+    if (item.body.kind === 'status') {
       const failure = readAgentSessionFailureFact(item.body.failure)
       if (isStructuredAgentSessionStartFailureRow(item.itemId) || failure?.kind === 'notSignedIn') {
-        reason = failure?.kind ?? null
+        return previousSignInAgentName(item.body.text, failure, agentName, item.itemId)
+          ? null
+          : (failure?.kind ?? null)
       }
     }
   }
-  return reason
+  return null
 }
 
 type NoticeSubmission = Pick<
   AgentJournalSubmission,
-  'clientMessageId' | 'dispatchState' | 'rejection' | 'submittedAt' | 'submittedSequence'
+  'clientMessageId' | 'dispatchState' | 'reason' | 'rejection' | 'submittedAt' | 'submittedSequence'
 >
 
 /** Return the newest rejection reason only while its loaded message and delivery line are visible. */
 function shownRejectionReason(
+  agentName: string,
   submissions: readonly NoticeSubmission[],
   shownLines: ReadonlyMap<string, unknown>,
   items: readonly AgentJournalRenderItem[]
@@ -60,7 +70,7 @@ function shownRejectionReason(
     key !== undefined &&
     shownLines.has(key) &&
     items.some((item) => item.itemId === key)
-    ? (readAgentSessionFailureFact(newest.rejection)?.kind ?? null)
+    ? (agentSessionRejectionForAgent(newest, agentName)?.kind ?? null)
     : null
 }
 
@@ -84,21 +94,26 @@ export function useNativeChatAvailabilityNotice(input: {
   const key = !unavailable
     ? null
     : unavailable.reason === 'notSignedIn'
-      ? `notSignedIn:${unavailable.account ?? ''}`
+      ? `notSignedIn:${input.agent}:${unavailable.account ?? ''}`
       : unavailable.reason
   const [dismissal, setDismissal] = useState({ key, dismissed: false })
   if (dismissal.key !== key) {
     setDismissal({ key, dismissed: false })
   }
-  const rowReason = useMemo(() => failedStartReason(journalItems), [journalItems])
+  const hostName = agentHostName(input.agent)
+  const rowReason = useMemo(
+    () => failedStartReason(journalItems ?? [], hostName),
+    [journalItems, hostName]
+  )
   const sendReason = useMemo(
     () =>
       shownRejectionReason(
+        hostName,
         input.submissions ?? [],
         input.deliveryNotices ?? new Map(),
         journalItems ?? []
       ),
-    [input.submissions, input.deliveryNotices, journalItems]
+    [hostName, input.submissions, input.deliveryNotices, journalItems]
   )
   if (!unavailable || (dismissal.key === key && dismissal.dismissed)) {
     return null

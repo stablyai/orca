@@ -1,3 +1,6 @@
+import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import { agentHostName } from '../../../../../../../shared/agent-launch/catalog/agent-host-name'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type {
   AgentSessionConversationCommand,
   AgentSessionConversationCommandResult
@@ -113,7 +116,7 @@ export async function sendStructuredConversationCommand(input: {
 }
 
 export function structuredConversationCommandRunner(args: {
-  agentName: string
+  agent: AgentType
   pending: { current: boolean }
   /** The host holds a /compact as a card, and this client renders the queue. */
   commandsWait: boolean
@@ -167,7 +170,7 @@ export function structuredConversationCommandRunner(args: {
       !(promptPending && pendingPromptsAllUnanswerableHere(args.prompts))
     return sendStructuredConversationCommand({
       command,
-      agentName: args.agentName,
+      agentName: structuredAgentLabel(args.agent),
       pending: args.pending,
       hold: structuredConversationCommandHold({
         command,
@@ -183,6 +186,7 @@ export function structuredConversationCommandRunner(args: {
         const items = args.items()
         return agentSessionVisibleFailureFacts(
           items,
+          agentHostName(args.agent),
           structuredAgentSessionReplacedStartFailureRowIds(items, args.chat.submissions)
         )
       },
