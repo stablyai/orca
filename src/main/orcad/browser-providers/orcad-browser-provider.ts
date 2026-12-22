@@ -51,7 +51,7 @@ export type OrcadBrowserProviderOptions = {
 
 type ExecutableProbe = 'ok' | 'missing' | 'not_executable'
 
-class OrcadBrowserCleanupError extends AggregateError {}
+export class OrcadBrowserCleanupError extends AggregateError {}
 
 async function cleanupFailedProvider(
   processHandle: { stop(): Promise<void> },
@@ -243,13 +243,14 @@ export async function resolveOrcadBrowserProvider(
   let electronFailure: RuntimeBrowserUnavailableCause | null = null
   if (installedElectronExecutable) {
     try {
-      setRuntimeBrowserUnavailableCause(null)
-      return await startElectronServeProvider(
+      const started = await startElectronServeProvider(
         installedElectronExecutable,
         options.userDataPath,
         options.signal,
         environment
       )
+      setRuntimeBrowserUnavailableCause(null)
+      return started
     } catch (error) {
       if (error instanceof OrcadBrowserCleanupError) {
         throw error
@@ -285,13 +286,14 @@ export async function resolveOrcadBrowserProvider(
   }
 
   try {
-    setRuntimeBrowserUnavailableCause(null)
-    return await startProvider(
+    const started = await startProvider(
       agentBrowserPath,
       { executablePath: chromiumExecutable, provider: 'chromium' },
       options.userDataPath,
       options.signal
     )
+    setRuntimeBrowserUnavailableCause(null)
+    return started
   } catch (error) {
     if (error instanceof OrcadBrowserCleanupError) {
       throw error
