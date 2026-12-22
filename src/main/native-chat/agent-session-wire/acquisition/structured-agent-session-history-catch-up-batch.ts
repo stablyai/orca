@@ -24,6 +24,8 @@ export type HistoryCatchUpPlan = {
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
+  followPreviousCommit?: true
+  onCommitted?: () => void
 }
 
 export type HistoryCatchUpBatchEntry = {
@@ -102,7 +104,10 @@ export function createHistoryCatchUpBatch() {
       })
     },
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
-    pushGroup(entries: readonly HistoryCatchUpBatchEntry[]) {
+    pushGroup(
+      entries: readonly HistoryCatchUpBatchEntry[],
+      anchors: readonly ExpectedHistoryItem[] = []
+    ) {
       const prepared = entries.map((entry) => {
         const key = agentJournalItemKey(entry.mutation.identity)
         const serialized = JSON.stringify(entry.mutation)
@@ -114,14 +119,21 @@ export function createHistoryCatchUpBatch() {
           ...measure(serialized, expected)
         }
       })
-      const addedBytes = prepared.reduce((total, entry) => total + entry.cost, 0)
-      if (!fits(prepared.length, addedBytes)) {
+      const checks = anchors.map((anchor) => JSON.stringify(anchor))
+      const addedBytes =
+        prepared.reduce((total, entry) => total + entry.cost, 0) +
+        checks.reduce((total, text) => total + measure(text).cost, 0)
+      if (!fits(prepared.length + checks.length, addedBytes)) {
         throw new Error('too-large')
       }
       for (const entry of prepared) {
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
         serializedMutations.push(entry.serialized)
         keys.push(entry.key)
+      }
+      for (const [i, check] of checks.entries()) {
+        admit(check)
+        expectedItems.push(anchors[i]!)
       }
     },
     expectItem(key: string, expected: Omit<ExpectedHistoryItem, 'key'>) {

@@ -64,8 +64,6 @@ export async function catchUpCodexThread(input: {
     providerIdentity: AgentJournalItemIdentity
   ) => void | Promise<void>
 }): Promise<boolean> {
-  let restoreHelpers: (() => void) | undefined
-  let discardHelpers: (() => void) | undefined
   const outcome = await runHistoryCatchUp({
     agentName: 'Codex',
     scope: 'codex-thread-catch-up',
@@ -207,7 +205,6 @@ export async function catchUpCodexThread(input: {
         ...(input.onSpawn ? { onSpawn: input.onSpawn } : {}),
         check
       })
-      discardHelpers = staging.discardHelpers
       try {
         const order = new Map(missing.order.map((id, index) => [id, index]))
         const rank = (turn: Record<string, unknown>) => order.get(String(turn.id)) ?? Infinity
@@ -257,21 +254,14 @@ export async function catchUpCodexThread(input: {
           await offer(supplied[next++]!)
           await yieldTurn()
         }
-        const plan = staging.finish()
-        restoreHelpers = staging.restoreHelpers
-        return plan ? { ...plan, expectedCursor } : null
+        return await staging.finish(expectedCursor, input.assertCurrent)
       } finally {
         staging.dispose()
       }
     }
   })
-  try {
-    if (outcome === 'committed' || outcome === 'checked') {
-      input.assertCurrent?.()
-      restoreHelpers?.()
-    }
-  } finally {
-    discardHelpers?.()
+  if (outcome === 'committed' || outcome === 'checked') {
+    input.assertCurrent?.()
   }
   return outcome !== 'skipped'
 }
