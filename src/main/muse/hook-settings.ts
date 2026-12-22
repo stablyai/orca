@@ -70,7 +70,7 @@ export function getMuseRemoteManagedHooksPath(remoteHome: string): string {
 
 export function getMuseManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath, { shell: 'cmd' })
+    ? wrapWindowsBatchHookCommand(scriptPath, { cmdHost: true })
     : wrapPosixHookCommand(scriptPath)
 }
 

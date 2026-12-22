@@ -661,77 +661,36 @@ describe('v-next Windows pane-guarded hook command reader compatibility', () => 
     ).toBe(false)
   })
 
-  it('emits owned early-pane-guarded batch commands across both shells, policy branches, and replies', () => {
+  it('emits owned cmd-guarded encoded commands for non-plain paths across policy branches', () => {
     const userHook = { command: 'echo user-hook' }
-    const cmdSpaced = wrapWindowsBatchHookCommand(
-      'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd',
-      { shell: 'cmd' }
-    )
-    const cmdUnicode = wrapWindowsBatchHookCommand(
-      'C:\\Users\\李\\.orca\\agent-hooks\\kimi-hook.cmd',
-      { shell: 'cmd' }
-    )
-    const psSilent = wrapWindowsBatchHookCommand(
-      'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd',
-      { shell: 'powershell' }
-    )
-    const psJson = wrapWindowsBatchHookCommand(
-      'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd',
-      { shell: 'powershell', fallbackStdout: '{}' }
-    )
-
+    const defaultPolicy =
+      'try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; '
+    const envPolicy = "$env:PSExecutionPolicyPreference='Bypass'; "
     const decode = (cmd: string): string =>
       Buffer.from(cmd.split('-EncodedCommand ')[1] ?? '', 'base64').toString('utf16le')
-    expect(cmdSpaced.startsWith(`(${PANE_CMD} exit 0) & `)).toBe(true)
-    expect(decode(cmdSpaced)).toContain(
-      `$ProgressPreference='SilentlyContinue'; ${psPane()}try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force -ErrorAction SilentlyContinue } catch {}; `
-    )
-    expect(cmdUnicode.startsWith(`(${PANE_CMD} exit 0) & `)).toBe(true)
-    expect(decode(cmdUnicode)).toContain(
-      `$ProgressPreference='SilentlyContinue'; ${psPane()}$env:PSExecutionPolicyPreference='Bypass'; `
-    )
-    expect(psSilent).toBe(
-      `${psPane()}if (Test-Path -LiteralPath 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd' -PathType Leaf) { & 'C:\\Users\\Alice Smith\\.orca\\agent-hooks\\dsh-hook.cmd'; exit $LASTEXITCODE }; exit 0`
-    )
-    expect(psJson).toBe(
-      `${psPane('{}')}if (Test-Path -LiteralPath 'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd' -PathType Leaf) { & 'C:\\Users\\Jo é\\.orca\\agent-hooks\\gemini-hook.cmd'; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
-    )
 
-    for (const [script, cmd, suffix] of [
-      ['droid-hook.cmd', cmdSpaced, ' & echo user'],
-      ['kimi-hook.cmd', cmdUnicode, ' & echo user'],
-      ['dsh-hook.cmd', psSilent, '; echo user'],
-      ['gemini-hook.cmd', psJson, '; echo user']
+    for (const [script, home, policy] of [
+      ['droid-hook.cmd', 'C:\\Users\\Alice Smith', defaultPolicy],
+      ['kimi-hook.cmd', 'C:\\Users\\José', envPolicy],
+      ['muse-hook.cmd', 'C:\\Users\\dev❤️', defaultPolicy],
+      ['command-code-hook.cmd', '\\\\server\\share', defaultPolicy]
     ]) {
+      const path = `${home}\\.orca\\agent-hooks\\${script}`
+      const cmd = wrapWindowsBatchHookCommand(path, { cmdHost: true })
       const m = createManagedCommandMatcher(script)
-      expect(m(cmd), script).toBe(true)
-      expect(m(`${cmd}${suffix}`), script).toBe(false)
-      expect(removeManagedCommands([{ command: cmd }, userHook], m), script).toEqual([userHook])
+      expect(cmd.startsWith(`(${PANE_CMD} exit 0) & `), home).toBe(true)
+      expect(decode(cmd), home).toBe(
+        `$ProgressPreference='SilentlyContinue'; ${psPane()}${policy}if (Test-Path -LiteralPath '${path}' -PathType Leaf) { & '${path}'; exit $LASTEXITCODE }; exit 0`
+      )
+      expect(m(cmd), home).toBe(true)
+      expect(m(`${cmd} & echo user`), home).toBe(false)
+      expect(removeManagedCommands([{ command: cmd }, userHook], m), home).toEqual([userHook])
+      expect(decode(wrapWindowsBatchHookCommand(path)), home).not.toContain('ORCA_AGENT_PANE')
     }
-
-    // Plain, UNC, punctuation-only, and omitted-shell paths stay unchanged.
     expect(
       wrapWindowsBatchHookCommand('C:\\Users\\dev\\.orca\\agent-hooks\\droid-hook.cmd', {
-        shell: 'cmd'
+        cmdHost: true
       })
     ).toBe('C:/Users/dev/.orca/agent-hooks/droid-hook.cmd')
-    expect(
-      wrapWindowsBatchHookCommand('\\\\server\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd', {
-        shell: 'cmd'
-      })
-    ).toBe(
-      wrapWindowsBatchHookCommand('\\\\server\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd')
-    )
-    expect(
-      wrapWindowsBatchHookCommand('C:\\Users\\dev&co\\.orca\\agent-hooks\\gemini-hook.cmd', {
-        shell: 'powershell',
-        fallbackStdout: '{}'
-      })
-    ).toBe(wrapWindowsBatchHookCommand('C:\\Users\\dev&co\\.orca\\agent-hooks\\gemini-hook.cmd'))
-    expect(
-      decode(
-        wrapWindowsBatchHookCommand('C:\\Users\\Alice Smith\\.orca\\agent-hooks\\droid-hook.cmd')
-      )
-    ).not.toContain('ORCA_AGENT_PANE')
   })
 })
