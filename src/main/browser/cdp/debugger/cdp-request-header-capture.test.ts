@@ -134,4 +134,15 @@ describe('toBrowserNetworkLogResult request headers', () => {
       [undefined, undefined]
     ])
   })
+
+  it('does not call a list cut at the header cap complete', () => {
+    const headers = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`X-H-${i}`, 'v']))
+    const capture = new CdpRequestHeaderCapture()
+    capture.observe(...willBeSent('1', 'https://a.test/'))
+    capture.observe(...extraInfo('1', headers))
+    const [entry] = toBrowserNetworkLogResult({ requests }, undefined, { capture }).entries
+
+    expect(entry.requestHeaders).not.toHaveProperty('X-H-100')
+    expect(entry.requestHeadersComplete).toBe(false)
+  })
 })

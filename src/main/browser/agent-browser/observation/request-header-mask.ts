@@ -31,7 +31,8 @@ const VISIBLE_REQUEST_HEADERS = new Set([
   'x-requested-with'
 ])
 
-const MAX_REQUEST_HEADERS = 100
+/** A masked list this long may have been cut short. */
+export const MAX_REQUEST_HEADERS = 100
 const MAX_VISIBLE_VALUE_LENGTH = 200
 
 /** Returns a copy safe to leave the main process, or undefined when `headers` is not a header map. */

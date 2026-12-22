@@ -5,7 +5,7 @@ import type {
   BrowserNetworkLogResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { CdpRequestHeaderCapture } from '../../cdp/debugger/cdp-request-header-capture'
-import { maskRequestHeaders } from './request-header-mask'
+import { MAX_REQUEST_HEADERS, maskRequestHeaders } from './request-header-mask'
 
 // Shapes agent-browser prints for `console --json` and `network requests --json` (0.27 and 0.41).
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
@@ -77,7 +77,9 @@ export function toBrowserNetworkLogResult(
       const headers = sent ?? maskRequestHeaders(r.headers)
       if (headers) {
         entry.requestHeaders = headers
-        entry.requestHeadersComplete = sent !== undefined
+        // A list cut at the cap must not make a header past it look unsent.
+        entry.requestHeadersComplete =
+          sent !== undefined && Object.keys(headers).length < MAX_REQUEST_HEADERS
       }
     }
     return entry

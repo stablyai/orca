@@ -109,7 +109,7 @@ function formatRequestHeaders(entry: BrowserNetworkEntry): string {
   }
   const lines = Object.entries(entry.requestHeaders).map(([name, value]) => `${name}: ${value}`)
   if (!entry.requestHeadersComplete) {
-    lines.push('(only headers the page set; the browser may have added or changed others)')
+    lines.push('(incomplete list: a header missing here may still have been sent)')
   }
   return lines.map((line) => `\n    ${line}`).join('')
 }

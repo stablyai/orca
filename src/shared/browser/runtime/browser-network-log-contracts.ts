@@ -13,7 +13,7 @@ export type BrowserNetworkEntry = {
   requestHeaders?: Record<string, string>
   /**
    * True: the headers the network stack sent, cookies included, so a missing name was not sent.
-   * False: only headers the page set; ones the browser adds or changes later are not shown.
+   * False: the list may lack headers that were sent. It holds only headers the page set, or was cut short.
    */
   requestHeadersComplete?: boolean
 }
