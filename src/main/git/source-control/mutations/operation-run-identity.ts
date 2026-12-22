@@ -111,9 +111,16 @@ export async function readOperationRunIdentity(
   const marker = MARKER_FILES[operation]
   try {
     return markerIdentity(marker, await stat(path.join(gitDir, marker), { bigint: true }))
-  } catch {
-    return null
+  } catch (error) {
+    if (operation === 'merge' || !isMissingGitAdminEntry(error)) {
+      return null
+    }
   }
+  // A sequence paused without its marker; Git writes sequencer/head once per run (save_head).
+  return stat(path.join(gitDir, 'sequencer', 'head'), { bigint: true }).then(
+    (info) => markerIdentity('sequencer/head', info),
+    () => null
+  )
 }
 
 type MarkerStat = Pick<BigIntStats, 'ino' | 'birthtimeNs' | 'ctimeNs' | 'mtimeNs'>

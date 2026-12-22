@@ -7,6 +7,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -379,4 +380,40 @@ describe('instance lock heartbeat', () => {
       expect(readOrcadInstanceLockRecord(lock.path)?.nonce).toBe(successor.record.nonce)
       successor.release()
     }))
+
+  it.skipIf(process.platform === 'win32')(
+    'classifies both dangling and live lock symlinks as unreadable rather than following them',
+    () => {
+      const danglingRoot = makeRoot()
+      symlinkSync(join(danglingRoot, 'missing-target'), join(danglingRoot, ORCAD_LOCK_FILE_NAME))
+      let danglingError: unknown
+      try {
+        acquireOrcadInstanceLock(danglingRoot, hooks())
+      } catch (error) {
+        danglingError = error
+      }
+      expect(danglingError).toMatchObject({ code: 'orcad_instance_lock_unreadable' })
+
+      const targetRoot = makeRoot()
+      const liveTarget = join(targetRoot, 'other.lock')
+      writeFileSync(
+        liveTarget,
+        JSON.stringify({
+          pid: process.pid,
+          identity: 'alice',
+          version: '1.0.0',
+          acquiredAt: new Date().toISOString(),
+          nonce: 'n-symlink'
+        })
+      )
+      symlinkSync(liveTarget, join(targetRoot, ORCAD_LOCK_FILE_NAME))
+      let liveError: unknown
+      try {
+        acquireOrcadInstanceLock(targetRoot, hooks())
+      } catch (error) {
+        liveError = error
+      }
+      expect(liveError).toMatchObject({ code: 'orcad_instance_lock_unreadable' })
+    }
+  )
 })

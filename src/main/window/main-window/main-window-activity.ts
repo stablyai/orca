@@ -1,4 +1,8 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import {
+  isOrcadSidecarLaunch,
+  isWindowlessLaunch
+} from '../activation/foreground-activation-policy'
 
 const ACTIVE_CHANGED_CHANNEL = 'window:active-changed'
 const IS_ACTIVE_CHANNEL = 'window:isActive'
@@ -19,14 +23,32 @@ export type ActivityWindow = {
   webContents: { isDestroyed: () => boolean; send: (channel: string, value: boolean) => void }
 }
 
-/** Focused, shown and not minimized: the window the user is looking at and working in. */
-function isWindowActive(window: ActivityWindow): boolean {
-  return !window.isDestroyed() && window.isFocused() && window.isVisible() && !window.isMinimized()
+// Windows can report isVisible() === true before a background-launched window is ever shown.
+const windowEverShown = new WeakMap<ActivityWindow, boolean>()
+
+function hasWindowBeenShown(window: ActivityWindow): boolean {
+  return windowEverShown.get(window) !== false
 }
 
-/** Shown and not minimized (includes unfocused visible windows on secondary displays). */
+/** Focused, shown and not minimized: the window the user is looking at and working in. */
+function isWindowActive(window: ActivityWindow): boolean {
+  return (
+    !window.isDestroyed() &&
+    hasWindowBeenShown(window) &&
+    window.isFocused() &&
+    window.isVisible() &&
+    !window.isMinimized()
+  )
+}
+
 function isWindowShown(window: ActivityWindow): boolean {
-  return !window.isDestroyed() && window.isVisible() && !window.isMinimized()
+  if (window.isDestroyed() || window.isMinimized()) {
+    return false
+  }
+  // Windowless automation drives a live renderer off screen until the first native show.
+  return hasWindowBeenShown(window)
+    ? window.isVisible()
+    : isWindowlessLaunch() && !isOrcadSidecarLaunch()
 }
 
 function resolveSenderWindow(
@@ -75,11 +97,12 @@ function ensureWindowActivityIpcHandlers(window: ActivityWindow): void {
 }
 
 /** Relays native active and shown/minimized transitions to one BrowserWindow's own renderer. */
-export function attachWindowActivityRelay(window: ActivityWindow): void {
+export function attachWindowActivityRelay(window: ActivityWindow, initiallyShown: boolean): void {
   if (liveActivityWindows.has(window)) {
     return
   }
   liveActivityWindows.add(window)
+  windowEverShown.set(window, initiallyShown)
   ensureWindowActivityIpcHandlers(window)
   let lastActive: boolean | null = null
   let lastShown: boolean | null = null
@@ -98,6 +121,10 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
       window.webContents.send(SHOWN_CHANGED_CHANNEL, shown)
     }
   }
+  const markShownAndRelay = (): void => {
+    windowEverShown.set(window, true)
+    relay()
+  }
   const onClosed = (): void => {
     liveActivityWindows.delete(window)
     if (fallbackActivityWindow === window) {
@@ -105,12 +132,12 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
     }
     maybeRemoveIpcHandlers()
   }
-  window.on('focus', relay)
+  window.on('focus', markShownAndRelay)
   window.on('blur', relay)
   window.on('minimize', relay)
-  window.on('restore', relay)
+  window.on('restore', markShownAndRelay)
   window.on('hide', relay)
-  window.on('show', relay)
+  window.on('show', markShownAndRelay)
   if (typeof window.once === 'function') {
     window.once('closed', onClosed)
   } else {
@@ -120,8 +147,11 @@ export function attachWindowActivityRelay(window: ActivityWindow): void {
 
 /** Tells the renderer when its owning window becomes active or shown/minimized. Why from main: the
  *  renderer's `visibilityState` can stay 'visible' while minimized or stay 'hidden' after macOS sleep. */
-export function installMainWindowActivityRelay(window: ActivityWindow): { dispose: () => void } {
-  attachWindowActivityRelay(window)
+export function installMainWindowActivityRelay(
+  window: ActivityWindow,
+  initiallyShown: boolean
+): { dispose: () => void } {
+  attachWindowActivityRelay(window, initiallyShown)
   return {
     dispose: () => {
       liveActivityWindows.delete(window)
