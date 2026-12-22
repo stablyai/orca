@@ -3418,10 +3418,6 @@
           "bots": "bots",
           "items": "Einträge"
         }
-      },
-      "threadsView": {
-        "title": "Thread-Ansicht",
-        "description": "Agentengespräche aus allen Arbeitsbereichen in der Seitenleiste anzeigen."
       }
     },
     "recoverServer": {
@@ -36011,7 +36007,9 @@
     "expand": "Threads ausklappen",
     "collapse": "Threads einklappen",
     "reopen": "Thread erneut öffnen",
-    "markDone": "Als erledigt markieren",
+    "moveToDone": "Nach „Erledigt“ verschieben",
+    "finished": "Agent fertig",
+    "finishedUnread": "Agent fertig · Ungelesen",
     "delete": "Thread löschen",
     "deleteTitle": "Thread „{{title}}“ löschen?",
     "deleteClosed": "Der Thread wird aus der Seitenleiste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",

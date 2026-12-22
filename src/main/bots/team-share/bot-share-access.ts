@@ -43,6 +43,7 @@ export type BotShareDevices = {
     pass: AccountPhone & { until: number }
   ) => Promise<MobilePairingOffer>
   endAccountPhones: (removedSessionIds?: readonly string[]) => void
+  forgetAccountPhones: (keptAccount: string | null) => void
   discardPendingMobilePairingDevice: (deviceId: string) => void
   /** One of the owner's own paired computers, as known now: not a teammate's, not revoked or unknown. */
   isOwnerDevice: (deviceId: string) => boolean

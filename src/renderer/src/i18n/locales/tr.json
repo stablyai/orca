@@ -3418,10 +3418,6 @@
           "bots": "botlar",
           "items": "öğeler"
         }
-      },
-      "threadsView": {
-        "title": "İleti dizisi görünümü",
-        "description": "Tüm çalışma alanlarındaki ajan konuşmalarını kenar çubuğunda göster."
       }
     },
     "recoverServer": {
@@ -36014,7 +36010,9 @@
     "expand": "İleti dizilerini genişlet",
     "collapse": "İleti dizilerini daralt",
     "reopen": "İleti dizisini yeniden aç",
-    "markDone": "Tamamlandı olarak işaretle",
+    "moveToDone": "Tamamlananlar'a taşı",
+    "finished": "Ajan bitirdi",
+    "finishedUnread": "Ajan bitirdi · Okunmadı",
     "delete": "İleti dizisini sil",
     "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
     "deleteClosed": "İleti dizisi kenar çubuğundan kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
