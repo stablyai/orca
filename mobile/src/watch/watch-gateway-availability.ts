@@ -74,6 +74,14 @@ export function createWatchConnectingTracker(options: {
         ? 'offline'
         : host.connection
     },
+    hostsOf<T extends WatchHost>(hosts: Iterable<T>): WatchHost[] {
+      return [...hosts].map((host) => ({
+        hostId: host.hostId,
+        name: host.name,
+        connection:
+          host.connection === 'connecting' && stale.has(host.hostId) ? 'offline' : host.connection
+      }))
+    },
     stop() {
       for (const timer of timers.values()) {
         clearTimeout(timer)

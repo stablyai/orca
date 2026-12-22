@@ -63,11 +63,7 @@ export function startWatchGateway(options: {
   const worktreesReady = new Set<string>()
   const connecting = createWatchConnectingTracker({
     timeoutMs: options.connectingTimeoutMs,
-    onExpire: () => {
-      if (!gatewayStopped) {
-        controller.publish()
-      }
-    }
+    onExpire: () => !gatewayStopped && controller.publish()
   })
 
   function sources() {
@@ -85,12 +81,7 @@ export function startWatchGateway(options: {
 
   controller = createWatchGatewayController({
     now,
-    hosts: () =>
-      [...hosts.values()].map((host) => ({
-        hostId: host.hostId,
-        name: host.name,
-        connection: connecting.connectionOf(host)
-      })),
+    hosts: () => connecting.hostsOf(hosts.values()),
     sources,
     schedule: (delayMs, run) => {
       const timer = setTimeout(run, delayMs)
@@ -159,14 +150,10 @@ export function startWatchGateway(options: {
 
   function rememberFeed(hostId: string, data: unknown) {
     const item = watchFeedItemFromNotification(hostId, data, now())
-    if (!item) {
-      return
+    if (item) {
+      feed = [...feed.slice(-(FEED_MEMORY - 1)), item]
+      controller.publish()
     }
-    feed.push(item)
-    if (feed.length > FEED_MEMORY) {
-      feed.splice(0, feed.length - FEED_MEMORY)
-    }
-    controller.publish()
   }
 
   async function refreshHost(host: WatchHost & { client: RpcClient }) {
