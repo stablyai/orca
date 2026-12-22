@@ -1,3 +1,5 @@
+import { assertNamedCodexHome } from '../../trust/project-trust/codex-project-trust-home-guard'
+import type { NamedCodexHomeGuard } from '../../trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
 import { withHookPassEditGuard } from './codex-hook-pass-edit-guard'
 import {
@@ -27,6 +29,7 @@ export type CodexHookPassRequest =
   | { mode: 'mirror'; runtimeHomePath: string }
 
 export type CodexHookPassWorkerRequest = CodexHookPassRequest & {
+  guard?: NamedCodexHomeGuard
   /** The launch's owed config mirror, run first as the main thread used to. */
   configMirror: CodexSettingsPromotionHomes | null
   /** The caller's open observation scope, continued here; null when it has none. */
@@ -69,6 +72,9 @@ function guardedPaths(request: CodexHookPassWorkerRequest): string[] {
 }
 
 function runOnce(request: CodexHookPassWorkerRequest): CodexHookPassWorkerResult {
+  if (request.guard) {
+    assertNamedCodexHome(request.guard)
+  }
   let config: CodexHookPassWorkerResult['config']
   if (request.configMirror) {
     try {
