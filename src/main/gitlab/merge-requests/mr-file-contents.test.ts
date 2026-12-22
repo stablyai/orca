@@ -78,8 +78,13 @@ it('marks binary content and content past the read limit instead of showing it',
     originalIsBinary: true,
     modifiedIsBinary: true
   })
+  // The shape execFileCaptureToTermination rejects with when output passes maxBuffer.
   vi.mocked(glabExecFileAsync).mockRejectedValue(
-    Object.assign(new Error('stdout maxBuffer length exceeded'), { code: 'ENOBUFS' })
+    Object.assign(new Error('glab produced more than 8388608 bytes of output.'), {
+      outputTruncated: true,
+      stdout: '',
+      stderr: ''
+    })
   )
   await expect(read({ path: 'big.json', status: 'added' })).resolves.toMatchObject({
     modified: '',
