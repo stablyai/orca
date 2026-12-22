@@ -67,7 +67,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
         </View>
         <View style={styles.line}>
           {priority ? (
-            <View style={styles.priority}>
+            <View style={[styles.priority, priority === 1 && styles.priorityUrgent]}>
               <TaskPriorityIcon priority={priority} />
             </View>
           ) : null}
@@ -105,7 +105,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Toned down like the Sessions marks, on the title's first line.
   agent: { height: type.rowTitle.lineHeight, justifyContent: 'center', opacity: 0.55 },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.sm },
-  priority: { alignSelf: 'center', marginRight: -spacing.xxs },
+  // The bars stand on the text's baseline; the taller Urgent square centres on its capitals.
+  priority: { marginRight: -spacing.xxs },
+  priorityUrgent: { top: 2 },
   where: { ...type.rowSubtitle, flex: 1, minWidth: 0, color: colors.textMuted },
   age: { ...type.meta, flexShrink: 0, color: colors.textMuted }
 }))
