@@ -20,6 +20,7 @@ import {
 } from '../../opencode/opencode-instructions-config-dir'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import type { AgentSessionHostStatusPresentation } from '../../../shared/agent-session/view/agent-session-host-status-rows'
 
 /** What a launch adds so the agent's own system prompt carries the instructions. */
 export type AcpInstructionsLaunch = {
@@ -36,6 +37,8 @@ export type AcpInstructionsLaunch = {
   sessionMetaOptional?: true
   /** Runs around every `session/new` and `session/load` in the session's folder; returns what undoes it. */
   aroundSessionOpen?: (cwd: string) => Promise<() => Promise<void>>
+  /** What the agent's saved session kept stricter than this launch asked for, read once it reopens. */
+  reopenNotice?: () => Promise<AgentSessionHostStatusPresentation | null>
   /** Removes what this launch wrote once its child has exited or the launch is abandoned. */
   release?: () => Promise<void>
 }
