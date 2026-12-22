@@ -147,11 +147,13 @@ export function deriveMobileBotGroupTurnHeader({
   turn,
   clock,
   queued,
+  paused,
   t
 }: {
   turn: BotGroupTurn
   clock: AgentJournalTurnItem | null
   queued: boolean | undefined
+  paused: boolean
   t: Translate
 }) {
   const settledClock = clock && clock.state !== 'running' ? clock : null
@@ -165,7 +167,9 @@ export function deriveMobileBotGroupTurnHeader({
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting
       ? queued
-        ? t('chat.queuedMessages.queuedState', 'Queued')
+        ? paused
+          ? t('chat.queuedMessages.pausedState', 'Paused')
+          : t('chat.queuedMessages.queuedState', 'Queued')
         : t('bots.groups.starting', 'Starting…')
       : turn.error
         ? t('bots.groups.notStarted', 'Not started')

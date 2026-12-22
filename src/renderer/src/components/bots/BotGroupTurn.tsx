@@ -4,8 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { memo, useCallback, useMemo } from 'react'
 import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../native-chat/conversation/projection/native-chat-message-list-projection'
-import { Reply, Square } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { BotGroupTurnControls } from './BotGroupTurnControls'
 import { NativeChatWorkingStatus } from '../native-chat/conversation/turns/NativeChatWorkingStatus'
 import type { NativeChatTranscriptRowContext } from '../native-chat/messages/rows/NativeChatTranscriptRow'
 import { NativeChatTranscriptRowStack } from '../native-chat/viewport/virtualization/NativeChatTranscriptItems'
@@ -80,12 +79,15 @@ export const BotGroupTurn = memo(function BotGroupTurn({
 }: BotGroupTurnProps & { session?: BotGroupSession }) {
   const readTurn = session?.groupTurnItems
   const display = useMemo(() => readBotGroupDisplayTurn(savedTurn, readTurn), [savedTurn, readTurn])
+  const queue = session?.queuedMessages
   return (
     <BotGroupTurnContent
       {...props}
       {...display}
       submissions={session?.submissions ?? noItems}
-      queued={session?.queuedMessages.holds(display.turn.operationId)}
+      queued={queue?.holds(display.turn.operationId)}
+      onResume={queue?.pause ? queue.resume : undefined}
+      resuming={queue?.queuePending === 'resume'}
       roster={session?.subagentRoster}
       actionablePromptIds={session?.hostWork?.actionablePromptIds}
     />
@@ -103,6 +105,8 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   openerKeepsTurn,
   submissions,
   queued,
+  onResume,
+  resuming,
   roster,
   actionablePromptIds,
   onStop,
@@ -118,6 +122,9 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   openerKeepsTurn: boolean
   submissions: BotGroupSession['submissions']
   queued?: boolean
+  /** The member's queue is paused; this sends all it holds, in order. */
+  onResume?: () => void
+  resuming: boolean
   roster?: BotGroupSession['subagentRoster']
   actionablePromptIds: NativeChatTranscriptRowContext['actionablePromptIds']
 }): React.JSX.Element | null {
@@ -298,12 +305,15 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     actionablePromptIds
   }
   const waiting = !finished && !lifecycle && !rejection
+  const resume = waiting && queued && !turn.revoked ? onResume : undefined
   const membershipEnded = !finished && turn.revoked && lifecycle?.state !== 'completed'
   const pendingLabel = membershipEnded
     ? t('bots.groups.memberRemoved', 'Member removed')
     : waiting
       ? queued
-        ? t('components.native-chat.queuedMessages.queued', 'Queued')
+        ? resume
+          ? t('components.native-chat.queuedMessages.paused', 'Paused')
+          : t('components.native-chat.queuedMessages.queued', 'Queued')
         : submission?.dispatchState === 'unknown'
           ? t('bots.groups.deliveryUnconfirmed', 'Delivery unconfirmed')
           : submission?.handoverRecorded && !submission.handedOverAt
@@ -361,30 +371,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
               lifecycle || savedStatus || (turn.revoked && groupId) ? toggleExpanded : undefined
             }
             actions={
-              <>
-                {!turn.revoked && !rejection && (working || waiting) ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                      value0: turn.botName
-                    })}
-                    onClick={() => onStop(turn.botId)}
-                  >
-                    <Square className="size-3" />
-                  </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label={t('bots.groups.replyToValue', 'Reply to {{value0}}', {
-                    value0: turn.botName
-                  })}
-                  onClick={() => onReply(turn.botId)}
-                >
-                  <Reply className="size-3.5" />
-                </Button>
-              </>
+              <BotGroupTurnControls
+                turn={turn}
+                resuming={resuming}
+                onResume={resume}
+                onStop={!turn.revoked && !rejection && (working || waiting) ? onStop : undefined}
+                onReply={onReply}
+              />
             }
           />
           {rejection ? (

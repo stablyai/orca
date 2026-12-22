@@ -7,7 +7,8 @@ import { MobileNativeChatVisualContext } from '../session/native-chat/visual/mob
 import { MobileNativeChatItemSourceContext } from '../session/native-chat/transcript/projection/mobile-native-chat-item-read'
 import { useMobileNativeChatMessageDetail } from '../session/native-chat/transcript/projection/use-mobile-native-chat-message-detail'
 import { MobileNativeChatRowOverlaysHost } from '../session/native-chat/transcript/message-actions/MobileNativeChatRowOverlaysHost'
-import { Reply, Square } from 'lucide-react-native'
+import { Reply } from 'lucide-react-native'
+import { MobileBotGroupTurnControls } from './MobileBotGroupTurnControls'
 import { foldMobileNativeChatMessages } from '../session/native-chat/transcript/projection/mobile-native-chat-render-data'
 import {
   botGroupOperationAdmitted,
@@ -178,7 +179,7 @@ export function MobileBotGroupTurn({
   folderId?: string
   session?: {
     groupTurnItems: MobileBotGroupSession['groupTurnItems']
-    queued: Pick<MobileBotGroupSession['queued'], 'holds'>
+    queued: Pick<MobileBotGroupSession['queued'], 'holds' | 'pause' | 'resume'>
   }
   fontScale: number
   onStop: () => void
@@ -209,8 +210,15 @@ export function MobileBotGroupTurn({
   )
   const lifecycle = items.find((item) => item.body.kind === 'turn')?.body
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
-  const queued = session?.queued.holds(turn.operationId)
-  const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
+  const queue = session?.queued
+  const queued = queue?.holds(turn.operationId)
+  const header = deriveMobileBotGroupTurnHeader({
+    turn,
+    clock,
+    queued,
+    paused: Boolean(queue?.pause),
+    t
+  })
   const { working, settled } = header
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
@@ -321,23 +329,11 @@ export function MobileBotGroupTurn({
                 onToggleExpanded={canExpand ? toggleExpanded : undefined}
                 trailing={
                   !settled && !turn.revoked && !turn.error ? (
-                    // The chat's Stop glyph, in the time line's 24pt box.
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                        value0: turn.botName
-                      })}
-                      hitSlop={10}
-                      onPress={onStop}
-                      style={({ pressed }) => [styles.metaButton, pressed && styles.metaPressed]}
-                    >
-                      <Square
-                        size={13}
-                        color={colors.textSecondary}
-                        fill={colors.textSecondary}
-                        strokeWidth={2.4}
-                      />
-                    </Pressable>
+                    <MobileBotGroupTurnControls
+                      botName={turn.botName}
+                      onResume={queued && queue?.pause ? queue.resume : undefined}
+                      onStop={onStop}
+                    />
                   ) : undefined
                 }
               />
