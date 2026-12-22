@@ -9,6 +9,7 @@ import {
   COMPRESSED_ROLLOUT_SUFFIX,
   isRolloutTwinKeptFromStore,
   plainWins,
+  preferPlainRolloutTwin,
   rolloutTwinPath
 } from '../rollouts/codex-rollout-compressed-twin'
 import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
@@ -70,9 +71,8 @@ async function threadRollouts(home: string, threadId: string): Promise<Map<strin
   for await (const filePath of rollouts) {
     const rollout = parseCodexRolloutThreadId(filePath)
     if (rollout?.threadId === threadId) {
-      if (!paths.has(rollout.segmentId) || !filePath.endsWith(COMPRESSED_ROLLOUT_SUFFIX)) {
-        paths.set(rollout.segmentId, filePath)
-      }
+      const id = rollout.segmentId
+      paths.set(id, paths.has(id) ? await preferPlainRolloutTwin(filePath) : filePath)
     }
   }
   return paths
@@ -86,13 +86,14 @@ export async function moveCodexThreadIntoAccountHome(
 ): Promise<void> {
   const { threadId, lastHome, ...homes } = args
   const first = threadId.toLowerCase()
-  if (
-    lastHome &&
-    lastHome !== homes.fromHome &&
-    lastHome !== homes.toHome &&
-    (await addLastAccountRollouts(first, lastHome, homes))
-  ) {
-    return
+  if (lastHome && lastHome !== homes.fromHome && lastHome !== homes.toHome) {
+    const missing = await lastAccountRollouts(first, lastHome, homes)
+    if (missing.length) {
+      for (const path of missing) {
+        await installRolloutIntoHome(path, homes.toHome)
+      }
+      return
+    }
   }
   const paths = await threadRollouts(homes.fromHome, first)
   for (const rolloutId of new Set([first, ...paths.keys()])) {
@@ -109,12 +110,11 @@ async function newestMtime(rollouts: Map<string, string>): Promise<bigint> {
   return newest
 }
 
-async function addLastAccountRollouts(
+async function lastAccountRollouts(
   first: string,
   lastHome: string,
   { fromHome, toHome }: { fromHome: string; toHome: string }
-): Promise<boolean> {
-  let installedFirst = false
+): Promise<string[]> {
   try {
     const [source, target, original] = await Promise.all([
       threadRollouts(lastHome, first),
@@ -122,41 +122,33 @@ async function addLastAccountRollouts(
       threadRollouts(fromHome, first)
     ])
     const base = source.get(first)
-    // The last account may never have run a turn since the original account did.
-    if (!base || (await newestMtime(original)) > (await newestMtime(source))) {
-      return false
+    if (!base || (target.size && !target.has(first))) {
+      return []
     }
-    if (target.size) {
-      // Codex rejects a rewind chained to a different first file.
-      const existing = target.get(first)
-      if (!existing || !(await codexRolloutsMatch(base, existing))) {
-        return false
-      }
-      if ([...source.keys()].some((id) => !target.has(id))) {
-        for (const [id, path] of target) {
-          const other = source.get(id)
-          if (id !== first && other && !(await codexRolloutsMatch(other, path))) {
-            return false
-          }
-        }
-      }
-    } else {
-      await installRolloutIntoHome(await realpath(base), toHome)
-      installedFirst = true
-    }
+    const missing = target.size ? [] : [base]
     for (const [id, path] of source) {
       if (id !== first && !target.has(id)) {
-        await installRolloutIntoHome(await realpath(path), toHome)
+        missing.push(path)
       }
     }
-    return true
+    // The last account may never have run a turn since the original account did.
+    if (!missing.length || (await newestMtime(original)) > (await newestMtime(source))) {
+      return []
+    }
+    // Codex rejects a rewind chained to a different version of any shared file.
+    for (const [id, path] of target) {
+      const other = source.get(id)
+      if (other && !(await codexRolloutsMatch(other, path))) {
+        return []
+      }
+    }
+    return await Promise.all(missing.map((path) => realpath(path)))
   } catch (error) {
     console.warn(
       '[codex-session-bridge] Could not read chat files from the last Codex account:',
       error
     )
-    // Never mix in the original account's branch after installing a new first file.
-    return installedFirst
+    return []
   }
 }
 

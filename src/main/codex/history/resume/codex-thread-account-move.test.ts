@@ -41,6 +41,44 @@ describe('moving a compressed Codex thread into another account home', () => {
   const move = () =>
     moveCodexThreadIntoAccountHome({ threadId: thread, fromHome: from, toHome: to })
 
+  const moveFromLast = () =>
+    moveCodexThreadIntoAccountHome({
+      threadId: thread,
+      fromHome: from,
+      lastHome: join(root, 'last'),
+      toHome: to
+    })
+
+  it('refreshes a stale compressed target from the original when the last account adds nothing', async () => {
+    await rollout(to, 'old')
+    await rollout(from, 'updated', compressed, 2_000)
+    await rollout(join(root, 'last'), 'old', compressed, 3_000)
+    await moveFromLast()
+    expect(await readFile(at(to), 'utf8')).toBe('updated')
+  })
+
+  it('rejects a partial install and finishes the rewind on retry', async () => {
+    const last = join(root, 'last')
+    const segment = plain.replace('.jsonl', '_01a1873b-dd61-7641-926c-60dddd810888.jsonl')
+    await rollout(last, 'first', plain)
+    await rollout(last, 'rewind', segment)
+    await mkdir(at(to, segment), { recursive: true })
+    await expect(moveFromLast()).rejects.toThrow()
+    expect(await readFile(at(to, plain), 'utf8')).toBe('first')
+    await rm(at(to, segment), { recursive: true })
+    await moveFromLast()
+    expect(await readFile(at(to, segment), 'utf8')).toBe('rewind')
+  })
+
+  it('takes the newer nonempty compressed twin from the last account', async () => {
+    const last = join(root, 'last')
+    await rollout(last, 'stale', plain)
+    await rollout(last, 'current', compressed, 2_000)
+    await moveFromLast()
+    expect(await readdir(dirname(at(to)))).toEqual([compressed])
+    expect(await readFile(at(to), 'utf8')).toBe('current')
+  })
+
   it('brings the compressed rollout along', async () => {
     await rollout(from, 'source')
     await move()
