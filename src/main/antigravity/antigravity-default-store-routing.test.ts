@@ -21,12 +21,9 @@ beforeEach(async () => {
   vi.stubEnv('USERPROFILE', home)
   vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   vi.spyOn(native, 'antigravityUsesFileStoreAsync').mockResolvedValue(false)
-  vi.spyOn(backend, 'createAntigravityHostCredentialBackend').mockReturnValue({
-    read: async () => parseAntigravityNativeCredential(credential('me')),
-    write: async () => {
-      throw new Error('unexpected host write')
-    }
-  })
+  vi.spyOn(backend, 'readAntigravityHostKeyring').mockResolvedValue(
+    parseAntigravityNativeCredential(credential('me'))
+  )
 })
 afterEach(async () => {
   vi.restoreAllMocks()
