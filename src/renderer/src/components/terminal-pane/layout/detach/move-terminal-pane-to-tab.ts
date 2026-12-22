@@ -30,10 +30,8 @@ export function moveTerminalPaneToTab(args: {
   const forget = expectPaneToMountFocused(target.entityId, leafId)
   const accept = (routed: boolean) => {
     release()
-    if (!routed) {
-      forget()
-    }
     if (!args.accepted()) {
+      forget()
       return
     }
     const state = useAppStore.getState()
@@ -47,6 +45,8 @@ export function moveTerminalPaneToTab(args: {
         appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
       }
       appStoreActions.activateTab(target.id, { worktreeId, recordFocus: true })
+    } else if (!routed) {
+      forget()
     }
   }
   const refused = (code?: WindowRefusalCode) => {
