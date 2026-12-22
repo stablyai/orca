@@ -10,7 +10,7 @@ import {
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
-import { markAgentBrowserReply } from './agent-browser-reply-error'
+import { isAgentBrowserReply, markAgentBrowserReply } from './agent-browser-reply-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
@@ -119,6 +119,11 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     try {
       stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
       session.answeredCommandAt = startedAt
+    } catch (error) {
+      if (isAgentBrowserReply(error)) {
+        session.answeredCommandAt = startedAt
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)

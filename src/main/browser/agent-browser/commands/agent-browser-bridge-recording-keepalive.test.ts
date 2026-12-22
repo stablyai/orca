@@ -112,6 +112,7 @@ beforeEach(() => {
 afterEach(() => {
   setAgentBrowserUseEnabledResolver(null)
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 async function startTake(
@@ -149,6 +150,19 @@ it('renews on time a take whose stop never reached the helper', async () => {
   expect(pings()).toBe(1)
 })
 
+it('counts a command the helper refused as activity, so renewal waits for it', async () => {
+  answers['get title'] = (cb) =>
+    cb(new Error('exit 1'), JSON.stringify({ success: false, error: 'No title' }), '')
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(8 * 60_000)
+  await expect(bridge.exec('get title', undefined, PAGE)).rejects.toThrow('No title')
+
+  await vi.advanceTimersByTimeAsync(4 * 60_000)
+  expect(pings()).toBe(0)
+  await vi.advanceTimersByTimeAsync(6 * 60_000)
+  expect(pings()).toBe(1)
+})
+
 it('tries again shortly when its own hour-limit stop never reached the helper', async () => {
   answerStop = EMFILE
   await startTake()
@@ -162,17 +176,24 @@ it('tries again shortly when its own hour-limit stop never reached the helper', 
   expect(stops()).toBe(2)
 })
 
-it('keeps renewing but never stops a take that a lost restart reply may have replaced', async () => {
+it('gives a take that a lost restart reply may have started its own hour', async () => {
   const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
   answers['record restart'] = EMFILE
   await expect(bridge.exec("record restart '/tmp/next.webm'", undefined, PAGE)).rejects.toThrow()
 
-  await vi.advanceTimersByTimeAsync(60 * 60_000 + 3 * IDLE_MS)
-  expect(stops()).toBe(0)
-  expect(pings()).toBeGreaterThan(0)
+  // Past the first take's hour: still renewed, not stopped.
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  const renewals = pings()
+  await vi.advanceTimersByTimeAsync(IDLE_MS)
+  expect([pings() > renewals, stops()]).toEqual([true, 0])
+  // An hour after the restart, the take is stopped and saved.
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
 })
 
 it('keeps the page session when renewals time out', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
   const bridge = await startTake()
   answers['get url'] = (cb) => cb(Object.assign(new Error('timed out'), { killed: true }), '', '')
   await vi.advanceTimersByTimeAsync(IDLE_MS + 2 * 60_000)
@@ -182,12 +203,26 @@ it('keeps the page session when renewals time out', async () => {
   expect(mocks.proxies).toHaveLength(1)
 })
 
-it('stops renewing after a batch that records, which may have ended the take', async () => {
-  const bridge = await startTake()
-  await bridge.exec('batch "get title" "record stop"', undefined, PAGE)
+it('logs once and stops retrying when renewals keep failing', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  await startTake()
+  answers['get url'] = EMFILE
+  await vi.advanceTimersByTimeAsync(IDLE_MS + 2 * 60_000)
+  const attempts = pings()
 
   await vi.advanceTimersByTimeAsync(3 * IDLE_MS)
-  expect(pings()).toBe(0)
+  expect([pings(), warn.mock.calls.length]).toEqual([attempts, 1])
+})
+
+it('gives a take that a batch may have restarted its own hour', async () => {
+  const bridge = await startTake()
+  await vi.advanceTimersByTimeAsync(30 * 60_000)
+  await bridge.exec('batch --bail "get title" "record restart /tmp/next.webm"', undefined, PAGE)
+
+  await vi.advanceTimersByTimeAsync(30 * 60_000 + IDLE_MS)
+  expect(stops()).toBe(0)
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(stops()).toBe(1)
 })
 
 it('stops renewing once the helper answers the stop, even with an error', async () => {

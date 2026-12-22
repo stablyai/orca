@@ -3,9 +3,14 @@ import { splitAgentBrowserCommandLine } from '../protocol/agent-browser-passthro
 
 // agent-browser's daemon counts only commands as activity, and Orca gives it an explicit idle
 // timeout, so a take left without commands for that long would end with its daemon before
-// `record stop` saves it. While a take runs, a read-only command lands shortly before then.
+// `record stop` saves it. While a take may be running, a read-only command lands shortly before then.
+//
+// Orca can't always tell which take is recording: a start, restart or batch whose reply is lost
+// may or may not have replaced it. So it tracks a session that may be recording, not a take: any
+// command that may have started one restarts the hour, and the automatic stop, which acts on
+// whatever is recording, never lands sooner than an hour after the newest possible start.
 
-/** Orca stops and saves a take this long after `record start`, so a forgotten take can't record forever. */
+/** Orca stops and saves a take this long after the newest command that may have started it. */
 const RECORDING_LIMIT_MS = 60 * 60 * 1000
 // Lands this far ahead of retirement so a command still running on the page can finish first.
 const MAX_KEEPALIVE_MARGIN_MS = 60_000
@@ -35,8 +40,6 @@ type Take = {
   endsAt: number
   admit: () => void
   unsent: number
-  // False once a start or restart may have replaced the take unseen: renew it, but never stop it.
-  mayStop: boolean
   timer?: ReturnType<typeof setTimeout>
 }
 
@@ -46,9 +49,11 @@ export class AgentBrowserRecordingKeepalive {
   constructor(private readonly host: RecordingKeepaliveHost) {}
 
   /**
-   * A started take is kept alive. A stop the helper answered ends it, whether it saved or found no
-   * take; an unsent stop leaves the take recording, so it stays kept alive for the next stop.
-   * A batch that records may stop or restart a take out of sight, so tracking ends with it.
+   * A start or restart that worked or whose reply was lost, or any batch with one, may have started
+   * a take, so it starts tracking with a fresh hour. If it started nothing, tracking renews the
+   * session until that hour, when the stop finds no take and ends it. Only a standalone stop the
+   * helper answered, whether it saved or found no take, ends tracking early; an unanswered one
+   * leaves the take recording.
    */
   noteCommand(
     sessionName: string,
@@ -56,27 +61,16 @@ export class AgentBrowserRecordingKeepalive {
     outcome: RecordingCommandOutcome
   ): void {
     if (args[0] === 'batch') {
-      if (outcome !== 'unsent' && args.slice(1).some(isRecordStep)) {
-        this.stop(sessionName)
-      }
-      return
-    }
-    if (args[0] !== 'record') {
-      return
-    }
-    if (args[1] === 'stop') {
-      if (outcome !== 'unsent') {
-        this.stop(sessionName)
-      }
-    } else if (args[1] === 'start' || args[1] === 'restart') {
-      if (outcome === 'ok') {
+      const steps = args.slice(1).filter((step) => step !== '--bail')
+      if (steps.some((step) => startsTake(splitAgentBrowserCommandLine(step)))) {
         this.start(sessionName)
-      } else if (outcome === 'unsent') {
-        const take = this.takes.get(sessionName)
-        if (take) {
-          take.mayStop = false
-        }
       }
+    } else if (startsTake(args)) {
+      if (outcome !== 'refused') {
+        this.start(sessionName)
+      }
+    } else if (args[0] === 'record' && args[1] === 'stop' && outcome !== 'unsent') {
+      this.stop(sessionName)
     }
   }
 
@@ -93,8 +87,7 @@ export class AgentBrowserRecordingKeepalive {
     const take: Take = {
       endsAt: Date.now() + RECORDING_LIMIT_MS,
       admit: this.host.captureAdmission(),
-      unsent: 0,
-      mayStop: true
+      unsent: 0
     }
     this.takes.set(sessionName, take)
     this.arm(sessionName, take)
@@ -178,7 +171,13 @@ export class AgentBrowserRecordingKeepalive {
     }
     // It never reached the helper, so the take may still be recording: try again shortly, and
     // not through `arm`, whose passed deadline would retry at once.
-    if (this.host.lastCommandAt(sessionName) === undefined || ++take.unsent > MAX_UNSENT) {
+    if (this.host.lastCommandAt(sessionName) === undefined) {
+      this.stop(sessionName)
+      return
+    }
+    if (++take.unsent > MAX_UNSENT) {
+      // Stuck or gone: stop retrying, and leave a trace, since the take may now end unsaved.
+      console.warn('[agent-browser] Recording keepalive gave up after repeated failures:', error)
       this.stop(sessionName)
       return
     }
@@ -191,14 +190,7 @@ export class AgentBrowserRecordingKeepalive {
     if (!this.isCurrent(sessionName, take)) {
       return null
     }
-    if (Date.now() < take.endsAt && this.admits(take)) {
-      return RENEW
-    }
-    if (take.mayStop) {
-      return FINISH
-    }
-    this.stop(sessionName)
-    return null
+    return Date.now() < take.endsAt && this.admits(take) ? RENEW : FINISH
   }
 
   private admits(take: Take): boolean {
@@ -212,6 +204,6 @@ export class AgentBrowserRecordingKeepalive {
   }
 }
 
-function isRecordStep(step: string): boolean {
-  return step !== '--bail' && splitAgentBrowserCommandLine(step)[0] === 'record'
+function startsTake(args: readonly string[]): boolean {
+  return args[0] === 'record' && (args[1] === 'start' || args[1] === 'restart')
 }
