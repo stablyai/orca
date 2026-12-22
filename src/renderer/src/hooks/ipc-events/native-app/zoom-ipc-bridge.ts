@@ -22,6 +22,7 @@ import {
   windowShortcutActionCapturesTerminal
 } from '../../../../../shared/keybindings/window-shortcut-policy'
 import { resolveZoomShortcutDirection } from '../../../../../shared/keybindings/zoom-shortcut-direction'
+import { isFunctionKeyName } from '../../../../../shared/keybindings/parser'
 import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 
 import { useAppStore } from '../../../store/index'
@@ -122,8 +123,8 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       if (sandboxedFrameFocused) {
         syncSandboxedFrameFocus(false)
       }
-      // Zoom actions always require a modifier; skip DOM/store work on plain typing keystrokes.
-      if (!event.metaKey && !event.ctrlKey && !event.altKey) {
+      // Zoom bindings need a modifier or an F1–F24 key; skip DOM/store work on plain typing keystrokes.
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && !isFunctionKeyName(event.key)) {
         return
       }
       if (

@@ -32,4 +32,13 @@ describe('shouldBypassXtermKeyboardEvent on Windows/Linux', () => {
       expect(bypasses(event, { 'terminal.paste': [] })).toBe(false)
     }
   })
+
+  it('keeps a handled bare or Shift function key out of the PTY, but not a handled bare Enter', () => {
+    const f2 = { ...noModifiers, key: 'F2', code: 'F2', keyCode: 113, defaultPrevented: true }
+    expect(bypasses(f2)).toBe(true)
+    expect(bypasses({ ...f2, shiftKey: true })).toBe(true)
+    expect(
+      bypasses({ ...noModifiers, key: 'Enter', code: 'Enter', keyCode: 13, defaultPrevented: true })
+    ).toBe(false)
+  })
 })

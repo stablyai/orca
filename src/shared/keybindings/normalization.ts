@@ -7,6 +7,7 @@ import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from
 import {
   canonicalizeParsedKeybinding,
   endsWithPlusKey,
+  isFunctionKeyName,
   isSafeBareKey,
   parseKeybinding
 } from './parser'
@@ -27,7 +28,10 @@ export function normalizeKeybindingWithOptions(
     return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
-  const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)
+  const isBareAllowed =
+    isSafeBareKey(parsed) &&
+    (options.allowBareKeybindings === true ||
+      (options.allowBareFunctionKeys === true && isFunctionKeyName(parsed.key)))
   const isShiftOnlyAllowed =
     options.allowShiftOnlyKeybindings === true &&
     parsed.shift &&
@@ -126,7 +130,8 @@ export function normalizeOptionsForAction(
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
     allowBareKeybindings: definition?.allowBareKeybindings === true,
-    allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
+    allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true,
+    allowBareFunctionKeys: true
   }
 }
 

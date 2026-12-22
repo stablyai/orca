@@ -228,6 +228,8 @@ export type ParsedKeybinding = {
 export type NormalizeKeybindingOptions = {
   allowBareKeybindings?: boolean
   allowShiftOnlyKeybindings?: boolean
+  // User bindings for any action may use F1–F24 bare or with Shift; plugin manifests leave it off.
+  allowBareFunctionKeys?: boolean
 }
 
 export type KeybindingValidationResult =

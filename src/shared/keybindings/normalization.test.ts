@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { normalizeKeybinding, normalizeKeybindingArrayWithOptions } from './normalization'
+import {
+  normalizeKeybinding,
+  normalizeKeybindingArrayForAction,
+  normalizeKeybindingArrayWithOptions
+} from './normalization'
 
 it('accepts literal + and , keys in bindings, lists and arrays', () => {
   expect(normalizeKeybinding('Mod++')).toEqual({ ok: true, value: 'Mod+Plus' })
@@ -17,6 +21,19 @@ it('keeps lenient typos like Mod++K loading and rejects ambiguous trailing comma
   for (const list of ['Mod++,', 'Mod+,,', 'Mod+K,']) {
     expect(normalizeKeybindingArrayWithOptions([list])).toMatchObject({
       errorCode: 'invalidFormat'
+    })
+  }
+})
+
+it('lets any action bind bare or Shift function keys, keeping other bare keys opt-in', () => {
+  expect(normalizeKeybindingArrayForAction('tab.rename', ['F2', 'Shift+F12'])).toEqual([
+    'F2',
+    'Shift+F12'
+  ])
+  for (const binding of ['Enter', 'Shift+K']) {
+    expect(normalizeKeybindingArrayForAction('tab.rename', [binding])).toMatchObject({
+      ok: false,
+      errorCode: 'modifierRequired'
     })
   }
 })
