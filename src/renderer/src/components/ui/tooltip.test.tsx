@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger
 } from './dropdown-menu'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './tooltip'
+import { OverlayAllowedContext } from '@/lib/overlay-allowed-context'
 
 afterEach(() => {
   fireEvent(window, new PointerEvent('pointerdown', { pointerType: 'mouse' }))
@@ -360,5 +361,39 @@ describe('TooltipTrigger aria-disabled click behavior', () => {
 
     expect(tapClick.defaultPrevented).toBe(false)
     expect(onSelect).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Tooltip in a kept-mounted view that is hidden', () => {
+  function KeptMountedTooltip({ visible }: { visible: boolean }): React.JSX.Element {
+    return (
+      <OverlayAllowedContext.Provider value={visible}>
+        <TooltipProvider delayDuration={600}>
+          <Tooltip>
+            <TooltipTrigger>Refresh</TooltipTrigger>
+            <TooltipContent>Refresh tasks</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      </OverlayAllowedContext.Provider>
+    )
+  }
+
+  const tooltipContent = (): Element | null =>
+    document.body.querySelector('[data-slot="tooltip-content"]')
+
+  it('closes an open tooltip on hide without a pointer leave, and stays closed on return', () => {
+    vi.useFakeTimers()
+    const view = render(<KeptMountedTooltip visible />)
+    fireEvent.pointerMove(screen.getByRole('button', { name: 'Refresh' }), { pointerType: 'mouse' })
+    act(() => {
+      vi.advanceTimersByTime(600)
+    })
+    expect(tooltipContent()).not.toBeNull()
+
+    view.rerender(<KeptMountedTooltip visible={false} />)
+    expect(tooltipContent()).toBeNull()
+
+    view.rerender(<KeptMountedTooltip visible />)
+    expect(tooltipContent()).toBeNull()
   })
 })

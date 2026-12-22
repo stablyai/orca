@@ -1,7 +1,5 @@
 // @vitest-environment happy-dom
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { useState } from 'react'
 import { cleanup, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -14,12 +12,6 @@ import {
 } from '../components/use-dismiss-task-page-overlays'
 import { useAppStore } from '../store'
 import { renderTasksView } from './app-workspace-shell-tasks-view'
-
-const WORKSPACE_SHELL_PATH = join(process.cwd(), 'src/renderer/src/app-shell/AppWorkspaceShell.tsx')
-const TASKS_VIEW_PATH = join(
-  process.cwd(),
-  'src/renderer/src/app-shell/app-workspace-shell-tasks-view.tsx'
-)
 
 let taskPageMountCount = 0
 
@@ -137,12 +129,6 @@ describe('renderTasksView', () => {
     expect(taskPageMountCount).toBe(1)
   })
 
-  it('keeps TaskPage in the workspace shell while another view is active', () => {
-    const source = readFileSync(WORKSPACE_SHELL_PATH, 'utf8')
-    expect(source).toContain('renderTasksView(activeView, <TaskPage />)')
-    expect(source).not.toContain("activeView === 'tasks' ? <TaskPage />")
-  })
-
   it('closes Tasks composer overlays when leaving the view and keeps the draft', () => {
     const previousDraft = useAppStore.getState().newIssueDraft
     useAppStore.getState().setNewIssueDraft({ title: 'keep this draft' })
@@ -188,22 +174,5 @@ describe('renderTasksView', () => {
     expect(screen.getByTestId('sheet-open')).toHaveTextContent('open')
     expect(screen.getByTestId('selected-row')).toHaveTextContent('ORC-21')
     expect(screen.getByRole('dialog', { name: 'Issue sheet' })).toBeInTheDocument()
-  })
-
-  it('gates Tasks portals from the keep-mounted wrapper', () => {
-    const source = readFileSync(TASKS_VIEW_PATH, 'utf8')
-    const effectsSource = readFileSync(
-      join(process.cwd(), 'src/renderer/src/components/use-task-page-global-effects.ts'),
-      'utf8'
-    )
-    expect(source).toContain('OverlayAllowedContext.Provider')
-    expect(source).toContain('value={isVisible}')
-    expect(effectsSource).toContain('useDismissTaskPageOverlaysWhenHidden')
-    expect(
-      readFileSync(join(process.cwd(), 'src/renderer/src/components/ui/dropdown-menu.tsx'), 'utf8')
-    ).toContain('useGatedOverlayOpen')
-    expect(
-      readFileSync(join(process.cwd(), 'src/renderer/src/components/ui/select.tsx'), 'utf8')
-    ).toContain('useGatedOverlayOpen')
   })
 })

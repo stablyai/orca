@@ -6,6 +6,7 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/class-names'
 import { isKeyboardOrVirtualFocus, lastPressWasTouch } from '@/lib/keyboard/keyboard-input-modality'
 import { InvertedSurfaceContext } from './inverted-surface-context'
+import { useGatedOverlayState } from '@/lib/overlay-allowed-context'
 import { PortalContainerContext, usePortalContainer } from './portal-container-context'
 
 function TooltipProvider({
@@ -35,11 +36,17 @@ const TooltipInstanceContext = React.createContext<React.RefObject<TooltipInstan
   null
 )
 
-function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
+function Tooltip({
+  open: controlledOpen,
+  defaultOpen,
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof TooltipPrimitive.Root>) {
   const instanceRef = React.useRef<TooltipInstanceState>({ open: false, trigger: null })
+  const [open, setOpen] = useGatedOverlayState(controlledOpen, defaultOpen, onOpenChange)
   return (
     <TooltipInstanceContext value={instanceRef}>
-      <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+      <TooltipPrimitive.Root data-slot="tooltip" {...props} open={open} onOpenChange={setOpen} />
     </TooltipInstanceContext>
   )
 }
