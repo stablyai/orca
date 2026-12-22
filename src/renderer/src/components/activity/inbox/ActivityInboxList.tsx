@@ -154,7 +154,6 @@ export function ActivityInboxList({
     }
   }, [listRef, listRows, pendingGroupKey])
   // Retries every render until focus lands, and on the header reporting a late child-only mount.
-  // oxlint-disable-next-line react-hooks/exhaustive-deps -- no deps array is the retry; clearing pending ends the chain
   useEffect(() => {
     restorePendingGroupFocus()
   })
