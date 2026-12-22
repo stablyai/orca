@@ -6,16 +6,17 @@ import {
   type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
+  MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES,
   desktopBrowserBridgePeerMatchesDevice,
   desktopBrowserBridgePeersCompatible,
   desktopBrowserBridgeUnavailableError,
+  getBoundedAffinity,
   isDesktopBrowserBridgeHostEnabled,
   matchPinnedAttachments,
+  setBoundedAffinity,
   uniqueDesktopBridgeAttachment,
   type DesktopBrowserBridgeAttachmentPeer
 } from './desktop-browser-bridge-host-state'
-
-const MAX_TRACKED_AFFINITIES = 2_000
 
 export type DesktopBrowserBridgeRoutingTarget = {
   attachmentId?: string
@@ -36,16 +37,7 @@ export function desktopBrowserBridgePageTarget(
     : undefined
 }
 
-function setBoundedAffinity(map: Map<string, string>, key: string, peerKey: string): void {
-  map.delete(key)
-  map.set(key, peerKey)
-  if (map.size > MAX_TRACKED_AFFINITIES) {
-    const oldest = map.keys().next().value
-    if (oldest !== undefined) {
-      map.delete(oldest)
-    }
-  }
-}
+type PageOwner = DesktopBrowserBridgeAttachmentPeer & { pairedDeviceId: string }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -61,7 +53,7 @@ function tabIdsOf(record: unknown): string[] {
 }
 
 export class DesktopBrowserBridgeRoutingState {
-  private readonly pageOwners = new Map<string, string>()
+  private readonly pageOwners = new Map<string, PageOwner>()
   private readonly requesterPeers = new Map<string, string>()
   private readonly knownInstancePeers = new Set<string>()
 
@@ -71,7 +63,7 @@ export class DesktopBrowserBridgeRoutingState {
     }
     this.knownInstancePeers.delete(peer.peerKey)
     this.knownInstancePeers.add(peer.peerKey)
-    if (this.knownInstancePeers.size > MAX_TRACKED_AFFINITIES) {
+    if (this.knownInstancePeers.size > MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES) {
       const oldest = this.knownInstancePeers.values().next().value
       if (oldest !== undefined) {
         this.knownInstancePeers.delete(oldest)
@@ -107,11 +99,14 @@ export class DesktopBrowserBridgeRoutingState {
   }
 
   forgetDevice(pairedDeviceId: string): void {
-    for (const map of [this.pageOwners, this.requesterPeers]) {
-      for (const [key, owner] of map) {
-        if (desktopBrowserBridgePeerMatchesDevice(owner, pairedDeviceId)) {
-          map.delete(key)
-        }
+    for (const [key, owner] of this.pageOwners) {
+      if (desktopBrowserBridgePeerMatchesDevice(owner.peerKey, pairedDeviceId)) {
+        this.pageOwners.delete(key)
+      }
+    }
+    for (const [key, owner] of this.requesterPeers) {
+      if (desktopBrowserBridgePeerMatchesDevice(owner, pairedDeviceId)) {
+        this.requesterPeers.delete(key)
       }
     }
     for (const peerKey of this.knownInstancePeers) {
@@ -122,14 +117,14 @@ export class DesktopBrowserBridgeRoutingState {
   }
 
   pinnedPeerFor(target?: DesktopBrowserBridgeRoutingTarget): string | undefined {
-    return this.resolveTargetPin(target, false).pinnedPeer
+    return this.resolveTargetPin(target, false).unroutedPeer
   }
 
   selectAttachment<
     T extends {
       attachmentId: string
       pairedDeviceId: string
-      resolvePeer: () => { peerKey: string; matchesInstanceId: boolean }
+      resolvePeer: () => DesktopBrowserBridgeAttachmentPeer
     }
   >(
     attachments: readonly T[],
@@ -152,18 +147,22 @@ export class DesktopBrowserBridgeRoutingState {
       throw desktopBrowserBridgeUnavailableError()
     }
     const resolved = attachments.map((entry) => ({ entry, ...entry.resolvePeer() }))
-    const { pageOwner, pinnedPeer } = this.resolveTargetPin(target, true)
+    const { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback } = this.resolveTargetPin(
+      target,
+      true
+    )
     if (pinnedPeer) {
       const matching = matchPinnedAttachments(
         resolved,
         pinnedPeer,
         this.knownInstancePeers,
-        unrouted
+        unrouted,
+        allowLegacyFallback
       )
       if (matching.length > 0) {
         return uniqueDesktopBridgeAttachment(matching)
       }
-      const reason = unrouted.latestReason(pinnedPeer)
+      const reason = unrouted.latestReason(unroutedPeer)
       if (reason) {
         throw new BrowserError(
           DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
@@ -186,8 +185,10 @@ export class DesktopBrowserBridgeRoutingState {
     params: Record<string, unknown>,
     result: unknown
   ): void {
-    const peer = attachment.resolvePeer()
-    const owner = peer.matchesInstanceId ? peer.peerKey : attachment.pairedDeviceId
+    const owner: PageOwner = {
+      ...attachment.resolvePeer(),
+      pairedDeviceId: attachment.pairedDeviceId
+    }
     const requestedPage = typeof params.page === 'string' && params.page ? params.page : undefined
     if (method === 'browser.tabClose') {
       if (!isRecord(result) || result.closed !== false) {
@@ -220,11 +221,22 @@ export class DesktopBrowserBridgeRoutingState {
   private resolveTargetPin(
     target: DesktopBrowserBridgeRoutingTarget | undefined,
     rejectConflict: boolean
-  ): { pageOwner?: string; pinnedPeer?: string } {
-    const pageOwner = target?.page ? this.pageOwners.get(target.page) : undefined
+  ): {
+    pageOwner?: PageOwner
+    pinnedPeer?: string
+    unroutedPeer?: string
+    allowLegacyFallback: boolean
+  } {
+    const pageOwner = target?.page ? getBoundedAffinity(this.pageOwners, target.page) : undefined
     const requesterPeer = target?.peerKey ?? this.resolveRequesterPeer(target)
     if (pageOwner && requesterPeer) {
-      if (!desktopBrowserBridgePeersCompatible(pageOwner, requesterPeer)) {
+      const compatible = pageOwner.matchesInstanceId
+        ? desktopBrowserBridgePeersCompatible(pageOwner.peerKey, requesterPeer)
+        : pageOwner.declaredPeerKey
+          ? desktopBrowserBridgePeersCompatible(pageOwner.declaredPeerKey, requesterPeer)
+          : desktopBrowserBridgePeerMatchesDevice(requesterPeer, pageOwner.pairedDeviceId) &&
+            !this.knownInstancePeers.has(requesterPeer)
+      if (!compatible) {
         // A session that moved to another desktop must not silently reach back into an old tab on the first desktop.
         if (rejectConflict) {
           throw new BrowserError(
@@ -232,11 +244,31 @@ export class DesktopBrowserBridgeRoutingState {
             'This browser tab belongs to a different Orca desktop than the one driving this session. Open a new tab on this desktop or run from the desktop that owns the tab.'
           )
         }
-        return { pageOwner, pinnedPeer: pageOwner }
+        return {
+          pageOwner,
+          pinnedPeer: pageOwner.peerKey,
+          unroutedPeer: pageOwner.matchesInstanceId
+            ? pageOwner.peerKey
+            : (pageOwner.declaredPeerKey ?? pageOwner.peerKey),
+          allowLegacyFallback: false
+        }
       }
-      return { pageOwner, pinnedPeer: pageOwner.includes('/') ? pageOwner : requesterPeer }
+      const pinnedPeer =
+        !pageOwner.matchesInstanceId || pageOwner.peerKey.includes('/')
+          ? pageOwner.peerKey
+          : requesterPeer
+      const unroutedPeer = pageOwner.matchesInstanceId
+        ? pinnedPeer
+        : (pageOwner.declaredPeerKey ??
+          (requesterPeer.includes('/') ? requesterPeer : pageOwner.peerKey))
+      return { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback: false }
     }
-    return { pageOwner, pinnedPeer: pageOwner ?? requesterPeer }
+    const pinnedPeer = pageOwner?.peerKey ?? requesterPeer
+    const unroutedPeer =
+      pageOwner && !pageOwner.matchesInstanceId
+        ? (pageOwner.declaredPeerKey ?? pageOwner.peerKey)
+        : pinnedPeer
+    return { pageOwner, pinnedPeer, unroutedPeer, allowLegacyFallback: !pageOwner }
   }
 
   private resolveRequesterPeer(
@@ -244,10 +276,10 @@ export class DesktopBrowserBridgeRoutingState {
   ): string | undefined {
     return (
       (target?.agentSessionId
-        ? this.requesterPeers.get(`session:${target.agentSessionId}`)
+        ? getBoundedAffinity(this.requesterPeers, `session:${target.agentSessionId}`)
         : undefined) ??
       (target?.terminalHandle
-        ? this.requesterPeers.get(`terminal:${target.terminalHandle}`)
+        ? getBoundedAffinity(this.requesterPeers, `terminal:${target.terminalHandle}`)
         : undefined)
     )
   }

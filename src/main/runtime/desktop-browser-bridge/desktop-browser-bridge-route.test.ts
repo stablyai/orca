@@ -131,16 +131,25 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
       browserPageId: 'page-old'
     })
     await ok(snap({ page: 'page-old' }, chatOld), 'conn-old')
+    // Page-only follow-up stays pinned to the owning legacy attachment even with newer same-row desktops attached.
+    await ok(snap({ page: 'page-old' }), 'conn-old')
+    await fails(
+      snap({ page: 'page-old' }, { agentSessionId: 'chat-a' }),
+      DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
+    )
     await ok(snap(WT, { agentSessionId: 'chat-a' }), 'conn-a1')
     first.detach()
     await fails(snap(WT, { agentSessionId: 'chat-a' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
     oldDesktop.detach()
+    // Disconnecting the owning legacy attachment refuses instead of failing over to another same-row desktop.
+    await fails(snap({ page: 'page-old' }), DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE)
     second.detach()
     expect(routed.map((e) => e.connectionId)).toEqual([
       'conn-a1',
       'conn-a2',
       'conn-a1',
       'conn-a1',
+      'conn-old',
       'conn-old',
       'conn-old',
       'conn-a1'

@@ -63,17 +63,18 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY) ?? false
       const hasInstanceIdCapability =
         context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY) === true
+      const peerKey = desktopBrowserBridgePeerKey(caller.pairedDeviceId, params.bridgeClientId)
       const handle = getDesktopBrowserBridgeRegistry(runtime).attach({
         ...caller,
         peerKeyMatchesInstanceId: hasInstanceIdCapability,
         resolvePeer: () => {
           const declared = context.deviceSelf?.clientInstanceId()
           return {
-            peerKey: desktopBrowserBridgePeerKey(
-              caller.pairedDeviceId,
-              declared ?? params.bridgeClientId
-            ),
-            matchesInstanceId: Boolean(declared) || hasInstanceIdCapability
+            peerKey,
+            ...(declared
+              ? { declaredPeerKey: desktopBrowserBridgePeerKey(caller.pairedDeviceId, declared) }
+              : {}),
+            matchesInstanceId: hasInstanceIdCapability
           }
         },
         acceptsCancel,

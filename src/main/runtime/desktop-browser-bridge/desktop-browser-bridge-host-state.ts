@@ -93,10 +93,36 @@ export function desktopBrowserBridgePeersCompatible(left: string, right: string)
   )
 }
 
+export const MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES = 2_000
+
+export function setBoundedAffinity<V>(map: Map<string, V>, key: string, value: V): void {
+  map.delete(key)
+  map.set(key, value)
+  if (map.size > MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES) {
+    const oldest = map.keys().next().value
+    if (oldest !== undefined) {
+      map.delete(oldest)
+    }
+  }
+}
+
+export function getBoundedAffinity<V>(map: Map<string, V>, key: string): V | undefined {
+  const value = map.get(key)
+  if (value !== undefined) {
+    map.delete(key)
+    map.set(key, value)
+  }
+  return value
+}
+
 export const DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_MESSAGE =
   'More than one Orca desktop is sharing its browser with this host, and this browser command is not associated with a specific desktop. Run it from an Orca terminal or chat after sending input on the intended desktop, or leave browser sharing enabled on only one desktop, then retry.'
 
-export type DesktopBrowserBridgeAttachmentPeer = { peerKey: string; matchesInstanceId: boolean }
+export type DesktopBrowserBridgeAttachmentPeer = {
+  peerKey: string
+  declaredPeerKey?: string
+  matchesInstanceId: boolean
+}
 
 export type DesktopBrowserBridgeAttachment = {
   attachmentId: string
@@ -134,23 +160,32 @@ export function matchPinnedAttachments<T extends { pairedDeviceId: string }>(
       peerKey?: string,
       options?: { exact?: boolean }
     ): DesktopBrowserBridgeUnroutedReason | null
-  }
+  },
+  allowLegacyFallback = true
 ): { entry: T; peerKey: string }[] {
   const slash = pinnedPeer.indexOf('/')
   if (slash === -1) {
     return resolved.filter((item) => item.entry.pairedDeviceId === pinnedPeer)
   }
-  const exact = resolved.filter((item) => item.peerKey === pinnedPeer)
+  const exact = resolved.filter(
+    (item) => item.peerKey === pinnedPeer || item.declaredPeerKey === pinnedPeer
+  )
   if (
+    !allowLegacyFallback ||
     exact.length > 0 ||
     knownInstancePeers.has(pinnedPeer) ||
     unrouted.latestReason(pinnedPeer, { exact: true }) !== null
   ) {
     return exact
   }
-  // Older desktops attach with a per-launch random bridgeClientId; allow matching them on the same row.
+  // Older desktops attach with a per-launch random bridgeClientId; allow matching undeclared ones on the same row.
   const device = pinnedPeer.slice(0, slash)
-  return resolved.filter((item) => !item.matchesInstanceId && item.entry.pairedDeviceId === device)
+  return resolved.filter(
+    (item) =>
+      !item.matchesInstanceId &&
+      item.entry.pairedDeviceId === device &&
+      (!item.declaredPeerKey || item.declaredPeerKey === pinnedPeer)
+  )
 }
 
 export function uniqueDesktopBridgeAttachment<T>(
