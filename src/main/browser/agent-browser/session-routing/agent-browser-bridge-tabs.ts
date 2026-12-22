@@ -190,12 +190,11 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
         this.browserManager.unregisterGuest(tabId)
         continue
       }
-      if (firstLiveWcId === null) {
-        firstLiveWcId = wcId
-      }
+      firstLiveWcId ??= wcId
       const openerBrowserPageId = popupOpeners.get(tabId)
       const loadError = this.browserManager.getBrowserPageLoadError(tabId)
       const certificateFailure = this.browserManager.getBrowserPageCertificateFailure(tabId)
+      const httpStatus = this.browserManager.getBrowserPageHttpStatus(tabId)
       result.push(
         redactBrowserMetadata({
           browserPageId: tabId,
@@ -205,6 +204,7 @@ export abstract class AgentBrowserBridgeTabs extends AgentBrowserBridgeState {
           url: loadError?.validatedUrl ?? wc.getURL() ?? '',
           title: wc.getTitle() ?? '',
           active: tabId === routedPageId,
+          ...(httpStatus !== null ? { httpStatus } : {}),
           loadError,
           certificateFailure,
           ...(openerBrowserPageId ? { openerBrowserPageId } : {})

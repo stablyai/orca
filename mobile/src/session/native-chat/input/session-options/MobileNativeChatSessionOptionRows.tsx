@@ -328,6 +328,7 @@ export function selectItemRow(
     <ListRow
       key={item.value}
       title={copy.label}
+      wrapTitle={descriptor.category === 'model' || descriptor.id === 'model'}
       subtitle={copy.description}
       leading={choiceLeading ? (choiceLeading(item.value) ?? null) : undefined}
       value={

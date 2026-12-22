@@ -8,6 +8,7 @@ import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type * as FolderLink from '../../workspaces/catalog/imported-folder-project-link'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { rekeyAgentSessionRecordWorkspaces } from '../../runtime/agent-session/records/agent-session-workspace-rekey'
 
@@ -32,7 +33,9 @@ vi.mock('./repo-added-telemetry', () => ({ emitRepoAdded: () => undefined }))
 vi.mock('../../workspaces/catalog/repo-git-remote-identity', () => ({
   readCurrentGitRemoteIdentity: async (repo: Repo) => repo
 }))
-vi.mock('../../workspaces/catalog/imported-folder-project-link', () => ({
+// Keep the real rollback so a failed link still has to clean up the registration.
+vi.mock('../../workspaces/catalog/imported-folder-project-link', async (importOriginal) => ({
+  ...(await importOriginal<typeof FolderLink>()),
   linkImportedFolderToProject: async (_getStore: unknown, repo: Repo) => {
     // Fail only after the identity read a restore started by the add would also make.
     await readProjectIdentity(repo)
