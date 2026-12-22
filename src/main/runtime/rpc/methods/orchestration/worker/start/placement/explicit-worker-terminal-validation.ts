@@ -149,6 +149,20 @@ export function refuseGrantedRunCoordinator(
   }
 }
 
+/** The paired host cannot tell whether a terminal it owns coordinates a Run, so a sender never reuses one there. */
+export function refuseGrantedRemoteTerminal(
+  senderGrantRunId: string | undefined,
+  terminal: string | undefined
+): void {
+  if (senderGrantRunId && terminal) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      'A Run sender cannot reuse a terminal on a paired Orca; omit --terminal. No effects were applied.',
+      { effectsApplied: false }
+    )
+  }
+}
+
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */
 async function assertExplicitWorkerChatUsable(args: {
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>

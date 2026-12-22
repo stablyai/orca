@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import { notShared, type RpcContext } from '../../../core'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { startFederatedWorker } from '../../../../orchestration/legacy-remote-home/federated-worker-start'
+import { refuseGrantedRemoteTerminal } from './start/placement/explicit-worker-terminal-validation'
 import { startLocalWorker } from './start/local-worker-start'
 import type { WorkerFollowUp } from './follow-up/worker-follow-up-placement'
 import { withWorkerStartNext } from '../receipt-next'
@@ -84,11 +85,8 @@ export async function startWorker(
     startParams.origin !== undefined
       ? await checkedWorkerOrigin(startParams.origin, ctx, startFollowUp?.of)
       : undefined
-  const prepared = await prepareWorkerStart(
-    withCheckedWorkerOrigin(startParams, checked),
-    ctx,
-    startFollowUp
-  )
+  const input = withCheckedWorkerOrigin(startParams, checked)
+  const prepared = await prepareWorkerStart(input, ctx, startFollowUp)
   const { params, followUp, coordinator, helperCreator, taskDeps, existingTask, withRun } = prepared
   const db = runtime.getOrchestrationDb()
   const { linkedParams, withLink } = prepareWorkerQuestionLink(
@@ -99,6 +97,7 @@ export async function startWorker(
   )
   const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
   if (params.on) {
+    refuseGrantedRemoteTerminal(prepared.senderGrantRunId, params.terminal)
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({
       params: linkedParams,

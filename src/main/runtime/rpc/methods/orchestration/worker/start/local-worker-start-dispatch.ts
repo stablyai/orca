@@ -51,9 +51,10 @@ export function createLocalWorkerStartDispatch(
     launchReceipt: OrchestrationWorkerLaunchReceipt
   }
 ) {
-  if (senderGrantRunId && params.terminal) {
+  const target = params.terminal ?? followUp?.retainedChat?.handle
+  if (senderGrantRunId && target) {
     // Preflight awaited, so the target may have become a coordinator since the first check.
-    refuseGrantedRunCoordinator(runtime, db, resolveDispatchAssigneeParty(params.terminal, db))
+    refuseGrantedRunCoordinator(runtime, db, resolveDispatchAssigneeParty(target, db))
   }
   const retainedRun = followUp?.retainedChat ? bindRun() : undefined
   if (retainedRun && followUp) {
