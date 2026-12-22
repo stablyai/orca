@@ -10369,9 +10369,9 @@
       "github": "Continue with GitHub",
       "email": "Continue with email",
       "company": "Sign in with company SSO",
-      "companyRequiredTitle": "Use company sign-in",
-      "companyRequiredMessage": "Your company only allows signing in with SSO.",
-      "failedTitle": "Couldn’t sign in"
+      "companyRequired": "Your company only allows signing in with SSO.",
+      "unreachable": "Can’t reach Orca. Check your internet connection.",
+      "failed": "Couldn’t sign in. Please try again."
     },
     "noComputer": {
       "message": "Sign in there as {{email}} and it shows up here.",
@@ -10387,10 +10387,7 @@
     "workEmail": {
       "placeholder": "Email",
       "title": "Enter your work email",
-      "unknownTitle": "Company not found",
-      "unknownMessage": "This email isn’t set up for company sign-in."
-    },
-    "unreachableTitle": "Can’t reach Orca",
-    "unreachableMessage": "Check your internet connection."
+      "unknownCompany": "This email isn’t set up for company sign-in."
+    }
   }
 }

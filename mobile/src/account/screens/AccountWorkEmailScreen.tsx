@@ -4,10 +4,10 @@ import { useRouter } from 'expo-router'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { SettingsNote } from '../../settings/settings-screen-frame'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { phoneAccount, usePhoneAccountState } from '../phone-account'
+import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
@@ -35,9 +35,9 @@ export function AccountWorkEmailScreen() {
     }
     setPending(true)
     setError(null)
-    const problem = signInProblem(await phoneAccount.signIn({ method: 'company', workEmail }), t)
+    const result = await phoneAccount.signIn({ method: 'company', workEmail })
     setPending(false)
-    setError(problem?.message ?? null)
+    setError(signInProblem(result, t))
   }
   const label = t('account.workEmail.placeholder', 'Email')
 
@@ -70,7 +70,7 @@ export function AccountWorkEmailScreen() {
           returnKeyType="go"
           onSubmitEditing={() => void submit()}
         />
-        {error ? <SettingsNote error>{error}</SettingsNote> : null}
+        {error ? <AccountError message={error} /> : null}
       </View>
     </AccountPageFrame>
   )

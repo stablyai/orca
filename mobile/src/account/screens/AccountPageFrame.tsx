@@ -12,13 +12,18 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 /** A full screen outside the tabs, its buttons at the foot. It scrolls as one, for large text and landscape. */
 export function AccountPageFrame({
   onBack,
+  header,
   centred = false,
+  onTouchStart,
   foot,
   children
 }: {
   onBack?: () => void
+  /** In place of the bar with Back. */
+  header?: ReactNode
   /** Centres the content above the foot. */
   centred?: boolean
+  onTouchStart?: () => void
   foot: ReactNode
   children: ReactNode
 }) {
@@ -41,13 +46,16 @@ export function AccountPageFrame({
             />
           }
         />
-      ) : null}
+      ) : (
+        header
+      )}
       <ScrollView
         ref={scroll}
         style={{ marginBottom: keyboardLift }}
         // A keyboard on a short screen would otherwise cover the field it opened for.
         onLayout={() => (keyboardLift > 0 ? scroll.current?.scrollToEnd() : undefined)}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + spacing.md }]}
+        onTouchStart={onTouchStart}
         keyboardShouldPersistTaps="handled"
         alwaysBounceVertical={false}
       >

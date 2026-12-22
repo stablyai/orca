@@ -226,7 +226,7 @@ export function MobileHomeScreen() {
 
   // A list that could not be read is empty too, but not proof that nothing is paired.
   if (signInOffered && data.hostCatalogAuthoritative && data.hostCatalog.length === 0) {
-    return <AccountStartScreen onScanCode={pairDesktop} onSignIn={() => router.push('/sign-in')} />
+    return <AccountStartScreen />
   }
 
   return (

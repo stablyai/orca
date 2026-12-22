@@ -1,6 +1,6 @@
 import { Mail } from 'lucide-react-native'
 import { useState, type ReactNode } from 'react'
-import { Alert, Pressable, Text, View } from 'react-native'
+import { Pressable, Text, useWindowDimensions, View } from 'react-native'
 import Svg, { Path } from 'react-native-svg'
 import { useRouter } from 'expo-router'
 import { MobileConnectorLogo } from '../../bots/MobileConnectorSourceIcon'
@@ -11,12 +11,15 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { phoneAccount, usePhoneAccountState, type SignInMethod } from '../phone-account'
 import { AccountButton, appleInk } from './AccountButton'
+import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
 import { useLeaveForHome } from './use-leave-for-home'
 
 const ICON_SIZE = 18
+/** Three lines, with their gap above. */
+const PROBLEM_HEIGHT = 62
 
 export function AccountSignInScreen() {
   const t = useMobileTranslation()
@@ -26,7 +29,9 @@ export function AccountSignInScreen() {
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const state = usePhoneAccountState()
+  const { fontScale } = useWindowDimensions()
   const [pending, setPending] = useState<SignInMethod | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
   useLeaveForHome(!state || state.account !== null)
   if (!state) {
     return null
@@ -34,11 +39,10 @@ export function AccountSignInScreen() {
 
   const signIn = async (method: Exclude<SignInMethod, 'company'>) => {
     setPending(method)
-    const problem = signInProblem(await phoneAccount.signIn({ method }), t)
+    setProblem(null)
+    const result = await phoneAccount.signIn({ method })
     setPending(null)
-    if (problem) {
-      Alert.alert(problem.title, problem.message)
-    }
+    setProblem(signInProblem(result, t))
   }
   const buttons: Record<
     Exclude<SignInMethod, 'company'>,
@@ -67,6 +71,7 @@ export function AccountSignInScreen() {
     <AccountPageFrame
       centred
       onBack={() => router.back()}
+      onTouchStart={() => setProblem(null)}
       foot={
         <View style={styles.methods}>
           {state.methods.map((method) =>
@@ -95,10 +100,15 @@ export function AccountSignInScreen() {
         </View>
       }
     >
+      <View style={styles.space} />
       <OrcaLogo size={38} />
       <Text style={[text.title, text.centred, styles.title]} accessibilityRole="header">
         {t('account.signIn.title', 'Sign in to Orca')}
       </Text>
+      {/* Room for the message is always there, so nothing moves when it appears. */}
+      <View style={[styles.space, { minHeight: PROBLEM_HEIGHT * fontScale }]}>
+        {problem ? <AccountError centred message={problem} /> : null}
+      </View>
     </AccountPageFrame>
   )
 }
@@ -113,6 +123,7 @@ function AppleLogo({ color }: { color: string }) {
 
 const stylesSheet = themedStyleSheet((colors) => ({
   title: { marginTop: spacing.lg },
+  space: { flexGrow: 1, flexBasis: 0, alignSelf: 'stretch' },
   methods: { gap: 10 },
   company: {
     minHeight: 44,
