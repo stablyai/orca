@@ -1,4 +1,4 @@
-import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { afterEach, beforeAll, expect, it, onTestFinished, vi } from 'vitest'
 import { makeTestBot } from '../../bots/bot.test-fixture'
 import type { BotGroup } from '../../../shared/bots/bot-group'
 import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
@@ -16,6 +16,11 @@ const room: BotGroup = {
   members: [],
   replyMode: { kind: 'all' }
 }
+
+// Transform the runtime before the first test's clock starts. Bot subsystems still load on demand.
+beforeAll(async () => {
+  await import('../orca-runtime')
+})
 
 async function coldRuntime() {
   const { OrcaRuntimeService } = await import('../orca-runtime')
