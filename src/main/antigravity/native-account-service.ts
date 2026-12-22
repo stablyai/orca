@@ -13,6 +13,7 @@ import type {
 } from './native-account-store'
 import * as loginView from './native-account-login-view'
 import * as stateHelpers from './native-account-state'
+import { isRemovedLogin } from './native-account-removed-logins'
 import * as launch from './native-account-launch-restore'
 import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
 import * as commit from './native-account-selection-commit'
@@ -154,6 +155,21 @@ export class AntigravityAccountService {
     })
   }
 
+  /** A switch overwrites agy's login, so one no saved account holds is saved first,
+   *  unless the user removed it and a lingering agy wrote it back. */
+  private readonly keepUnsavedLogin = async (
+    login: commit.AntigravityAccountLogin
+  ): Promise<AntigravityAccountVault> => {
+    const { vault, current } = login
+    const shown = this.state(login).currentAccount
+    return !current ||
+      !shown ||
+      stateHelpers.antigravityLoginIsDead(shown) ||
+      isRemovedLogin(vault, current)
+      ? vault
+      : (await this.saveCurrentLogin(vault, current, { keepUnidentified: true })).vault
+  }
+
   /** `switched` hears a write of agy's login as soon as it lands, even if a check after it fails,
    *  with the selection it replaced (read in this serialized step, so each sees its own). */
   selectAccount(
@@ -174,6 +190,7 @@ export class AntigravityAccountService {
           ...this.usageReadDeps(),
           withVaultWrite: this.withVaultWrite,
           stillIdle: () => this.pending === 1,
+          keepUnsavedLogin: this.keepUnsavedLogin,
           switchNative: this.switchNative,
           updateSnapshot: this.updateSnapshot,
           launchRestore: this.launchRestore
@@ -201,7 +218,7 @@ export class AntigravityAccountService {
         throw new Error('Switch agy to another account before removing the one it is signed in to.')
       }
       const vault = await this.withVaultWrite(() =>
-        stateHelpers.removeAntigravityVaultAccount(this.store, id)
+        stateHelpers.removeAntigravityVaultAccount(this.store, id, this.backend.parse)
       )
       return this.state({ vault, current })
     })

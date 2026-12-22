@@ -39,6 +39,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
     closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
     access: () => this.runtime.phoneAccess,
+    check: (phone, token) => this.runtime.phoneAccess?.renew(phone, token),
     devices: () => this.deviceRegistry?.listDevices() ?? [],
     revoke: (device) => this.revokeDevicesNow([device])
   })
@@ -79,10 +80,6 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return registry.listDevices({ fresh: true })
   }
 
-  protected revokeDeviceEntry(device: DeviceEntry): boolean {
-    return this.revokeDevicesNow([device])
-  }
-
   /** `stillSignedIn`: gone from this computer, but Orca has yet to sign the phone out. */
   async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean; stillSignedIn?: true }> {
     const device = this.deviceRegistry?.getDevice(deviceId)
@@ -117,7 +114,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return device?.scope === 'runtime' && this.revokeDevicesNow([device])
   }
 
-  private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
+  protected revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
     const registry = this.deviceRegistry
     if (!registry || roots.length === 0) {
       return registry !== null
