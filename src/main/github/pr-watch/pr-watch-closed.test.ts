@@ -333,7 +333,12 @@ it('sweeps close-only chat rows left by a rollback without treating delivered ro
 
 it.each([
   { scenario: 'SQLite rejects the close and the watch retries it', mode: 'retry' },
+  {
+    scenario: 'SQLite rejects CI and the watch retries the closed observation',
+    mode: 'head-retry'
+  },
   { scenario: 'cleanup crosses the watch deadline', mode: 'expiry' },
+  { scenario: 'SQLite rejects the first close write after expiry', mode: 'expiry-failure' },
   { scenario: 'the host stops just after saving the close', mode: 'stop' }
 ])('preserves accepted CI when $scenario', async ({ mode }) => {
   const root = mkdtempSync(join(tmpdir(), 'orca-pr-close-write-failure-'))
@@ -358,6 +363,7 @@ it.each([
   const closedAt = '2026-12-21T14:57:34Z'
   const eventAt = Date.parse(closedAt)
   const expiresAt = eventAt - 1_000 + 14 * 24 * 60 * 60_000
+  const expiresDuringSweep = mode === 'expiry' || mode === 'expiry-failure'
   let now = eventAt + 2_000
   const pr = { owner: 'stablyai', repo: 'orca', number: 42 }
   const workspace: PRWatchWorkspace = {
@@ -383,14 +389,14 @@ it.each([
   const service = new PRWatchService({
     database,
     chatExists: (chatId) => {
-      if (mode === 'expiry' && now >= expiresAt - 1) {
+      if (expiresDuringSweep && now >= expiresAt - 1) {
         now = expiresAt
         return chatId !== 'deleted'
       }
       return true
     },
     chatWorkspace: async () => workspace,
-    openJournal: () => (mode === 'stop' ? null : journal),
+    openJournal: () => (mode === 'stop' || mode === 'expiry-failure' ? null : journal),
     chatFence: () => 1,
     logger: { warn },
     now: () => now
@@ -406,14 +412,16 @@ it.each([
       observedAt: eventAt - 1_000
     }
     insertPRChatAction(db, action)
-    if (mode === 'expiry') {
+    if (expiresDuringSweep) {
       insertPRChatAction(db, { ...action, chatId: 'deleted' })
-    } else if (mode === 'retry') {
+    }
+    if (mode === 'retry' || mode === 'head-retry' || mode === 'expiry-failure') {
+      const table = mode === 'head-retry' ? 'pr_check_events' : 'pr_close_deliveries'
       db.exec(`CREATE TABLE close_write_failure_fixture (active INTEGER);
       INSERT INTO close_write_failure_fixture VALUES (1);
-      CREATE TRIGGER reject_close_fixture BEFORE INSERT ON pr_close_deliveries
+      CREATE TRIGGER reject_write_fixture BEFORE INSERT ON ${table}
       WHEN EXISTS (SELECT 1 FROM close_write_failure_fixture WHERE active = 1)
-      BEGIN SELECT RAISE(ABORT, 'fixture close write failed'); END;`)
+      BEGIN SELECT RAISE(ABORT, 'fixture write failed'); END;`)
     }
     await service.start()
     refresh.schedule.mockClear()
@@ -460,15 +468,29 @@ it.each([
       provider: 'orca',
       clientMessageId: `pr-closed:github.com/stablyai/orca#42:${eventAt}`
     })
-    if (mode === 'expiry') {
+    if (expiresDuringSweep) {
       now = expiresAt - 1
       observe()
-      await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+      if (mode === 'expiry-failure') {
+        await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+        expect(await database.read({ kind: 'oldest-delivery', chatId: 'origin' })).toMatchObject({
+          verdict: 'success',
+          headSha
+        })
+        expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([])
+      } else {
+        await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+        await vi.waitFor(async () =>
+          expect(await journal.reads.hasRecordedItem(closeId)).toBe(true)
+        )
+        expect(db.prepare('SELECT chat_id FROM pr_close_deliveries').all()).toEqual([
+          { chat_id: 'origin' }
+        ])
+      }
       expect(now).toBe(expiresAt)
       expect(db.prepare('SELECT chat_id FROM pr_event_deliveries').all()).toEqual([
         { chat_id: 'origin' }
       ])
-      expect(db.prepare('SELECT id FROM pr_close_deliveries').all()).toEqual([])
       expect(refresh.schedule).not.toHaveBeenCalled()
       return
     }
@@ -485,7 +507,13 @@ it.each([
       return
     }
     await vi.waitFor(() => expect(warn).toHaveBeenCalled())
-    await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+    if (mode === 'head-retry') {
+      expect(await journal.reads.hasRecordedItem(ciId)).toBe(false)
+      expect(db.prepare('SELECT id FROM pr_close_deliveries').all()).toEqual([])
+      expect(refresh.schedule).toHaveBeenCalledTimes(1)
+    } else {
+      await vi.waitFor(async () => expect(await journal.reads.hasRecordedItem(ciId)).toBe(true))
+    }
     expect(await journal.reads.hasRecordedItem(closeId)).toBe(false)
     db.prepare('UPDATE close_write_failure_fixture SET active = 0').run()
     observe()
@@ -494,6 +522,7 @@ it.each([
         true
       )
     })
+    expect(await journal.reads.hasRecordedItem(ciId)).toBe(true)
     expect(db.prepare('SELECT occurrence FROM pr_check_events').all()).toEqual([{ occurrence: 1 }])
     expect(refresh.schedule.mock.calls).toEqual([
       [

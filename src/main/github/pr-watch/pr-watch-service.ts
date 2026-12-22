@@ -248,20 +248,21 @@ export class PRWatchService {
     if (this.stopped) {
       return
     }
+    const closedAt = pr.state === 'closed' ? pr.closedAt : undefined
+    let retryClose = Boolean(closedAt && Number.isFinite(Date.parse(closedAt)))
     const rollup = observedPRCheckRollup(outcome)
-    if (pr.headSha && rollup) {
-      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
-      if (this.stopped) {
-        return
+    try {
+      if (pr.headSha && rollup) {
+        await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
       }
-    }
-    const retryClose =
-      pr.state === 'closed' &&
-      pr.closedAt &&
-      this.activeCandidate(prKey) &&
-      !(await this.deliveries.recordClose(prKey, pr.closedAt, () => this.stopped))
-    if (retryClose && !this.stopped) {
-      refresh.schedulePRWatchRead({ prKey }, active, this.now() + CLOSE_RETRY_MS)
+      if (!this.stopped && closedAt && retryClose) {
+        retryClose = !(await this.deliveries.recordClose(prKey, closedAt, () => this.stopped))
+      }
+    } finally {
+      const retry = retryClose && !this.stopped && this.activeCandidate(prKey)
+      if (retry) {
+        refresh.schedulePRWatchRead({ prKey }, retry, this.now() + CLOSE_RETRY_MS)
+      }
     }
     if (this.stopped || !pr.headSha) {
       return
