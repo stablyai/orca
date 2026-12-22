@@ -6,11 +6,7 @@ import {
   codexMessageInputOptions,
   compileCodexMessageOptions
 } from '../../../../shared/agent-session/options/codex-message-compiler'
-import {
-  codexDaybreakModel,
-  rejectUnverifiedDaybreak,
-  verifyCodexDaybreakModel
-} from './codex-daybreak-turn'
+import { checkedDaybreakModel, verifyCodexDaybreakModel } from './codex-daybreak-turn'
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
@@ -102,10 +98,7 @@ export async function startCodexTurn(
     previousApplied = host.appliedTurnOptions
     previousInput = host.appliedTurnInputOptions
     const choices = turnChoices()
-    const blue = choices.cyberAccessProgram === 'daybreakBlue'
-    if (blue && (!verifiedBlueModel || verifiedBlueModel !== codexDaybreakModel(host, choices))) {
-      rejectUnverifiedDaybreak()
-    }
+    const blueModel = checkedDaybreakModel(host, choices, verifiedBlueModel)
     inputChoices = input.executionOptions ?? choices
     previousOptions = input.turnOptions ? new Map(host.options) : null
     if (input.turnOptions) {
@@ -119,7 +112,7 @@ export async function startCodexTurn(
     requested = {
       interactionMode: 'default',
       ...compileCodexMessageOptions(captureCodexMessageCompilerInputs(host), choices),
-      ...(blue && verifiedBlueModel ? { model: verifiedBlueModel } : {})
+      ...(blueModel ? { model: blueModel } : {})
     }
     const { interactionMode, ...nativeOptions } = requested
     const collaborationMode = {
@@ -235,6 +228,7 @@ export async function startCodexTurn(
     }
     throw error
   }
+  host.recordDaybreak?.(requested.cyberAccessProgram === 'daybreakBlue')
   host.appliedTurnOptions = { ...previousApplied, ...requested }
   host.appliedTurnInputOptions = codexMessageInputOptions(
     inputChoices,

@@ -5,10 +5,45 @@ import {
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
+import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
-export function codexDaybreakModel(
+/** Mirror admitted turns in Codex's thread list. Metadata never authorizes or retries a turn. */
+export function codexDaybreakRecorder(
+  connection: CodexTurnHost['connection'],
+  opened: CodexOpenedThread
+): ((enabled: boolean) => void) | undefined {
+  const { threadId } = opened
+  const saved = opened.thread?.daybreakEnabled
+  if (opened.ephemeral || (saved !== null && typeof saved !== 'boolean')) {
+    return undefined
+  }
+
+  // Leave ordinary threads unset. Serialize changes so a slow Blue write cannot undo Off.
+  let last: boolean | undefined = saved === true
+  let pending = Promise.resolve()
+  return (enabled) => {
+    pending = pending
+      .then(async () => {
+        if (enabled === last) {
+          return
+        }
+        await connection.request(
+          'thread/metadata/update',
+          { threadId, daybreakEnabled: enabled },
+          { timeoutMs: 3000 }
+        )
+        last = enabled
+      })
+      .catch(() => {
+        // A timeout leaves the stored choice unknown. Reconcile on the next admitted turn.
+        last = undefined
+      })
+  }
+}
+
+function codexDaybreakModel(
   host: CodexTurnHost,
   choices: Readonly<Record<string, string>>
 ): string | undefined {
@@ -46,7 +81,22 @@ export async function verifyCodexDaybreakModel(
   return rejectUnverifiedDaybreak()
 }
 
-export function rejectUnverifiedDaybreak(): never {
+/** The permission boundary may have yielded while the selected model changed. */
+export function checkedDaybreakModel(
+  host: CodexTurnHost,
+  choices: Readonly<Record<string, string>>,
+  verified: string | undefined
+): string | undefined {
+  if (choices.cyberAccessProgram !== 'daybreakBlue') {
+    return undefined
+  }
+  if (!verified || verified !== codexDaybreakModel(host, choices)) {
+    rejectUnverifiedDaybreak()
+  }
+  return verified
+}
+
+function rejectUnverifiedDaybreak(): never {
   throw new StructuredAgentSessionInputNotAdmitted({
     state: 'rejected',
     ...codexDispatchRejection(

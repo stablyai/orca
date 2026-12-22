@@ -21,6 +21,7 @@ import {
 } from '../background-work/codex-background-task-tracker'
 import { resolveCodexSubagentEfforts } from '../background-work/codex-subagent-effort'
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
+import { codexDaybreakRecorder } from '../turns/codex-daybreak-turn'
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
 import { codexProviderHandleLink } from '../acquisition/codex-structured-owner-identity'
@@ -138,7 +139,7 @@ export async function openCodexStructuredSession(
     input.events &&
     (returnedTurns.length > 0 || (launch.resumeThreadId !== null && !opened.supersededThreadId))
   ) {
-    await waitForPromiseWithSignal(
+    await wait(
       catchUp(input.events, threadId, {
         returnedTurns,
         paginate: opened.historyMode === 'paginated' || returnedTurns.length === 0,
@@ -154,8 +155,7 @@ export async function openCodexStructuredSession(
           : {}),
         onReceipt: (clientMessageId, providerIdentity) =>
           deps.onDispatchSettledLate?.({ sessionId, clientMessageId, providerIdentity })
-      }),
-      openInput.signal
+      })
     )
     current()
   }
@@ -172,7 +172,7 @@ export async function openCodexStructuredSession(
       : undefined
   const kept: KeptCodexSnapshot =
     (keptRunning || rebuilt) && translator && !opened.ephemeral
-      ? await waitForPromiseWithSignal(
+      ? await wait(
           reopenKeptCodexState({
             connection,
             translator,
@@ -189,8 +189,7 @@ export async function openCodexStructuredSession(
                 threadId,
                 error
               })
-          }),
-          openInput.signal
+          })
         )
       : { turns: [], spawns: [] }
   current()
@@ -219,6 +218,7 @@ export async function openCodexStructuredSession(
     ...codexSessionLifecycle(input.fence, generation, attempt.auth ?? { epoch: 0 }),
     threadId,
     historyMode: opened.historyMode,
+    recordDaybreak: codexDaybreakRecorder(connection, opened),
     permissions: {
       acquiredMode: input.permissionMode ?? 'ask',
       ...(opened.sandbox ? { acquiredSandbox: opened.sandbox } : {}),
