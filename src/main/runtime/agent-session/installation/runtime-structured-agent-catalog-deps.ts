@@ -23,7 +23,7 @@ type CreateSupport = OrcaRuntimeWithGetStructuredAgentSessionCreateSupport
 export type RuntimeStructuredAgentCatalogHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']>
   resolveWorkspacePath(workspaceId: string): Promise<string>
-  resolveWorkspacePaths(workspaceIds: readonly string[]): Promise<Map<string, string | null>>
+  createWorkspacePathResolver(): (workspaceId: string) => Promise<string | null>
   structuredAgentLaunchEnv(
     agent: StructuredAgentId,
     settings: Partial<StructuredAgentLaunchEnvSettings>
@@ -38,12 +38,12 @@ export type RuntimeStructuredAgentCatalogHost = {
 export function structuredAgentCatalogDependencies(
   host: RuntimeStructuredAgentCatalogHost
 ): StructuredAgentModelCatalogDeps &
-  Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'resolveWorkspacePaths'> {
+  Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'createWorkspacePathResolver'> {
   return {
     stateDirectory: getProfileUserDataPath(),
     // Resolve plain folder workspaces as well as git worktrees (using TaskFolder root for multi-repo workspaces).
     resolveWorkspacePath: (workspaceId) => host.resolveWorkspacePath(workspaceId),
-    resolveWorkspacePaths: (workspaceIds) => host.resolveWorkspacePaths(workspaceIds),
+    createWorkspacePathResolver: () => host.createWorkspacePathResolver(),
     resolveClaudeCommand: (options) =>
       resolveStructuredAgentCommandAsync('claude', host.getSettings(), options),
     resolveCodexCommand: (options) =>

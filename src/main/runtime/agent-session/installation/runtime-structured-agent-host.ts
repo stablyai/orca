@@ -86,11 +86,14 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
   }
 
   protected structuredAgentCatalogDependencies(): StructuredAgentModelCatalogDeps &
-    Pick<StructuredAgentSessionRuntimeDeps, 'bindClaudeRateLimits' | 'resolveWorkspacePaths'> {
+    Pick<
+      StructuredAgentSessionRuntimeDeps,
+      'bindClaudeRateLimits' | 'createWorkspacePathResolver'
+    > {
     return structuredAgentCatalogDependencies({
       getSettings: () => this.requireStore().getSettings(),
       resolveWorkspacePath: (workspaceId) => this.resolveRuntimeWorkspacePath(workspaceId),
-      resolveWorkspacePaths: (workspaceIds) => this.resolveRuntimeWorkspacePaths(workspaceIds),
+      createWorkspacePathResolver: () => this.createRuntimeWorkspacePathResolver(),
       structuredAgentLaunchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
       usageRateLimits: () => this.accounts.usageRateLimits(),
       resolveAgentAccountHome: (agent) => this.resolveStructuredAgentAccountHome(agent, 'catalog'),

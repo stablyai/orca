@@ -14,6 +14,7 @@ Connect any Orca bot to its own Telegram bot using one-tap setup (Telegram Manag
 
 - **Direct messages**: Message `@<bot_username>` directly to start or continue a conversation.
 - **Groups**: Add `@<bot_username>` to a group and mention it (`@<bot_username> ...`). Reply to any message in that reply chain to continue without mentioning it again.
+- **Albums**: Several pictures or files sent at once are one request. The bot waits about a second for the last one, then attaches the first 4 files and lists the others for the bot to download when needed.
 - **Forum supergroups**: Mention `@<bot_username>` inside a topic to bind that topic to a conversation; subsequent messages from authorized people in that topic continue automatically.
 
 ## Group Privacy Mode
