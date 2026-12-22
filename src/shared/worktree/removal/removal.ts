@@ -105,8 +105,10 @@ export function getLockedWorktreeRemovalReason(error: string): string | null {
   const reasonStart = prefixIndex + `${LOCKED_WORKTREE_REMOVAL_PREFIX} Lock reason: `.length
   const recoverySuffix =
     '. Run git worktree unlock <worktree-path> from its repository, then retry deletion.'
-  const suffixIndex = error.indexOf(recoverySuffix, reasonStart)
-  const reason = error.slice(reasonStart, suffixIndex === -1 ? undefined : suffixIndex).trim()
+  const suffixIndex = error.lastIndexOf(recoverySuffix)
+  const reason = error
+    .slice(reasonStart, suffixIndex < reasonStart ? undefined : suffixIndex)
+    .trim()
   return reason || null
 }
 
