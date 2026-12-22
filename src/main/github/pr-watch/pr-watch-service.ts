@@ -226,11 +226,11 @@ export class PRWatchService {
       return
     }
     if (outcome.kind === 'no-pr') {
-      await this.resume.noteNoPR(candidate, outcome.fetchedAt)
+      return this.resume.noteNoPR(candidate, outcome.fetchedAt)
     }
     const pr = outcome.kind === 'found' ? outcome.pr : null
     const prKey = pr ? prKeyOf(pr) : null
-    if (!pr?.headSha || !prKey || outcome.kind !== 'found') {
+    if (!pr?.headSha || !prKey) {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
@@ -243,40 +243,40 @@ export class PRWatchService {
       return
     }
     await this.sweepGoneChats(false)
-    if (this.stopped || this.chatWatches.get(prKey) !== active) {
-      return
-    }
-    const rollup = observedPRCheckRollup(outcome)
-    if (rollup) {
+    return this.updateWatches(async () => {
+      if (this.stopped || this.chatWatches.get(prKey) !== active) {
+        return
+      }
+      const rollup = observedPRCheckRollup(outcome)
       await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
-    }
-    if (this.stopped || this.chatWatches.get(prKey) !== active) {
-      return
-    }
-    await (pr.state === 'merged' || pr.state === 'closed'
-      ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active.candidate))
-    if (this.stopped || this.chatWatches.get(prKey) !== active) {
-      return
-    }
-    if (prWatchSettled(pr)) {
-      return this.updateWatches(() => this.endChatWatch(prKey, active))
-    }
-    const plan = prWatchReadPlan(outcome)
-    const nextDueAt = plan && prWatchPlanDueAt(plan)
-    if (plan && nextDueAt !== null) {
-      refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
-    }
+      if (this.stopped || this.chatWatches.get(prKey) !== active) {
+        return
+      }
+      await (pr.state === 'merged' || pr.state === 'closed'
+        ? this.deps.database.write({ kind: 'delete-moved', prKey })
+        : this.earlierHeads.scheduleMoved(prKey, active.candidate))
+      if (this.stopped || this.chatWatches.get(prKey) !== active) {
+        return
+      }
+      if (prWatchSettled(pr)) {
+        return this.endChatWatch(prKey, active)
+      }
+      const plan = prWatchReadPlan(outcome)
+      const nextDueAt = plan && prWatchPlanDueAt(plan)
+      if (plan && nextDueAt !== null) {
+        refresh.schedulePRWatchRead({ prKey }, active.candidate, nextDueAt, { defer: true, plan })
+      }
+    })
   }
 
   private async applyHeadRead(
     prKey: string,
     headSha: string,
-    rollup: readonly unknown[],
+    rollup: readonly unknown[] | undefined,
     isCurrentHead: boolean,
     observedAt = this.now()
   ): Promise<boolean> {
-    if (this.stopped) {
+    if (!rollup || this.stopped) {
       return false
     }
     const written = await this.deps.database.write({

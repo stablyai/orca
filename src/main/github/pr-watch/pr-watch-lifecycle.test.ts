@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
+import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assembly'
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'
 import {
   prWatchQueueKey,
@@ -33,6 +34,9 @@ vi.mock('./pr-pending-action-resume', () => ({
     drain(): void {}
     clear(): void {}
   }
+}))
+vi.mock('../client/lookup/pr-refresh-outcome-assembly', () => ({
+  observedPRCheckRollup: vi.fn()
 }))
 vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
   addPRRefreshOutcomeObserver: vi.fn(() => () => {}),
@@ -225,12 +229,10 @@ it('retains a verified watch when an older settled CI read completes', async () 
   await watch.service.start()
   const reading = watch.service['observe'](prWatchCandidate(workspace('old'), 12), closed)
   await entered.promise
-  try {
-    await watch.settle()
-  } finally {
-    release.resolve()
-    await reading
-  }
+  const settling = watch.settle()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  release.resolve()
+  await Promise.all([settling, reading])
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
@@ -306,6 +308,35 @@ it('retains a verified watch when an already received CI result is delayed in ve
     await received
     resume.verifyRead = async () => {}
   }
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})
+
+it('keeps pending checks when stale CI arrives before the newer worker settlement reply', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let headWritten = false
+  const watch = fixture({
+    async afterWrite(op) {
+      if (op.kind === 'settle') {
+        entered.resolve()
+        await release.promise
+      }
+      if (op.kind === 'head') {
+        headWritten = true
+      }
+    }
+  })
+  await watch.service.start()
+  vi.mocked(observedPRCheckRollup).mockReturnValueOnce([])
+  const settling = watch.settle()
+  await entered.promise
+  const reading = watch.service['observe'](prWatchCandidate(workspace('old'), 12), closed)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  release.resolve()
+  await Promise.all([settling, reading])
+  vi.mocked(observedPRCheckRollup).mockReset()
+  expect(headWritten).toBe(false)
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
