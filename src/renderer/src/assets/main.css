@@ -28,6 +28,23 @@
 
 /* Gate hover hiding behind can-hover so touch controls remain visible. */
 @custom-variant can-hover (@media (hover: hover));
+
+/* A Bots row whose end shows its controls (BotRowText): hovered, keyboard-focused or with its menu open. */
+@custom-variant row-end-active {
+  @media (hover: hover) {
+    &:is(
+      :where(.group\/row-end):is(
+          :hover,
+          :focus-visible,
+          :has(:focus-visible),
+          :has([aria-haspopup='menu'][data-state='open'])
+        )
+        *
+    ) {
+      @slot;
+    }
+  }
+}
 /* Set by use-reduce-visual-effects for the setting or OS reduced transparency. */
 @custom-variant reduce-effects (&:where(:root[data-reduce-effects] *));
 
