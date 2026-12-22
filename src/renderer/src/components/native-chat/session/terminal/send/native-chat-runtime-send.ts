@@ -166,9 +166,21 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', { isCancelled }))
-              ? 'accepted'
-              : 'rejected'
+            try {
+              // Without settlement a refused local write falls back to fire-and-forget and reads as accepted.
+              return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', {
+                isCancelled,
+                requireWriteSettlement: options?.requireEmptyInputLine ? true : undefined
+              }))
+                ? 'accepted'
+                : 'rejected'
+            } catch (error) {
+              // A thrown Enter may still have landed.
+              if (options?.requireEmptyInputLine && key === '\r') {
+                return 'unknown'
+              }
+              throw error
+            }
           }
         }).then(finish, () => finish('rejected'))
       }

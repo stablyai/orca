@@ -1,16 +1,24 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as VerifiedInput from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { sendNativeChatMessage, sendNativeChatTypedCommand } from './native-chat-runtime-send'
 
 const ptyInput = vi.hoisted(() => ({
   sendRuntimePtyInput: vi.fn(),
-  sendRuntimePtyInputVerified: vi.fn(() => Promise.resolve(true))
+  sendRuntimePtyInputVerified: vi.fn<typeof VerifiedInput.sendRuntimePtyInputVerified>(() =>
+    Promise.resolve(true)
+  )
 }))
+const real = vi.hoisted<Partial<typeof VerifiedInput>>(() => ({}))
 vi.mock('@/runtime/hosted-terminals/input/runtime-terminal-input-send', () => ({
   sendRuntimePtyInput: ptyInput.sendRuntimePtyInput
 }))
-vi.mock('@/runtime/hosted-terminals/input/runtime-terminal-verified-input', () => ({
-  sendRuntimePtyInputVerified: ptyInput.sendRuntimePtyInputVerified
-}))
+vi.mock(
+  '@/runtime/hosted-terminals/input/runtime-terminal-verified-input',
+  async (importOriginal) => {
+    Object.assign(real, await importOriginal<typeof VerifiedInput>())
+    return { sendRuntimePtyInputVerified: ptyInput.sendRuntimePtyInputVerified }
+  }
+)
 
 const preserveEmptyLine = {
   clearInput: '',
@@ -55,6 +63,32 @@ describe('sendNativeChatTypedCommand requireEmptyInputLine', () => {
 
     await expect(handle.outcome).resolves.toBe('not-submitted')
     expect(ptyInput.sendRuntimePtyInput).not.toHaveBeenCalled()
+  })
+
+  // Real verified writer: without settlement a refused local write falls back to fire-and-forget.
+  it('reports not-submitted when the host refuses the Enter', async () => {
+    ptyInput.sendRuntimePtyInputVerified.mockImplementation(real.sendRuntimePtyInputVerified!)
+    const write = vi.fn()
+    const writeAccepted = vi.fn(async (_ptyId: string, data: string) => data !== '\r')
+    vi.stubGlobal('window', { api: { pty: { writeAccepted, write } } })
+
+    const handle = sendNativeChatTypedCommand('pty-refused-enter', '/clear', preserveEmptyLine)
+
+    await expect(handle.outcome).resolves.toBe('not-submitted')
+    expect(write).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+
+  it('reports uncertain when the final Enter throws', async () => {
+    ptyInput.sendRuntimePtyInputVerified.mockImplementation(async (_ptyId, data) => {
+      if (data === '\r') {
+        throw new Error('ack lost')
+      }
+      return true
+    })
+    const handle = sendNativeChatTypedCommand('pty-lost-enter', '/clear', preserveEmptyLine)
+
+    await expect(handle.outcome).resolves.toBe('uncertain')
   })
 
   it('still clears its own partial command on rejection without the contract', async () => {
