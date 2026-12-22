@@ -1,8 +1,8 @@
-import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import {
   observeTerminalLimit,
   NOW,
-  restartCases
+  restartCases,
+  restartMover
 } from '../recovery/terminal-usage-limit.test-fixture'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
@@ -661,7 +661,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           return { release: () => {} }
         }
       }
-      const dispatchId = seedReadyWorker(db, { agent, presence: 'working' })
+      const dispatchId =
+        expected === 'ordinary' ? '' : seedReadyWorker(db, { agent, presence: 'working' })
       if (scenario === 'missing session') {
         db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
       }
@@ -771,15 +772,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: SESSION_ID }
       } as const
-      const mover = new AutomaticPaneMover({
-        paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
-        capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
-        isSwitchingEnabled: () => true,
-        continuesAfterUsageLimit: () => true,
-        phaseOf: () => 'done',
-        restartRefusalBeforeStop: () => null,
-        restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
-      })
+      const mover = restartMover(runtime, scenario, db, temporaryDirectories)
       const adapter: AutomaticSwitchAdapter = {
         provider: agent,
         label: agent,
@@ -788,6 +781,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         stateKey: () => account,
         terminal: {
           warm: async () => {
+            if (scenario === 'opens empty' || scenario === 'opens assigned') {
+              runtime.setOrchestrationDb(db)
+            }
             if (scenario === 'reassigned while warming') {
               db.completeDispatch(dispatchId)
               seedReadyWorker(db)
@@ -820,9 +816,12 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       const result = await outcome()
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
-      if (expected === 'continued') {
-        expect(heldBeforeExit).toBe(true)
-        expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
+      if (expected === 'continued' || expected === 'ordinary') {
+        expect(heldBeforeExit).toBe(expected === 'continued')
+        if (dispatchId) {
+          const current = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
+          expect(current?.process_incarnation).toBe('pty-new:inc-new')
+        }
         expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
         expect(result).toEqual({ outcome: 'moved', continued: true })
       } else if (expected === 'failed') {

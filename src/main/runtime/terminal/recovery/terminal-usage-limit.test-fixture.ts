@@ -1,5 +1,10 @@
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
-import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
@@ -86,7 +91,17 @@ export const makeMockRuntime = (
     ...overrides
   }) as unknown as AutomaticTerminalRuntime
 
+const coldCases = [
+  ['no file', 'ordinary'],
+  ['cold empty', 'ordinary'],
+  ['cold assigned', 'continued'],
+  ['opens empty', 'ordinary'],
+  ['opens assigned', 'untouched'],
+  ['open fails', 'ordinary']
+] as const
+
 export const restartCases = [
+  ...coldCases,
   ['stop', 'untouched'],
   ['missing session', 'untouched'],
   ['reassignment', 'untouched'],
@@ -110,6 +125,46 @@ export const restartCases = [
   ['reused id', 'failed'],
   ['account changed during spawn', 'failed']
 ] as const
+
+export function restartMover(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  db: OrchestrationDb,
+  directories: string[]
+) {
+  if (coldCases.some(([name]) => name === scenario)) {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
+    directories.push(dir)
+    const file = join(dir, 'orchestration.db')
+    if (scenario === 'cold empty' || scenario === 'cold assigned') {
+      db.db.prepare('VACUUM INTO ?').run(file)
+    }
+    runtime['_orchestrationDb'] = null
+    runtime['orchestrationDbServicesStarted'] = false
+    db.onClose(() => {
+      const opened = runtime['_orchestrationDb']
+      if (opened && opened !== db) {
+        void runtime['orchestrationCheckpoints']?.stop()
+        opened.close()
+      }
+    })
+    runtime['orchestrationDbPath'] = () => file
+    if (scenario === 'open fails') {
+      runtime.getExistingOrchestrationDbForReceipts = () => {
+        throw new Error('database is locked')
+      }
+    }
+  }
+  return new AutomaticPaneMover({
+    paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
+    capturePaneRestartWorker: (p) => runtime.capturePaneRestartWorker(p),
+    isSwitchingEnabled: () => true,
+    continuesAfterUsageLimit: () => true,
+    phaseOf: () => 'done',
+    restartRefusalBeforeStop: () => null,
+    restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
+  })
+}
 
 export function observeTerminalLimit(
   adapter: AutomaticSwitchAdapter,

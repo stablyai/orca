@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
@@ -158,8 +159,19 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
   }
 
   paneRestartDispatchId(paneKey: string) {
-    const db = this._orchestrationDb
-    return db ? (db.getActiveDispatchForPane(paneKey)?.id ?? null) : undefined
+    if (isHostShuttingDown()) {
+      return undefined
+    }
+    let db = this._orchestrationDb
+    if (!db) {
+      try {
+        db = this.getExistingOrchestrationDbForReceipts()
+      } catch {
+        // Allow ordinary terminals to move. A dispatch visible at restart still vetoes the move.
+        return null
+      }
+    }
+    return db?.getActiveDispatchForPane(paneKey)?.id ?? null
   }
 
   capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane) {

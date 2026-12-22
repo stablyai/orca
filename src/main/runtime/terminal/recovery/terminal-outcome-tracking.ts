@@ -12,7 +12,7 @@ import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
 import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
 
 export type TerminalOutcomeEntry = {
-  // null means unassigned. An unopened database leaves the assignment unknown.
+  // null means no known assignment. During shutdown, undefined blocks the restart.
   dispatchId?: string | null
   onward?: ActiveTerminalOnward | null
   stateStartedAt: number
