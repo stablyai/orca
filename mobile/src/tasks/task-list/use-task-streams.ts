@@ -10,8 +10,6 @@ import {
 } from 'react'
 import { hostScopeKey } from '../../query/host-query-key'
 import { persistedHostQueryKey, restoreStoredHostQueries } from '../../query/host-query-persistence'
-import { linearIssueReadFailureMessage } from '../../../../src/shared/secure-storage/integration-credential-errors'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
@@ -23,6 +21,8 @@ import {
 import { githubSearchFieldText } from '../screen/github-task-search-field'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
+import { streamFailure, useStreamFailures } from './task-stream-failures'
+import { useTabSettled } from './use-tab-settled'
 import { useTaskSources } from './use-task-sources'
 import { readTaskListRows } from './task-list-read'
 import { taskStreams, type TaskStream } from './task-streams'
@@ -54,6 +54,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     githubKind,
     hiddenSources,
     hostId,
+    items,
     jiraConnection,
     repoListEnsureLoaded,
     selectedGitLabTodoRepoId,
@@ -107,7 +108,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
   }, [hostId, queryClient, streams])
 
   // Reads that failed, by key; one that has rows keeps them.
-  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({})
+  const { failures, failuresRef, noteFailure } = useStreamFailures()
   const [reading, setReading] = useState(false)
   const runRef = useRef(0)
   // What a read needs beyond its params, which already change with these.
@@ -207,26 +208,27 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       const reads = inFlight.get(client) ?? new Map<string, Promise<string>>()
       inFlight.set(client, reads)
       setReading(true)
-      const results = await Promise.all(
+      await Promise.all(
         streams.map(async (stream) => {
           const queryKey = taskStreamKey(hostId, stream.params)
           const key = hashKey(queryKey)
           const out = join ? reads.get(key) : undefined
           const readAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
-          if (join && !out && Date.now() - readAt < STREAM_FRESH_MS) {
-            return [key, ''] as const
+          const fresh = Date.now() - readAt < STREAM_FRESH_MS && !failuresRef.current[key]
+          if (join && !out && fresh) {
+            return
           }
           const read = out ?? readStream(client, stream, rest)
           reads.set(key, read)
           const failure = await read
+          // A read that a newer one replaced has nothing to say.
           if (reads.get(key) === read) {
             reads.delete(key)
+            noteFailure(key, failure)
           }
-          return [key, failure] as const
         })
       )
       if (runRef.current === run && clientRef.current === client) {
-        setFailures(Object.fromEntries(results.filter(([, failure]) => failure)))
         setReading(false)
       }
     },
@@ -236,6 +238,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       connState,
       hostId,
       inFlight,
+      noteFailure,
       queryClient,
       readStream,
       streams,
@@ -269,12 +272,12 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     failures[hashKey(taskStreamKey(hostId, stream.params))]
   const settled =
     ready && streams.every((stream, index) => held[index] !== undefined || failureOf(stream))
-  // Once a tab has shown, a source that joins late adds its rows rather than taking the list away.
-  const tabKey = `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}`
-  const [shownTab, setShownTab] = useState('')
-  if (settled && taskStateHydrated && shownTab !== tabKey) {
-    setShownTab(tabKey)
-  }
+  const streamsSettled = useTabSettled({
+    tabKey: `${hostId}\n${tasksView}\n${taskState}\n${tasksView === 'for-you' ? '' : searchText}`,
+    live: taskStateHydrated,
+    settled,
+    hasRows: items.length > 0 || held.some((rows) => rows && rows.length > 0)
+  })
 
   // Edits made on an item's page reach whichever list shows it.
   const patchTaskItems = useCallback(
@@ -303,7 +306,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
       tasksView === 'board' || (tasksView !== 'for-you' && shownSources.includes('github')),
     searchText,
     streamRows,
-    streamsSettled: tasksView === 'board' || settled || shownTab === tabKey,
+    streamsSettled: tasksView === 'board' || streamsSettled,
     streamsReading: reading,
     streamNotice: streams.map(failureOf).find(Boolean) ?? '',
     refreshTaskStreams,
@@ -316,12 +319,3 @@ export type TaskStreamsModel = ReturnType<typeof useTaskStreams>
 const heldRows = (results: { data: unknown }[]): (TaskItem[] | undefined)[] =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only readTaskList and the schema-checked store write these keys.
   results.map(({ data }) => (data as TaskListSnapshot | undefined)?.items)
-
-function streamFailure(provider: TaskProvider, err: unknown): string {
-  if (provider === 'linear') {
-    return linearIssueReadFailureMessage(err)
-  }
-  return err instanceof Error
-    ? err.message
-    : translate('tasks.listErrors.loadTasksFailed', 'Failed to load tasks')
-}

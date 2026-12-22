@@ -74,7 +74,8 @@ it('puts a merge request with several to-dos where it asks most of you', () => {
     todo(1, 'mentioned', 7, 9),
     todo(2, 'review_requested', 7, 3),
     todo(3, 'ok_to_merge', 8, 8),
-    todo(4, 'build_failed', 9, 2)
+    todo(4, 'build_failed', 9, 2),
+    todo(5, 'ok_to_merge', 9, 7)
   ]
   const rows = forYouSections([{ provider: 'gitlab', query: '', params: {}, items }], '')
 

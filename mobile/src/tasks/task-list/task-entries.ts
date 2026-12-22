@@ -65,13 +65,14 @@ export function forYouSections(
   // One merge request can carry several to-dos; it shows once, where it asks most of you.
   const seen = new Set<string>()
   for (const section of ['review', 'mine', 'assigned'] as const) {
-    for (const stream of streams) {
-      for (const item of stream.items) {
-        const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
-        if (sectionOf(stream, item) === section && !seen.has(key) && matches(item, words)) {
-          seen.add(key)
-          rows[section].push(item)
-        }
+    const items = streams
+      .flatMap((stream) => stream.items.filter((item) => sectionOf(stream, item) === section))
+      .filter((item) => matches(item, words))
+    for (const item of [...items.filter(reviewIsStuck), ...items]) {
+      const key = item.provider === 'gitlabTodo' ? item.source.targetUrl : item.key
+      if (!seen.has(key)) {
+        seen.add(key)
+        rows[section].push(item)
       }
     }
   }
