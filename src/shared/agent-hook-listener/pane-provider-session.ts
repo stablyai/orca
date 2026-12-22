@@ -1,8 +1,7 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import {
   readAntigravityLiveModel,
-  readClaudeLiveEffort,
-  readClaudeLivePermissionMode
+  readHookLiveProviderSettings
 } from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   extractAgentProviderSession,
@@ -177,20 +176,10 @@ function readPaneProviderSession(
     }
   }
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const model =
-    source === 'antigravity' ? readAntigravityLiveModel(hookPayload, continued?.model) : undefined
-  const effort =
-    source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
-  const permissionMode =
-    source === 'claude'
-      ? readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
-      : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
-    ...(model ? { model } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...readHookLiveProviderSettings(source, hookPayload, continued)
   }
 }
 

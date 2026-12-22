@@ -284,76 +284,60 @@ it.each([
   }
 )
 
-it('keeps recorded Antigravity model/effort for bare launches, orchestrators, gateway :level ids, and pinned --effort overrides', () => {
-  // Bare launch (no recorded --model): live worker modelName must not pin a concrete model.
-  const bare = buildAgentStartupPlan({
-    agent: 'antigravity',
-    prompt: '',
-    allowEmptyPromptLaunch: true,
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix'
-  })
-  const resumedBare = buildAgentResumeStartupPlan({
-    agent: 'antigravity',
-    providerSession: { key: 'conversation_id', id: 'conv-bare', model: 'gemini-4-neon-high' },
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    ...buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(bare!.launchConfig)))
-  })
-  const bareTokens = tokenizeStartupCommand(resumedBare!.launchCommand, 'posix')
-  expect(bareTokens.ok && bareTokens.tokens).toEqual(['agy', '--conversation', 'conv-bare'])
+it('keeps recorded Antigravity model/effort for bare launches, orchestrators, gateway :level ids, pinned --effort overrides, and explicit launchPreferences', () => {
+  const resumeTokens = (
+    id: string,
+    liveModel: string,
+    extra: Partial<Parameters<typeof buildAgentResumeStartupPlan>[0]>
+  ) => {
+    const plan = buildAgentResumeStartupPlan({
+      agent: 'antigravity',
+      providerSession: { key: 'conversation_id', id, model: liveModel },
+      cmdOverrides: {},
+      platform: 'linux',
+      shell: 'posix',
+      ...extra
+    })
+    const parsed = tokenizeStartupCommand(plan!.launchCommand, 'posix')
+    return parsed.ok && parsed.tokens
+  }
+  const launchRecorded = (sessionOptions?: Record<string, string>) =>
+    buildSleepingAgentLaunchConfig(
+      JSON.parse(
+        JSON.stringify(
+          buildAgentStartupPlan({
+            agent: 'antigravity',
+            prompt: '',
+            allowEmptyPromptLaunch: true,
+            cmdOverrides: {},
+            platform: 'linux',
+            shell: 'posix',
+            ...(sessionOptions ? { sessionOptions, sessionOptionsOverrideAgentArgs: true } : {})
+          })!.launchConfig
+        )
+      )
+    )
 
-  // Orchestrator launch: delegated worker modelName from another family must not replace it.
-  const orchestrator = buildAgentStartupPlan({
-    agent: 'antigravity',
-    prompt: '',
-    allowEmptyPromptLaunch: true,
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    sessionOptions: { model: 'gemini-pro-orchestrator' },
-    sessionOptionsOverrideAgentArgs: true
-  })
-  const resumedOrch = buildAgentResumeStartupPlan({
-    agent: 'antigravity',
-    providerSession: { key: 'conversation_id', id: 'conv-orch', model: 'gemini-4-neon-high' },
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    ...buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(orchestrator!.launchConfig)))
-  })
-  const orchTokens = tokenizeStartupCommand(resumedOrch!.launchCommand, 'posix')
-  expect(orchTokens.ok && orchTokens.tokens).toEqual([
+  // Bare launch, orchestrator, and gateway :level id keep their recorded launch flags.
+  expect(resumeTokens('conv-bare', 'gemini-4-neon-high', launchRecorded())).toEqual([
     'agy',
-    '--model',
-    'gemini-pro-orchestrator',
     '--conversation',
-    'conv-orch'
+    'conv-bare'
   ])
-
-  // Gateway :level id or unleveled live model must keep the recorded --effort.
-  const gateway = buildAgentStartupPlan({
-    agent: 'antigravity',
-    prompt: '',
-    allowEmptyPromptLaunch: true,
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    sessionOptions: { model: 'gateway/model:low', effort: 'high' },
-    sessionOptionsOverrideAgentArgs: true
-  })
-  const resumedGateway = buildAgentResumeStartupPlan({
-    agent: 'antigravity',
-    providerSession: { key: 'conversation_id', id: 'conv-gw', model: 'gateway/model:low' },
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    ...buildSleepingAgentLaunchConfig(JSON.parse(JSON.stringify(gateway!.launchConfig)))
-  })
-  const gwTokens = tokenizeStartupCommand(resumedGateway!.launchCommand, 'posix')
-  expect(gwTokens.ok && gwTokens.tokens).toEqual([
+  expect(
+    resumeTokens(
+      'conv-orch',
+      'gemini-4-neon-high',
+      launchRecorded({ model: 'gemini-pro-orchestrator' })
+    )
+  ).toEqual(['agy', '--model', 'gemini-pro-orchestrator', '--conversation', 'conv-orch'])
+  expect(
+    resumeTokens(
+      'conv-gw',
+      'gateway/model:low',
+      launchRecorded({ model: 'gateway/model:low', effort: 'high' })
+    )
+  ).toEqual([
     'agy',
     '--model',
     'gateway/model:low',
@@ -363,45 +347,18 @@ it('keeps recorded Antigravity model/effort for bare launches, orchestrators, ga
     'conv-gw'
   ])
 
-  // A command override pinning --effort falls back cleanly instead of emitting conflicting --effort + leveled --model.
-  const pinnedEffort = buildAgentResumeStartupPlan({
-    agent: 'antigravity',
-    providerSession: { key: 'conversation_id', id: 'conv-pin', model: 'gemini-helium-low' },
-    cmdOverrides: { antigravity: 'agy --effort high' },
-    platform: 'linux',
-    shell: 'posix',
-    agentCommand: 'agy --effort high --model gemini-helium'
-  })
-  const pinnedTokens = tokenizeStartupCommand(pinnedEffort!.launchCommand, 'posix')
-  expect(pinnedTokens.ok && pinnedTokens.tokens).toEqual([
-    'agy',
-    '--effort',
-    'high',
-    '--model',
-    'gemini-helium',
-    '--conversation',
-    'conv-pin'
-  ])
-
-  // Explicit caller sessionOptions with no recorded command (e.g. ensureAgentSession launchPreferences) are not dropped by live modelName.
-  const explicitLaunchPrefs = buildAgentResumeStartupPlan({
-    agent: 'antigravity',
-    providerSession: { key: 'conversation_id', id: 'conv-prefs', model: 'gemini-helium-medium' },
-    cmdOverrides: {},
-    platform: 'linux',
-    shell: 'posix',
-    agentArgs: '--model gemini-helium',
-    sessionOptions: { model: 'gemini-helium', effort: 'high' },
-    sessionOptionsOverrideAgentArgs: true
-  })
-  const prefsTokens = tokenizeStartupCommand(explicitLaunchPrefs!.launchCommand, 'posix')
-  expect(prefsTokens.ok && prefsTokens.tokens).toEqual([
-    'agy',
-    '--model',
-    'gemini-helium',
-    '--effort',
-    'high',
-    '--conversation',
-    'conv-prefs'
-  ])
+  // Pinned --effort override falls back cleanly; explicit launchPreferences without recorded command are kept.
+  expect(
+    resumeTokens('conv-pin', 'gemini-helium-low', {
+      cmdOverrides: { antigravity: 'agy --effort high' },
+      agentCommand: 'agy --effort high --model gemini-helium'
+    })
+  ).toEqual(['agy', '--effort', 'high', '--model', 'gemini-helium', '--conversation', 'conv-pin'])
+  expect(
+    resumeTokens('conv-prefs', 'gemini-helium-medium', {
+      agentArgs: '--model gemini-helium',
+      sessionOptions: { model: 'gemini-helium', effort: 'high' },
+      sessionOptionsOverrideAgentArgs: true
+    })
+  ).toEqual(['agy', '--model', 'gemini-helium', '--effort', 'high', '--conversation', 'conv-prefs'])
 })

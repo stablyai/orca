@@ -70,3 +70,20 @@ export function readClaudeLivePermissionMode(p: Record<string, unknown>, prev?: 
     p.hook_event_name === 'SessionStart' && (p.source === 'startup' || p.source === 'resume')
   return readClaudePermissionMode(p.permission_mode) ?? (freshStart ? undefined : prev)
 }
+
+export function readHookLiveProviderSettings(
+  source: string,
+  hookPayload: Record<string, unknown>,
+  continued: { model?: string; effort?: string; permissionMode?: string } | undefined
+): { model?: string; effort?: string; permissionMode?: string } {
+  if (source === 'antigravity') {
+    const model = readAntigravityLiveModel(hookPayload, continued?.model)
+    return model ? { model } : {}
+  }
+  if (source === 'claude') {
+    const effort = readClaudeLiveEffort(hookPayload, continued?.effort)
+    const permissionMode = readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
+    return { ...(effort ? { effort } : {}), ...(permissionMode ? { permissionMode } : {}) }
+  }
+  return {}
+}
