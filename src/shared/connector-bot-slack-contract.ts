@@ -47,7 +47,8 @@ export const ConnectorBotSlackAppResponse = lazyZodSchema(() =>
 export type ConnectorBotSlackAppResponse = z.infer<typeof ConnectorBotSlackAppResponse>
 
 // The answer to a setup sent with `viaOrca: true`; without a `state`, today's install link. allow:
-// Slack asks about Orca first, then the bot is added with nothing more to press.
+// Slack asks about Orca first, then the bot is added with nothing more to press. busy: another bot is
+// being added and this one wasn't started, so ask again shortly.
 export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
   z.union([
     z.discriminatedUnion('state', [
@@ -57,6 +58,7 @@ export const ConnectorBotSlackViaOrcaResponse = lazyZodSchema(() =>
         expiresAt: z.number().int().positive()
       }),
       z.object({ state: z.literal('adding') }),
+      z.object({ state: z.literal('busy') }),
       z.object({ state: z.literal('installed') })
     ]),
     ConnectorBotSlackAppResponse

@@ -12,6 +12,7 @@ it('reads each answer to a viaOrca setup whole, an older cloud’s link included
   for (const answer of [
     { state: 'allow', authorizeUrl, expiresAt },
     { state: 'adding' },
+    { state: 'busy' },
     { state: 'installed' },
     { appId: 'A1', authorizeUrl, expiresAt },
     { appId: 'A1', authorizeUrl }

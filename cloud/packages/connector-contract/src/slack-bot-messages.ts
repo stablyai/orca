@@ -23,8 +23,8 @@ export const ConnectorBotSlackAppResponseSchema = z.object({
 // link: from an older cloud, a workspace that isn't set up that way, or when Slack wants this bot
 // approved by itself.
 // - allow: Slack asks the person about Orca first. The bot is then added with nothing more to press.
-// - adding: a bot of theirs is being added right now, one at a time. If it is another one, this bot's
-//   step stays `ready`: ask again.
+// - adding: this bot is being added right now.
+// - busy: another bot of theirs is, one at a time. This one wasn't started: ask again shortly.
 // A refusal's `message` is `too_many_new_bots` (try again in an hour) or `too_many_bots` at a limit.
 export const ConnectorBotSlackViaOrcaResponseSchema = z.union([
   z.discriminatedUnion('state', [
@@ -34,6 +34,7 @@ export const ConnectorBotSlackViaOrcaResponseSchema = z.union([
       expiresAt: z.number().int().positive()
     }),
     z.object({ state: z.literal('adding') }),
+    z.object({ state: z.literal('busy') }),
     z.object({ state: z.literal('installed') })
   ]),
   ConnectorBotSlackAppResponseSchema
