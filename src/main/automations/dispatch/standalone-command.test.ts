@@ -1,4 +1,6 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import { assertAutomationCommand } from '../../../shared/automations/launch/automation-command'
@@ -77,6 +79,28 @@ it('refuses launch choices at the persistence boundary, before argument projecti
     assertAutomationCommand({ ...task, launchPreferences: { model: 'example' } })
   ).toThrow()
   expect(() => assertAutomationCommand({ ...task, agentArgs: '--example' })).toThrow()
+})
+
+it('does not start a command whose admission is withdrawn during preparation', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'orca-command-admission-'))
+  try {
+    const result = await runStandaloneCommand(
+      { ...task, command: { command: 'echo ran > marker', timeoutSeconds: 10 } },
+      { id: 's', trigger: 'scheduled' },
+      cwd,
+      () => {
+        throw new Error('The run changed before its command could start.')
+      }
+    )
+    expect(result).toMatchObject({
+      status: 'dispatch_failed',
+      error: 'The run changed before its command could start.',
+      precheckResult: { exitCode: null }
+    })
+    expect(await readdir(cwd)).toEqual([])
+  } finally {
+    await rm(cwd, { recursive: true, force: true })
+  }
 })
 
 it('rejects Windows UNC worktrees before invoking a local shell', async () => {

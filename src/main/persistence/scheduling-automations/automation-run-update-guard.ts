@@ -31,7 +31,9 @@ export function guardAutomationRunUpdate(
     // A launch still under way records its chat or terminal when it returns; cancelling before that would
     // leave its agent unlinked from the run. Startup settles a launch a restart cut.
     if (previous.status !== 'dispatched') {
-      throw new Error('This run is still starting. Cancel it once it has started.')
+      throw new Error(
+        'This run is still starting. Cancel it once it has started. A command run cannot be cancelled; it ends when the command finishes or times out.'
+      )
     }
   }
   // A final run never reopens or switches to another final outcome; same-status metadata updates stay allowed.

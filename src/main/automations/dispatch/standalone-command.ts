@@ -12,7 +12,8 @@ import { runAutomationPrecheck } from './precheck-runner'
 export async function runStandaloneCommand(
   automation: Automation,
   run: Pick<AutomationRun, 'id' | 'trigger'>,
-  cwd: string
+  cwd: string,
+  admit?: () => void
 ): Promise<AutomationDispatchResult> {
   const base = { runId: run.id, workspaceId: automation.workspaceId }
   try {
@@ -28,7 +29,7 @@ export async function runStandaloneCommand(
     }
     const result = await runAutomationPrecheck({
       precheck: command,
-      target: { type: 'local', cwd }
+      target: { type: 'local', cwd, admit }
     })
     const ok = didAutomationPrecheckPass(result)
     const error = result.timedOut

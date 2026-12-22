@@ -174,7 +174,18 @@ export async function requestAutomationDispatch(
     return refuse(lateRefusal ?? automationRunFailure('noDispatchHost'))
   }
   if (automation.command !== undefined) {
-    const result = await runStandaloneCommand(automation, run, target.cwd)
+    const result = await runStandaloneCommand(automation, run, target.cwd, () => {
+      // Preparing the command is async: a removal, edit or move may have landed since the claim.
+      if (readRun().status !== 'dispatching') {
+        throw new AutomationDispatchCancelledError(
+          'The run changed before its command could start.'
+        )
+      }
+      const latest = resolveCurrentTarget()
+      if (!latest.ok) {
+        throw new AutomationDispatchCancelledError(latest.error)
+      }
+    })
     const current = readRun()
     return current.status === 'dispatching' ? ctx.runs.updateRun(result) : returnDurable(current)
   }
