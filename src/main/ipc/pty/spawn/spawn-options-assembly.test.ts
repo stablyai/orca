@@ -42,6 +42,7 @@ function stubPlatform(platform: NodeJS.Platform): void {
 
 beforeEach(() => {
   // Avoid reading host profile storage while tests stub process.getuid() or process.platform.
+  vi.spyOn(agyProfileLaunch, 'selectedAgyAccountId').mockResolvedValue(null)
   vi.spyOn(agyProfileLaunch, 'selectedAgyProfile').mockResolvedValue(null)
   // A root CI container may export these; the gate must be tested apart from the runner's env.
   vi.stubEnv('IS_SANDBOX', '')
