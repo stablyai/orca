@@ -60,8 +60,11 @@ export const WorktreeSet = lazyZodSchema(() =>
     sparseDirectories: z.array(z.string()).optional(),
     sparseBaseRef: OptionalString,
     sparsePresetId: OptionalString,
-    baseRef: OptionalString,
+    // Why: null is the clear signal; JSON drops undefined on the wire.
+    baseRef: z.union([z.null(), OptionalString]),
     workspaceStatus: OptionalString,
+    /** Refuses a baseRef with no commit here, or any change on a folder project. Opt-in: a phone's PR link sends an unverified base. */
+    checkBaseRef: OptionalBoolean,
     pushTarget: z
       .object({
         remoteName: z.string(),

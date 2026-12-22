@@ -11,6 +11,7 @@ import {
   updateRuntimeManagedWorktreeMetadata
 } from './metadata/runtime-managed-worktree-metadata'
 import { releaseBotHomeOwners } from './metadata/release-bot-home-owners'
+import { assertWorktreeBaseRefUsable } from './metadata/worktree-base-ref-check'
 import type { CrossStoreParentRef } from '../../../shared/worktree/lineage-types'
 import { RuntimeWorktreeReviewBase } from './metadata/runtime-worktree-review-base'
 import type { WorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -96,8 +97,10 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
   /** A teammate's write leaves the owner's unread mark (rule 6). */
   async updateManagedWorktreeMeta(
     worktreeSelector: string,
-    requested: Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+    requested: Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
       pushTarget?: GitPushTarget | null
+      baseRef?: string | null
+      checkBaseRef?: boolean
       /** Paired Hand to bot owner stamp; verified against this store's installationId. */
       handedOverBotOwner?: WorkspaceBotOwner
       lineage?: {
@@ -113,7 +116,10 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
     if (!this.store) {
       throw new Error('runtime_unavailable')
     }
-    const updates = ownsHostReadMarks(writer) ? requested : { ...requested, isUnread: undefined }
+    const { checkBaseRef, ...requestedMeta } = requested
+    const updates = ownsHostReadMarks(writer)
+      ? requestedMeta
+      : { ...requestedMeta, isUnread: undefined }
     // A folder workspace takes its workspace link and its read state; other fields stay git-only as before.
     const { lineage, handedOverBotOwner, ...rest } = updates
     const { isUnread, ...gitOnly } = rest
@@ -148,6 +154,10 @@ export abstract class RuntimeWorkspaceMetadata extends RuntimeWorktreeReviewBase
       this.invalidateResolvedWorktreeCache()
       this.notifyFolderWorkspaceChanged()
       return this.showManagedWorktree(worktreeSelector)
+    }
+    if (checkBaseRef && updates.baseRef !== undefined) {
+      const target = await this.resolveRuntimeGitTarget(worktreeSelector)
+      await assertWorktreeBaseRefUsable(target, updates.baseRef)
     }
     let nextUpdates = updates
     if (updates.pushTarget && !updates.pushTarget.localBranchName) {

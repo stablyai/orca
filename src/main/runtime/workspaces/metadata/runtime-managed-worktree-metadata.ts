@@ -30,8 +30,9 @@ import type { CrossStoreParentRef } from '../../../../shared/worktree/lineage-ty
 import { LINEAGE_PARENT_CHANGED } from '../../../../shared/worktree/lineage-parent-changed'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 
-type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget'> & {
+type Updates = Omit<Partial<WorktreeMeta>, 'pushTarget' | 'baseRef'> & {
   pushTarget?: GitPushTarget | null
+  baseRef?: string | null
   handedOverBotOwner?: WorkspaceBotOwner
   lineage?: {
     parentWorktree?: string
@@ -92,22 +93,15 @@ export async function updateRuntimeManagedWorktreeMetadata(args: {
     args.ports.invalidateResolved()
     args.ports.invalidateScan(worktree.repoId)
   }
-  const clearPushTarget =
-    Object.hasOwn(metaUpdates, 'pushTarget') && metaUpdates.pushTarget === null
-  const normalized: Partial<WorktreeMeta> = clearPushTarget
-    ? { ...metaUpdates, pushTarget: undefined }
-    : (metaUpdates as Partial<WorktreeMeta>)
-  const persisted: Partial<WorktreeMeta> = omitUndefinedProperties(
-    normalized.displayName !== undefined
-      ? {
-          ...normalized,
-          pendingFirstAgentMessageRename: false,
-          firstAgentMessageRenameError: null
-        }
-      : normalized
-  )
-  if (clearPushTarget) {
-    persisted.pushTarget = undefined
+  const { pushTarget, baseRef, ...otherMetaUpdates } = metaUpdates
+  const persisted: Partial<WorktreeMeta> = {
+    ...omitUndefinedProperties(otherMetaUpdates),
+    ...(otherMetaUpdates.displayName !== undefined
+      ? { pendingFirstAgentMessageRename: false, firstAgentMessageRenameError: null }
+      : {}),
+    // Null clears: the key stays, holding undefined, so the store drops the saved value.
+    ...(pushTarget !== undefined ? { pushTarget: pushTarget ?? undefined } : {}),
+    ...(baseRef !== undefined ? { baseRef: baseRef ?? undefined } : {})
   }
   // Checked just before each write, with no await between, so nothing moves it in between.
   const assertParentUnchanged = (): void => {
