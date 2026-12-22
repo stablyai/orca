@@ -111,7 +111,7 @@ describe('PaneStarter.startWith', () => {
     ).toBeNull()
     const joined = starter.ensureStarted(pane)
     let attached = false
-    const attach = starter.settled(paneKey).then(() => {
+    const attach = starter.settled(pane).then(() => {
       attached = true
     })
     await Promise.resolve()
@@ -140,7 +140,7 @@ describe('PaneStarter.startWith', () => {
       () => null
     )
     await expect(failed).rejects.toThrow('spawn ENOENT')
-    await starter.settled(paneKey)
+    await starter.settled(pane)
     expect(starter.isSpent(pane)).toBe(true)
     await expect(starter.ensureStarted(pane)).resolves.toBeNull()
   })

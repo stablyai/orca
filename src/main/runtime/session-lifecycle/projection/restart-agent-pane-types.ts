@@ -34,4 +34,4 @@ export type AgentPaneRestartRefusal =
 
 export type AgentPaneRestartResult =
   | { ok: true; ptyId: string; keptOldAccount?: true; followupAccepted?: Promise<boolean> }
-  | { ok: false; reason: AgentPaneRestartRefusal; pendingStart?: Promise<{ id: string } | null> }
+  | { ok: false; reason: AgentPaneRestartRefusal }

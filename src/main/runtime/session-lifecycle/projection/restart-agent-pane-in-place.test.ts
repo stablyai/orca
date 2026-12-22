@@ -410,29 +410,111 @@ it('refuses busy after 5 s when the buffer snapshot stalls without stopping or c
 
 const pane = { worktreeId: WORKSPACE, tabId: TAB, leafId: LEAF }
 
-it('leaves the original terminal running if its pane is still starting', async () => {
-  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+it.each(['claude', 'antigravity', 'fresh'] as const)(
+  'rechecks a manual %s restart after the opening binds',
+  async (agent) => {
+    const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const opening = Promise.withResolvers<string>()
+    const started = runtime['startPaneWith'](
+      pane,
+      () => opening.promise,
+      (id) => id
+    )
+    runtime['claudePaneStillMoves'] = async () => true
+    runtime['agyTerminalStillMoves'] = async () => true
+    runtime['accounts'].getClaudeAccountsSnapshot = () => ({
+      activeAccountId: null,
+      accounts: []
+    })
+    runtime['resolveMobileSessionResumeCommand'] = () => ({
+      command: 'resume',
+      resumeProviderSession: providerSession
+    })
+    const stops: string[] = []
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => agent,
+      stopAndWait: async (id) => {
+        stops.push(id)
+        await runtime.onPtyExit(id, 0, undefined, {
+          providerExitObserved: true,
+          hostExitConfirmed: true
+        })
+        return true
+      },
+      spawn: committingSpawn(runtime, async () => ({ id: 'replacement' }))
+    })
+    const move =
+      agent === 'claude'
+        ? runtime['restartClaudePaneOnSelectedAccount'](
+            runtime['ptysById'].get(RUNNING)!,
+            `${TAB}:${LEAF}`,
+            providerSession
+          )
+        : agent === 'antigravity'
+          ? runtime['restartAgyTerminal'](RUNNING, providerSession)
+          : runtime.restartAgentPaneInPlace(RUNNING, { agent: 'claude', providerSession: null })
+    opening.resolve(RUNNING)
+    await started
+    await move
+    expect(stops).toEqual([RUNNING])
+    expect((await runtime.settledPaneForAttach(pane)).ptyId).toBe('replacement')
+  }
+)
+
+it('keeps the live pane attachable and accepts Restart during account checks', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const checking = Promise.withResolvers<void>()
+  const gate = Promise.withResolvers<boolean>()
+  const move = runtime.restartAgentPaneInPlace(
+    RUNNING,
+    { agent: 'claude', providerSession },
+    () => {
+      checking.resolve()
+      return gate.promise
+    }
+  )
+  await checking.promise
+  try {
+    const paneKey = `${TAB}:${LEAF}`
+    expect(runtime['paneStartStatuses'].peek(paneKey)).toBeNull()
+    expect((await runtime.settledPaneForAttach(pane)).ptyId).toBe(RUNNING)
+    const command = { type: 'restartPane' as const, workspace: WORKSPACE, tabId: TAB, paneKey }
+    expect(runtime['layoutCommandRun'](command)?.stopBeforeWrite?.([RUNNING])).toBe(true)
+  } finally {
+    gate.resolve(false)
+    await move
+  }
+})
+
+it('allows Restart and retires a stopped binding while a normal opening settles', async () => {
+  const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
   const opening = Promise.withResolvers<string>()
   const started = runtime['startPaneWith'](
     pane,
     () => opening.promise,
     (id) => id
   )
+  const paneKey = `${TAB}:${LEAF}`
+  const target = { workspace: WORKSPACE, tabId: TAB, paneKey }
   try {
-    expect(await runtime.restartAgentPaneInPlace(RUNNING, codexRestartSpec)).toEqual({
-      ok: false,
-      reason: 'busy'
-    })
-    expect(stopped).toEqual([])
+    const restart = runtime['layoutCommandRun']({ type: 'restartPane', ...target })
+    expect(restart?.stopBeforeWrite?.([RUNNING])).toBe(true)
+    runtime.markPtyStopRequested(RUNNING)
+    const wake = runtime['layoutCommandRun']({ type: 'startPane', ...target })
+    expect(wake?.live?.retiresBinding?.(paneKey, RUNNING)).toBe(true)
   } finally {
     opening.resolve(RUNNING)
     await started
   }
 })
 
-it.each([true, false])(
-  'shares one replacement with concurrent opens (spawn succeeds: %s)',
-  async (succeeds) => {
+it.each(['bound', 'moved', 'failed'])(
+  'shares one replacement with concurrent opens (%s)',
+  async (outcome) => {
+    const succeeds = outcome !== 'failed'
+    const target = outcome === 'moved' ? { ...pane, tabId: 'moved' } : pane
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
     const spawns: (string | undefined)[] = []
     const opens: ReturnType<typeof runtime.ensureRestoredPaneStarted>[] = []
@@ -447,14 +529,22 @@ it.each([true, false])(
           providerExitObserved: true,
           hostExitConfirmed: true
         })
+        if (outcome === 'moved') {
+          const session = runtime.getWorkspaceSessionForWorktree(WORKSPACE)!
+          runtime.setWorkspaceSessionForWorktree(WORKSPACE, {
+            ...session,
+            tabsByWorktree: { [WORKSPACE]: [{ ...savedTab, id: target.tabId, ptyId: id }] },
+            terminalLayoutsByTabId: { [target.tabId]: session.terminalLayoutsByTabId[TAB]! }
+          })
+        }
         opens.push(
-          runtime.ensureRestoredPaneStarted(pane, { byLayoutCommand: true }),
-          runtime.ensureRestoredPaneStarted(pane)
+          runtime.ensureRestoredPaneStarted(target, { byLayoutCommand: true }),
+          runtime.ensureRestoredPaneStarted(target)
         )
         for (const open of opens) {
           void open.catch(() => {})
         }
-        views.push(runtime.settledPaneForAttach(pane), runtime.settledPaneForAttach(pane))
+        views.push(runtime.settledPaneForAttach(target), runtime.settledPaneForAttach(target))
         return true
       },
       spawn: committingSpawn(runtime, async (args) => {
@@ -477,7 +567,7 @@ it.each([true, false])(
       expect(result).toMatchObject({ ok: true, ptyId: 'replacement' })
       expect(joined.map((pty) => pty?.id)).toEqual(['replacement', 'replacement'])
       expect(attached.map((view) => view.ptyId)).toEqual(['replacement', 'replacement'])
-      expect(await runtime.ensureRestoredPaneStarted(pane)).toEqual({ id: 'replacement' })
+      expect(await runtime.ensureRestoredPaneStarted(target)).toEqual({ id: 'replacement' })
       expect(spawns).toHaveLength(1)
     } else {
       expect(result).toEqual({ ok: false, reason: 'create_failed' })
@@ -489,3 +579,18 @@ it.each([true, false])(
     }
   }
 )
+
+it('does not stop a new process registered on the same terminal during checks', async () => {
+  const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const record = runtime['ptysById'].get(RUNNING)!
+  const result = await runtime.restartAgentPaneInPlace(
+    RUNNING,
+    { agent: 'claude', providerSession },
+    () => {
+      Object.assign(record, { incarnationId: 'successor' })
+      return true
+    }
+  )
+  expect(stopped).toEqual([])
+  expect(result).toEqual({ ok: false, reason: 'not_local' })
+})

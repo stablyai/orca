@@ -1,3 +1,8 @@
+import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS } from './automatic-pane-move'
+import { paneStartKey, type RestoredPane } from '../../terminal/recovery/restored-pane-start'
+import { restartedPaneLocation } from './restarted-pane-location'
+import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { SPLIT_PANE_START_TIMEOUT_MS } from '../../terminal/launch/terminal-split-wait-timeout'
 import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -21,6 +26,8 @@ import type {
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithResumeAgentSessionInWorkspace {
+  private readonly agentPaneRestartsByPaneKey = new Set<string>()
+  abstract isPtyStopRequested(ptyId: string): boolean
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
   protected abstract readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   protected abstract captureAgentRestartHistorySeed(
@@ -54,40 +61,29 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     if (!this.terminalViewSubscribers.everyRemoteViewFollowsHostRespawn(ptyId)) {
       return { ok: false, reason: 'viewer_cannot_follow' }
     }
-    const starter = this.paneStarter()
-    const restart = starter.startWith(
-      { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId },
-      () => this.restartOwnedPane(pty, tabId, pane.leafId, session, stillCurrent, beforeStop),
-      (result) => (result.ok ? result.ptyId : null),
-      ptyId
-    )
-    return (
-      restart ?? {
-        ok: false,
-        reason: 'busy',
-        ...(session.alreadyAtRest && {
-          pendingStart: starter.pending(makePaneKey(tabId, pane.leafId))
-        })
-      }
-    )
-  }
-
-  private async restartOwnedPane(
-    pty: RuntimePtyWorktreeRecord,
-    tabId: string,
-    leafId: string,
-    session: PaneRestartSession,
-    stillCurrent: () => boolean | Promise<boolean>,
-    beforeStop: (current: RuntimePtyWorktreeRecord) => boolean
-  ): Promise<AgentPaneRestartResult> {
-    const { ptyId } = pty
+    const { leafId } = pane
+    const origin: RestoredPane = { worktreeId: pty.worktreeId, tabId, leafId }
+    const key = paneStartKey(origin)
+    const incarnation = pty.incarnationId
     const ptyController = this.ptyController
-    if (!ptyController?.stopAndWait) {
+    if (!ptyController?.stopAndWait || this.agentPaneRestartsByPaneKey.has(key)) {
       return { ok: false, reason: 'busy' }
     }
+    this.agentPaneRestartsByPaneKey.add(key)
+    let finishReplacement: ((id?: string) => void) | undefined
+    let replacement: string | undefined
+    let stopped = false
     let held: AgentSessionResumeClaim | null = null
     let dispatched = false
     try {
+      const starter = this.paneStarter()
+      const opening = starter.pending(origin)
+      const waitMs = session.alreadyAtRest
+        ? TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS
+        : SPLIT_PANE_START_TIMEOUT_MS
+      if (opening && (await withTimeout(opening, waitMs, null))?.id !== ptyId) {
+        return { ok: false, reason: 'busy' }
+      }
       // Resolved before the stop, so nothing after it can leave the pane without its agent.
       const { providerSession } = session
       const ownPaneKey = makePaneKey(tabId, leafId)
@@ -171,15 +167,15 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         const current = this.ptysById.get(ptyId)
         if (
           !current?.connected ||
-          (current.incarnationId ?? null) !== (pty.incarnationId ?? null) ||
+          this.isPtyStopRequested(ptyId) ||
+          current.incarnationId !== incarnation ||
           this.paneOfPty(current).paneKey !== ownPaneKey
         ) {
           return 'not_local'
         }
         return this.restartRefusalBeforeStop(current) ?? (beforeStop(current) ? null : 'busy')
       }
-      let stopped = false
-      const paneRef = { worktreeId: pty.worktreeId, tabId, leafId }
+      let paneRef = origin
       // Left as a slept pane is: its next view starts it afresh and resumes the conversation.
       const failedStart = async (): Promise<AgentPaneRestartResult> => {
         // A closed tab or a successor terminal owns the pane now: its saved state stays theirs.
@@ -190,10 +186,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         if (resumeRecord) {
           await this.sleepResumeRecords.persist(pty.worktreeId, resumeRecord, [ptyId])
         }
-        this.forgetStoppedPaneTerminal(pty.worktreeId, tabId, leafId, ptyId)
+        this.forgetStoppedPaneTerminal(pty.worktreeId, paneRef.tabId, leafId, ptyId)
         return { ok: false, reason: 'create_failed' }
       }
-      let replacement: string | undefined
       let releaseRestart: (() => void) | undefined
       try {
         const stopResult = await stopAgentPaneWithOptionalCodexAccountPrep({
@@ -208,10 +203,22 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           command: resume.command,
           launchEnv: resume.env,
           worker,
-          checkBeforeStop
+          checkBeforeStop,
+          claimReplacement: () => {
+            finishReplacement = starter.claimReplacement(origin, ptyId)
+            return !!finishReplacement
+          }
         })
         releaseRestart = stopResult.release
         stopped = stopResult.stopped
+        if (stopped) {
+          paneRef = restartedPaneLocation(
+            this.getWorkspaceSessionForWorktree(pty.worktreeId),
+            origin,
+            resumeRecord,
+            ptyId
+          )
+        }
         if (!stopResult.ok) {
           claim.settleFailure(false)
           return stopped ? await failedStart() : { ok: false, reason: stopResult.refusal }
@@ -256,7 +263,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             ...(resumed ? { resumeProviderSession: resumed.providerSession } : {}),
             spawnIntent: 'user-resume',
             presentation: 'background',
-            identity: { tabId, leafId },
+            identity: { tabId: paneRef.tabId, leafId },
             ...(seedCapture.historySeed ? { historySeed: seedCapture.historySeed } : {}),
             reopensPane: true,
             onPtySpawnDispatched: () => {
@@ -301,6 +308,9 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       held?.settleFailure(dispatched, error)
       console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
       return { ok: false, reason: 'create_failed' }
+    } finally {
+      this.agentPaneRestartsByPaneKey.delete(key)
+      finishReplacement?.(replacement ?? (!stopped && pty.connected ? ptyId : undefined))
     }
   }
 }

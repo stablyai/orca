@@ -71,6 +71,11 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.paneStarter().ensureStarted(pane, trigger)
   }
 
+  /** A view may have read the old ID before the stop, then arrived under a new tab. */
+  pendingPaneReplacement(worktreeId: string, paneKey: string, ptyId: string) {
+    return this.restoredPanes?.pendingReplacement(worktreeId, paneKey, ptyId)
+  }
+
   /** A window tab's first start, under the same per-pane gate as every other start of the pane. */
   protected startPaneWith<T>(
     pane: RestoredPane,
@@ -86,7 +91,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   ): Promise<{ ptyId: string | null | undefined; consumed: boolean }> {
     const starter = this.paneStarter()
     const paneKey = makePaneKey(pane.tabId, pane.leafId)
-    await starter.settled(paneKey)
+    await starter.settled(pane)
     const bound = this.storedPaneBinding(pane)
     return {
       ptyId: bound === null ? null : (starter.liveStart(paneKey) ?? bound),
