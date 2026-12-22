@@ -29,6 +29,9 @@ export async function waitAntigravityChatSignIn(
     }
     const timer = setTimeout(done, WAIT_MS)
     signal?.addEventListener('abort', done, { once: true })
+    if (signal?.aborted) {
+      done()
+    }
     release = done
   })
   let stopListening = (): void => {}

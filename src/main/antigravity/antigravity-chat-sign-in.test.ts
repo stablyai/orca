@@ -323,3 +323,30 @@ it('answers a sign-in still saving its account as verifying, however long the sa
     vi.useRealTimers()
   }
 })
+
+it('answers a wait whose client already left at once, without holding it open', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  const owner = 'cli-owner'
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  agy.args = []
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: 'agy', env: {} }), signedIn: vi.fn() },
+    owner,
+    'changeAccount'
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  const answered = vi.fn()
+  void waitAntigravityChatSignIn(
+    owner,
+    flowId,
+    readAntigravityChatSignInStatus(owner).revision,
+    AbortSignal.abort()
+  ).then(answered)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(answered).toHaveBeenCalledOnce()
+
+  const stopping = cancelAntigravityChatSignIn(owner, flowId)
+  proc.emit('close', null, 'SIGTERM')
+  await stopping
+})
