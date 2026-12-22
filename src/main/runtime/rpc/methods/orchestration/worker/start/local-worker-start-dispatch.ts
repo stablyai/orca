@@ -4,8 +4,10 @@ import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
 import {
-  normalizeWorkerFallbackAgents,
-  resolveWorkerFallbackAgents
+  normalizeWorkerFallbackEntries,
+  readWorkerFallbackEntries,
+  resolveWorkerFallbackAgents,
+  workerFallbackFields
 } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
 import type { WorkerStartInput } from './worker-start-input'
 import type { startLocalWorker } from './local-worker-start'
@@ -26,20 +28,24 @@ function fallbackStartOptions(
   params: WorkerStartInput,
   agent: string | undefined
 ) {
+  const requested =
+    params.fallbackAgents === undefined
+      ? undefined
+      : readWorkerFallbackEntries(params.fallbackAgents, params.fallbackEntries)
   const list = resolveWorkerFallbackAgents({
-    requested: params.fallbackAgents,
-    shared: params.fallbackAgents === undefined ? runtime.getSharedFallbackAgents() : [],
+    requested,
+    shared: requested === undefined ? runtime.getSharedFallbackAgents() : [],
     movedByFallback: params.agentFallbackFrom !== undefined,
     modelPinned: params.model !== undefined,
     reusedTerminal: Boolean(params.terminal),
     onServer: Boolean(params.on)
   })
-  const fallbackAgents = normalizeWorkerFallbackAgents(
-    agent,
-    list.map((selector) => resolvedAgent(runtime, selector))
+  const entries = normalizeWorkerFallbackEntries(
+    { agent, model: params.model },
+    list.map((entry) => ({ ...entry, agent: resolvedAgent(runtime, entry.agent) }))
   )
   return {
-    ...(fallbackAgents.length > 0 ? { fallbackAgents } : {}),
+    ...workerFallbackFields(entries),
     ...(params.agentFallbackFrom ? { agentFallback: params.agentFallbackFrom } : {})
   }
 }

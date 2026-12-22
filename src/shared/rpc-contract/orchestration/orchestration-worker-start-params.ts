@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { WORKER_FALLBACK_AGENTS_MAX } from '../../orchestration/workers/worker-agent-fallback'
+import { WorkerFallbackEntriesSchema } from '../../orchestration/workers/worker-fallback-entry-schema'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
 import {
@@ -43,6 +44,9 @@ export const WorkerStartParams = lazyZodSchema(() =>
       /** Agents after `agent`, in order, that take the same Task over when the worker's agent hits a usage
        *  limit or waits on a sign-in; empty keeps today's behavior. */
       fallbackAgents: z.array(z.string().min(1).max(64)).max(WORKER_FALLBACK_AGENTS_MAX).optional(),
+      /** `fallbackAgents` with each entry's model and effort; sent only when an entry has one or names
+       *  an agent twice, and read only while its agents match `fallbackAgents`. */
+      fallbackEntries: WorkerFallbackEntriesSchema.optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

@@ -9,11 +9,27 @@ import {
 describe('parseWorkerFallbackAgents', () => {
   it('reads repeated and comma-separated flags in order, and none clears', () => {
     expect(parseWorkerFallbackAgents(['codex,gemini', 'claude'])).toEqual({
-      agents: ['codex', 'gemini', 'claude']
+      entries: [{ agent: 'codex' }, { agent: 'gemini' }, { agent: 'claude' }]
     })
-    expect(parseWorkerFallbackAgents(['none'])).toEqual({ agents: [] })
-    expect(parseWorkerFallbackAgents([])).toEqual({ agents: [] })
+    expect(parseWorkerFallbackAgents(['none'])).toEqual({ entries: [] })
+    expect(parseWorkerFallbackAgents([])).toEqual({ entries: [] })
     expect(parseWorkerFallbackAgents(['codex,../x'])).toEqual({ invalid: '../x' })
+  })
+
+  it('reads agent[:model[@effort]], refusing a model the agent lacks or an effort it does not offer', () => {
+    expect(parseWorkerFallbackAgents(['claude:opus@high,claude:sonnet', 'MyCodex'])).toEqual({
+      entries: [
+        { agent: 'claude', model: 'opus', effort: 'high' },
+        { agent: 'claude', model: 'sonnet' },
+        { agent: 'MyCodex' }
+      ]
+    })
+    expect(parseWorkerFallbackAgents(['gemini:opus'])).toMatchObject({
+      error: expect.stringContaining('no model "opus"')
+    })
+    expect(parseWorkerFallbackAgents(['claude:haiku@high'])).toMatchObject({
+      error: expect.stringContaining('does not offer effort')
+    })
   })
 })
 
@@ -39,9 +55,10 @@ describe('workerFallbackTrigger', () => {
 })
 
 describe('decideWorkerAgentFallback', () => {
+  const named = (...agents: string[]) => agents.map((agent) => ({ agent }))
   const base = {
     agent: 'claude',
-    fallbackAgents: ['codex', 'claude', 'gemini', 'codex'],
+    fallbackAgents: named('codex', 'claude', 'gemini', 'codex'),
     modelPinned: false,
     reusedTerminal: false,
     trigger: 'usage-limit' as const
@@ -50,10 +67,23 @@ describe('decideWorkerAgentFallback', () => {
   it('starts the next agent in order, without the one that ran or repeats', () => {
     expect(decideWorkerAgentFallback(base)).toEqual({
       switch: true,
-      next: 'codex',
-      remaining: ['gemini'],
+      next: { agent: 'codex' },
+      remaining: named('gemini'),
       trigger: 'usage-limit'
     })
+  })
+
+  it('moves to another model of the same agent, skipping the model it runs on', () => {
+    const opus = { agent: 'claude', model: 'opus' }
+    const sonnet = { agent: 'claude', model: 'sonnet', effort: 'low' }
+    const list = [opus, sonnet, { agent: 'codex' }]
+    expect(decideWorkerAgentFallback({ ...base, fallbackAgents: list })).toMatchObject({
+      next: opus,
+      remaining: [sonnet, { agent: 'codex' }]
+    })
+    expect(
+      decideWorkerAgentFallback({ ...base, model: 'opus', fallbackAgents: list })
+    ).toMatchObject({ next: sonnet, remaining: [{ agent: 'codex' }] })
   })
 
   it('keeps the worker where it is otherwise', () => {
@@ -73,7 +103,7 @@ describe('decideWorkerAgentFallback', () => {
       switch: false,
       why: 'reused-terminal'
     })
-    expect(decideWorkerAgentFallback({ ...base, fallbackAgents: ['claude'] })).toEqual({
+    expect(decideWorkerAgentFallback({ ...base, fallbackAgents: named('claude') })).toEqual({
       switch: false,
       why: 'exhausted'
     })

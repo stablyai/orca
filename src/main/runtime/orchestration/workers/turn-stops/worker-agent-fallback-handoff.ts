@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   decideWorkerAgentFallback,
+  readWorkerFallbackEntries,
   workerFallbackTrigger,
+  type WorkerFallbackEntry,
   type WorkerFallbackTrigger
 } from '../../../../../shared/orchestration/workers/worker-agent-fallback'
 import { parseRecordedWorkerLaunchOptions } from '../../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
@@ -18,8 +20,8 @@ export type WorkerAgentFallbackMove = {
   stop: WorkerTurnStop
   trigger: WorkerFallbackTrigger
   fromAgent: string | null
-  /** Agents to try in order; each one that starts keeps the rest as its own list. */
-  candidates: string[]
+  /** Entries to try in order; each one that starts keeps the rest as its own list. */
+  candidates: WorkerFallbackEntry[]
   /** Every agent the Task ran on before this move, the stopped worker's last. */
   ran: string[]
   /** Sends the usual stop report; one that cannot be written now is retried. */
@@ -32,6 +34,7 @@ const RecordedFallback = lazyZodSchema(() =>
   z.looseObject({
     terminal: z.string().nullish(),
     fallbackAgents: z.array(z.string()).nullish(),
+    fallbackEntries: z.array(z.unknown()).nullish(),
     agentFallback: z.looseObject({ ran: z.array(z.string()) }).nullish()
   })
 )
@@ -58,8 +61,10 @@ export function planWorkerAgentFallback(
   const recorded = readRecordedFallback(worker.start_options)
   const decision = decideWorkerAgentFallback({
     agent: options.agent,
-    fallbackAgents: recorded?.fallbackAgents ?? [],
-    modelPinned: options.model !== undefined,
+    model: options.model,
+    fallbackAgents: readWorkerFallbackEntries(recorded?.fallbackAgents, recorded?.fallbackEntries),
+    // A model a move carried over from its entry is Orca's, so that worker may move on again.
+    modelPinned: options.model !== undefined && !recorded?.agentFallback,
     reusedTerminal: Boolean(recorded?.terminal?.trim()),
     trigger
   })

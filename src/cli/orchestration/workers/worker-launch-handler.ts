@@ -12,9 +12,13 @@ import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_FALLBACK_MODELS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
 } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { parseWorkerFallbackAgents } from '../../../shared/orchestration/workers/worker-agent-fallback'
+import {
+  parseWorkerFallbackAgents,
+  workerFallbackFields
+} from '../../../shared/orchestration/workers/worker-agent-fallback'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -99,7 +103,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       agent: getOptionalStringFlag(flags, 'agent'),
       model,
       effort,
-      ...(fallbackAgents !== undefined ? { fallbackAgents } : {}),
+      ...fallbackAgents,
       terminal,
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
@@ -172,38 +176,48 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
   }
 }
 
-/** The flag's list, `[]` for `none` so the host skips its shared list, or undefined with no flag. */
+/** The flag's list, `[]` for `none` so the host skips its shared list, or nothing with no flag.
+ *  Models ride in `fallbackEntries` beside the agent names, only where an entry has one. */
 async function readFallbackAgents(
   flags: Map<string, string | boolean>,
   client: RuntimeClient
-): Promise<string[] | undefined> {
+): Promise<{ fallbackAgents?: string[]; fallbackEntries?: { agent: string }[] }> {
   const values = getPresentNonBlankRepeatedStringFlag(flags, 'fallback-agent')
   if (values.length === 0) {
-    return undefined
+    return {}
   }
   const parsed = parseWorkerFallbackAgents(values)
   if ('invalid' in parsed) {
     throw new RuntimeClientError(
       'invalid_argument',
-      `--fallback-agent takes agent ids separated by commas, or none; "${parsed.invalid}" is not one.`
+      `--fallback-agent takes agent[:model[@effort]] entries separated by commas, or none; "${parsed.invalid}" is not one.`
     )
+  }
+  if ('error' in parsed) {
+    throw new RuntimeClientError('invalid_argument', `--fallback-agent: ${parsed.error}`)
   }
   const status = await client.call<RuntimeStatus>('status.get')
-  const supported = status.result.capabilities?.includes(
-    ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY
-  )
-  if (parsed.agents.length === 0) {
+  const capabilities = status.result.capabilities ?? []
+  const supported = capabilities.includes(ORCHESTRATION_WORKER_FALLBACK_AGENTS_RUNTIME_CAPABILITY)
+  if (parsed.entries.length === 0) {
     // An older host has no shared list to turn off.
-    return supported ? [] : undefined
+    return supported ? { fallbackAgents: [] } : {}
   }
+  const fields = workerFallbackFields(parsed.entries)
   // An older host drops the field and would run the worker with no fallback, which this flag promised.
-  if (!supported) {
+  if (
+    !supported ||
+    (fields.fallbackEntries &&
+      !capabilities.includes(ORCHESTRATION_WORKER_FALLBACK_MODELS_RUNTIME_CAPABILITY))
+  ) {
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'The connected Orca runtime does not support worker fallback agents. Update or restart Orca and try again.'
+      supported
+        ? 'The connected Orca runtime does not support a model on a worker fallback agent. Update or restart Orca, or list agents without models.'
+        : 'The connected Orca runtime does not support worker fallback agents. Update or restart Orca and try again.'
     )
   }
-  return parsed.agents
+  return fields
 }
 
 // Hosts that predate keepOpenByDefault keep every new-workspace worker open, its chat.

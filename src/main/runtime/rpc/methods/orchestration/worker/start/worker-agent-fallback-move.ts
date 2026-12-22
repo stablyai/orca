@@ -17,6 +17,8 @@ import { startWorker } from '../worker-start-method'
 import { stopWorkerAndHelpers } from '../worker-stop'
 import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
+import { workerFallbackFields } from '../../../../../../../shared/orchestration/workers/worker-agent-fallback'
+import { formatFallbackEntry } from '../../../../../../../shared/settings/fallback-agent-entry-spec'
 
 const TRIGGER_WORDS = {
   'usage-limit': 'hit a usage, quota or rate limit',
@@ -52,14 +54,20 @@ export async function moveWorkerToFallbackAgent(
   const orchestrationCaller = await creatorSession(runtime, dispatch)
   const refusals: string[] = []
   let failedReceipt: unknown
-  for (const [index, agent] of move.candidates.entries()) {
+  for (const [index, entry] of move.candidates.entries()) {
+    const agent = formatFallbackEntry(entry)
+    const rest = workerFallbackFields(move.candidates.slice(index + 1))
     const params: WorkerStartInput = {
       from,
       run: dispatch.run_id,
       task: dispatch.task_id,
       retryOf: dispatch.id,
-      agent,
-      fallbackAgents: move.candidates.slice(index + 1),
+      // The entry's model and effort, or none: a named model keeps the retry from inheriting one.
+      agent: entry.agent,
+      ...(entry.model ? { model: entry.model } : {}),
+      ...(entry.model && entry.effort ? { effort: entry.effort } : {}),
+      fallbackAgents: rest.fallbackAgents ?? [],
+      ...(rest.fallbackEntries ? { fallbackEntries: rest.fallbackEntries } : {}),
       agentFallbackFrom: {
         fromDispatchId: dispatch.id,
         fromAgent: move.fromAgent,

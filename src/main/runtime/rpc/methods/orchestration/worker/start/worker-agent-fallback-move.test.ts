@@ -146,14 +146,65 @@ describe('worker fallback agents', () => {
     })
   })
 
+  it('moves a worker onto each entry’s model and effort, and on again from a moved model', async () => {
+    const fixture = createWorkerReleaseFixture()
+    db = fixture.db
+    workerHandles(fixture)
+    const opusHigh = { agent: 'claude', model: 'opus', effort: 'high' }
+    const sonnet = { agent: 'claude', model: 'sonnet' }
+    const first = await startWithFallback(fixture, {
+      fallbackAgents: ['claude', 'gemini'],
+      fallbackEntries: [opusHigh, sonnet, { agent: 'gemini' }]
+    })
+    expect(startOptions(fixture.db, first.dispatchId)).toMatchObject({
+      fallbackAgents: ['claude', 'gemini'],
+      fallbackEntries: [opusHigh, sonnet, { agent: 'gemini' }]
+    })
+    const moveOn = async (dispatchId: string, from: string) => {
+      sendWorkerReport(
+        fixture.db,
+        { kind: 'local', dispatch: fixture.db.getDispatchContextById(dispatchId)! },
+        { from, lastOutput: undefined, ...usageLimit },
+        stopReportId(dispatchId, 'usage-limit'),
+        {
+          getDb: () => fixture.db,
+          isWaitingForMail: () => false,
+          notify: () => {},
+          agentFallback: workerAgentFallbackHandOff(fixture.runtime)
+        }
+      )
+      await vi.waitFor(() =>
+        expect(fixture.db.getDispatchContext(first.taskId)?.id).not.toBe(dispatchId)
+      )
+      return fixture.db.getDispatchContext(first.taskId)!.id
+    }
+    const second = await moveOn(first.dispatchId, 'term_worker_1')
+    expect(startOptions(fixture.db, second)).toMatchObject({
+      agent: 'claude',
+      launch: { requested: { model: 'opus', effort: 'high' } },
+      fallbackAgents: ['claude', 'gemini'],
+      fallbackEntries: [sonnet, { agent: 'gemini' }],
+      agentFallback: { ran: ['codex', 'claude:opus@high'] }
+    })
+    // The model came from its entry, so this worker is not pinned to it.
+    const third = await moveOn(second, 'term_worker_2')
+    expect(startOptions(fixture.db, third)).toMatchObject({
+      agent: 'claude',
+      launch: { requested: { model: 'sonnet' } },
+      fallbackAgents: ['gemini'],
+      agentFallback: { ran: ['codex', 'claude:opus@high', 'claude:sonnet'] }
+    })
+    expect(JSON.stringify(startOptions(fixture.db, third).launch)).not.toContain('high')
+  })
+
   it('starts a flagless worker on the shared list, and never reapplies it on a move', async () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
     vi.spyOn(fixture.runtime, 'getSharedFallbackAgents').mockReturnValue([
-      'codex',
-      'claude',
-      'gemini'
+      { agent: 'codex' },
+      { agent: 'claude' },
+      { agent: 'gemini' }
     ])
     const moveOn = async (dispatchId: string, from: string, taskId: string) => {
       const deps = {

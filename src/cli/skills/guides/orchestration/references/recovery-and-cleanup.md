@@ -27,7 +27,8 @@ A worker started without `--model` or `--terminal` may retry itself on the
 next agent in its fallback list when its agent hits a usage limit or waits on
 a sign-in. With no `--fallback-agent` the list is the host's shared Fallback
 agents setting; `--fallback-agent a,b` replaces it for that worker and
-`--fallback-agent none` turns it off. Only a "Worker moved to fallback agent" status means it did: wait for
+`--fallback-agent none` turns it off. An entry may name a model and effort as
+`agent[:model[@effort]]`, for example `claude:opus@high,claude:sonnet,codex`. Only a "Worker moved to fallback agent" status means it did: wait for
 the report of the Dispatch it names instead of retrying. A usual stop report
 means no fallback worker started; act on it as usual. A "Worker could not
 move to a fallback agent" escalation names the Dispatch to retry; when it
