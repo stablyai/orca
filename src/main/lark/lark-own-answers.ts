@@ -39,10 +39,14 @@ export function noteLarkTurn(
   }
 }
 
+// Two apps in one group hear the same message under one id.
+const answerKey = (key: JournalConnectorReplyRow['conversation'], fill: AnswerFill): string =>
+  `${key.externalId}\0${fill.answerDeliveryId}`
+
 /** Notes the answers of a page that isn't the whole outbox: one's requests can be on two pages. */
 export function notePagedAnswers(page: readonly JournalConnectorReplyRow[], whole: boolean): void {
   if (!whole) {
-    page.forEach(({ fill }) => fill && keep(paged, fill.answerDeliveryId, true))
+    page.forEach((row) => row.fill && keep(paged, answerKey(row.conversation, row.fill), true))
   }
 }
 
@@ -55,7 +59,7 @@ export function larkRequests(
   if (ids.some(isLocalDirectDeliveryId)) {
     return turns.get(`${conversation.externalId}\0${fill.turnStartedAt}`) ?? []
   }
-  return paged.has(fill.answerDeliveryId) ? [] : ids
+  return paged.has(answerKey(conversation, fill)) ? [] : ids
 }
 
 /** Sends one answer and keeps whose requests, by message id, it was written for. */
