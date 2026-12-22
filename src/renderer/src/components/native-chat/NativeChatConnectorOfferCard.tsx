@@ -12,7 +12,6 @@ import { BOT_CONNECTORS, connectorAddAccessLabel, connectorAdded } from '../bots
 import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
 import {
-  CONNECTOR_OFFER_NAMES,
   connectorOfferWorkspace,
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
@@ -30,6 +29,7 @@ import {
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatGoogleOfferCard } from './NativeChatGoogleOfferCard'
 import { notReaching, ServerSignInOffer, SignInOffer } from './NativeChatSignInOffer'
+import { NativeChatPairedWebSignInOffer } from './NativeChatPairedWebSignInOffer'
 import { OrcaCloudSignInLine, orcaCloudSignInReason } from '../bots/orca-cloud-sign-in'
 import { useOrcaCloudNeedsSignIn } from '../bots/orca-cloud-signed-out'
 import { BotConnectorsHostNotice, useServerNoticeState } from '../bots/BotConnectorsHostNotice'
@@ -254,7 +254,6 @@ export function NativeChatConnectorOfferCard({
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
-  const t = useTranslate()
   const pairedServer = usePairedWebServerLabel()
   const localNeedsSignIn = useOrcaCloudNeedsSignIn()
   // The bot on the host this chat runs on: ids are random per host, so another host's may match.
@@ -269,24 +268,12 @@ export function NativeChatConnectorOfferCard({
   const needsSignIn = server ? orcaCloudNeedsSignIn(hostConnectorStatus) : localNeedsSignIn
   if (server && needsSignIn && (offer.signIn || offer.source === 'webhook')) {
     return (
-      <p className="text-sm text-chat-foreground-faint">
-        {offer.source === 'webhook'
-          ? t(
-              'bots.cloudSignIn.webhooksPairedWebChat',
-              'Webhooks need Orca sign-in. On {{host}}, run `{{command}}`, then tell {{bot}}.',
-              { host: server, command: serverSignInCommand(hostConnectorStatus), bot: bot.name }
-            )
-          : t(
-              'bots.cloudSignIn.eventsPairedWebChat',
-              '{{source}} events need Orca sign-in. On {{host}}, run `{{command}}`, then tell {{bot}}.',
-              {
-                source: CONNECTOR_OFFER_NAMES[offer.source],
-                host: server,
-                command: serverSignInCommand(hostConnectorStatus),
-                bot: bot.name
-              }
-            )}
-      </p>
+      <NativeChatPairedWebSignInOffer
+        bot={bot}
+        source={offer.source}
+        server={server}
+        command={serverSignInCommand(hostConnectorStatus)}
+      />
     )
   }
   if (offer.signIn || offer.source === 'webhook') {
