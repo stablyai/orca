@@ -39,7 +39,16 @@ import {
 } from '../rpc/server/runtime-rpc-long-poll'
 import { MAX_RUNTIME_RPC_CONNECTIONS } from '../rpc/transports/unix-socket-transport'
 import { MUTATION_RECEIPT_MAX_ROWS } from '../orchestration/db/mutation-receipts/mutation-receipt-capacity'
-import { CHAT, liveTurn, writeTurn } from './agent-conversation-send-wait-turns.test-fixture'
+import {
+  CHAT,
+  appendReply,
+  clearChat,
+  finishReply,
+  handoffOf,
+  inputsFor,
+  liveTurn,
+  writeTurn
+} from './agent-conversation-send-wait-turns.test-fixture'
 
 const ADDRESS = `orca_session_id:${CHAT}`
 const h = createOrchestrationRpcHarness()
@@ -98,6 +107,10 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     )
   const agentWait = async (requestId: string, timeoutMs = 500): Promise<AgentWaitResult> =>
     resultOf<AgentWaitResult>(await dispatch('agent.wait', { requestId, timeoutMs }))
+  const agentReply = async (requestId: string) =>
+    resultOf<AgentWaitResult>(
+      await dispatch('agent.wait', { requestId, reply: true, timeoutMs: 500 })
+    )
   /** Orca quits and starts again over the same orchestration database and chat records. */
   const restart = async (): Promise<void> => {
     await current.quitRestartHostProcess()
@@ -105,7 +118,7 @@ async function start(agent: 'codex' | 'claude' = 'codex') {
     h.reopenDatabase()
     dispatcher = new RpcDispatcher({ runtime: state.runtime, methods: AGENT_CONVERSATION_METHODS })
   }
-  return { ...state, rig: current, dispatch, send, agentWait, restart }
+  return { ...state, rig: current, dispatch, send, agentWait, agentReply, restart }
 }
 
 function resultOf<T>(response: RpcResponse): T {
@@ -122,26 +135,6 @@ function receiptOf(response: RpcResponse): AgentSendReceipt {
     throw new Error(`send refused: ${result.message}`)
   }
   return result.receipt
-}
-
-/** The submission the chat handed the card over as, once it has. */
-async function handoffOf(current: QueuedMessageTestRig, draftId: string): Promise<string> {
-  let id = ''
-  await eventually(async () => {
-    id = await current.handoffId(draftId)
-  })
-  return id
-}
-
-/** Every input the chat holds for one operation: its submissions, handoffs and card. */
-async function inputsFor(current: QueuedMessageTestRig, operationId: string): Promise<number> {
-  const journal = await readTestHostJournal(current.host, CHAT)
-  const cards = await current.drafts()
-  return (
-    journal.submissions.filter(
-      (entry) => entry.clientMessageId === operationId || entry.queuedMessageId === operationId
-    ).length + cards.filter((card) => card.messageId === operationId).length
-  )
 }
 
 const REQUEST_A = '0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e'
@@ -246,6 +239,27 @@ it('two same-text sends behind a live turn each end with their own turn', async 
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
 })
 
+it('returns only the requested turn’s reply after identical prompts and a restart', async () => {
+  const { send, agentWait, agentReply, restart, rig: current } = await start()
+  for (const [id, text] of [
+    [REQUEST_A, 'first answer'],
+    [REQUEST_B, 'later answer'],
+    [REQUEST_C, 'NO_REPLY']
+  ] as const) {
+    const { chat } = receiptOf(await send(id, 'same question'))
+    await finishReply(current, chat.operationId, id, text)
+  }
+  await restart()
+  expect(await agentWait(REQUEST_A)).not.toHaveProperty('reply')
+  expect(await agentReply(REQUEST_A)).toMatchObject({ reply: { text: 'first answer' } })
+  expect(await agentReply(REQUEST_B)).toMatchObject({ reply: { text: 'later answer' } })
+  expect(await agentReply(REQUEST_C)).toMatchObject({ reply: { unavailable: 'no_text' } })
+  await clearChat(current)
+  const cleared = await agentReply(REQUEST_A)
+  expect(cleared).toMatchObject({ status: 'fenced' })
+  expect(cleared).not.toHaveProperty('reply')
+})
+
 it('an edited card never completes as the message that was sent', async () => {
   const { send, agentWait, rig: current } = await start()
   await liveTurn(current, 'person-turn')
@@ -266,7 +280,7 @@ it('an edited card never completes as the message that was sent', async () => {
 })
 
 it('a steer with only a planned turn proves nothing; the exact shared turn does', async () => {
-  const { send, agentWait, rig: current } = await start()
+  const { send, agentWait, agentReply, rig: current } = await start()
   const person = await liveTurn(current, 'person-turn')
   const planned = receiptOf(await send(REQUEST_A, 'steer one', { now: true }))
   const plannedHandoff = await handoffOf(current, planned.chat.operationId)
@@ -290,14 +304,13 @@ it('a steer with only a planned turn proves nothing; the exact shared turn does'
   })
   expect(await agentWait(REQUEST_B)).toMatchObject({ status: 'timed_out', stage: 'turn_running' })
 
+  appendReply(current, 'person-turn', 'shared answer')
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
   // The provider named the turn the second steer joined; nothing names the first one's, so the
   // end of the turn it was steered into is no proof for it.
-  expect(await agentWait(REQUEST_B)).toMatchObject({
-    status: 'done',
-    turn: 'shared',
-    outcome: 'success'
-  })
+  const shared = await agentReply(REQUEST_B)
+  expect(shared).not.toHaveProperty('reply')
+  expect(shared).toMatchObject({ status: 'done', turn: 'shared', outcome: 'success' })
   expect((await agentWait(REQUEST_A)).status).toBe('timed_out')
 })
 

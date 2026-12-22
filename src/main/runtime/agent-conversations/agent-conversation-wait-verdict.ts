@@ -1,7 +1,11 @@
-import type {
-  AgentSendChatTarget,
-  AgentWaitVerdict as WaitVerdict
+import {
+  AGENT_WAIT_REPLY_MAX_BYTES,
+  type AgentSendChatTarget,
+  type AgentWaitReply,
+  type AgentWaitVerdict as WaitVerdict
 } from '../../../shared/agent-conversations/agent-conversation-contracts'
+import { isQuietBotResult } from '../../../shared/bot-quiet-result'
+import { structuredAgentSessionTurnReply } from '../../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readAgentJournalTurnOutcome } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { structuredAgentSessionSendTurn } from '../../../shared/structured-agent-session-send-turn'
@@ -9,6 +13,7 @@ import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import {
   observeStructuredSend,
+  type StructuredSendObservation,
   type StructuredSendObservationHost
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 
@@ -68,9 +73,10 @@ export async function readAgentSendVerdict(
   host: StructuredSendObservationHost,
   chat: AgentSendChatTarget,
   final = true,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  reply = false
 ): Promise<WaitVerdict> {
-  const { sessionId, operationId, fingerprint } = chat
+  const { sessionId, operationId } = chat
   // Only the rows that say who opened and ran each turn: the turn's tool output never matters here.
   const observed = await observeStructuredSend(
     host,
@@ -78,6 +84,72 @@ export async function readAgentSendVerdict(
     { throughAnchoredTurns: true, withoutToolOutput: true, sendTurnEvidence: true },
     signal ? { signal } : undefined
   )
+  const verdict = await judgeSend(observed, chat, final)
+  if (verdict.status !== 'done') {
+    return verdict
+  }
+  const { turnItemId, ...done } = verdict
+  if (!reply || done.turn !== 'own' || done.outcome !== 'success') {
+    return done
+  }
+  // Read prose once, then prove the same turn still owns it in that snapshot.
+  const full = await observeStructuredSend(
+    host,
+    { sessionId, clientMessageId: operationId },
+    { throughAnchoredTurns: true, withoutToolOutput: true, withoutReasoning: true },
+    signal ? { signal } : undefined
+  )
+  const checked = await judgeSend(full, chat, true)
+  if (checked.status !== 'done') {
+    return checked
+  }
+  if (
+    checked.turnItemId !== turnItemId ||
+    checked.turn !== 'own' ||
+    checked.outcome !== 'success'
+  ) {
+    return { status: 'unproven', reason: 'turn_changed' }
+  }
+  // An in-place /clear can fall beyond the anchored window without changing the epoch.
+  const floor = await (await host.journalReads(sessionId)).contextFloor({ signal })
+  const turn = full.journal.items.find((item) => item.itemId === turnItemId)
+  if (!turn || (floor && (floor.epoch !== chat.epoch || turn.sequence <= floor.sequence))) {
+    return { status: 'fenced', reason: 'context_replaced' }
+  }
+  return { ...done, reply: turnReply(full.journal, turnItemId) }
+}
+
+function turnReply(journal: AgentJournalSnapshot, turnItemId: string): AgentWaitReply {
+  if (
+    journal.items.some(
+      (item) =>
+        item.turnScope?.kind === 'turn' &&
+        item.turnScope.turnItemId === turnItemId &&
+        (item.shortened ||
+          (item.body.kind === 'status' && item.body.presentation === 'history-item-too-large'))
+    )
+  ) {
+    return { unavailable: 'incomplete' }
+  }
+  const { botProse: text } = structuredAgentSessionTurnReply(journal.items, turnItemId)
+  if (!text || isQuietBotResult(text)) {
+    return { unavailable: 'no_text' }
+  }
+  return Buffer.byteLength(JSON.stringify(text)) > AGENT_WAIT_REPLY_MAX_BYTES
+    ? { unavailable: 'too_large' }
+    : { text }
+}
+
+type JudgedSend =
+  | Exclude<WaitVerdict, { status: 'done' }>
+  | (Extract<WaitVerdict, { status: 'done' }> & { turnItemId: string })
+
+async function judgeSend(
+  observed: StructuredSendObservation,
+  chat: AgentSendChatTarget,
+  final: boolean
+): Promise<JudgedSend> {
+  const { sessionId, operationId, fingerprint } = chat
   if (observed.journal.cursor.epoch !== chat.epoch) {
     return { status: 'fenced', reason: 'context_replaced' }
   }
@@ -138,7 +210,12 @@ export async function readAgentSendVerdict(
     case 'success':
     case 'failure':
     case 'cancellation':
-      return { status: 'done', turn: placed.kind === 'turn' ? 'own' : 'shared', outcome }
+      return {
+        status: 'done',
+        turnItemId: sent.itemId,
+        turn: placed.kind === 'turn' ? 'own' : 'shared',
+        outcome
+      }
     case 'superseded':
       // Orca ended the record for a newer turn; that proves nothing about the agent's own end.
       return { status: 'unproven', reason: 'superseded' }

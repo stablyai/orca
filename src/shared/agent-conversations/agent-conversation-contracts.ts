@@ -118,12 +118,20 @@ export type AgentSendResult =
 /** Only `done` says the turn that took this message ended, and only `success` that it answered. */
 export type AgentWaitResult = { orcaSessionId?: string; requestId: string } & AgentWaitVerdict
 
+export const AGENT_WAIT_REPLY_MAX_BYTES = 256 * 1024
+
+export type AgentWaitReply =
+  | { text: string }
+  | { unavailable: 'no_text' | 'too_large' | 'incomplete' | 'unsupported_host' }
+
 export type AgentWaitVerdict =
   | {
       status: 'done'
       /** `shared`: the message joined a turn another message opened; its answer is not only this one's. */
       turn: 'own' | 'shared'
       outcome: 'success' | 'failure' | 'cancellation'
+      /** Only when requested for a successful turn opened by this message alone. */
+      reply?: AgentWaitReply
     }
   | { status: 'unproven'; reason: string }
   | {

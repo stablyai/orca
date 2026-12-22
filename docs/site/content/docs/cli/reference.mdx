@@ -309,6 +309,10 @@ Every agent, chat or terminal, has an Orca session ID (`orca_session_id:<id>`), 
 
 `agent wait <request-id>` waits, up to `--timeout` seconds (default 60, at most 600), for the turn that took that message, on the same host as the send. `done` means that turn ended, with its outcome; only `success` means it answered, and `shared` means the message joined a turn another message opened. `timed_out` means it is still queued or running; `unproven` means Orca can't tell which turn handled it; `fenced` means the chat's conversation was replaced; `refused` means the agent refused it before any turn. It exits 0 only for `done`, 2 for `timed_out` and 1 otherwise.
 
+Use `orca agent wait <request-id> --reply --json` to get Orca’s reply to this message even if other messages followed. As with bot replies, Orca can join several trailing assistant paragraphs from the same turn. It excludes tool output, reasoning and subagent text. Orca returns `result.reply.text` only for a successful turn that answered this message alone. Shared turns, failures and cancellations never include a reply. Check the outcome even when the command exits 0.
+
+For a successful turn of its own, `result.reply.unavailable` explains a missing answer. Reasons include `no_text` for a quiet turn, `incomplete` for shortened records, `too_large` for text over 256 KiB when JSON encoded, and `unsupported_host` for an older host. The latest message from `agent read` may belong to another request.
+
 ## Bots
 
 Bot commands run against the host selected by the current runtime. See [Bots quickstart](/docs/bots) for the app flow.

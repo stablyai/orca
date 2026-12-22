@@ -46,6 +46,7 @@ export const AgentWaitParams = lazyZodSchema(() =>
         isOrchestrationRetryRequestId,
         'The receipt is the request ID `orca agent send` printed'
       ),
+    reply: z.boolean().optional(),
     timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
   })
 )

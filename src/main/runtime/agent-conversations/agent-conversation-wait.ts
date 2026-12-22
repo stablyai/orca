@@ -15,6 +15,10 @@ import {
   type StructuredSendObservationHost
 } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { createKeyedTrailingEdgeCoalescer } from '../client/events/keyed-trailing-edge-coalescer'
+import {
+  conversationRecordReader,
+  resolveLineageRunningSession
+} from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { agentSendCallerKey } from './agent-conversation-send'
 import {
   admissionFence,
@@ -40,7 +44,7 @@ const JOURNAL_WAKE = { flushMs: 300, maxWaitMs: 2_000 }
  *  stored receipt for this caller and the accepting chat's own journal, never a later one. */
 export async function waitForAgentSend(
   ctx: RpcContext,
-  request: { requestId: string; timeoutMs?: number }
+  request: { requestId: string; timeoutMs?: number; reply?: boolean }
 ): Promise<AgentWaitResult> {
   const { requestId } = request
   const timeoutMs = Math.min(request.timeoutMs ?? AGENT_WAIT_DEFAULT_MS, AGENT_WAIT_MAX_MS)
@@ -72,6 +76,9 @@ export async function waitForAgentSend(
     return { requestId, status: 'refused', reason: 'send_refused', message: stored.data.message }
   }
   const { orcaSessionId, chat } = stored.data.receipt
+  if (request.reply && stored.data.receipt.requestId !== requestId) {
+    return { requestId, status: 'unproven', reason: 'receipt_mismatch' }
+  }
   const host = await requireInstalledStructuredHost(ctx, chat.sessionId)
   if (ctx.signal?.aborted) {
     return { requestId, orcaSessionId, status: 'unproven', reason: 'unread' }
@@ -81,8 +88,19 @@ export async function waitForAgentSend(
     chat,
     agentSendCallerKey(callerFingerprint),
     Math.max(0, deadline - Date.now()),
-    ctx.signal
+    ctx.signal,
+    request.reply
   )
+  if (verdict.status === 'done' && verdict.reply) {
+    // A /clear can leave the original journal readable under a different live conversation.
+    const running = resolveLineageRunningSession(
+      conversationRecordReader(host.deps.store),
+      orcaSessionId
+    )
+    if (running.kind !== 'here' || running.sessionId !== chat.sessionId) {
+      return { requestId, orcaSessionId, status: 'fenced', reason: 'session_replaced' }
+    }
+  }
   return { requestId, orcaSessionId, ...verdict }
 }
 
@@ -93,7 +111,8 @@ export async function watchAgentSend(
   chat: AgentSendChatTarget,
   callerKey: string,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  reply = false
 ): Promise<WaitVerdict> {
   if (signal?.aborted) {
     return { status: 'unproven', reason: 'unread' }
@@ -147,7 +166,7 @@ export async function watchAgentSend(
     let lastTimedOut: Extract<WaitVerdict, { status: 'timed_out' }> | null = null
     for (;;) {
       const before = changes
-      const verdict = await readOrUnread(host, chat, true, readController.signal)
+      const verdict = await readOrUnread(host, chat, reply, readController.signal)
       if (signal?.aborted) {
         return lastTimedOut ?? verdict
       }
@@ -186,10 +205,10 @@ export async function watchAgentSend(
 function readOrUnread(
   host: StructuredSendObservationHost,
   chat: AgentSendChatTarget,
-  final: boolean,
+  reply: boolean,
   signal?: AbortSignal
 ): Promise<WaitVerdict> {
-  return readAgentSendVerdict(host, chat, final, signal).catch((): WaitVerdict => ({
+  return readAgentSendVerdict(host, chat, true, signal, reply).catch((): WaitVerdict => ({
     status: 'unproven',
     reason: 'unread'
   }))

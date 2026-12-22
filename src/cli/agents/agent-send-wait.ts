@@ -9,9 +9,12 @@ import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
+  AGENT_WAIT_REPLY_MAX_BYTES,
+  type AgentWaitReply,
   type AgentSendResult,
   type AgentWaitResult
 } from '../../shared/agent-conversations/agent-conversation-contracts'
+import { escapeTerminalControlCharacters } from '../../shared/terminal/output/terminal-control-character-escape'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
@@ -50,21 +53,60 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const timeoutMs = seconds === undefined ? AGENT_WAIT_DEFAULT_MS : seconds * 1000
+    const requestId = getRequiredStringFlag(flags, 'request-id')
+    const reply = flags.get('reply') === true
     const response = await client
       .call<AgentWaitResult>(
         'agent.wait',
-        { requestId: getRequiredStringFlag(flags, 'request-id'), timeoutMs },
+        { requestId, timeoutMs, ...(reply ? { reply: true } : {}) },
         { timeoutMs: timeoutMs + AGENT_WAIT_CLIENT_GRACE_MS }
       )
       .catch((error: unknown) => {
         throw agentMethodMissing(error, client, 'wait', '')
       })
-    printResult(response, json, (result) =>
-      formatAgentWait(result, environmentFlag(flags, client), pairingCodeNote(flags))
+    const result = response.result
+    if (reply && result.requestId !== requestId) {
+      throw new RuntimeClientError('invalid_runtime_response', 'Orca answered a different request.')
+    }
+    if (
+      reply &&
+      result.status === 'done' &&
+      result.turn === 'own' &&
+      result.outcome === 'success'
+    ) {
+      // Older hosts ignore unknown wait options. Never substitute the chat's latest message.
+      if (!('reply' in result)) {
+        result.reply = { unavailable: 'unsupported_host' }
+      } else if (!validWaitReply(result.reply)) {
+        throw new RuntimeClientError('invalid_runtime_response', 'Invalid reply for this turn.')
+      }
+    } else if ('reply' in result) {
+      throw new RuntimeClientError('invalid_runtime_response', 'Unexpected reply for this turn.')
+    }
+    printResult(response, json, (value) =>
+      formatAgentWait(value, environmentFlag(flags, client), pairingCodeNote(flags), reply)
     )
     process.exitCode =
       response.result.status === 'done' ? 0 : response.result.status === 'timed_out' ? 2 : 1
   }
+}
+
+function validWaitReply(value: unknown): value is AgentWaitReply {
+  if (!value || typeof value !== 'object' || Object.keys(value).length !== 1) {
+    return false
+  }
+  if ('text' in value) {
+    return (
+      typeof value.text === 'string' &&
+      value.text.trim().length > 0 &&
+      Buffer.byteLength(JSON.stringify(value.text)) <= AGENT_WAIT_REPLY_MAX_BYTES
+    )
+  }
+  return (
+    'unavailable' in value &&
+    typeof value.unavailable === 'string' &&
+    ['no_text', 'incomplete', 'too_large', 'unsupported_host'].includes(value.unavailable)
+  )
 }
 
 // The send may have been admitted before these; any other failure is the host's own answer.
@@ -168,12 +210,23 @@ function pairingCodeNote(flags: Map<string, string | boolean>): string {
     : ''
 }
 
-function formatAgentWait(result: AgentWaitResult, environment: string, pairingNote = ''): string {
-  const read = result.orcaSessionId
-    ? `\`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}${environment}\`${pairingNote}`
-    : null
+function formatAgentWait(
+  result: AgentWaitResult,
+  environment: string,
+  pairingNote = '',
+  reply = false
+): string {
+  const read =
+    !reply && result.orcaSessionId
+      ? `\`orca agent read ${ORCA_SESSION_ADDRESS_PREFIX}${result.orcaSessionId}${environment}\`${pairingNote}`
+      : null
   switch (result.status) {
     case 'done':
+      if (reply && result.reply) {
+        return 'text' in result.reply
+          ? `done (success)\n${escapeTerminalControlCharacters(result.reply.text)}`
+          : `done (success), reply unavailable (${result.reply.unavailable})`
+      }
       return `done: the turn that took the message ended (${result.outcome}${result.turn === 'shared' ? ', shared with another message' : ''}).${result.outcome === 'success' && read ? ` Read the reply with ${read}.` : ''}`
     case 'timed_out':
       return `timed_out: ${result.stage === 'queued' ? 'the message is still queued' : result.stage === 'submitted' ? "the agent hasn't started a turn for it yet" : 'its turn is still running'}${result.blockedOn ? `, waiting for a person to answer a ${result.blockedOn === 'permission' ? 'permission request' : 'question'}` : ''}. Run the same wait again to keep waiting.`
