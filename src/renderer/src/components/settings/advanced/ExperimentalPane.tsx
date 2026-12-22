@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { Badge } from '../../ui/badge'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -272,7 +273,12 @@ export function ExperimentalPane({
         <SearchableSetting {...threadsView} id="experimental-threads-view" className="py-3">
           <div className="flex items-start justify-between gap-4">
             <div className="min-w-0 shrink space-y-1.5">
-              <Label htmlFor="threads-view-switch">{threadsView.title}</Label>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <Label htmlFor="threads-view-switch">{threadsView.title}</Label>
+                <Badge variant="warning">
+                  {t('terminal.attentionDeprecated.badge', 'Experimental')}
+                </Badge>
+              </div>
               <p className="text-xs text-muted-foreground">{threadsView.description}</p>
             </div>
             <Switch
