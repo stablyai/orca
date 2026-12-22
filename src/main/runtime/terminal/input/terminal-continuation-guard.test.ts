@@ -131,7 +131,7 @@ it.each([
   const { runtime } = terminal('claude', 65, '')
   const facts = runtime.terminalRunFacts
   facts.recordSpawnCommit({ id: 'pty', incarnationId: 'inc' })
-  facts.recordInput('pty', kind, data, Date.now() - 5000)
+  facts.recordInput('pty', kind, data, 1_700_000_000_000)
   try {
     const check = await runtime.prepareMoveInputCheck('pty')
     expect(check()).toBe(reason)
@@ -145,7 +145,7 @@ it.each([
 it('trusts a confirmed turn until the next typed input, even without a screen', async () => {
   const { runtime } = terminal('codex', 65, '')
   const facts = runtime.terminalRunFacts
-  const at = Date.now() - 5000
+  const at = 1_700_000_000_000
   const paneKey = 'tab:11111111-1111-4111-8111-111111111111'
   facts.recordSpawnCommit({ id: 'pty', incarnationId: 'inc', isReattach: true })
   Object.assign(runtime, {
@@ -171,6 +171,16 @@ it('trusts a confirmed turn until the next typed input, even without a screen', 
     facts.recordInput('pty', 'driving', '\r', at)
     expect((await runtime.prepareMoveInputCheck('pty'))()).toBeNull()
     facts.recordInput('pty', 'driving', '\x1b[A', at + 2)
+    expect((await runtime.prepareMoveInputCheck('pty'))()).toBe('draft')
+  } finally {
+    await runtime.onPtyExit('pty', 0)
+  }
+})
+
+it('keeps the visible answer when the footer was cropped on restore', async () => {
+  const { runtime } = terminal('claude', 65, '')
+  runtime.onPtyData('pty', paint(frames.claudeQuestionDraft.slice(0, -1)), 1)
+  try {
     expect((await runtime.prepareMoveInputCheck('pty'))()).toBe('draft')
   } finally {
     await runtime.onPtyExit('pty', 0)
