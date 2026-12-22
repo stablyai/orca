@@ -287,8 +287,7 @@ class PostgresTransaction implements CloudDatabase {
     }
     try {
       const rows = await runPostgres(this.client, this.prepared, sql, params)
-      if (this.suspectPlan) {
-        // An aborted transaction runs nothing but a rollback, so the caller rolled back to a savepoint.
+      if (this.suspectPlan && /^\s*rollback\s+to\b/i.test(sql)) {
         this.prepared?.recovered(this.suspectPlan)
         this.suspectPlan = undefined
       }
@@ -381,7 +380,7 @@ export async function runClientTransaction<T>(
       })
     }
     // Over an error the callback made of it, which wouldn't show what failed.
-    throw transaction.poisonedBy ?? transaction.suspectedPlan ?? error
+    throw (poison ? undefined : transaction.suspectedPlan) ?? error
   }
   afterCommit.run()
   return result

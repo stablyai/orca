@@ -206,6 +206,8 @@ describe.runIf(postgresUrl)('a table change under prepared statements', () => {
         await tx.query('SELECT size AS e FROM prepared_fruit WHERE id = ?', [1]).catch(() => {
           hidden++
         })
+        // Succeeds in an aborted transaction, too, so it is no sign that this one recovered.
+        await tx.query('/* nothing */')
       })
     const note = async () => (await newer.query('SELECT note FROM prepared_fruit'))[0]?.note
     await times(30, run)
