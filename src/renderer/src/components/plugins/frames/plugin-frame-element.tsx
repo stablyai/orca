@@ -10,7 +10,7 @@ import { refuseFocusWhile } from './plugin-frame-focus'
 export { moveFocusOutOfPluginFrames, refuseFocusWhile } from './plugin-frame-focus'
 
 /** A mounted plugin frame: a srcdoc `<iframe>` (browser clients) or an isolated `<webview>` guest. */
-export type PluginFrameElement = HTMLElement
+export type PluginFrameElement = HTMLElement & { getWebContentsId?: () => number }
 
 type GuestElement = HTMLElement & { send: (channel: string, ...args: unknown[]) => void }
 
@@ -109,7 +109,7 @@ export function PluginFrameView({
             refuseFocus(element)
           }}
           partition={guest.partition}
-          // Stays throttled: one unthrottled guest keeps the whole owner window's compositor unthrottled.
+          // Main lifts throttling only while both the panel and its owner are visible.
           webpreferences={ORCA_BROWSER_GUEST_WEB_PREFERENCES_ATTRIBUTE}
           src={guest.url}
           title={title}

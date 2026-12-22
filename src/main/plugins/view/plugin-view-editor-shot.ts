@@ -18,6 +18,7 @@ import {
   withPaintingWhileHidden
 } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
+import { keepPluginViewPainting } from './plugin-view-painting'
 import { focusEditorGuestForKeys } from './plugin-view-editor-key-focus'
 import { PLUGIN_SHOT_ACT_WINDOW_SHOWN_MESSAGE, pluginShotThemeDecision } from './plugin-shot-policy'
 import { resolvePluginViewEditor } from './plugin-view-target'
@@ -122,7 +123,7 @@ export async function shootPluginEditor(
   const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
   const captureId = randomUUID()
   return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
-    let wokeGuest: WebContents | undefined
+    let releaseGuest: (() => void) | undefined
     try {
       if (scratchDir) {
         await copyFile(filePath, shotPath)
@@ -169,9 +170,8 @@ export async function shootPluginEditor(
                 : each.id === drawn.guestContentsId
             )
         : undefined
-      if (guest?.getBackgroundThrottling()) {
-        guest.setBackgroundThrottling(false)
-        wokeGuest = guest
+      if (guest) {
+        releaseGuest = keepPluginViewPainting(guest)
       }
       await settlePluginFrameGuest(guest)
       if (acts) {
@@ -212,9 +212,7 @@ export async function shootPluginEditor(
         ...(scratchDir ? { copy: true as const } : {})
       }
     } finally {
-      if (wokeGuest && !wokeGuest.isDestroyed()) {
-        wokeGuest.setBackgroundThrottling(true)
-      }
+      releaseGuest?.()
       // Puts back the theme and the editor's size, and closes what the shot opened.
       await requestPluginViewFromRenderer(
         contents,

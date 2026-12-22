@@ -4,6 +4,7 @@ import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
 import { setupGuestShortcutForwarding } from '../../../browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'
 import { buildEditableContextMenuTemplate } from '../../../window/editing/editable-context-menu'
 import { isAllowedPluginFrameNavigation } from './plugin-frame-request-policy'
+import { trackDeclarativePanelVisibility } from './plugin-panel-throttling'
 
 /** `did-attach-webview`: per-guest fences the session cannot express, plus Orca's own input. */
 export function installPluginFrameGuestPolicies(
@@ -43,6 +44,10 @@ export function installPluginFrameGuestPolicies(
     browserPage: false
   })
   guest.once('destroyed', stopShortcuts)
+  const owner = BrowserWindow.fromWebContents(host)
+  if (owner) {
+    trackDeclarativePanelVisibility(owner, guest, frameKey)
+  }
   guest.on('context-menu', (_event, params) => {
     // Inputs only: Cut/Copy/Paste and spelling, as in Orca's own window. Popup opens at the cursor.
     const template = buildEditableContextMenuTemplate(params, guest, { plainText: true })

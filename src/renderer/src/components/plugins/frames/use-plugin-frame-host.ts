@@ -50,7 +50,8 @@ export function usePluginFrameHost(options: {
     trackHostCall,
     visible = true
   } = options
-  const [loadedFrameKey, setLoadedFrameKey] = useState<string | null>(null)
+  // Each load owns its visibility grant and probe, even when navigation reuses the frame key.
+  const [loadedDocument, setLoadedDocument] = useState<{ frameKey: string } | null>(null)
   const onUnresponsiveRef = useRef(options.onUnresponsive)
   const onGuestGoneRef = useRef(options.onGuestGone)
   // Why a ref: main rotates sessions without replacing the document or its in-flight calls.
@@ -65,14 +66,16 @@ export function usePluginFrameHost(options: {
   const getFrameWindow = useMemo(() => () => pluginFrameWindowOf(frameRef.current), [frameRef])
   usePluginFrameThemeSync(getFrameWindow)
 
+  const isDeclarative = Boolean(declarative)
   const watchdog = useMemo(
     () =>
       createPanelWatchdog({
+        declarative: isDeclarative,
         sendPing: (pingId) =>
           getFrameWindow()?.postMessage(pluginEvent(FRAME_EVENTS.ping, pingId), '*'),
         onUnresponsive: () => onUnresponsiveRef.current()
       }),
-    [getFrameWindow]
+    [getFrameWindow, isDeclarative]
   )
 
   // Why layout: the shell posts `ready` as soon as it parses, so listen before it can.
@@ -122,7 +125,7 @@ export function usePluginFrameHost(options: {
         })
       }
     }
-    const onReady = (): void => setLoadedFrameKey(frameKey)
+    const onReady = (): void => setLoadedDocument({ frameKey })
     const onGone = (): void => onGuestGoneRef.current?.()
     element.addEventListener('ipc-message', onMessage)
     element.addEventListener('dom-ready', onReady)
@@ -161,16 +164,34 @@ export function usePluginFrameHost(options: {
     })
   }, [frameKey, getFrameWindow, sessionToken])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Why not while hidden: a hidden page's timers are throttled, so a late pong could suspend a
     // healthy panel. Showing it again starts the watchdog, which pings at once.
-    if (!frameKey || loadedFrameKey !== frameKey || !visible) {
+    if (!frameKey || loadedDocument?.frameKey !== frameKey || !visible) {
       return
     }
-    // Install the shell's pong listener before pinging or a healthy frame may be suspended.
+    const guestId = isDeclarative ? pluginGuestId(frameRef.current) : null
+    const setVisible = window.api?.plugins?.setDeclarativePanelVisible
+    if (guestId !== null) {
+      setVisible?.(guestId, true)
+    }
     watchdog.start()
-    return () => watchdog.stop()
-  }, [frameKey, loadedFrameKey, visible, watchdog])
+    return () => {
+      watchdog.stop()
+      if (guestId !== null) {
+        setVisible?.(guestId, false)
+      }
+    }
+  }, [frameKey, frameRef, isDeclarative, loadedDocument, visible, watchdog])
 
-  return { onFrameLoad: () => setLoadedFrameKey(frameKey) }
+  return { onFrameLoad: () => setLoadedDocument(frameKey ? { frameKey } : null) }
+}
+
+function pluginGuestId(element: PluginFrameElement | null): number | null {
+  try {
+    return element?.getWebContentsId?.() ?? null
+  } catch {
+    // The guest detached between dom-ready and commit.
+    return null
+  }
 }
