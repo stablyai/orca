@@ -10682,7 +10682,6 @@
           "f9f127d664": "Yürütülebilir dosyayı, başlatma argümanlarını ve ortamı özelleştirin.",
           "f95b5c79b8": "Yükle",
           "fe4d630c94": "Belgeler",
-          "5200dac9da": "Sıfırla",
           "2e45ca29b6": "Komut",
           "1c9a9679ec": "{{value0}} kullanılabilirliği",
           "0d9e293a02": "Yenile",
@@ -14469,7 +14468,6 @@
           "2b3c4d5e6f": "Şuna uygula",
           "3c4d5e6f7a": "İstemci varsayılanını geçersiz kılar",
           "4d5e6f7a8b": "İstemci varsayılanını devralır",
-          "5e6f7a8b9c": "Sıfırla",
           "6f7a8b9cad": "Proje başına .orca/worktrees gibi göreli bir yol veya paylaşılan klasör için mutlak bir yol kullanın."
         },
         "agent-awake-copy": {
@@ -16793,7 +16791,6 @@
           "claudeCliNotFound": "Claude Code CLI bulunamadı. Claude Code'u yükleyin ve `{{command}}` komutunun {{pathVariable}} üzerinde bulunduğundan emin olun (yeni yüklediyseniz Orca'yı yeniden başlatın), ardından yeniden deneyin."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "Sıfırla",
           "previewLabel": "Önizleme",
           "previewBuiltin": "Orca’nın yerleşik biçimini kullanmak için boş bırakın.",
           "placeholder": {
@@ -17453,7 +17450,6 @@
             "6cefcdfba1": "Bunu daha sonra Kaynak Kontrolü AI ayarlarından değiştirebilirsiniz.",
             "c29f9cf266": "Bu istemi kaydet ve bir dahaki sefere bu incelemeyi gösterme",
             "ea4788705e": "İptal",
-            "7ec6abbf2a": "Sıfırla",
             "f4f3c9ca4a": "İstem şablonu",
             "b99c33cec5": "Ayarlar",
             "15c5d85706": "Ajan",
@@ -26091,7 +26087,6 @@
             "builtIn": "Yerleşik: noktalama işaretlerini, sayıları ve düzeltmeleri düzenle. İfadelerimi koru.",
             "edit": "Düzenle",
             "emptyHint": "Yerleşik talimatları kullanmak için boş bırakın.",
-            "reset": "Sıfırla",
             "cancel": "İptal",
             "save": "Kaydet"
           },

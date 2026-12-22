@@ -1,8 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Input } from '../../ui/input'
 import { Textarea } from '../../ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import {
   parseAgentDefaultEnvDraft,
   stringifyAgentDefaultEnvDraft,
@@ -48,12 +49,13 @@ export function AgentCommandOverrideInput({
     }
   }
 
+  const showReset = Boolean(cmdOverride) && !disabled
   const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
 
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{commandLabel}</span>
-      <div className="flex items-center gap-2">
+      <div className="relative">
         <Input
           aria-label={commandLabel}
           value={cmdDraft}
@@ -78,19 +80,10 @@ export function AgentCommandOverrideInput({
           spellCheck={false}
           aria-describedby={note ? noteId : undefined}
           variant="code"
-          className="h-7 flex-1"
+          adornment={showReset ? 'trailing' : 'none'}
+          className="h-7"
         />
-        {cmdOverride && !disabled && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={resetCmd}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
-        )}
+        {showReset && <FieldResetButton onReset={resetCmd} />}
       </div>
       {note ? (
         <p id={noteId} className="text-2xs text-muted-foreground">
@@ -136,6 +129,10 @@ export function AgentDefaultArgsInput({
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
   const { pending, write } = useAgentLaunchFieldWrite()
+  const showReset =
+    argsOverride !== defaultArgs ||
+    argsDraft !== defaultArgs ||
+    Boolean(onResetArgs && choiceChips?.length)
   const chipFlags = choiceChips?.map((chip) => chip.flag).join(' ')
   useLayoutEffect(() => {
     const input = inputRef.current
@@ -179,9 +176,12 @@ export function AgentDefaultArgsInput({
           {t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')}
         </span>
       )}
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="relative min-w-0">
         <div
-          className="scrollbar-sleek relative max-h-42 min-h-7 min-w-0 flex-1 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.75 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30"
+          className={cn(
+            'scrollbar-sleek relative max-h-42 min-h-7 min-w-0 overflow-x-hidden overflow-y-auto rounded-md border border-input px-3 py-0.75 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30',
+            showReset && 'pr-8'
+          )}
           onBlur={(event) => {
             if (
               !(containsFocus
@@ -265,15 +265,12 @@ export function AgentDefaultArgsInput({
             className="block min-h-5 max-w-full [field-sizing:content] [overflow-wrap:anywhere]"
           />
         </div>
-        {(argsOverride !== defaultArgs ||
-          argsDraft !== defaultArgs ||
-          Boolean(onResetArgs && choiceChips?.length)) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
+        {showReset && (
+          <FieldResetButton
+            placement="top-right"
+            className="top-0.5 right-1"
             disabled={disabled}
-            onClick={() => {
+            onReset={() => {
               if (!onDraftChange) {
                 setDraft(argsDraft)
               }
@@ -283,10 +280,7 @@ export function AgentDefaultArgsInput({
                 () => setDraft((current) => (current === argsDraft ? null : current))
               )
             }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          />
         )}
       </div>
       {note ? <p className="text-[11px] text-muted-foreground">{note}</p> : null}
@@ -331,12 +325,13 @@ export function AgentDefaultEnvInput({
     }
   }
 
+  const showReset = draftSeed !== defaultEnvText || envDraft !== defaultEnvText
   const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
 
   return (
     <div className="flex flex-col gap-1">
       <span className="text-xs text-muted-foreground">{environmentLabel}</span>
-      <div className="flex items-center gap-2">
+      <div className="relative">
         <Input
           aria-label={environmentLabel}
           value={envDraft}
@@ -366,14 +361,12 @@ export function AgentDefaultEnvInput({
           aria-invalid={envDraftError ? true : undefined}
           aria-describedby={envDraftError ? envDraftErrorId : undefined}
           variant="code"
-          className="h-7 flex-1"
+          adornment={showReset ? 'trailing' : 'none'}
+          className="h-7"
         />
-        {(draftSeed !== defaultEnvText || envDraft !== defaultEnvText) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
+        {showReset && (
+          <FieldResetButton
+            onReset={() => {
               setDraft(envDraft)
               write(
                 defaultEnvText,
@@ -384,10 +377,7 @@ export function AgentDefaultEnvInput({
                 }
               )
             }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          />
         )}
       </div>
       {envDraftError && (

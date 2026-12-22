@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info } from 'lucide-react'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Input } from '../../ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -70,7 +70,7 @@ export function AgentSessionSourceHomeInput({
           </TooltipContent>
         </Tooltip>
       </span>
-      <div className="flex items-center gap-2">
+      <div className="relative">
         <Input
           aria-label={label}
           value={draft}
@@ -89,21 +89,16 @@ export function AgentSessionSourceHomeInput({
           placeholder={runtimeLabel}
           spellCheck={false}
           variant="code"
-          className="h-7 flex-1"
+          adornment={value.trim() ? 'trailing' : 'none'}
+          className="h-7"
         />
         {value.trim() && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={() => {
+          <FieldResetButton
+            onReset={() => {
               onSave('')
               setDraft('')
             }}
-            className="h-7 shrink-0 text-xs text-muted-foreground hover:text-foreground"
-          >
-            {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-          </Button>
+          />
         )}
       </div>
     </div>

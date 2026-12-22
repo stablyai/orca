@@ -9,7 +9,7 @@ import {
   normalizeDesktopTerminalScrollbackRows,
   DESKTOP_TERMINAL_SCROLLBACK_ROW_PRESETS as SCROLLBACK_PRESETS_ROWS
 } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
-import { Button } from '../../ui/button'
+import { FieldResetButton } from '../../ui/field-reset-button'
 import { Input } from '../../ui/input'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
@@ -83,6 +83,7 @@ export function TerminalAdvancedSection({
       setWordSeparatorDraft(wordSeparator ?? TERMINAL_DEFAULT_WORD_SEPARATOR)
     }
   }
+  const wordSeparatorChanged = wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR
   const commitWordSeparatorDraft = (draft: string): void => {
     setWordSeparatorDraft(draft)
     updateSettings({ terminalWordSeparator: toWordSeparatorSetting(draft) })
@@ -231,24 +232,19 @@ export function TerminalAdvancedSection({
           )}
           control={
             <div className="flex w-56 flex-col items-end gap-1">
-              <div className="flex w-full items-center gap-1">
+              <div className="relative w-full">
                 <Input
                   aria-label={wordSeparatorsLabel}
                   value={wordSeparatorDraft}
                   onChange={(e) => commitWordSeparatorDraft(e.target.value)}
                   variant="code"
                   spellCheck={false}
-                  className="min-w-0 flex-1"
+                  adornment={wordSeparatorChanged ? 'trailing' : 'none'}
                 />
-                {wordSeparatorDraft !== TERMINAL_DEFAULT_WORD_SEPARATOR ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
-                  >
-                    {t('auto.components.settings.AgentsPane.5200dac9da', 'Reset')}
-                  </Button>
+                {wordSeparatorChanged ? (
+                  <FieldResetButton
+                    onReset={() => commitWordSeparatorDraft(TERMINAL_DEFAULT_WORD_SEPARATOR)}
+                  />
                 ) : null}
               </div>
               {wordSeparatorDraft && !wordSeparatorDraft.includes(' ') ? (

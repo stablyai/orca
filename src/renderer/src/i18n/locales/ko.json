@@ -9558,7 +9558,6 @@
           "f9f127d664": "실행 파일, 실행 인수 및 환경을 사용자 지정합니다.",
           "f95b5c79b8": "설치",
           "fe4d630c94": "문서",
-          "5200dac9da": "재설정",
           "2e45ca29b6": "명령",
           "1c9a9679ec": "{{value0}} 사용 가능 여부",
           "0d9e293a02": "새로고침",
@@ -13509,7 +13508,6 @@
           "2b3c4d5e6f": "적용 대상",
           "3c4d5e6f7a": "클라이언트 기본값 재정의",
           "4d5e6f7a8b": "클라이언트 기본값 상속",
-          "5e6f7a8b9c": "재설정",
           "6f7a8b9cad": "프로젝트별로는 .orca/worktrees 같은 상대 경로를, 공유 폴더에는 절대 경로를 사용하세요."
         },
         "ProviderHostScopeControl": {
@@ -15658,7 +15656,6 @@
           "claudeCliNotFound": "Claude Code CLI를 찾을 수 없습니다. Claude Code를 설치하고 `{{command}}`가 {{pathVariable}}에 있는지 확인한 다음(방금 설치했다면 Orca를 다시 시작) 다시 시도하세요."
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "초기화",
           "previewLabel": "미리보기",
           "previewBuiltin": "Orca의 기본 제공 형식을 사용하려면 비워 두세요.",
           "placeholder": {
@@ -16341,7 +16338,6 @@
             "startAgent": "에이전트 시작"
           },
           "SourceControlAgentActionDialogForm": {
-            "7ec6abbf2a": "재설정",
             "f4f3c9ca4a": "프롬프트 템플릿",
             "b99c33cec5": "설정",
             "15c5d85706": "에이전트",
@@ -25011,7 +25007,6 @@
             "builtIn": "기본 제공: 문장 부호, 숫자, 정정을 바로잡습니다. 내 표현은 유지합니다.",
             "edit": "편집",
             "emptyHint": "기본 지침을 쓰려면 비워 두세요.",
-            "reset": "재설정",
             "cancel": "취소",
             "save": "저장"
           },

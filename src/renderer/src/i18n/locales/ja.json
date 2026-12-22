@@ -9565,7 +9565,6 @@
           "f9f127d664": "実行ファイル、起動引数、環境をカスタマイズします。",
           "f95b5c79b8": "インストール",
           "fe4d630c94": "ドキュメント",
-          "5200dac9da": "リセット",
           "2e45ca29b6": "コマンド",
           "1c9a9679ec": "{{value0}} の利用可否",
           "0d9e293a02": "更新",
@@ -13516,7 +13515,6 @@
           "2b3c4d5e6f": "適用先",
           "3c4d5e6f7a": "クライアントのデフォルトを上書き",
           "4d5e6f7a8b": "クライアントのデフォルトを継承",
-          "5e6f7a8b9c": "リセット",
           "6f7a8b9cad": "プロジェクトごとの場所には .orca/worktrees のような相対パス、共有フォルダーには絶対パスを使います。"
         },
         "ProviderHostScopeControl": {
@@ -15669,7 +15667,6 @@
           "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`{{command}}` が {{pathVariable}} に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。"
         },
         "StatusBarUsageFormatSetting": {
-          "reset": "リセット",
           "previewLabel": "プレビュー",
           "previewBuiltin": "空欄にすると Orca の組み込みフォーマットを使用します。",
           "placeholder": {
@@ -16352,7 +16349,6 @@
             "startAgent": "Agent を起動"
           },
           "SourceControlAgentActionDialogForm": {
-            "7ec6abbf2a": "リセット",
             "f4f3c9ca4a": "プロンプトテンプレート",
             "b99c33cec5": "設定",
             "15c5d85706": "Agent",
@@ -25022,7 +25018,6 @@
             "builtIn": "組み込み: 句読点、数字、言い直しを修正します。言い回しはそのまま残します。",
             "edit": "編集",
             "emptyHint": "組み込みの指示を使う場合は空欄のままにしてください。",
-            "reset": "リセット",
             "cancel": "キャンセル",
             "save": "保存"
           },

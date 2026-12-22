@@ -35,8 +35,9 @@ export function FieldResetButton({
           disabled={disabled}
           aria-label={ariaLabel ?? label}
           className={cn(
-            'absolute right-1',
-            placement === 'top-right' ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            'absolute',
+            // Top-right clears a classic textarea scrollbar; pair it with pr-10 on the field.
+            placement === 'top-right' ? 'top-1.5 right-4' : 'top-1/2 right-1 -translate-y-1/2',
             className
           )}
           onClick={onReset}
