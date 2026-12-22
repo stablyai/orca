@@ -1,5 +1,5 @@
 import { useGitHubOperationScope, useGitHubOperationScopes } from './useGitHubOperationScope'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from 'react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -7,6 +7,7 @@ import type { GitHubAssignableUser } from '../../../../../shared/github/pull-req
 import {
   clearMetadataRequestStore,
   createMetadataRequestStore,
+  getFreshMetadata,
   loadMetadata
 } from '../metadata/metadata-request-cache'
 import { forEachFairlyWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
@@ -116,22 +117,23 @@ export function useRepoLabelsBySources(sources: readonly GitHubLabelSource[]): {
   const [settled, setSettled] = useState<ReadonlyMap<string, SourceLabels>>(new Map())
   const getSource = useEffectEvent((key: string) => sourceByKey.get(key))
 
+  // Before paint, so expired labels are never shown or selectable while they reload.
+  useLayoutEffect(() => {
+    setSettled(
+      new Map(
+        splitRequestKey(requestKey).flatMap((key) => {
+          const cached = getFreshMetadata(slugLabelStore, key)
+          return cached ? [[key, { labels: cached.data, error: null }] as const] : []
+        })
+      )
+    )
+  }, [requestKey])
+
   useEffect(() => {
     let cancelled = false
     const requests = splitRequestKey(requestKey).flatMap((key) => {
       const source = getSource(key)
       return source ? [{ key, source }] : []
-    })
-    if (requests.length === 0) {
-      return
-    }
-    // Keep loaded labels on screen, but let a failed source read as loading while it retries.
-    setSettled((current) => {
-      const kept = requests.flatMap(({ key }) => {
-        const result = current.get(key)
-        return result && result.error === null ? [[key, result] as const] : []
-      })
-      return kept.length === current.size ? current : new Map(kept)
     })
     void forEachFairlyWithConcurrency(
       requests,
