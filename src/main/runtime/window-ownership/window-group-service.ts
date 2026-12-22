@@ -55,6 +55,8 @@ import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { deliverLateHeldPtyInput } from './window-ownership-pty-binding'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
@@ -100,6 +102,21 @@ export class WindowGroupOwnership {
       ? ptyTabResolver(this.state, this.read(ws))(ptyId)
       : undefined
     return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
+  }
+
+  deliverLateHeldInput(
+    ptyId: string,
+    segs: readonly MainHeldPtyInputSegment[],
+    allowed: ReadonlySet<WorkspaceIdentity>
+  ): void {
+    deliverLateHeldPtyInput(
+      this.state,
+      this.ports(),
+      (id) => this.ownerOfPty(id),
+      ptyId,
+      segs,
+      allowed
+    )
   }
 
   /** The window drawing the browser tab that shows a page (R4: the extension's page lookup). */

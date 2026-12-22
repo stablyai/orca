@@ -14,10 +14,7 @@ import {
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
-import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -27,6 +24,7 @@ import {
   initializeMainProcessRuntime,
   configureRuntimeServices
 } from '../startup/runtime-startup/main-process-runtime-service'
+import { loadStoredBotGroups } from '../bots/bot-group-runtime-registry'
 import { desktopAutomationService, loadBotSubsystemsForProfile } from './bot-subsystems-demand'
 import { createRendererShutdownCheckpointService } from './renderer-shutdown-checkpoint-service'
 import { setupMainProcessPlugins } from '../startup/plugin-startup/lazy-main-process-plugins'
@@ -242,6 +240,7 @@ export async function composeDesktopCore(
     awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup,
     registerCleanup: deps.registerCleanup
   })
+  await loadStoredBotGroups(runtime)
   if (!native.isServeMode()) {
     // Converted only by the desktop quit.
     runtime.allowOrchestrationDbConversion()
@@ -277,10 +276,8 @@ export async function composeDesktopCore(
   installAgentTurnWorktreeActivity()
   await setupMainProcessPlugins(core, store)
   startBrowserAutomation(core, runtime, native, paths.userData)
-  let releaseProviderMaintenance: () => void = () => {}
-  const providerMaintenanceReady = new Promise<void>((resolve) => {
-    releaseProviderMaintenance = resolve
-  })
+  const { promise: providerMaintenanceReady, resolve: releaseProviderMaintenance } =
+    Promise.withResolvers<void>()
   registerDeferredDesktopCoreServices(
     core,
     runtime,
@@ -292,24 +289,21 @@ export async function composeDesktopCore(
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   startDeferredProviderSync(providerMaintenanceReady, deps)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  startCodexHooks({
-    startAfter: providerMaintenanceReady,
-    pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
-    isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
-    resolveLaunchHome: () => {
+  startDesktopAgentHooks({
+    store,
+    providerMaintenanceReady,
+    isPackaged: paths.isPackaged,
+    installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
+    isQuitting: native.isQuitting,
+    resolveCodexAccountHomes: () =>
+      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
+    resolveCodexLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
       }
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: native.isQuitting,
-      shouldHydrateShellPath: paths.isPackaged
-    })
-  }
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store, runtime)

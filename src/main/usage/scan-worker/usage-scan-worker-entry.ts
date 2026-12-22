@@ -22,6 +22,8 @@ import type {
   UsageScanWorkerValue
 } from './usage-scan-worker-protocol'
 import {
+  canKeepCodexUsageCache,
+  loadUsageSourceCache,
   readUsageSourceCache,
   splitUsageCacheFile,
   writeUsageSourceCache,
@@ -102,13 +104,21 @@ async function runScan(
       }
     }
     case 'codex': {
+      const previous = await loadUsageSourceCache<CodexUsagePersistedFile>(
+        request.sourceCache,
+        'codex'
+      )
       const result = await scanCodexUsageFiles(
         request.worktrees,
-        await readUsageSourceCache<CodexUsagePersistedFile>(request.sourceCache),
+        previous.sources,
         onFilesScanned,
         (files) => checkpointSourceCache(() => writeUsageSourceCache(request.sourceCache, files))
       )
-      await persistSourceCache(request.sourceCache, result.processedFiles)
+      if (
+        !(await canKeepCodexUsageCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
       return {
         operation: 'scan',
         providerId: 'codex',

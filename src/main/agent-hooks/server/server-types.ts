@@ -18,6 +18,8 @@ export type HookServerStartOptions = {
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
+  hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -87,6 +89,16 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   acceptedReply?: { text: string; leadTurnKey: number }
 }
 
+/** A row this server stamped; tracker callbacks see only the shared payload type. */
+export function isServerRow(row: AgentHookEventPayload): row is EnrichedAgentHookEventPayload {
+  return (
+    'receivedAt' in row &&
+    typeof row.receivedAt === 'number' &&
+    'stateStartedAt' in row &&
+    typeof row.stateStartedAt === 'number'
+  )
+}
+
 // Persist non-agent work too: mainAgent cannot describe shell/cron/notification work that affects hydration.
 export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
@@ -105,6 +117,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  turnBootId?: string
   launchTokenHash?: string
 }
 

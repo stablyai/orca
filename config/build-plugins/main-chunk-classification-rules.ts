@@ -34,6 +34,38 @@ export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
   '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts'
 ] as const
 
+// Profiles with a Git project start the cleanup runner after first paint; it loads on first use otherwise.
+export const PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK = 'packed-backend-lazy-workspace-cleanup'
+export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
+  '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
+] as const
+
+// @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
+export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
+export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
+  '/src/main/daemon/emulation/headless-emulator-entry.ts'
+] as const
+
+// Desktop IPC and commands that statically use the hub, outside the browser directory.
+export const DESKTOP_BROWSER_MODULE_PATHS = [
+  '/src/main/browser-passwords/',
+  '/src/main/runtime/browser/',
+  '/src/main/ipc/browser/',
+  '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/ipc/doc-preview-grant-ipc.ts'
+] as const
+
+export const WSL_STARTUP_ROOT_SUFFIXES = [
+  '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts',
+  '/src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts',
+  '/src/main/telemetry/wsl-usage-reporter.ts',
+  // A restored WSL editor starts its watcher before any workspace command.
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl.ts',
+  '/src/main/ipc/filesystem/watchers/filesystem-watcher-wsl-root-stat-retry.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-process-exit.ts',
+  '/src/main/ipc/filesystem/watchers/wsl-watcher-spawn.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -48,6 +80,13 @@ export const DESKTOP_BOOT_ROOT_SUFFIXES = [
 
 // Post-first-paint startup maintenance, recovery, and push helpers stay isolated from heavy lazy domains.
 export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
+  // Diagnostics and restart hooks can run without ever opening a browser.
+  '/src/main/crash-reporting/capture/gpu-crash-diagnostics.ts',
+  '/src/main/crash-reporting/process-exits/process-gone-recorder.ts',
+  '/src/main/crash-reporting/minidumps/minidump-file-source.ts',
+  '/src/main/crash-reporting/minidumps/minidump-crash-signature.ts',
+  '/src/main/providers/accounts/agent-auth-restart-preservation.ts',
+  '/src/main/core-desktop/update-restart-preservation.ts',
   '/src/main/startup/profile-startup/dev-education-suppression.ts',
   '/src/main/startup/quit/installed-bundle-replaced-prompt.ts',
   '/src/main/startup/pty-startup/legacy-worker-renderer-recovery.ts',
@@ -67,8 +106,9 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/star-nag/service.ts',
   '/src/main/plugins/installation/plugin-git-temp-sweep.ts',
   '/src/main/ipc/skills/skills.ts',
-  '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts',
   '/src/main/workspaces/removal/worktree-trash.ts',
+  // Boot agentSession RPCs and on-demand workspace cleanup share it; in either lazy chunk the other would load both.
+  '/src/main/native-chat/chat-files/chat-file-cleanup.ts',
   '/src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts',
   '/src/main/opencode/status-hooks/opencode-status-plugin-startup-refresh.ts',
   '/src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts',
@@ -91,6 +131,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
   '/src/main/browser/client-hosts/leases/paired-runtime-browser-authority-identity.ts',
+  // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
+  '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
+  '/src/main/window/editing/editable-context-menu.ts',
+  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',
@@ -134,6 +178,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  // Chat status lines the Google setup cards share with lazy-bots and orchestration-db cards.
+  '/src/main/bots/bot-chat-status-line.ts',
+  // Google Docs and Telegram share this pattern. PR refresh must not pull in bots through it.
+  '/src/shared/markdown/markdown-glob-stars.ts',
   // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
   // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
   '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',

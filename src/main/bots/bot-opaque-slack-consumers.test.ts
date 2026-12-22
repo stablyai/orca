@@ -273,7 +273,6 @@ describe('opaque Slack thread consumers', () => {
       }),
       hostAccountId: () => 'acct-owner',
       hostId: () => 'host-1',
-      markPressed: vi.fn(),
       changed: vi.fn(),
       sendOwedMail: vi.fn(),
       act: async () => ({ ok: true, value: { ok: true, result: {} } }),

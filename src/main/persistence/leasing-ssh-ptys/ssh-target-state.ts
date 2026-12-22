@@ -24,6 +24,12 @@ export type SshTargetStateOperations = {
   scheduleSave: (domains: ProfileSaveDomains) => void
 }
 
+let sshTargetsRevision = 0
+
+export function getSshTargetsRevision(): number {
+  return sshTargetsRevision
+}
+
 export function getSshTargets(state: PersistedState): SshTarget[] {
   return (state.sshTargets ?? []).map(normalizeSshTarget)
 }
@@ -36,6 +42,7 @@ export function getSshTarget(state: PersistedState, id: string): SshTarget | und
 export function addSshTarget(operations: SshTargetStateOperations, target: SshTarget): void {
   // Replace the array to invalidate identity-cached automation projections.
   operations.state.sshTargets = [...(operations.state.sshTargets ?? []), normalizeSshTarget(target)]
+  sshTargetsRevision += 1
   operations.scheduleSave(['sshTargets'])
 }
 
@@ -68,6 +75,7 @@ export function updateSshTarget(
   }
   // Invalidate identity-cached lists after mutating the shared row.
   operations.state.sshTargets = [...(operations.state.sshTargets ?? [])]
+  sshTargetsRevision += 1
   operations.scheduleSave(['sshTargets', 'retiredWorktreeNamesByNamespace'])
   return { ...target }
 }
@@ -82,6 +90,7 @@ export function removeSshTarget(operations: SshTargetStateOperations, id: string
   }
   operations.state.sshTargets = nextTargets
   operations.state.sshPtyConsumerRecoveries = nextRecoveries
+  sshTargetsRevision += 1
   operations.protectedSecrets.removeRetainedBlob(sshPtyOwnerLeaseSecretSlot(id))
   operations.scheduleSave(['sshTargets', 'sshPtyConsumerRecoveries'])
 }

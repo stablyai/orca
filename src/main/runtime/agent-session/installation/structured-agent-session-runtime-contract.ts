@@ -1,3 +1,4 @@
+import type { PiExtensionPolicy } from '../../../pi/rpc/launch/pi-chat-roster'
 import type { TeammateHomeBots } from '../records/agent-session-record-home-names'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
@@ -39,6 +40,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** Key id this host's claims are minted under. */
   claimKeyId: string
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
+  createWorkspacePathResolver?: () => (workspaceId: string) => Promise<string | null>
   resolveCodexCommand?: (options?: {
     pathEnv?: string | null
     homePath?: string
@@ -60,8 +62,10 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
-  /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
-  piManagedExtensionsEnabled?: () => boolean
+  /** This host's opt-in to background compaction while an agent works where supported. */
+  nativeChatBackgroundCompaction?: () => boolean
+  /** How this host delivers Pi Chat subagent status. */
+  piExtensionPolicy?: () => PiExtensionPolicy
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
   nativeChatPromptSuggestions?: () => boolean
   /** This host's opt-in to Codex chats sharing capped app-servers, read when a chat starts one. */
@@ -179,7 +183,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   /** That account home, prepared for a start of `record` in `launchDirectory`. */
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
-    launchDirectory: string
+    launchDirectory: string,
+    accountFence?: AgentSessionAccountHome
   ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
@@ -187,6 +192,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
     | 'onIdleProviderDeath'
     | 'onUserClosedProvider'
     | 'onProviderSwitched'
+    | 'onContextCleared'
     | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
     | 'statusSink'
   >

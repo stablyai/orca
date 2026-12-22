@@ -1,3 +1,5 @@
+import type { Serializable } from 'node:child_process'
+import { encodeStructuredValue } from '../../../../shared/runtime/structured-json-codec'
 import type {
   WslTranscriptFsProcessCall,
   WslTranscriptFsProcessRequest
@@ -36,14 +38,16 @@ export function sendWslTranscriptFsProcessRequest<T>(args: {
     }
     args.signal.addEventListener('abort', onAbort, { once: true })
     try {
-      args.slot.child.send(
-        { ...args.request, id: args.id } as WslTranscriptFsProcessRequest,
-        (error) => {
-          if (error && args.slot.active?.id === args.id) {
-            args.onTransportFailure(error)
-          }
+      const message = { ...args.request, id: args.id } as WslTranscriptFsProcessRequest
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: encodeStructuredValue produces JSON-serializable payloads.
+      const wire = (
+        args.slot.structuredJson ? encodeStructuredValue(message) : message
+      ) as Serializable
+      args.slot.child.send(wire, (error) => {
+        if (error && args.slot.active?.id === args.id) {
+          args.onTransportFailure(error)
         }
-      )
+      })
     } catch (error) {
       args.onTransportFailure(error)
     }

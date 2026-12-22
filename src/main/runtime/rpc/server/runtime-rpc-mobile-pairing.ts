@@ -2,7 +2,11 @@ import type { MobilePairingConnectionMode } from '../../../../shared/remote-runt
 import { withTestRelayInvite } from './pairing/runtime-relay-test-invite'
 import { NETWORK_EXPOSURE_FAILED_GUIDANCE } from './pairing/network/network-exposure-guidance'
 import { createOwnerPairingAdminContext } from './pairing/pairing-offer-requests'
-import { hasPendingMobileOfferRequiringRotation } from './pairing/pairing-offer-expiry'
+import {
+  hasPendingMobileOfferRequiringRotation,
+  MOBILE_PAIRING_OFFER_TTL_MS
+} from './pairing/pairing-offer-expiry'
+import { sanitizeDeviceLabel } from '../../../../shared/remote-runtime/pairing/device-key-proof'
 import {
   createDelegatedPhoneServerOffer,
   createPairedDesktopMobileOffer,
@@ -142,17 +146,35 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
     return request
   }
 
+  /** The code for one phone signed in to this account, over Relay only. It neither replaces nor waits
+   *  for the QR on screen. */
+  async createAccountPhoneOffer(deviceName: string | undefined): Promise<MobilePairingOffer> {
+    this.discardExpiredMobileOffers()
+    return await this.createAutomaticMobilePairingOffer(
+      {
+        name: sanitizeDeviceLabel(deviceName, `Mobile ${new Date().toLocaleDateString()}`),
+        offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS,
+        reach: 'relay',
+        separate: true
+      },
+      this.mobilePairingOfferGeneration
+    )
+  }
+
+  // Expired offers leave through discard so their Relay invites are revoked too.
+  private discardExpiredMobileOffers(): void {
+    for (const expired of this.deviceRegistry?.listExpiredPairingOffers('mobile') ?? []) {
+      this.discardPendingMobilePairingDevice(expired.deviceId)
+    }
+  }
+
   protected async createMobilePairingOfferSerial(
     args: MobilePairingOfferArgs & { reach: RuntimePairingReach },
     generation: number
   ): Promise<MobilePairingOffer> {
     // Renderer input is untrusted; only explicit local-only may suppress Relay provisioning.
     const connectionMode = args.connectionMode === 'local-only' ? 'local-only' : 'automatic'
-    const registry = this.deviceRegistry
-    // Expired offers leave through discard so their Relay invites are revoked too.
-    for (const expired of registry?.listExpiredPairingOffers('mobile') ?? []) {
-      this.discardPendingMobilePairingDevice(expired.deviceId)
-    }
+    this.discardExpiredMobileOffers()
     if (connectionMode === 'local-only') {
       return this.createLocalMobilePairingOffer(args)
     }
@@ -222,7 +244,8 @@ export class RuntimeRpcMobilePairing extends RuntimeRpcBotShareOffers {
         validatePrerequisites: (prereqArgs) => this.validatePairingOfferPrerequisites(prereqArgs),
         getRelayProvider: () => this.mobileRelayPairingProvider,
         installRelayProvider: this.mobileRelayPairingProviderInstaller,
-        isGenerationCurrent: (gen) => gen === this.mobilePairingOfferGeneration,
+        isGenerationCurrent: (gen) =>
+          args.separate === true || gen === this.mobilePairingOfferGeneration,
         getDeviceRegistry: () => this.deviceRegistry,
         getE2EEPublicKey: () => this.getE2EEPublicKey(),
         createDirectOffer: (directArgs) =>

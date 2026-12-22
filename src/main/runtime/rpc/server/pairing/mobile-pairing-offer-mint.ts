@@ -31,6 +31,8 @@ export type AutomaticMobilePairingArgs = {
   offerTtlMs?: number
   createdByDeviceId?: string
   reach: RuntimePairingReach
+  /** A new offer that leaves every other one as it is. */
+  separate?: boolean
 }
 
 export type AutomaticMobilePairingHost = {
@@ -51,6 +53,7 @@ export type AutomaticMobilePairingHost = {
     createdByDeviceId?: string
     reach?: RuntimePairingReach
     deviceId?: string
+    separate?: boolean
   }) =>
     | PairingOfferUnavailable
     | {
@@ -102,16 +105,20 @@ export async function mintAutomaticMobilePairingOffer(
     return prerequisites
   }
   const registry = prerequisites.deviceRegistry
-  const pending = registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
-  const switchingPendingPolicy = hasPendingMobileOfferRequiringRotation(
-    registry.listPendingDevices('mobile', args.createdByDeviceId),
-    {
-      connectionMode: 'automatic',
-      hasReusablePending: pending != null,
-      reach: args.reach,
-      createdByDeviceId: args.createdByDeviceId
-    }
-  )
+  const pending = args.separate
+    ? null
+    : registry.getPendingDevice('mobile', args.offerTtlMs, [], args.createdByDeviceId)
+  const switchingPendingPolicy =
+    !args.separate &&
+    hasPendingMobileOfferRequiringRotation(
+      registry.listPendingDevices('mobile', args.createdByDeviceId),
+      {
+        connectionMode: 'automatic',
+        hasReusablePending: pending != null,
+        reach: args.reach,
+        createdByDeviceId: args.createdByDeviceId
+      }
+    )
   // Unbound legacy automatic rows cannot be re-shown.
   const needsRotation = Boolean(
     args.rotate || switchingPendingPolicy || (pending != null && pending.relayBinding === undefined)

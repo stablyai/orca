@@ -18,6 +18,7 @@ import { TerminalPaneMobileDriverPortals } from '../mobile-driver/TerminalPaneMo
 import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProcessExitPortals'
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
+import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
@@ -208,6 +209,18 @@ export function TerminalPaneSurface({
       <TerminalPaneProcessExitPortals controller={controller} />
       <TerminalPaneSshReconnectPortals controller={controller} />
       {daemonActions.pending && <DaemonActionDialog api={daemonActions} />}
+      {isVisible &&
+        !contextMenu.open &&
+        !controller.terminalLinkActionRequest &&
+        managedPanes.map((pane) => (
+          <TerminalUrlHover
+            key={pane.leafId}
+            paneId={pane.id}
+            terminal={pane.terminal}
+            worktreeId={worktreeId}
+            paneTransportsRef={paneTransportsRef}
+          />
+        ))}
       <TerminalPaneLazyOverlays
         controller={controller}
         paneOnClient={paneOnClient}

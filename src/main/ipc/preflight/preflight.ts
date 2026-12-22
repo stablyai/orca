@@ -55,7 +55,8 @@ export function registerPreflightHandlers(
     'preflight:check',
     async (
       _event,
-      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
+      args?: PreflightRuntimeContext &
+        PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean }
     ): Promise<PreflightStatus> => {
       return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
     }

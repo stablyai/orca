@@ -37,6 +37,7 @@ type DeliveryDeps = {
 }
 
 const MISSING_KEY_PREFIX = 'No API key found for '
+const OAUTH_REFRESH_PREFIX = 'OAuth refresh failed for '
 const DEAD_OAUTH_GRANT = /invalid_grant|invalid_token|unauthorized_client|\brevoked\b/i
 const TEMPORARY_OAUTH_FAILURE =
   /timeout|network|fetch failed|ECONN(?:REFUSED|RESET)|ETIMEDOUT|ETIMEOUT|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|FailedToOpenSocket|EAI_AGAIN|socket hang up|\b(?:408|425|429|5\d{2})\b|rate.?limit|too many requests|temporar|unavailable|forbidden|permission_denied|cloudflare|captcha/i
@@ -65,18 +66,24 @@ function piHttpErrorStatus(error: string): number | undefined {
   return status === undefined ? undefined : Number(status)
 }
 
+/** A provider's HTTP 401 proves Pi sign-out only when Pi's /login saved that provider's credential. */
+export function isPiProviderUnauthorized(error: string): boolean {
+  return !error.startsWith(OAUTH_REFRESH_PREFIX) && piHttpErrorStatus(error) === 401
+}
+
 export function piRpcFailureFact<K extends 'providerRejected' | 'providerResponseFailed'>(
   error: string,
-  fallback: K
+  fallback: K,
+  externalCredential = false
 ) {
   const signInRequired =
     error.startsWith(MISSING_KEY_PREFIX) ||
     (error.startsWith('Authentication failed for ') && error.includes("Run '/login ")) ||
-    (error.startsWith('OAuth refresh failed for ')
-      ? DEAD_OAUTH_GRANT.test(error) ||
+    (error.startsWith(OAUTH_REFRESH_PREFIX) &&
+      (DEAD_OAUTH_GRANT.test(error) ||
         hasExpiredRefreshToken(error) ||
-        (/\b401\b/.test(error) && !TEMPORARY_OAUTH_FAILURE.test(error))
-      : piHttpErrorStatus(error) === 401)
+        (/\b401\b/.test(error) && !TEMPORARY_OAUTH_FAILURE.test(error)))) ||
+    (!externalCredential && isPiProviderUnauthorized(error))
   return agentSessionFailureFact(signInRequired ? 'notSignedIn' : fallback, {
     detail: providerDiagnostic(error, signInRequired ? 'log' : 'person')
   })

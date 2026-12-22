@@ -29,6 +29,8 @@ export const MOBILE_NATIVE_CHAT_GAP = {
   /** Two runs of the agent's words read as paragraphs. */
   paragraph: spacing.md,
   afterYou: spacing.lg,
+  /** Around a card or a divider. */
+  card: spacing.lg,
   newTurn: spacing.xxl
 } as const
 
