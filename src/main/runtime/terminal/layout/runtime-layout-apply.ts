@@ -43,7 +43,7 @@ export type RuntimeLayoutApplyRun = Pick<
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {
-  /** Agent status and orchestration records follow a pane moved into a new tab. */
+  /** Agent status and orchestration records follow a pane moved to another tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
   onUserPaneClose?: (close: CommandOf<'closePane'>, effects: LayoutEffects) => void
@@ -121,19 +121,27 @@ export async function applyWindowLayoutCommand(
       ? { ok: false, code: 'workspace_not_found' }
       : reply
   }
-  if (command.type === 'movePaneToNewTab') {
+  if (command.type === 'movePaneToNewTab' || command.type === 'movePaneToTab') {
+    if (command.type === 'movePaneToTab') {
+      const targets = hostIdsFor(command.workspace, command.targetTabId)
+      if (targets.length !== holders.length || targets.some((id) => !holders.includes(id))) {
+        return { ok: false, code: 'other_partition' }
+      }
+    }
     const sourceTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabId)
     const reply = await store.applyLayoutCommand(
-      {
-        ...command,
-        // Main mints destination tab ids; discard the window's proposed id.
-        windowDetach: {
-          ptyId: command.windowDetach?.ptyId ?? null,
-          ...(command.windowDetach?.startupCwd
-            ? { startupCwd: command.windowDetach.startupCwd }
-            : {})
-        }
-      },
+      command.type === 'movePaneToTab'
+        ? command
+        : {
+            ...command,
+            // Main mints destination tab ids; discard the window's proposed id.
+            windowDetach: {
+              ptyId: command.windowDetach?.ptyId ?? null,
+              ...(command.windowDetach?.startupCwd
+                ? { startupCwd: command.windowDetach.startupCwd }
+                : {})
+            }
+          },
       holders,
       run
     )

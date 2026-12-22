@@ -28054,7 +28054,9 @@
       "turnOffAndStop": "Turn off and stop server"
     },
     "paneMove": {
-      "failed": "Couldn't move the pane to a new tab."
+      "failed": "Couldn't move the pane to a new tab.",
+      "toTabFailed": "Couldn't move the pane into this tab.",
+      "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {
       "title": "This terminal was opened before Orca's Claude account update, so claude here uses System default's login.",

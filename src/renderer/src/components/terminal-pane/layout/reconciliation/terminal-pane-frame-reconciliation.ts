@@ -19,6 +19,7 @@ export function reconcileMountedPanesToLayout(args: {
   isExpanded: boolean
   /** Whether the pane is attached to a terminal, whose exit is main's notice of its close. */
   isAttached: (paneId: number) => boolean
+  movedToAnotherTab?: (paneId: number, leafId: string) => boolean
 }): boolean {
   const { tabId, manager, layout } = args
   const root = layout.root
@@ -29,10 +30,18 @@ export function reconcileMountedPanesToLayout(args: {
   let changed = false
 
   for (const pane of manager.getPanes()) {
+    if (target.has(pane.leafId)) {
+      continue
+    }
+    if (args.movedToAnotherTab?.(pane.id, pane.leafId)) {
+      if (manager.getPaneCount() > 1 && manager.detachPaneForExternalMove(pane.id)) {
+        changed = true
+      }
+      continue
+    }
     // A pane that never attached gets no exit notice: main dropping it is the only close it gets.
-    const kind = target.has(pane.leafId)
-      ? null
-      : (takePaneCloseIntent(tabId, pane.leafId) ?? (args.isAttached(pane.id) ? null : 'exit'))
+    const kind =
+      takePaneCloseIntent(tabId, pane.leafId) ?? (args.isAttached(pane.id) ? null : 'exit')
     // Keep the last pane until main’s notice brings its missing replacement; never leave an empty tab.
     if (kind && manager.getPanes().length > 1) {
       args.closePane(pane.id, pane.leafId, kind)

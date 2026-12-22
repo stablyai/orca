@@ -84,14 +84,15 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     this.markPaneLiveTitlesDirty(paneKey)
   )
 
-  /** Main's side of a client's startPane, wake or restartPane; undefined for any other command. */
+  /** Starts and live pane moves must agree on whether a terminal is still running. */
   protected layoutCommandRun(command: WindowLayoutCommand): LayoutCommandRunOptions | undefined {
     if (command.type === 'sleep') {
       return sleepLayoutCommandRun(command, this.paneStartStatuses, (id) =>
         this.markPtyStopRequested(id)
       )
     }
-    if (command.type === 'renameTabs' || !startsPanes(command)) {
+    const movesPane = command.type === 'movePaneToTab'
+    if (command.type === 'renameTabs' || (!movesPane && !startsPanes(command))) {
       return undefined
     }
     return {

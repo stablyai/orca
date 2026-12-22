@@ -5,6 +5,7 @@ import {
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import {
   deferredRemovals,
+  load,
   records,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
@@ -12,13 +13,51 @@ import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
-import { moveNativeChatPendingAttachments } from '../attachments/chips/native-chat-pending-attachment-cache'
+import {
+  moveNativeChatPendingAttachments,
+  nativeChatPendingAttachmentSnapshot
+} from '../attachments/chips/native-chat-pending-attachment-cache'
+import {
+  readNativeChatReplyTarget,
+  setNativeChatReplyTarget
+} from '../composer/reply/native-chat-reply-target'
 import { moveDictationDraft } from '../../dictation/dictation-composer-registry'
 import { nativeChatPastedTextOperations } from '../paste/native-chat-pasted-text-reference'
 import {
+  hasNativeChatStagedFiles,
   moveNativeChatStagedFiles,
   reconcileNativeChatStagedDraft
 } from './native-chat-draft-attachment-staging'
+
+/** A pane in terminal mode can still have a saved draft from its chat view. */
+export function canMoveNativeChatPaneDraft(): boolean {
+  return load.hydrated && !load.gaveUp
+}
+
+function movePendingText(from: string, to: string): void {
+  moveDictationDraft(from, to)
+  for (const operation of nativeChatPastedTextOperations.values()) {
+    if (operation.scopeKey === from) {
+      operation.scopeKey = to
+    }
+  }
+}
+
+export function moveNativeChatPaneDraft(from: string, to: string): void {
+  const reply = readNativeChatReplyTarget(from)
+  if (reply) {
+    setNativeChatReplyTarget(to, reply)
+  } else if (
+    !records.has(from) &&
+    !hasNativeChatStagedFiles(from) &&
+    nativeChatPendingAttachmentSnapshot(from).length === 0
+  ) {
+    // An ordinary shell has no draft to delete or persist.
+    movePendingText(from, to)
+    return
+  }
+  moveNativeChatComposerDraft(from, to, records.get(from)?.owner)
+}
 
 /** Transfer the live draft synchronously; storage acknowledgement only governs source cleanup. */
 export function moveNativeChatComposerDraft(
@@ -33,12 +72,7 @@ export function moveNativeChatComposerDraft(
   const source = readNativeChatComposerDraft(sourceScope)
   moveNativeChatStagedFiles(sourceScope, destinationScope)
   moveNativeChatPendingAttachments(sourceScope, destinationScope)
-  moveDictationDraft(sourceScope, destinationScope)
-  for (const operation of nativeChatPastedTextOperations.values()) {
-    if (operation.scopeKey === sourceScope) {
-      operation.scopeKey = destinationScope
-    }
-  }
+  movePendingText(sourceScope, destinationScope)
   if (source.text !== '' || source.images.length > 0) {
     const durable = appendToNativeChatComposerDraft(destinationScope, source, owner, position)
     const destination = records.get(destinationScope)
