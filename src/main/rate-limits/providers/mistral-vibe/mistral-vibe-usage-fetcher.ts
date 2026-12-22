@@ -101,8 +101,12 @@ const MACOS_OIDC_UNREADABLE =
  * Vibe owns OIDC refresh-token rotation: never refresh or write its keyring slot. */
 export async function fetchMistralVibeRateLimits(options?: {
   signal?: AbortSignal
+  force?: boolean
 }): Promise<ProviderRateLimits> {
-  const read = await readMistralVibeCredential()
+  const read = await readMistralVibeCredential({
+    signal: options?.signal,
+    force: options?.force
+  })
   if (read.status === 'missing') {
     return result('unavailable', 'Not signed in to Mistral Vibe', {
       failureKind: 'missing-credentials'

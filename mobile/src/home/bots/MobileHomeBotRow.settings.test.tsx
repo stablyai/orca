@@ -5,11 +5,6 @@ import { BOT_SETTINGS_OPEN_PANE_KEY } from '../../bots/bot-items-page-host'
 import type { HomeBotRow } from './home-bot-rows'
 
 // Only the row's own wiring is under test: what it hands MobileBotRowView as onSettings.
-vi.mock('react-native', () => ({ View: 'View', useWindowDimensions: () => ({ fontScale: 1 }) }))
-vi.mock('../../theme/mobile-theme', () => ({ spacing: { sm: 8, md: 12 } }))
-vi.mock('../../theme/themed-styles', () => ({ useThemedStyles: () => ({}) }))
-vi.mock('../home-list-styles', () => ({ homeListStylesSheet: {} }))
-vi.mock('./MobileHomeBotFolderRow', () => ({ MobileHomeBotFolderRow: 'MobileHomeBotFolderRow' }))
 vi.mock('lucide-react-native', () => ({ Users: 'Users' }))
 vi.mock('../../bots/host-bots-read', () => ({ botHomeWorktreeId: () => 'home-wt' }))
 vi.mock('../../bots/mobile-bot-row-line', () => ({
@@ -19,13 +14,10 @@ vi.mock('../../bots/use-mobile-bot-usage-limit-stop', () => ({
   useMobileBotUsageLimitStop: () => null
 }))
 vi.mock('../../hooks/use-now', () => ({ useSharedNowSnapshot: () => 0 }))
-vi.mock('../../bots/host-bot-row-facts', () => ({ mobileBotAvatarSource: () => null }))
-vi.mock('../../bots/MobileBotFaceStack', () => ({ MobileBotFaceStack: 'MobileBotFaceStack' }))
-vi.mock('../../bots/MobileBotHomeRow', () => ({ MobileBotRowView: 'MobileBotRowView' }))
-vi.mock('../../bots/MobileBotRowBadges', () => ({
-  MobileBotNeedsYouCount: 'MobileBotNeedsYouCount',
-  MobileBotRowAvatar: 'MobileBotRowAvatar',
-  MobileBotRowStatus: 'MobileBotRowStatus'
+vi.mock('../../bots/MobileBotRowView', () => ({ MobileBotRowView: 'MobileBotRowView' }))
+vi.mock('./MobileHomeBotFace', () => ({
+  botFaceState: () => 'idle',
+  MobileHomeBotFace: 'MobileHomeBotFace'
 }))
 vi.mock('../../i18n/ui-intl-locale', () => ({ intlLocaleFor: () => 'en' }))
 vi.mock('../../i18n/use-mobile-translation', () => ({

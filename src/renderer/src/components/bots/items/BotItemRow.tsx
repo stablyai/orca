@@ -14,9 +14,14 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
+import {
+  sameBotItemSearchMatch,
+  type BotItemSearchMatch
+} from '../../../../../shared/bots/bot-items-search'
 import type { Bot } from '../../../../../shared/bot-types'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
+import { BotSearchMarkedText } from '../BotSearchResultRow'
 import { BotItemHoverCard } from './BotItemHoverCard'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
 import { BotItemRowFace } from './BotItemRowFace'
@@ -51,6 +56,10 @@ type BotItemRowProps = {
   tabbable?: boolean
   /** Announced as a list item itself; false when its window's slot is the item. */
   listItem?: boolean
+  /** Highlight ranges while searching the Items list. */
+  searchMatch?: BotItemSearchMatch
+  /** First search match: quietly highlighted while the search field has focus, opened by Enter. */
+  enterTarget?: boolean
 }
 
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
@@ -119,7 +128,11 @@ function sameRowProps(prev: BotItemRowProps, next: BotItemRowProps): boolean {
   return (
     keys.length === Object.keys(before).length &&
     keys.every((key) =>
-      key === 'item' ? sameItem(prev.item, next.item, next.now) : Object.is(before[key], after[key])
+      key === 'item'
+        ? sameItem(prev.item, next.item, next.now)
+        : key === 'searchMatch'
+          ? sameBotItemSearchMatch(prev.searchMatch, next.searchMatch)
+          : Object.is(before[key], after[key])
     )
   )
 }
@@ -142,7 +155,9 @@ function BotItemRowView({
   place = null,
   person = null,
   tabbable = true,
-  listItem = true
+  listItem = true,
+  searchMatch,
+  enterTarget = false
 }: BotItemRowProps): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -178,6 +193,8 @@ function BotItemRowView({
       data-bot-item={item.number}
       className={cn(
         'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[aria-expanded=true]]:bg-accent has-[[data-state=open]]:bg-accent',
+        enterTarget &&
+          '[[data-bot-items-scroller]:has([data-bot-items-search-input]:focus)_&]:bg-accent',
         selected && 'bg-accent'
       )}
     >
@@ -219,7 +236,7 @@ function BotItemRowView({
           onClick={() => onAction(item, { kind: 'open' })}
         >
           <span className="flex min-w-0 items-start">
-            <BotItemNumberColumn number={item.number} />
+            <BotItemNumberColumn number={item.number} ranges={searchMatch?.numberRanges} />
             <span className="min-w-0 flex-1">
               <span className="flex min-w-0 items-center gap-2">
                 <span
@@ -228,7 +245,11 @@ function BotItemRowView({
                     closed ? 'text-muted-foreground' : 'text-foreground'
                   )}
                 >
-                  {item.title}
+                  {searchMatch && searchMatch.titleRanges.length > 0 ? (
+                    <BotSearchMarkedText text={item.title} ranges={searchMatch.titleRanges} />
+                  ) : (
+                    item.title
+                  )}
                 </span>
                 {/* Only open rows have hover actions, so only they give the age up to them. */}
                 <span

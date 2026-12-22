@@ -9,7 +9,8 @@ import {
   MEDIA_VIEWER_NOTES_GAP,
   MEDIA_VIEWER_NOTES_MIN_TOP,
   nativeChatMediaNotesBesidePosition,
-  nativeChatMediaViewerFit
+  nativeChatMediaViewerFit,
+  nativeChatMediaViewerNotesPosition
 } from './native-chat-media-viewer-insets'
 
 const PANEL_WIDTH = 320
@@ -78,5 +79,52 @@ describe('nativeChatMediaNotesBesidePosition', () => {
     expect(
       nativeChatMediaNotesBesidePosition({ stageWidth: 0, pictureRight: 0, pictureTop: 80 })
     ).toBeNull()
+  })
+
+  it('clears a wider centered dock or video playback bar by 16px and falls back when no room remains', () => {
+    // 215x202 at 750x570 (stageWidth=414, pictureRight=314.5) with 340px dock (dockRight=377).
+    const withStepDock = nativeChatMediaViewerNotesPosition(
+      true,
+      {
+        isFitted: true,
+        scale: 1,
+        offset: { x: 99.5, y: 174 },
+        viewport: { width: 414, height: 570 }
+      },
+      { width: 215, height: 202 },
+      340,
+      false
+    )
+    expect(withStepDock).toEqual({ left: 393, top: 174 })
+
+    // Dock so wide (396px -> dockRight=405 > 414-12) that clearing it no longer fits -> right-edge fallback.
+    const dockTooWide = nativeChatMediaViewerNotesPosition(
+      true,
+      {
+        isFitted: true,
+        scale: 1,
+        offset: { x: 99.5, y: 174 },
+        viewport: { width: 414, height: 570 }
+      },
+      { width: 215, height: 202 },
+      396,
+      false
+    )
+    expect(dockTooWide).toBeNull()
+
+    // Portrait video at 1440x900 (stageWidth=1104, playback bar=512px -> barRight=808) clears bar by 16px.
+    const portraitVideo = nativeChatMediaViewerNotesPosition(
+      true,
+      {
+        isFitted: true,
+        scale: 0.8,
+        offset: { x: 396, y: 64 },
+        viewport: { width: 1104, height: 900 }
+      },
+      { width: 390, height: 844 },
+      240,
+      true
+    )
+    expect(portraitVideo).toEqual({ left: 824, top: 64 })
   })
 })

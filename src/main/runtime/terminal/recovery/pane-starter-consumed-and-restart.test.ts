@@ -34,7 +34,7 @@ describe('PaneStarter spent-start invariant and launch status scoping', () => {
         },
         (created) => created.ptyId
       )
-      await starter.settled(paneKey)
+      await starter.settled(pane)
     }
 
     // Slept (its terminal stopped, not ended on its own): a wake or a phone open starts it.

@@ -172,7 +172,7 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         identity: this.identity,
         openedThrough: this.openedThrough,
         goals: this.goalAttachments.snapshot(),
-        ...this.queuedMessages.facts(),
+        reopenFloor: this.reopenFloor(),
         ...settled(this.stopMarks.fact()),
         ...preparation.facts
       }
@@ -185,6 +185,8 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
           }
           staged = await preparation.receipt.stage(context)
         }
+        const queue = this.queuedMessages
+        facts.releasedMailTurn = queue.releasedMailTurn
         const command = {
           target: this.target,
           operation,
@@ -196,12 +198,12 @@ export class SqlAgentSessionJournal extends SqlJournalAppends {
         }
         commit =
           operation.kind === 'automatic-submission' || operation.kind === 'send-admission'
-            ? await writeJournalAutomaticSubmission(writer, command, preparation)
+            ? await writeJournalAutomaticSubmission(writer, command, preparation, queue)
             : await writer.write(command)
         preparation.settle?.(commit)
         staged?.settle(commit.receiptWritten ? commit.effects : undefined)
         this.stopMarks.observeCommit(operation.kind, commit.forkInstalled)
-        this.queuedMessages.adoptCommit(commit, operation.kind)
+        queue.adoptCommit(commit, operation.kind)
         if (commit.forkInstalled) {
           this.epochReplacements.notify(Promise.resolve(commit))
         }

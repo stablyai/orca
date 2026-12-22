@@ -4,7 +4,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
-import { mobileSessionAccessTarget } from '../session/mobile-session-item-target'
+import {
+  mobileSessionAccessTarget,
+  mobileSessionItemsListTarget
+} from '../session/mobile-session-item-target'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { useRpcClientContext } from '../transport/connection/client-context'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -33,6 +36,8 @@ type OpenBotHomeOptions = {
   current?: () => boolean
   item?: number
   accessRequestId?: string
+  /** Opens on the bot's Items list, as Feed's line for a bot with several asks does. */
+  itemsList?: boolean
   /** An existing pane in the bot's home (such as the side chat or thread a row previewed); opens it directly without ensuring Home Chat.
    *  BOT_SETTINGS_OPEN_PANE_KEY opens the bot's settings over Home Chat instead. */
   paneKey?: string
@@ -59,7 +64,15 @@ export function useOpenBotHome({ standalone = false } = {}): (
   const openSeq = useRef(0)
   return useCallback(
     (place: BotHomePlace, bot: HostBot, options: OpenBotHomeOptions = {}) => {
-      const { homeDraft, item, accessRequestId, paneKey, itemOnly, hostBots = [] } = options
+      const {
+        homeDraft,
+        item,
+        accessRequestId,
+        itemsList,
+        paneKey,
+        itemOnly,
+        hostBots = []
+      } = options
       const seq = ++openSeq.current
       const current = () => openSeq.current === seq && options.current?.() !== false
       const openHome = (targetPaneKey?: string | null, itemUid?: string, home: HostBot = bot) =>
@@ -73,7 +86,11 @@ export function useOpenBotHome({ standalone = false } = {}): (
               ? { paneKey: targetPaneKey }
               : {}),
           standalone,
-          ...(accessRequestId ? { botItem: mobileSessionAccessTarget(accessRequestId) } : {}),
+          ...(accessRequestId
+            ? { botItem: mobileSessionAccessTarget(accessRequestId) }
+            : itemsList
+              ? { botItem: mobileSessionItemsListTarget() }
+              : {}),
           ...(homeDraft ? { homeDraft } : {}),
           ...(itemOnly ? { itemOnly } : {}),
           ...(place.executionHost === LOCAL_EXECUTION_HOST_ID
@@ -81,7 +98,11 @@ export function useOpenBotHome({ standalone = false } = {}): (
             : { executionHost: place.executionHost })
         })
       const settings = paneKey === BOT_SETTINGS_OPEN_PANE_KEY
-      if ((accessRequestId || (paneKey && !settings)) && item === undefined && !homeDraft) {
+      if (
+        (accessRequestId || itemsList || (paneKey && !settings)) &&
+        item === undefined &&
+        !homeDraft
+      ) {
         if (current()) {
           openHome(paneKey)
         }

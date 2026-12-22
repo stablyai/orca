@@ -1,8 +1,13 @@
 // Share one main-owned restored-pane start across CLI, mobile and orchestration triggers; resume only from this workspace's stored terminal/agent.
 
+import { worktreeIdentityKey } from '../../../../shared/worktree/id'
+import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 
@@ -17,6 +22,8 @@ export type RestoredPaneStartPlan = {
 /** Who asked, which the start keeps: an automatic probe is refused for a slept worktree. */
 export type RestoredPaneTrigger = {
   automatic?: boolean
+  /** Only the start that actually resumed this conversation may continue its interrupted turn. */
+  reboot?: ResumedAgentSession & { onResume: (terminal: RuntimeTerminalCreate) => void }
   /** A user's own tab open or Start; without it a stopped WSL distro holds the start. */
   wslUserAct?: true
   targetsHost?: boolean
@@ -69,9 +76,19 @@ export function restoredPaneStartPlan(
     : {}
 }
 
+// The leaf survives a move to another tab.
+export function paneStartKey({
+  worktreeId,
+  leafId
+}: Pick<RestoredPane, 'worktreeId' | 'leafId'>): string {
+  return `${worktreeIdentityKey(worktreeId)}\0${leafId}`
+}
+
+type PaneStart = { result: Promise<StartedPty | null>; replaces?: string }
+
 /** Every start of a main-owned pane, from any trigger: one in flight per pane; a window tab's start is not re-run once spent. */
 export class PaneStarter {
-  private readonly inFlight = new Map<string, Promise<StartedPty | null>>()
+  private readonly inFlight = new Map<string, PaneStart>()
   /** Each pane's last started terminal: its bind write can land after the start resolves. */
   private readonly started = new Map<string, StartedPty>()
   /** Each pane's window-tab start, by the terminal it ran: that terminal's own end spends it. */
@@ -86,14 +103,18 @@ export class PaneStarter {
   /** Share concurrent starts; null when main no longer holds the pane. A competing starter's terminal still satisfies every caller. */
   ensureStarted(pane: RestoredPane, trigger: RestoredPaneTrigger = {}): Promise<StartedPty | null> {
     const key = makePaneKey(pane.tabId, pane.leafId)
-    const running = this.inFlight.get(key)
+    const ownerKey = paneStartKey(pane)
+    const running = this.inFlight.get(ownerKey)
+    if (running?.replaces) {
+      return waitForReplacement(running.result)
+    }
     if (running) {
       // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
       return trigger.byLayoutCommand
-        ? running.then((pty) =>
+        ? running.result.then((pty) =>
             pty && this.replaced.has(pty.id) ? this.ensureStarted(pane, trigger) : pty
           )
-        : running
+        : running.result
     }
     const bound = this.ports.boundPtyId(pane)
     if (bound === null) {
@@ -149,12 +170,12 @@ export class PaneStarter {
         throw error
       })
       .finally(() => {
-        if (this.inFlight.get(key) === start) {
+        if (this.inFlight.get(ownerKey)?.result === start) {
           this.ports.startEnded?.(pane)
-          this.inFlight.delete(key)
+          this.inFlight.delete(ownerKey)
         }
       })
-    this.inFlight.set(key, start)
+    this.inFlight.set(ownerKey, { result: start })
     return start
   }
 
@@ -168,7 +189,8 @@ export class PaneStarter {
     ptyIdOf: (result: T) => string | null | undefined
   ): Promise<T> | null {
     const key = makePaneKey(pane.tabId, pane.leafId)
-    if (this.inFlight.has(key)) {
+    const ownerKey = paneStartKey(pane)
+    if (this.inFlight.has(ownerKey)) {
       return null
     }
     // Published before the first await, so a view reloaded meanwhile waits rather than starting it.
@@ -200,19 +222,55 @@ export class PaneStarter {
         }
       )
       .finally(() => {
-        if (this.inFlight.get(key) === start) {
+        if (this.inFlight.get(ownerKey)?.result === start) {
           this.ports.startEnded?.(pane)
-          this.inFlight.delete(key)
+          this.inFlight.delete(ownerKey)
         }
       })
-    this.inFlight.set(key, start)
+    this.inFlight.set(ownerKey, { result: start })
     start.catch(() => {})
     return result
   }
 
-  /** Settles once the pane's in-flight start does; at once when none runs. */
-  async settled(paneKey: string): Promise<void> {
-    await this.inFlight.get(paneKey)?.catch(() => {})
+  /** A replacement commits its own binding. It never consumes a window start. */
+  claimReplacement(pane: RestoredPane, replaces: string): ((id?: string) => void) | undefined {
+    const key = paneStartKey(pane)
+    if (this.inFlight.has(key)) {
+      return undefined
+    }
+    const { promise, resolve } = Promise.withResolvers<StartedPty | null>()
+    this.inFlight.set(key, { result: promise, replaces })
+    this.ports.starting?.(pane)
+    return (id) => {
+      this.inFlight.delete(key)
+      resolve(id && !this.replaced.has(id) ? { id } : null)
+      this.ports.startEnded?.(pane)
+    }
+  }
+
+  replacement(worktreeId: string, paneKey: string): PaneStart | undefined {
+    const pane = parsePaneKey(paneKey)
+    const start = pane && this.inFlight.get(paneStartKey({ worktreeId, ...pane }))
+    return start?.replaces ? start : undefined
+  }
+
+  pendingReplacement(worktreeId: string, paneKey: string, ptyId: string) {
+    const start = this.replacement(worktreeId, paneKey)
+    return start?.replaces === ptyId ? waitForReplacement(start.result) : undefined
+  }
+
+  pending(pane: RestoredPane): Promise<StartedPty | null> | undefined {
+    const start = this.inFlight.get(paneStartKey(pane))
+    return start?.replaces ? waitForReplacement(start.result) : start?.result
+  }
+
+  async settled(pane: RestoredPane) {
+    const start = this.inFlight.get(paneStartKey(pane))
+    if (start?.replaces) {
+      return waitForReplacement(start.result)
+    }
+    await start?.result.catch(() => {})
+    return undefined
   }
 
   /** The terminal the pane's last start bound, while it lives: its binding write may still trail. */
@@ -284,4 +342,12 @@ function remember<V>(into: Map<string, V>, key: string, value: V): void {
     }
     into.delete(oldest)
   }
+}
+
+async function waitForReplacement(result: Promise<StartedPty | null>): Promise<StartedPty | null> {
+  const settled = await withTimeoutResult(result, SPLIT_PANE_START_TIMEOUT_MS)
+  if (!settled.ok) {
+    throw new Error('Timed out waiting for pane replacement')
+  }
+  return settled.value
 }
