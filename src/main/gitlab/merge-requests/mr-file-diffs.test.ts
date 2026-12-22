@@ -125,3 +125,20 @@ it('ignores per_page and HTTP status text in a partial diff left on stdout', asy
     'projects/team%2Fapp/merge_requests/15/diffs?per_page=100'
   ])
 })
+
+it('keeps GitLab binary and too-large flags apart from an empty rename diff', async () => {
+  const rows = [
+    { old_path: 'a.png', new_path: 'a.png', diff: '', binary: true },
+    { old_path: 'big.json', new_path: 'big.json', diff: '', too_large: true },
+    { old_path: 'old.ts', new_path: 'new.ts', diff: '', renamed_file: true }
+  ]
+  vi.mocked(glabExecFileAsync).mockResolvedValue({ stdout: JSON.stringify(rows), stderr: '' })
+  const files = await fetchMRFiles('/repo', { host: 'gitlab.flags.example', path: 'team/app' }, 3)
+  expect(
+    files.map(({ path, isBinary, binary, tooLarge }) => ({ path, isBinary, binary, tooLarge }))
+  ).toEqual([
+    { path: 'a.png', isBinary: true, binary: true, tooLarge: undefined },
+    { path: 'big.json', isBinary: true, binary: undefined, tooLarge: true },
+    { path: 'new.ts', isBinary: true, binary: undefined, tooLarge: undefined }
+  ])
+})
