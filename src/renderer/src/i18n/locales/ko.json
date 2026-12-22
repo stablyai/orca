@@ -2340,10 +2340,6 @@
           "bots": "봇",
           "items": "항목"
         }
-      },
-      "threadsView": {
-        "title": "스레드 보기",
-        "description": "여러 워크스페이스의 에이전트 대화를 사이드바에 표시합니다."
       }
     },
     "recoverServer": {

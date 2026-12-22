@@ -4479,10 +4479,6 @@
           "bots": "bots",
           "items": "itens"
         }
-      },
-      "threadsView": {
-        "title": "Visualização de threads",
-        "description": "Mostrar na barra lateral as conversas com agentes de todos os espaços de trabalho."
       }
     },
     "recoverServer": {
