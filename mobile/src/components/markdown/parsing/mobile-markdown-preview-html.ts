@@ -163,8 +163,9 @@ export function htmlImages(
 // Whitespace lets the existing trim remove empty anchors and icons as before.
 export const LINK_LINE = '\t \t\t \t \t'
 
-function normalizeAnchorTags(value: string): string {
+function normalizeAnchorTags(value: string, marked: boolean): string {
   const lowerValue = value.toLowerCase()
+  const mark = marked && value.includes(LINK_LINE) ? LINK_LINE : ''
   let output = ''
   let copyCursor = 0
   let searchCursor = 0
@@ -183,12 +184,8 @@ function normalizeAnchorTags(value: string): string {
       searchCursor = start + 2
       continue
     }
-    if (!isPairedMarkupOpener(value, start + 2, end)) {
-      searchCursor = end + 1
-      continue
-    }
-
-    const href = attrValue(value.slice(start, end + 1), 'href')
+    const href =
+      isPairedMarkupOpener(value, start + 2, end) && attrValue(value.slice(start, end + 1), 'href')
     if (!href) {
       searchCursor = end + 1
       continue
@@ -208,13 +205,13 @@ function normalizeAnchorTags(value: string): string {
 
     const body = value.slice(end + 1, closingStart)
     const before = value.slice(copyCursor, start)
-    const prefix = body.includes(LINK_LINE + LINK_LINE) ? before.replaceAll(LINK_LINE, '') : before
     let text = stripTags(body)
+    const prefix = body.includes(LINK_LINE + LINK_LINE) ? before.replaceAll(LINK_LINE, '') : before
     const marker = /^#{1,6} /m.test(text) ? -1 : prefix.lastIndexOf(LINK_LINE)
     if (marker > prefix.lastIndexOf('\n') && !prefix.endsWith(LINK_LINE, marker)) {
       text = text.replace(/\n(?:[ \t]*\n| {4}| {0,3}\t)[ \t\n]*/g, ' ')
     }
-    output += prefix + (href && text ? `[${text}](${href})` : text)
+    output += prefix + (text ? `[${mark}${text}](${href})` : '')
     copyCursor = closingStart + 4
     searchCursor = copyCursor
   }
@@ -222,13 +219,13 @@ function normalizeAnchorTags(value: string): string {
   return output + value.slice(copyCursor)
 }
 
-function normalizeInlineHtml(value: string): string {
+function normalizeInlineHtml(value: string, marked: boolean): string {
   const imagesNormalized = value
     .replace(/<br\s*\/?>/gi, '\n')
     // An image without alt text is decoration (badges, icons): it draws no word.
     .replace(imageTagPattern, (tag) => attrValue(tag, 'alt'))
 
-  let next = normalizeAnchorTags(imagesNormalized)
+  let next = normalizeAnchorTags(imagesNormalized, marked)
   next = replaceMobileMarkdownPairedMarkupTags(next, ['strong', 'b'], (_name, inner) => {
     const text = stripTags(inner)
     return text ? `**${text}**` : ''
@@ -326,18 +323,18 @@ export function normalizeMobileMarkdownPreviewHtml(content: string, mark?: (s: s
     mark ? mark(protectedText) : protectedText,
     ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
     (name, inner) => {
-      const text = stripTags(normalizeInlineHtml(headingLine(inner)))
+      const text = stripTags(normalizeInlineHtml(headingLine(inner), !!mark))
       return text ? `\n${'#'.repeat(Number(name.slice(1)))} ${text}\n` : '\n'
     }
   )
   next = replaceMobileMarkdownPairedMarkupTags(next, ['p'], (_name, inner) => {
-    const text = stripTags(normalizeInlineHtml(inner))
+    const text = stripTags(normalizeInlineHtml(inner, !!mark))
     return text ? `\n${text}\n` : '\n'
   })
   next = replaceMobileMarkdownPairedMarkupTags(next, ['sub'], (_name, inner) =>
-    stripTags(normalizeInlineHtml(inner))
+    stripTags(normalizeInlineHtml(inner, !!mark))
   )
-  next = stripTags(normalizeInlineHtml(next))
+  next = stripTags(normalizeInlineHtml(next, !!mark))
 
   next = withHeadingBreaks(restoreEscapedHtmlEntities(next))
   return restoreMarkdownCode(next, codeSpans, placeholderPrefix)

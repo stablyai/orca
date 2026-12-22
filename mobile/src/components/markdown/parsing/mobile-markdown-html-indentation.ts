@@ -5,19 +5,37 @@ import { LINK_LINE, normalizeMobileMarkdownPreviewHtml } from './mobile-markdown
 
 // Match whole tags so a quoted '<pre>' cannot change the indentation mode.
 const HTML_LAYOUT =
-  /(?:^|\n)(?: {4}| {0,3}\t)[ \t]*|<br\s*\/?>[ \t]+(?=<a\s)|<\/?[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi
+  /(?:^|\n) {0,3}(`{3,}|~{3,})[^\n]*|(?:^|\n)(?: {4}| {0,3}\t)[ \t]*|<br\s*\/?>[ \t]+(?=<a\s)|<\/?[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi
 
 // Double the marker so punctuation inside a pre cannot become a separator between links.
 const PRE_LINE = LINK_LINE + LINK_LINE
+const CAPTION_LINE = `${LINK_LINE}\t\t`
 const MARKDOWN_BLOCK = /^(?:>|(?:#{1,6}|[-+*]|\d{1,9}[.)])(?:\s|$)|`{3}|~{3})/
+// Named and empty anchors leave their indentation marker, but only a real link marks its label.
 const isLinkLine = (line: string | undefined) =>
-  line?.includes(LINK_LINE) && !line.includes(PRE_LINE) && !MARKDOWN_BLOCK.test(line.trimStart())
+  line?.includes(LINK_LINE) &&
+  (line.includes(CAPTION_LINE) || line.indexOf(LINK_LINE) < line.indexOf(`[${LINK_LINE}`)) &&
+  !line.includes(PRE_LINE) &&
+  !MARKDOWN_BLOCK.test(line.trimStart())
+
+function clearMarks(text: string) {
+  return text.replaceAll(PRE_LINE, '').replaceAll(CAPTION_LINE, '').replaceAll(LINK_LINE, '')
+}
 
 function markLinkLines(html: string): string {
   let preformatted = false
+  let fence = ''
   const cellLink = /[ \t]*<br\s*\/?>[ \t]*\n(?: {4}| {0,3}\t)[ \t]*<a\s/iy
   let boundary: { end: number; isBreak: boolean } | undefined
-  return html.replace(HTML_LAYOUT, (token, offset: number) => {
+  return html.replace(HTML_LAYOUT, (token, delimiter: string | undefined, offset: number) => {
+    if (!preformatted && (fence || delimiter)) {
+      if (!fence) {
+        fence = delimiter ?? ''
+      } else if (delimiter?.startsWith(fence) && token.trim() === delimiter) {
+        fence = ''
+      }
+      return token
+    }
     if (/^<\/?pre[\s>]/i.test(token)) {
       preformatted = token[1] !== '/'
       if (preformatted) {
@@ -42,8 +60,10 @@ function markLinkLines(html: string): string {
     if (/<pre[\s>]/i.test(line)) {
       return token
     }
+    if (previous && !previous.isBreak && end !== -1 && cellLink.test(html)) {
+      return token + CAPTION_LINE
+    }
     if (
-      (previous && !previous.isBreak && end !== -1 && cellLink.test(html)) ||
       /^(?:<(?:strong|span|b|em|i)\b[^<>]*>)*<a(?:\s|$)/i.test(line) ||
       (previous?.isBreak && /^[^<]*<a(?:\s|$)/i.test(line))
     ) {
@@ -60,7 +80,7 @@ export function normalizeHtmlBlock(html: string, markdown: MarkdownIt): string {
   if (!mark || !text.includes(LINK_LINE)) {
     return text
   }
-  const plain = text.replaceAll(LINK_LINE, '')
+  const plain = clearMarks(text)
   const blocks: Token[] = []
   markdown.block.parse(plain, markdown, {}, blocks)
   const lines = text.split('\n')
@@ -82,7 +102,7 @@ export function normalizeHtmlBlock(html: string, markdown: MarkdownIt): string {
           isLinkLine(lines[row + 1]) &&
           /^[\s\p{P}\p{S}]*$/u.test(markdown.utils.unescapeAll(line))
         if (line.trim() && !separator) {
-          lines[row] = '\n' + line
+          lines[row] = `\n${line}`
         }
       }
     }
@@ -90,5 +110,5 @@ export function normalizeHtmlBlock(html: string, markdown: MarkdownIt): string {
       lines[block.map[1] - 1] += '\n'
     }
   }
-  return lines.join('\n').replaceAll(LINK_LINE, '')
+  return clearMarks(lines.join('\n'))
 }
