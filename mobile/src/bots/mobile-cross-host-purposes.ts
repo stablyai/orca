@@ -35,8 +35,8 @@ export type StagedHost = {
 type Staged = Map<string, StagedHost>
 const NO_P: PMap = new Map()
 const pCache = new Map<string, { map: PMap; at: number; m: Meta }>()
-const readerKeys = new Map<symbol, [Set<string>, Set<string>]>()
-const peerKeys = new Set<string>()
+const [readerKeys, peerKeys] = [new Map<symbol, [Set<string>, Set<string>]>(), new Set<string>()]
+const [lim, pStore] = [paired.mobileMentionReadLimiter, paired.mobilePairedServerHostStore]
 export const EMPTY_CROSS_HOST: {
   scopeKey: string
   bots: readonly MentionBot[]
@@ -50,8 +50,8 @@ export const emptyScope = (scopeKey: string) => ({
   published: EMPTY_CROSS_HOST
 })
 const dropHost = (s: Staged, k: string) => (s.delete(k), pCache.delete(k))
-const addAll = (set: Set<string> | undefined, ks?: Keys) =>
-  void (set && ks && [...ks].forEach((k) => set.add(k)))
+const addAll = (set: Set<string> | undefined, ks?: Keys, on?: (k: string) => void) =>
+  void (set && ks && [...ks].forEach((k) => (set.add(k), on?.(k))))
 export function crossHostReader(id: symbol | null, d?: Keys | null, r?: Keys) {
   const cur = id ? readerKeys.get(id) : undefined
   if (!id || d === undefined || (d === null ? !readerKeys.delete(id) : !cur)) {
@@ -60,10 +60,11 @@ export function crossHostReader(id: symbol | null, d?: Keys | null, r?: Keys) {
   void (d !== null && cur && ((cur[0] = new Set(d)), r && (cur[1] = new Set(r))))
   const keep = new Set<string>()
   readerKeys.forEach(([dk, rk]) => (addAll(keep, dk), addAll(keep, rk)))
+  keep.forEach((k) => void (store.cancelPendingHostBotsEviction(k) && peerKeys.add(k)))
   pCache.forEach((_v, k) => void (!keep.has(k) && pCache.delete(k)))
-  paired.mobilePairedServerHostStore.prune(keep)
+  pStore.prune(keep)
   const ev = store.evictUnwatchedHostBots
-  peerKeys.forEach((k) => void (!keep.has(k) && peerKeys.delete(k) && ev(k)))
+  peerKeys.forEach((k) => void (!keep.has(k) && (peerKeys.delete(k), ev(k))))
 }
 export const remotePurposesCacheSizeForTests = () => pCache.size
 export const watchRelayFeed = (f: RelayHostsFeed, fn: () => void) => f.observe(fn)
@@ -94,9 +95,8 @@ function projectHost(prev: StagedHost | undefined, s: Target, [bots, purposes, t
   const scope = server ? { server } : client ? { client } : {}
   const extra = { ...scope, ...(bdg ? { hostLabel: bdg.label, hostOffline: bdg.offline } : {}) }
   const mentionBots = bots.map((b): MentionBot => {
-    const p = purposes.get(b.id)
+    const [p, av] = [purposes.get(b.id), mobileBotAvatarSource(b)]
     const row = { key: botHostKey(s.hostKey, b.id), id: b.id, name: b.name, paused: b.paused }
-    const av = mobileBotAvatarSource(b)
     const pObj = p ? { purpose: botTemplateText(p, t) } : {}
     return { ...row, avatar: av, own: false, ...pObj, ...extra }
   })
@@ -128,7 +128,7 @@ export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT
     let inst = verifiedInst(k, src, rawInst, ep, false)
     let bots = w() ? curBots(k, src, inst, ep) : undefined
     if (w() && !bots) {
-      peerKeys.add(k)
+      void (peerKeys.add(k), store.cancelPendingHostBotsEviction(k))
       const res = await hRead.readHostBots(s.rpcClient, k, undefined, w)
       inst = res.kind === 'bots' ? verifiedInst(k, src, rawInst, ep, false) : null
       bots = inst ? curBots(k, src, inst, ep) : undefined
@@ -153,7 +153,6 @@ export async function fetchAndStageHost(st: Staged, s: Target, f: Feed, gT: GetT
     const emp = prev?.mentionBots.length ? 'flush' : 'empty'
     return next ? (st.set(k, next), next === prev ? 'empty' : bots.length ? 'staged' : emp) : 'skip'
   }
-  const lim = paired.mobileMentionReadLimiter
   return (await lim.run(run, { wanted: w }).catch(() => undefined)) ?? 'skip'
 }
 type TopoArgs = readonly [RpcClient, RpcClient | null, string, string, string | null, string | null]
@@ -167,7 +166,10 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
     return (crossHostReader(rid, [hostKey, localKey], []), [])
   }
   const dKeys = [hostKey, localKey, ...others.map((o) => hRead.hostBotsKey(o.hostId))]
-  const resv = (i: 0 | 1, ks: Keys) => addAll(rid ? readerKeys.get(rid)?.[i] : undefined, ks)
+  const isP = (k: string) => k !== hostKey && k !== localKey
+  const onR = (k: string) =>
+    void (store.cancelPendingHostBotsEviction(k) && isP(k) && peerKeys.add(k))
+  const resv = (i: 0 | 1, ks: Keys) => addAll(rid ? readerKeys.get(rid)?.[i] : undefined, ks, onR)
   resv(0, dKeys)
   const up = dk?.getState() === 'connected'
   let [hosts, live] = [feed?.getAllSnapshot() ?? null, feed?.getAllSnapshot() !== null]
@@ -175,30 +177,25 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
     const last = feed.getLastReadSnapshot()
     const early = up && last?.length && env === null
     void (early && onE(paired.buildRelayedServerTargets(id, dk, last, false, caps)))
-    const lim = paired.mobileMentionReadLimiter
     const res = up ? await lim.run(() => feed.readAll().catch(() => null), { wanted: w }) : null
     live = Array.isArray(res)
     hosts = Array.isArray(res) ? res : (feed.getLastReadSnapshot() ?? last)
   }
   const srv = paired.buildRelayedServerTargets(id, dk, hosts, live && up, caps)
-  const [rKeys, snaps] = [
-    srv.map((t) => t.hostKey),
-    new Map<string, paired.PairedServerHostSnapshot>()
-  ]
+  const rKeys = srv.map((t) => t.hostKey)
+  const snaps = new Map<string, paired.PairedServerHostSnapshot>()
   resv(1, rKeys)
   let [pairs, cat]: [Target[], ReadonlyMap<string, paired.PublicHostCatalogEntry>] = [[], new Map()]
   if (w() && (env !== null || others.length > 0)) {
     void (env === null && srv.length > 0 && onE(srv))
     cat = await paired.loadPublicHostCatalog().catch(() => new Map())
     pairs = paired.buildPairingTargets(id, dk, srv, others, cat, up)
-    resv(
-      0,
-      pairs.filter((t) => t.exec === L).map((t) => t.hostKey)
-    )
-    const online = w() ? pairs.filter((t) => !t.offline) : []
-    await Promise.all(online.map((t) => paired.requestPairedServerHost(t, { wanted: w })))
+    const locP = pairs.filter((t) => t.exec === L).map((t) => t.hostKey)
+    resv(0, locP)
+    const req = (t: Target) => paired.requestPairedServerHost(t, { wanted: w })
+    await Promise.all((w() ? pairs.filter((t) => !t.offline) : []).map(req))
     for (const t of pairs) {
-      const e = paired.mobilePairedServerHostStore.getEntry(t.hostKey)
+      const e = pStore.getEntry(t.hostKey)
       const ok = paired.isPairedSnapshotValid(t, e, !t.offline)
       void (ok && snaps.set(t.hostKey, { ...e, ...e.meta }))
     }
@@ -206,9 +203,7 @@ export async function resolveCrossHostTopology(args: TopoArgs, ctx: TopoCtx, w: 
   if (!w()) {
     return null
   }
-  for (const t of [...srv, ...pairs]) {
-    void (t.hostKey !== hostKey && t.hostKey !== localKey && peerKeys.add(t.hostKey))
-  }
+  ;[...srv, ...pairs].forEach((t) => void (isP(t.hostKey) && peerKeys.add(t.hostKey)))
   crossHostReader(rid, dKeys, !feed || live || hosts !== null ? rKeys : undefined)
   const stInst = connectionHostStatus(client)?.status.hostDescriptor?.installationId
   const activeInstallId = inst ?? stInst ?? snaps.get(hostKey)?.read.installationId ?? null

@@ -56,32 +56,45 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+const once = (fn: () => void) => {
+  let active = true
+  return () => void (active && ((active = false), fn()))
+}
+
 /** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
-export function subscribeHostBots(listener: (changedKey?: string) => void): () => void {
-  botsListeners.add(listener)
-  return () => botsListeners.delete(listener)
+export function subscribeHostBots(l: (changedKey?: string) => void, key?: string): () => void {
+  void (botsListeners.add(l), key && bumpKey(key, 1))
+  return once(() => (botsListeners.delete(l), void (key && bumpKey(key, -1))))
 }
 
 export const getHostBotsVersion = (): number => botsVersion
 
 const subscribeToNothing = () => () => {}
 const keyWatchers = new Map<string, number>()
+const pendingEvict = new Set<string>()
 let allWatchers = 0
+const flushPending = (k: string) => {
+  const ok = !allWatchers && !keyWatchers.get(k) && pendingEvict.delete(k)
+  void (ok && entries.delete(k) && notifyBots(k))
+}
 const bumpKey = (k: string, d: number, n = (keyWatchers.get(k) ?? 0) + d) =>
-  void (n > 0 ? keyWatchers.set(k, n) : keyWatchers.delete(k))
+  void (n > 0 ? keyWatchers.set(k, n) : (keyWatchers.delete(k), flushPending(k)))
+const dropAll = () => void (--allWatchers === 0 && [...pendingEvict].forEach(flushPending))
 const subAllBots = (l: () => void) => {
-  allWatchers += 1
-  const off = subscribeHostBots(l)
-  return () => (off(), void (allWatchers -= 1))
+  const off = ((allWatchers += 1), subscribeHostBots(l))
+  return once(() => (off(), dropAll()))
 }
 const useWatchSub = (k: string | null, sub: (l: () => void) => () => void) =>
   useCallback(
     (l: () => void) =>
-      k === null ? () => {} : (bumpKey(k, 1), ((o) => () => (o(), bumpKey(k, -1)))(sub(l))),
+      k === null ? () => {} : (bumpKey(k, 1), ((o) => once(() => (o(), bumpKey(k, -1))))(sub(l))),
     [k, sub]
   )
+export const cancelPendingHostBotsEviction = (key: string): boolean => pendingEvict.delete(key)
 export const evictUnwatchedHostBots = (key: string): boolean =>
-  !allWatchers && !keyWatchers.get(key) && entries.delete(key) ? (notifyBots(key), true) : false
+  allWatchers > 0 || keyWatchers.get(key)
+    ? (void (entries.has(key) && pendingEvict.add(key)), false)
+    : (pendingEvict.delete(key), entries.delete(key) ? (notifyBots(key), true) : false)
 
 const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
 let snapshotVersion = 0
@@ -155,6 +168,7 @@ export function publishHostBots(
   installationId?: string | null,
   epoch?: string
 ): void {
+  pendingEvict.delete(key)
   const { bots, hideBotCreated, needsYou = {}, connectorStatus, threadReplies = false } = read
   for (const bot of bots) {
     botHostKeys.set(bot, key)

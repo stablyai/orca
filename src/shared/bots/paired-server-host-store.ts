@@ -23,7 +23,7 @@ type ReadHostFn<Meta> = (
 ) => Promise<PairedServerHostReadOutput<Meta> | undefined>
 
 type RequestOptions = { fresh?: boolean; wanted?: () => boolean; flightKey?: string }
-type Flight = { p: Promise<void>; ws: (() => boolean)[]; ok: boolean; fk?: string }
+type Flight = { p: Promise<void>; ws: (() => boolean)[]; ok: boolean; fk?: string; sup?: boolean }
 type Again<M> = { readHost: ReadHostFn<M>; wanted?: () => boolean; fk?: string }
 
 export type PairedServerHostStore<HostKey extends string, Meta = undefined> = {
@@ -56,6 +56,7 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
   const entries = new Map<HostKey, PairedServerHostStoreEntry<Meta>>()
   const reading = new Map<HostKey, Flight>()
   const readAgain = new Map<HostKey, Again<Meta>>()
+  const lastFk = new Map<HostKey, string | undefined>()
   const listeners = new Set<() => void>()
   let pendingPruneKeep: Set<HostKey> | null = null
   let snapshot: ReadonlyMap<HostKey, PairedServerHostRead> = new Map()
@@ -86,19 +87,21 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
       void (fresh && readAgain.set(hostKey, { readHost, wanted, fk }))
       return active.p.then(() => {
         const cur = entries.get(hostKey)
-        const skip =
-          active.ok || !canRetry || wanted?.() === false || (!fresh && cur && isFresh(cur, now()))
+        const owned = !active.sup && lastFk.has(hostKey) && lastFk.get(hostKey) === fk
+        const okCur = !fresh && cur && isFresh(cur, now())
+        const skip = active.ok || !owned || !canRetry || wanted?.() === false || okCur
         const o = { fresh: fresh && !reading.has(hostKey), wanted, flightKey: fk }
         return skip ? undefined : request(hostKey, readHost, o, false)
       })
     }
-    void (active && readAgain.delete(hostKey))
+    void (active && ((active.sup = true), readAgain.delete(hostKey)))
     const entry = entries.get(hostKey)
     if (!active && !fresh && entry && isFresh(entry, now())) {
       return Promise.resolve()
     }
     const ws: (() => boolean)[] = [wanted ?? (() => true)]
     const fl: Flight = { p: Promise.resolve(), ws, ok: false, fk }
+    lastFk.set(hostKey, fk)
     reading.set(hostKey, fl)
     const anyWanted = () => reading.get(hostKey) === fl && ws.some((w) => w())
     fl.p = readHost(entry, anyWanted)
@@ -129,7 +132,7 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
           return void request(hostKey, pending.readHost, o, true, false)
         }
         const drop = !fl.ok && pendingPruneKeep && !pendingPruneKeep.has(hostKey)
-        void (drop && entries.delete(hostKey) && publish())
+        void (drop && (lastFk.delete(hostKey), entries.delete(hostKey) && publish()))
         void (pendingPruneKeep && !reading.size && !readAgain.size && (pendingPruneKeep = null))
       })
     return fl.p
@@ -158,13 +161,11 @@ export function createPairedServerHostStore<HostKey extends string, Meta = undef
     },
     prune(keepKeys) {
       let [n, skipped] = [0, false]
+      const idle = (k: HostKey) => !reading.has(k) && !readAgain.has(k)
       for (const k of entries.keys()) {
-        if (!keepKeys.has(k)) {
-          const busy = reading.has(k) || readAgain.has(k)
-          skipped ||= busy
-          n += !busy && entries.delete(k) ? 1 : 0
-        }
+        void (!keepKeys.has(k) && (idle(k) ? (n += entries.delete(k) ? 1 : 0) : (skipped = true)))
       }
+      lastFk.forEach((_v, k) => void (!keepKeys.has(k) && idle(k) && lastFk.delete(k)))
       skipped ||= [...reading.keys()].some((k) => !keepKeys.has(k))
       pendingPruneKeep = skipped ? new Set(keepKeys) : null
       return n > 0 ? (publish(), n) : 0

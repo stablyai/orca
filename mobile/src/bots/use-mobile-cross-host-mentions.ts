@@ -47,7 +47,8 @@ export function useMobileCrossHostMentions(p: {
     }
     const id = (readerRef.current = Symbol())
     h.crossHostReader(id)
-    return () => (clr(), h.crossHostReader(id, null))
+    const drop = () => setPublished((p) => (p.scopeKey === scopeKey ? h.EMPTY_CROSS_HOST : p))
+    return () => (clr(), h.crossHostReader(id, null), drop())
   }, [scopeKey])
   useEffect(() => {
     if (!open || !scopeKey || !client || !hostKey || !pairedHostId) {
@@ -76,12 +77,11 @@ export function useMobileCrossHostMentions(p: {
       const [bots, slices] = [entries.flatMap((e) => e.mentionBots), entries.map((e) => e.slice)]
       setPublished((st.published = { scopeKey, bots, slices, entries }))
     }
-    const coalescer = createColdBatchCoalescer({ onFlush: publish })
+    const c = createColdBatchCoalescer({ onFlush: publish })
     const dkCaps = () => (dk ? connectionHostStatus(dk)?.status.capabilities : undefined)
     const caps = () => refs.current.gates?.hostCapabilities ?? dkCaps() ?? []
     const feedOf = () =>
       dk && (env !== null || relaysToServers(dk, caps())) ? relayHostsFeed(dk) : null
-    const getT = () => refs.current.t
     const reconcile = (srcs: readonly HostTarget[], feed: Feed, run: number, partial = false) => {
       let imm = false
       const live = () => alive && seq === run
@@ -98,17 +98,15 @@ export function useMobileCrossHostMentions(p: {
           continue
         }
         void (started.add(r.jobId), busy.add(s.hostKey), (inFlight += 1))
+        const getT = () => refs.current.t
         void h.fetchAndStageHost(st.staged, s, feed, getT, live).then((o) => {
           if (!live()) {
             return
           }
-          busy.delete(s.hostKey)
-          inFlight = Math.max(0, inFlight - 1)
-          void (o === 'flush' && publish())
+          void (busy.delete(s.hostKey), (inFlight = Math.max(0, inFlight - 1)))
           const a = o === 'staged' || o === 'empty'
-          void (a
-            ? coalescer.noteArrival(inFlight, o === 'staged' ? 1 : 0)
-            : !inFlight && coalescer.drain())
+          void (o === 'flush' && publish())
+          void (a ? c.noteArrival(inFlight, o === 'staged' ? 1 : 0) : !inFlight && c.drain())
         })
       }
       void ((imm || (!partial && inFlight === 0)) && publish())
@@ -116,7 +114,7 @@ export function useMobileCrossHostMentions(p: {
     const runTopology = async () => {
       const [run, feed] = [++seq, feedOf()]
       const wanted = () => alive && seq === run
-      void (busy.clear(), started.clear(), (inFlight = 0), coalescer.reset())
+      void (busy.clear(), started.clear(), (inFlight = 0), c.reset())
       const allC = rpcCtx?.getAllClients().filter((e) => e.hostId !== pairedHostId) ?? []
       const up = (id: string) => rpcCtx?.getState(id) === 'connected'
       const others = allC.map((e) => ({ ...e, connected: up(e.hostId) }))
@@ -140,7 +138,7 @@ export function useMobileCrossHostMentions(p: {
       subscribeHostBots(onBots)
     ]
     void runTopology()
-    return () => ((alive = false), (seq += 1), coalescer.reset(), unsubs.forEach((f) => f()))
+    return () => ((alive = false), (seq += 1), c.reset(), unsubs.forEach((f) => f()))
   }, [open, scopeKey, client, hostKey, pairedHostId, exec, rpcCtx])
   return published.scopeKey === scopeKey ? published : h.EMPTY_CROSS_HOST
 }

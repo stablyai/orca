@@ -190,7 +190,7 @@ describe('createPairedServerHostStore', () => {
 
   it('skips unobserved snapshots, prunes idle/inflight keys, and handles flight handoff', async () => {
     const [st, Orig, notes] = [createPairedServerHostStore<string>(), globalThis.Map, vi.fn()]
-    let [maps, w1, wA, w7, w8, bR] = [0, true, true, true, true, 0]
+    let [maps, w1, w7, w8, aR, bR] = [0, true, true, true, 0, 0]
     const mk = (id: string) => ({ read: sampleRead(id) })
     const d = () => deferred<{ read: PairedServerHostRead }>()
     class CMap<K, V> extends Orig<K, V> {
@@ -212,21 +212,20 @@ describe('createPairedServerHostStore', () => {
     const [g1, g2] = [deferred<{ read: PairedServerHostRead } | undefined>(), deferred<undefined>()]
     const [pLive, off] = [st.request('h3', () => g0.promise), st.subscribe(notes)]
     const pr = `${st.prune(new Set(['h1']))},${st.prune(new Set(['h1']))}`
-    const k = `${Boolean(st.getEntry('h1'))},${Boolean(st.getEntry('h2'))},${notes.mock.calls.length}`
+    const k = `${!!st.getEntry('h1')},${!!st.getEntry('h2')},${notes.mock.calls.length}`
     void (expect(`${pr}|${k}`).toBe('1,0|true,false,1'), g0.resolve(mk('i3')), await pLive, off())
-    const yes = { wanted: () => true }
-    const p1 = st.request('h4', (_k, w) => g1.promise.then((r) => (w() ? r : undefined)), {
-      wanted: () => w1,
-      flightKey: 's'
-    })
+    const [yes, rA] = [{ wanted: () => true }, () => ((aR += 1), gA.promise)]
+    const r4 = (_k: unknown, w: () => boolean) => g1.promise.then((r) => (w() ? r : undefined))
+    const p1 = st.request('h4', r4, { wanted: () => w1, flightKey: 's' })
     const p2 = ((w1 = false), st.request('h4', async () => mk('fb'), { ...yes, flightKey: 's' }))
     const pA = st.request('h5', () => g2.promise, yes)
     const pR = st.request('h5', async () => mk('i5'), yes)
-    const pOld = st.request('h6', () => gA.promise, { wanted: () => wA, flightKey: 'a' })
-    wA = false
+    const oA = { ...yes, flightKey: 'a' }
+    const [pO1, pO2] = [st.request('h6', rA, oA), st.request('h6', rA, oA)]
     const pNew = st.request('h6', () => ((bR += 1), gB.promise), { ...yes, flightKey: 'b' })
-    void (g1.resolve(mk('i4')), g2.resolve(undefined), gA.resolve(mk('iA')), gB.resolve(mk('iB')))
-    await Promise.all([p1, p2, pA, pR, pOld, pNew])
+    void (g1.resolve(mk('i4')), g2.resolve(undefined), gA.resolve(mk('iA')))
+    await Promise.all([p1, p2, pA, pR, pO1, pO2])
+    void (gB.resolve(mk('iB')), await pNew)
     const idOf = (x: string) => st.getEntry(x)?.read.installationId ?? '-'
     const pre = ['h3', 'h4', 'h5', 'h6'].map(idOf).join(',')
     await st.request('h7', async () => mk('i7'))
@@ -236,8 +235,7 @@ describe('createPairedServerHostStore', () => {
     ;[w7, w8] = [false, false]
     const [prInf, p8b] = [st.prune(new Set()), st.request('h8', async () => mk('i8f'), yes)]
     void (g7.resolve(mk('i7x')), g8.resolve(mk('i8b')), await Promise.all([p7, p8, p8b]))
-    expect(`${pre}|${idOf('h7')},${idOf('h8')}|${bR},${prInf},${st.getSnapshot().size}`).toBe(
-      'i3,i4,i5,iB|-,i8b|1,5,1'
-    )
+    const got = `${pre}|${idOf('h7')},${idOf('h8')}|${aR},${bR},${prInf},${st.getSnapshot().size}`
+    expect(got).toBe('i3,i4,i5,iB|-,i8b|1,1,5,1')
   })
 })
