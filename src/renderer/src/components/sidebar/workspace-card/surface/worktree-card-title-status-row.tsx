@@ -18,6 +18,22 @@ const OFFLINE_SLOT_SIGNAL = { kind: 'offline' } as const
 const OWN_NEEDS_PILL = { kind: 'needs', count: 1 } as const
 const OWN_FAILED_PILL = { kind: 'failed' } as const
 
+// v2 has no status lane, so this row is the only place the unread dot can sit.
+function TitleUnreadDot(): React.JSX.Element {
+  const t = useTranslate()
+  const label = t('sidebar.cardSlot.unread', 'Unread result')
+  return (
+    <span
+      data-worktree-unread-alert=""
+      title={label}
+      className="inline-flex size-3.5 shrink-0 items-center justify-center"
+      aria-hidden="true"
+    >
+      <span className="size-1.5 rounded-full bg-unread" />
+    </span>
+  )
+}
+
 /** Subscribes to the 30s clock only when a card has a timestamp to format. */
 function LiveTitleTime({
   exceptions,
@@ -117,6 +133,8 @@ export function WorktreeCardTitleStatus(): React.JSX.Element | null {
         // Why: a disconnected bot line hides live status but must still say it is offline.
         <WorktreeCardSlot signal={OFFLINE_SLOT_SIGNAL} now={0} />
       ) : null}
+      {/* Why: the lane dot is hidden when status is off, so this dot follows the same setting. */}
+      {status.showStatus && status.unread ? <TitleUnreadDot /> : null}
       {showLiveWorkInTimeSlot ? (
         <span
           role="img"
