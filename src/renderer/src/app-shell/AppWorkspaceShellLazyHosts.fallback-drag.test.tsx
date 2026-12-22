@@ -223,4 +223,10 @@ describe('stacked panel height on the real resize handle', () => {
     expect(share).toBeLessThan(1)
     expect(stackedPanelShare(500, 1000)).toBe(0.5)
   })
+
+  it('caps a saved share at 0.95 of the shell', () => {
+    expect(stackedPanelShare(990, 1000)).toBe(0.95)
+    expect(stackedPanelShare(950, 1000)).toBe(0.95)
+    expect(stackedPanelShare(940, 1000)).toBe(0.94)
+  })
 })

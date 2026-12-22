@@ -9,6 +9,7 @@ import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types
 import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
 import {
+  RIGHT_SIDEBAR_TOP_SHARE_MAX,
   STATIC_RIGHT_SIDEBAR_TABS,
   type RightSidebarExplorerView,
   type RightSidebarTab
@@ -115,7 +116,7 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
     raw.rightSidebarTopShare > 0 &&
     raw.rightSidebarTopShare < 1
   ) {
-    out.rightSidebarTopShare = raw.rightSidebarTopShare
+    out.rightSidebarTopShare = Math.min(raw.rightSidebarTopShare, RIGHT_SIDEBAR_TOP_SHARE_MAX)
   }
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {

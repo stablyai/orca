@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { getRenderedSidebarWidthCssValue, useSidebarResize } from '@/hooks/useSidebarResize'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { RIGHT_SIDEBAR_TOP_SHARE_MAX } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { appStoreActions } from '@/store/actions'
 import { useSizeReadout } from './right-sidebar-resize-handle'
 import { RIGHT_SIDEBAR_MIN_WIDTH } from './right-sidebar-width'
@@ -9,12 +10,11 @@ import { useRightSidebarPanelWidth } from './use-right-sidebar-panel-width'
 const STACKED_MIN_HEIGHT = 160
 /** Fits a chat's tab row, header actions and composer, with the floating workspace button clear of them. */
 const STACKED_WORKSPACE_MIN_HEIGHT = 328
-const STACKED_MAX_SHARE = 0.95
 
 /** The share saved for a stacked height. The min height over a shorter shell would give 1 or more,
  *  which hydration and the per-window reader drop, so it stays inside (0, 1). */
 export function stackedPanelShare(height: number, shellHeight: number): number {
-  return Math.min(STACKED_MAX_SHARE, height / shellHeight)
+  return Math.min(RIGHT_SIDEBAR_TOP_SHARE_MAX, height / shellHeight)
 }
 
 /** The panel's resizable size: its width beside the workspace, or its height when stacked above it. */

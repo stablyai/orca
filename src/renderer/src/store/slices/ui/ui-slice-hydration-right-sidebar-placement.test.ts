@@ -30,6 +30,17 @@ describe('sanitizeRightSidebarPlacement', () => {
     ).toEqual(fallback)
   })
 
+  it('holds a top share above the stacked cap to 0.95', () => {
+    for (const share of [0.96, 0.99, 0.999]) {
+      expect(
+        sanitizeRightSidebarPlacement({ rightSidebarTopShare: share }).rightSidebarTopShare
+      ).toBe(0.95)
+    }
+    expect(
+      sanitizeRightSidebarPlacement({ rightSidebarTopShare: 0.95 }).rightSidebarTopShare
+    ).toBe(0.95)
+  })
+
   it('rejects a top share that would leave no panel or no workspace', () => {
     for (const share of [0, 1, -0.2, 1.5]) {
       expect(

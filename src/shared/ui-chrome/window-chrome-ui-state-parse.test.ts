@@ -9,6 +9,14 @@ describe('parseWindowChromeUIState rightSidebarTopShare', () => {
     )
   })
 
+  it('holds a share above the stacked cap to 0.95', () => {
+    for (const share of [0.96, 0.99, 0.999]) {
+      expect(parseWindowChromeUIState({ rightSidebarTopShare: share })?.rightSidebarTopShare).toBe(
+        0.95
+      )
+    }
+  })
+
   it.each([0, 1, 1.2, -0.25, Number.NaN, Number.POSITIVE_INFINITY, '0.5', null])(
     'drops %s',
     (rightSidebarTopShare) => {
