@@ -4,14 +4,19 @@ import type { WorkspaceCleanupRemoveResult } from '@/store/slices/workspace-clea
 import { makeFacetCandidate } from '../../query/workspace-cleanup-facet.test.fixture'
 import { startWorkspaceCleanupBackgroundRemoval } from './workspace-cleanup-background-removal'
 
-it.each(['another removal', 'snapshot finalization'])(
+it.each(['another removal', 'snapshot finalization', 'late settlement'])(
   'keeps a replacement and its parent when a nested delete finishes during %s',
   async (phase) => {
-    const root = makeFacetCandidate({ worktreeId: 'root', path: '/repo' })
-    const parent = makeFacetCandidate({ worktreeId: 'parent', path: '/repo/nested' })
-    const child = makeFacetCandidate({ worktreeId: 'child', path: '/repo/nested/child' })
-    const other = makeFacetCandidate({ worktreeId: 'other', path: '/other' })
+    // The outer folder's WSL alias is longer than its nested replacement's path.
+    const root = makeFacetCandidate({ worktreeId: 'root', path: '//wsl.localhost/Ubuntu/repo' })
+    const parent = makeFacetCandidate({ worktreeId: 'parent', path: '//wsl$/ubuntu/repo/nested' })
+    const child = makeFacetCandidate({
+      worktreeId: 'child',
+      path: '//wsl$/ubuntu/repo/nested/child'
+    })
+    const other = makeFacetCandidate({ worktreeId: 'other', path: '//wsl$/ubuntu/other' })
     const inBatch = phase === 'another removal'
+    const late = phase === 'late settlement'
     const pending = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
     const settled = Promise.withResolvers<void>()
     const batch = Promise.withResolvers<WorkspaceCleanupRemoveResult>()
@@ -32,7 +37,7 @@ it.each(['another removal', 'snapshot finalization'])(
       snapshotPruneBatch: {
         batchId: 'snapshot',
         begin: async () => {},
-        finish: inBatch ? async () => {} : releaseChild
+        finish: phase === 'snapshot finalization' ? releaseChild : async () => {}
       },
       removeCandidates: async ([id]) => {
         if (id === 'child') {
@@ -56,12 +61,18 @@ it.each(['another removal', 'snapshot finalization'])(
           settled.resolve()
         }
       },
-      onResult: batch.resolve,
+      onResult: late ? () => pending.resolve(removed(child)) : batch.resolve,
+      onLateResult: (result) => {
+        // A late child reports separately from the ancestor retries it releases.
+        if (!result.removedIds.includes('child')) {
+          batch.resolve(result)
+        }
+      },
       onError: batch.reject
     })
 
     await expect(batch.promise).resolves.toMatchObject({
-      removedIds: inBatch ? ['child', 'other'] : ['child'],
+      removedIds: late ? [] : inBatch ? ['child', 'other'] : ['child'],
       keptReplacementFolders: [{ worktreeId: 'parent' }],
       failures: [{ worktreeId: 'root', reasonCode: 'nested-workspace-failed', provisional: false }]
     })

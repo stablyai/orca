@@ -14,6 +14,7 @@ import type {
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
+  createCleanupPathLengthOrder,
   getSkippedAncestorMessage,
   WorkspaceCleanupBlockerIndex,
   type SkippedWorkspaceCleanupAncestor
@@ -137,8 +138,7 @@ export function startWorkspaceCleanupBackgroundRemoval({
   emitProgress()
 
   // Preserve child-before-parent deletion order even with per-row progress.
-  const byPathLength = (a: WorkspaceCleanupCandidate, b: WorkspaceCleanupCandidate) =>
-    a.path.length - b.path.length
+  const byPathLength = createCleanupPathLengthOrder(candidates)
   const queue = candidates.toReversed().sort(byPathLength)
   const retries: WorkspaceCleanupCandidate[] = []
 
