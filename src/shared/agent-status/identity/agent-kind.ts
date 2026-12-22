@@ -3,8 +3,6 @@
 import type { AgentKind } from '../../telemetry/schemas/telemetry-property-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
-type ConcreteAgentKind = Exclude<AgentKind, 'other'>
-
 const TUI_AGENT_KIND_BY_AGENT = {
   claude: 'claude-code',
   'claude-agent-teams': 'claude-agent-teams',
@@ -53,10 +51,13 @@ const TUI_AGENT_KIND_BY_AGENT = {
   dsh: 'dsh',
   reasonix: 'reasonix',
   jcode: 'jcode'
-} satisfies Record<TuiAgent, ConcreteAgentKind>
+} satisfies Record<Exclude<TuiAgent, 'custom-acp'>, Exclude<AgentKind, 'other'>>
 
 // Persisted settings/IPC may contain unknown strings despite the exhaustive type; retain telemetry with other.
 export function tuiAgentToAgentKind(agent: TuiAgent): AgentKind {
+  if (agent === 'custom-acp') {
+    return 'other'
+  }
   return TUI_AGENT_KIND_BY_AGENT[agent] ?? 'other'
 }
 

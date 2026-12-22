@@ -30,6 +30,7 @@ import {
 import { createTerminalHandleLinkProvider } from './handles/terminal-handle-links'
 import { installTerminalLinkifierClickPriming } from './gestures/terminal-linkifier-click-priming'
 import { installTerminalLinkPointerGesture } from './gestures/terminal-link-pointer-gesture'
+import { terminalUrlHovers } from './http/terminal-url-hover'
 import { installHttpLinkClickFallback } from './http/terminal-url-link-hit-testing'
 import { handleOscLink } from './terminal-osc-link-routing'
 import { resolveTerminalOscLinkText } from '../../../../../shared/terminal/links/recover-truncated-osc-link'
@@ -221,8 +222,9 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
         pane.terminal.clearSelection()
       }
     },
-    hover: (_event, text, range) => {
+    hover: (event, text, range) => {
       const resolvedText = resolveTerminalOscLinkText(text, pane.terminal.buffer?.active, range)
+      terminalUrlHovers.get(pane.terminal)?.hover(event, resolvedText, range)
       refreshLocalHostnameForLink(resolvedText)
       oscTooltipHoverToken += 1
       const hoverToken = oscTooltipHoverToken
@@ -240,6 +242,7 @@ export function installTerminalPaneLinkHandling(context: PaneLinkContext): void 
       })
     },
     leave: () => {
+      terminalUrlHovers.get(pane.terminal)?.leave()
       oscTooltipHoverToken += 1
       pane.linkTooltip.style.display = 'none'
     }

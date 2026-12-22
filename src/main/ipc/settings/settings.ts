@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -10,6 +10,7 @@ import {
 } from '../../../shared/perf-notices/perf-notice-settings'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
+import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
 import { applyAutomaticUpdatesSetting } from '../../updater/updater-service-slot'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../runtime-environments/catalog/runtime-environment-preference'
 import { getRuntimeEnvironmentRegistryRoot } from '../runtime-environments/catalog/runtime-environment-registry-root'
@@ -18,6 +19,7 @@ import {
   sharedCodexServersEnabled,
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -30,6 +32,7 @@ export function registerSettingsHandlers(
     'agentAwake:getStatus',
     () => agentAwakeService?.getStatus() ?? { mode: 'off', active: false }
   )
+  ipcMain.handle('agentAwake:needsScreenOn', () => agentAwakeService?.needsScreenOn() ?? false)
   agentAwakeService?.subscribe?.((status) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
@@ -41,6 +44,21 @@ export function registerSettingsHandlers(
   store.onSettingsChanged((updates, settings, originWebContentsId) => {
     if ('automaticUpdateMode' in updates || 'automaticUpdates' in updates) {
       applyAutomaticUpdatesSetting()
+    }
+    const modeChanged =
+      'computerAwakeMode' in updates || 'keepComputerAwakeWhileAgentsRun' in updates
+    if ('keepScreenOn' in updates || modeChanged) {
+      agentAwakeService?.applySettings({
+        ...('keepScreenOn' in updates ? { keepScreenOn: updates.keepScreenOn === true } : {}),
+        ...(modeChanged
+          ? {
+              mode: normalizeComputerAwakeMode(
+                updates.computerAwakeMode ?? settings.computerAwakeMode,
+                updates.keepComputerAwakeWhileAgentsRun ?? settings.keepComputerAwakeWhileAgentsRun
+              )
+            }
+          : {})
+      })
     }
     const rendererUpdates =
       'experimentalSharedCodexServers' in updates ||
@@ -102,20 +120,35 @@ export function registerSettingsHandlers(
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
-  ipcMain.on('settings:get-sync', async (event) => {
-    event.returnValue = withEffectiveSharedCodexServersSetting(
+  registerSettingsGetSyncHandler(async () =>
+    withEffectiveSharedCodexServersSetting(
       await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
     )
-  })
+  )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
+    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+      import('./settings-set-handler'),
+      import('./settings-update-side-effects')
+    ])
     const { sanitizedArgs, before, result } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
-      pendingRailSaves
+      pendingRailSaves,
+      {
+        confirmDisablePasswordReauth: async () =>
+          (
+            await import('../../browser-passwords/browser-password-reauth')
+          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+            always: true
+          }),
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        },
+        applySideEffects: applySettingsUpdateSideEffects
+      }
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

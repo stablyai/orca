@@ -1,5 +1,6 @@
 // Import from another app: pick a bot OpenClaw, Hermes or OpenBot keeps on this computer, or an export the
 // old bot made, and create the Orca bot whose first turn brings it over. One row: picture and name.
+import { useSubmitAttempt } from '@/components/ui/field-error'
 import type { BotDialogDismissRef } from './bot-dialog-layout'
 import React, { useImperativeHandle, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -27,6 +28,7 @@ import {
 } from '../../../../shared/bots/bot-import'
 import { BotAvatar } from './BotAvatar'
 import { botErrorMessage } from './bot-presentation'
+import { useBotNameError } from './use-bot-name-error'
 import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
 import { BotRunsOnPicker } from './BotRunsOnPicker'
 import { openCreatedBot } from './bot-create-open'
@@ -116,12 +118,14 @@ export function ImportBotDialog({
           { host: hostChoice.host.label }
         )
       : null
-  const ready =
-    !notOnServer && Boolean(trimmedName) && (exporting ? exportPaths !== null : pick !== null)
+  const [attempted, setAttempted] = useSubmitAttempt(open)
+  const nameField = useBotNameError(hostId, trimmedName, attempted)
+  const ready = !notOnServer && (exporting || pick !== null)
   // Enter and the Create button share this, so neither creates before the agents are known.
   const canCreate = ready && !creating && !intake.reading && !blocked && choices.length > 0
 
   const close = (): void => {
+    nameField.clear()
     setPicked(null)
     setFromExport(false)
     setExported(NO_EXPORT)
@@ -167,6 +171,10 @@ export function ImportBotDialog({
   }
 
   const create = async (): Promise<void> => {
+    setAttempted(true)
+    if (!trimmedName) {
+      return
+    }
     const importFrom = exporting
       ? exportPaths && {
           app: 'export' as const,
@@ -205,7 +213,9 @@ export function ImportBotDialog({
         onCreated?.(bot)
       }
     } catch (error) {
-      toast.error(botErrorMessage(error))
+      if (!nameField.report(error)) {
+        toast.error(botErrorMessage(error))
+      }
     } finally {
       createInFlight.current = false
       setCreating(false)
@@ -279,6 +289,7 @@ export function ImportBotDialog({
           autoFocus
           autoComplete="off"
           spellCheck={false}
+          {...nameField.props}
           value={name}
           maxLength={BOT_NAME_MAX_LENGTH}
           placeholder={
@@ -293,6 +304,7 @@ export function ImportBotDialog({
             }
           }}
         />
+        {nameField.hint}
         {/* Only when it has something to say, so the field stays centred on the picture. */}
         {suggestion || again ? (
           <BotNameSuggestion suggestion={suggestion} onTake={setTypedName} compact>
@@ -309,6 +321,7 @@ export function ImportBotDialog({
       {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
       {again ? null : (
         <BotRunsOnPicker
+          stackWhenNarrow={exporting}
           hostChoice={hostChoice}
           setup={agentSetup.setup}
           model={menu.model}
@@ -345,7 +358,12 @@ export function ImportBotDialog({
               )}
             </p>
           ) : null}
-          <ImportBotExportFields value={exported} onChange={setExported} />
+          <ImportBotExportFields
+            attempted={attempted}
+            disabled={creating}
+            value={exported}
+            onChange={setExported}
+          />
           {notOnServer ? <p className="text-xs text-muted-foreground">{notOnServer}</p> : null}
         </div>
       ) : null}

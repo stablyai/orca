@@ -69,7 +69,7 @@ export function withMacosProtectedWatchExclusions(
   opts: WatcherProcessSubscribeOptions,
   deps: ProtectedExclusionDeps
 ): WatcherProcessSubscribeOptions {
-  if (opts.mode === 'shallow') {
+  if (opts.mode === 'shallow' || opts.mode === 'file') {
     return opts
   }
   const protectedPaths = macosProtectedWatchExclusions(watchRoot, deps)

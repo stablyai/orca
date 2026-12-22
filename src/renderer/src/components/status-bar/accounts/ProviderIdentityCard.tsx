@@ -42,12 +42,12 @@ export function ProviderIdentityCard({
   return (
     <div className="w-full space-y-2 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-sm font-medium">
+        <div className="flex shrink-0 items-center gap-1.5 text-sm font-medium">
           <ProviderIcon provider={p.provider} />
           {providerName}
         </div>
-        <div className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <span hidden={hideMeterControls}>
+        <div className="flex min-w-0 items-center gap-1 text-muted-foreground">
+          <span className="min-w-0 truncate" hidden={hideMeterControls}>
             {isRefreshing
               ? t('auto.components.status.bar.UsageRosterPanel.refreshing', 'Refreshing…')
               : p.updatedAt

@@ -11,8 +11,10 @@ import {
   resolveBotItemRuntimeHostId
 } from './bot-item-answer-format'
 import { resolveBotItemAskPressActor } from './bot-item-ask-press'
-import type { BotItemQuestionOriginDeps } from './bot-item-question-origin-post'
-import { runtimeBotItemQuestionOrigin } from './bot-item-question-origin-runtime'
+import {
+  runtimeBotItemQuestionOrigin,
+  type BotItemOriginRuntimeDeps
+} from './bot-item-question-origin-runtime'
 import { parseCanonicalSlackExternalId } from './bot-item-slack-origin'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
@@ -23,7 +25,7 @@ export type BotItemAnswerDeps = {
   bot: (
     botId: string
   ) => Pick<Bot, 'paused' | 'members' | 'shares' | 'slack' | 'slackApps'> | undefined
-  linkOfChat: BotItemQuestionOriginDeps['linkOfChat']
+  linkOfChat: BotItemOriginRuntimeDeps['linkOfChat']
   get: BotItemsRemote['get']
   itemSlackOrigin: BotItemsRemote['itemSlackOrigin']
   events: BotItemsRemote['events']

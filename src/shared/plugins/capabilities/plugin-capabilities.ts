@@ -18,6 +18,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:write',
   'agent:read',
   'agent:launch',
+  'agent:configure',
   'terminal:send',
   'terminal:read',
   'notifications:show',
@@ -39,6 +40,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
+  'agent:configure': '1.4.260',
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
   'terminal:read': PLUGIN_HOST_ACTIONS_SINCE,
   'notifications:show': PLUGIN_SCHEMA_SINCE_V1,
@@ -82,6 +84,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
+  'agent:configure': 'Set the executable path used by Orca’s built-in Custom ACP agent',
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',
   'terminal:read': 'Read the output of your terminals, local and SSH',

@@ -1,0 +1,23 @@
+{
+  "manifestVersion": 2,
+  "execution": "trusted-worker",
+  "id": "custom-acp",
+  "name": "Custom ACP Setup",
+  "version": "1.0.0",
+  "description": "Configure Orca's built-in Custom ACP agent with an executable path.",
+  "engines": { "orca": ">=1.4.260" },
+  "pluginApi": 1,
+  "main": "worker/main.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "setup",
+        "title": "Custom ACP",
+        "icon": "plug",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ]
+  },
+  "capabilities": [{ "kind": "agent:configure" }]
+}

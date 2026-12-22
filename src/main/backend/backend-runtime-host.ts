@@ -1,8 +1,5 @@
 import { BackendTerminalPreview } from './backend-terminal-preview'
-import {
-  installBackendWindowsGitEnvironment,
-  registerBackendCatalogIpcHandlers
-} from './backend-catalog-ipc-registration'
+import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
@@ -46,11 +43,8 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import {
-  installBackendAgentStatusPublisher,
-  registerBackendCoreIpcHandlers
-} from './backend-core-ipc-registration'
-import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
@@ -86,8 +80,10 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
+  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
+    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
   const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
-    await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal).catch(() => {})
+    await callHost(params).catch(() => {})
   }
   const hostSend = (
     senderId: number | null,
@@ -159,38 +155,19 @@ export async function startDesktopBackendRuntimeHost(args: {
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
-  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  const ipcOptions = {
+  const onCoreIpcSenderCleanup = registerBackendIpcRows({
     userDataPath: config.paths.userData,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
-    registrar: coreIpcHost.registrar,
+    coreIpcHost,
     runtime,
     store,
     services: activatedServices,
-    hasLiveDesktopRenderer,
-    hostSend
-  }
-  registerBackendCoreIpcHandlers({
-    ...ipcOptions,
-    hostTrash: async (path) => {
-      await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
-    },
-    onSenderCleanupRegistered: (cb) => {
-      onCoreIpcSenderCleanup = cb
-    }
-  })
-  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
-  registerBackendIntegrationIpcHandlers({
-    ...ipcOptions,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
+    hostSend,
+    callHost,
+    notifyHost,
+    registerCleanup
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
@@ -203,7 +180,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
           coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup?.(senderId)
+          onCoreIpcSenderCleanup(senderId)
         }
         return null
       }

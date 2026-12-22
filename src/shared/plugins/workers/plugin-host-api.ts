@@ -4,6 +4,8 @@ import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
 import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
+import { PLUGIN_CUSTOM_ACP_API } from './plugin-host-api-custom-acp'
+export { pluginFrameMethodsFor } from './plugin-host-frame-methods'
 import {
   PLUGIN_TERMINAL_ID_MAX_LENGTH,
   pluginWorkspaceContextSchema
@@ -151,6 +153,7 @@ export const PLUGIN_HOST_API = {
     params: notificationsShowParams,
     result: notificationsShowResult
   }),
+  ...PLUGIN_CUSTOM_ACP_API,
   'storage.get': spec({
     summary: "Reads a JSON value from the plugin's private store; null when absent.",
     since: 0,
@@ -324,16 +327,6 @@ export function pluginHostMethodsFor(surface: PluginSurface, allowProposed = fal
     const entry = PLUGIN_HOST_API[name]
     return entry.surfaces.includes(surface) && pluginHostMethodOffered(entry, allowProposed)
   })
-}
-
-/** A frame's methods: user-gesture methods only where Orca can verify the gesture (a guest). */
-export function pluginFrameMethodsFor(
-  surface: 'panel' | 'editor',
-  isolatedGuest: boolean
-): PluginHostMethodName[] {
-  return pluginHostMethodsFor(surface).filter(
-    (name) => isolatedGuest || PLUGIN_HOST_API[name].userActivation !== true
-  )
 }
 
 /** The minor a frame reports: the newest method it is actually offered, so iframes stay at 0. */

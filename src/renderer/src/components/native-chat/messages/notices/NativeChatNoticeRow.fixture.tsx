@@ -325,3 +325,22 @@ export const codexModelRerouted = defineFixture({
     )
   }
 })
+
+// An ACP plan, which marks the running step `[~]`, beside a prose plan that stays markdown.
+export const planDocuments = defineFixture({
+  width: 520,
+  render: () => (
+    <div className="space-y-3 p-4">
+      {[
+        '- [x] Read the failing test\n- [x] Find the cause\n- [~] Fix the parser\n- [ ] Run the checks',
+        '## Plan\n\nRead the failing test, then fix the parser.\n\n- [ ] Run the checks'
+      ].map((text) => (
+        <NativeChatNoticeRow
+          key={text}
+          agentName="Gemini"
+          block={{ type: 'text', text, presentation: 'plan-document' }}
+        />
+      ))}
+    </div>
+  )
+})

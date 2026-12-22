@@ -2,8 +2,8 @@ import { ConnectorBotPurposes } from './connector-bot-purposes'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 import type { ConnectorBotGoogle } from './connector-bot-google'
 import {
-  CONNECTOR_CLOUD_MENTIONED_FEATURE,
-  CONNECTOR_REPLIES_STOP_COVERED_FEATURE
+  CONNECTOR_REPLIES_STOP_COVERED_FEATURE,
+  leaveThreadCloudFeature
 } from '../../shared/connector-cloud-features'
 import { installConnectorStopCoverage } from '../native-chat/agent-session-journal/connector-replies/journal-connector-stop-coverage'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -17,13 +17,7 @@ import type { ConnectorGitHubInstallations } from './connector-github-installati
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, displayText, type ConnectorPlacesStore } from './connector-places'
 import { connectorAccount, desktopConnectorCredentials } from './connector-token-mint'
-import {
-  acceptBotShare,
-  answerBotShare,
-  markReachedBotShares,
-  putBotShareOffer,
-  resolveBotShareInvite
-} from '../bots/bot-team-share-deliveries'
+import * as shares from '../bots/bot-team-share-deliveries'
 import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
@@ -35,6 +29,7 @@ import {
   handleBotItemAnswerDelivery,
   runtimeBotItemAnswerDeps
 } from '../bots/bot-item-answer-admission'
+import { installRuntimeBotItemSlackDrain } from '../bots/bot-item-question-origin-runtime'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
@@ -148,15 +143,38 @@ export function createConnectorCloud({
     }).unref?.()
   }
   const muteDeps = threadMuteDeps(runtime, store)
+  function botInventory() {
+    const bots = store.getBots?.() ?? []
+    const enabled = runtime.bots.enabled()
+    const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
+    return {
+      github: bots.some((bot) => bot.github),
+      project: (ids: readonly string[]) =>
+        connectorBots(
+          { getBots: () => bots },
+          enabled,
+          ids,
+          features,
+          (botId) => purposes.of(botId),
+          (botId) => google.works(botId)
+        )
+    }
+  }
+  const slackDrain = installRuntimeBotItemSlackDrain(runtime, store)
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),
-    onStatusChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
-    onAccountSwitched: cancelConnectorConnectsForAccountChange,
+    onStatusChanged: () => runtime.notifyConnectorStatusChanged(),
+    onAccountSwitched: () => {
+      cancelConnectorConnectsForAccountChange()
+      slackDrain.resetForSwitch()
+    },
     replyJournal: () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null,
+    onRepliesSettled: (externalId) => slackDrain.onConversationSettled(externalId),
+    onRefillItemAsks: () => slackDrain.refreshOpenCards(),
     botItemNumbers: () => runtime.botItems.numbers.known(),
     machine: {
       runtime: kind,
@@ -166,16 +184,11 @@ export function createConnectorCloud({
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: (read) =>
-        connectorBots(
-          store,
-          runtime.bots.enabled(),
-          // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids(read) : [],
-          runtime.getConnectorCloud()?.cloudFeatures() ?? null,
-          (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
-        ),
+      bots: () => {
+        const { project, github } = botInventory()
+        return project(github ? gitHubInstallations.ids() : [])
+      },
+      previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.machineNameReady(),
@@ -211,9 +224,9 @@ export function createConnectorCloud({
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
-      shareResolved: (delivery) => resolveBotShareInvite(runtime.bots, delivery),
+      shareResolved: (delivery) => shares.resolveBotShareInvite(runtime.bots, delivery),
       shareAccept: (delivery) =>
-        acceptBotShare(
+        shares.acceptBotShare(
           {
             bots: runtime.bots,
             mintOffer: async (ask) => {
@@ -224,13 +237,13 @@ export function createConnectorCloud({
             },
             revokeDevices: async (botId, accountId) =>
               (await runtime.botShareDevices?.revokeBotShareDevices(botId, accountId)) ?? false,
-            putOffer: (...offer) => putBotShareOffer(runtime.getConnectorCloud(), ...offer),
-            markAccepted: (answer) => answerBotShare(runtime.bots, answer, Date.now())
+            putOffer: (...offer) => shares.putBotShareOffer(runtime.getConnectorCloud(), ...offer),
+            markAccepted: (answer) => shares.answerBotShare(runtime.bots, answer, Date.now())
           },
           delivery
         ),
       shareDeclined: (delivery) =>
-        answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
+        shares.answerBotShare(runtime.bots, { ...delivery, answer: 'declined' }, Date.now()),
       shareSend: {
         hostKey: () =>
           teamSharingOn() ? (runtime.botShareDevices?.getE2EEPublicKey() ?? null) : null,
@@ -241,11 +254,13 @@ export function createConnectorCloud({
       },
       itemAnswer: (delivery) =>
         handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
+      itemAskCardsEnabled: () => store.getSettings().experimentalSlackQuestionCards === true,
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()
+        slackDrain.onHello()
         if (teamSharingOn()) {
-          void markReachedBotShares(
+          void shares.markReachedBotShares(
             runtime.bots,
             runtime.botShareDevices?.reachedAccounts() ?? new Map(),
             Date.now()
@@ -293,8 +308,8 @@ function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore)
     write: threadMuteSaves(store),
     saving: threadMuteSaving,
     // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
-    mentionsKnown: () =>
-      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
+    mentionsKnown: (source = 'slack') =>
+      runtime.getConnectorCloud()?.cloudFeatures()?.has(leaveThreadCloudFeature(source)) ?? true,
     queued: (key, work) =>
       runtime.getExternalConversationSeam()?.queued(key, work) ??
       Promise.resolve(work?.()).then(() => undefined)

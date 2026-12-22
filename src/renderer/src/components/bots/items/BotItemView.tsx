@@ -15,6 +15,7 @@ import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import { botItemOtherDraftsScope } from './bot-item-other-drafts'
 import type { BotItemHeldAnswer } from '../../../../../shared/bots/bot-item-held-answers'
+import '../../native-chat/appearance/native-chat-appearance.css'
 import { NativeChatJumpToLatest } from '../../native-chat/viewport/scroll/NativeChatJumpToLatest'
 import { NativeChatPaneFileDropSurface } from '../../native-chat/attachments/intake/NativeChatPaneFileDropSurface'
 import {
@@ -36,7 +37,10 @@ import { useBotItemStatusNotes } from './BotItemStatusNoteDialog'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemCommentBox, type BotItemCommentBoxHandle } from './BotItemCommentBox'
 import { NativeChatSelectionQuote } from '../../native-chat/selection-quotes/NativeChatSelectionQuote'
-import { revealBotItemComment, useScrollToInitialBotItemQuestion } from './bot-item-comment-reveal'
+import {
+  useBotItemQuestionReveal,
+  useScrollToInitialBotItemQuestion
+} from './bot-item-comment-reveal'
 import { BotItemHeader } from './BotItemHeader'
 import { setBotItemsStatus } from './use-bot-items'
 import { useBotItemSnoozing } from './BotItemSnooze'
@@ -284,6 +288,7 @@ export function BotItemBody({
     activityMounted,
     follow.scrollMessageToTop
   )
+  const questionReveal = useBotItemQuestionReveal(scrollRef, follow.scrollMessageToTop)
   const waitingOn = waitingLine ? { ...waitingLine, asker: item.owner.name ?? bot.name } : null
   const links = useBotItemLinkHost(fileContext?.fileLinkContext ?? null, pane, resolveWebLinkSource)
   return (
@@ -314,7 +319,8 @@ export function BotItemBody({
                       <div
                         ref={scrollRef}
                         {...scrollerProps}
-                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto [overflow-anchor:none]"
+                        data-bot-item-scroll={deleted ? '' : 'comment-box'}
+                        className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none]"
                       >
                         <BotItemHeader
                           bot={bot}
@@ -356,7 +362,7 @@ export function BotItemBody({
                               </>
                             ) : null}
                           </dl>
-                          <section className="pb-2">
+                          <section className="pb-6">
                             <h3 className="mb-1.5 text-xs text-muted-foreground">
                               {t('bots.items.view.activity', 'Activity')}
                             </h3>
@@ -374,17 +380,13 @@ export function BotItemBody({
                                   events={view.events}
                                   pending={pending}
                                   quickReplies={quickReplies}
+                                  onWindowDrawn={follow.repinIfFollowing}
                                 />
                               </BotItemBotNamesContext>
                             ) : null}
                           </section>
                         </div>
                       </div>
-                      {/* A soft edge over the comment box: activity scrolling under it reads as more below. */}
-                      <div
-                        aria-hidden
-                        className="pointer-events-none absolute inset-x-0 bottom-0 h-4 bg-linear-to-b from-transparent to-[var(--bot-item-surface,var(--sidebar))]"
-                      />
                       <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                     </div>
                   </NativeChatLinkActionRequestContext>
@@ -408,9 +410,8 @@ export function BotItemBody({
                 nav={nav}
                 question={waitingOn}
                 replyMark={replyMark}
-                onShowQuestion={(eventId) =>
-                  revealBotItemComment(scrollRef.current, eventId, 'flash')
-                }
+                onShowQuestion={questionReveal.show}
+                onHeld={questionReveal.held}
                 onSend={fromBox}
               />
             )}

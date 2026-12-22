@@ -41,7 +41,7 @@ export function normalizePathEntry(platform: NodeJS.Platform, entry: string): st
 function splitPath(
   pathEnv: string | null | undefined,
   platform: NodeJS.Platform,
-  pathDelimiter: string = delimiter
+  pathDelimiter: string = platform === 'win32' ? ';' : ':'
 ): string[] {
   if (!pathEnv) {
     return []
@@ -187,6 +187,17 @@ export function resolveCliCommand(
   return runCliFsReadsSync(cliCommandLookup(commandName, options))
 }
 
+/** Expands a leading `~/` or `~\` against home; direct spawns have no shell to do it. */
+export function expandLeadingHome(
+  command: string,
+  platform: NodeJS.Platform,
+  homePath?: string
+): string {
+  return command.startsWith('~/') || command.startsWith('~\\')
+    ? (platform === 'win32' ? win32 : posix).join(homePath ?? homedir(), command.slice(2))
+    : command
+}
+
 /** A literal override, never falling back to an unverified command name. Run with cli-fs-reads. */
 export function* executableCommandLookup(
   command: string,
@@ -194,10 +205,7 @@ export function* executableCommandLookup(
 ): CliFsReads<string | null> {
   const platform = options.platform ?? process.platform
   const pathModule = platform === 'win32' ? win32 : posix
-  const expanded =
-    command.startsWith('~/') || command.startsWith('~\\')
-      ? pathModule.join(options.homePath ?? homedir(), command.slice(2))
-      : command
+  const expanded = expandLeadingHome(command, platform, options.homePath)
   if (pathModule.isAbsolute(expanded)) {
     for (const candidate of absoluteOverrideCandidates(platform, command, expanded)) {
       if ((yield { kind: 'runnable', platform, path: candidate }) === true) {

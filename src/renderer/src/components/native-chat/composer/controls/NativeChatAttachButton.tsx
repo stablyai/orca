@@ -17,7 +17,7 @@ export function NativeChatAttachButton({
       <TooltipTrigger asChild>
         <Button
           type="button"
-          variant="ghost"
+          variant="chat-ghost"
           size="icon-sm"
           aria-label={t('components.native-chat.composer.attach', 'Attach file')}
           disabled={disabled}

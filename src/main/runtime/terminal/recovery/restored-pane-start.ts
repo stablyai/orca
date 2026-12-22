@@ -1,5 +1,7 @@
 // Share one main-owned restored-pane start across CLI, mobile and orchestration triggers; resume only from this workspace's stored terminal/agent.
 
+import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
 import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -17,6 +19,8 @@ export type RestoredPaneStartPlan = {
 /** Who asked, which the start keeps: an automatic probe is refused for a slept worktree. */
 export type RestoredPaneTrigger = {
   automatic?: boolean
+  /** Only the start that actually resumed this conversation may continue its interrupted turn. */
+  reboot?: ResumedAgentSession & { onResume: (terminal: RuntimeTerminalCreate) => void }
   /** A user's own tab open or Start; without it a stopped WSL distro holds the start. */
   wslUserAct?: true
   targetsHost?: boolean
@@ -25,8 +29,10 @@ export type RestoredPaneTrigger = {
   launchToken?: string
   /** A layout command's start (Restart, wake, startPane): the command already ruled on a spent start. */
   byLayoutCommand?: true
-  /** Record the replacement terminal as this pane's window start (used by restartPane). */
+  /** restartPane's start: records the replacement as this pane's window start and replaces a launch's pane rather than waiting on it. */
   trackAsWindowStart?: true
+  /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
+  replacesPtyId?: string
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
 }
@@ -76,6 +82,8 @@ export class PaneStarter {
   private readonly windowStarts = new Map<string, string>()
   /** Terminals whose process ended on its own: no close, kill, sleep, restart or daemon replacement. */
   private readonly endedOnItsOwn = new Map<string, true>()
+  /** Terminals main stopped to replace: a start still yielding one no longer answers for its pane. */
+  private readonly replaced = new Map<string, true>()
 
   constructor(private readonly ports: RestoredPaneStartPorts) {}
 
@@ -84,7 +92,12 @@ export class PaneStarter {
     const key = makePaneKey(pane.tabId, pane.leafId)
     const running = this.inFlight.get(key)
     if (running) {
-      return running
+      // A layout command's start replaces a start whose terminal main stopped instead of adopting it.
+      return trigger.byLayoutCommand
+        ? running.then((pty) =>
+            pty && this.replaced.has(pty.id) ? this.ensureStarted(pane, trigger) : pty
+          )
+        : running
     }
     const bound = this.ports.boundPtyId(pane)
     if (bound === null) {
@@ -116,7 +129,7 @@ export class PaneStarter {
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
       .then((pty) => {
-        if (pty) {
+        if (pty && !this.replaced.has(pty.id)) {
           this.started.set(key, pty)
           if (trigger.trackAsWindowStart) {
             remember(this.windowStarts, key, pty.id)
@@ -179,8 +192,10 @@ export class PaneStarter {
             ranWithout()
             return null
           }
-          this.started.set(key, { id })
-          remember(this.windowStarts, key, id)
+          if (!this.replaced.has(id)) {
+            this.started.set(key, { id })
+            remember(this.windowStarts, key, id)
+          }
           return { id }
         },
         (error: unknown) => {
@@ -236,6 +251,7 @@ export class PaneStarter {
 
   /** Main is stopping this terminal to replace it: a start it made no longer answers for the pane. */
   forget(ptyId: string): void {
+    remember(this.replaced, ptyId, true)
     for (const [key, started] of this.started) {
       if (started.id === ptyId) {
         this.started.delete(key)

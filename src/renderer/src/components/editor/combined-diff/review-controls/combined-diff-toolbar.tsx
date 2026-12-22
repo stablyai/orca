@@ -1,5 +1,5 @@
 import type React from 'react'
-import { PanelLeftOpen, Space, WrapText } from 'lucide-react'
+import { Columns2, GitCompareArrows, PanelLeftOpen, Rows2, Space, WrapText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useAppStore } from '@/store'
 import { editorViewTab } from '@/store/slices/editor/tabs/editor-view-placement'
@@ -37,6 +37,38 @@ function changedFilesSummary(
     count,
     defaultValue_one: '{{count}} changed file'
   })
+}
+
+function DiffViewButton({
+  label,
+  icon,
+  onClick,
+  pressed
+}: {
+  label: string
+  icon: React.ReactNode
+  onClick: () => void
+  pressed?: boolean
+}): React.JSX.Element {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          size="xs-tight"
+          variant={pressed ? 'secondary' : 'outline'}
+          className="h-auto min-h-6 min-w-6 max-w-full whitespace-normal"
+          aria-label={label}
+          aria-pressed={pressed}
+          onClick={onClick}
+        >
+          {icon}
+          <span className="@max-[412px]/diff-toolbar:hidden">{label}</span>
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{label}</TooltipContent>
+    </Tooltip>
+  )
 }
 
 export function CombinedDiffToolbar({
@@ -95,101 +127,117 @@ export function CombinedDiffToolbar({
     isCommitMode && commitCompare ? commitCompare.compareRef : null,
     t
   )
+  const alternate =
+    file.combinedAlternate?.source === 'combined-branch'
+      ? t('auto.components.editor.CombinedDiffViewer.3d909843bb', 'Open Branch Diff')
+      : t('auto.components.editor.CombinedDiffViewer.982d14bfa5', 'Open All Changes')
   return (
     <div
       className={cn(
-        'shrink-0 items-center justify-between gap-3 border-b border-border bg-background/50 px-3 py-1.5',
-        hasSections ? 'flex' : 'hidden has-[[data-send-notes-slot]_button]:flex'
+        '@container/diff-toolbar shrink-0 border-b border-border bg-background/50',
+        !hasSections && 'hidden has-[[data-send-notes-slot]_button]:block'
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        {hasSections && fileTreeCollapsed && (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 [overflow-wrap:anywhere]">
+        <div className="flex min-w-0 flex-[1_1_12rem] items-center gap-2">
+          {hasSections && fileTreeCollapsed && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={t(
+                    'auto.components.editor.CombinedDiffViewer.b6c3b84476',
+                    'Show file tree'
+                  )}
+                  onClick={onShowFileTree}
+                >
+                  <PanelLeftOpen className="size-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom" sideOffset={6}>
+                {t('auto.components.editor.CombinedDiffViewer.b6c3b84476', 'Show file tree')}
+              </TooltipContent>
+            </Tooltip>
+          )}
+          <span className="min-w-0 truncate text-xs text-muted-foreground" title={summary}>
+            {summary}
+          </span>
+          <SendNotesSlot className="ml-1">
+            <DiffNotesSendMenu
+              owner={commentOwner}
+              worktreeId={file.worktreeId}
+              groupId={activeGroupId ?? file.worktreeId}
+              comments={diffCommentsForWorktree}
+              align="start"
+              batch={{ flush: hasSections }}
+              openRequestTabId={openRequestTabId}
+            />
+          </SendNotesSlot>
+        </div>
+        {hasSections && file.combinedAlternate && (
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={t(
-                  'auto.components.editor.CombinedDiffViewer.b6c3b84476',
-                  'Show file tree'
-                )}
-                onClick={onShowFileTree}
+                variant="ghost-muted"
+                size="xs"
+                className="h-auto min-h-6 max-w-full whitespace-normal"
+                aria-label={alternate}
+                onClick={onOpenAlternateDiff}
               >
-                <PanelLeftOpen className="size-3.5" />
+                <GitCompareArrows className="size-3.5 @min-[352px]/diff-toolbar:hidden" />
+                <span className="@max-[352px]/diff-toolbar:hidden">{alternate}</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={6}>
-              {t('auto.components.editor.CombinedDiffViewer.b6c3b84476', 'Show file tree')}
-            </TooltipContent>
+            <TooltipContent side="bottom">{alternate}</TooltipContent>
           </Tooltip>
         )}
-        <span className="min-w-0 truncate text-xs text-muted-foreground" title={summary}>
-          {summary}
-        </span>
-        <SendNotesSlot className="ml-1">
-          <DiffNotesSendMenu
-            owner={commentOwner}
-            worktreeId={file.worktreeId}
-            groupId={activeGroupId ?? file.worktreeId}
-            comments={diffCommentsForWorktree}
-            align="start"
-            batch={{ flush: hasSections }}
-            openRequestTabId={openRequestTabId}
-          />
-        </SendNotesSlot>
-      </div>
-      <div className={hasSections ? 'flex shrink-0 items-center gap-2' : 'hidden'}>
-        {file.combinedAlternate && (
-          <button
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-            onClick={onOpenAlternateDiff}
-          >
-            {file.combinedAlternate.source === 'combined-branch'
-              ? t('auto.components.editor.CombinedDiffViewer.3d909843bb', 'Open Branch Diff')
-              : t('auto.components.editor.CombinedDiffViewer.982d14bfa5', 'Open All Changes')}
-          </button>
+        {hasSections && (
+          <div className="flex max-w-full flex-wrap items-center gap-1.5 @max-[450px]/diff-toolbar:gap-1">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost-muted"
+              className="h-auto min-h-6 max-w-full whitespace-normal"
+              onClick={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
+            >
+              {allSectionsCollapsed
+                ? t('auto.components.editor.CombinedDiffViewer.19c45cfdc0', 'Expand All')
+                : t('auto.components.editor.CombinedDiffViewer.ea08dae15b', 'Collapse All')}
+            </Button>
+            <DiffViewButton
+              label={
+                sideBySide
+                  ? t('auto.components.editor.CombinedDiffViewer.f786fd54e1', 'Inline')
+                  : t('auto.components.editor.CombinedDiffViewer.ec5053c7f5', 'Side by Side')
+              }
+              icon={sideBySide ? <Rows2 className="size-3.5" /> : <Columns2 className="size-3.5" />}
+              onClick={toggleSideBySide}
+            />
+            <DiffViewButton
+              label={
+                diffWordWrap === true
+                  ? t('auto.components.editor.CombinedDiffViewer.a4420ca1f7', 'Wrap On')
+                  : t('auto.components.editor.CombinedDiffViewer.dde325ddfe', 'Wrap Off')
+              }
+              icon={<WrapText className="size-3.5" />}
+              pressed={diffWordWrap === true}
+              onClick={toggleDiffWordWrap}
+            />
+            <DiffViewButton
+              label={
+                diffShowWhitespace === true
+                  ? t('auto.components.editor.CombinedDiffViewer.2e91bc89d1', 'Whitespace On')
+                  : t('auto.components.editor.CombinedDiffViewer.2bf19c54ad', 'Whitespace Off')
+              }
+              icon={<Space className="size-3.5" />}
+              pressed={diffShowWhitespace === true}
+              onClick={toggleDiffShowWhitespace}
+            />
+          </div>
         )}
-        <button
-          className="w-20 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
-          onClick={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
-        >
-          {allSectionsCollapsed
-            ? t('auto.components.editor.CombinedDiffViewer.19c45cfdc0', 'Expand All')
-            : t('auto.components.editor.CombinedDiffViewer.ea08dae15b', 'Collapse All')}
-        </button>
-        <button
-          className="w-24 px-2 py-0.5 text-center text-xs rounded border border-border text-muted-foreground hover:text-foreground transition-colors"
-          onClick={toggleSideBySide}
-        >
-          {sideBySide
-            ? t('auto.components.editor.CombinedDiffViewer.f786fd54e1', 'Inline')
-            : t('auto.components.editor.CombinedDiffViewer.ec5053c7f5', 'Side by Side')}
-        </button>
-        <button
-          className={`inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors hover:text-foreground ${
-            diffWordWrap === true ? 'bg-accent text-foreground' : 'text-muted-foreground'
-          }`}
-          onClick={toggleDiffWordWrap}
-          aria-pressed={diffWordWrap === true}
-        >
-          <WrapText className="size-3.5" />
-          {diffWordWrap === true
-            ? t('auto.components.editor.CombinedDiffViewer.a4420ca1f7', 'Wrap On')
-            : t('auto.components.editor.CombinedDiffViewer.dde325ddfe', 'Wrap Off')}
-        </button>
-        <button
-          className={`inline-flex h-6 items-center gap-1 rounded border border-border px-2 text-xs transition-colors hover:text-foreground ${
-            diffShowWhitespace === true ? 'bg-accent text-foreground' : 'text-muted-foreground'
-          }`}
-          onClick={toggleDiffShowWhitespace}
-          aria-pressed={diffShowWhitespace === true}
-        >
-          <Space className="size-3.5" />
-          {diffShowWhitespace === true
-            ? t('auto.components.editor.CombinedDiffViewer.2e91bc89d1', 'Whitespace On')
-            : t('auto.components.editor.CombinedDiffViewer.2bf19c54ad', 'Whitespace Off')}
-        </button>
       </div>
     </div>
   )

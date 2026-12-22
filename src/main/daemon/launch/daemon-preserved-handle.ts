@@ -16,6 +16,7 @@ export function createPreservedDaemonHandle(
 ): DaemonProcessHandle {
   const handle: DaemonProcessHandle = {
     adopted: true,
+    ...(identity ? { observedIdentity: identity } : {}),
     async shutdown() {
       if (identity) {
         try {
