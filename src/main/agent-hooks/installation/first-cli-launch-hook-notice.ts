@@ -136,6 +136,8 @@ export function noteAgentHookSettingsEdit(
   const edit =
     before.agentDefaultSurface !== after.agentDefaultSurface || master ? ++globalEdits : 0
   const claimsFirstLaunch = isAwaitingLaunch(after)
+  const prior = before.agentHookAdmission
+  const firstSwitch = prior?.version === 3 && prior.phase === 'settled' && prior.autoOff
   return async (statuses, send) => {
     const current = store.getSettings()
     const edited = statuses.filter(
@@ -166,6 +168,7 @@ export function noteAgentHookSettingsEdit(
       targeted.every(({ agent }) => isAgentStatusHooksEnabledForAgent(settings, agent))
     if (
       !toCli ||
+      (!claimsFirstLaunch && !firstSwitch) ||
       targeted.length === 0 ||
       targeted.some((status) => status.state !== 'installed') ||
       !stillCli(store.getSettings()) ||

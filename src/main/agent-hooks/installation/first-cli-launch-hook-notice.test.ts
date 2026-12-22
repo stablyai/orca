@@ -3,6 +3,7 @@ import { readAgentHookAdmission } from '../../../shared/agent-hook-listener/conf
 import type { AgentHookNotice } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import {
   paneKeyPtyId,
   ptyPaneKey,
@@ -27,6 +28,7 @@ import {
   type FirstCliLaunchStore
 } from './first-cli-launch-hook-notice'
 import { loadAgentHookEdit } from './agent-hook-birth-proof'
+import { agentHookTransition } from './agent-hook-settings-transition'
 import { skippedStatus } from './managed-agent-hook-status-report'
 
 class FixtureServer extends AgentHookServer {
@@ -372,3 +374,52 @@ it('reserves the notice for a fresh pane after a reattach', async () => {
   await postHookEvent(server, sessionStart(PANE))
   await vi.waitFor(() => expect(notices).toEqual([{ ptyId: 'pty-local', notice: { kind: 'on' } }]))
 })
+
+it.each(['terminal', 'chat'] as const)(
+  'shows one card across global switches after %s setup',
+  async (agentDefaultSurface) => {
+    const store = profile(
+      agentDefaultSurface === 'chat'
+        ? {
+            agentDefaultSurface,
+            agentStatusHooksEnabled: false,
+            agentHookAdmission: { version: 3, phase: 'settled', autoOff: true }
+          }
+        : { ...awaiting(), agentDefaultSurface }
+    )
+    await startServer(store.settings)
+    if (agentDefaultSurface === 'terminal') {
+      await postHookEvent(server, sessionStart(PANE))
+      await vi.waitFor(() => expect(notices).toHaveLength(1))
+    }
+    for (const surface of ['chat', 'terminal', 'chat', 'terminal'] as const) {
+      const before = store.settings
+      const edit = { agentDefaultSurface: surface }
+      const { patch } = agentHookTransition({ ...getDefaultSettings('/qa'), ...before }, edit)
+      store.settings = { ...before, ...edit, ...patch }
+      await noteAgentHookSettingsEdit(
+        store,
+        before,
+        store.settings
+      )(
+        surface === 'terminal'
+          ? [
+              {
+                agent: 'claude',
+                state: 'installed',
+                configPath: '/qa',
+                managedHooksPresent: true,
+                detail: null
+              }
+            ]
+          : [],
+        (notice) => {
+          if (notice.kind === 'on') {
+            notices.push({ ptyId: 'settings', notice })
+          }
+        }
+      )
+    }
+    expect(notices).toHaveLength(1)
+  }
+)
