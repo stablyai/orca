@@ -271,7 +271,7 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
         idempotencyKey: options.idempotencyKey,
         networkProxySettings: this.networkProxySettingsResolver?.()
       })
-      if (outcome === 'reset') {
+      if (outcome === 'reset' || outcome === 'alreadyRedeemed') {
         this.clearRedeemedCodexUsage(codexTarget, options.accountId)
       }
       const state = await this.fetchCodexResetResultState(

@@ -163,20 +163,23 @@ it('clears usage when Codex rejects a login', async () => {
   expect((await s.getState()).codex?.session).toBeNull()
 })
 
-it('clears a redeemed Codex limit even when every follow-up read fails', async () => {
-  const s = serviceFor()
-  vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(full).mockResolvedValue(offline)
-  await s.refreshCodexForTarget(host, true)
-  vi.mocked(consumeCodexRateLimitResetCredit).mockResolvedValue('reset')
-  const result = await s.consumeCodexRateLimitResetCredit({
-    idempotencyKey: 'test',
-    accountId: slot.accountId,
-    target: host,
-    codexHomePath: '/invented/home'
-  })
-  expect(result.state.codex?.session).toBeNull()
-  expect(latestAccountReading(s.cachedAccountUsage('codex', true), 'backup')?.session).toBeNull()
-})
+it.each(['reset', 'alreadyRedeemed'] as const)(
+  'clears the Codex limit after %s even when every follow-up read fails',
+  async (outcome) => {
+    const s = serviceFor()
+    vi.mocked(fetchCodexRateLimits).mockResolvedValueOnce(full).mockResolvedValue(offline)
+    await s.refreshCodexForTarget(host, true)
+    vi.mocked(consumeCodexRateLimitResetCredit).mockResolvedValue(outcome)
+    const result = await s.consumeCodexRateLimitResetCredit({
+      idempotencyKey: 'test',
+      accountId: slot.accountId,
+      target: host,
+      codexHomePath: '/invented/home'
+    })
+    expect(result.state.codex?.session).toBeNull()
+    expect(latestAccountReading(s.cachedAccountUsage('codex', true), 'backup')?.session).toBeNull()
+  }
+)
 
 const agy = (updatedAt: number, id: string, usedPercent: number): ProviderRateLimits => ({
   ...full,
