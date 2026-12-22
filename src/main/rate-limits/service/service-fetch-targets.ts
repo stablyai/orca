@@ -95,6 +95,9 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     this.trackActiveFailureStreak(provider, reading)
     if (reading.status === 'ok') {
       this.credentialChangeWatcher.clear(provider)
+    } else if (provider === 'grok') {
+      // Captured after the fetch so a CLI-driven refresh inside it does not look like a new login.
+      void this.watchHostCredential('grok', 'host', null).catch(() => {})
     }
   }
 

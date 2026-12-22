@@ -280,7 +280,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
       return
     }
 
-    this.trackActiveFailureStreak('grok', grok)
+    this.trackWatchedProviderSettlement('grok', grok)
     this.updateState({
       ...this.state,
       grok: this.applyStalePolicy(grok, previousState.grok)

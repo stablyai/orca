@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
@@ -520,6 +521,8 @@ it('recovers a focused Claude stale-token failure on backoff and pauses timers w
 
     focused = true
     win.emit('focus')
+    // The credential watcher stats real files before dispatch; yield to real I/O without advancing fake time.
+    await stat('.')
     await vi.advanceTimersByTimeAsync(0)
     expect(claude).toHaveBeenCalledTimes(2)
     expect(codex).toHaveBeenCalledTimes(1)
