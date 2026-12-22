@@ -255,17 +255,36 @@ describe('dragging a folder out of the window', () => {
   })
 
   it.each([
-    { name: 'open', folded: false, keys: ['local/bot-1', 'local/room'], moved: ['bot-1', 'room'] },
+    { name: 'open', keys: ['local/bot-1', 'local/room'], moved: ['bot-1', 'room'] },
     { name: 'folded', folded: true, keys: ['local/bot-1', 'local/room'], moved: ['bot-1', 'room'] },
-    { name: 'empty', folded: false, keys: [], moved: null }
-  ])('moves the bots and group chats of a folder: $name', async ({ folded, keys, moved }) => {
+    { name: 'empty', keys: [], moved: null },
+    {
+      name: 'one in another window',
+      keys: ['local/bot-1', 'local/bot-2', 'local/room'],
+      elsewhere: ['fw-bot-1'],
+      moved: ['bot-2', 'room']
+    },
+    {
+      name: 'all in another window',
+      keys: ['local/bot-1', 'local/room'],
+      elsewhere: ['fw-bot-1', 'fw-room'],
+      moved: null
+    }
+  ])('moves what a folder still has here: $name', async (scenario) => {
+    const { folded = false, keys, elsewhere = [], moved } = scenario
     const claims: unknown[] = []
     const highlights: unknown[] = []
     setBotHostListing({
       hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
       updateNeeded: []
     })
-    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    const ownerByWorkspace = Object.fromEntries(
+      elsewhere.map((id) => [
+        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, folderWorkspaceKey(id)),
+        'win-2'
+      ])
+    )
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace }, { hydrated: true })
     const frames: (() => void)[] = []
     vi.stubGlobal('requestAnimationFrame', (run: () => void) => frames.push(run))
     vi.stubGlobal('api', {

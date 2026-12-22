@@ -7,6 +7,7 @@ import {
   type WindowDropHighlightSource,
   type WindowDropPayload
 } from '@/lib/workspace/ownership/window-drop'
+import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -25,6 +26,7 @@ import {
   isSharedBotHost,
   setSharedBotSidebarOrder
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder, type BotOrderBatch } from './bot-order-preview'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
@@ -134,10 +136,12 @@ export function useBotSidebarReorder(
       const items: WindowDropHighlightItem[] = []
       let firstName: string | undefined
       let of: 'bots' | 'items' = 'bots'
-      // A folder stays here and sends its bots and group chats, folded ones too.
+      // A folder stays here and sends what is still in this window, folded rows too.
       const folder = folders?.find(({ id }) => draggedIds.includes(`folder:${id}`))
-      const dragged = folder
-        ? (listedEntries ?? []).filter(({ id }) => folder.keys.includes(id))
+      const members = folder && listedEntries?.filter(({ id }) => folder.keys.includes(id))
+      const elsewhere = members && poppedOutBotEntryKeys(members, getWindowOwnershipIndex())
+      const dragged = members
+        ? members.filter(({ id }) => !elsewhere?.has(id))
         : draggedIds.map((id) => entries.find((candidate) => candidate.id === id))
       for (const entry of dragged) {
         if (!entry) {
@@ -184,7 +188,14 @@ export function useBotSidebarReorder(
     (id: string): WindowDropHighlightSource => {
       const draggedIds = draggedIdsFor(id)
       return {
-        deps: [draggedIds, entries, folders, listedEntries, readLiveBotHostIds()],
+        deps: [
+          draggedIds,
+          entries,
+          folders,
+          listedEntries,
+          readLiveBotHostIds(),
+          getWindowOwnershipIndex()
+        ],
         build: () => buildBotDrop(draggedIds)
       }
     },
