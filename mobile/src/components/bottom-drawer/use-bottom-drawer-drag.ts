@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Gesture } from 'react-native-gesture-handler'
 import {
   Easing,
@@ -92,9 +92,22 @@ export function hideDrawer(
 }
 
 // A drag reset queued before Back must not release that newer dismissal.
-export function useDrawerDismissal(onChange?: (dismissing: boolean) => void) {
+export function useDrawerDismissal(visible: boolean, onChange?: (dismissing: boolean) => void) {
   const latest = useRef(0)
   const revision = useSharedValue(0)
+  const wasVisible = useRef(visible)
+  useLayoutEffect(() => {
+    if (visible === wasVisible.current) {
+      return
+    }
+    wasVisible.current = visible
+    if (onChange) {
+      revision.value = ++latest.current
+      if (visible) {
+        onChange(false)
+      }
+    }
+  }, [onChange, revision, visible])
   return useMemo(() => {
     if (!onChange) {
       return
@@ -232,13 +245,22 @@ export function useBottomDrawerDrag(
     dismissible?: boolean
   }
 ) {
-  const { scrollOffsetY } = args
-  const dismissible = args.dismissible ?? true
+  const { scrollOffsetY, dismissible: enabled = true } = args
   const drag = useDrawerDrag({
     ...args,
     extent: args.sheetHeight,
     screenExtent: args.screenHeight
   })
+
+  // A native gesture can still call its previous handler as the committed hide starts.
+  const dismissible = useSharedValue(enabled)
+  const { dragging } = drag
+  useLayoutEffect(() => {
+    dismissible.value = enabled
+    if (!enabled) {
+      dragging.value = false
+    }
+  }, [enabled, dismissible, dragging])
 
   const scrollHandler = useAnimatedScrollHandler((event) => {
     scrollOffsetY.value = Math.max(event.contentOffset.y, 0)
@@ -251,17 +273,17 @@ export function useBottomDrawerDrag(
         .activeOffsetY([-8, 8])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
-          if (dismissible) {
+          if (dismissible.value) {
             drag.begin()
           }
         })
         .onUpdate((e) => {
-          if (dismissible) {
+          if (dismissible.value) {
             drag.follow(e.translationY)
           }
         })
         .onEnd((e) => {
-          if (dismissible) {
+          if (dismissible.value) {
             drag.release(e.velocityY)
           }
         }),
@@ -273,12 +295,12 @@ export function useBottomDrawerDrag(
         .activeOffsetY([-8, 8])
         .simultaneousWithExternalGesture(scrollGesture)
         .onBegin(() => {
-          if (dismissible) {
+          if (dismissible.value) {
             drag.begin()
           }
         })
         .onUpdate((e) => {
-          if (!dismissible) {
+          if (!dismissible.value) {
             return
           }
           // Tall content scrolls back to its top before a downward drag takes the sheet.
@@ -291,7 +313,7 @@ export function useBottomDrawerDrag(
           drag.follow(e.translationY)
         })
         .onEnd((e) => {
-          if (dismissible) {
+          if (dismissible.value) {
             drag.release(e.velocityY)
           }
         }),

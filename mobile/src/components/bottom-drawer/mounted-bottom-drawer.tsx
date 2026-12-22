@@ -49,7 +49,7 @@ const HANDLE_AREA_HEIGHT = spacing.sm + 5 + spacing.md
 export type MountedBottomDrawerProps = {
   visible: boolean
   onClose: () => void
-  /** A user dismissal starts or a drag interrupts the slide out. */
+  /** A user dismissal starts or the drawer reopens by drag or request. */
   onDismissChange?: (dismissing: boolean) => void
   onHidden: () => void
   children: ReactNode
@@ -196,7 +196,7 @@ export function MountedBottomDrawer({
     }
   }, [visible, interactive, insets.bottom, fillAvailable])
 
-  const dismissal = useDrawerDismissal(onDismissChange)
+  const dismissal = useDrawerDismissal(visible, onDismissChange)
   const dismiss = useCallback(() => {
     // Never restart hide mid-close: cancellation prevents onHidden and leaves invisible Modal swallowing taps (Android Back).
     if (!visible || !dismissible) {
