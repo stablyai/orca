@@ -2,30 +2,32 @@
 
 import { act, renderHook } from '@testing-library/react'
 import { expect, it } from 'vitest'
-import type { FallbackAgentId } from '../../../../../shared/settings/shared-fallback-agents'
-import { removeFallbackAgent } from './fallback-agent-list-edit'
+import type { FallbackAgentEntry } from '../../../../../shared/settings/fallback-agent-entries'
+import { removeFallbackEntry } from './fallback-agent-list-edit'
 import { usePendingSettingValue } from './use-pending-setting-value'
 
 it('builds a second quick edit on the first, not on the stored list', async () => {
-  type List = FallbackAgentId[]
+  type List = FallbackAgentEntry[]
+  const list = (...agents: FallbackAgentEntry['agent'][]): List =>
+    agents.map((agent) => ({ agent }))
   const writes: { value: List; settle: () => void }[] = []
   const write = (value: List) =>
     new Promise<void>((settle) => {
       writes.push({ value, settle })
     })
-  let stored: List = ['codex', 'gemini', 'grok']
+  let stored: List = list('codex', 'gemini', 'grok')
   const { result, rerender } = renderHook(() => usePendingSettingValue(stored, write))
 
-  act(() => result.current[1](removeFallbackAgent(result.current[0], 'codex')))
-  act(() => result.current[1](removeFallbackAgent(result.current[0], 'gemini')))
-  expect(writes.map((entry) => entry.value)).toEqual([['gemini', 'grok'], ['grok']])
+  act(() => result.current[1](removeFallbackEntry(result.current[0], 0)))
+  act(() => result.current[1](removeFallbackEntry(result.current[0], 0)))
+  expect(writes.map((entry) => entry.value)).toEqual([list('gemini', 'grok'), list('grok')])
 
-  stored = ['gemini', 'grok']
+  stored = list('gemini', 'grok')
   await act(async () => writes[0]!.settle())
-  expect(result.current[0]).toEqual(['grok'])
+  expect(result.current[0]).toEqual(list('grok'))
 
-  stored = ['grok']
+  stored = list('grok')
   await act(async () => writes[1]!.settle())
   rerender()
-  expect(result.current[0]).toEqual(['grok'])
+  expect(result.current[0]).toEqual(list('grok'))
 })

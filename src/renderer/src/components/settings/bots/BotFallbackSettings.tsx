@@ -20,10 +20,10 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   type BotFallbackMode,
   botFallbackMode,
-  effectiveBotFallbackAgents
+  botOwnFallbackEntries,
+  effectiveBotFallbackEntries
 } from '../../../../../shared/bots/bot-fallback-agents'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { normalizeFallbackAgentList } from '../../../../../shared/settings/shared-fallback-agents'
 import { botFallbackModeUpdate, botOwnFallbackUpdate } from './bot-fallback-mode-edit'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
@@ -41,20 +41,40 @@ export function BotFallbackSettings({
   const settings = useAppStoreKey('settings')
   const hostLabel = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   // The bot's host moves its chats, so its shared list is the one that host keeps.
-  const sharedSetting = useHostSetting({
+  const hostSetting = {
     owner: botTarget(bot),
-    settingKey: 'sharedFallbackAgents',
     localSettings: settings ?? {},
     updateLocalSettings: appStoreActions.updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  }
+  const sharedAgents = useHostSetting({
+    ...hostSetting,
+    settingKey: 'sharedFallbackAgents'
+  }).setting
+  // An older host reports no entries; its agent names are still its list.
+  const sharedEntries = useHostSetting({
+    ...hostSetting,
+    settingKey: 'sharedFallbackEntries'
   }).setting
   const shared =
-    sharedSetting.state === 'ready' ? normalizeFallbackAgentList(sharedSetting.value) : null
+    sharedAgents.state === 'ready'
+      ? {
+          sharedFallbackAgents: sharedAgents.value,
+          ...(sharedEntries.state === 'ready' ? { sharedFallbackEntries: sharedEntries.value } : {})
+        }
+      : null
   const mode = botFallbackMode(bot)
-  const effective = effectiveBotFallbackAgents(bot, { sharedFallbackAgents: shared ?? [] })
+  const effective = effectiveBotFallbackEntries(bot, shared)
   const ownSeedKnown = botFallbackModeUpdate(bot, 'own', shared) !== null
   const title = t('settings.bots.fallbackAgents', 'Fallback agents')
-  const names = effective.map(botAgentLabel).join(', ')
+  // Each entry as the agent's name, then its model and effort when set.
+  const names = effective
+    .map((entry) =>
+      entry.model
+        ? `${botAgentLabel(entry.agent)} (${[entry.model, entry.effort].filter(Boolean).join(', ')})`
+        : botAgentLabel(entry.agent)
+    )
+    .join(', ')
   const summary =
     mode === 'off'
       ? t(
@@ -121,8 +141,11 @@ export function BotFallbackSettings({
         {mode === 'own' ? (
           <FallbackAgentListEditor
             label={title}
-            value={bot.fallbackAgents ?? []}
-            skippedAgent={bot.agent}
+            value={botOwnFallbackEntries(bot)}
+            skipped={{
+              agent: bot.agent,
+              ...(bot.launch?.model ? { model: bot.launch.model } : {})
+            }}
             disabled={controlsOff}
             onChange={(next) => void update(botOwnFallbackUpdate(next))}
           />

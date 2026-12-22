@@ -1,37 +1,47 @@
 // What the bot's fallback picker sends: the same bots.update fields `orca bot set --fallback` sends.
 import type { Bot } from '../../../../../shared/bot-types'
 import {
+  type BotFallbackEntry,
   type BotFallbackMode,
-  effectiveBotFallbackAgents
+  botFallbackFields,
+  botOwnFallbackEntries,
+  effectiveBotFallbackEntries
 } from '../../../../../shared/bots/bot-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '../../../../../shared/settings/shared-fallback-agents'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 
-type FallbackUpdate = Pick<BotUpdateParams['updates'], 'fallbackMode' | 'fallbackAgents'>
+type FallbackUpdate = Pick<
+  BotUpdateParams['updates'],
+  'fallbackMode' | 'fallbackAgents' | 'fallbackEntries'
+>
+type FallbackBot = Pick<
+  Bot,
+  'agent' | 'launch' | 'fallbackMode' | 'fallbackAgents' | 'fallbackEntries'
+>
 
 /** Picking `mode`. Own starts from the bot's saved own list, else from what it follows now, so the
  *  first switch to own changes nothing until the owner edits it. Null while that seed is unknown
- *  (`sharedList` null: the shared list has not loaded), so own never saves an empty list by mistake. */
+ *  (`shared` null: the shared list has not loaded), so own never saves an empty list by mistake. */
 export function botFallbackModeUpdate(
-  bot: Pick<Bot, 'agent' | 'fallbackMode' | 'fallbackAgents'>,
+  bot: FallbackBot,
   mode: BotFallbackMode,
-  sharedList: readonly string[] | null
+  shared: SharedFallbackAgentsSettings | null
 ): FallbackUpdate | null {
   if (mode !== 'own') {
     return { fallbackMode: mode }
   }
   if (bot.fallbackAgents?.length) {
-    return { fallbackMode: 'own', fallbackAgents: [...bot.fallbackAgents] }
+    return botOwnFallbackUpdate(botOwnFallbackEntries(bot))
   }
-  if (sharedList === null) {
+  if (shared === null) {
     return null
   }
-  return {
-    fallbackMode: 'own',
-    fallbackAgents: effectiveBotFallbackAgents(bot, { sharedFallbackAgents: sharedList })
-  }
+  return botOwnFallbackUpdate(effectiveBotFallbackEntries(bot, shared))
 }
 
-/** An edit of the own list; an empty one stays own (no fallback) rather than turning shared. */
-export function botOwnFallbackUpdate(list: Bot['fallbackAgents']): FallbackUpdate {
-  return { fallbackMode: 'own', fallbackAgents: [...(list ?? [])] }
+/** An edit of the own list; an empty one stays own (no fallback) rather than turning shared.
+ *  Models go in `fallbackEntries` only when an entry has one, so an older host still takes it. */
+export function botOwnFallbackUpdate(list: readonly BotFallbackEntry[]): FallbackUpdate {
+  const { fallbackAgents = [], fallbackEntries } = botFallbackFields('own', list)
+  return { fallbackMode: 'own', fallbackAgents, ...(fallbackEntries ? { fallbackEntries } : {}) }
 }

@@ -2,7 +2,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { normalizeFallbackAgentList } from '../../../../../shared/settings/shared-fallback-agents'
+import { readSharedFallbackEntries } from '../../../../../shared/settings/fallback-agent-entries'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import {
@@ -27,17 +27,27 @@ export function SharedFallbackAgentsSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostLabel = useSettingsHostLabel(hostScope.target)
-  const { setting, update, readOnly } = useHostSetting({
+  const hostSetting = {
     owner: hostScope.target,
-    settingKey: 'sharedFallbackAgents',
     localSettings: settings,
     // The throwing variant, so a failed local save shows the toast instead of only logging.
     updateLocalSettings: appStoreActions.updateSettingsOrThrow,
     updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  }
+  // Edits write the entries, and the host names their agents in sharedFallbackAgents itself.
+  const agents = useHostSetting({ ...hostSetting, settingKey: 'sharedFallbackAgents' }).setting
+  const { setting, update, readOnly } = useHostSetting({
+    ...hostSetting,
+    settingKey: 'sharedFallbackEntries'
   })
   const ready = setting.state === 'ready' && !readOnly && hostScope.available
   const [list, editList] = usePendingSettingValue(
-    setting.state === 'ready' ? normalizeFallbackAgentList(setting.value) : [],
+    setting.state === 'ready'
+      ? readSharedFallbackEntries({
+          sharedFallbackAgents: agents.state === 'ready' ? agents.value : [],
+          sharedFallbackEntries: setting.value
+        })
+      : [],
     update
   )
   return (
