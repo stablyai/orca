@@ -9,7 +9,8 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type { Bot } from '../../../../shared/bot-types'
 import { botFailure, botFailureText } from '../../../../shared/bots/bot-failure-copy'
-import { botGroupQuotedReplyDraft } from '../../../../shared/bots/bot-group-mentions'
+import { botGroupCompactCommand } from '../../../../shared/bots/bot-group-compact-command'
+import { botGroupQuotedReplyDraft, roomMentions } from '../../../../shared/bots/bot-group-mentions'
 import type { BotGroup, BotGroupMessage } from '../../../../shared/bots/bot-group'
 import {
   discardBotItemPendingUpload,
@@ -182,9 +183,11 @@ export function useBotGroupComposerTransport(props: {
     capturePresentation: chosen?.capturePresentation ?? (() => () => true),
     addressReply: (text, botId) => {
       const sent = group && botId ? botGroupQuotedReplyDraft(botId, text, group, bots) : text
-      return sent === null
-        ? { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
-        : { text: sent }
+      if (sent === null) {
+        return { error: botFailureText(botFailure('groupMentionAmbiguous'), t) }
+      }
+      const command = group && botGroupCompactCommand(sent, roomMentions(sent, group, bots))
+      return { text: sent, ...(command ? { command: true } : {}) }
     },
     ...commands,
     acceptsImages,

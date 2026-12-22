@@ -270,16 +270,17 @@ export function botGroupAudience(text: string, group: Room, bots: readonly Named
 }
 
 /** Who a draft reaches; `addressed` once it mentions someone. A mention still being typed at the
- *  end reaches no one yet. `images`: it carries some the text doesn't show, so it is no command. */
+ *  end reaches no one yet. `noCommand`: it carries images the text doesn't show, or its host is too
+ *  old to run one. */
 export function botGroupDraftAudience(
   draft: string,
   group: Room,
   bots: readonly Named[],
-  images = false
+  noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
   const prose = replaceImageReferences(draft, () => '')
   const all = roomMentions(prose, group, bots)
-  const compact = images || prose !== draft ? null : botGroupCompactCommand(prose, all)
+  const compact = noCommand || prose !== draft ? null : botGroupCompactCommand(prose, all)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)

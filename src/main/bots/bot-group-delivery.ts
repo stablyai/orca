@@ -2,10 +2,8 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
 import { isBotGroupPersonPost } from '../../shared/bots/bot-group-turn-takeovers'
-import { botGroupAudience, roomMentions } from '../../shared/bots/bot-group-mentions'
-import { botGroupCompactCommand } from '../../shared/bots/bot-group-compact-command'
+import { botGroupPostReach } from '../../shared/bots/bot-group-post-reach'
 import { titleThread } from './bot-group-thread-rename'
-import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
@@ -69,20 +67,7 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    // An image needs an agent to look at it, so that post stays a message.
-    const compact =
-      requestedImages.length === 0
-        ? botGroupCompactCommand(input.text, roomMentions(input.text, group, bots))
-        : null
-    const audience = botGroupAudience(
-      stripSentImagePromptMarkers(input.text, requestedImages.length).slice(0, compact?.at),
-      group,
-      bots
-    )
-    if (compact && audience.length === 0) {
-      throw new BotFailureError('groupReplierNotMember')
-    }
-    const command = compact?.command
+    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }

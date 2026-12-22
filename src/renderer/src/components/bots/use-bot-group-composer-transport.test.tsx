@@ -78,8 +78,10 @@ it('sends /compact as a post, and refuses it on a host that would read it as wor
   for (const text of ['/compact', '@Scout /compact', '@everyone /compact keep /tmp/notes.md']) {
     capabilityStateMock.mockReturnValue('supported')
     expect(await dispatch(text)).toMatchObject({ handled: false })
-    capabilityStateMock.mockReturnValue('unsupported')
-    expect(await dispatch(text)).toMatchObject({ handled: true, accepted: false })
+    for (const state of ['unsupported', 'unknown']) {
+      capabilityStateMock.mockReturnValue(state)
+      expect(await dispatch(text)).toMatchObject({ handled: true, accepted: false })
+    }
   }
   capabilityStateMock.mockReturnValue('supported')
   expect(await dispatch('/clear')).toMatchObject({ handled: true, accepted: false })
