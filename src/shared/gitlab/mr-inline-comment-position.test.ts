@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest'
 import {
   getGitLabCommentableNewLines,
-  getGitLabContextLineOldNumber
+  getGitLabContextLineOldNumber,
+  getGitLabSingleCommentLine
 } from './mr-inline-comment-position'
 
 it('maps only context rows to their old line across shifted hunks', () => {
@@ -48,4 +49,10 @@ it('allows comments only on new-side lines GitLab shows in a hunk', () => {
   expect(getGitLabCommentableNewLines(diff)).toEqual([1, 2, 3, 4, 5, 6, 19])
   expect(getGitLabCommentableNewLines(undefined)).toEqual([])
   expect(getGitLabCommentableNewLines('Binary files differ')).toEqual([])
+})
+
+it('refuses a line range because GitLab would post it on the last line only', () => {
+  expect(getGitLabSingleCommentLine({ lineNumber: 3 })).toBe(3)
+  expect(getGitLabSingleCommentLine({ lineNumber: 3, startLine: 3 })).toBe(3)
+  expect(getGitLabSingleCommentLine({ lineNumber: 3, startLine: 2 })).toBeNull()
 })
