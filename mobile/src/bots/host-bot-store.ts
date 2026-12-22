@@ -8,6 +8,7 @@ import {
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cloud-status'
 import type { PhoneBot } from './host-bots-operations'
+import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import type { BotOthersWork } from '../../../src/shared/bots/bot-others-work'
 
 // Every screen reads a host's bots from here, so the list, a link and a bot's sheet show one answer.
@@ -31,6 +32,13 @@ type HostBotsEntry = {
 }
 
 type HostBotIndex = SameHostBotIndex<PhoneBot>
+
+export type PendingHostBotRead = {
+  source: number
+  readers: number
+  flight?: { epoch: string; reply: Promise<RpcResponse> }
+}
+export const pendingHostBotReads = new Map<string, PendingHostBotRead>()
 
 const entries = new Map<string, HostBotsEntry>()
 // The listing key each published bot object came from, so its upload reads only from that host.
@@ -68,6 +76,24 @@ const subscribeToNothing = () => () => {}
 const emptyCatalog: ReadonlyMap<string, readonly PhoneBot[]> = new Map()
 let snapshotVersion = 0
 let snapshot = emptyCatalog
+
+export function forgetHostBots(pairedHostId: string): void {
+  const prefix = `${pairedHostId}\n`
+  const before = entries.size
+  // Drop pending owners too, so a late list can't restore the removed host.
+  for (const store of [pendingHostBotReads, entries]) {
+    for (const key of store.keys()) {
+      if (key === pairedHostId || key.startsWith(prefix)) {
+        store.delete(key)
+      }
+    }
+  }
+  if (entries.size !== before) {
+    // Release the cached lists even if no screen asks for the next snapshot.
+    snapshot = emptyCatalog
+    notifyBots()
+  }
+}
 
 function allListedHostBots(): ReadonlyMap<string, readonly PhoneBot[]> {
   if (snapshotVersion !== botsVersion) {
