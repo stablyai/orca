@@ -30,10 +30,19 @@ import {
   claudeSystemDefaultHasOtherLogin,
   readClaudeSystemDefaultSignInIssue
 } from '../../../claude-accounts/selection/claude-system-default-sign-in'
+import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
 
 vi.mock('../../../plugins/installation/plugin-atomic-file-write', () => ({
   writePluginFileAtomically: async () => {}
 }))
+
+vi.mock(
+  '../../../claude-accounts/selection/claude-account-selection-sync',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    accountHoldsNoLogin: vi.fn(async () => false)
+  })
+)
 
 vi.mock('../../../claude-accounts/selection/claude-system-default-sign-in', () => ({
   readClaudeSystemDefaultSignInIssue: vi.fn(async () => undefined),
@@ -71,6 +80,7 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.mocked(readClaudeSystemDefaultSignInIssue).mockReset()
   vi.mocked(claudeSystemDefaultHasOtherLogin).mockReset()
+  vi.mocked(accountHoldsNoLogin).mockReset().mockResolvedValue(false)
   vi.unstubAllEnvs()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -510,6 +520,39 @@ describe('moveClaudeSessionToAccount', () => {
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
     ).toEqual({ ok: false, reason: 'needs_sign_in' })
     expect(stopped).toEqual([])
+  })
+
+  it('refuses a folder account the host selection refuses too, before the stop', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    for (const refusal of ['another login in its folder', 'no login in its store'] as const) {
+      const { runtime, stopped } = setupRuntime({
+        accounts: [a, b],
+        row: {
+          providerSession: {
+            key: 'session_id',
+            id: 's-a',
+            transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+          }
+        }
+      })
+      mockRouter({ prepared: b.managedAuthPath })
+      if (refusal === 'another login in its folder') {
+        const state = accountsState([a, b])
+        runtime.useClaudeAccounts({
+          ...state,
+          accounts: state.accounts.map((account) =>
+            account.id === b.id ? { ...account, needsSignIn: true } : account
+          )
+        })
+      } else {
+        vi.mocked(accountHoldsNoLogin).mockResolvedValueOnce(true)
+      }
+      expect(
+        await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+      ).toEqual({ ok: false, reason: 'needs_sign_in' })
+      expect(stopped).toEqual([])
+    }
   })
 
   it('stops only the terminal it first read, though another takes its id while the account is prepared', async () => {

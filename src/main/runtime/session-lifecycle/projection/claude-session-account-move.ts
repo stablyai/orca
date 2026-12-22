@@ -5,7 +5,9 @@ import { canReadClaudeTranscript } from './claude-transcript-access'
 import { readAgentPaneForeground, readOtherProgramInFront } from './agent-pane-foreground-read'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeSystemDefaultHasOtherLogin } from '../../../claude-accounts/selection/claude-system-default-sign-in'
+import { accountHoldsNoLogin } from '../../../claude-accounts/selection/claude-account-selection-sync'
 import {
+  claudeFolderNeedsSignIn,
   claudePinLostSignIn,
   claudeSystemDefaultNeedsSignIn,
   type PinnedAccount,
@@ -306,11 +308,15 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (router.coveredBySystemDefault(accountId)) {
       return { pin: { kind: 'system-default' }, accountId: null }
     }
-    if (!router.accountLogin(accountId)) {
+    if (claudeFolderNeedsSignIn(this.accounts.getClaudeAccountsSnapshot(), accountId)) {
       return { refusal: 'needs_sign_in' }
     }
     try {
       const configDir = await router.prepareAccount(accountId)
+      // A store with no login, not even a refreshable one, would launch the terminal signed out.
+      if (await accountHoldsNoLogin(configDir).catch(() => false)) {
+        return { refusal: 'needs_sign_in' }
+      }
       return { pin: { kind: 'config-dir', configDir }, accountId }
     } catch {
       return { refusal: 'account_unavailable' }
