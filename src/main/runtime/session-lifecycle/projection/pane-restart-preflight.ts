@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import { observeWithheldRestartContinue } from '../../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -176,7 +177,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
   ) {
     const host = this.getWorkspaceSessionHostIdForWorktree(pty.worktreeId)
     const entry = capture.get(pty.ptyId)
-    const record = entry?.records.find((row) => row.paneKey === paneKey)
+    const record = entry?.records.find((row) => isEquivalentPaneKey(row.paneKey, paneKey))
     if (!record) {
       return null
     }
@@ -186,20 +187,29 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
       this.inResumeRecordOrder(() =>
         this.commitWorkspaceSessionEdit(host, (layout) => {
           const records = { ...layout.sleepingAgentSessionsByPaneKey }
-          const saved = records[paneKey]
+          const aliases = Object.keys(records).filter((key) => isEquivalentPaneKey(key, paneKey))
+          if (aliases.length > 1) {
+            return new Error('resume_conflict')
+          }
+          const key = aliases[0] ?? paneKey
+          const saved = records[key]
           if (action !== 'save') {
             if (
               saved?.capturedAt !== written.capturedAt ||
-              !sleepingRecordsEquivalentIgnoringCaptureTime(saved, written)
+              !sleepingRecordsEquivalentIgnoringCaptureTime(saved, {
+                ...written,
+                tabId: saved.tabId
+              })
             ) {
               return null
             }
             if (action === 'live') {
-              records[paneKey] = { ...saved, origin: 'live' }
-            } else if (previous) {
-              records[paneKey] = previous
+              records[key] = { ...saved, origin: 'live' }
             } else {
-              delete records[paneKey]
+              delete records[key]
+              if (previous) {
+                records[previous.paneKey] = previous
+              }
             }
           } else {
             const pane = parsePaneKey(paneKey)!
@@ -209,8 +219,16 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
               return new Error('resume_save_failed')
             }
             previous = saved
+            if (saved && key !== paneKey) {
+              delete records[key]
+              records[paneKey] = { ...saved, paneKey, tabId: pane.tabId }
+            }
             const one = new Map([[pty.ptyId, { ...entry, records: [record], retiredPaneKeys: [] }]])
-            const next = applyWorktreeSleepResumeRecords(layout, one, [pty.ptyId])
+            const next = applyWorktreeSleepResumeRecords(
+              { ...layout, sleepingAgentSessionsByPaneKey: records },
+              one,
+              [pty.ptyId]
+            )
             const updated = next?.sleepingAgentSessionsByPaneKey?.[paneKey]
             if (!updated) {
               return new Error('resume_save_failed')

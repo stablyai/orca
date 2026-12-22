@@ -1,3 +1,4 @@
+import { claudeIdle65 } from '../input/terminal-move-screen.test-fixture'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -57,6 +58,7 @@ export async function setupMove(
     paneKey: PANE_KEY,
     session: { key: 'session_id', id: SESSION_ID }
   } as const
+  const oldKey = PANE_KEY.replace(/^[^:]+/, 'prior-tab')
   const launchConfig = { agentEnv: {}, agentArgs: '--model opus --permission-mode plan' }
   if (scenario === 'failed create' || scenario === 'idle') {
     pane.pty.launchEvidence = undefined
@@ -65,8 +67,8 @@ export async function setupMove(
       {
         ...layout,
         sleepingAgentSessionsByPaneKey: {
-          [PANE_KEY]: {
-            paneKey: PANE_KEY,
+          [oldKey]: {
+            paneKey: oldKey,
             worktreeId: pane.pty.worktreeId,
             agent,
             providerSession: pane.session,
@@ -88,12 +90,12 @@ export async function setupMove(
     resumes: true,
     panes: async () => [pane],
     paneForKey: () => pane,
+    sessionRowPaneKeys: () => (scenario === 'idle' ? [oldKey] : []),
     paneAccount: () => 'a',
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  const rule = '─'.repeat(80)
-  runtime.onPtyData(PTY_ID, `\x1b[2J\x1b[H${rule}\r\n❯ \x1b7\r\n${rule}\x1b8`, 1)
+  runtime.onPtyData(PTY_ID, `\x1b[2J\x1b[H\x1b[?25l${claudeIdle65.join('\r\n')}`, 1)
   await runtime['readCurrentTerminalWaitScreen'](PTY_ID)
   return { agent, runtime, store, pane, busy, id, launchConfig, terminal }
 }

@@ -1,3 +1,4 @@
+import { claudePermission65, claudeIdle65 } from '../input/terminal-move-screen.test-fixture'
 import { setupMove } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -191,8 +192,8 @@ it.each([
         return {
           sequence: runtime.getPtyOutputSequence(id),
           lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
-            ? [' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel']
-            : ['❯ '],
+            ? claudePermission65
+            : claudeIdle65,
           draft:
             id === PTY_ID
               ? scenario === 'draft'
@@ -209,6 +210,9 @@ it.each([
       }
     })
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
+    if (scenario === 'idle') {
+      snapshot.paneKeyByPty.set(PTY_ID, PANE_KEY.replace(/^[^:]+/, 'prior-tab'))
+    }
     const offer = await inspectManualPaneMove({
       runtime,
       mover,

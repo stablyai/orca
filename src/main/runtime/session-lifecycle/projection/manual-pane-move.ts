@@ -1,3 +1,4 @@
+import { isEquivalentPaneKey } from '../../orchestration/db/pane-key-match'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -106,9 +107,11 @@ async function probe({
   const unique = () =>
     holders.target === target &&
     holders.sessionByPty.get(ptyId) === session.id &&
-    holders.paneKeyByPty.get(ptyId) === paneKey &&
+    isEquivalentPaneKey(holders.paneKeyByPty.get(ptyId) ?? '', paneKey) &&
     holders.holders.get(session.id) === 1 &&
-    !Array.from(terminal.sessionRowPaneKeys?.(session.id) ?? []).some((key) => key !== paneKey)
+    !Array.from(terminal.sessionRowPaneKeys?.(session.id) ?? []).some(
+      (key) => !isEquivalentPaneKey(key, paneKey)
+    )
   let busy = !isAgentPaneIdlePhase(mover.phaseOf(paneKey))
   const dispatch = mover.paneRestartDispatchId?.(paneKey)
   const worker = mover.capturePaneRestartWorker?.(candidate)
