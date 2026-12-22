@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import { toBrowserNetworkLogResult } from '../../agent-browser/observation/agent-browser-log-entries'
+import { CdpRequestHeaderCapture } from './cdp-request-header-capture'
+
+const willBeSent = (requestId: string, url: string, extra: Record<string, unknown> = {}) =>
+  ['Network.requestWillBeSent', { requestId, request: { url }, ...extra }] as const
+const extraInfo = (requestId: string, headers: Record<string, string>) =>
+  ['Network.requestWillBeSentExtraInfo', { requestId, headers }] as const
+
+function sentHeaders(
+  events: (readonly [string, Record<string, unknown>])[],
+  rows: [requestId: string, url: string][]
+): (Record<string, string> | undefined)[] {
+  const capture = new CdpRequestHeaderCapture()
+  for (const [method, params] of events) {
+    capture.observe(method, params)
+  }
+  const lookup = capture.createLookup()
+  return rows.map(([requestId, url]) => lookup(requestId, url))
+}
+
+describe('CdpRequestHeaderCapture', () => {
+  it('pairs network headers with their request in either event order', () => {
+    const expected = [{ Accept: 'a', Cookie: '[masked, 3 chars]' }]
+    const row: [string, string][] = [['1', 'https://a.test/']]
+
+    expect(
+      sentHeaders(
+        [willBeSent('1', 'https://a.test/'), extraInfo('1', { Accept: 'a', Cookie: 'c=1' })],
+        row
+      )
+    ).toEqual(expected)
+    expect(
+      sentHeaders(
+        [extraInfo('1', { Accept: 'a', Cookie: 'c=1' }), willBeSent('1', 'https://a.test/')],
+        row
+      )
+    ).toEqual(expected)
+  })
+
+  it('gives each redirect hop its own headers, also when both arrive before the requests', () => {
+    const rows: [string, string][] = [
+      ['1', 'https://a.test/'],
+      ['1', 'https://b.test/']
+    ]
+    const expected = [{ Host: 'a.test' }, { Host: 'b.test' }]
+
+    expect(
+      sentHeaders(
+        [
+          willBeSent('1', 'https://a.test/'),
+          extraInfo('1', { Host: 'a.test' }),
+          willBeSent('1', 'https://b.test/', { redirectHasExtraInfo: true }),
+          extraInfo('1', { Host: 'b.test' })
+        ],
+        rows
+      )
+    ).toEqual(expected)
+    expect(
+      sentHeaders(
+        [
+          extraInfo('1', { Host: 'a.test' }),
+          extraInfo('1', { Host: 'b.test' }),
+          willBeSent('1', 'https://a.test/'),
+          willBeSent('1', 'https://b.test/', { redirectHasExtraInfo: true })
+        ],
+        rows
+      )
+    ).toEqual(expected)
+  })
+
+  it('does not give a cached redirect the next hop’s headers', () => {
+    expect(
+      sentHeaders(
+        [
+          willBeSent('1', 'https://a.test/'),
+          extraInfo('1', { Host: 'b.test' }),
+          willBeSent('1', 'https://b.test/', { redirectHasExtraInfo: false })
+        ],
+        [
+          ['1', 'https://a.test/'],
+          ['1', 'https://b.test/']
+        ]
+      )
+    ).toEqual([undefined, { Host: 'b.test' }])
+  })
+
+  it('reports nothing for a request without network headers', () => {
+    expect(sentHeaders([willBeSent('1', 'https://a.test/')], [['1', 'https://a.test/']])).toEqual([
+      undefined
+    ])
+  })
+
+  it('forgets the oldest requests past its limit', () => {
+    const events = Array.from({ length: 1001 }, (_, i) => [
+      willBeSent(String(i), 'u'),
+      extraInfo(String(i), { Host: 'a.test' })
+    ]).flat()
+
+    expect(
+      sentHeaders(events, [
+        ['0', 'u'],
+        ['1000', 'u']
+      ])
+    ).toEqual([undefined, { Host: 'a.test' }])
+  })
+})
+
+describe('toBrowserNetworkLogResult request headers', () => {
+  const requests = [
+    { requestId: '1', url: 'https://a.test/', method: 'GET', headers: { Authorization: 'SECRET' } },
+    { requestId: '2', url: 'https://b.test/', method: 'GET', headers: { 'X-Token': 'SECRET' } },
+    { requestId: '3', url: 'https://c.test/', method: 'GET' }
+  ]
+
+  it('leaves headers out unless asked, and never passes a raw value on', () => {
+    expect(toBrowserNetworkLogResult({ requests }, undefined).entries[0]).toEqual({
+      url: 'https://a.test/',
+      method: 'GET',
+      status: undefined,
+      mimeType: undefined,
+      timestamp: undefined
+    })
+
+    const capture = new CdpRequestHeaderCapture()
+    capture.observe(...willBeSent('1', 'https://a.test/'))
+    capture.observe(...extraInfo('1', { Authorization: 'SECRET', Cookie: 'SECRET' }))
+    const { entries } = toBrowserNetworkLogResult({ requests }, undefined, { capture })
+
+    expect(JSON.stringify(entries)).not.toContain('SECRET')
+    expect(entries.map((e) => [e.requestHeaders, e.requestHeadersComplete])).toEqual([
+      [{ Authorization: '[masked, 6 chars]', Cookie: '[masked, 6 chars]' }, true],
+      [{ 'X-Token': '[masked, 6 chars]' }, false],
+      [undefined, undefined]
+    ])
+  })
+})

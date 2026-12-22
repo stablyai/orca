@@ -1,0 +1,21 @@
+export type BrowserNetworkEntry = {
+  url: string
+  method: string
+  // Absent while a request is pending or after it failed.
+  status?: number
+  mimeType?: string
+  size?: number
+  timestamp?: number
+  /**
+   * Only when asked for. Values are masked by the host except for a few non-secret headers.
+   * Absent means the headers were not captured, not that none were sent.
+   */
+  requestHeaders?: Record<string, string>
+  /**
+   * True: the headers the network stack sent, cookies included, so a missing name was not sent.
+   * False: only headers the page set; ones the browser adds or changes later are not shown.
+   */
+  requestHeadersComplete?: boolean
+}
+
+export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }

@@ -29,8 +29,7 @@ import { sendGuestCdpCommand } from '../cdp/debugger/guest-cdp-command'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
-  type AgentBrowserConsoleOutput,
-  type AgentBrowserNetworkOutput
+  type AgentBrowserConsoleOutput
 } from './observation/agent-browser-log-entries'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport } from './commands/agent-browser-viewport'
@@ -246,16 +245,16 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async networkLog(
     limit?: number,
     worktreeId?: string,
-    browserPageId?: string
+    browserPageId?: string,
+    requestHeaders = false
   ): Promise<BrowserNetworkLogResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
-      const output = (await this.execAgentBrowser(sessionName, [
-        'network',
-        'requests'
-      ])) as AgentBrowserNetworkOutput
-      return toBrowserNetworkLogResult(output, limit)
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) =>
+      toBrowserNetworkLogResult(
+        await this.execAgentBrowser(sessionName, ['network', 'requests']),
+        limit,
+        requestHeaders && { capture: this.sessions.get(sessionName)?.proxy.requestHeaders }
+      )
+    )
   }
 
   async exec(

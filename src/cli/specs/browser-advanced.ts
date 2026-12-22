@@ -111,8 +111,13 @@ export const BROWSER_ADVANCED_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarg
   {
     path: ['network'],
     summary: 'Show captured network requests',
-    usage: 'orca network [--limit <n>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'worktree']
+    usage: 'orca network [--limit <n>] [--request-headers] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'limit', 'request-headers', 'worktree'],
+    booleanFlags: ['request-headers'],
+    notes: [
+      "--request-headers adds each request's headers. Values are masked, apart from a few non-secret headers such as Content-Type and Origin; the name is always shown.",
+      'A missing header name was not sent, unless the row says headers were not captured or lists only headers the page set.'
+    ]
   },
   {
     path: ['dblclick'],

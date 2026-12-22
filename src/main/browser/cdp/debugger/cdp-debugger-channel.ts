@@ -29,7 +29,8 @@ export class CdpDebuggerChannel {
     private readonly sessions: CdpSyntheticSessionRegistry,
     private readonly getClient: () => WebSocket | null,
     private readonly onDetached: () => void,
-    private readonly holdPaint: CapturePaintHold
+    private readonly holdPaint: CapturePaintHold,
+    private readonly observeEvent: (method: string, params: Record<string, unknown>) => void
   ) {
     // A detached session cannot stop or consume its screencast, so stop painting for it.
     sessions.onScreencastSessionDetached(() => this.releaseScreencastPaint())
@@ -56,6 +57,7 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
+      this.observeEvent(method, params)
       // Hide Orca-owned frame sessions that the client did not request.
       if (isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined)) {
         return

@@ -321,17 +321,7 @@ export type BrowserConsoleEntry = {
 
 export type BrowserConsoleResult = { entries: BrowserConsoleEntry[]; truncated: boolean }
 
-export type BrowserNetworkEntry = {
-  url: string
-  method: string
-  // Absent while a request is pending or after it failed.
-  status?: number
-  mimeType?: string
-  size?: number
-  timestamp?: number
-}
-
-export type BrowserNetworkLogResult = { entries: BrowserNetworkEntry[]; truncated: boolean }
+export type { BrowserNetworkEntry, BrowserNetworkLogResult } from './browser-network-log-contracts'
 export type BrowserCaptureStartResult = { capturing: boolean }
 export type BrowserCaptureStopResult = { stopped: boolean }
 export type BrowserTabCreateResult = {

@@ -5,6 +5,7 @@ import type {
   BrowserInterceptDisableResult,
   BrowserInterceptEnableResult,
   BrowserInterceptedRequest,
+  BrowserNetworkEntry,
   BrowserNetworkLogResult
 } from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -82,6 +83,10 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
     if (limit !== undefined) {
       params.limit = limit
     }
+    const headers = flags.has('request-headers')
+    if (headers) {
+      params.requestHeaders = true
+    }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
     const result = await client.call<BrowserNetworkLogResult>('browser.network', params)
     printResult(result, json, (v) => {
@@ -90,9 +95,21 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
       }
       return v.entries
         .map(
-          (e) => `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}`
+          (e) =>
+            `${e.status ?? '-'} ${e.method} ${e.url}${e.mimeType ? ` (${e.mimeType})` : ''}${headers ? formatRequestHeaders(e) : ''}`
         )
         .join('\n')
     })
   }
+}
+
+function formatRequestHeaders(entry: BrowserNetworkEntry): string {
+  if (!entry.requestHeaders) {
+    return '\n    (request headers not captured)'
+  }
+  const lines = Object.entries(entry.requestHeaders).map(([name, value]) => `${name}: ${value}`)
+  if (!entry.requestHeadersComplete) {
+    lines.push('(only headers the page set; the browser may have added or changed others)')
+  }
+  return lines.map((line) => `\n    ${line}`).join('')
 }

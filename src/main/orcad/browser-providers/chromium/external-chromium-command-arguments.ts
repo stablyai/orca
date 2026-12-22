@@ -1,3 +1,4 @@
+import { toBrowserNetworkLogResult } from '../../../browser/agent-browser/observation/agent-browser-log-entries'
 import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import {
   agentBrowserOfflineCommand,
@@ -175,6 +176,13 @@ export function normalizeExternalChromiumCommandResult(
         deviceScaleFactor: 1,
         mobile: false
       }
+    case 'browserNetworkLog':
+      // Raw helper rows carry unmasked request and response headers.
+      return toBrowserNetworkLogResult(
+        result,
+        typeof params.limit === 'number' ? params.limit : undefined,
+        params.requestHeaders === true && {}
+      )
     default:
       return result
   }

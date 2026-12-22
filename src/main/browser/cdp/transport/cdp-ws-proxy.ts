@@ -5,6 +5,7 @@ import type { WebContents } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
+import { CdpRequestHeaderCapture } from '../debugger/cdp-request-header-capture'
 import { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
 import { CdpPageNavigationCommands } from '../commands/cdp-page-navigation-commands'
 import { CdpDomFocusReplay } from '../input/cdp-dom-focus-replay'
@@ -39,6 +40,7 @@ export class CdpWsProxy {
   private readonly input: CdpPageInputCommands
   private pointAtNextResolvedNode = false
   readonly elementCapture = new CdpElementCapture()
+  readonly requestHeaders = new CdpRequestHeaderCapture()
 
   constructor(
     private readonly webContents: WebContents,
@@ -55,7 +57,8 @@ export class CdpWsProxy {
       this.sessions,
       () => this.client,
       () => this.stop(),
-      holdPaint
+      holdPaint,
+      (method, params) => this.requestHeaders.observe(method, params)
     )
     this.navigation = new CdpPageNavigationCommands(
       webContents,
