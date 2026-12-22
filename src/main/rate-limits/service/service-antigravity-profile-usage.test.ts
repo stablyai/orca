@@ -91,6 +91,37 @@ it.skipIf(process.platform !== 'linux').each([
   }
 })
 
+it.skipIf(process.platform !== 'linux')(
+  'keeps imported readings fresh and skips unsupported logins on open',
+  async () => {
+    const { service, run, recorder } = await setup(3)
+    const updatedAt = Date.now()
+    const rateLimits = {
+      provider: 'antigravity',
+      status: 'ok',
+      session: { usedPercent: 20, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      error: null,
+      updatedAt
+    } as const
+    await profileAccounts().edit(({ accounts }) => ({
+      accounts: [
+        { ...accounts[0]!, usage: [{ target: host, rateLimits, source: 'active' }] },
+        { ...accounts[1]!, authMethod: 'future', subject: null },
+        { ...accounts[2]!, usage: [{ target: host, rateLimits, source: 'active' }] }
+      ]
+    }))
+    await service.syncAntigravityAccountsSnapshot(host)
+    expect((await service.getState()).antigravity).toMatchObject({
+      session: { usedPercent: 20 },
+      usageMetadata: { readingAccount: { accountId: 'a0' } }
+    })
+    await service.fetchInactiveAntigravityAccountsOnOpen()
+    expect(run).not.toHaveBeenCalled()
+    expect((await recorder.readSnapshot(host)).accounts[2]?.rateLimits?.updatedAt).toBe(updatedAt)
+  }
+)
+
 it('emits needsReauth in profile snapshots and publishes inactive reauth updates without polling active quota', async () => {
   const { runner, select, accounts, data } = await profiles(2)
   accounts[1]!.needsReauth = true
@@ -145,7 +176,6 @@ it('emits needsReauth in profile snapshots and publishes inactive reauth updates
         userDataDir: data,
         inactive: true,
         read: async () => undefined,
-        verifyIdentity: async () => null,
         save: async () => {}
       }
     )
@@ -205,7 +235,6 @@ it('rejects a delayed earlier active read from restoring stale needsReauth after
       userDataDir: data,
       inactive: true,
       read: async () => undefined,
-      verifyIdentity: async () => null,
       save: async () => {}
     }
   )

@@ -16,10 +16,7 @@ import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { scrubAgyOrcaHomeEnvironment } from '../antigravity-agy-orca-home-environment'
 import { antigravityUserHome } from '../antigravity-chat-user-skills'
 import type { AgyLoginFailureInfo as Failure } from '../antigravity-sign-in-failure'
-import {
-  resolveAntigravityLoginEmail,
-  type AntigravityCredentialIdentity as Verified
-} from '../native-credential-codec'
+import { resolveAntigravityLoginEmail } from '../native-credential-codec'
 import { probeAgyIsolationCapability } from './agy-isolation-capability'
 import { assertAgyIsolationSupported, assertAgyUnifiedSupported } from './agy-isolation-errors'
 import * as paths from './antigravity-profile-paths'
@@ -45,7 +42,6 @@ export type ProfileLogin = {
   inactive?: boolean
   account?: Account
   read: (id: string) => Promise<Account | undefined>
-  verifyIdentity: (accessToken: string, signal: AbortSignal) => Promise<Verified | null>
   save: (account: Account, expected: Account | undefined) => Promise<void>
 }
 
@@ -105,8 +101,8 @@ export function runProfileLogin(
       await seedAntigravityProfile(dir, userHome, signal, assertReserved, prior)
       assertAgyUnifiedSupported(capability, Boolean(wasUnified), action)
       Object.assign(env, AGY_FILE_STORAGE)
-      env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
       env.GEMINI_HOME = dir
+      env.AGY_CLI_DISABLE_AUTO_UPDATE = 'true'
       if (!capability.supportsUnified || wasUnified === false) {
         env.AGY_UNIFIED_LOGIN = 'false'
       }
@@ -125,16 +121,13 @@ export function runProfileLogin(
       }
       const subject = grant.identity?.subject ?? null
       const email = resolveAntigravityLoginEmail(grant)
-      const verified = await profile.verifyIdentity(grant.accessToken, signal)
       const active = live?.login?.identity?.subject
       if (
         !subject ||
-        verified?.subject !== subject ||
         (active && active !== subject) ||
         (account && !account.subject && !account.email) ||
         (account?.subject && account.subject !== subject) ||
-        (account?.email && account.email.toLowerCase() !== email?.toLowerCase()) ||
-        email?.toLowerCase() !== verified.email?.toLowerCase()
+        (account?.email && account.email.toLowerCase() !== email?.toLowerCase())
       ) {
         throw new Error('Sign in with the original Antigravity account.')
       }

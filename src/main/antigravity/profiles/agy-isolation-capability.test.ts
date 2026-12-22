@@ -99,7 +99,12 @@ it('accepts stderr ACP help in a disposable private home and invalidates on same
     supportsUnified: false
   })
   version = '1.5.30'
-  expect(await probe()).toEqual(result)
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 120_000)
+  try {
+    expect(await probe()).toEqual(result)
+  } finally {
+    clock.mockRestore()
+  }
   const next = join(dir, 'replacement')
   await writeBinary(next)
   await rename(next, command)
@@ -198,6 +203,16 @@ it('refuses a temporary root linked into the external Gemini directory before la
 
 it('shares a cold probe and lets one waiter leave without cancelling the other', async () => {
   const controller = new AbortController()
+  const probeRunning = Promise.withResolvers<void>()
+  const releaseProbe = Promise.withResolvers<void>()
+  const waiterJoined = Promise.withResolvers<void>()
+  const addEventListener = controller.signal.addEventListener.bind(controller.signal)
+  vi.spyOn(controller.signal, 'addEventListener').mockImplementation((...args) => {
+    addEventListener(...args)
+    if (args[0] === 'abort') {
+      waiterJoined.resolve()
+    }
+  })
   const homes = new Set<string>()
   runner.mockImplementation(async ({ args, cwd, signal }) => {
     homes.add(cwd!)
@@ -207,15 +222,19 @@ it('shares a cold probe and lets one waiter leave without cancelling the other',
     if (args?.includes('--help')) {
       return output('', help)
     }
-    controller.abort()
+    probeRunning.resolve()
+    await releaseProbe.promise
     signal?.throwIfAborted()
     await mkdir(join(args![2]!, 'probe-app-data', 'log'), { recursive: true })
     return output('')
   })
-  const results = await Promise.all([
-    probeAgyIsolationCapability({ command, signal: controller.signal }),
-    probeAgyIsolationCapability({ command })
-  ])
+  const supported = probeAgyIsolationCapability({ command })
+  await probeRunning.promise
+  const aborted = probeAgyIsolationCapability({ command, signal: controller.signal })
+  await waiterJoined.promise
+  controller.abort()
+  releaseProbe.resolve()
+  const results = await Promise.all([aborted, supported])
   expect(results).toMatchObject([{ status: 'aborted' }, { status: 'supported' }])
   expect(homes.size).toBe(1)
   expect(runner).toHaveBeenCalledTimes(3)

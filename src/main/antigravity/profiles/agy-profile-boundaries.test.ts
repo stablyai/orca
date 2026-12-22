@@ -183,11 +183,6 @@ it('resumes and forks a committed old slot without moving history or writing bac
 async function login(subject: string) {
   const store = profileAccounts()
   const profile = await store.login()
-  profile.verifyIdentity = async () => ({
-    issuer: 'https://accounts.google.com',
-    subject,
-    email: `${subject}@example.invalid`
-  })
   await runProfileLogin(
     profile,
     { command: 'agy', env: env() },

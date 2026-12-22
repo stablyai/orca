@@ -23,6 +23,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
     id: string
     email: string | null
     profileRevision?: string
+    authMethod?: string
     credentials: string
     storedReadingUpdatedAt: number | null
     storedReading?: ProviderRateLimits | null

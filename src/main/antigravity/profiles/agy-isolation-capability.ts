@@ -18,7 +18,6 @@ import { AGY_ISOLATION_MINIMUM_VERSION } from './agy-isolation-errors'
 import { assertOutsideGemini } from './antigravity-profile-paths'
 
 const APP_DIR = 'probe-app-data'
-const CACHE_TTL_MS = 60_000
 
 export { AGY_ISOLATION_MINIMUM_VERSION }
 
@@ -29,7 +28,7 @@ export type AgyIsolationCapability =
   | { status: 'probe-failed' | 'aborted' | 'timeout' | 'binary-changed' }
 
 type Supported = Extract<AgyIsolationCapability, { status: 'supported' }>
-const cache = new Map<string, { result: Supported; expiresAt: number }>()
+const cache = new Map<string, Supported>()
 
 async function probe(
   binaryPath: string,
@@ -182,10 +181,7 @@ export async function probeAgyIsolationCapability({
     }
     const cached = cacheable && cache.get(generation)
     if (cached) {
-      if (performance.now() < cached.expiresAt) {
-        return cached.result
-      }
-      cache.delete(generation)
+      return cached
     }
     await assertOutsideGemini(join(tmpdir(), 'orca-agy-cap-'), userHome)
     const entry = acquireProbe(binaryPath, generation)
@@ -204,7 +200,7 @@ export async function probeAgyIsolationCapability({
             cache.delete(oldest)
           }
         }
-        cache.set(generation, { result, expiresAt: performance.now() + CACHE_TTL_MS })
+        cache.set(generation, result)
       }
       return result
     } finally {
