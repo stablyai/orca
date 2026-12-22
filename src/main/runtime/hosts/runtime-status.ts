@@ -86,10 +86,15 @@ import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../../shared/bots/b
 import { resolveAvailableWindowsTerminalShell } from '../../../shared/shell/launch/windows-terminal-shell'
 import { readCachedGitBashAvailability } from '../../pty/shell-startup/git-bash'
 import { buildRuntimeStatusDegradations } from './runtime-status-degradations'
+import {
+  buildDesktopInstanceIdentity,
+  readCurrentProcessStartTimeTicks
+} from './desktop-instance-descriptor'
 
 export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEvents {
   private cachedCapabilitiesMask = -1
   private cachedCapabilities: NonNullable<RuntimeStatus['capabilities']> | null = null
+  private cachedProcessStartTimeTicks: string | null | undefined = undefined
   private headlessServer = false
 
   /** Set once at startup by a host with no desktop app. */
@@ -270,8 +275,17 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
     const terminalWindowsShell =
       resolveAvailableWindowsTerminalShell(configuredShell, gitBashAvailable) ?? null
     const peerFingerprint = this.agentProjections.readPeerFingerprint()
+    if (this.cachedProcessStartTimeTicks === undefined) {
+      this.cachedProcessStartTimeTicks = readCurrentProcessStartTimeTicks()
+    }
+    const desktopInstance = buildDesktopInstanceIdentity({
+      runtimeId: this.runtimeId,
+      startedAt: this.startedAt,
+      processStartTimeTicks: this.cachedProcessStartTimeTicks
+    })
     return {
       runtimeId: this.runtimeId,
+      desktopInstance,
       rendererGraphEpoch: this.rendererGraphEpoch,
       graphStatus: this.graphStatus,
       authoritativeWindowId: this.authoritativeWindowId,

@@ -67,6 +67,17 @@ export function browserUnavailableMessage(
   return detail ? `${base} (${detail})` : base
 }
 
+export type RuntimeDesktopInstanceIdentity = {
+  runtimeId: string
+  previousRuntimeId: string | null
+  restarted: boolean
+  pid: number
+  uid: number | null
+  processStartTimeTicks: string | null
+  startedAt: number
+  platform: NodeJS.Platform
+}
+
 export type RuntimeStatus = {
   runtimeId: string
   /** Authenticated requester identity. Missing for in-process callers and older hosts. */
@@ -102,6 +113,8 @@ export type RuntimeStatus = {
   peerFingerprint?: string
   /** Absent from older hosts and from hosts whose profile could not persist an installation id. */
   hostDescriptor?: RuntimeHostDescriptor
+  /** Per-process desktop instance identity and restart lineage for local verification. */
+  desktopInstance?: RuntimeDesktopInstanceIdentity
   terminalWindowsShell?: string | null
   /** Reported by Windows hosts so clients know whether a saved `git-bash` shell will fall back to PowerShell. */
   gitBashAvailable?: boolean
