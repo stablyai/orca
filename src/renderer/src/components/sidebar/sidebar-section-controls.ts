@@ -26,7 +26,7 @@ export function useSidebarSectionControls(
   return {
     projects: {
       icon: FolderClosed,
-      label: t('dashboard.sidebar.workspaces', 'Workspaces'),
+      label: t('dashboard.sidebar.projects', 'Projects'),
       description: undefined,
       checked: projects,
       disabled: !bots && !threads,
