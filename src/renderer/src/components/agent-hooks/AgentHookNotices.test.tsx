@@ -3,11 +3,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, expect, it } from 'vitest'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type {
+  AgentHookEdit,
+  AgentHookNotice
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import { AgentHookNotices, editAgentHooks, setAllAgentHooks } from './AgentHookNotices'
 
 const originalApi = window.api
