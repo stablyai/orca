@@ -7,7 +7,7 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
@@ -21,8 +21,8 @@ import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worke
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
 import { BotWorkerPaging } from '../../work/BotWorkerPaging'
 import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
-import { useBotOthersWorkScope, useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
-import { botChatIsOthers, type BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
+import { useBotOwnsChat, useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
+import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
@@ -95,8 +95,7 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
-  const scope = useBotOthersWorkScope(bot)
-  const isOwn = useCallback((chat: BotChatTreeChat) => !botChatIsOthers(chat, scope), [scope])
+  const isOwn = useBotOwnsChat(bot)
   const childrenOf = useCallback(
     (line: Worktree) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
     [lineageChildrenByParentIdentity]
