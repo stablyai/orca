@@ -86,6 +86,7 @@ describe('a terminal-less automation sender', () => {
     ['no recipient', { to: undefined }],
     ['an interrupt', { interrupt: true }],
     ['a paired server', { on: 'server-1' }],
+    ['an empty --on', { on: '' }],
     ['a paired computer', { onClient: 'laptop' }],
     ['an empty --on-client', { onClient: '' }],
     ['a sender pane key', { senderPaneKey: 'tab_coord:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }],

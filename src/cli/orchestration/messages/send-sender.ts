@@ -1,12 +1,16 @@
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { getOptionalStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
+import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
 import { isBackgroundWakeSender } from '../../../shared/orchestration/mailbox/background-wake-sender'
 import {
   automationSenderRefusal,
   isAutomationSender
 } from '../../../shared/orchestration/mailbox/automation-sender'
-import { resolveOrchestrationTerminalHandle } from '../identity/terminal-identity'
+import {
+  resolveOrchestrationTerminalHandle,
+  structuredSessionRefusal
+} from '../identity/terminal-identity'
 
 /** Who `orchestration send` speaks as. A process with no terminal names itself `automation:<id>`: it names
  *  no pane, so none is inferred or attested, and the mail it may send is limited to a status to a bot. */
@@ -16,6 +20,10 @@ export async function resolveSendSender(
 ): Promise<{ from: string | undefined; automationSender: boolean }> {
   const declared = getOptionalStringFlag(flags, 'from')
   if (isAutomationSender(declared)) {
+    // A structured chat is still a chat, including old children without an injected session ID.
+    if (hasStructuredSessionMarker()) {
+      throw structuredSessionRefusal('from')
+    }
     const refusal = automationSenderRefusal({
       from: declared,
       ...mail,
@@ -41,6 +49,7 @@ export async function resolveSendSender(
   } catch (err) {
     // A status to a bot is what a terminal-less process can still send; name that way out.
     if (
+      !hasStructuredSessionMarker() &&
       err instanceof RuntimeClientError &&
       err.code === 'no_active_sender_terminal' &&
       mail.to?.toLowerCase().startsWith('bot:') &&

@@ -112,6 +112,21 @@ describe('orchestration send --from automation:<id>', () => {
     expect(sent).toEqual([])
   })
 
+  it('keeps an identity-less structured chat off the automation path and its hint', async () => {
+    const { send, sent } = setup()
+    vi.stubEnv('ORCA_STRUCTURED_SESSION', '1')
+
+    await expect(send({ from: 'automation:nightly-etl', type: 'status' })).rejects.toThrow(
+      /chat session has no orchestration identity/
+    )
+    const inferred = await send({ type: 'status' }).catch((err: unknown) => err)
+    expect(inferred).toBeInstanceOf(RuntimeClientError)
+    const message = inferred instanceof Error ? inferred.message : String(inferred)
+    expect(message).toContain('chat session has no orchestration identity')
+    expect(message).not.toContain('automation:<id>')
+    expect(sent).toEqual([])
+  })
+
   it('does not offer it for mail an automation sender may not send', async () => {
     const { send } = setup()
     const error = await send({ type: 'handoff' }).catch((err: unknown) => err)
