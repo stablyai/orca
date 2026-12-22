@@ -88,3 +88,19 @@ it('releases a pin whose send failed or whose turn never starts', async () => {
   })
   expect(tail().pageListProps.pinnedTurn()).toBe(false)
 })
+
+it('goes to a message sent mid-reply that the list did not pin', async () => {
+  const { tail, eased, setLive } = mount()
+  await act(async () => {
+    await tail().sendWithPin(async () => {
+      tail().pageListProps.onSendPinned()
+      return true
+    })
+  })
+  setLive(true)
+  await act(async () => {
+    await tail().sendWithPin(async () => true)
+  })
+  expect(eased).toEqual(['expect', 'expect', 'ease'])
+  expect(tail().pageListProps.isFollowing()).toBe(true)
+})

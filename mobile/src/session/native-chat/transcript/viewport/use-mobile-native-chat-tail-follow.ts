@@ -221,7 +221,8 @@ export function useMobileNativeChatTailFollow(args: {
         }
         return false
       }
-      if (!pinned.active()) {
+      // An earlier send's pin says nothing of this one: sent mid-reply, it lands below the fold.
+      if (pinned.current() === before) {
         jumpToTail()
       }
       return true
