@@ -3,7 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { guardPendingPaneDropFocus } from './pending-pane-drop-focus'
+import { guardPanePreviewFocus } from './pending-pane-drop-focus'
 
 const TAB_PREVIEW_DELAY_MS = 350
 
@@ -45,7 +45,7 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
     tab: Tab
     initial: ReturnType<typeof captureTabDragActivationSnapshot>
     unsubscribe: () => void
-    finish?: () => void
+    focus: ReturnType<typeof guardPanePreviewFocus>
     forgetFocus?: () => void
   } | null = null
   let label: HTMLElement | null = null
@@ -66,7 +66,7 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
   }
   const confirm = () => {
     const owned = selected !== null
-    selected?.finish?.()
+    selected?.focus.finish()
     selected?.unsubscribe()
     selected = null
     return owned
@@ -128,13 +128,18 @@ export function createPaneTabPreview(worktreeId: string, leafId: string, refresh
         }
       }
     )
-    selected = { tab, initial, unsubscribe }
+    selected = {
+      tab,
+      initial,
+      unsubscribe,
+      focus: guardPanePreviewFocus(tab.entityId, leafId, abandon)
+    }
   }
   const commit = (tab: Tab, forgetFocus: () => void) => {
     select(tab)
     if (selected) {
       selected.forgetFocus = forgetFocus
-      selected.finish = guardPendingPaneDropFocus(tab.entityId, leafId, abandon)
+      selected.focus.drop()
     }
   }
   const hover = (tab: Tab, element: HTMLElement) => {

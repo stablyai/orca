@@ -39,46 +39,50 @@ export function moveTerminalPaneToTab(args: {
   }
   const forget = expectPaneToMountFocused(target.entityId, leafId)
   args.preview.commit(target, forget)
-  const accept = (routed: boolean) => {
+  const accept = () => {
     const state = useAppStore.getState()
     const layout = state.terminalLayoutsByTabId[target.entityId]
-    const attached = layout?.ptyIdsByLeafId?.[leafId] === ptyId
-    release(attached ? undefined : 'unconfirmed')
-    if (!args.preview.confirm()) {
+    if (layout?.ptyIdsByLeafId?.[leafId] !== ptyId) {
+      return false
+    }
+    release()
+    if (
+      !args.preview.confirm() ||
+      state.activeWorktreeId !== worktreeId ||
+      state.activeTabId !== target.entityId
+    ) {
       forget()
+      return true
+    }
+    if (layout.activeLeafId !== leafId) {
+      appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
+    }
+    appStoreActions.activateTab(target.id, { worktreeId, recordFocus: true })
+    return true
+  }
+  // A successful reply can precede its frame if the layout stream was interrupted.
+  const follow = () => {
+    if (accept()) {
       return
     }
-    if (
-      state.activeWorktreeId === worktreeId &&
-      state.activeTabId === target.entityId &&
-      attached
-    ) {
-      if (layout.activeLeafId !== leafId) {
-        appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
-      }
-      appStoreActions.activateTab(target.id, { worktreeId, recordFocus: true })
-    } else if (!routed) {
-      forget()
-    }
-  }
-  const refused = (code?: WindowRefusalCode) => {
-    if (code === 'call_failed') {
-      void waitForMovedPane({
-        worktreeId,
-        sourceTabId: source.entityId,
-        targetTabId: target.entityId,
-        leafId,
-        ptyId
-      }).then((pane) => {
-        if (pane) {
-          accept(true)
-          return
-        }
+    void waitForMovedPane({
+      worktreeId,
+      sourceTabId: source.entityId,
+      targetTabId: target.entityId,
+      leafId,
+      ptyId
+    }).then(() => {
+      if (!accept()) {
         release('unconfirmed')
         forget()
         args.preview.restore()
         reportUnconfirmedPaneMove()
-      })
+      }
+    })
+  }
+  const refused = (code?: WindowRefusalCode) => {
+    if (code === 'call_failed') {
+      follow()
       return
     }
     release()
@@ -100,7 +104,7 @@ export function moveTerminalPaneToTab(args: {
     {
       refused,
       asToday: refused,
-      apply: (_, origin) => accept(origin.routed)
+      apply: follow
     }
   )
   if (!sent) {
