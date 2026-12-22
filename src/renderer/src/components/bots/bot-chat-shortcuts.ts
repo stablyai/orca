@@ -10,7 +10,6 @@ import { orderBotChats } from '../../../../shared/bots/bot-chat-tree'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { botHomePlaceholderId } from '../../../../shared/bots/bot-home-of'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
-import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSession } from './bot-session-open'
@@ -41,8 +40,6 @@ export function readShownBot(): ShownBot | null {
   if (front?.contentType === 'agent-session') {
     const hostlessLocal = hostlessChatsAreLocal(state, workspaceId)
     bot = findBotForChatTab(bots, workspaceId, front.executionHostId, hostlessLocal)
-  } else if (isPersonWorkspaceKey(workspaceId)) {
-    bot = findBotByWorkspace(bots, workspaceId)
   } else {
     // Two hosts' bots can share a workspace id, so an unknown host names no bot.
     const hostId = getKnownExecutionHostIdForWorktree(state, workspaceId)
