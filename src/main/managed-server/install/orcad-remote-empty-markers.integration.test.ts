@@ -1,5 +1,5 @@
 // Run the liveness probe in /bin/sh against PID and readiness markers that name no process (#51014).
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -118,7 +118,11 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
-  const launch = (detach: 'nohup' | 'setsid', slot: string): string => {
+  const launch = (
+    detach: 'nohup' | 'setsid',
+    slot: string,
+    userDataDir = join(root, '.orca')
+  ): string => {
     writeFileSync(join(versionDir, 'orcad.js'), slot)
     return orcadLaunchCommand(
       host,
@@ -126,7 +130,7 @@ describeOnPosix('PID marker writes', () => {
         remoteInstallDir: versionDir,
         nodePath: process.execPath,
         fullVersion: '0.1.0+old',
-        userDataDir: join(root, '.orca'),
+        userDataDir,
         bindHost: '127.0.0.1',
         port: 0,
         activationRoot: join(root, '.orca-remote')
@@ -156,6 +160,17 @@ describeOnPosix('PID marker writes', () => {
       expect(existsSync(join(versionDir, ORCAD_PID_FILENAME))).toBe(false)
     }
   )
+
+  it('names the path and system error when launch markers cannot be written', () => {
+    const blocker = join(root, 'not-a-dir')
+    const userDataDir = join(blocker, 'profile')
+    writeFileSync(blocker, 'x')
+    const command = launch('nohup', 'process.exit(0)', userDataDir)
+    const result = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
+    expect(result.status).not.toBe(0)
+    expect(result.stderr).toContain(`could not write launch markers under ${userDataDir}`)
+    expect(result.stderr).toMatch(/Not a directory|File exists/)
+  })
 
   // nohup backgrounds the launch's whole && chain; a PID removal inside it raced this write.
   it('a nohup launch keeps the PID file that names its process', async () => {
