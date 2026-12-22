@@ -1,38 +1,19 @@
-// The item file's transactions and the row-level steps every write shares: appending an event,
-// linking, and checking who may write.
-import type SyncDatabase from '../sqlite/sync-database'
+import { BotItemsTransaction } from './bot-items-transaction'
+import { itemCommitSignal } from './bot-item-commit-signal'
 import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
 } from '../../shared/bots/bot-items'
-import { botFailure, botFailureEnglish } from '../../shared/bots/bot-failure-copy'
 import { BotItemError } from './bot-item-error'
 import { BOT_ITEM_OWNER_VIEWER, botItemAuthorViewer } from './bot-item-author'
 import { assertBotItemLinkRoom, linkWords, type BotItemLinkInput } from './bot-items-input'
-import {
-  hasKeptWaitingAsks,
-  keepWaitingAsksQuietly,
-  waitingAskOf,
-  type PendingWaitingAsk
-} from './bot-item-waiting-ask-keep'
+import { hasKeptWaitingAsks, waitingAskOf } from './bot-item-waiting-ask-keep'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 
-export class BotItemsTables {
-  /** The current write's first event, while one runs. */
-  private action: number | null = null
-  /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
-  private pendingAsks: PendingWaitingAsk[] | null = null
+export class BotItemsTables extends BotItemsTransaction {
   private keeps: boolean | null = null
-
-  constructor(
-    protected readonly db: SyncDatabase,
-    /** A newer Orca changed this file in a way this one can't follow: reads only. */
-    readonly readOnly: boolean,
-    protected readonly canMutateSchema: boolean = !readOnly
-  ) {}
-
   protected get columns() {
     return itemColumns(this.canMutateSchema)
   }
@@ -41,39 +22,17 @@ export class BotItemsTables {
     this.db.close()
   }
 
-  /** Hook run inside the transaction right before COMMIT. */
-  protected beforeActionCommit(_actionId: number | null): void {}
-
-  protected transaction<T>(write: () => T): T {
-    if (this.readOnly) {
-      const failure = botFailure('itemsReadOnly')
-      throw new BotItemError('items_read_only', botFailureEnglish(failure), {
-        botFailure: failure
-      })
-    }
-    const pending: PendingWaitingAsk[] = []
-    this.db.exec('BEGIN IMMEDIATE')
-    this.action = null
-    this.pendingAsks = pending
-    try {
-      const result = write()
-      this.beforeActionCommit(this.action)
-      this.db.exec('COMMIT')
-      this.pendingAsks = null
-      keepWaitingAsksQuietly(this.db, pending)
-      return result
-    } catch (error) {
-      if (this.db.isTransaction) {
-        this.db.exec('ROLLBACK')
+  get(uid: string, statusEvent?: number): BotItemRecord | null {
+    if (statusEvent !== undefined) {
+      const latest = this.db
+        .prepare(
+          "SELECT id FROM item_events WHERE item_uid=? AND kind IN ('made','status') ORDER BY id DESC LIMIT 1"
+        )
+        .get(uid)
+      if (latest?.id !== statusEvent) {
+        return null
       }
-      throw error
-    } finally {
-      this.action = null
-      this.pendingAsks = null
     }
-  }
-
-  get(uid: string): BotItemRecord | null {
     const row = this.db.prepare(`SELECT ${this.columns.item} FROM items WHERE uid = ?`).get(uid)
     return row ? itemRecordOf(row) : null
   }
@@ -140,15 +99,15 @@ export class BotItemsTables {
       this.action = id
       this.db.prepare('UPDATE item_events SET action = ? WHERE id = ?').run(id, id)
     }
-    this.db
+    const row = this.db
       .prepare(
         `UPDATE items SET version = version + 1, last_event_id = ?,
            last_activity_at = CASE WHEN ? THEN ? ELSE last_activity_at END,
            updated_at = ?, others_last_event_id = CASE WHEN ? THEN ? ELSE others_last_event_id END
-         WHERE uid = ?`
+         WHERE uid = ? RETURNING owner_bot_id, chat_id`
       )
       // Automated Orca events and snooze/unsnooze never reset the stale clock; unseen tracks any non-owner event.
-      .run(
+      .get(
         id,
         Number(actor.kind !== 'orca' && kind !== 'snoozed' && kind !== 'unsnoozed'),
         now,
@@ -157,6 +116,12 @@ export class BotItemsTables {
         id,
         uid
       )
+    if ((this.committed || this.reminderScope) && actor.kind !== 'orca') {
+      const signal = itemCommitSignal(row, uid, id, kind, data, now, actor)
+      if (signal) {
+        this.pendingSignals.push(signal)
+      }
+    }
     return id
   }
 

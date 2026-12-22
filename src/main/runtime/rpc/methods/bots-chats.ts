@@ -143,6 +143,7 @@ const BOT_CHATS_OPEN_METHOD = defineMethod({
     // The window follows a listed chat only when asked (#5435); a paired device's own view isn't moved.
     const focus = params.focus === true && agentLaunchMovesHostWindow(context)
     await showBotSessionTab(runtime, bot, chat.sessionId, { activate: focus })
+    runtime.botItems?.reminders?.start(bot.id, chat.sessionId)
     if (focus) {
       runtime.focusLaunchedChatInHostWindow(
         folderWorkspaceKey(bot.folderWorkspaceId),

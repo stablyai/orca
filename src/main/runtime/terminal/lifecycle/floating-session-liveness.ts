@@ -245,6 +245,21 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.orchestrationMailboxNotifications.notifyMessageArrived(handle, messageType, escalationId)
   }
 
+  async wakeItemReminder(handle: string): Promise<void> {
+    this.mailPointerRepointScheduler.schedule(handle)
+    const accepted = await new Promise<boolean>((resolve) =>
+      this.orchestrationMailboxNotifications.notifyMessageArrived(
+        handle,
+        'status',
+        undefined,
+        resolve
+      )
+    )
+    if (!accepted) {
+      throw new Error('Item reminder wake not accepted')
+    }
+  }
+
   notifyCommittedEscalation(handle: string, id: string): void {
     this.orchestrationMailboxNotifications.notifyWorkerReport(handle, 'escalation', id)
   }

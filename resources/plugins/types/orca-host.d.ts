@@ -316,6 +316,8 @@ declare module 'orca/host' {
     "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */
     "editor.typography.changed": { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
+    /** An Item status record committed for a Slack thread. Worker only, with an exact bot, workspace and Slack team scope. */
+    "bot.item.committed": { itemId: string; eventId: number; botId: string; workspaceId: string; status: "needs_you" | "waiting" | "done"; occurredAt: number; slack: { teamId: string; channelId: string; threadTs: string } }
   }
   export type PluginEventName = keyof PluginEvents
 

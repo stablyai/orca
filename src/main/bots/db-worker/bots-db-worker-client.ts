@@ -1,5 +1,6 @@
 // The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
 // it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
+import type { BotItemCommitted } from '../../../shared/bots/bot-item-committed'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -48,6 +49,10 @@ export class BotsDbWorkerClient {
   private readonly queue: WorkerThreadRequestQueue<BotsDbWorkerRequest, BotsDbWorkerResponse>
   private readSlackIntentsEnabled?: () => boolean
 
+  recoverReminders?: () => void
+  reminderScope?: (path: string) => BotsDbWorkerRequest['reminderScope']
+  onItemsCommitted?: (path: string, item: BotItemCommitted, nativeBotId: string | undefined) => void
+
   constructor(
     factory: WorkerThreadFactory = spawnBotsDbWorker,
     private readonly timeoutMs = OPERATION_TIMEOUT_MS,
@@ -82,8 +87,13 @@ export class BotsDbWorkerClient {
   /** One store call in the worker; a store's refusal comes back as the same error. */
   async call(store: BotsDbStoreName, path: string, op: string, args: unknown[]): Promise<unknown> {
     const slackIntentsEnabled = store === 'items' ? this.readSlackIntentsEnabled?.() : undefined
+    let reminderScope: BotsDbWorkerRequest['reminderScope']
     let response: BotsDbWorkerResponse
     try {
+      reminderScope =
+        store === 'items' && ['add', 'set', 'close', 'ownerStatus', 'ownerComment'].includes(op)
+          ? this.reminderScope?.(path)
+          : undefined
       response = await this.queue.dispatch(
         (id) => ({
           id,
@@ -91,11 +101,15 @@ export class BotsDbWorkerClient {
           path,
           op,
           args,
+          ...(reminderScope?.threads.size ? { reminderScope } : {}),
           ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
         }),
         this.timeoutMs
       )
     } catch (error) {
+      if (reminderScope?.threads.size) {
+        this.recoverReminders?.()
+      }
       const message = error instanceof Error ? error.message : String(error)
       if (store !== 'items') {
         // Items' retry advice names an items write; any other store's failure says only what failed.
@@ -104,6 +118,13 @@ export class BotsDbWorkerClient {
       throw error instanceof BotItemError ? error : unavailable(message)
     }
     if (response.ok) {
+      for (const item of response.committed ?? []) {
+        try {
+          this.onItemsCommitted?.(path, item, reminderScope?.botId)
+        } catch {
+          console.warn('[bots] Could not publish committed item event')
+        }
+      }
       return response.value
     }
     if (store === 'items' && isItemErrorCode(response.code)) {

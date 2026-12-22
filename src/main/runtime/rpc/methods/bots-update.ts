@@ -145,6 +145,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   } else if (params.updates.paused === false && !bot.paused) {
     // Every resume, not only a seen transition: a pause still being saved reads as unpaused here.
     releaseHeldBotMail(context.runtime, bot)
+    context.runtime.botItems?.reminders?.start(bot.id)
   }
   const { removeMember, removeMembers = [], addMembers = [] } = params.updates
   // Who can ask decides who may make this host run commands, so the device that changed it is kept on record.

@@ -1,4 +1,4 @@
-import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { PLUGIN_PANEL_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '../workers/plugin-panel-bridge-protocol'
 
 /**
@@ -8,7 +8,7 @@ import { PLUGIN_PANEL_REQUEST_MAX_TIMEOUT_MS } from '../workers/plugin-panel-bri
  * `emit` and `failure`; `receivePush` handles the host's `plugin.push` event.
  */
 export const PLUGIN_FRAME_FACADES_SCRIPT = `
-  var domainEvents = ${JSON.stringify(PLUGIN_EVENT_NAMES)}
+  var domainEvents = ${JSON.stringify(PLUGIN_PANEL_EVENT_NAMES)}
   var subscribed = new Set()
   var pluginListeners = new Map()
   var dataListeners = new Map()

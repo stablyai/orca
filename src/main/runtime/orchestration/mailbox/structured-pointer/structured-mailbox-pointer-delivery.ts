@@ -24,11 +24,7 @@ import { StructuredMailSettledState } from '../structured-mail/structured-mail-s
 import * as mailCustody from '../structured-mail/structured-mail-custody'
 import { settleStructuredMailSends } from '../structured-mail/structured-mail-settlement'
 
-export type StructuredPointerTarget = {
-  sessionId: string
-  /** Direct peer mail has no Dispatch; that absence must not prevent worker nudges. */
-  dispatchId: string | null
-}
+export type { StructuredPointerTarget } from './structured-mailbox-pointer-host-contract'
 
 export class OrchestrationStructuredMailboxPointerDelivery<
   TWaiter extends OrchestrationMessageWaiter
@@ -102,6 +98,12 @@ export class OrchestrationStructuredMailboxPointerDelivery<
       .catch(() => undefined)
       .finally(onSettled)
     return target !== null
+  }
+
+  async deliverReminder(handle: string, reserved: ReadonlySet<string>): Promise<boolean> {
+    return this.deps.resolveStructuredTarget(handle)
+      ? this.deliver(handle, reserved).then(() => true)
+      : false
   }
 
   /** Re-settle a mailbox for restored-mail redrive and wait until its pass and any queued rerun finish. */
@@ -343,17 +345,13 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   }
 
   /** After an await the owner may be gone (`forgetSession` ran): park only for the owner now. */
-  private parkIfStillOwned(
-    mailboxHandle: string,
-    sessionId: string,
-    reservedTypes: ReadonlySet<string> | undefined
-  ): void {
-    if (this.deps.resolveStructuredTarget(mailboxHandle)?.sessionId === sessionId) {
-      this.parking.park(mailboxHandle, sessionId, reservedTypes)
+  private parkIfStillOwned(handle: string, sessionId: string, types?: ReadonlySet<string>): void {
+    if (this.deps.resolveStructuredTarget(handle)?.sessionId === sessionId) {
+      this.parking.park(handle, sessionId, types)
     } else {
-      this.burst.end(mailboxHandle)
-      this.parking.unpark(mailboxHandle)
-      this.deliverForHandle(mailboxHandle)
+      this.burst.end(handle)
+      this.parking.unpark(handle)
+      this.deliverForHandle(handle)
     }
   }
 

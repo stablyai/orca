@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { PLUGIN_EVENT_NAMES } from '../contributions/plugin-event-contribution'
+import { PLUGIN_PANEL_EVENT_NAMES } from '../contributions/plugin-event-contribution'
 import { ALL_SURFACES, FRAMES_ONLY, spec } from './plugin-host-method-spec'
 import { pluginWorkspaceIdSchema } from './plugin-host-api-workspace-methods'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
@@ -74,7 +74,7 @@ const agentsListResult = lazyZodSchema(() =>
 )
 
 const eventsSubscribeParams = lazyZodSchema(() =>
-  z.strictObject({ event: z.enum(PLUGIN_EVENT_NAMES) })
+  z.strictObject({ event: z.enum(PLUGIN_PANEL_EVENT_NAMES) })
 )
 const eventsSubscribeResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 

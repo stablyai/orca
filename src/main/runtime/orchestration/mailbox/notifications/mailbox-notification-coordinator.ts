@@ -100,10 +100,16 @@ export class OrchestrationMailboxNotificationCoordinator<
     )
   }
 
-  notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void {
+  notifyMessageArrived(
+    handle: string,
+    messageType?: string,
+    escalationId?: string,
+    accepted?: (ok: boolean) => void
+  ): void {
     const { mailboxHandle, forwarded, directTypes } = this.resolveArrivedMailboxes(handle)
     this.notifyForwarded(forwarded)
     if (!mailboxHandle) {
+      accepted?.(false)
       return
     }
     const waiters = this.deps.getMessageWaiters(mailboxHandle)
@@ -123,14 +129,24 @@ export class OrchestrationMailboxNotificationCoordinator<
       // Let a check awakened in this drain mark its rows read before the push re-reads them.
       queueMicrotask(() => {
         try {
-          this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+          if (!accepted) {
+            return this.deps.deliverForHandle(mailboxHandle, reservedTypes)
+          }
+          offerMailToAnyAgent(mailboxHandle)
+          const lane = this.deps.structuredPointerDelivery
+          const wake = lane?.deliverReminder(mailboxHandle, reservedTypes) ?? Promise.resolve(false)
+          void wake.then(accepted, () => accepted(false))
         } catch (error) {
+          if (accepted) {
+            return accepted(false)
+          }
           this.retryFailedNotification(mailboxHandle, escalationId, error)
         }
       })
       return
     }
     this.deps.resolveMessageWaiters(consumers)
+    accepted?.(true)
   }
 
   notifyWorkerReport(handle: string, type: string, committedEscalationId?: string): void {
@@ -260,10 +276,7 @@ export class OrchestrationMailboxNotificationCoordinator<
     forwarded: RoutedOrchestrationMailbox[]
     directTypes?: string[]
   } {
-    if (handle.startsWith('run:') || handle.startsWith('dispatch:')) {
-      return { mailboxHandle: handle, forwarded: [] }
-    }
-    if (!this.deps.getDb()) {
+    if (handle.startsWith('run:') || handle.startsWith('dispatch:') || !this.deps.getDb()) {
       return { mailboxHandle: handle, forwarded: [] }
     }
     if (!this.deps.hasTerminalHandle(handle)) {

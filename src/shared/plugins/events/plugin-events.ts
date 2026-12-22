@@ -1,3 +1,4 @@
+import { BOT_ITEM_SIGNAL_STATUSES } from '../../bots/bot-item-committed'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AGENT_STATUS_STATES } from '../../agent-status/contracts/agent-status-types'
@@ -96,12 +97,38 @@ export const workspaceChangedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
+export const botItemCommittedPayloadSchema = lazyZodSchema(() =>
+  z.object({
+    itemId: z.string().uuid(),
+    eventId: z.number().int().positive(),
+    botId: z.string().min(1).max(256),
+    workspaceId: z.string().min(1).max(2048),
+    status: z.enum(BOT_ITEM_SIGNAL_STATUSES),
+    occurredAt: z.number().int().positive(),
+    slack: z.object({
+      teamId: z
+        .string()
+        .regex(/^[A-Z0-9]+$/)
+        .max(64),
+      channelId: z
+        .string()
+        .regex(/^[A-Z0-9]+$/)
+        .max(64),
+      threadTs: z
+        .string()
+        .regex(/^\d+\.\d+$/)
+        .max(32)
+    })
+  })
+)
+
 export const PLUGIN_EVENT_PAYLOAD_SCHEMAS = {
   'workspace.created': workspaceCreatedPayloadSchema,
   'workspace.removed': workspaceRemovedPayloadSchema,
   'agent.status.changed': agentStatusChangedPayloadSchema,
   'workspace.changed': workspaceChangedPayloadSchema,
-  'editor.typography.changed': pluginEditorTypographySchema
+  'editor.typography.changed': pluginEditorTypographySchema,
+  'bot.item.committed': botItemCommittedPayloadSchema
 } satisfies Record<PluginEventName, z.ZodType>
 
 /** One line per event for the generated reference and author typings. */
@@ -115,7 +142,9 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'editor.typography.changed':
-    "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
+    "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.",
+  'bot.item.committed':
+    'An Item status record committed for a Slack thread. Worker only, with an exact bot, workspace and Slack team scope.'
 }
 
 export type PluginEventPayload<E extends PluginEventName> = z.infer<
