@@ -159,7 +159,7 @@ function Sidebar({
   const sectionsVisible = sidebarSectionVisibility(settings, botsEnabled)
   const mainList = !setScoped && sidebarBody !== 'agents'
   const botsShown = mainList && sectionsVisible.bots
-  const threadsEnabled = !setScoped && settings?.experimentalThreadsView === true
+  const threadsEnabled = !setScoped && sectionsVisible.threads
   const threadsShown = mainList && sectionsVisible.threads
   const projectsHidden = mainList && !sectionsVisible.projects
   const projectsCollapsed = useAppStoreKey(

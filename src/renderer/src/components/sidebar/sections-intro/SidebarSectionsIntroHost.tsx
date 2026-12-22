@@ -35,8 +35,7 @@ function showLaterToast(): void {
 export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStoreKey('settings')
-  // Set while previewing: whether Threads view was already on, to restore on Go back.
-  const [preview, setPreview] = useState<{ threadsWasOn: boolean } | null>(null)
+  const [preview, setPreview] = useState(false)
   // The dismissed write lands later; an answered intro must not show again meanwhile.
   const [answered, setAnswered] = useState(false)
   const blocked = useAppStoreFields(
@@ -67,22 +66,12 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
   }
 
   const { projects, bots, threads } = controls
-  const shown = [projects, bots, threads].filter((control) => control.checked).length
   const rows = [
     { id: 'projects', ...projects, label: t('dashboard.sidebar.projects', 'Projects') },
     // A description means Bots are turned off, so there is nothing to choose.
     ...(bots.description ? [] : [{ id: 'bots', ...bots }]),
-    {
-      id: 'threads',
-      ...threads,
-      experimental: true,
-      onChange: (checked: boolean) =>
-        appStoreActions.updateSettings({
-          experimentalThreadsView: checked || preview?.threadsWasOn === true,
-          showThreadsSection: checked
-        })
-    }
-  ].map((row) => ({ ...row, disabled: row.checked && shown === 1 }))
+    { id: 'threads', ...threads }
+  ]
 
   return (
     <Suspense fallback={null}>
@@ -95,7 +84,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
           showLaterToast()
         }}
         onPreview={() => {
-          setPreview({ threadsWasOn: settings?.experimentalThreadsView === true })
+          setPreview(true)
           void appStoreActions.updateSettings({ sidebarSectionsIntro: 'dismissed' })
           appStoreActions.setSidebarBody('workspaces')
           appStoreActions.setSidebarOpen(true)
@@ -104,8 +93,7 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
           void appStoreActions.updateSettings({
             showProjectsSection: true,
             showBotsSection: true,
-            showThreadsSection: true,
-            experimentalThreadsView: preview?.threadsWasOn === true
+            showThreadsSection: false
           })
           setAnswered(true)
           showLaterToast()

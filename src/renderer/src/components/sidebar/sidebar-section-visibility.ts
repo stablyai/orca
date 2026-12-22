@@ -7,8 +7,7 @@ export const SIDEBAR_SECTIONS_ID = 'sidebar-sections'
 
 export function sidebarSectionVisibility(settings: GlobalSettings | null, botsEnabled: boolean) {
   const bots = botsEnabled && settings?.showBotsSection !== false
-  const threads =
-    settings?.experimentalThreadsView === true && settings.showThreadsSection !== false
+  const threads = settings?.showThreadsSection === true
   // Projects stays available if a feature is disabled or blocked by team policy.
   const projects = settings?.showProjectsSection !== false || (!bots && !threads)
   return { projects, bots, threads }

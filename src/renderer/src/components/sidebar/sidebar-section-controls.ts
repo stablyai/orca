@@ -45,14 +45,9 @@ export function useSidebarSectionControls(
     threads: {
       icon: MessagesSquare,
       label: t('threads.title', 'Threads'),
-      description: !settings?.experimentalThreadsView
-        ? t(
-            'settings.sidebarSections.threadsUnavailable',
-            'Turn on Threads view in Experimental settings to show it here.'
-          )
-        : undefined,
+      description: undefined,
       checked: threads,
-      disabled: !settings?.experimentalThreadsView || (!projects && !bots),
+      disabled: !projects && !bots,
       onChange: (checked: boolean) => update({ showThreadsSection: checked })
     }
   }

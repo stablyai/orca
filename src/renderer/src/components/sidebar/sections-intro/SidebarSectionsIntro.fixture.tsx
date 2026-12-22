@@ -16,7 +16,6 @@ const rows = [
     id: 'threads',
     icon: MessagesSquare,
     label: 'Threads',
-    experimental: true,
     checked: false
   }
 ]
@@ -50,8 +49,7 @@ function HostShot(): React.JSX.Element {
             intro: settings?.sidebarSectionsIntro,
             projects: settings?.showProjectsSection,
             bots: settings?.showBotsSection,
-            threads: settings?.showThreadsSection,
-            threadsView: settings?.experimentalThreadsView
+            threads: settings?.showThreadsSection
           },
           null,
           1
@@ -67,7 +65,6 @@ const hostStore = {
   settings: {
     ...getDefaultSettings('/home/fixture'),
     botsEnabled: true,
-    experimentalThreadsView: false,
     sidebarSectionsIntro: 'ready' as const
   }
 }

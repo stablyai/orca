@@ -13,7 +13,6 @@ export type SidebarSectionsIntroRow = {
   id: string
   icon: LucideIcon
   label: string
-  experimental?: boolean
   checked: boolean
   disabled: boolean
   onChange: (checked: boolean) => void
@@ -155,11 +154,6 @@ export function SidebarSectionsIntroCard({
                 >
                   <row.icon className="size-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 truncate">{row.label}</span>
-                  {row.experimental ? (
-                    <span className="rounded-full border border-(--notice-border) px-1.5 py-px text-[10.5px] text-(--notice-description)">
-                      {t('settings.sidebarSections.intro.experimental', 'Experimental')}
-                    </span>
-                  ) : null}
                   <Switch
                     id={`${HEADING_ID}-${row.id}`}
                     className="ml-auto"

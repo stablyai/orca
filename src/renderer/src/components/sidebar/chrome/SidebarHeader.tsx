@@ -96,8 +96,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
   const threadsEnabled = useAppStoreKey(
     'settings',
-    (settings) =>
-      settings?.experimentalThreadsView === true && settings.showThreadsSection !== false
+    (settings) => settings?.showThreadsSection === true
   )
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')

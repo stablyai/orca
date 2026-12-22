@@ -1144,7 +1144,6 @@
         "preview": "Try it",
         "previewTitle": "Choose your sections",
         "previewBody": "The sidebar updates as you switch. Go back to undo your changes.",
-        "experimental": "Experimental",
         "laterTitle": "Sidebar left as it was",
         "laterDescription": "You can show or hide sections anytime in Settings › Appearance.",
         "keptTitle": "Sidebar sections saved",
@@ -1152,8 +1151,7 @@
       },
       "description": "Keep at least one section visible.",
       "projects": "Projects and workspaces",
-      "botsUnavailable": "Bots are turned off.",
-      "threadsUnavailable": "Turn on Threads view in Experimental settings to show it here."
+      "botsUnavailable": "Bots are turned off."
     },
     "chat": {
       "permissionsAgentsLink": "Settings → Agents",
@@ -3430,10 +3428,6 @@
           "bots": "bots",
           "items": "items"
         }
-      },
-      "threadsView": {
-        "title": "Threads view",
-        "description": "Show agent conversations across workspaces in the sidebar."
       }
     },
     "recoverServer": {
