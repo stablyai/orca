@@ -8567,7 +8567,8 @@
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
         "notInstalled": "Add this bot to Slack first.",
-        "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
+        "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "setup": {
         "checking": "Checking Slack…",
@@ -8649,6 +8650,14 @@
         "whyNeeded": "Orca has no working Slack token for this workspace.",
         "continue": "Continue",
         "stopped": "Slack stopped accepting the token {{host}} uses."
+      },
+      "orca": {
+        "adding": "Adding {{name}} to Slack…",
+        "ownApproval": "Slack wants {{name}} approved separately.",
+        "only": "Connect only {{name}}",
+        "already": "{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.",
+        "waitingDetail": "Finish in Slack. If an admin has to approve Orca, come back here once they do.",
+        "continue": "Continue in Slack"
       }
     },
     "cloudSignIn": {
