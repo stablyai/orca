@@ -39,11 +39,11 @@ const UNVERIFIED_GROUP_REQUEST = 'This group request can no longer be verified.'
 
 /** `quiet`: a refusal records no failure on the room's turn, as a Send now asks of the steers ahead
  *  of the card pressed. */
+export type QueuedMessageAsk = [sessionId: string, messageId: string, quiet?: true]
+
 export function assertBotGroupQueuedMessage(
   runtime: OrcaRuntimeService,
-  sessionId: string,
-  messageId: string,
-  quiet?: true
+  ...[sessionId, messageId, quiet]: QueuedMessageAsk
 ): void {
   const bots = loadedBotSubsystems()
   if (bots) {
