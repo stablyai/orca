@@ -1,5 +1,5 @@
 import { withBriefKeychainAccess } from './native-macos-credentials'
-import { createAntigravityHostCredentialBackend } from './native-credential-backend'
+import { readAntigravityHostKeyring } from './native-credential-backend'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
 // Where agy keeps its login in a file (SSH, WSL, containers, Linux without a session bus), it reads
 // it from the app data folder it runs with: `<home>/antigravity-acp/antigravity-oauth-token[-unified]`
@@ -32,7 +32,7 @@ import {
   writeUnifiedSessionFlag,
   type AntigravityCredentialSlot
 } from './native-credential-slot'
-import { resolveAgyCopySlot } from './native-linux-file-fallback'
+import { readAntigravityKeyringFallback, resolveAgyCopySlot } from './native-linux-file-fallback'
 import {
   markAgyLoginAbsent,
   publishStrandedAgyLogin,
@@ -40,9 +40,10 @@ import {
 } from './agy-stranded-login'
 
 export async function readAgyHostLogin(home: string, slot: AntigravityCredentialSlot) {
-  const login = await withBriefKeychainAccess(() =>
-    createAntigravityHostCredentialBackend(home).read()
-  )
+  if ((await readAntigravityKeyringFallback(home)) === 'active') {
+    return
+  }
+  const login = await withBriefKeychainAccess(() => readAntigravityHostKeyring(slot))
   if (login && Boolean(login.unified) !== (slot === 'unified')) {
     throw new Error('Antigravity is switching accounts; try again in a moment.')
   }
