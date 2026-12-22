@@ -11,6 +11,7 @@ import {
 import { requireWrite } from '../tickets/access'
 import { LEASE_EXPIRED_REASON } from '../tickets/repeated-failures'
 import { recordLeftUsage } from './left-usage'
+import { createLeftWaiting } from './left-waiting'
 
 const optionsSchema = z.strictObject({
   intervalMs: z.number().int().positive().default(2000)
@@ -39,6 +40,8 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
       role: 'owner'
     }
   }
+
+  const pickUpLeftWaiting = createLeftWaiting(context, engineActor)
 
   const move = async (ticket: Ticket, status: Ticket['status'], reason: string) => {
     if (ticket.status !== status || ticket.reason !== reason) {
@@ -184,6 +187,7 @@ export function createRecovery(context: EngineContext): Recovery & { stop: () =>
       for (const ticket of await context.tickets.list(engineActor())) {
         await settle(ticket)
       }
+      await pickUpLeftWaiting()
     })
 
   const stop = () => {

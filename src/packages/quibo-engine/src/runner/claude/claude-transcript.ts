@@ -12,7 +12,12 @@ const line = z.object({
 type PendingTool = { toolName: string; toolInput: string }
 
 /** `pending` is a tool call still without a result: what a blocked agent is waiting on. */
-export type RunReport = { summary: string; pending?: PendingTool }
+export type RunReport = {
+  summary: string
+  pending?: PendingTool
+  /** A person stopped the agent, and it has said nothing since. */
+  interrupted?: true
+}
 
 const questionCall = z.object({
   type: z.literal('tool_use'),
@@ -85,10 +90,13 @@ function textOf(content: unknown): string {
     .join('\n')
 }
 
+const INTERRUPTED = /^\[Request interrupted by user/m
+
 /** Summary is the last thing the agent said. */
 export function parseClaudeTranscript(text: string): RunReport {
   const pending = new Map<string, PendingTool>()
   let summary = ''
+  let interrupted = false
   for (const raw of text.split('\n')) {
     let parsed
     try {
@@ -102,6 +110,7 @@ export function parseClaudeTranscript(text: string): RunReport {
     const { type, message, isSidechain } = parsed.data
     if (!isSidechain) {
       trackPending(pending, message.content)
+      interrupted = type === 'user' && INTERRUPTED.test(textOf(message.content))
     }
     if (type !== 'assistant') {
       continue
@@ -112,7 +121,11 @@ export function parseClaudeTranscript(text: string): RunReport {
     }
   }
   const [waitingOn] = pending.values()
-  return { summary, ...(waitingOn ? { pending: waitingOn } : {}) }
+  return {
+    summary,
+    ...(waitingOn ? { pending: waitingOn } : {}),
+    ...(interrupted ? { interrupted } : {})
+  }
 }
 
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9-]*$/

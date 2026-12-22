@@ -1,7 +1,12 @@
 import type { EngineContext, Id } from '../contracts'
-import { runClaimedTicket, type ClaimedRun } from './run-claimed-ticket'
+import type { ClaimedRun, WaitingOn } from './claimed-run'
+import { runClaimedTicket } from './run-claimed-ticket'
 
-export type InFlight = { awaitingApproval: boolean; started: Promise<void>; done: Promise<void> }
+export type InFlight = {
+  waitingOn: WaitingOn
+  started: Promise<void>
+  done: Promise<void>
+}
 
 export type ClaimedTicket = Pick<
   ClaimedRun,
@@ -20,14 +25,14 @@ export function followRun(
   const started = new Promise<void>((resolve) => {
     reportStarted = resolve
   })
-  const entry: InFlight = { awaitingApproval: false, started, done: Promise.resolve() }
+  const entry: InFlight = { waitingOn: null, started, done: Promise.resolve() }
   inFlight.set(id, entry)
   entry.done = runClaimedTicket(context, {
     ...claimed,
     ...engine,
     reportStarted,
-    setAwaitingApproval: (waiting) => {
-      entry.awaitingApproval = waiting
+    setWaitingOn: (waitingOn) => {
+      entry.waitingOn = waitingOn
     }
   })
     .catch((error: unknown) => console.error('[dispatcher] run could not be closed', error))

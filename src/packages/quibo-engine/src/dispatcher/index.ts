@@ -195,8 +195,9 @@ export function createDispatcher(context: EngineContext): Dispatcher {
     }
   })
 
+  // An answered agent is at work whether or not there is room, so this can go over the limit.
   const hasRoom = () =>
-    [...inFlight.values()].filter((run) => !run.awaitingApproval).length < options().maxConcurrent
+    [...inFlight.values()].filter((run) => !run.waitingOn).length < options().maxConcurrent
 
   const tick = () =>
     exclusively(async () => {

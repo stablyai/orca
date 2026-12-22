@@ -10,15 +10,15 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
-import { endPermissionWait, mayStillClear } from '../permission-grace'
-import { keepResult, runUsageOf } from '../session-usage'
-import { waitingRun } from '../orca/agent-question'
+import { keepResult } from '../session-usage'
+import { askOwner, endWaits, recordCalls } from '../waiting-agent'
 import { writeDefinitions } from '../orca/definition-files'
 import { deliverRun, unconfirmedRun } from '../orca/deliver-branch'
 import { workspaceOf } from '../orca/session-inspection'
 import { createSessionRecords, type SessionRecord } from '../orca/session-records'
 import { ticketBranch, ticketSlug, toSession } from '../orca/session-view'
 import { preparedPrompt } from '../orca/workspace-dependencies'
+import { answerOf } from './agent-answer'
 import { rememberAgentSession, reportOf } from './agent-session'
 import { cleanupSession } from './cleanup-session'
 import { createHerdrCli, type AgentRow, type HerdrExec } from './herdr-cli'
@@ -204,11 +204,10 @@ export function createHerdrRunnerWith(
     }
     if (agent?.agent_status === 'blocked') {
       const { summary, pending } = await reportOf(record)
-      const waiting = { lastAssistantMessage: summary, ...pending }
-      return (await mayStillClear(setup(), record, waiting)) ? null : waitingRun(waiting)
+      return askOwner(setup(), record, { lastAssistantMessage: summary, ...pending })
     }
     if (agent) {
-      await endPermissionWait(setup(), record)
+      await endWaits(setup(), record)
     }
     if (state !== 'dead') {
       return null
@@ -274,8 +273,9 @@ export function createHerdrRunnerWith(
       }
     },
 
-    usage: async (session) =>
-      runUsageOf(await setup().records.read(session.id), 'herdr', setup().options.agent),
+    ...recordCalls(setup, 'herdr', async (record) =>
+      answerOf(setup().records, record, await look(record))
+    ),
 
     async state(session) {
       const record = await setup().records.read(session.id)

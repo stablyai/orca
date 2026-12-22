@@ -1,10 +1,7 @@
 import {
   CLAIM_HEARTBEAT_MS,
   EngineError,
-  type Actor,
-  type Claim,
   type EngineContext,
-  type Project,
   type RunFailure,
   type RunRequest,
   type RunSession,
@@ -20,24 +17,11 @@ import { flagDroppedResult } from '../sync/dropped-result'
 import { keepUnsent, postNotes } from './unsent'
 import { resumePoint } from './resume-point'
 import { recordCost, stepRecordId } from './step-records'
-import { explainError, outputOf, reasonLine, stopReport, waitsForPerson } from './stop-report'
+import { explainError, outputOf, reasonLine, stopReport, unexplained } from './stop-report'
 import { awaitApproval } from './await-approval'
-
-export type ClaimedRun = {
-  actor: Actor
-  ticket: Ticket
-  claim: Claim
-  project: Project
-  steps: WorkflowStep[]
-  pollMs: number
-  /** The agent is already running from an earlier engine: take it back, start nothing. */
-  readopt?: boolean
-  isStopping: () => boolean
-  /** Called once the ticket's status shows what this run is doing. */
-  reportStarted: () => void
-  /** A run waiting on a person does not take up a place in the queue. */
-  setAwaitingApproval: (waiting: boolean) => void
-}
+import { followAgent } from './await-answer'
+import type { ClaimedRun } from './claimed-run'
+import { startAgent } from './left-waits'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -55,6 +39,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   /** Forgets the on-disk copy of a result, once the database has it. */
   let sent = () => {}
   let dropped = false
+  let waitOver = false
   /** Handed to triage once the claim is let go, so a requeue is not refused by our own lease. */
   let escalation: RunFailure | null = null
   // A run that outlives a short database outage keeps the work its agent already did.
@@ -141,7 +126,14 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
   // An agent that may still be alive needs a person even if the ticket was reopened.
   const finish = async (status: Ticket['status'], reason: string) => {
     const written = await held(() =>
-      setTicketStatusWhileClaimed(context, actor, claim, status, reason, shown && !keepClaim)
+      setTicketStatusWhileClaimed(
+        context,
+        actor,
+        claim,
+        status,
+        reason,
+        (current) => !(shown && !keepClaim && current === 'open')
+      )
     )
     dropped ||= written === false
     return written
@@ -203,16 +195,18 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         await finish('needs-owner', usedUp)
         return
       }
-      const ours = await finish('running', '')
+      // Taken back while it waits: the ticket stays in Needs you until the agent goes on.
+      const waits = adopted !== null && ticket.status === 'needs-owner'
+      const ours = waits || (await finish('running', ''))
       shown = true
       run.reportStarted()
       const current = await online(() => context.tickets.get(actor, ticket.id))
-      if (!ours || current.status !== 'running') {
+      if (!ours || (!waits && current.status !== 'running')) {
         return
       }
-      stepRunning = true
+      stepRunning = !waits
       budgetStop = null
-      session = adopted ?? (await context.runner.start(requestFor(current, step)))
+      session = adopted ?? (await startAgent(context, actor, requestFor(current, step)))
       adopted = null
       // A claim or budget lost while the agent was launching found no session to stop.
       if (claimLost || budgetStop) {
@@ -222,8 +216,17 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
         }
         return
       }
-      const outcome = await context.runner.outcome(session)
-      stepRunning = false
+      const outcome = await followAgent(
+        context,
+        { run, index, session, held, claimLost: () => claimLost },
+        waits,
+        (working) => (stepRunning = working)
+      )
+      if (outcome === 'over' || outcome === 'left') {
+        keepClaim = outcome === 'left'
+        waitOver = true
+        return
+      }
       // An unknown agent may still be alive: keep the claim so nothing starts a second one.
       keepClaim = outcome.kind === 'unknown'
       // An agent this engine stopped itself has nothing to tell the owner.
@@ -265,17 +268,10 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
       if (failed) {
         const written = await finish(failed.status, failed.reason)
         sent()
-        // Usage limits and budgets are known cases with their own way back; the rest is unexplained.
-        const { kind } = outcome
-        if (written && !budgetStop && kind !== 'done' && kind !== 'usage-limit') {
-          escalation = {
-            ticketId: ticket.id,
-            step: step.name,
-            kind,
-            reason: failed.reason,
-            session,
-            mayRequeue: !keepClaim && !waitsForPerson(outcome)
-          }
+        if (written && !budgetStop) {
+          const { reason } = failed
+          const failure = { ticketId: ticket.id, step: step.name, reason, session }
+          escalation = unexplained(outcome, { ...failure, mayRequeue: !keepClaim })
         }
         return
       }
@@ -318,7 +314,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
     clearInterval(heartbeat)
     clearInterval(watch)
     run.reportStarted()
-    await flagDroppedResult(context, actor, claim, 'result', claimLost || dropped)
+    await flagDroppedResult(context, actor, claim, 'result', !waitOver && (claimLost || dropped))
     if (!claimLost && !keepClaim) {
       // Renewed first: only a live claim can be released.
       await online(() =>

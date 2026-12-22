@@ -16,7 +16,8 @@ export function setTicketStatusWhileClaimed(
   claim: ClaimRef,
   status: TicketStatus,
   reason: string,
-  keepReopen = false
+  /** False keeps what a person made of the ticket meanwhile. */
+  mayReplace: (current: TicketStatus) => boolean = () => true
 ): Promise<boolean> {
   return context.db.transaction(async (tx) => {
     // Ticket before claim, as claim() locks them; NO KEY lets a release still log its event.
@@ -34,8 +35,7 @@ export function setTicketStatusWhileClaimed(
     )
     // A takeover pulled from central moves the ticket's number but leaves our old claims row.
     const current = Boolean(ours) && ticket.claim_number === claim.claimNumber
-    // Back to open mid-run is a person reopening it, possibly from another machine.
-    if (current && keepReopen && ticket.status === 'open') {
+    if (current && !mayReplace(ticket.status)) {
       return false
     }
     if (current) {

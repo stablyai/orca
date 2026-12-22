@@ -1,7 +1,7 @@
 import type { WorkflowStep, EngineContext } from '../contracts'
 import { setTicketStatusWhileClaimed } from './ticket-status'
 import type { Outage } from './through-outage'
-import type { ClaimedRun } from './run-claimed-ticket'
+import type { ClaimedRun } from './claimed-run'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -24,13 +24,20 @@ export async function awaitApproval(
   // An approval from an earlier run never covers this one.
   let approval = resuming ? await latest() : undefined
   approval ??= await online(() => context.approvals.request(actor, ticket.id, step.name))
-  run.setAwaitingApproval(true)
+  run.setWaitingOn('approval')
   // Once this wait has shown on the ticket, finding it open means a person reopened it.
   let asked = resuming
   try {
     while (approval.decision === 'pending') {
       const ours = await held(() =>
-        setTicketStatusWhileClaimed(context, actor, claim, 'needs-approval', '', asked)
+        setTicketStatusWhileClaimed(
+          context,
+          actor,
+          claim,
+          'needs-approval',
+          '',
+          (status) => !(asked && status === 'open')
+        )
       )
       asked ||= ours
       run.reportStarted()
@@ -49,6 +56,6 @@ export async function awaitApproval(
     }
     return approval.decision
   } finally {
-    run.setAwaitingApproval(false)
+    run.setWaitingOn(null)
   }
 }

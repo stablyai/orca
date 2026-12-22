@@ -8,8 +8,9 @@ import {
   type SessionState
 } from '../../contracts'
 import { stopSessionLeftovers } from '../leftover-processes'
-import { endPermissionWait, mayStillClear } from '../permission-grace'
-import { keepResult, runUsageOf } from '../session-usage'
+import { keepResult } from '../session-usage'
+import { askOwner, endWaits, recordCalls } from '../waiting-agent'
+import { answerOf } from './agent-answer'
 import { cleanupSession } from './cleanup-session'
 import { writeDefinitions } from './definition-files'
 import { deliverRun, unconfirmedRun } from './deliver-branch'
@@ -19,7 +20,7 @@ import { rememberPaneSession, type FindPaneSession } from './pane-session'
 import { requirePrompt } from './require-prompt'
 import { orcaRunnerOptions } from './runner-options'
 import { createSessionRecords, type SessionRecord } from './session-records'
-import { inspect, probeTerminal, readTail } from './session-inspection'
+import { agentRows, inspect, probeTerminal, readTail } from './session-inspection'
 import { agentOf, stateOf, ticketBranch, ticketSlug, toSession } from './session-view'
 import { crashedRun, interruptedRun, waitingRun } from './agent-question'
 import { usageLimitOutcome } from './usage-limit-message'
@@ -196,13 +197,11 @@ export function createOrcaRunnerWith(
   /** Null while the run is still going, or while nothing can be proven. */
   async function settle(record: SessionRecord): Promise<RunOutcome | null> {
     const state = await probe(record)
-    const listed = await setup()
-      .cli.agents()
-      .catch(() => null)
-    if (!listed) {
+    const worktrees = await agentRows(setup().cli)
+    if (!worktrees) {
       return null
     }
-    const agent = agentOf(listed.worktrees, record)
+    const agent = agentOf(worktrees, record)
     const limited = usageLimitOutcome(
       agent?.lastAssistantMessage ?? '',
       new Date(),
@@ -217,12 +216,11 @@ export function createOrcaRunnerWith(
         : finish(record, agent.lastAssistantMessage ?? '')
     }
     if (agent?.state === 'blocked' || agent?.state === 'waiting') {
-      // Nothing can clear the prompt of an exited terminal.
-      const mayClear = state !== 'dead' && (await mayStillClear(setup(), record, agent))
-      return mayClear ? null : waitingRun(agent)
+      // Nothing can answer an exited terminal.
+      return state === 'dead' ? waitingRun(agent) : askOwner(setup(), record, agent)
     }
     if (agent) {
-      await endPermissionWait(setup(), record)
+      await endWaits(setup(), record)
     }
     return state === 'dead' ? crashedRun(agent) : null
   }
@@ -284,8 +282,9 @@ export function createOrcaRunnerWith(
       }
     },
 
-    usage: async (session) =>
-      runUsageOf(await setup().records.read(session.id), 'orca', setup().options.agent),
+    ...recordCalls(setup, 'orca', async (record) =>
+      answerOf(await probe(record), await agentRows(setup().cli), record)
+    ),
 
     async state(session) {
       const record = await setup().records.read(session.id)

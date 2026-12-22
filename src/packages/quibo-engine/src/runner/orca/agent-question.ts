@@ -29,7 +29,7 @@ function agentQuestion(agent: Said): string | undefined {
   return permissionPrompt(agent) ?? agentSaid(agent)
 }
 
-export const waitingRun = (agent: Said): RunOutcome => ({
+export const waitingRun = (agent: Said): Extract<RunOutcome, { kind: 'blocked' }> => ({
   kind: 'blocked',
   cost: 0,
   reason: 'needs input',
