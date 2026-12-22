@@ -21,19 +21,15 @@ import {
   ROOT_PROJECT_GROUP_HEADER_BUCKET,
   type ProjectGroupHeaderDragItem
 } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
-import { updateBot } from '@/lib/bot-catalog'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { callBotRpc } from '@/lib/bot-hosts'
-import {
-  isSharedBotHost,
-  setSharedBotSidebarOrder
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   captureBotSortSwitchGuard,
   switchBotSortToManualAfterDrop,
   type BotSortSwitchGuard
 } from './bot-manual-sort-switch'
 import { botErrorMessage } from './bot-presentation'
+import { botOrderWritable, writeBotOrder } from './bot-sidebar-order-write'
 import { PINNED_BOTS_BUCKET, PINNED_BOTS_PARENT } from './bot-sidebar-pinned-bucket'
 import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { isPinnedBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-view'
@@ -138,33 +134,12 @@ export function useBotSidebarReorder(
       if (!entry) {
         return
       }
-      // A disconnected server's rows keep their place; a first drop doesn't write to them.
-      const writable = (target: BotSidebarSelectionEntry): boolean => {
-        const hostId = (target.kind === 'bot' ? target.bot : target.group).hostId
-        return (
-          (target.kind === 'bot' && isSharedBotHost(target.bot.hostId)) ||
-          readBotHostState(hostId) === 'live'
-        )
-      }
-      if (!writable(entry)) {
+      if (!botOrderWritable(entry)) {
         return
       }
-      const write = (target: BotSidebarSelectionEntry, order: number): Promise<unknown> | null => {
-        const owner = target.kind === 'bot' ? target.bot : target.group
-        const isShared = target.kind === 'bot' && isSharedBotHost(target.bot.hostId)
-        if (!writable(target) || owner.sidebarOrder === order) {
-          return null
-        }
-        if (isShared) {
-          return setSharedBotSidebarOrder(owner.hostId, order)
-        }
-        return target.kind === 'group'
-          ? callBotRpc(target.group, 'bots.groups.reorder', {
-              groupId: target.group.id,
-              sidebarOrder: order
-            })
-          : updateBot(target.bot, { sidebarOrder: order })
-      }
+      // Each part counts from 0, so the unpinned part's preview ranks sit after the pinned part's.
+      const pinnedKeys = new Set(entries.slice(0, pinnedCount).map((candidate) => candidate.id))
+      const rankBase = (key: string): number => (pinnedKeys.has(key) ? 0 : pinnedCount)
       if (!pendingWritesRef.current) {
         const pending: Batch = {
           writes: [],
@@ -176,14 +151,22 @@ export function useBotSidebarReorder(
           pendingWritesRef.current = null
           startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
         })
+        if (manual && pinnedCount > 0) {
+          // A row whose slot is already its new place gets no update, so rank it by that slot.
+          for (const other of entries) {
+            const slot = (other.kind === 'bot' ? other.bot : other.group).sidebarOrder
+            if (typeof slot === 'number' && pinnedKeys.has(other.id) === pinnedKeys.has(id)) {
+              pending.ranks.set(other.id, slot + rankBase(other.id))
+            }
+          }
+        }
         if (!manual && !folderDrag) {
           // The drop switches to Manual, where the part not dragged would fall back to its old order.
-          const pinnedDragged = entries
-            .slice(0, pinnedCount)
-            .some(({ id: key }) => key === draggedId)
-          const rest = pinnedDragged ? entries.slice(pinnedCount) : entries.slice(0, pinnedCount)
+          const rest = pinnedKeys.has(draggedId ?? '')
+            ? entries.slice(pinnedCount)
+            : entries.slice(0, pinnedCount)
           rest.forEach((other, index) => {
-            const saved = write(other, index)
+            const saved = writeBotOrder(other, index)
             if (saved) {
               pending.writes.push(saved)
             }
@@ -191,12 +174,8 @@ export function useBotSidebarReorder(
         }
       }
       const { writes, ranks } = pendingWritesRef.current
-      // Each part counts from 0, so the unpinned part's preview ranks sit after the pinned part's.
-      ranks.set(
-        id,
-        sidebarOrder + (entries.slice(0, pinnedCount).some((e) => e.id === id) ? 0 : pinnedCount)
-      )
-      const saved = write(entry, sidebarOrder)
+      ranks.set(id, sidebarOrder + rankBase(id))
+      const saved = writeBotOrder(entry, sidebarOrder)
       if (saved) {
         writes.push(saved)
       }

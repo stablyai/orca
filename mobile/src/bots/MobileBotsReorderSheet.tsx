@@ -44,7 +44,7 @@ function pinnedKeys(entries: readonly Entry[]): string {
   return entries
     .filter((entry) => entry.pinned)
     .map((entry) => entry.key)
-    .toSorted()
+    .sort()
     .join('\n')
 }
 

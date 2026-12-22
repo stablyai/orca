@@ -19,10 +19,8 @@ import {
   type BotHomeWorkerInput
 } from './use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './BotCollapsedPreview'
-import {
-  isPinnedBotSidebarEntry,
-  pinnedBotSidebarEntriesFirst
-} from '../../../../shared/bots/bot-sidebar-view'
+import { isPinnedBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-view'
+import { orderedByPreview } from './bot-sidebar-order-preview'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
@@ -106,10 +104,7 @@ export function useBotSidebarList(
     if (!preview || preview.sortBy !== sortBy) {
       return sorted
     }
-    const rank = new Map(preview.ids.map((id, index) => [id, index]))
-    return pinnedBotSidebarEntriesFirst(
-      sorted.toSorted((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity))
-    )
+    return orderedByPreview(sorted, preview.ids)
   }, [preview, sorted, sortBy])
   const grouped = useMemo(
     () =>
