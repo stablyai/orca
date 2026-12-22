@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -95,10 +95,8 @@ export const makeMockRuntime = (
 const coldCases = [
   ['no file', 'ordinary'],
   ['cold empty', 'ordinary'],
-  ['cold assigned', 'continued'],
   ['opens empty', 'ordinary'],
-  ['opens assigned', 'untouched'],
-  ['open fails', 'ordinary']
+  ['opens assigned', 'untouched']
 ] as const
 
 export const restartCases = [
@@ -150,7 +148,7 @@ export function restartMover(
     const dir = mkdtempSync(join(tmpdir(), 'orca-limit-'))
     directories.push(dir)
     const file = join(dir, 'orchestration.db')
-    if (scenario === 'cold empty' || scenario === 'cold assigned') {
+    if (scenario !== 'no file') {
       db.db.prepare('VACUUM INTO ?').run(file)
     }
     runtime['_orchestrationDb'] = null
@@ -162,12 +160,7 @@ export function restartMover(
         opened.close()
       }
     })
-    runtime['orchestrationDbPath'] = () => file
-    if (scenario === 'open fails') {
-      runtime.getExistingOrchestrationDbForReceipts = () => {
-        throw new Error('database is locked')
-      }
-    }
+    runtime['orchestrationDbPath'] = vi.fn(() => file)
   }
   return new AutomaticPaneMover({
     paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
@@ -178,6 +171,20 @@ export function restartMover(
     restartRefusalBeforeStop: () => null,
     restartAgentPaneInPlace: (...args) => runtime.restartAgentPaneInPlace(...args)
   })
+}
+
+export function expectRestartDatabase(
+  runtime: OrcaRuntimeService,
+  scenario: (typeof restartCases)[number][0],
+  paneKey: string,
+  dispatchId: string
+) {
+  if (scenario === 'cold empty' || scenario === 'no file') {
+    expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
+    expect(runtime['_orchestrationDb']).toBeNull()
+  } else if (scenario === 'opens assigned') {
+    expect(runtime['_orchestrationDb']?.getActiveDispatchForPane(paneKey)?.id).toBe(dispatchId)
+  }
 }
 
 export function observeTerminalLimit(

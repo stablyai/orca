@@ -1,4 +1,5 @@
 import {
+  expectRestartDatabase,
   observeTerminalLimit,
   NOW,
   restartCases,
@@ -98,7 +99,7 @@ async function replacePaneWithNewProcess(
       launchAgent
     }
   })
-  await runtime.syncWindowGraph(1, {
+  const graph = {
     tabs: [
       {
         tabId: TAB_ID,
@@ -117,7 +118,8 @@ async function replacePaneWithNewProcess(
         ptyId: nextPtyId
       }
     ]
-  })
+  }
+  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
 }
 
 function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
@@ -787,7 +789,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         terminal: {
           warm: async () => {
             if (scenario === 'opens empty' || scenario === 'opens assigned') {
-              runtime.setOrchestrationDb(db)
+              runtime.getExistingOrchestrationDbForReceipts()
             }
             if (scenario === 'reassigned while warming') {
               db.completeDispatch(dispatchId)
@@ -821,13 +823,13 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       pastDeadline.resolve()
       await vi.advanceTimersByTimeAsync(1_000)
       const result = await outcome()
+      expectRestartDatabase(runtime, scenario, PANE_KEY, dispatchId)
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
       if (expected === 'continued' || expected === 'ordinary') {
         expect(heldBeforeExit).toBe(expected === 'continued')
         if (dispatchId) {
-          const current = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
-          expect(current?.process_incarnation).toBe('pty-new:inc-new')
+          expect(db.getDispatchContextById(dispatchId)?.process_incarnation).toBe('pty-new:inc-new')
         }
         expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
         expect(result).toEqual({ outcome: 'moved', continued: true })

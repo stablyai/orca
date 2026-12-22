@@ -163,8 +163,7 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
       return undefined
     }
     try {
-      const db = this._orchestrationDb ?? this.getExistingOrchestrationDbForReceipts()
-      return db?.getActiveDispatchForPane(paneKey)?.id ?? null
+      return this._orchestrationDb?.getActiveDispatchForPane(paneKey)?.id ?? null
     } catch {
       // A dispatch visible at restart still vetoes the move.
       return null
