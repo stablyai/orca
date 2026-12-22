@@ -11,6 +11,7 @@ import {
   snapshotVisibleOrder,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
@@ -148,10 +149,6 @@ export function useBotFolderDrag(
   }, [id, listRef, manual, sessionRef])
 }
 
-function folderOf(layout: FolderLayout, key: string): string | null {
-  return layout.folders.find((folder) => folder.keys.includes(key))?.id ?? null
-}
-
 function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => Promise<boolean> {
   const afterSignature = JSON.stringify(after)
   return async () => {
@@ -217,29 +214,29 @@ export function dropInBotFolders(
     }
     return
   }
-  const { relativeTo, after } = target
-  if (relativeTo && keys.includes(relativeTo)) {
+  if (target.relativeTo && keys.includes(target.relativeTo)) {
     return
   }
+  saveFolderDrop(target, drag, keys, manual)
+}
+
+export function saveFolderDrop(
+  target: Parameters<typeof planFolderDrop>[1],
+  drag: FolderDrag,
+  keys: readonly string[],
+  manual: boolean
+): void {
+  const savedIds = drag.savedEntries.map((e) => e.id)
+  const visibleIds = drag.visibleEntries.map((e) => e.id)
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
   let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
-    const destFolder =
-      target.folder ??
-      layout.folders.find((f) => relativeTo && f.keys.includes(relativeTo))?.id ??
-      null
-    // Moving agents into or out of a folder keeps the active sort; only same-container positional drops switch to Manual.
-    const changesMembership = keys.some((key) => folderOf(layout, key) !== destFolder)
-    switchesToManual =
-      !manual && !changesMembership && relativeTo !== undefined && after !== undefined
+    const plan = planFolderDrop(layout, target, keys, manual)
+    switchesToManual = plan.switchesToManual
     const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const placement =
-      !manual && changesMembership
-        ? { folder: destFolder }
-        : { folder: destFolder, relativeTo, after }
-    const moved = moveToFolder(base, keys, placement, switchesToManual ? visibleIds : savedIds)
+    const moved = moveToFolder(base, keys, plan.place, switchesToManual ? visibleIds : savedIds)
     if (moved === base) {
       switchesToManual = false
       return layout

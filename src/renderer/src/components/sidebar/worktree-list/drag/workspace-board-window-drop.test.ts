@@ -171,6 +171,7 @@ describe('workspace board restoration after outside window drop', () => {
           onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
+          setWorktreeLift: () => {},
           setDragOverStatus: () => {},
           setPinDragOver: () => {}
         })
@@ -190,6 +191,7 @@ describe('workspace board restoration after outside window drop', () => {
           onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
           shouldShowWorkspaceBoardDropIndicator: () => true,
           setWorktreeDragState: () => {},
+          setWorktreeLift: () => {},
           setDragOverStatus: () => {},
           setPinDragOver: () => {}
         })
@@ -237,6 +239,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })
@@ -273,6 +276,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })
@@ -289,6 +293,7 @@ describe('workspace board restoration after outside window drop', () => {
         onWorkspaceBoardDragPreviewStart: boardPanel.result.current.previewWorkspaceBoardFromDrag,
         shouldShowWorkspaceBoardDropIndicator: () => true,
         setWorktreeDragState: () => {},
+        setWorktreeLift: () => {},
         setDragOverStatus: () => {},
         setPinDragOver: () => {}
       })

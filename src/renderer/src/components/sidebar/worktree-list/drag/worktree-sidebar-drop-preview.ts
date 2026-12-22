@@ -118,7 +118,7 @@ function getWorktreeSidebarPointerDropIndex(args: {
   return args.rects.at(-1)!.groupIndex + 1
 }
 
-export function computeWorktreeSidebarDropPreview(args: {
+type DropPreviewArgs = {
   pointerY: number
   containerTop: number
   scrollTop: number
@@ -131,7 +131,40 @@ export function computeWorktreeSidebarDropPreview(args: {
   grab?: WorktreeSidebarDragGrab | null
   // Hold the destination while the pointer stays still so card resizing cannot change the target.
   anchor?: WorktreeSidebarDropAnchor | null
+}
+
+/** Finds the slot among the cards still in the list, and returns it as an index into the whole group. */
+export function computeWorktreeSidebarDropPreview({
+  liftedIds,
+  ...args
+}: DropPreviewArgs & {
+  /** The rest of a multi-card drag. Without them the grabbed card drops as a single one does. */
+  liftedIds?: ReadonlySet<string>
 }): WorktreeSidebarDropPreview | null {
+  if (!liftedIds?.size) {
+    return computeDropAmongRows(args)
+  }
+  const groupIds = args.groupIds.filter((id) => !liftedIds.has(id))
+  const indexById = new Map(groupIds.map((id, index) => [id, index]))
+  const preview = computeDropAmongRows({
+    ...args,
+    groupIds,
+    draggedIds: args.draggedIds.filter((id) => !liftedIds.has(id)),
+    rects: args.rects.flatMap((rect) => {
+      const groupIndex = indexById.get(rect.worktreeId)
+      return groupIndex === undefined ? [] : [{ ...rect, groupIndex }]
+    })
+  })
+  const before = preview && groupIds[preview.dropIndex]
+  return (
+    preview && {
+      ...preview,
+      dropIndex: before ? args.groupIds.indexOf(before) : args.groupIds.length
+    }
+  )
+}
+
+function computeDropAmongRows(args: DropPreviewArgs): WorktreeSidebarDropPreview | null {
   const rects = args.rects
   if (rects.length === 0 || args.groupIds.length === 0) {
     return null

@@ -64,7 +64,7 @@ export function useWorktreeDragSession(args: {
   geometry: WorktreeRowGeometry
 }) {
   const { rows, scrollRef, geometry } = args
-  const { getRects, getUnits } = geometry
+  const { getRects, getLiftedUnits, getUnits } = geometry
   const worktreeDragSessionRef = useRef<WorktreeSidebarDragSession | null>(null)
   // Units follow the dragged card; drop commits read them before the session clears.
   const getWorktreeDragUnitGroups = useCallback(
@@ -184,6 +184,7 @@ export function useWorktreeDragSession(args: {
         scrollTop: container.scrollTop,
         rects: dropArgs.rects,
         groupIds: group.worktreeIds,
+        liftedIds: getLiftedUnits(dropArgs.groupKey, dropArgs.draggingWorktreeId ?? null),
         draggedIds: dropArgs.draggedIds,
         draggingWorktreeId: dropArgs.draggingWorktreeId,
         fallbackGap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
@@ -191,7 +192,7 @@ export function useWorktreeDragSession(args: {
         anchor: dropArgs.anchor
       })
     },
-    [scrollRef, getUnits]
+    [scrollRef, getLiftedUnits, getUnits]
   )
   const computeWorktreeDrop = useCallback(
     (pointerY: number): WorktreeSidebarDropPreview | null => {

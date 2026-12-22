@@ -58,6 +58,9 @@ export function useWorktreePointerDragWindowEvents(args: {
       if (!drag || !matchesDragPointerEnd(drag, event)) {
         return
       }
+      if (drag.currentX !== event.clientX || drag.currentY !== event.clientY) {
+        drag.heldTarget = null
+      }
       drag.currentX = event.clientX
       drag.currentY = event.clientY
       if (!drag.active) {

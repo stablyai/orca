@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
@@ -20,7 +20,9 @@ import type { WorktreeDragRuntime } from './use-runtime'
 import type { WorktreeDragSession } from './use-session'
 import { useWorktreePointerDragAutoscroll } from './use-pointer-autoscroll'
 import { useWorktreePointerDragWindowEvents } from './use-pointer-window-events'
+import type { WorktreeLift } from './lifted-workspace-rows'
 import { flushWorktreePointerDragFrame } from './pointer-flush'
+import { isMultiCardDrag } from './status-target'
 import { EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS, type WorktreePointerDrag } from './row-state'
 import {
   draggedWorktreeCopiesOf,
@@ -32,6 +34,7 @@ export function useWorktreePointerDrag(args: {
   ctx: WorktreeDropCommitContext
   session: WorktreeDragSession
   runtime: WorktreeDragRuntime
+  worktreeLift: WorktreeLift | null
   scrollRef: React.RefObject<HTMLDivElement | null>
   markScrollMovement: () => void
   selectedWorktreeIds: ReadonlySet<string>
@@ -46,6 +49,7 @@ export function useWorktreePointerDrag(args: {
     ctx,
     session,
     runtime,
+    worktreeLift,
     scrollRef,
     markScrollMovement,
     selectedWorktreeIds,
@@ -60,6 +64,7 @@ export function useWorktreePointerDrag(args: {
     worktreePointerDragRef,
     suppressWorktreeClickUntilRef,
     setWorktreeDragState,
+    setWorktreeLift,
     setDragOverStatus,
     setPinDragOver
   } = runtime
@@ -76,6 +81,7 @@ export function useWorktreePointerDrag(args: {
       onWorkspaceBoardDragPreviewStart,
       shouldShowWorkspaceBoardDropIndicator,
       setWorktreeDragState,
+      setWorktreeLift,
       setDragOverStatus,
       setPinDragOver
     })
@@ -85,6 +91,7 @@ export function useWorktreePointerDrag(args: {
     setDragOverStatus,
     setPinDragOver,
     setWorktreeDragState,
+    setWorktreeLift,
     shouldShowWorkspaceBoardDropIndicator,
     workspaceBoardOpen,
     worktreePointerDragRef
@@ -92,6 +99,7 @@ export function useWorktreePointerDrag(args: {
 
   const scheduleWorktreePointerDragFrame = useCallback(
     (drag: WorktreePointerDrag) => {
+      drag.heldTarget = null
       if (drag.frameId !== null) {
         return
       }
@@ -99,6 +107,18 @@ export function useWorktreePointerDrag(args: {
     },
     [flushWorktreePointerDrag]
   )
+
+  // The gap and the drop follow the slots as they stand once the picked-up rows have left.
+  useLayoutEffect(() => {
+    const drag = worktreePointerDragRef.current
+    if (!worktreeLift || !drag?.active) {
+      return
+    }
+    if (drag.heldTarget && scrollRef.current) {
+      drag.heldTarget.scrollTop = scrollRef.current.scrollTop
+    }
+    drag.frameId ??= window.requestAnimationFrame(flushWorktreePointerDrag)
+  }, [flushWorktreePointerDrag, scrollRef, worktreeLift, worktreePointerDragRef])
 
   const startWorktreePointerAutoscroll = useWorktreePointerDragAutoscroll({
     session,
@@ -145,6 +165,9 @@ export function useWorktreePointerDrag(args: {
         previewOffsetsByWorktreeId: EMPTY_WORKTREE_DRAG_PREVIEW_OFFSETS,
         pointerY: drag.currentY
       })
+      if (isMultiCardDrag(drag) && !drag.windowOnly) {
+        setWorktreeLift({ identities: drag.reorderUnitDraggedKeys, slot: drag.worktreeKey })
+      }
       if (!drag.windowOnly) {
         startWorktreePointerAutoscroll()
       }
@@ -154,6 +177,7 @@ export function useWorktreePointerDrag(args: {
       scheduleWorktreePointerDragFrame,
       session,
       setWorktreeDragState,
+      setWorktreeLift,
       startWorktreePointerAutoscroll,
       suppressWorktreeClickUntilRef
     ]

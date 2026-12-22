@@ -8,6 +8,7 @@ import type {
   WorktreeSidebarDragSession
 } from './worktree-sidebar-drag-autoscroll'
 import type { WorktreeSidebarDropAnchor } from './worktree-sidebar-drag-geometry'
+import type { WorktreeLift } from './lifted-workspace-rows'
 import {
   WORKTREE_ROW_DRAG_INITIAL_STATE,
   type WorktreePointerDrag,
@@ -20,8 +21,14 @@ export function useWorktreeDragRuntime(args: {
   worktreeDragSessionRef: React.MutableRefObject<WorktreeSidebarDragSession | null>
   statusDropAnchorsRef: React.MutableRefObject<Map<string, WorktreeSidebarDropAnchor>>
   onWorkspaceBoardDragPreviewCancel: () => void
+  setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
 }) {
-  const { worktreeDragSessionRef, statusDropAnchorsRef, onWorkspaceBoardDragPreviewCancel } = args
+  const {
+    worktreeDragSessionRef,
+    statusDropAnchorsRef,
+    onWorkspaceBoardDragPreviewCancel,
+    setWorktreeLift
+  } = args
   const [dragOverStatus, setDragOverStatus] = useState<WorkspaceStatus | null>(null)
   const [pinDragOver, setPinDragOver] = useState(false)
   const [nativeLineageDropTargetIdentity, setNativeLineageDropTargetIdentity] = useState<
@@ -80,9 +87,11 @@ export function useWorktreeDragRuntime(args: {
     worktreeDragSessionRef.current = null
     statusDropAnchorsRef.current.clear()
     setWorktreeDragState(WORKTREE_ROW_DRAG_INITIAL_STATE)
+    setWorktreeLift(null)
   }, [
     cancelWorktreeNativeAutoscroll,
     cleanupWorktreePointerDrag,
+    setWorktreeLift,
     statusDropAnchorsRef,
     worktreeDragSessionRef
   ])
@@ -98,6 +107,7 @@ export function useWorktreeDragRuntime(args: {
       setNativeLineageDropTargetIdentity,
       worktreeDragState,
       setWorktreeDragState,
+      setWorktreeLift,
       worktreePointerDragRef,
       pointerAutoscrollFrameIdRef,
       pointerAutoscrollLastFrameTimeRef,
@@ -116,6 +126,7 @@ export function useWorktreeDragRuntime(args: {
       dragOverStatus,
       nativeLineageDropTargetIdentity,
       pinDragOver,
+      setWorktreeLift,
       worktreeDragState
     ]
   )

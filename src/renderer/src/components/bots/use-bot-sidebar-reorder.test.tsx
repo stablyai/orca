@@ -74,19 +74,22 @@ function Harness({
   })
   return (
     <div ref={listRef} data-testid="bot-list">
-      {ENTRIES.map((entry, index) => (
-        <div
-          key={entry.id}
-          data-testid={`row-${entry.bot.id}`}
-          data-project-group-header-drag-handle="true"
-          data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
-          data-project-group-header-id={entry.id}
-          data-project-group-header-index={index}
-          onPointerDown={(event) => reorder.onHandlePointerDown(event, entry.id)}
-        >
-          {entry.bot.name}
-        </div>
-      ))}
+      {ENTRIES.map((entry, index) =>
+        reorder.listDrag?.lifted.has(entry.id) &&
+        entry.id !== reorder.state.draggingGroupId ? null : (
+          <div
+            key={entry.id}
+            data-testid={`row-${entry.bot.id}`}
+            data-project-group-header-drag-handle="true"
+            data-project-group-header-bucket={ROOT_PROJECT_GROUP_HEADER_BUCKET}
+            data-project-group-header-id={entry.id}
+            data-project-group-header-index={index}
+            onPointerDown={(event) => reorder.onHandlePointerDown(event, entry.id)}
+          >
+            {entry.bot.name}
+          </div>
+        )
+      )}
     </div>
   )
 }
@@ -146,6 +149,7 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
     setBotHostListing({ hosts: [], updateNeeded: [] })
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
   })
 
   function mountList(clearSelection = vi.fn()) {
@@ -327,5 +331,48 @@ describe('useBotSidebarReorder without folders (folders off / secondary bot wind
       ]
     })
     expect(clearSelection).toHaveBeenCalledTimes(1)
+  })
+
+  it('reorders at the slot it left when the pointer comes back from outside the window', async () => {
+    const { view } = mountList()
+    // Rows stand where the mounted list puts them, so a row out of the list moves the ones below.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      const index = [...(this.parentElement?.children ?? [])].indexOf(this)
+      return this.dataset.projectGroupHeaderId
+        ? new DOMRect(10, index * 60, 240, 50)
+        : new DOMRect(0, 0, 260, 600)
+    })
+    for (const row of view.getByTestId('bot-list').children) {
+      Reflect.deleteProperty(row, 'getBoundingClientRect')
+    }
+    const send = (target: EventTarget, type: string, clientX: number, clientY: number) =>
+      act(async () => {
+        target.dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            buttons: type === 'pointerup' ? 0 : 1,
+            pointerId: 3,
+            pointerType: 'mouse',
+            clientX,
+            clientY
+          })
+        )
+      })
+    await send(view.getByTestId('row-bot-1'), 'pointerdown', 100, 25)
+    await send(window, 'pointermove', 100, 170)
+    await send(window, 'pointermove', 1250, 170)
+    expect(view.queryByTestId('row-bot-2')).toBeNull()
+    await send(window, 'pointermove', 100, 170)
+    expect(view.queryByTestId('row-bot-2')).not.toBeNull()
+    await send(window, 'pointerup', 100, 170)
+
+    const updates = rpcCalls.filter((call) => call.method === 'bots.update')
+    expect(updates.map((call) => call.params)).toEqual([
+      { botId: 'bot-2', updates: { sidebarOrder: 0 } },
+      { botId: 'bot-3', updates: { sidebarOrder: 1 } },
+      { botId: 'bot-1', updates: { sidebarOrder: 2 } }
+    ])
   })
 })

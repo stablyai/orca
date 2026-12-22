@@ -59,6 +59,8 @@ export type WorktreePointerDrag = DragPointerSession & {
   reorderIntent: { dropIndex: number; pointerY: number; startedAt: number } | null
   latestBoardDropTarget: WorkspaceKanbanCardTrackedDropTarget | null
   latestStatusDropTarget: WorktreeSidebarTrackedStatusDropTarget | null
+  /** Several cards only: the target last hovered, kept while rows leave the list under a still pointer. */
+  heldTarget?: { target: WorktreeSidebarLineageDropTarget; scrollTop: number } | null
 }
 
 export type WorktreeSidebarLineageDropTarget = WorktreeSidebarStatusDropTarget & {
