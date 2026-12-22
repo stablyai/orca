@@ -17,7 +17,10 @@ import {
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   removeManagedHooksJson,
@@ -277,7 +280,7 @@ export class GeminiHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return {
         agent: 'gemini',
@@ -291,6 +294,7 @@ export class GeminiHookService {
     removeManagedHooksJson(
       configPath,
       config,
+      raw,
       createManagedCommandMatcher(getManagedScriptFileName())
     )
     return this.getStatus()

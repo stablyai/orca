@@ -16,7 +16,8 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import {
   isPlainObject,
   parseHooksJsonText,
-  readHooksJson
+  readHooksJson,
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   removeManagedHooksJson,
@@ -278,12 +279,12 @@ export class CursorHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
     }
 
-    removeManagedHooksJson(configPath, config, isCursorManagedCommand)
+    removeManagedHooksJson(configPath, config, raw, isCursorManagedCommand)
     return this.getStatus()
   }
 }

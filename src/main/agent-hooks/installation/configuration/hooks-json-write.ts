@@ -12,7 +12,10 @@ import { renameFileWithWindowsRetry } from '../../../../shared/file-write/window
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
-import { isBlankFileContent } from '../../../../shared/file-content/blank-file-content'
+import {
+  isBlankFileContent,
+  isCrashBlankedFileContent
+} from '../../../../shared/file-content/blank-file-content'
 import type { HooksConfig } from './hook-config-schema'
 import {
   stripManagedHookEntries,
@@ -22,10 +25,11 @@ import {
 export function removeManagedHooksJson(
   configPath: string,
   config: HooksConfig,
+  raw: string | null,
   matches: ManagedCommandPredicate
 ): void {
   const hooks = { ...config.hooks }
-  if (stripManagedHookEntries(hooks, matches)) {
+  if (stripManagedHookEntries(hooks, matches) || isCrashBlankedFileContent(raw)) {
     writeHooksJson(configPath, { ...config, hooks })
   }
 }

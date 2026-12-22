@@ -73,6 +73,19 @@ describe.each([
     expect(readFileSync(`${configPath}.bak`, 'utf8')).toBe('prior')
   })
 
+  it('restores user settings after a crash blanks the first install', () => {
+    const { configPath } = service.getStatus()
+    mkdirSync(dirname(configPath), { recursive: true })
+    const user = { theme: 'dark', hooks: { custom: [{ command: 'echo user' }] } }
+    writeFileSync(configPath, JSON.stringify(user))
+    expect(service.install().state).toBe('installed')
+    writeFileSync(configPath, Buffer.alloc(readFileSync(configPath).length))
+
+    service.remove()
+    expect(JSON.parse(readFileSync(configPath, 'utf8'))).toEqual(user)
+    expect(readFileSync(`${configPath}.bak`, 'utf8')).toBe(JSON.stringify(user))
+  })
+
   it('backs up removed hooks and does not recreate the config after a move', () => {
     const { configPath, state } = service.install()
     expect(state).toBe('installed')

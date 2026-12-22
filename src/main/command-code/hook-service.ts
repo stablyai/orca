@@ -14,7 +14,10 @@ import {
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   removeManagedHooksJson,
@@ -211,7 +214,7 @@ export class CommandCodeHookService {
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return {
         agent: 'command-code',
@@ -225,6 +228,7 @@ export class CommandCodeHookService {
     removeManagedHooksJson(
       configPath,
       config,
+      raw,
       createManagedCommandMatcher(getManagedScriptFileName())
     )
     return this.getStatus()
