@@ -14,15 +14,16 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
 /** Update anyway's consent plus the counted terminals its strip names. */
 type HeldUpdate = OrcadManagedPastLiveTerminals & { liveTerminals?: number }
 
-// The same verdict the row's green dot uses, so the managed status re-asks exactly when the dot turns green.
-const selectHostConnected = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
-  isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
+// The shared host verdict the row's dot reads; a change to connected or runtime-unavailable re-asks the managed status.
+const selectHostConnectionState = (
+  entry: RuntimeEnvironmentStatus | undefined
+): RuntimeHostConnectionState => runtimeHostConnectionStateForEntry(entry)
 
 export type ManagedServerAction =
   | 'update'
@@ -133,9 +134,14 @@ export function useManagedServerLifecycle({
     setBusy((current) => current ?? 'status')
     try {
       const published = await readStatus()
-      // A superseding read discarded this result; keep the foreground busy until the latest read settles.
+      // A superseding read discarded this result; keep the foreground busy until the newest read settles.
       if (!published) {
-        await latestStatusRead.current
+        let latest = latestStatusRead.current
+        await latest
+        while (mountedRef.current && latestStatusRead.current !== latest) {
+          latest = latestStatusRead.current
+          await latest
+        }
       }
     } finally {
       if (mountedRef.current) {
@@ -161,15 +167,20 @@ export function useManagedServerLifecycle({
   }, [loadStatus, dialogAttemptRunning])
 
   // A reconnect publishes to the shared host status, not to this row; re-ask so an old sign-in error cannot outlive the recovery.
-  const hostConnected = useRuntimeHostStatusSelector(environment.id, selectHostConnected)
-  const wasHostConnected = useRef(hostConnected)
+  const hostConnectionState = useRuntimeHostStatusSelector(
+    environment.id,
+    selectHostConnectionState
+  )
+  const wasHostConnectionState = useRef(hostConnectionState)
   useEffect(() => {
-    if (hostConnected && !wasHostConnected.current) {
+    const reachable =
+      hostConnectionState === 'connected' || hostConnectionState === 'runtime-unavailable'
+    if (reachable && hostConnectionState !== wasHostConnectionState.current) {
       // A background refresh: leave busy alone so an in-flight action keeps its progress indicator.
       void readStatus()
     }
-    wasHostConnected.current = hostConnected
-  }, [hostConnected, readStatus])
+    wasHostConnectionState.current = hostConnectionState
+  }, [hostConnectionState, readStatus])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
