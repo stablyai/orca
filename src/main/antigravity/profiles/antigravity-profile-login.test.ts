@@ -117,7 +117,12 @@ beforeEach(async () => {
   userDataDir = join(home, 'data')
   profiles = join(userDataDir, 'antigravity-profiles')
   saved = []
-  probeCapability.mockReset().mockResolvedValue({ status: 'supported', binaryPath: 'agy', version: '1.5.30', supportsUnified: true })
+  probeCapability.mockReset().mockResolvedValue({
+    status: 'supported',
+    binaryPath: 'agy',
+    version: '1.5.30',
+    supportsUnified: true
+  })
   Object.assign(fail, { discard: 0, held: 0, save: 0, archive: 0, temp: 0, mkdir: '' })
   locked.clear()
   const cfg = join(external, 'config')
@@ -584,7 +589,11 @@ posixIt('retries temp unlink after link and never reports a 2-link commit as suc
 })
 
 it('surfaces an actionable update error for unsupported agy versions while sanitizing other failures', async () => {
-  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, { id: 'reauth', email, subject: 'one' })
+  const row = profileLogin.disconnectedAntigravityAccount(userDataDir, {
+    id: 'reauth',
+    email,
+    subject: 'one'
+  })
   saved.push(row)
   probeCapability.mockResolvedValue({ status: 'unsupported-version', version: '1.5.14' })
 
@@ -632,6 +641,9 @@ it('surfaces an actionable update error for unsupported agy versions while sanit
     error: 'Update agy to 1.5.16+ to sign in (found 1.5.14).'
   })
   expect(
-    JSON.stringify([vi.mocked(console.warn).mock.calls, signIn.readAntigravityChatSignInStatus(owner)])
+    JSON.stringify([
+      vi.mocked(console.warn).mock.calls,
+      signIn.readAntigravityChatSignInStatus(owner)
+    ])
   ).not.toContain('SyntheticCredential123')
 })

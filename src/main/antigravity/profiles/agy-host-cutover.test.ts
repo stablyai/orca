@@ -487,7 +487,13 @@ it('vetoes fresh exhaustion during switch preparation', async () => {
   const reading = vi.spyOn(recorder, 'profileReading')
   const window = { usedPercent: 100, resetsAt: RESET, windowMinutes: 1, resetDescription: null }
   const bucket = { ...window, id: 'gemini-weekly', name: 'weekly' }
-  const usage = { description: null, session: null, weekly: null, buckets: [bucket] }
+  const usage = {
+    description: null,
+    session: null,
+    weekly: null,
+    buckets: [bucket],
+    emptyQuotaNote: null
+  }
   const spent = projectAntigravityUsageLimits(usage, RESET - 60000)
   const h = await createAgyHarness(home, { onFlushState: () => reading.mockReturnValue(spent) })
   await add('b', 2)
