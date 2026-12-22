@@ -45,6 +45,10 @@ export const BOT_CASE_MAIL_ENABLE_METHOD = defineMethod({
       JOIN bot_requests r ON r.message_id = parent.id
       WHERE m.read = 0 AND (r.from_bot_id IS NOT NULL
         OR json_type(r.record, '$.fromPairedComputer') IS NOT NULL)
+      UNION
+      SELECT message_id, asker, asker
+      FROM peer_questions_out
+      WHERE awaiting = 1
     `)
       .all()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both SELECTs project the same three non-null TEXT columns from messages.

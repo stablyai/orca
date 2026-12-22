@@ -1,13 +1,24 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RpcContext } from '../../../core'
+import { BOT_CASE_MAIL_ENABLE_METHOD } from '../../bots-case-mail-enable'
+import {
+  recordPeerQuestionOut,
+  settlePeerQuestionsOut
+} from '../../../../orchestration/federation/peer-mail/peer-questions-out'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { DispatchContextRow, RunRow } from '../../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { makeTestBot } from '../../../../../../shared/bots/bot.test-fixture'
 import type { BotAccountShare } from '../../../../../../shared/bots/bot-team-shares'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { assertPeerMailNotHome, isCaseMailHome, isPeerMailSender } from './case-mail-home'
+import { caseMailOf } from './case-mail'
+import type { ActingSender } from './bot-recipient'
 
 const OWNER_HOME = 'home0001'
 const TEAMMATE_HOME = 'team0001'
@@ -54,6 +65,7 @@ function fakeDb(runs: RunRow[], strict: boolean, dispatch?: DispatchContextRow):
   return {
     getRun: (id: string) => runs.find((run) => run.id === id) ?? null,
     isCaseMailStrict: () => strict,
+    getCaseBinding: () => undefined,
     getActiveDispatchForIdentity: () => dispatch
   } as unknown as OrchestrationDb
 }
@@ -96,6 +108,105 @@ describe('case mail Home guard', () => {
     const db = fakeDb([run], strict)
     return { runtime: fakeRuntime([homeBot()], db), db }
   }
+
+  it('keeps strict mode off while a paired answer is owed to Home, not to a side chat', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-case-mode-'))
+    const db = new OrchestrationDb(join(dir, 'orchestration.db'))
+    try {
+      const { conversation_id: conversationId } = db.openHomePeerMailConversation({
+        environmentId: 'paired',
+        peerFingerprint: 'pair',
+        localParty: `orca_session_id:${OWNER_HOME}`,
+        localPaneKey: null
+      })
+      const question = { conversationId, environmentId: 'paired', peerFingerprint: 'pair' }
+      recordPeerQuestionOut(db, {
+        ...question,
+        messageId: 'home-question',
+        asker: `orca_session_id:${OWNER_HOME}`
+      })
+      recordPeerQuestionOut(db, {
+        ...question,
+        messageId: 'side-question',
+        asker: `orca_session_id:${OTHER_CHAT}`
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission only uses the local person and the runtime's roster and store.
+      const ctx = {
+        caller: { kind: 'desktop' },
+        runtime: fakeRuntime([homeBot()], db)
+      } as RpcContext
+      const enable = () => BOT_CASE_MAIL_ENABLE_METHOD.handler(undefined, ctx)
+      expect(enable).toThrow(/home-question/)
+      expect(db.isCaseMailStrict()).toBe(false)
+      settlePeerQuestionsOut(db, conversationId, { replyTo: 'home-question', threadId: null })
+      expect(enable()).toEqual({ enabled: true })
+    } finally {
+      db.close()
+      rmSync(dir, { force: true, recursive: true })
+    }
+  })
+
+  it('requires authorization for the exact case, recipient and action', async () => {
+    const pm = homeBot()
+    const qa = makeTestBot({ id: 'qa-id', name: 'QA' })
+    const uid = 'case-uid'
+    const actionId = 'assign-qa'
+    const direct = `Dispatch case ${uid} to ${qa.id} as ${actionId}`
+    const choice = `Dispatch ${actionId} to ${qa.id}`
+    const approved = {
+      id: 3,
+      actor: { kind: 'owner' },
+      kind: 'commented',
+      data: { text: choice, answers: '[]' }
+    }
+    const events = vi.fn().mockResolvedValue([approved])
+    const runtime = fakeRuntime([pm, qa], fakeDb([], true))
+    Object.assign(runtime, {
+      botItems: { store: () => ({ get: async () => ({ uid, ownerBotId: pm.id }), events }) }
+    })
+    const turn: ActingSender['turn'] = {
+      request: direct,
+      rootItemId: 'turn-marker',
+      typedByOwner: true,
+      askers: [{ kind: 'owner' }],
+      askedBy: [{ kind: 'owner' }],
+      requestIds: [],
+      actingOnRequestId: null,
+      wokenAt: null
+    }
+    const dispatch = (changes: Partial<ActingSender['turn']> = {}, caseApproval?: string) =>
+      caseMailOf(
+        runtime,
+        { sessionId: OWNER_HOME, bot: pm, conversation: null, turn: { ...turn, ...changes } },
+        {
+          caseId: uid,
+          actionId,
+          caseApproval,
+          type: 'handoff',
+          subject: 'Synthetic review',
+          body: 'Fixture only'
+        },
+        `bot:${qa.id}`,
+        qa,
+        false
+      )
+    const authorized = { caseId: uid, actionId, fromBotId: pm.id }
+    await expect(dispatch()).resolves.toEqual(authorized)
+    await expect(dispatch({ request: `Please create a card only\n${direct}` })).rejects.toThrow(
+      'explicit owner dispatch'
+    )
+    await expect(dispatch({ typedByOwner: undefined })).rejects.toThrow('explicit owner dispatch')
+    await expect(dispatch({ readBack: true })).rejects.toThrow('explicit owner dispatch')
+    await expect(dispatch({ request: null }, 'e3')).resolves.toEqual(authorized)
+    for (const wrong of [
+      { ...approved, id: 4 },
+      { ...approved, actor: { kind: 'bot' } },
+      { ...approved, data: { ...approved.data, text: 'Approve some other work' } }
+    ]) {
+      events.mockResolvedValueOnce([wrong])
+      await expect(dispatch({ request: null }, 'e3')).rejects.toThrow('explicit owner dispatch')
+    }
+  })
 
   it('names the owner Home, an account Home, their /clear roots and a Run alias for one', () => {
     const { runtime } = setup()

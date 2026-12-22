@@ -140,8 +140,8 @@ export async function handOverBotChatToHome(
     let db = rt.getExistingOrchestrationDb
       ? rt.getExistingOrchestrationDb()
       : rt.getOrchestrationDb()
-    // A case keeps its original run mailbox, even when the owner closes its chat.
-    if (!chatId || suppressed.has(bot.id) || db?.getCaseBinding(chatId)) {
+    const caseBound = db?.getCaseBinding(chatId) || fromIds.some((id) => db?.getCaseBinding(id))
+    if (!chatId || suppressed.has(bot.id) || caseBound) {
       return EMPTY
     }
     const matchIds = new Set<string>([...fromIds, chatId])
