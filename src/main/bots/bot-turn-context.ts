@@ -1,10 +1,6 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
 import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  type BotMemoryTopics,
-  botTurnFingerprint as fingerprint,
-  readBotMemoryTopics
-} from './bot-turn-memory-update'
+import { botTurnFingerprint as fingerprint, readBotMemoryTopics } from './bot-turn-memory-update'
 import { botListKey, botTurnListsUpdate, unknownBotLists, unrunBotLists } from './bot-turn-lists'
 import type { BotTurnNotes } from './bot-turn-notes'
 import { type BotTurnNoteRead, withNoteGiven } from './bot-active-work'
@@ -29,6 +25,7 @@ import {
   createBotTurnEndWait,
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
+  openedBotTurnMemory,
   rewoundBotTurnFiles
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -73,7 +70,7 @@ export function createBotTurnContext(
   /** Current connected chat apps, so connection changes refresh an already-running chat on its next turn. */
   currentBotChatApps?: (botId: string, agent: BotAgent) => readonly ChatAppSource[] | null
 ): BotTurnContext {
-  const readTopics = (folder: string): Promise<BotMemoryTopics> => readBotMemoryTopics(fs, folder)
+  const readTopics = (folder: string) => readBotMemoryTopics(fs, folder)
   // Per session, in memory: after a host restart, `launched` says what the relaunched agent read.
   const given = new Map<string, Given>()
   const compactions = new Map<string, number>()
@@ -168,6 +165,7 @@ export function createBotTurnContext(
         ? { ...botLaunchedInstructions(entry.orcaRules), botContextKeys: entry.launchedHomeKeys }
         : null
     },
+    openedInstructions: (id, prompt) => update(id, openedBotTurnMemory(given.get(id), prompt)),
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
     compacted: (sessionId) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)

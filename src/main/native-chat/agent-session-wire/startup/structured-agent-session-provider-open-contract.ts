@@ -24,6 +24,8 @@ export type StructuredAgentSessionProviderOpenInput = {
 export type StructuredAgentSessionProviderOpenResult = {
   /** Actual provider creation, independent of a head already committed by rewind. */
   newConversation?: boolean
+  /** A new provider conversation accepted the launch's standing instructions. */
+  systemPromptDelivered?: true
   link?: AgentSessionProviderHandleLink
   reportedOptions: AgentSessionOptionsResult['current']
   /** Live steering mode reported by an agent whose steering command is discovered at runtime. */

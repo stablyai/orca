@@ -32,6 +32,8 @@ export type StructuredAgentSessionTurnContextPlan = {
  *  or before any); absent when unread. */
 type HeldInstructions = string | null | undefined
 
+export type RetainedSystemPrompt = { context: string; origin: 'created' | 'resumed' }
+
 export type StructuredAgentSessionTurnContext = {
   /** Read at handover of a person's message; null adds nothing. */
   plan: (
@@ -51,6 +53,8 @@ export type StructuredAgentSessionTurnContext = {
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
   launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** Confirm the prompt that survives compaction only after its provider handle commits. */
+  openedInstructions?: (sessionId: string, prompt: RetainedSystemPrompt | null) => void
   /** A provider proved this input never ran after admitting it on write. */
   unrun?: (sessionId: string, clientMessageId: string) => AgentSessionBotContextKeys | undefined
   /** An interrupted provider may have lost input already accepted on write. */

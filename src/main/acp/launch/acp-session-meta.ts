@@ -1,4 +1,26 @@
 import type { AcpLaunchSpec } from './acp-launch-contract'
+import type { AcpInstructionsLaunch } from './acp-instructions'
+import type { InitializeResponse } from '../generated/acp-protocol.generated'
+
+export function acpSessionMetaSupport(
+  launch: Pick<AcpInstructionsLaunch, 'sessionMeta' | 'takesSessionMeta' | 'sessionMetaOptional'>,
+  initialized: InitializeResponse,
+  agentName: string
+): 'accepted' | 'refused' | undefined {
+  if (!launch.sessionMeta || !launch.takesSessionMeta) {
+    return undefined
+  }
+  if (launch.takesSessionMeta(initialized)) {
+    return 'accepted'
+  }
+  if (launch.sessionMetaOptional) {
+    return 'refused'
+  }
+  const version = initialized.agentInfo?.version
+  throw new Error(
+    `${agentName}${version ? ` ${version}` : ''} cannot take this chat's standing instructions, so it did not start`
+  )
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
