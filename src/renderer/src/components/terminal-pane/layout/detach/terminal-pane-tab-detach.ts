@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
+import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import { useAppStore } from '@/store/index'
 import {
-  canMoveNativeChatPaneDraft,
-  trackPaneDraftMove,
-  moveNativeChatPaneDraft
-} from '@/components/native-chat/drafts/native-chat-composer-draft-move'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+  holdPaneTabMove,
+  reportUnconfirmedPaneMove,
+  waitForMovedPane
+} from './pending-pane-tab-move'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -111,37 +112,6 @@ type DetachTerminalPaneToTabArgs = {
   worktreeId: string
 }
 
-const movingLeaves = new Set<string>()
-
-/** Both kinds of tab drop must wait for the previous transfer of the same pane to settle. */
-export function holdPaneTabMove(
-  state: Pick<AppState, 'terminalLayoutsByTabId'>,
-  worktreeId: string,
-  tabId: string,
-  leafId: string
-): (() => void) | null {
-  if (movingLeaves.has(leafId)) {
-    return null
-  }
-  const paneKey = makePaneKey(tabId, leafId)
-  const layout = state.terminalLayoutsByTabId[tabId]
-  if (!canMoveNativeChatPaneDraft(paneKey, layout?.chatLeafId === leafId)) {
-    toast.error(
-      translate(
-        'terminal.paneMove.draftsUnavailable',
-        'This pane can only move once Orca has loaded saved chat drafts.'
-      )
-    )
-    return null
-  }
-  movingLeaves.add(leafId)
-  const done = trackPaneDraftMove(paneKey, worktreeId, layout?.ptyIdsByLeafId?.[leafId])
-  return () => {
-    movingLeaves.delete(leafId)
-    done?.()
-  }
-}
-
 /** Main commits leaf/binding/pane records before target tab creation so reattach cannot race another owner (STA-9259). After commitment the window only rolls forward. */
 export async function detachTerminalPaneToTab(
   args: DetachTerminalPaneToTabArgs
@@ -154,17 +124,19 @@ export async function detachTerminalPaneToTab(
   if (!release) {
     return null
   }
+  let result: DetachedTerminalPaneTab | null | 'unconfirmed' = 'unconfirmed'
   try {
-    return await moveLeafToNewTab(args, leafId)
+    result = await moveLeafToNewTab(args, leafId)
+    return result === 'unconfirmed' ? null : result
   } finally {
-    release()
+    release(result === 'unconfirmed' ? result : undefined)
   }
 }
 
 async function moveLeafToNewTab(
   args: DetachTerminalPaneToTabArgs,
   leafId: string
-): Promise<DetachedTerminalPaneTab | null> {
+): Promise<DetachedTerminalPaneTab | null | 'unconfirmed'> {
   const initialStore = args.getStore()
   const targetGroupExists =
     initialStore.groupsByWorktree[args.worktreeId]?.some(
@@ -222,11 +194,28 @@ async function moveLeafToNewTab(
     console.warn('[terminal-pane-detach] main did not answer the move', error)
     return null
   })
-  if (answer?.status === 'moved') {
+  if (!answer) {
+    const { worktreeId, sourceTabId, ptyId } = request
+    const tab = await waitForMovedPane({ worktreeId, sourceTabId, leafId, ptyId })
+    if (!tab) {
+      if (!args.targetTabId) {
+        reportUnconfirmedPaneMove()
+      }
+      return 'unconfirmed'
+    }
+    // The frame owns both trees now. Detaching again could close the tab that received the pane.
+    moveNativeChatPaneDraft({ ...request, targetTabId: tab.id })
+    const state = useAppStore.getState()
+    if (state.activeWorktreeId === worktreeId && state.activeTabId === sourceTabId) {
+      args.getStore().setActiveTab(tab.id)
+    }
+    return { tab, leafId, ptyId }
+  }
+  if (answer.status === 'moved') {
     const moved = answer.tabId ? { ...request, targetTabId: answer.tabId } : request
     return applyMove(args, moved, true, answer.ptyId)
   }
-  if (answer?.status === 'not_held') {
+  if (answer.status === 'not_held') {
     return applyMove(args, request, false, request.ptyId)
   }
   // Failed persistence rolls main back; unknown outcomes fault persistence and reload converges on main’s committed side.

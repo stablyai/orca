@@ -7,7 +7,11 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
 import type { PaneSide } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { holdPaneTabMove } from './terminal-pane-tab-detach'
+import {
+  holdPaneTabMove,
+  reportUnconfirmedPaneMove,
+  waitForMovedPane
+} from './pending-pane-tab-move'
 
 /** Main changes both trees in one write. Never fall back to creating or closing a tab on refusal. */
 export function moveTerminalPaneToTab(args: {
@@ -29,17 +33,18 @@ export function moveTerminalPaneToTab(args: {
   }
   const forget = expectPaneToMountFocused(target.entityId, leafId)
   const accept = (routed: boolean) => {
-    release()
+    const state = useAppStore.getState()
+    const layout = state.terminalLayoutsByTabId[target.entityId]
+    const attached = layout?.ptyIdsByLeafId?.[leafId] === ptyId
+    release(attached ? undefined : 'unconfirmed')
     if (!args.accepted()) {
       forget()
       return
     }
-    const state = useAppStore.getState()
-    const layout = state.terminalLayoutsByTabId[target.entityId]
     if (
       state.activeWorktreeId === worktreeId &&
       state.activeTabId === target.entityId &&
-      layout?.ptyIdsByLeafId?.[leafId] === ptyId
+      attached
     ) {
       if (layout.activeLeafId !== leafId) {
         appStoreActions.setTabLayout(target.entityId, { ...layout, activeLeafId: leafId })
@@ -50,13 +55,23 @@ export function moveTerminalPaneToTab(args: {
     }
   }
   const refused = (code?: WindowRefusalCode) => {
-    // A lost reply cannot undo a move the owner's frame already shows.
-    if (
-      code === 'call_failed' &&
-      useAppStore.getState().terminalLayoutsByTabId[target.entityId]?.ptyIdsByLeafId?.[leafId] ===
+    if (code === 'call_failed') {
+      void waitForMovedPane({
+        worktreeId,
+        sourceTabId: source.entityId,
+        targetTabId: target.entityId,
+        leafId,
         ptyId
-    ) {
-      accept(true)
+      }).then((pane) => {
+        if (pane) {
+          accept(true)
+          return
+        }
+        release('unconfirmed')
+        forget()
+        args.refused()
+        reportUnconfirmedPaneMove()
+      })
       return
     }
     release()

@@ -28066,6 +28066,7 @@
     "paneMove": {
       "failed": "Couldn't move the pane to a new tab.",
       "toTabFailed": "Couldn't move the pane into this tab.",
+      "unconfirmed": "Orca couldn't confirm the pane move. Check your tabs before trying again.",
       "draftsUnavailable": "This pane can only move once Orca has loaded saved chat drafts."
     },
     "claudeOldTerminalBanner": {

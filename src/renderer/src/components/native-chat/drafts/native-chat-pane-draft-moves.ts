@@ -148,7 +148,7 @@ export function preparePaneDraftMove(
   worktreeId: string,
   ptyId: string | null,
   other?: string
-): (() => void) | undefined {
+): ((outcome?: 'unconfirmed') => void) | undefined {
   if (!ptyId) {
     return
   }
@@ -157,7 +157,8 @@ export function preparePaneDraftMove(
   try {
     localStorage.setItem(key, JSON.stringify([from, worktreeId, ptyId, other]))
     if (!other) {
-      return () => removeCheckpoint(key)
+      return (outcome) =>
+        outcome === 'unconfirmed' ? rememberCheckpoint(from, key) : removeCheckpoint(key)
     }
     rememberCheckpoint(from, key)
   } catch {

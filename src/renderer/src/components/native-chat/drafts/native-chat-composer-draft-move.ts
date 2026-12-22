@@ -64,7 +64,7 @@ export function trackPaneDraftMove(
   from: string,
   worktreeId: string,
   ptyId?: string
-): (() => void) | undefined {
+): ReturnType<typeof preparePaneDraftMove> {
   if (!ptyId || (load.hydrated && !load.gaveUp && !records.has(from))) {
     return
   }
