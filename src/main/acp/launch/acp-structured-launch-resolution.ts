@@ -1,16 +1,11 @@
-import {
-  antigravityChatAuthEnvironment,
-  launchAntigravityChatAuth
-} from '../../antigravity/antigravity-chat-auth-environment'
+import { pinAgyAcpWorker } from '../../antigravity/profiles/agy-worker-path'
+import * as chatAuth from '../../antigravity/antigravity-chat-auth-environment'
 import { resolveAcpVersionedSpec } from './acp-launch-version'
 import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
-import {
-  overlayEnvironmentVariables,
-  overlayLaunchEnvironment
-} from '../../../shared/shell/launch/environment-overlay'
+import * as overlay from '../../../shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -23,7 +18,7 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
-import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
+import * as commands from './acp-launch-command'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { keptRunningProviderRelayPid } from '../../provider-relay/app-provider-relays'
 import { homeBeforeFirstTurn } from './acp-launch-home-before-first-turn'
@@ -31,11 +26,7 @@ import { resolveAcpLaunchResume } from '../session/start/acp-session-reopen-fail
 import * as skillRoots from './acp-structured-launch-skill-roots'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { noteManagedServerUse } from '../../node-runtime/managed-runtime-release'
-import {
-  acpInstructionsWithVisuals,
-  acpVisualsLaunch,
-  canLoadAcpVisuals
-} from './acp-visuals-instructions'
+import * as visual from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
@@ -46,22 +37,14 @@ export {
   type AcpStructuredLaunch,
   type AcpStructuredLaunchPartDeps
 } from './acp-launch-invocation'
-import {
-  acpLaunchSettingsKey,
-  resolveAcpLaunchUserOverrides,
-  withOpenCodeBackgroundCompactionEnv,
-  type AcpLaunchInvocation,
-  type AcpLaunchInvocationDeps,
-  type AcpStructuredLaunch,
-  type AcpStructuredLaunchPartDeps
-} from './acp-launch-invocation'
+import * as launchApi from './acp-launch-invocation'
 
 /** Resolve chats and probes consistently; optionally refresh once after a missing-program lookup. */
 export const resolveAcpLaunchInvocation = (
   spec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps
-): Promise<AcpLaunchInvocation> =>
+  deps: launchApi.AcpLaunchInvocationDeps
+): Promise<launchApi.AcpLaunchInvocation> =>
   resolveAgainAfterRefreshOnMissingProgram(
     () => readAcpLaunchInvocation(spec, accountHome, deps),
     deps.refreshEnvironmentAfterMiss,
@@ -72,48 +55,63 @@ export const resolveAcpLaunchInvocation = (
 async function readAcpLaunchInvocation(
   agentSpec: contract.AcpLaunchSpec,
   accountHome: AgentSessionAccountHome,
-  deps: AcpLaunchInvocationDeps
-): Promise<AcpLaunchInvocation> {
-  const baseSpec = acpLaunchSpecForAccount(agentSpec, accountHome)
+  deps: launchApi.AcpLaunchInvocationDeps
+): Promise<launchApi.AcpLaunchInvocation> {
+  const baseSpec = commands.acpLaunchSpecForAccount(agentSpec, accountHome)
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
   const env: Record<string, string> = baseSpec.account.environment(
     accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
+    overlay.overlayEnvironmentVariables(
+      base,
+      deps.resolveLaunchEnv?.(baseSpec.agent),
+      process.platform
+    )
   )
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
-  const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
+  const settingsKey = commandSettings
+    ? launchApi.acpLaunchSettingsKey(baseSpec.agent, commandSettings)
+    : null
   const isSettingsCurrent =
     deps.resolveCommandSettings && settingsKey !== null
-      ? () => acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) === settingsKey
+      ? () =>
+          launchApi.acpLaunchSettingsKey(baseSpec.agent, deps.resolveCommandSettings!()) ===
+          settingsKey
       : undefined
-  const auth = launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
+  const auth = chatAuth.launchAntigravityChatAuth(baseSpec, commandSettings?.antigravityChatAuth)
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
   const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
-  const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
+  const authEnv = auth ? await chatAuth.antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)
   }
-  const resolved = overlayLaunchEnvironment(
+  const resolved = overlay.overlayLaunchEnvironment(
     { env, envToDelete: scrubbed },
     process.platform,
     authEnv,
     spec.env
   )
   inheritWindowsDiscoveryPath(env, resolved.env)
+  const { chat } = deps
   const kept =
-    deps.chat !== undefined &&
-    acpSpecRelays(spec) &&
-    keptRunningProviderRelayPid(deps.chat) !== null
+    chat !== undefined && acpSpecRelays(spec) && keptRunningProviderRelayPid(chat) !== null
   let invocation: StructuredAgentCommand & { version?: string; kept?: contract.AcpKeptLaunch }
   try {
-    invocation = {
-      ...resolveAcpLaunchCommand(spec, resolved.env, { ...deps, commandSettings }),
-      ...(kept ? { kept: 'running' } : {})
+    const options = { ...deps, commandSettings }
+    if (spec.agent === 'antigravity' && spec.env?.ORCA_AGY_PIN) {
+      const asyncOptions = { ...options, resolveCommand: undefined }
+      const launch = await commands.resolveAcpLaunchCommandAsync(spec, resolved.env, asyncOptions)
+      await pinAgyAcpWorker(resolved.env, launch, deps.dataDirectory)
+      invocation = launch
+    } else {
+      invocation = commands.resolveAcpLaunchCommand(spec, resolved.env, options)
+    }
+    if (kept) {
+      invocation.kept = 'running'
     }
   } catch (error) {
     if (!kept) {
@@ -136,8 +134,8 @@ async function readAcpLaunchInvocation(
 
 export function acpStructuredLaunchPart(
   agentSpec: contract.AcpLaunchSpec,
-  deps: AcpStructuredLaunchPartDeps
-): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
+  deps: launchApi.AcpStructuredLaunchPartDeps
+): StructuredAgentLaunchPartResolver<launchApi.AcpStructuredLaunch> {
   return withAcpToolFreeFolder(deps, async (basis, identity) => {
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
@@ -158,7 +156,7 @@ export function acpStructuredLaunchPart(
     const { antigravityChatAuth } = invocation
     noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
     const cwd = await basis.launchDirectory()
-    const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
+    const visuals = visual.canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
     // Only a folder with skills: these agents read it once, so a later link reaches them as a list.
     const linkedRoot = linked.projects.length > 0 ? linked.root : null
@@ -171,12 +169,8 @@ export function acpStructuredLaunchPart(
       deps.probeVersion
     )
     const { probedVersion, launchedVersion, spec: effectiveSpec } = versioned
-    const { userArgs, kept, fullAccess, allowUserOverrides } = await resolveAcpLaunchUserOverrides(
-      invocation,
-      basis,
-      deps.resolveLaunchArgs,
-      cwd
-    )
+    const { userArgs, kept, fullAccess, allowUserOverrides } =
+      await launchApi.resolveAcpLaunchUserOverrides(invocation, basis, deps.resolveLaunchArgs, cwd)
     const inherited = deps.inheritedEnv ?? process.env
     const skill = await skillRoots.loadAcpSkillRoots(spec, deps, {
       sessionId: identity.sessionId,
@@ -189,7 +183,11 @@ export function acpStructuredLaunchPart(
     })
     const loaded = skill?.loaded ?? []
     const skillLoaded = visuals && loaded.includes(visuals.skill) ? visuals : null
-    const afterSkill = overlayLaunchEnvironment({ env, envToDelete }, process.platform, skill?.env)
+    const afterSkill = overlay.overlayLaunchEnvironment(
+      { env, envToDelete },
+      process.platform,
+      skill?.env
+    )
     const mcp = await launchMcp.loadAcpLaunchMcpInputs(spec, basis, {
       cwd,
       env,
@@ -200,7 +198,7 @@ export function acpStructuredLaunchPart(
     const { tools, toolsOff } = mcp
     const unloaded = linkedRoot && loaded.includes(linkedRoot) ? [] : linked.projects
     const own = await basis.instructions(linkedSkillsSection(linked.projects, unloaded))
-    const delivered = await acpInstructionsWithVisuals(
+    const delivered = await visual.acpInstructionsWithVisuals(
       spec,
       deps,
       {
@@ -216,13 +214,13 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
-    const withInstructions = overlayLaunchEnvironment(
+    const withInstructions = overlay.overlayLaunchEnvironment(
       afterSkill,
       process.platform,
       instructions?.env,
       fullAccess ? spec.fullAccessEnv : undefined
     )
-    const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
+    const launched = launchApi.withOpenCodeBackgroundCompactionEnv(withInstructions, {
       agent: spec.agent,
       version: launchedVersion,
       backgroundCompaction: deps.backgroundCompaction,
@@ -238,7 +236,7 @@ export function acpStructuredLaunchPart(
     // A load restores the conversation's own model, and a stale role there would stop the agent
     // before it opens; resumed chats apply their model through the session instead.
     const model = spec.launchesWithModel && !head ? record.options?.model : undefined
-    const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
+    const visualsPack = visual.acpVisualsLaunch(spec, instructions, visualsLoaded)
     const { cliDirs: additionalDirs } = visualsPack
     const args = [
       ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),

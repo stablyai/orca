@@ -178,7 +178,7 @@ export function createPtyShellLaunchPlan(
       delete env.ORCA_CODEX_HOME
     }
     if (pathWin32.basename(shellPath).toLowerCase() === 'wsl.exe') {
-      addOrcaWslInteropEnv(env)
+      addOrcaWslInteropEnv(env, opts.env)
       addWslShellReadyFeatureEnv(env, Boolean(opts.command))
     }
     addTerminalHandleToWslEnv(env)

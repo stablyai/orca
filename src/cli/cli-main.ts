@@ -63,6 +63,10 @@ export async function runCliMain(
     process.stdout.write(`${version}\n`)
     return
   }
+  if (argv[0] === '__agy-profile') {
+    const { execAgyProfile } = await import('./agents/agy-profile-exec.js')
+    return execAgyProfile(argv.slice(1))
+  }
   if (argv[0] === 'agent-teams-tmux') {
     configureExecutable?.(['agent-teams-tmux'])
     await runAgentTeamsTmuxShim(argv.slice(1))

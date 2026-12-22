@@ -1,4 +1,7 @@
 import { AGY_FILE_STORAGE } from './agy-file-storage'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { antigravityHostAccountHome } from '../antigravity-host-acp'
+import { selectedAgyProfile, rejectAgyDirectoryOverrides } from './agy-profile-launch'
 import { AcpListingRefused } from '../../acp/discovery/acp-listing-refused'
 import type { AcpLaunchSpec } from '../../acp/launch/acp-launch-contract'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -21,6 +24,13 @@ import { ANTIGRAVITY_CHAT_HOME_FOLDER } from '../antigravity-chat-home'
 import * as slots from '../antigravity-session-slot-lookup'
 import { profileCredential } from './antigravity-profile-credential'
 import * as profiles from './antigravity-profile-paths'
+
+export async function agySessionHome(data: string, userHome: string): Promise<Home> {
+  const profile = agyProfileRoutingEnabled() ? await selectedAgyProfile(data, userHome) : null
+  return profile
+    ? { variable: 'GEMINI_HOME', path: profile.profileDir }
+    : antigravityHostAccountHome(userHome)
+}
 
 type Home = homes.AgentSessionAccountHome
 export { isProfilePath }
@@ -92,8 +102,27 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
   const cfg = () => readAntigravityAppSettings(app)
   return {
     ...base,
-    args: (o) => [...base.args(o), ...args(name ?? app)],
-    env: { ...base.env, ...AGY_FILE_STORAGE, AGY_UNIFIED_LOGIN: 'true' },
+    args: (options) => {
+      const [acp, ...rest] = base.args(options)
+      return [acp, ...args(name ?? app), ...rest]
+    },
+    commandSettingArgs: (tokens) => {
+      if (tokens.length) {
+        throw new Error('Managed agy requires a command without prefix arguments.')
+      }
+      return []
+    },
+    userLaunchArgs: (tokens, env, cwd) => {
+      rejectAgyDirectoryOverrides(['acp', ...tokens])
+      return base.userLaunchArgs!(tokens, env, cwd)
+    },
+    env: {
+      ...base.env,
+      ...AGY_FILE_STORAGE,
+      GEMINI_HOME: profile,
+      ORCA_AGY_PIN: `id:${id}`,
+      ORCA_AGY_USER_DATA: dirname(dirname(profile))
+    },
     readsAntigravityChatAuth: false,
     scrubEnvironment: scrubAgyOrcaHomeEnvironment,
     captureAuthSnapshot: undefined,

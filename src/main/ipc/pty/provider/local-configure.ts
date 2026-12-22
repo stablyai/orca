@@ -1,3 +1,4 @@
+import { installAgyLauncher } from '../../../antigravity/profiles/agy-terminal-routing'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -168,7 +169,9 @@ export function configureLocalPtyProvider(args: {
       getRuntimeSourceStamp(runtime, getAppEnvironment().getPath('userData'))
     )
     if (ctx?.isWsl === true) {
-      addOrcaWslInteropEnv(env)
+      addOrcaWslInteropEnv(env, ctx.explicitEnv)
+    } else {
+      await installAgyLauncher(env, getAppEnvironment().getPath('userData'))
     }
     return env
   }
