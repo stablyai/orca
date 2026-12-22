@@ -80,6 +80,28 @@ const makeLinkStore = (link: ExternalConversationLink): ExternalConversationLink
   }
 }
 
+const makeHookRow = (state: AgentStatusIpcPayload['state'], at: number): AgentStatusIpcPayload => ({
+  paneKey: PANE_KEY,
+  state,
+  prompt: '',
+  connectionId: null,
+  receivedAt: at,
+  stateStartedAt: at,
+  structuredHost: 'owned'
+})
+
+const makeSendResult = (
+  id: string,
+  fence: number,
+  cursor: { epoch: string; sequence: number }
+) => ({
+  ok: true as const,
+  replayed: false,
+  fence,
+  cursor,
+  value: { clientMessageId: id, submission: { clientMessageId: id, dispatchState: 'accepted' } }
+})
+
 const makeTestHost = (chat: ConversationChat): ExternalConversationHost => ({
   chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} },
   bots: {
@@ -134,22 +156,10 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
 
   const notifyPane = () => {
     const awaits = currentOpenQuestion()
-    row = {
-      paneKey: PANE_KEY,
-      state:
-        actionablePrompts.length > 0
-          ? 'blocked'
-          : awaits
-            ? 'waiting'
-            : working
-              ? 'working'
-              : 'done',
-      prompt: '',
-      connectionId: null,
-      receivedAt: 2_000,
-      stateStartedAt: working ? 1_000 : 2_000,
-      structuredHost: 'owned'
-    }
+    row = makeHookRow(
+      actionablePrompts.length > 0 ? 'blocked' : awaits ? 'waiting' : working ? 'working' : 'done',
+      working ? 1_000 : 2_000
+    )
     for (const listener of paneListeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
       listener({ paneKey: PANE_KEY } as AgentPaneChange)
@@ -235,16 +245,7 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
       } else {
         notifyPane()
       }
-      return {
-        ok: true as const,
-        replayed: false,
-        fence: 1,
-        cursor: { epoch: 'e1', sequence: items.at(-1)!.sequence },
-        value: {
-          clientMessageId: `cm-${seq}`,
-          submission: { clientMessageId: `cm-${seq}`, dispatchState: 'accepted' }
-        }
-      }
+      return makeSendResult(`cm-${seq}`, 1, { epoch: 'e1', sequence: items.at(-1)!.sequence })
     },
     subscribeTurnCompletions: (sub: { emit: (event: TurnCompletionEvent) => void }) => {
       completions.add(sub.emit)
@@ -723,7 +724,21 @@ describe('PR #71684 review-note regression tests', () => {
     let nextReply = 1
     const sent: string[] = []
     let hydratedSaved = false
+    let pendingReplyTurn = false
     const conv = { source: 'telegram' as const, externalId: link.externalId }
+    const makeOpener = (itemId: string, sequence: number, text: string) => ({
+      itemId,
+      revision: 0,
+      sequence,
+      observedAt: 1_000 + sequence,
+      body: {
+        kind: 'message' as const,
+        role: 'user' as const,
+        blocks: [{ type: 'text' as const, text }],
+        origin: 'connector' as const,
+        connectorConversation: conv
+      }
+    })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal test stub exercising real journalDb.readers.point and seam.send on an at-rest session.
     const chat = {
       deps: {
@@ -737,27 +752,17 @@ describe('PR #71684 review-note regression tests', () => {
         hydratedSaved
           ? {
               actionablePrompts: [],
-              activeTurnOpener: null,
-              asyncQuestionOpener: {
-                itemId: 'user-open-restart-1',
-                revision: 0,
-                sequence: 1,
-                observedAt: 1_010,
-                body: {
-                  kind: 'message' as const,
-                  role: 'user' as const,
-                  blocks: [{ type: 'text' as const, text: 'Ask' }],
-                  origin: 'connector' as const,
-                  connectorConversation: conv
-                }
-              }
+              activeTurnOpener: pendingReplyTurn
+                ? makeOpener('user-reply-pending', 3, 'Tri')
+                : null,
+              asyncQuestionOpener: makeOpener('user-open-restart-1', 1, 'Ask')
             }
           : undefined,
       readStatusSummary: () =>
         hydratedSaved
           ? {
               sessionId: SESSION_ID,
-              status: 'idle' as const,
+              status: pendingReplyTurn ? ('working' as const) : ('idle' as const),
               awaitsAnswer: true as const,
               awaitsQuestion: {
                 itemId: askRow.itemId,
@@ -785,16 +790,7 @@ describe('PR #71684 review-note regression tests', () => {
           { fence: 2, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
         )
         await j.close()
-        return {
-          ok: true as const,
-          replayed: false,
-          fence: 2,
-          cursor: row.cursor,
-          value: {
-            clientMessageId: `cm-restart-${id}`,
-            submission: { clientMessageId: `cm-restart-${id}`, dispatchState: 'accepted' }
-          }
-        }
+        return makeSendResult(`cm-restart-${id}`, 2, row.cursor)
       }
     } as unknown as ConversationChat
     const host = makeTestHost(chat)
@@ -803,21 +799,27 @@ describe('PR #71684 review-note regression tests', () => {
       store,
       receipts: new DeliveryReceipts(() => db),
       onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
+      readHookRow: () => (pendingReplyTurn ? makeHookRow('working', 2_100) : null),
       onAgentPaneChange: (fn) => (paneListeners.add(fn), () => paneListeners.delete(fn)),
       promptsAudience: () => true
     })
     try {
-      // 1) Watch after restart does zero point reads and posts no card, even on idle saved-status hydration.
+      // 1) Watch after restart does zero point reads and posts no card on idle hydration OR when a
+      //    typed reply opens a new turn before the pending user message clears the old question.
       const seen: ConversationEvent[] = []
       const unwatch = seam.watch(asLocalBridge(host), (e) => e.kind !== 'snapshot' && seen.push(e))
       hydratedSaved = true
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
-      paneListeners.forEach((fn) => fn({ paneKey: PANE_KEY } as AgentPaneChange))
+      const firePane = () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ConversationEvents reads only paneKey.
+        paneListeners.forEach((fn) => fn({ paneKey: PANE_KEY } as AgentPaneChange))
+      firePane()
+      pendingReplyTurn = true
+      firePane()
+      pendingReplyTurn = false
       hydratedSaved = false
       await Promise.resolve()
       expect(pointSpy).not.toHaveBeenCalled()
-      expect(seen).toEqual([])
+      expect(seen.filter((e) => e.kind === 'prompt')).toEqual([])
       unwatch()
 
       // 2) Tapping the old pre-restart card performs one point read and confirms it is still open.

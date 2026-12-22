@@ -255,13 +255,20 @@ export class ConversationEvents {
 
   private syncAsync(paneKey: string, force = false): void {
     const linked = this.linkedFor(paneKey)
-    const pending = linked ? this.deps.pendingPrompt(linked.link) : null
+    if (!linked) {
+      return
+    }
+    // Never emit a previous turn's open question once a newer turn has opened (e.g. a typed reply
+    // after restart while its user message is still pending delivery).
+    const turnOpener = this.deps.turnOpener(linked.link.sessionId)
+    const askOpener = this.deps.asyncQuestionOpener?.(linked.link.sessionId)
+    if (turnOpener && askOpener && turnOpener.itemId !== askOpener.itemId) {
+      return
+    }
+    const pending = this.deps.pendingPrompt(linked.link)
     const prompt =
-      linked && pending && isAsyncQuestionPrompt(pending)
-        ? this.chats.shownPrompt(linked, false)
-        : null
+      pending && isAsyncQuestionPrompt(pending) ? this.chats.shownPrompt(linked, false) : null
     if (
-      linked &&
       prompt &&
       isAsyncQuestionPrompt(prompt) &&
       (force || !this.answered.isShownOrTold(paneKey, prompt.promptId))
@@ -297,7 +304,7 @@ export class ConversationEvents {
         console.error('[connector] watch listener threw', error)
       }
     }
-    if (event.kind === 'turn-started' || event.kind === 'turn-ended') {
+    if (event.kind === 'turn-ended') {
       this.syncAsync(event.paneKey, true)
     }
   }
