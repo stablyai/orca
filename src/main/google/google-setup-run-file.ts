@@ -69,6 +69,7 @@ function* encodeRuns(runs: Runs): Generator<string> {
 export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
+  private readFailed = false
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly changed = new Set<string>()
   private readonly deliveries = new Set<Promise<void>>()
@@ -85,6 +86,10 @@ export class GoogleSetupRunFile {
 
   all(): Runs {
     if (!this.runs) {
+      // A failed async load must not send the download watch back to synchronous I/O.
+      if (this.readFailed) {
+        return {}
+      }
       try {
         this.runs = FileSchema.parse(JSON.parse(this.readSync())).runs
       } catch {
@@ -94,37 +99,43 @@ export class GoogleSetupRunFile {
     return this.runs
   }
 
-  /** Reads the file once off the event loop; a synchronous caller that ran first wins. */
-  load(): Promise<void> {
+  /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
+  load(botId?: string): Promise<void> {
     if (this.runs !== null) {
-      return Promise.resolve()
+      return botId && this.decisions.has(botId) ? this.requireSaved(botId) : Promise.resolve()
     }
     this.loading ??= readFile(this.path(), 'utf-8')
+      .then((text) =>
+        text.length > 64 * 1024
+          ? readLargeGoogleSetupRuns(text)
+          : FileSchema.parse(JSON.parse(text)).runs
+      )
       .then(
-        (text) =>
-          text.length > 64 * 1024
-            ? readLargeGoogleSetupRuns(text)
-            : FileSchema.parse(JSON.parse(text)).runs,
+        (runs) => {
+          this.runs ??= runs
+        },
         (error: unknown) => {
-          if (isDefinitiveAbsence(error)) {
-            return {}
+          if (error instanceof SyntaxError || error instanceof z.ZodError) {
+            console.warn('[bots] invalid Google setup runs file')
+          } else if (!isDefinitiveAbsence(error)) {
+            this.readFailed = true
+            this.loading = null
+            throw error
           }
-          throw error
+          this.runs ??= {}
         }
       )
-      .then((runs) => {
-        this.runs ??= runs
-      })
-      .catch((error: unknown) => {
-        this.loading = null
-        throw error
-      })
     return this.loading
   }
 
   /** The owner and the bot must never see a successful mutation that would vanish on restart. */
   async requireSaved(botId?: string): Promise<void> {
-    if (!(await this.landed(botId))) {
+    const decision = botId ? this.decisions.get(botId) : undefined
+    if (botId && !decision && this.runs?.[botId] === this.durable?.[botId]) {
+      return
+    }
+    this.flush()
+    if (!(await this.writer.landed()) || decision?.batch.rejected) {
       throw new Error('Could not save Google setup. Try again.')
     }
   }
@@ -154,7 +165,10 @@ export class GoogleSetupRunFile {
 
   // An owner answer and the next card reservation are one recoverable transition.
   save(runs: Runs, options: { decision?: string; notify?: string } = {}): void {
-    this.durable ??= this.all()
+    if (!this.runs) {
+      throw new Error('Cannot save Google setup before loading its runs.')
+    }
+    this.durable ??= this.runs
     this.runs = runs
     if (options.decision) {
       // Later actions on the same bot depend on every decision still being saved.
@@ -180,15 +194,6 @@ export class GoogleSetupRunFile {
     }
   }
 
-  private async landed(botId?: string): Promise<boolean> {
-    const decision = botId ? this.decisions.get(botId) : undefined
-    if (botId && !decision && this.runs?.[botId] === this.durable?.[botId]) {
-      return true
-    }
-    this.flush()
-    return (await this.writer.landed()) && !decision?.batch.rejected
-  }
-
   private async commit({ runs, decisions }: Snapshot): Promise<boolean> {
     if (runs !== this.durable && !(await this.write(runs))) {
       // Reservations can retry. A rejected decision must never silently land after its RPC failed.
@@ -205,12 +210,12 @@ export class GoogleSetupRunFile {
             restored[id] = this.durable[id]
           } else {
             delete restored[id]
+            this.changed.delete(id)
           }
         }
         const changed = Object.keys(restored).some((id) => restored[id] !== this.durable?.[id])
         this.pending = changed || this.decisions.size ? restored : this.durable
         this.runs = this.pending
-        ids.forEach((id) => this.changed.delete(id))
         this.flush()
       }
       return false

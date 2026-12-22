@@ -133,13 +133,14 @@ export async function answerGoogleSetupCard(
 }
 
 /** The run with where it's stuck and the owner's buttons, from this host's Google and the bot's turn. */
-export async function withBlocker(context: RpcContext, botId: string, read: GoogleSetupRun | null) {
+export async function withBlocker(context: RpcContext, botId: string, read?: GoogleSetupRun) {
   const google = await hostGoogle()
+  await googleSetupRuns().load(botId)
   const chat = chatOf(context.runtime, botId)
   const current = googleSetupRuns().get(botId)
   recoverGoogleSetupCards(chat, current)
   const run = reconcileGoogleSetupFinishedOutside(
-    current?.id === read?.id ? current : read,
+    !read || current?.id === read.id ? current : read,
     google,
     chat
   )
@@ -152,7 +153,8 @@ export async function withBlocker(context: RpcContext, botId: string, read: Goog
   // While client is open, so the bot sees a missed download before it marks the step done.
   const client = run?.steps.client?.status
   const open = run?.state === 'running' && (client === 'active' || client === 'needs-user')
-  return savedGoogleSetup({ run, blocker, keyMissing: open && keyMissing(run, google) }, botId)
+  await googleSetupRuns().load(botId)
+  return { run, blocker, keyMissing: open && keyMissing(run, google) }
 }
 
 /** Orca's reading that the key didn't arrive: the owner's card offers recovery, and the bot hears why. */
@@ -225,11 +227,7 @@ export const GOOGLE_SETUP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GoogleSetupRead,
-    handler: async (params, context) => {
-      const { botId } = whose(params, context)
-      await googleSetupRuns().load()
-      return withBlocker(context, botId, googleSetupRuns().get(botId))
-    }
+    handler: (params, context) => withBlocker(context, whose(params, context).botId)
   }),
   defineMethod({
     name: 'bots.googleSetup.write',
@@ -237,8 +235,8 @@ export const GOOGLE_SETUP_METHODS = [
     share: 'not-shared',
     params: GoogleSetupWrite,
     handler: async (params, context) => {
-      await googleSetupRuns().load()
       const { botId, actor } = whose(params, context)
+      await googleSetupRuns().load(botId)
       if (actor === 'bot' && params.change.action === 'start' && !params.change.newApp) {
         const routed = await routeBotStart(context, botId, params.callerSessionId)
         if (routed) {
@@ -304,8 +302,8 @@ export const GOOGLE_SETUP_METHODS = [
       if (isAgentRpcCaller(context.caller)) {
         throw new InvalidArgumentError('Only your owner starts Google setup from Orca.')
       }
-      await googleSetupRuns().load()
       const { actor } = whose({ botId }, context)
+      await googleSetupRuns().load(botId)
       const current = googleSetupRuns().get(botId)
       const home = callerSetupHome(context, botId)!
       joinRunningGoogleSetup(botId, home)

@@ -55,7 +55,7 @@ export async function handOverReplacedBotChatRuns(
     return
   }
   try {
-    await googleSetupRuns().load()
+    await googleSetupRuns().load(bot.id)
     const setup = googleSetupRuns().get(bot.id)
     if (setup?.home && sameBotHome(setup.home, homeOf)) {
       restoreGoogleSetupCard(nextSessionId, setup)

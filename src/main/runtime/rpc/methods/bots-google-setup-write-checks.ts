@@ -215,7 +215,7 @@ export async function requireGoogleSetupRun(
   botId: string,
   runId?: string
 ): Promise<string> {
-  await googleSetupRuns().load()
+  await googleSetupRuns().load(botId)
   const run = googleSetupRuns().get(botId)
   await requireSetupCaller(context, 'google', botId)
   if (!run || (runId && run.id !== runId) || googleSetupRuns().get(botId)?.id !== run.id) {

@@ -72,6 +72,7 @@ export class GoogleSetupRuns {
     () => this.path(),
     () => readFileSync(this.path(), 'utf-8')
   )
+  private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
     private readonly path: () => string = () =>
@@ -79,8 +80,8 @@ export class GoogleSetupRuns {
     private readonly now: () => number = Date.now
   ) {}
 
-  load(): Promise<void> {
-    return this.file.load()
+  load(botId?: string): Promise<void> {
+    return this.file.load(botId)
   }
 
   requireSaved(botId?: string): Promise<void> {
@@ -104,6 +105,9 @@ export class GoogleSetupRuns {
       this.file.save(rest, { decision: botId })
     }
     await this.requireSaved(botId)
+    if (botId in runs && !this.get(botId)) {
+      this.forgetListeners.forEach((listener) => listener(botId))
+    }
   }
 
   get(botId: string): GoogleSetupRun | null {
@@ -158,6 +162,12 @@ export class GoogleSetupRuns {
 
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     return this.file.onChange(listener)
+  }
+
+  /** Called after a deleted bot's run is dropped. */
+  onForget(listener: (botId: string) => void): () => void {
+    this.forgetListeners.add(listener)
+    return () => this.forgetListeners.delete(listener)
   }
 
   apply(botId: string, actor: GoogleSetupActor, change: GoogleSetupChange): GoogleSetupRun {

@@ -33,8 +33,8 @@ export function setupHomeOf(kind: SetupKind, botId: string): BotHomeOf | null {
 }
 
 /** Setup state is read from its file once off the event loop before the first setup call needs it. */
-function setupHomesRead(kind: SetupKind): Promise<void> {
-  return kind === 'composio' ? composioSetupHomes().load() : googleSetupRuns().load()
+function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
+  return kind === 'composio' ? composioSetupHomes().load() : googleSetupRuns().load(botId)
 }
 
 /** That Home's chat, once opened; none when the Home isn't known. */
@@ -50,7 +50,7 @@ export function setupChatOf(
 
 /** The setup's Home; refused when it isn't known, before anything changes. */
 export async function requireSetupHome(kind: SetupKind, botId: string): Promise<BotHomeOf> {
-  await setupHomesRead(kind)
+  await setupHomesRead(kind, botId)
   const home = setupHomeOf(kind, botId)
   if (!home) {
     throw new InvalidArgumentError(SETUP_HOME_UNKNOWN)
@@ -136,7 +136,7 @@ export async function requireSetupCaller(
   if (!botId) {
     return
   }
-  await setupHomesRead(kind)
+  await setupHomesRead(kind, botId)
   const mine = isAgentRpcCaller(context.caller) ? null : callerSetupHome(context, botId)
   const home = setupHomeOf(kind, botId)
   if (mine && home && !sameBotHome(home, mine)) {

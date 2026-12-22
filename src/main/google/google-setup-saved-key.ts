@@ -97,7 +97,7 @@ export async function importGoogleSetupKeySavedHere(
   keyArrived: () => Promise<unknown>,
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
-  await googleSetupRuns().load()
+  await googleSetupRuns().load(bot.id)
   const run = googleSetupRuns().get(bot.id)
   const connect = await resolveGoogleConnect()
   if (run?.id !== runId || !googleSetupAwaitsKey(run) || !connect) {

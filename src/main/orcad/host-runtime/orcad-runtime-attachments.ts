@@ -71,11 +71,22 @@ export async function attachOrcadRuntimeServices(args: {
     isPackaged: getAppEnvironment().isPackaged(),
     getSettings: () => store.getSettings()
   })
-  // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
+  // Agents here set Google up through a paired desktop's browser or this host's engine; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
-  const { settleGoogleSetupRuns } = await import('../../google/google-setup-runs')
-  registerCleanup(() => settleGoogleSetupRuns())
-  registerCleanup(installGoogleSetupHostWatch(runtime))
+  const { googleSetupRuns } = await import('../../google/google-setup-runs')
+  await googleSetupRuns()
+    .load()
+    .catch((error) => {
+      console.warn('[bots] could not load Google setup runs for download watch', error)
+    })
+  const { runtimeBrowserEngineWorktreeIdForTab } =
+    await import('../../runtime/browser/installation/runtime-browser-commands-factory')
+  registerCleanup(
+    installGoogleSetupHostWatch(runtime, {
+      getWorktreeIdForTab: runtimeBrowserEngineWorktreeIdForTab,
+      engineDownloadsDir: () => getAppEnvironment().getPath('downloads')
+    })
+  )
   // A headless host dials its own paired servers; one removed by `orca environment rm` must stop.
   const { watchRemovedRuntimeEnvironmentTransports } =
     await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
