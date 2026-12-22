@@ -148,7 +148,7 @@
       "fullPageView": "This page has no row in the sidebar",
       "archived": "Archived workspaces aren’t listed in the sidebar",
       "botsOff": "Bots aren’t shown in the sidebar, so this bot isn’t listed",
-      "projectsHidden": "Show Projects and workspaces to reveal this workspace",
+      "projectsHidden": "Show Projects to reveal this workspace",
       "botHidden": "This bot is paused and hidden by Bot options",
       "renameBotPage": "A bot’s or group’s page isn’t a worktree. To rename it, use Rename in its row’s menu.",
       "renameUnlisted": "This workspace isn’t listed in the sidebar right now, so it can’t be renamed there."
@@ -1152,7 +1152,6 @@
         "keptDescription": "You can change them anytime in Settings › Appearance."
       },
       "description": "Keep at least one section visible.",
-      "projects": "Projects and workspaces",
       "botsUnavailable": "Bots are turned off."
     },
     "chat": {
@@ -31268,7 +31267,7 @@
         "settingUp": "Setting up your Slack app…",
         "create": "Create Slack app",
         "waiting": "Waiting for Slack…",
-        "waitingDetail": "Finish in Slack. If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.",
+        "waitingDetail": "Finish in Slack. Slack may ask an admin to approve {{name}} first. Once they do, come back here.",
         "close": "Close",
         "installAgain": "Install again",
         "uncertain": "Slack may have created an app named {{name}} that Orca cannot use. Delete it in Slack app settings if it is there, then set up again.",
@@ -31281,7 +31280,7 @@
         "ready": "Your Slack app is ready. Approve it in Slack to finish.",
         "approve": "Approve in Slack",
         "approveAsYourself": "Approve in Slack as yourself. Approving in another browser?",
-        "waitingAdmin": "If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.",
+        "waitingAdmin": "Slack may ask an admin to approve {{name}} first. Once they do, come back here to finish.",
         "newLink": "Get a new link",
         "linkCopied": "Link copied",
         "copyLink": "Copy link",
@@ -31569,6 +31568,7 @@
       "emptySubtitle": "Ask {{name}} anything. It remembers what matters across chats.",
       "nothingToReport": "Nothing to report",
       "mentionPaused": "Paused",
+      "mentionUnreachable": "Unreachable",
       "mentionPlaceholder": "Ask anything, @ or /",
       "mentionLabel": "Mentioned bot: {{name}}",
       "mentionMissing": "This bot no longer exists; this message won't reach it",
@@ -31626,7 +31626,8 @@
         "face": "Generate a picture",
         "agent": "Generate with {{agent}}",
         "setupAgents": "Set up Codex, Grok or Antigravity to generate pictures.",
-        "signInForPicture": "Sign in to generate a picture"
+        "signInForPicture": "Sign in to generate a picture",
+        "checking": "Checking…"
       }
     },
     "linear": {
@@ -33813,9 +33814,7 @@
     },
     "page": {
       "serverDownTitle": "Can’t reach {{host}}",
-      "serverReconnectingTitle": "Reconnecting to {{host}}",
       "serverDownBody": "Check that Orca is running on {{host}}, then reconnect.",
-      "serverReconnectingBody": "The connection to the server dropped. Orca is retrying automatically.",
       "serverReconnect": "Reconnect"
     },
     "host": {

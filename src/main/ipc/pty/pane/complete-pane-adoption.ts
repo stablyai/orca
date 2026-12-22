@@ -237,6 +237,9 @@ export async function completePaneAdoption(
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
+    if (!args.connectionId && !result.wslDistro) {
+      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+    }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
       void restorePluginFolders(result.id, initial, result.launchAgent)

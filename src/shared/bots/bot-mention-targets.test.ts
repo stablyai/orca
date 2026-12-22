@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { doesBotNoticeAffectCatalog, doesBotNoticeAffectPurposes } from './bot-change-scope'
+import { botMentionTokens } from './bot-mention-context'
 import {
   botMentionServer,
   botMentionServerHost,
@@ -18,6 +19,20 @@ import {
 } from '../native-chat/input/native-chat-room-mentions'
 
 describe('shared cross-host bot mention targets', () => {
+  it('reads back the host id of a bot picked on a WSL host', () => {
+    const bot = { id: 'b1', name: 'Devex' }
+    const relayed = 'relayed-wsl:env1:wsl%3Aubuntu-22.04'
+    expect(crossHostBotMentionToken(bot, { server: 'wsl:ubuntu-22.04' })).toBe(
+      '[Bot: Devex](bot:b1@wsl%3Aubuntu-22.04)'
+    )
+    for (const server of ['wsl:ubuntu-22.04', 'wsl:my (old) distro', relayed]) {
+      expect(botMentionTokens(crossHostBotMentionToken(bot, { server }))).toEqual([
+        { name: 'Devex', id: 'b1', server }
+      ])
+    }
+    expect(botMentionTokens('[Bot: Devex](bot:b1@%FF)')).toEqual([])
+  })
+
   it('resolves hosts, tokens, badges, source dedup, and notice predicates', () => {
     const clients = new Map([
       ['local', 'i-mac'],
