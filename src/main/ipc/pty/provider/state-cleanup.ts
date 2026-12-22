@@ -12,7 +12,12 @@ import {
   isHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
 import { agentSessionOwners } from '../pane/agent-session-owners'
-import { paneKeyPtyId, paneKeyTeardownListeners, ptyPaneKey } from '../pane/key-state'
+import {
+  paneKeyPtyId,
+  paneKeyTeardownListeners,
+  ptyPaneKey,
+  reattachedPtys
+} from '../pane/key-state'
 import { getPtyIdsForConnection, ptyIncarnationById, ptyOwnership } from './ownership-state'
 import { clearBackgroundedDeliverySyncForPty } from './listener-lifecycle'
 import { clearPtyWindowHolder } from '../delivery/pty-window-holder'
@@ -115,6 +120,7 @@ export function clearProviderPtyState(
       paneKeyPtyId.delete(paneKey)
     }
     ptyPaneKey.delete(id)
+    reattachedPtys.delete(id)
     if (stillOwnsPaneKey) {
       // Notify after removing mappings; isolate listener failures so all consumers can clean up.
       for (const listener of paneKeyTeardownListeners) {

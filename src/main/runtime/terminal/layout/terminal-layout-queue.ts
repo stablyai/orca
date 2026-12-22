@@ -93,7 +93,11 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
     return true
   }
 
-  protected enqueueLayout(ptyId: string, target: PtyLayoutTarget): Promise<ApplyLayoutResult> {
+  protected enqueueLayout(
+    ptyId: string,
+    target: PtyLayoutTarget,
+    modeChoice?: symbol
+  ): Promise<ApplyLayoutResult> {
     // Missing layout means exit unless this is the first subscribe transition.
     if (!this.layouts.has(ptyId) && !this.isFreshSubscribe(ptyId)) {
       return Promise.resolve({ ok: false, reason: 'pty-exited' })
@@ -108,16 +112,16 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
 
     return new Promise<ApplyLayoutResult>((resolve) => {
       if (!queue.running) {
-        queue.running = this.runLayoutSlot(ptyId, target, [resolve])
+        queue.running = this.runLayoutSlot(ptyId, target, [resolve], modeChoice)
         return
       }
       const tail = queue.pending.at(-1)
-      if (tail && this.coalescesWith(tail.target, target)) {
+      if (tail && tail.modeChoice === modeChoice && this.coalescesWith(tail.target, target)) {
         tail.target = target
         tail.waiters.push(resolve)
         return
       }
-      queue.pending.push({ target, waiters: [resolve] })
+      queue.pending.push({ target, waiters: [resolve], modeChoice })
     })
   }
 
@@ -135,11 +139,15 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
   protected async runLayoutSlot(
     ptyId: string,
     target: PtyLayoutTarget,
-    waiters: ((r: ApplyLayoutResult) => void)[]
+    waiters: ((r: ApplyLayoutResult) => void)[],
+    modeChoice?: symbol
   ): Promise<ApplyLayoutResult> {
     let result: ApplyLayoutResult
     try {
-      result = await this.applyLayout(ptyId, target)
+      result =
+        modeChoice && this.mobileDisplayModeChoices.get(ptyId) !== modeChoice
+          ? { ok: false, reason: 'resize-failed' }
+          : await this.applyLayout(ptyId, target)
     } catch (err) {
       // Synchronous notifier/map failures must not jam the queue even though applyLayout already catches resize errors.
       console.error('[layout] applyLayout threw', { ptyId, err })
@@ -155,7 +163,7 @@ export abstract class OrcaRuntimeWithPickMostRecentActor extends OrcaRuntimeWith
     }
     const next = queue.pending.shift()
     if (next) {
-      queue.running = this.runLayoutSlot(ptyId, next.target, next.waiters)
+      queue.running = this.runLayoutSlot(ptyId, next.target, next.waiters, next.modeChoice)
     } else {
       queue.running = null
       // Drop empty queues so short-lived PTYs do not accumulate entries.
