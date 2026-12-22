@@ -142,7 +142,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
   singleTildeStrikethrough?: boolean
   /** Replaces which link and image addresses survive, for text from a less trusted author. */
-  urlTransform?: UrlTransform
+  urlTransform?: (url: string, key: string) => string | null | undefined
 }
 
 // Why forwardRef + rest props: Radix's HoverCardTrigger asChild merges a ref
