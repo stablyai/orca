@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from 'react'
 import type { AgentListRow } from '../../agents/agent-list-rows'
+import { sideChatPaneKey } from '../../bots/mobile-bot-row-line'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { formatTimeAgo } from '../../worktree/agent-lineage/agent-row-display'
 import { botAskCount, feedAskRows, feedAskText } from '../feed-ask-rows'
@@ -13,7 +14,7 @@ export function useHomeBotAskLines(input: {
   needsYou: Pick<ReturnType<typeof useFeedAsks>, 'asks'>
   rows: readonly HomeBotRow[]
   now: number
-  onOpenBot: (row: HomeBotRow) => void
+  onOpenBot: (row: HomeBotRow, paneKey?: string) => void
 }): {
   askLines: ReadonlyMap<string, HomeBotAskLine>
   askCount: number
@@ -21,12 +22,12 @@ export function useHomeBotAskLines(input: {
   const t = useMobileTranslation()
   const { rows, now, onOpenBot } = input
   const { asks } = input.needsYou
-  // A bot's own chat asking: open the bot, whose home is that chat.
+  // A bot's chat asking: open the bot on that chat.
   const openChat = useCallback(
     (agent: AgentListRow) => {
       const bot = rows.find((row) => row.kind === 'bot' && row.bot.id === agent.entry.bot?.id)
-      if (bot) {
-        onOpenBot(bot)
+      if (bot?.kind === 'bot') {
+        onOpenBot(bot, sideChatPaneKey(agent.entry.agent, bot.bot.chatSessionId))
       }
     },
     [rows, onOpenBot]

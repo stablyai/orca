@@ -8,6 +8,7 @@ import {
   mobileBotRowLine,
   mobileBotRowLineText,
   mobileBotRowNeedsYou,
+  sideChatPaneKey,
   waitingRows
 } from './mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from './use-mobile-bot-usage-limit-stop'
@@ -75,8 +76,12 @@ export function MobileBotHomeRow({
     { down, homeWorktreeId: item.worktreeId }
   )
   // What it asks in words, as the Bots tab says it, else the row's own line.
-  const waiting = down ? [] : waitingRows(item.agents ?? [], bot.othersWork, now)
-  const askText = waiting[0] ? feedAskLine(waiting[0], t) : null
+  // A search that found the bot by its purpose keeps showing that.
+  const waiting =
+    down || bot.searchPurpose || limitText !== null
+      ? undefined
+      : waitingRows(item.agents ?? [], bot.othersWork, now)[0]
+  const askText = waiting ? feedAskLine(waiting, t) : null
   const lineText =
     limitText ??
     askText ??
@@ -87,7 +92,9 @@ export function MobileBotHomeRow({
     : asking && bot.askedForAccess
       ? `${lineText} · ${t('bots.needs.access', '{{person}} asked for access', { person: bot.askedForAccess })}`
       : lineText
-  const more = askText && !limitText && needsYou > 1 ? `+${needsYou - 1}` : null
+  // Tapping opens the chat whose words the row shows.
+  const pressPaneKey = waiting ? sideChatPaneKey(waiting, bot.line.chatSessionId) : previewPaneKey
+  const more = askText && needsYou > 1 ? `+${needsYou - 1}` : null
   const age =
     !down && !limitText && !askText && line?.kind === 'activity' && line.at !== null
       ? formatTimeAgo(line.at, now, t)
@@ -153,7 +160,7 @@ export function MobileBotHomeRow({
       active={item.isActive}
       dimmed={view.dimmed}
       disabled={isReadOnly}
-      onPress={() => onPress(previewPaneKey)}
+      onPress={() => onPress(pressPaneKey)}
       onLongPress={onLongPress}
       // The chevron sits inside the row's button, which VoiceOver reads as one element.
       accessibilityAction={

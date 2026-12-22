@@ -6,7 +6,6 @@ import { MobileNoMatchState, MobileStateView } from '../components/feedback/Mobi
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { useNow } from '../hooks/use-now'
-import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -73,7 +72,8 @@ function useChatLine(bot: TreeBot, chat: BotChatTreeChat, folded: boolean): stri
     return chatFoldSummary(t, counts)
   }
   const preview =
-    (chat.preview ? markdownPreviewLine(chat.preview) : chat.preview) ??
+    // Its computer already sends this as plain text.
+    chat.preview ??
     (chat.origin === 'home'
       ? t('bots.chats.sayHi', 'Say hi to {{name}}', { name: bot.name })
       : t('bots.chats.noMessages', 'No messages yet'))

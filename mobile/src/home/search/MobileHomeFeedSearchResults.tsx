@@ -39,7 +39,10 @@ export function MobileHomeFeedSearchResults(props: {
   const { results } = props
   const searching = props.query.trim() !== ''
   const nameComputer =
-    new Set([...results.workspaces, ...results.agents].map((row) => row.hostId)).size > 1
+    new Set([
+      ...[...results.workspaces, ...results.agents].map((row) => row.hostId),
+      ...results.bots.map((bot) => bot.pairedHostId)
+    ]).size > 1
   const total = results.bots.length + results.workspaces.length + results.agents.length
   const starts = feedStartActions(t, props)
   return (

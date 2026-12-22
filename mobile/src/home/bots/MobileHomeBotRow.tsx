@@ -40,8 +40,8 @@ export function useHomeBotRowLimit(row: HomeBotRow): {
         { dot: row.dot, chatSessionId: row.bot.chatSessionId },
         now,
         t,
-        intlLocale,
-        { asking: row.asking }
+        // Both of Home's rows say this line, never a count, so a tap opens the chat it comes from.
+        intlLocale
       )
     : { limitText: null, previewPaneKey: undefined }
 }

@@ -29,7 +29,8 @@ export function useInactiveFolds(
   sections: readonly Section[],
   enabled: boolean,
   /** A row the fold must leave shown, e.g. a collapsed parent whose child needs you. */
-  held?: (item: WorkspaceListItem) => boolean
+  held?: (item: WorkspaceListItem) => boolean,
+  reduced = false
 ) {
   const t = useMobileTranslation()
   const active = useAgentSpinnerActive()
@@ -67,9 +68,9 @@ export function useInactiveFolds(
     if (moving === null) {
       return
     }
-    const timer = setTimeout(() => setMoving(null), foldHoldMs(false))
+    const timer = setTimeout(() => setMoving(null), foldHoldMs(reduced))
     return () => clearTimeout(timer)
-  }, [moving])
+  }, [moving, reduced])
   const closingKey = moving && !moving.opens ? moving.key : null
   const { folded, counts, shownCounts } = useMemo((): {
     folded: Section[]

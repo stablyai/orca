@@ -50,7 +50,15 @@ export function useSectionFolds<
     latest.current = { sections, foldKeyOf, isClosed }
   }, [sections, foldKeyOf, isClosed])
   // Counted from the commit, not the tap: mounting a long section can outlast the whole motion.
+  // Each fold keeps its own end, so tapping another header never holds this one's rows longer.
+  const endsAt = useRef(new WeakMap<Fold<Item>, number>())
   useEffect(() => {
+    const now = Date.now()
+    const timeLeft = (fold: Fold<Item>) => {
+      const end = endsAt.current.get(fold) ?? now + foldHoldMs(reduced)
+      endsAt.current.set(fold, end)
+      return Math.max(0, end - now)
+    }
     const timers = [...folds].map(([key, fold]) =>
       setTimeout(
         () =>
@@ -62,7 +70,7 @@ export function useSectionFolds<
             next.delete(key)
             return next
           }),
-        foldHoldMs(reduced)
+        timeLeft(fold)
       )
     )
     return () => timers.forEach(clearTimeout)

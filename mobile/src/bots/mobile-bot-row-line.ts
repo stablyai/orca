@@ -85,6 +85,14 @@ export function waitingRows(
     .sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
+/** The pane to open for one of a bot's chats; none for its Home Chat, where its home opens anyway. */
+export function sideChatPaneKey(
+  row: Pick<RuntimeWorktreeAgentRow, 'paneKey'>,
+  chatSessionId: string | null | undefined
+): string | undefined {
+  return chatSessionId && row.paneKey === chatPaneKey(chatSessionId) ? undefined : row.paneKey
+}
+
 /** The Home's agent rows its reader's status counts: other people's chats and workers left out. */
 export function readersRows<R extends Pick<RuntimeWorktreeAgentRow, 'paneKey'>>(
   rows: readonly R[],

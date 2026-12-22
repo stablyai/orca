@@ -21,6 +21,7 @@ import {
   ACTIVITY_UNREAD_TOGGLE_HEIGHT,
   MobileActivityUnreadToggle
 } from '../../activity/MobileActivityUnreadToggle'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import type { AgentListRow } from '../../agents/agent-list-rows'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/use-open-bot-home'
@@ -185,7 +186,11 @@ export function MobileHomeActivityTab(props: {
   const nameDesktop = useMemo(
     () =>
       new Set(
-        entries.map((entry) => (entry.kind === 'agent' ? entry.row.hostId : entry.bot.pairedHostId))
+        entries.map((entry) =>
+          entry.kind === 'agent'
+            ? `${entry.row.hostId}/${entry.row.entry.executionHost?.id ?? LOCAL_EXECUTION_HOST_ID}`
+            : `${entry.bot.pairedHostId}/${entry.bot.executionHost}`
+        )
       ).size > 1,
     [entries]
   )

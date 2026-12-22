@@ -48,16 +48,16 @@ function HomeBotListRowComponent(props: {
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said =
+    ask?.text ??
     limitText ??
     markdownPreviewLine(
       row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview
     )
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
-    ask?.text ??
-    ((props.nameComputer || row.offline) && row.kind !== 'shared'
+    (props.nameComputer || row.offline) && row.kind !== 'shared'
       ? [row.hostLabel, said].filter(Boolean).join(' · ')
-      : said)
+      : said
   const more = ask && ask.more > 0 ? `+${ask.more}` : null
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'

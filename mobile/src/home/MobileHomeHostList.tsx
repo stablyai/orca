@@ -1,5 +1,5 @@
 import { ChevronRight, Plus, Trash2 } from 'lucide-react-native'
-import { memo, useCallback, useState, type ReactNode } from 'react'
+import { memo, useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -54,8 +54,10 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const [awayOpen, setAwayOpen] = useState(false)
+  const droppedAt = useDroppedAt(props.hostStates)
+  // The stored times are when a connection began; one that just ended was seen now.
   const lastSeen = (host: HostCatalogEntry) =>
-    Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0)
+    Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0, droppedAt[host.id] ?? 0)
   const isAway = (host: HostCatalogEntry) =>
     props.now - lastSeen(host) > AWAY_AFTER_MS &&
     classifyHomeHostConnection(host, props, t).state !== 'connected'
@@ -122,6 +124,27 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       </Pressable>
     </>
   )
+}
+
+/** When each computer's connection last ended while Home was open. */
+function useDroppedAt(
+  states: Readonly<Record<string, ConnectionState>>
+): Readonly<Record<string, number>> {
+  const [dropped, setDropped] = useState<Readonly<Record<string, number>>>({})
+  const connected = Object.keys(states)
+    .filter((id) => states[id] === 'connected')
+    .sort()
+    .join('\n')
+  // Before paint, so a computer never folds away for a frame as it drops.
+  useLayoutEffect(
+    () => () => {
+      const at = Date.now()
+      const ids = connected.split('\n').filter(Boolean)
+      setDropped((last) => ({ ...last, ...Object.fromEntries(ids.map((id) => [id, at])) }))
+    },
+    [connected]
+  )
+  return dropped
 }
 
 type MobileHomeHostRowProps = Pick<

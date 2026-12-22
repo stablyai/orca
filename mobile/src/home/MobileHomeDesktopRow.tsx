@@ -138,14 +138,17 @@ export function MobileHomeDesktopRow(props: {
   const active = props.worktreeInfo?.activeCount ?? 0
   // Connected, it says how many of its workspaces are active; otherwise what is wrong.
   const unread = props.worktreeInfo?.catalogUnavailable && !props.worktreeInfo.staleCounts
+  const seen = props.seenAgo
+    ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: props.seenAgo })
+    : null
   const state = connected
     ? unread
       ? t('home.hostCard.workspaceListUnavailable', 'Workspace list unavailable')
       : active > 0
         ? t('home.hostCard.activeCount', '{{count}} active', { count: active })
         : null
-    : props.seenAgo && !credentialHint
-      ? t('agents.sections.seenAgo', 'Seen {{ago}} ago', { ago: props.seenAgo })
+    : seen && !credentialHint
+      ? seen
       : statusLabel
   const needsYou = connected ? props.needsYou : 0
   const needsYouLabel =
@@ -158,6 +161,7 @@ export function MobileHomeDesktopRow(props: {
     t('components.hostCard.openHost', 'Open {{title}}', { title: display.title }),
     display.machineLine ?? display.descriptorLine,
     statusLabel,
+    seen,
     connected ? mobileConnectionPathAccessibilityLabel(props.path, t) : null,
     connected ? worktreeSummary.accessibility : null,
     needsYouLabel,

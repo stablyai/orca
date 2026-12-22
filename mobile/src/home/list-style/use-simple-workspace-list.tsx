@@ -67,7 +67,7 @@ export function useSimpleWorkspaceList(props: {
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
     [childrenNeedingYou, attentionKeyOf]
   )
-  const inactive = useInactiveFolds(props.sections, !searching, holdsAttention)
+  const inactive = useInactiveFolds(props.sections, !searching, holdsAttention, reduced)
   const folds = useHostListFolds({
     sections: inactive.sections,
     collapsedGroups,
