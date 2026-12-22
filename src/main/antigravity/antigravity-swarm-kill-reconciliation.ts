@@ -135,17 +135,6 @@ export async function syncSwarmSnapshotMembers(
   members: readonly SwarmMemberSnapshot[],
   ignoreNewStopped: boolean
 ): Promise<{ completed: boolean; blocked: boolean }> {
-  const tracked = members.filter((member) => ctx.roster.has(member.id))
-  const untracked = members.filter((member) => !ctx.roster.has(member.id))
-  for (const member of tracked) {
-    if (ctx.isDisposed() || ctx.isPaused()) {
-      return { completed: false, blocked: false }
-    }
-    if ((await syncOneSwarmMember(ctx, member, ignoreNewStopped)) === 'aborted') {
-      return { completed: false, blocked: false }
-    }
-  }
-
   let watermarkLoaded = false
   let cachedWatermark: number | null | undefined
   const getParentWatermark = async (): Promise<number | null | undefined> => {
@@ -154,6 +143,19 @@ export async function syncSwarmSnapshotMembers(
       cachedWatermark = await ctx.readParentStopAllWatermark?.()
     }
     return cachedWatermark
+  }
+
+  const tracked = members.filter((member) => ctx.roster.has(member.id))
+  const untracked = members.filter((member) => !ctx.roster.has(member.id))
+  for (const member of tracked) {
+    if (ctx.isDisposed() || ctx.isPaused()) {
+      return { completed: false, blocked: false }
+    }
+    const existing = ctx.roster.get(member.id)
+    const fence = existing && isTerminalChildState(existing.state) ? getParentWatermark : undefined
+    if ((await syncOneSwarmMember(ctx, member, ignoreNewStopped, fence)) === 'aborted') {
+      return { completed: false, blocked: false }
+    }
   }
 
   let blocked = false

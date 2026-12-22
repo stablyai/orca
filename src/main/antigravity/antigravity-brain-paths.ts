@@ -83,6 +83,10 @@ export function antigravitySwarmMembersPath(brainDir: string, conversationId: st
   return join(brainDir, conversationId, '.system_generated', 'swarm', 'members.json')
 }
 
+export function antigravityMessagesDirPath(brainDir: string, rootSessionId: string): string {
+  return join(brainDir, rootSessionId, '.system_generated', 'messages')
+}
+
 export function antigravitySubagentsDirPath(brainDir: string, rootSessionId: string): string {
   return join(brainDir, rootSessionId, '.system_generated', 'subagents')
 }

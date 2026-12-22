@@ -20,6 +20,10 @@ import {
   type SwarmSyncState
 } from './antigravity-child-directive-handler'
 import type { PendingInvokeLabel } from './antigravity-child-parent-directives'
+import {
+  hasPendingParentDirectiveWork,
+  resetParentDirectiveQueue
+} from './antigravity-child-parent-read-state'
 import { AntigravityChildRoster } from './antigravity-child-roster'
 import { isChildTriggerUpdate } from './antigravity-child-transcript-codec'
 import { createAntigravityChildTranscriptEmitter } from './antigravity-child-transcript-emitter'
@@ -128,7 +132,7 @@ export function createAntigravityChildSessionObserver(
       killWatch.hasPending() ||
       (swarmState.hasBlockedMembers && roster.hasAdmissionCapacity()) ||
       parentTail.offset < parentTail.size ||
-      parentDirectiveQueue.index < parentDirectiveQueue.items.length
+      hasPendingParentDirectiveWork(parentDirectiveQueue)
     const delay =
       hasPendingReads || currentNow < pendingUntil
         ? (options.activePollMs ?? ACTIVE_POLL_MS)
@@ -267,6 +271,7 @@ export function createAntigravityChildSessionObserver(
     directiveCtx,
     parentTranscriptPath,
     parentTail,
+    parentDirectiveQueue,
     membersPath,
     swarmState,
     activate
@@ -297,9 +302,7 @@ export function createAntigravityChildSessionObserver(
       killWatch.dispose()
       roster.clear()
       pendingInvokeLabels.length = 0
-      parentDirectiveQueue.items = []
-      parentDirectiveQueue.index = 0
-      parentDirectiveQueue.endOffset = undefined
+      resetParentDirectiveQueue(parentDirectiveQueue)
     },
     readyForTest: seedPromise,
     flushForTest: async () => {
