@@ -95,7 +95,7 @@ export function formatCalendarWrite(view: CalendarWriteView): string {
   ].join('\n')
 }
 
-export function formatCalendarSuggest(view: CalendarSuggestView): string {
+export function formatCalendarSuggest(view: CalendarSuggestView, serverFlag?: string): string {
   const who = view.people.length > 0 ? `you and ${view.people.join(', ')}` : 'you'
   const unknown = view.unknown.map(
     (entry) => `Unknown: ${entry.email} (${inlineUntrusted(entry.reason)}); they may be busy.`
@@ -118,6 +118,6 @@ export function formatCalendarSuggest(view: CalendarSuggestView): string {
       return `${index + 1}. ${formatWhen(Date.parse(slot.start), view.timeZone)}–${end}`
     }),
     ...unknown,
-    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration … --with …`
+    `Book one: ${resolveInvokedCliCommand()} calendar create --title … --start <time> --duration ${view.durationMinutes}m${view.people.length ? ' --with …' : ''}${accountFlag(view.account, serverFlag)}`
   ].join('\n')
 }
