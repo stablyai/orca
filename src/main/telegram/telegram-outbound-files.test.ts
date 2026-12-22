@@ -274,6 +274,30 @@ describe('Telegram outbound files (RPC -> shared owner -> Telegram Bot API)', ()
     }
   })
 
+  it('surfaces the Telegram refusal reason when a file upload is rejected', async () => {
+    const extId = telegramConversationExternalId({
+      telegramBotId: TG_BOT_ID,
+      chatId: 50010,
+      kind: 'dm'
+    })
+    const docPath = join(dir, 'summary.pdf')
+    writeFileSync(docPath, '%PDF-1.4 sample')
+    server.injectNextError(FAKE_TOKEN, 'sendDocument', {
+      status: 400,
+      errorCode: 400,
+      description: 'Bad Request: chat not found'
+    })
+
+    const res = await makeRpc(extId)({ files: [docPath] })
+    expect(res.ok).toBe(false)
+    if (!res.ok) {
+      expect(res.error.code).toBe('connector_refused')
+      expect(res.error.message).toContain(
+        'Telegram refused summary.pdf: chat not found. Nothing was posted.'
+      )
+    }
+  })
+
   it('refuses >50 MB and empty files upfront without sending any HTTP request', async () => {
     const extId = telegramConversationExternalId({
       telegramBotId: TG_BOT_ID,

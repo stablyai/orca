@@ -35,6 +35,7 @@ export type OutboundFileRefusalReason =
 export type OutboundFileSendResult = {
   readonly sent: number
   readonly failed?: OutboundFileRefusalReason
+  readonly failedDetail?: string
 }
 
 type SenderHost = {
@@ -70,12 +71,18 @@ async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mim
   }
 }
 
+function refusalDetail(detail: string | undefined): string {
+  const cleaned = detail?.trim().replace(/[.\s]+$/, '')
+  return cleaned ? `: ${cleaned}` : ''
+}
+
 function refusalFor(
   source: LocalConnectorSource,
   name: string,
   reason: OutboundFileRefusalReason,
   textState: 'none' | 'queued' | 'posted',
-  postedFiles: readonly string[]
+  postedFiles: readonly string[],
+  detail?: string
 ): ConnectorActError {
   const s = CONNECTOR_SOURCE_NAMES[source]
   const posted = [
@@ -109,7 +116,7 @@ function refusalFor(
             ]
           : reason === 'chat_blocks_files'
             ? ['connector_refused', `This ${s} chat doesn't allow sending files (${name}).`]
-            : ['connector_refused', `${s} refused ${name}.`]
+            : ['connector_refused', `${s} refused ${name}${refusalDetail(detail)}.`]
   return new ConnectorActError(code, `${head}${tail}`)
 }
 
@@ -201,14 +208,18 @@ export async function sendLocalFiles(input: {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
+  const { sent, failed, failedDetail } = await host.bridge.sendFiles(
+    externalId,
+    replyId,
+    prepared
+  )
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
   if (failed) {
     const postedFiles = prepared.slice(0, sent).map((f) => f.name)
     const textState = !text ? 'none' : sent === 0 && failed === 'unreachable' ? 'queued' : 'posted'
-    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles)
+    throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles, failedDetail)
   }
   return {
     status: 'posted',
