@@ -78,7 +78,7 @@ export function useTabDragSplit({
   onDragStart: (event: DragStartEvent) => void
   sensors: ReturnType<typeof useSensors>
   setDragRootNode: (node: HTMLDivElement | null) => void
-  tabPreviewRef: RefObject<HTMLDivElement | null>
+  setTabPreviewNode: (node: HTMLDivElement | null) => void
 } {
   const dropUnifiedTab = appStoreActions.dropUnifiedTab
   const [activeDrag, setActiveDrag] = useState<TabDragItemData | null>(null)
@@ -90,7 +90,7 @@ export function useTabDragSplit({
     [worktreeId]
   )
   const clearDragStateRef = useRef<() => void>(() => {})
-  const { tabPreviewRef, followTab, endTabFollow } = useTabWindowDrag()
+  const { setTabPreviewNode, followTab, endTabFollow } = useTabWindowDrag()
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
@@ -278,6 +278,6 @@ export function useTabDragSplit({
     onDragStart,
     sensors,
     setDragRootNode,
-    tabPreviewRef
+    setTabPreviewNode
   }
 }

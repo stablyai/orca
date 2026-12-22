@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type RefObject } from 'react'
+import { useCallback, useRef } from 'react'
 import type { SidebarDragPreview } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import {
   isOutsideDropWindow,
@@ -23,13 +23,16 @@ function liftTab(
 
 /** Follows a dragged tab out of the window: its floating copy, and the outline on the window under it. */
 export function useTabWindowDrag(): {
-  tabPreviewRef: RefObject<HTMLDivElement | null>
+  setTabPreviewNode: (node: HTMLDivElement | null) => void
   followTab: (event: PointerEvent, data: unknown, start: PointerCoordinates) => void
   endTabFollow: () => void
 } {
   const tracker = useWindowDropHighlightTracker()
-  const tabPreviewRef = useRef<HTMLDivElement>(null)
+  const previewRef = useRef<HTMLDivElement | null>(null)
   const liftedRef = useRef<SidebarDragPreview | undefined>(undefined)
+  const setTabPreviewNode = useCallback((node: HTMLDivElement | null): void => {
+    previewRef.current = node
+  }, [])
   const endTabFollow = useCallback((): void => {
     liftedRef.current = undefined
     tracker.clear()
@@ -41,12 +44,14 @@ export function useTabWindowDrag(): {
         endTabFollow()
         return
       }
-      liftedRef.current ??= liftTab(tabPreviewRef.current, start)
+      if (!liftedRef.current) {
+        liftedRef.current = liftTab(previewRef.current, start)
+      }
       // Inside the window a tab reorders and splits as always; its copy is made only once it leaves.
       const outside = isOutsideDropWindow(event.clientX, event.clientY)
       tracker.update(event, tabDropHighlightSource(data), outside ? liftedRef.current : undefined)
     },
     [endTabFollow, tracker]
   )
-  return useMemo(() => ({ tabPreviewRef, followTab, endTabFollow }), [followTab, endTabFollow])
+  return { setTabPreviewNode, followTab, endTabFollow }
 }
