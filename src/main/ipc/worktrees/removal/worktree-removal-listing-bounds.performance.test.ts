@@ -327,7 +327,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     expect(counts.sparseProbe).toBe(6)
   })
 
-  it('re-lists before and after an archive hook runs without probing sparse-checkout state', async () => {
+  it('re-lists after an archive hook runs without probing sparse-checkout state', async () => {
     const repo: Repo = {
       id: 'repo-1',
       path: repoPath,
@@ -346,7 +346,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
       executeWorktreeRemoval(context, { worktreeId }, repo, repo.id, targetWorktree, 'local')
     ).rejects.toThrow(/locked/i)
 
-    expect(counts.worktreeList).toBe(3)
+    expect(counts.worktreeList).toBe(2)
     expect(counts.sparseProbe).toBe(0)
   })
 
@@ -379,7 +379,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
       )
     ).rejects.toThrow(/contains another registered worktree/i)
 
-    expect(counts.worktreeList).toBe(3)
+    expect(counts.worktreeList).toBe(2)
     expect(counts.sparseProbe).toBe(0)
     expect(existsSync(uncommittedFile)).toBe(true)
   })

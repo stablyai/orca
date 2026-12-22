@@ -1,8 +1,4 @@
-import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
-import { lstat, realpath } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
-import { doesLinkedWorktreeAdminMatchPath } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { canReuseUnlockedListing } from '../../../workspaces/removal/worktree-removal-lock'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../../workspace-hooks/archive-project-env'
@@ -30,10 +26,7 @@ import {
   assertWorktreeCleanForRemoval,
   WorktreeStatusRefusal
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import {
-  getErrorCode,
-  type WorktreeRemovalPreflightOptions
-} from '../../../git/worktrees/worktree-operation-options'
+import type { WorktreeRemovalPreflightOptions } from '../../../git/worktrees/worktree-operation-options'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -53,41 +46,9 @@ import {
 } from '../paths/worktree-logic'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
-// The initial listing can outlive a lock change. Check just this checkout on the common path.
-export async function canReuseUnlockedListing(
-  repo: Repo,
-  checkout: GitWorktreeInfo,
-  marker?: string
-): Promise<boolean> {
-  if (!marker || checkout.locked || wslDistroForPath(repo.path)) {
-    return false
-  }
-  const admin = resolve(checkout.path, marker.slice(0, marker.lastIndexOf('#')))
-  try {
-    if (dirname(admin) !== join(repo.path, '.git', 'worktrees')) {
-      const common = await resolveGitCommonDirectory(repo.path)
-      if (
-        !common ||
-        (await realpath(dirname(admin))) !== (await realpath(join(common, 'worktrees')))
-      ) {
-        return false
-      }
-    }
-    if (!(await doesLinkedWorktreeAdminMatchPath(admin, checkout.path))) {
-      return false
-    }
-  } catch {
-    return false
-  }
-  return lstat(join(admin, 'locked')).then(
-    () => false,
-    (error: unknown) => getErrorCode(error) === 'ENOENT'
-  )
-}
-
 export async function runRegisteredArchiveHook(args: {
   repo: Repo
-  path: string
+  registeredWorktree: GitWorktreeInfo
   worktreeId: string
   localOptions?: LocalProjectWorktreeGitOptions
   hooks: OrcaHooks
@@ -96,8 +57,9 @@ export async function runRegisteredArchiveHook(args: {
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
   verifyInstance?: () => void
 }): Promise<ArchiveHookOverride | undefined> {
-  const { repo, path, localOptions } = args
-  const markerOptions = { ...localOptions, forArchiveHook: true }
+  const { repo, registeredWorktree, localOptions } = args
+  const path = registeredWorktree.path
+  const markerOptions = { ...localOptions, recognizeAnnexLink: true }
   const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, markerOptions))
   const result = await runHook('archive', path, repo, undefined, localOptions, {
     identity: { worktreeId: args.worktreeId },
@@ -105,14 +67,16 @@ export async function runRegisteredArchiveHook(args: {
     projectStore: args.projectStore,
     verifyCheckout: async () => {
       const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
-      const rows = await listWorktreesStrict(repo.path, localOptions)
-      const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
-      if (current.locked) {
-        throw new PreflightWorktreeLockError(
-          createLockedWorktreeRemovalError(current.lockReason).message
-        )
+      if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
+        const rows = await listWorktreesStrict(repo.path, localOptions)
+        const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
+        if (current.locked) {
+          throw new PreflightWorktreeLockError(
+            createLockedWorktreeRemovalError(current.lockReason).message
+          )
+        }
       }
-      // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the listing.
+      // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the lock check.
       if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
@@ -188,7 +152,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   }
   const guard = await captureAcceptedCheckoutGuard(
     canonicalWorktreePath,
-    localOptions,
+    { ...localOptions, recognizeAnnexLink: true },
     args.checkoutGuard
   )
   // After the archive hook had its chance to restore the gitdir file, before any teardown.

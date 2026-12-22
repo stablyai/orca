@@ -261,7 +261,7 @@ export async function executeWorktreeRemoval(
     } else {
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
         archiveHookOverride = await runRegisteredArchiveHook({
-          path: canonicalWorktreePath,
+          registeredWorktree,
           repo,
           localOptions: localWorktreeGitOptions,
           worktreeId: args.worktreeId,

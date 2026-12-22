@@ -12,8 +12,8 @@ import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { canReuseUnlockedListing } from '../../../workspaces/removal/worktree-removal-lock'
 import {
-  canReuseUnlockedListing,
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
@@ -130,7 +130,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)
       await args.target.checkoutGuard?.verify()
       archiveHookOverride = await runRegisteredArchiveHook({
-        path: canonicalPath,
+        registeredWorktree,
         repo,
         localOptions: args.hasLocalOptions ? localOptions : undefined,
         worktreeId: args.target.id,
@@ -159,8 +159,12 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.prelistedWorktrees &&
     !args.isArchive &&
     !(hooks?.scripts.archive && args.runHooks) &&
-    !localOptions.wslDistro &&
-    (await canReuseUnlockedListing(repo, registeredWorktree, args.target.checkoutGuard?.gitdir))
+    (await canReuseUnlockedListing(
+      repo,
+      registeredWorktree,
+      args.target.checkoutGuard?.gitdir,
+      localOptions
+    ))
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,

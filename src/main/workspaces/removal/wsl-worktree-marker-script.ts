@@ -110,19 +110,45 @@ export function buildWslMarkerLastScript(
     .join(' ')
 }
 
-// An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
-export const wslArchiveSymlinkMarker = [
-  "'symbolic link#'*)",
-  'orca_admin=$(realpath -e -- "$orca_git") &&',
-  'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',
+const VERIFY_ADMIN_BACKLINK = [
   'orca_file="$orca_admin/gitdir" &&',
   '[ -f "$orca_file" ] && [ ! -L "$orca_file" ] && [ "$(stat -c "%s" -- "$orca_file")" -le 4096 ] &&',
   'orca_back=$(head -n 1 -- "$orca_file") &&',
   'case "$orca_back" in /*) ;; *) orca_back="$orca_admin/$orca_back" ;; esac &&',
   '[ "${orca_back##*/}" = .git ] &&',
   'orca_root=$(realpath -e -- "${orca_git%/*}") &&',
-  '[ "$(realpath -e -- "${orca_back%/*}")" = "$orca_root" ] &&',
+  '[ "$(realpath -e -- "${orca_back%/*}")" = "$orca_root" ] &&'
+]
+
+// An archive hook can restore a git-annex symlink. Only this checkout's own admin directory qualifies.
+export const wslArchiveSymlinkMarker = [
+  "'symbolic link#'*)",
+  'orca_admin=$(realpath -e -- "$orca_git") &&',
+  'orca_id=$(stat -c "%d:%i" -- "$orca_admin") &&',
+  ...VERIFY_ADMIN_BACKLINK,
   '[ "$(LC_ALL=C stat -c "%F#%d:%i#%i" -- "$orca_git")" = "$orca_meta" ] &&',
   '[ "$(stat -Lc "%d:%i" -- "$orca_git")" = "$orca_id" ] &&',
   'printf "file:symlink:%s\\ngitdir: %s\\n" "$orca_id" "$orca_admin" || printf "other\\n" ;;'
 ].join(' ')
+
+export function wslAdminIdentityScript(target: string, gitdir: string): string {
+  return [
+    `CDPATH= cd -P -- ${target}`,
+    `orca_admin=$(realpath -e -- ${quotePosixShell(gitdir)})`,
+    'orca_id=$(stat -c "%d:%i" -- "$orca_admin")',
+    'printf "%s#symlink:%s\\n" "$orca_admin" "$orca_id"'
+  ].join(' && ')
+}
+
+export function wslUnlockedWorktreeScript(repo: string, checkout: string, gitdir: string): string {
+  return [
+    `orca_worktrees=$(realpath -e -- ${repo}/.git/worktrees) &&`,
+    `orca_git=${checkout}/.git &&`,
+    `CDPATH= cd -P -- ${checkout} &&`,
+    `orca_admin=$(realpath -e -- ${quotePosixShell(gitdir)}) &&`,
+    '[ "${orca_admin%/*}" = "$orca_worktrees" ] &&',
+    ...VERIFY_ADMIN_BACKLINK,
+    'if orca_lock=$(LC_ALL=C stat -c %F -- "$orca_admin/locked" 2>&1); then exit 1; fi || exit 1;',
+    'case "$orca_lock" in *\': No such file or directory\') printf unlocked ;; *) exit 1 ;; esac'
+  ].join(' ')
+}
