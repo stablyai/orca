@@ -1,8 +1,7 @@
 import type { OpenCodeUsagePersistedState } from './types'
 import {
-  normalizeDailyAggregateCost,
   normalizeOpenCodeUsagePersistedDatabases,
-  normalizeSessionCost
+  normalizeOpenCodeUsageProjections
 } from './persisted-database-normalization'
 
 // Invalidate older caches: merge migrated rows per column, normalize input, preserve cache writes and
@@ -38,7 +37,6 @@ export function normalizePersistedState(
   return {
     ...state,
     processedDatabases: normalizeOpenCodeUsagePersistedDatabases(state.processedDatabases),
-    sessions: state.sessions.map(normalizeSessionCost),
-    dailyAggregates: state.dailyAggregates.map(normalizeDailyAggregateCost)
+    ...normalizeOpenCodeUsageProjections(state)
   }
 }

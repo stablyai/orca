@@ -1,51 +1,55 @@
-import type {
-  OpenCodeUsageDailyAggregate,
-  OpenCodeUsagePersistedDatabase,
-  OpenCodeUsagePersistedState
-} from './types'
+import type { OpenCodeUsagePersistedDatabase } from './types'
+
+type CostEntry = { estimatedCostUsd: number | null }
+type Projections = Pick<OpenCodeUsagePersistedDatabase, 'sessions' | 'dailyAggregates'>
 
 /** Normalize legacy cache cost fields without Electron so scan workers can use it. */
 export function normalizeOpenCodeUsagePersistedDatabases(
-  databases: OpenCodeUsagePersistedDatabase[] | undefined
+  databases: OpenCodeUsagePersistedDatabase[] | undefined,
+  onRepair?: () => void
 ): OpenCodeUsagePersistedDatabase[] {
-  return (databases ?? []).map((database) =>
-    // A record missing a projection must be reread, not reused as zero usage; keep its claims so a deleted owner still frees them.
-    Array.isArray(database.sessions) && Array.isArray(database.dailyAggregates)
-      ? {
-          ...database,
-          sessions: database.sessions.map(normalizeSessionCost),
-          dailyAggregates: database.dailyAggregates.map(normalizeDailyAggregateCost)
-        }
-      : { ...database, sessions: [], dailyAggregates: [], mtimeMs: -1, size: -1 }
-  )
+  return (databases ?? []).map((database) => {
+    // Reparse missing projections while keeping claims for owner deletion.
+    if (!Array.isArray(database.sessions) || !Array.isArray(database.dailyAggregates)) {
+      onRepair?.()
+      return { ...database, sessions: [], dailyAggregates: [], mtimeMs: -1, size: -1 }
+    }
+    return { ...database, ...normalizeOpenCodeUsageProjections(database, onRepair) }
+  })
 }
 
-export function normalizeDailyAggregateCost(
-  entry: OpenCodeUsageDailyAggregate
-): OpenCodeUsageDailyAggregate {
-  return {
-    ...entry,
-    estimatedCostUsd: entry.estimatedCostUsd ?? null
+export function normalizeOpenCodeUsageProjections(
+  { sessions, dailyAggregates }: Projections,
+  onRepair?: () => void
+): Projections {
+  function cost(entry: CostEntry): number | null {
+    if (entry.estimatedCostUsd === undefined) {
+      onRepair?.()
+      return null
+    }
+    return entry.estimatedCostUsd
   }
-}
 
-export function normalizeSessionCost(
-  session: OpenCodeUsagePersistedState['sessions'][number]
-): OpenCodeUsagePersistedState['sessions'][number] {
+  function normalizeEntry<T extends CostEntry>(entry: T): T {
+    return { ...entry, estimatedCostUsd: cost(entry) }
+  }
+
+  function normalizeBreakdown<T extends CostEntry>(rows: T[] | null | undefined): T[] {
+    if (rows == null) {
+      onRepair?.()
+      return []
+    }
+    return rows.map(normalizeEntry)
+  }
+
   return {
-    ...session,
-    estimatedCostUsd: session.estimatedCostUsd ?? null,
-    locationBreakdown: (session.locationBreakdown ?? []).map((entry) => ({
-      ...entry,
-      estimatedCostUsd: entry.estimatedCostUsd ?? null
+    sessions: sessions.map((session) => ({
+      ...session,
+      estimatedCostUsd: cost(session),
+      locationBreakdown: normalizeBreakdown(session.locationBreakdown),
+      modelBreakdown: normalizeBreakdown(session.modelBreakdown),
+      locationModelBreakdown: normalizeBreakdown(session.locationModelBreakdown)
     })),
-    modelBreakdown: (session.modelBreakdown ?? []).map((entry) => ({
-      ...entry,
-      estimatedCostUsd: entry.estimatedCostUsd ?? null
-    })),
-    locationModelBreakdown: (session.locationModelBreakdown ?? []).map((entry) => ({
-      ...entry,
-      estimatedCostUsd: entry.estimatedCostUsd ?? null
-    }))
+    dailyAggregates: dailyAggregates.map(normalizeEntry)
   }
 }
