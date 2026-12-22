@@ -18,6 +18,10 @@ describe('computeSidebarBotsMaxHeight', () => {
     expect(computeSidebarBotsMaxHeight(200.4, 300.4, 150)).toBe(650)
   })
 
+  it('never asks a section to shrink when the sidebar already overflows', () => {
+    expect(computeSidebarBotsMaxHeight(112, -40, 0)).toBe(112)
+  })
+
   it('never drops below the smallest usable section', () => {
     expect(computeSidebarBotsMaxHeight(48, 0, 0)).toBe(88)
   })
@@ -30,7 +34,8 @@ describe('computeSidebarBotsMaxHeight', () => {
 describe('normalizeSidebarBotsHeight', () => {
   it('keeps a saved full-sidebar height and bounds unusable ones', () => {
     expect(normalizeSidebarBotsHeight(1400.4)).toBe(1400)
-    expect(normalizeSidebarBotsHeight(20)).toBe(88)
+    expect(normalizeSidebarBotsHeight(68)).toBe(68)
+    expect(normalizeSidebarBotsHeight(20)).toBe(48)
     expect(normalizeSidebarBotsHeight(99999)).toBe(4000)
     expect(normalizeSidebarBotsHeight(0)).toBeNull()
     expect(normalizeSidebarBotsHeight('300')).toBeNull()

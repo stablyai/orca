@@ -1,5 +1,7 @@
 /** Header plus about one bot row and the gap above the divider, so a dragged-up Bots section stays usable. */
 export const SIDEBAR_BOTS_MIN_HEIGHT = 88
+/** The Bots header alone (`min-h-12`): a short window can squeeze the section this far. */
+const SIDEBAR_BOTS_MIN_STORED_HEIGHT = 48
 /** The open Threads section's `min-h-28`. */
 export const SIDEBAR_THREADS_MIN_HEIGHT = 112
 const SIDEBAR_BOTS_MAX_STORED_HEIGHT = 4000
@@ -11,7 +13,7 @@ export function normalizeSidebarBotsHeight(value: unknown): number | null {
   }
   return Math.min(
     SIDEBAR_BOTS_MAX_STORED_HEIGHT,
-    Math.max(SIDEBAR_BOTS_MIN_HEIGHT, Math.round(value))
+    Math.max(SIDEBAR_BOTS_MIN_STORED_HEIGHT, Math.round(value))
   )
 }
 
@@ -28,6 +30,6 @@ export function computeSidebarBotsMaxHeight(
   // Rounding up would overflow the sidebar by a pixel.
   return Math.max(
     SIDEBAR_BOTS_MIN_HEIGHT,
-    Math.floor(sectionHeight + freeHeight + Math.max(0, siblingSpare))
+    Math.floor(sectionHeight + Math.max(0, freeHeight + Math.max(0, siblingSpare)))
   )
 }

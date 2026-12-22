@@ -54,9 +54,12 @@ export function measureSidebarBotsMaxHeight(section: HTMLElement): number {
       Math.max(0, (section.parentElement?.getBoundingClientRect().bottom ?? bottom) - bottom)
     return computeSidebarBotsMaxHeight(renderedHeight(section), free, siblingSpare)
   }
+  const viewport = section.parentElement
+  // In a short window part of the list is already scrolled out of view, so it is not free.
+  const overflow = viewport ? viewport.scrollHeight - viewport.clientHeight : 0
   return computeSidebarBotsMaxHeight(
     renderedHeight(section),
-    list ? renderedHeight(list) : Infinity,
+    list ? renderedHeight(list) - overflow : Infinity,
     siblingSpare
   )
 }
@@ -254,35 +257,23 @@ export function SidebarSectionSplit({
     if (!resized) {
       return
     }
-    const siblingHeight = endUserResize(resized, start, movedTo !== null)
     const searching = resized.hasAttribute(SEARCH_HOLD_ATTRIBUTE)
-    if (movedTo === null) {
-      if (searching) {
-        // Back where it started: the hook put the saved cap back; put the opening hold back too.
-        resized.style.height = start.hold
-      }
+    // The search floor can render taller than asked; hold what shows, and save it.
+    const height = searching ? resized.offsetHeight : movedTo
+    const moved = movedTo !== null && !(searching && height === start.height)
+    const siblingHeight = endUserResize(resized, start, moved)
+    if (!moved || height === null) {
+      // Nothing moved, or the search floor hid it: put back the saved cap and the opening hold.
+      applyBotsCap(resized, savedHeight ?? DEFAULT_CAP)
+      resized.style.height = start.hold
       return
     }
-    let height: number | undefined = movedTo
     if (searching) {
-      height = resized.offsetHeight
-      if (height === start.height) {
-        // A search-floor-masked resize must not change the cap restored when search closes, nor the hold.
-        applyBotsCap(resized, savedHeight ?? DEFAULT_CAP)
-        resized.style.height = start.hold
-        height = undefined
-      } else {
-        // The floor can render taller than asked; hold what shows, and save it.
-        resized.style.height = `${height}px`
-      }
+      resized.style.height = `${height}px`
     }
-    if (height !== undefined || siblingHeight !== undefined) {
-      appStoreActions.setSidebarSectionHeights(
-        threads
-          ? { threads: height, bots: siblingHeight }
-          : { bots: height, threads: siblingHeight }
-      )
-    }
+    appStoreActions.setSidebarSectionHeights(
+      threads ? { threads: height, bots: siblingHeight } : { bots: height, threads: siblingHeight }
+    )
   }
 
   const startResize = useCallback(
