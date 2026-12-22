@@ -1,3 +1,5 @@
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import { codexReplayAccountMatches } from '../launch/codex-structured-launch-account'
 import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
@@ -278,6 +280,10 @@ export async function prepareCodexConnectionLaunch(
       codexHome !== env?.CODEX_HOME ||
       codexHome !== launchAccount?.codexHome ||
       envToDelete?.includes('CODEX_HOME') ||
+      readEnvironmentVariable(
+        resolveProviderChildEnv(resolvedLaunch, process.env),
+        'CODEX_ACCESS_TOKEN'
+      )?.trim() ||
       (acquireInput.targetAccount.accountId === null
         ? launchAccount.route !== 'system'
         : launchAccount.route !== 'managed' ||

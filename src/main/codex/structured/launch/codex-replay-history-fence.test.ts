@@ -28,6 +28,17 @@ import { prepareCodexConnectionLaunch as prepareLaunch } from '../acquisition/co
 import { CODEX_STRUCTURED_AGENT } from './codex-structured-agent-definition'
 import { codexStructuredLaunchPart } from './codex-structured-launch-resolution'
 
+// Run hook effects under the fixture's homedir instead of the worker's inherited home.
+vi.mock(
+  '../../../codex/trust/project-trust/codex-project-trust-worker-client',
+  async (original) => ({
+    ...(await original<object>()),
+    runCodexHookPassOnTrustWorker: (
+      await import('../../../codex/hooks/installation/codex-hook-pass-worker')
+    ).runCodexHookPassRequest
+  })
+)
+
 let root: string
 afterEach(async () => {
   vi.unstubAllEnvs()
@@ -40,6 +51,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
   vi.stubEnv('HOME', join(root, 'home'))
   vi.stubEnv('USERPROFILE', join(root, 'home'))
   vi.stubEnv('CODEX_HOME', '')
+  vi.stubEnv('CODEX_ACCESS_TOKEN', undefined)
   vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'orca'))
   installFakeAppEnvironment({ getPath: () => join(root, 'orca') })
   const managed = (id: string) =>
@@ -120,6 +132,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       )
   }
 
+  const agentEnv: Record<string, string> = {}
   const resolve = composeStructuredLaunch(
     CODEX_STRUCTURED_AGENT,
     {
@@ -130,7 +143,7 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       },
       resolveWorkspacePath: async () => root,
       resolveBaseEnvironment: async () => ({}),
-      resolveAgentEnvironment: async () => ({})
+      resolveAgentEnvironment: async () => agentEnv
     },
     codexStructuredLaunchPart({
       resolveLaunchArgs: () => [],
@@ -183,6 +196,12 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     const original = await codexReplayAccount({ codexHome: from, cwd: root })
     await expect(start('C', original)).rejects.toSatisfy(isLaunchAccountFenced)
     await expect(readFile(join(c, rollout))).rejects.toMatchObject({ code: 'ENOENT' })
+    agentEnv.CODEX_ACCESS_TOKEN = 'synthetic'
+    await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
+    delete agentEnv.CODEX_ACCESS_TOKEN
+    vi.stubEnv('CODEX_ACCESS_TOKEN', 'inherited')
+    await expect(start('C')).rejects.toSatisfy(isLaunchAccountFenced)
+    vi.stubEnv('CODEX_ACCESS_TOKEN', undefined)
     const next = await start('C')
     expect(next.env?.CODEX_HOME).toBe(c)
     expect(codexRunAccount(next)).toMatchObject({
@@ -206,6 +225,21 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       route: 'system',
       accountHome: { path: systemHome }
     })
+    for (const [launch, id, home] of [
+      [next, 'C', c],
+      [systemLaunch, 'system', systemHome]
+    ] as const) {
+      const file = join(home, 'auth.json')
+      await writeFile(file, createCodexAuthJson(`${id}@synthetic.test`, id, 'rotated'))
+      expect(codexRunAccount(launch, { launchAccount: launch.launchAccount })).toMatchObject({
+        kind: 'fresh',
+        accountHome: { path: home }
+      })
+      await writeFile(file, createCodexAuthJson('B@synthetic.test', 'B', 'replaced'))
+      expect(() => codexRunAccount(launch)).toThrow()
+      await rm(file)
+      expect(() => codexRunAccount(launch)).toThrow()
+    }
     expect(store.getSettings().activeCodexManagedAccountId).toBe('B')
     return
   }

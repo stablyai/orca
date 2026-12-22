@@ -6,6 +6,7 @@ import {
   realpathSync,
   renameSync,
   statSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
@@ -24,6 +25,17 @@ import {
   teardownRuntimeHomeTest,
   testState
 } from '../runtime-home-service-test-harness'
+
+// Run hook effects under the fixture's homedir instead of the worker's inherited home.
+vi.mock(
+  '../../../codex/trust/project-trust/codex-project-trust-worker-client',
+  async (original) => ({
+    ...(await original<object>()),
+    runCodexHookPassOnTrustWorker: (
+      await import('../../../codex/hooks/installation/codex-hook-pass-worker')
+    ).runCodexHookPassRequest
+  })
+)
 
 vi.mock('electron', () => ({ app: { getPath: () => testState.userDataDir } }))
 vi.mock(import('node:os'), async (original) => ({
@@ -205,4 +217,92 @@ it('refuses a lost attempt, a replaced login, a foreign marker and a missing hom
   await expect(desktop.prepareCodexStructuredLaunch(input)).rejects.toMatchObject(refused)
   expect(store.getSettings().activeCodexManagedAccountId).toBe('B')
   expect(read(join(b, 'auth.json'))).toBe(auth('B'))
+})
+
+it.each(['apikey', undefined])(
+  'rejects leftover tokens behind an API key (mode=%s)',
+  async (auth_mode) => {
+    const { a, desktop } = await fixture(false)
+    const mixed = { ...JSON.parse(auth(aId)), auth_mode, OPENAI_API_KEY: 'synthetic' }
+    writeFileSync(join(a, 'auth.json'), JSON.stringify(mixed))
+    const input = { launchEnv: {}, targetAccount: target(aId) }
+    await expect(desktop.prepareCodexStructuredLaunch(input)).rejects.toMatchObject({
+      reason: 'accountSwitchInProgress'
+    })
+  }
+)
+
+it('accepts System Default without a stored file and through a link, fencing changes', async () => {
+  const { system, desktop, b } = await fixture(false)
+  const { advanceCodexAuthEpochForHome } =
+    await import('../../../codex/structured/launch/codex-auth-epoch')
+  const file = join(system, 'auth.json')
+  const linked = join(testState.fakeHomeDir, 'linked.json')
+  renameSync(file, linked)
+  const launchEnv = { CODEX_HOME: system }
+  let check!: (path: string | null) => void
+  const onVerified = (verify: typeof check) => {
+    check = verify
+  }
+  const input = { launchEnv, targetAccount: target(null), onVerified }
+  const start = () => desktop.prepareCodexStructuredLaunch(input)
+  writeFileSync(join(system, 'config.toml'), 'cli_auth_credentials_store = "keyring"\n')
+  expect(await start()).toBeNull()
+  launchEnv.CODEX_HOME = b
+  expect(() => check(null)).toThrow()
+  launchEnv.CODEX_HOME = system
+  writeFileSync(join(system, 'config.toml'), 'model_provider = "custom"\n')
+  expect(await start()).toBeNull()
+  if (process.platform !== 'win32') {
+    symlinkSync(linked, file)
+  }
+  expect(await start()).toBeNull()
+  advanceCodexAuthEpochForHome(system)
+  expect(() => check(null)).toThrow()
+})
+
+it('allows an unsettled history link only on fresh starts and fences sharing changes', async () => {
+  const { a, desktop, store } = await fixture(true)
+  const own = join(testState.fakeHomeDir, 'own')
+  mkdirSync(own)
+  symlinkSync(own, join(a, 'sessions'), 'junction')
+  let check!: (path: string | null) => void
+  const onVerified = (verify: typeof check) => {
+    check = verify
+  }
+  const input = { launchEnv: {}, targetAccount: target(aId), onVerified }
+  expect(await desktop.prepareCodexStructuredLaunch(input)).toBe(a)
+  expect(realpathSync(join(a, 'sessions'))).toBe(realpathSync(own))
+  await expect(
+    desktop.prepareCodexStructuredLaunch({
+      ...input,
+      reusePreparedLaunch: true,
+      assertHome: () => {}
+    })
+  ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+  store.updateSettings({ codexShareHistoryAcrossAccounts: false })
+  expect(() => check(a)).toThrow()
+})
+
+it('leaves a local edit pending when the attempt expires during hook admission', async () => {
+  const { a, system, desktop } = await fixture(false)
+  const admission = await import('../../../agent-hooks/installation/agent-hook-birth-proof')
+  let live = true
+  const input = { launchEnv: {}, targetAccount: { accountId: aId, current: () => live } }
+  await desktop.prepareCodexStructuredLaunch(input)
+  const config = join(a, 'config.toml')
+  const source = join(system, 'config.toml')
+  const before = read(source)
+  writeFileSync(config, read(config).replace('synthetic', 'edited'))
+  vi.spyOn(admission, 'pendingAgentHookBirthProof').mockImplementationOnce(async () => {
+    live = false
+  })
+  await expect(desktop.prepareCodexStructuredLaunch(input)).rejects.toMatchObject({
+    reason: 'accountSwitchInProgress'
+  })
+  expect(read(source)).toBe(before)
+  expect(read(config)).toContain('edited')
+  live = true
+  await desktop.prepareCodexStructuredLaunch(input)
+  expect(read(source)).toContain('edited')
 })

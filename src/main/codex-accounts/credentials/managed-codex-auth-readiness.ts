@@ -37,11 +37,12 @@ export function waitForManagedCodexAuthReady(args: {
   codexHomePath: string | null
   settings: GlobalSettings | undefined
   target: CodexAccountSelectionTarget
+  current?: () => boolean
 }): Promise<boolean> | undefined {
   if (isCodexHomeAuthReadyForLaunch(args)) {
     return
   }
-  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'))
+  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'), args.current)
 }
 
 export function isCodexHomeAuthReadyForLaunch(args: {
@@ -57,10 +58,16 @@ export function isCodexHomeAuthReadyForLaunch(args: {
   )
 }
 
-async function waitForStoredCodexCredential(authPath: string): Promise<boolean> {
+async function waitForStoredCodexCredential(
+  authPath: string,
+  current?: () => boolean
+): Promise<boolean> {
   const deadline = Date.now() + AUTH_READY_TIMEOUT_MS
   do {
     await delay(AUTH_READY_RETRY_MS)
+    if (current && !current()) {
+      return false
+    }
     if (hasStoredCodexCredential(authPath)) {
       return true
     }

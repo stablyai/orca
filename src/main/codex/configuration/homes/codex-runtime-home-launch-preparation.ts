@@ -39,7 +39,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
-      pendingMirror: () => (mirrorHomes && !configResult ? mirrorHomes : null),
+      pendingMirror: () => {
+        verification.check?.()
+        return mirrorHomes && !configResult ? mirrorHomes : null
+      },
       settle: (result) => {
         configResult ??= result
       },
@@ -48,6 +51,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           return true
         }
         if (!configResult) {
+          verification.check?.()
           try {
             configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
           } catch (error) {
@@ -164,7 +168,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       verification.check?.()
       return runtimeHomePath
     } finally {
-      if (!configComplete) {
+      if (!targetAccount && !configComplete) {
         configPreparation.run()
       }
     }
