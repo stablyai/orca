@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { signalProcess, trackProcessTree } from './dev-process-tree.mjs'
 
 export const SHUTDOWN_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP']
 
@@ -33,46 +34,40 @@ export function terminateProcessTree(
     return
   }
 
-  try {
-    kill(-pid, signal)
-  } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-    if (code !== 'ESRCH') {
-      throw error
-    }
-  }
+  signalProcess(-pid, signal, kill)
 }
 
 export function attachDevLauncherShutdown({
   child,
   getAuxChild = () => null,
   forceKillAfterMs = 5000,
-  platform = process.platform,
-  kill = process.kill,
-  spawnImpl = spawn,
+  // A wrapper such as pnpm shares our process group and forwards SIGTERM itself.
+  ownsProcessGroup = true,
   proc = process,
   exit = (code) => proc.exit(code)
 }) {
-  let isShuttingDown = false
+  const tree = process.platform === 'win32' ? null : trackProcessTree(child.pid)
   let shutdownSignal = null
-  let forcedKillTimer = null
+  let drained = null
 
-  const terminateChild = (signal) =>
-    terminateProcessTree(child.pid, signal, { platform, kill, spawnImpl })
+  const stopTree = (signal) => {
+    // Snapshot before signalling: once a parent dies, its detached children can't be traced.
+    tree?.refresh()
+    if (tree && !ownsProcessGroup) {
+      child.kill('SIGTERM')
+    } else {
+      terminateProcessTree(child.pid, signal)
+    }
+    drained ??= tree?.drain(forceKillAfterMs)
+  }
 
   const beginShutdown = (signal) => {
-    if (isShuttingDown) {
+    if (shutdownSignal) {
       return
     }
-    isShuttingDown = true
     shutdownSignal = signal
-
     getAuxChild()?.kill()
-    terminateChild(signal)
-    forcedKillTimer = setTimeout(() => {
-      terminateChild('SIGKILL')
-    }, forceKillAfterMs)
-    forcedKillTimer.unref?.()
+    stopTree(signal)
   }
 
   const handlers = SHUTDOWN_SIGNALS.map((signal) => {
@@ -82,10 +77,6 @@ export function attachDevLauncherShutdown({
   })
 
   const detach = () => {
-    if (forcedKillTimer) {
-      clearTimeout(forcedKillTimer)
-      forcedKillTimer = null
-    }
     for (const [signal, handler] of handlers) {
       proc.off(signal, handler)
     }
@@ -97,27 +88,25 @@ export function attachDevLauncherShutdown({
     exit(1)
   })
 
-  child.on('exit', (code, signal) => {
-    detach()
+  child.on('exit', async (code, signal) => {
     // A half-written out/web or surviving process-group helper must not outlive the dev session.
     getAuxChild()?.kill()
-    terminateChild('SIGTERM')
+    if (!shutdownSignal) {
+      stopTree('SIGTERM')
+    }
+    // The leader often exits before Electron does; stay until the whole tree is gone.
+    await drained
+    detach()
 
-    if (isShuttingDown) {
-      exit(signalExitCode(signal ?? shutdownSignal ?? 'SIGINT'))
+    if (shutdownSignal) {
+      exit(signalExitCode(shutdownSignal))
       return
     }
-
-    if (signal) {
-      exit(signalExitCode(signal))
-      return
-    }
-
-    exit(code ?? 1)
+    exit(signal ? signalExitCode(signal) : (code ?? 1))
   })
 
   return {
-    isShuttingDown: () => isShuttingDown,
+    isShuttingDown: () => shutdownSignal !== null,
     beginShutdown,
     detach
   }

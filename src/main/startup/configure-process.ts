@@ -108,6 +108,9 @@ function getProcessPathDelimiter(): string {
 }
 
 function requestDevParentShutdown(): void {
+  if (devParentShutdownRequested) {
+    return
+  }
   devParentShutdownRequested = true
   quitProcess()
 
@@ -327,13 +330,11 @@ export function installDevParentSignalQuit(isDev: boolean): void {
     return
   }
 
-  const onSignal = (): void => {
+  // Not once(): runner and electron-vite both signal us; a second, unhandled signal would orphan the daemon.
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
     // Forwarded dev shutdown must also stop the detached daemon rather than preserve warm reattach.
-    requestDevParentShutdown()
+    process.on(signal, requestDevParentShutdown)
   }
-
-  process.once('SIGINT', onSignal)
-  process.once('SIGTERM', onSignal)
 }
 
 export function enableMainProcessGpuFeatures(): void {

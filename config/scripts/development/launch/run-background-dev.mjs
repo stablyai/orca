@@ -2,6 +2,7 @@
 // `pnpm dev` with the window kept off screen, for agents that verify over CDP.
 import { spawn } from 'node:child_process'
 import { resolvePnpmCliInvocation } from '../../tool-invocation/pnpm-cli-invocation.mjs'
+import { attachDevLauncherShutdown } from './dev-launcher-shutdown.mjs'
 
 const USAGE = `Usage: pnpm dev:background [--dry-run] [-- <pnpm dev args>]
 
@@ -38,11 +39,5 @@ const child = spawn(pnpm.command, args, {
   shell: pnpm.shell,
   stdio: 'inherit'
 })
-// Ctrl+C reaches pnpm through the shared terminal; wait for it to exit.
-process.on('SIGINT', () => {})
-process.on('SIGTERM', () => child.kill('SIGTERM'))
-child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)))
-child.on('error', (error) => {
-  console.error(`[dev-background] ${error.message}`)
-  process.exit(1)
-})
+// Longer than the inner launcher's own 5 s limit, so this only acts when that launcher is gone or stuck.
+attachDevLauncherShutdown({ child, ownsProcessGroup: false, forceKillAfterMs: 7000 })

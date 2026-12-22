@@ -18,32 +18,6 @@ describe('dev-launcher-shutdown', () => {
     expect(signalExitCode('SIGKILL')).toBe(1)
   })
 
-  it('forwards SIGHUP to the detached process group and preserves exit code 129', () => {
-    const child = Object.assign(new EventEmitter(), { pid: 4242 })
-    const aux = { kill: vi.fn() }
-    const proc = new EventEmitter()
-    const kill = vi.fn()
-    const exit = vi.fn()
-
-    const controller = attachDevLauncherShutdown({
-      child,
-      getAuxChild: () => aux,
-      platform: 'darwin',
-      kill,
-      proc,
-      exit
-    })
-
-    proc.emit('SIGHUP')
-    expect(controller.isShuttingDown()).toBe(true)
-    expect(aux.kill).toHaveBeenCalledTimes(1)
-    expect(kill).toHaveBeenCalledWith(-4242, 'SIGHUP')
-
-    child.emit('exit', 0, null)
-    expect(exit).toHaveBeenCalledWith(129)
-    expect(kill).toHaveBeenCalledWith(-4242, 'SIGTERM')
-  })
-
   it('ignores ESRCH when the process group is already gone', () => {
     const kill = vi.fn(() => {
       throw Object.assign(new Error('No such process'), { code: 'ESRCH' })
@@ -111,6 +85,56 @@ describe('dev-launcher-shutdown', () => {
         if (child.pid) {
           try {
             process.kill(-child.pid, 'SIGKILL')
+          } catch {}
+        }
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+    15_000
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'SIGKILLs a detached descendant that ignores SIGTERM after the leader has exited',
+    async () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'orca-dev-stubborn-test-'))
+      const pidFile = path.join(dir, 'stubborn.pid')
+      const stubbornScript = `
+        process.on('SIGTERM', () => {})
+        require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+        setInterval(() => {}, 1000)
+      `
+      const leaderScript = `
+        require('node:child_process').spawn(process.execPath, ['-e', ${JSON.stringify(stubbornScript)}], {
+          detached: true,
+          stdio: 'ignore'
+        })
+        process.on('SIGTERM', () => process.exit(0))
+        setInterval(() => {}, 1000)
+      `
+      const child = spawn(process.execPath, ['-e', leaderScript], {
+        detached: true,
+        stdio: 'ignore'
+      })
+      const proc = new EventEmitter()
+      const exited = new Promise((resolve) => {
+        attachDevLauncherShutdown({ child, forceKillAfterMs: 500, proc, exit: resolve })
+      })
+      let stubbornPid = 0
+
+      try {
+        await vi.waitFor(() => {
+          stubbornPid = Number(readFileSync(pidFile, 'utf8'))
+          expect(stubbornPid).toBeGreaterThan(1)
+        })
+        proc.emit('SIGTERM')
+        expect(await exited).toBe(143)
+        expect(() => process.kill(stubbornPid, 0)).toThrow()
+      } finally {
+        for (const pid of [stubbornPid, -child.pid]) {
+          try {
+            if (pid !== 0) {
+              process.kill(pid, 'SIGKILL')
+            }
           } catch {}
         }
         rmSync(dir, { recursive: true, force: true })
