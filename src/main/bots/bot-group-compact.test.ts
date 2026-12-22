@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroup } from '../../shared/bots/bot-group'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { HOST_TEST_THREAD } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { createQueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -30,7 +34,8 @@ async function compactRoom() {
     paused: false
   }))
   const { groups, store } = setup({
-    bots: { assertEnabled() {}, enabled: () => true, list: () => bots }
+    bots: { assertEnabled() {}, enabled: () => true, list: () => bots },
+    ensureStructuredAgentSessionHost: async () => {}
   })
   const rig = await createQueuedMessageTestRig({
     sessionId: SESSION,
@@ -65,8 +70,9 @@ async function compactRoom() {
     ]
   }
   store.put(group)
-  const post = (text: string) =>
+  const post = (text: string, rest: { images?: string[]; threadId?: string } = {}) =>
     groups.send({
+      ...rest,
       groupId: group.id,
       messageId: randomUUID(),
       followUps: 'steer',
@@ -88,14 +94,13 @@ async function compactRoom() {
       body.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('')
     )
   /** The turn a post opened, as the agent reports it. */
-  const turn = async (operationId: string, state: 'running' | 'completed') => {
+  const turn = async (operationId: string, state: 'running' | 'success' | 'failure') => {
     rig.providerEvents().appendItem(
       { provider: 'claude', sessionId: HOST_TEST_THREAD, uuid: 'work' },
       {
         kind: 'turn',
         turnId: 'work',
-        state,
-        ...(state === 'completed' ? { outcome: 'success' as const } : {}),
+        ...(state === 'running' ? { state } : { state: 'completed', outcome: state }),
         userItemId: agentJournalSubmissionKey(operationId)
       },
       { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
@@ -138,7 +143,7 @@ it('waits behind running work, runs each of two in turn, and no later post steer
   await waiting(second.id)
   expect(rig.compact).not.toHaveBeenCalled()
 
-  await turn(turnOf(work.id).operationId, 'completed')
+  await turn(turnOf(work.id).operationId, 'success')
   await compactions(1)
   await waiting(second.id)
   const later = await post('@Scout And a taxi.')
@@ -184,12 +189,14 @@ it.each([
 })
 
 it('runs after the work before it fails', async () => {
-  const { rig, post, turnOf, waiting, compactions, said } = await compactRoom()
+  const { turn, rig, post, turnOf, waiting, compactions, said } = await compactRoom()
   const work = await post('@Scout Book a table.')
   await eventually(() => expect(said()).toHaveLength(1))
+  await turn(turnOf(work.id).operationId, 'running')
+  await rig.settleAccepted(turnOf(work.id).operationId, 'table')
   const command = await post('@Scout /compact')
   await waiting(command.id)
-  await rig.settleRejected(turnOf(work.id).operationId, 'Overloaded')
+  await turn(turnOf(work.id).operationId, 'failure')
   await compactions(1)
 })
 
@@ -218,4 +225,30 @@ it('says a member on another computer cannot be compacted from here, and asks it
       failure: { code: 'groupRemoteCompact', params: { name: 'Atlas', host: COMPUTER } }
     }
   ])
+})
+
+it('keeps a post with an image a message', async () => {
+  const { rig, post, said } = await compactRoom()
+  const image = join(rig.root, randomUUID(), 'map.png')
+  await mkdir(dirname(image))
+  await writeFile(image, 'png')
+  onTestFinished(() => setAgentSessionAttachmentStore(null))
+  setAgentSessionAttachmentStore(
+    new AgentSessionAttachmentStore(rig.root, { hasSession: () => true }),
+    async () => {}
+  )
+  await post('@Scout /compact', { images: [image] })
+  await eventually(() => expect(said()).toHaveLength(1))
+  expect(rig.compact).not.toHaveBeenCalled()
+})
+
+it('leaves naming a new thread to its first real post', async () => {
+  const { store, group, post, compactions } = await compactRoom()
+  store.put({ ...group, threads: [{ id: 'trip', createdAt: 0, members: group.members }] })
+  const title = () => store.get(group.id).threads![0]!.title
+  await post('@Scout /compact', { threadId: 'trip' })
+  await compactions(1)
+  expect(title()).toBeUndefined()
+  await post('@Scout Book a table.', { threadId: 'trip' })
+  expect(title()).toBe('@Scout Book a table.')
 })
