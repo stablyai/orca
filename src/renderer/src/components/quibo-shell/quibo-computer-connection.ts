@@ -86,12 +86,23 @@ const CONNECTION_DOT: Record<QuiboComputerConnection, string> = {
   offline: 'bg-[#71717a]'
 }
 
-/** A running engine proves the computer is reachable, even if its host status lags behind. */
-export function computerDotClass(
+export function computerDotClass(connection: QuiboComputerConnection): string {
+  return CONNECTION_DOT[connection]
+}
+
+/** A health reading can outlive the connection, so it only counts while the computer is connected. */
+export function computerEngineState(
   connection: QuiboComputerConnection,
-  engineOnline = false
-): string {
-  return CONNECTION_DOT[engineOnline ? 'connected' : connection]
+  engineOnline: boolean,
+  healthChecking: boolean
+): 'online' | 'checking' | 'offline' {
+  if (connection !== 'connected') {
+    return connection === 'connecting' ? 'checking' : 'offline'
+  }
+  if (engineOnline) {
+    return 'online'
+  }
+  return healthChecking ? 'checking' : 'offline'
 }
 
 export function computerSubtitle(
