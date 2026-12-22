@@ -9,7 +9,6 @@ export type PaneRestartSession = {
     readonly stopBegan: boolean
     current: () => boolean
     beforeStop: () => AgentPaneRestartRefusal | null
-    prepareInput: () => Promise<() => AgentPaneRestartRefusal | null>
     stopping: () => void
     signal: AbortSignal
     unconfirmed: () => void
@@ -45,9 +44,6 @@ export type AgentPaneRestartRefusal =
   | 'timeout'
   | 'superseded'
   | 'restart_unavailable'
-  | 'draft'
-  | 'typing'
-  | 'screen_unavailable'
   | 'resume_save_failed'
   | 'resume_conflict'
   | 'account_preparation_failed'

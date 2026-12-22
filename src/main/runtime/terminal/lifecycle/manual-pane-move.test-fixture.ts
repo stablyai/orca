@@ -1,4 +1,3 @@
-import { claudeIdle65, codexIdle65 } from '../input/terminal-move-screen.test-fixture'
 import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
@@ -32,7 +31,7 @@ export async function setupMove(
   scenario: string,
   initial: string
 ): Promise<MoveFixture> {
-  const agent = scenario === 'kept' || scenario === 'edited' ? 'codex' : 'claude'
+  const agent = scenario === 'kept' ? 'codex' : 'claude'
   const { runtime } = await createRuntime(db, {
     launchAgent: agent,
     size: { cols: 100, rows: 30 },
@@ -95,11 +94,5 @@ export async function setupMove(
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  runtime.onPtyData(PTY_ID, `\x1b[2J\x1b[H\x1b[?25l${emptyComposer(agent).join('\r\n')}`, 1)
-  await runtime['readCurrentTerminalWaitScreen'](PTY_ID)
   return { agent, runtime, store, pane, busy, id, launchConfig, terminal }
-}
-
-export function emptyComposer(agent: MoveFixture['agent']) {
-  return agent === 'codex' ? codexIdle65 : claudeIdle65
 }

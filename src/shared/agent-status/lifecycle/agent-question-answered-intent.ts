@@ -27,7 +27,7 @@ export function isAskUserQuestionTool(toolName: string | undefined): boolean {
   return normalized === 'askuserquestion' || normalized === 'requestuserinput'
 }
 
-export const QUESTION_ANSWER_ENTER_INPUTS: ReadonlySet<string> = new Set([
+const QUESTION_ANSWER_ENTER_INPUTS: ReadonlySet<string> = new Set([
   '\r',
   '\n',
   '\r\n',

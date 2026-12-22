@@ -34,8 +34,7 @@ const COMPOSER_PROMPT_PREFIX = /^\s*[\u276F\u203A\u00BB]\s?/
 export const COMPOSER_FRAME_LINE = /^[\u2500\u2501-]{8,}\s*$/
 export const COMPOSER_TOP_FRAME_PREFIX = /^[\u2500\u2501-]{8,}/
 // Codex can follow the model with reasoning effort and service tier (`gpt-5.4 high Fast`).
-export const CODEX_FOOTER_LINE =
-  /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
+const CODEX_FOOTER_LINE = /^\s*(?:gpt-\S+|o\d\S*)(?:\s+[\w-]+){0,2}\s+[\u00B7\u2022]\s+\S.*$/i
 // Codex marks a draft scrolled past its top with a dim up arrow (U+2191) right of the prompt row's text.
 const CODEX_SCROLL_INDICATOR_END = /\u2191\s*$/
 

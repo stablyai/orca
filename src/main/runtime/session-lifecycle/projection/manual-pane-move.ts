@@ -185,27 +185,17 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
       } catch {
         return failure('preflight_failed')
       }
-      let interrupted = false
-      let stopListening: (() => void) | undefined
       let submitted = false
       const manualMove = {
         current,
         beforeStop,
         get busy() {
-          return busy && !interrupted
+          return busy
         },
-        prepareInput: () => runtime.prepareMoveInputCheck(ptyId),
         get stopBegan() {
           return stopping
         },
         stopping: () => {
-          const facts = runtime.terminalRunFacts
-          const revision = facts.readTypedInputRevision(ptyId)
-          stopListening = facts.onInput((id) => {
-            if (id === ptyId && facts.readTypedInputRevision(id) !== revision) {
-              interrupted = true
-            }
-          })
           stopping = true
         },
         signal: controller.signal,
@@ -224,7 +214,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           useSelectedAccount: true,
           followupPrompt: ACCOUNT_MOVE_CONTINUATION,
           assertBeforeFollowup() {
-            if (!current() || interrupted) {
+            if (!current()) {
               throw new Error('startup_followup_expired')
             }
           }
@@ -282,20 +272,17 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
             }
           }
         }
-        const reason = interrupted
-          ? 'input_during_stop'
-          : !sameAccount()
-            ? 'superseded'
-            : busy && Date.now() >= deadline
-              ? 'timeout'
-              : result.keptOldAccount
-                ? 'kept_old_account'
-                : prompt === 'refused' || prompt === 'unconfirmed'
-                  ? `followup_${prompt}`
-                  : null
+        const reason = !sameAccount()
+          ? 'superseded'
+          : busy && Date.now() >= deadline
+            ? 'timeout'
+            : result.keptOldAccount
+              ? 'kept_old_account'
+              : prompt === 'refused' || prompt === 'unconfirmed'
+                ? `followup_${prompt}`
+                : null
         return { ...moved, prompt, reason }
       } finally {
-        stopListening?.()
         controller.abort()
       }
     }

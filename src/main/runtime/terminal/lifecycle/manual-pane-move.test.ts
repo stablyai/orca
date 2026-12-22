@@ -1,6 +1,5 @@
 import { writeFile } from 'node:fs/promises'
-import { claudePermission65 } from '../input/terminal-move-screen.test-fixture'
-import { setupMove, emptyComposer } from './manual-pane-move.test-fixture'
+import { setupMove } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -53,17 +52,14 @@ it.each([
   ['claim throws', 'working', 'working', 'untouched', 'none', 'preflight_failed'],
   ['history throws', 'working', 'working', 'untouched', 'none', 'history_unavailable'],
   ['clock rollback', 'working', 'working', 'untouched', 'none', 'timeout'],
-  ['\x1b', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
-  ['\x03', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
-  ['x', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
+  ['unsent idle', 'rest', 'rest', 'moved', 'none', null],
+  ['unsent working', 'working', 'working', 'moved', 'started', null],
   ['busy', 'working', 'working', 'moved', 'started', null],
   ['ordinary', 'needs-you', 'needs-you', 'moved', 'started', null],
   ['question', 'needs-you', 'needs-you', 'moved', 'started', null],
   ['finished', 'working', 'done', 'moved', 'none', null],
   ['idle', 'done', 'rest', 'moved', 'none', null],
   ['new turn', 'rest', 'working', 'untouched', 'none', 'turn_started'],
-  ['draft', 'rest', 'rest', 'untouched', 'none', 'draft'],
-  ['typing', 'working', 'working', 'untouched', 'none', 'typing'],
   ['lost assignment', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
   ['failed create', 'working', 'working', 'stopped', 'none', 'create_failed'],
   ['superseded', 'working', 'working', 'stopped', 'none', 'superseded'],
@@ -71,12 +67,12 @@ it.each([
   ['history', 'rest', 'rest', 'untouched', 'none', 'history_unavailable'],
   ['late stop', 'working', 'working', 'stopped', 'none', 'timeout'],
   ['late bind', 'working', 'working', 'moved', 'refused', 'timeout'],
-  ['refused', 'working', 'working', 'moved', 'refused', 'followup_refused'],
+  ['new input', 'working', 'working', 'moved', 'refused', 'followup_refused'],
   ['dialog', 'working', 'working', 'moved', 'refused', 'followup_refused'],
   ['wrong session', 'working', 'working', 'stopped', 'none', 'wrong_successor'],
   ['unholdable', 'working', 'working', 'untouched', 'none', 'worker_unavailable'],
   ['kept', 'working', 'working', 'moved', 'started', 'kept_old_account'],
-  ['edited', 'working', 'working', 'moved', 'unconfirmed', 'timeout'],
+  ['unconfirmed', 'working', 'working', 'moved', 'unconfirmed', 'timeout'],
   ['after enter', 'working', 'working', 'moved', 'started', 'superseded']
 ] as const)('%s', async (scenario, initial, final, stage, prompt, reason) => {
   const db = new OrchestrationDb(':memory:')
@@ -152,9 +148,6 @@ it.each([
     }
     let current = true
     controller.stopAndWait = async (ptyId) => {
-      if (scenario.length === 1) {
-        runtime.terminalRunFacts.recordInput(ptyId, 'driving', scenario)
-      }
       checkpoint = saved()
       exits.push(ptyId)
       if (scenario === 'late stop') {
@@ -171,8 +164,7 @@ it.each([
     Object.assign(runtime, {
       getAgentPromptActivity: (handle: string, id: string) => ({
         ...activity(handle, id),
-        workingSequence:
-          scenario !== 'edited' && prompts.length >= (scenario === 'kept' ? 3 : 2) ? 1 : 0
+        workingSequence: scenario !== 'unconfirmed' && prompts.length >= 2 ? 1 : 0
       }),
       resolveMobileSessionResumeCommand: () => ({
         command: `${agent} --resume ${SESSION_ID}`,
@@ -182,42 +174,31 @@ it.each([
         if (scenario === 'history throws') {
           throw new Error('history')
         }
-        phase = final
-        if (scenario === 'typing') {
-          vi.spyOn(runtime['terminalRunFacts'], 'readLastTypedInputAt').mockReturnValue(Date.now())
+        if (scenario === 'clock rollback') {
+          await gate.promise
         }
+        phase = final
         if (scenario === 'lost assignment') {
           db.completeDispatch(id!)
         }
         return { busy: scenario === 'history' }
       },
-      waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
-      readLaunchedAgentForeground: async () => 'agent',
-      launchedAgentHostProvesAgent: () => true,
-      readCurrentTerminalWaitScreen: async (id: string) => {
-        if (scenario === 'clock rollback') {
-          await gate.promise
+      waitForFreshWorkerComposer: async () => ({
+        satisfied: scenario !== 'dialog',
+        status: scenario === 'dialog' ? 'blocked' : 'ready'
+      }),
+      readLaunchedAgentForeground: async () => {
+        if (scenario === 'new input') {
+          runtime.terminalRunFacts.recordInput('new', 'driving', 'my draft')
         }
-        return {
-          sequence: runtime.getPtyOutputSequence(id),
-          lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
-            ? claudePermission65
-            : emptyComposer(agent),
-          draft:
-            id === PTY_ID
-              ? scenario === 'draft'
-                ? 'draft'
-                : undefined
-              : scenario === 'refused'
-                ? 'draft'
-                : agent === 'codex' && prompts.length
-                  ? scenario === 'edited'
-                    ? 'changed'
-                    : ACCOUNT_MOVE_CONTINUATION
-                  : undefined
-        }
-      }
+        return 'agent'
+      },
+      launchedAgentHostProvesAgent: () => true
     })
+    if (scenario.startsWith('unsent')) {
+      runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
+      runtime.onPtyData(PTY_ID, '❯ unsent text', 1)
+    }
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
     if (scenario === 'idle') {
       snapshot.paneKeyByPty.set(PTY_ID, PANE_KEY.replace(/^[^:]+/, 'prior-tab'))
@@ -259,6 +240,7 @@ it.each([
       expect(checkpoint).toBe(SESSION_ID)
     }
     if (stage === 'moved') {
+      expect(saved()).toBe(SESSION_ID)
       expect(result).toMatchObject({ ptyId: 'new', keptOldAccount: scenario === 'kept' })
     }
     if (scenario === 'idle' || scenario === 'failed create') {
@@ -278,11 +260,7 @@ it.each([
     }
     expect(prompts).toEqual(
       prompt === 'started' || prompt === 'unconfirmed'
-        ? [
-            `\x1b[200~${ACCOUNT_MOVE_CONTINUATION}\x1b[201~`,
-            '\r',
-            ...(scenario === 'kept' ? ['\r'] : [])
-          ]
+        ? [`\x1b[200~${ACCOUNT_MOVE_CONTINUATION}\x1b[201~`, '\r']
         : []
     )
     if (scenario === 'failed create') {

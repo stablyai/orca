@@ -172,7 +172,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
-  manual?: { prepareInput: () => Promise<() => Refusal | null>; stopping: () => void }
+  manual?: { stopping: () => void }
   checkBeforeStop: () => Refusal | null
 }) {
   const { ptyController, pty, tabId, leafId, paneKey, providerSession, checkBeforeStop } = args
@@ -198,7 +198,6 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     release
   })
   const runStop = async () => {
-    const input = args.manual ? await args.manual.prepareInput() : undefined
     releasePaneCreate = ptyController.claimStablePaneCreate?.({
       worktreeId: pty.worktreeId,
       connectionId: null,
@@ -209,7 +208,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       preStopRefusal = 'busy'
       return false
     }
-    const refusal = checkBeforeStop() ?? input?.()
+    const refusal = checkBeforeStop()
     if (refusal) {
       preStopRefusal = refusal
       return false
