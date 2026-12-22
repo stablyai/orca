@@ -42,10 +42,11 @@ Bitbucket Cloud connects in-app from the same pane — **Connect** with **Email 
   Orca reads each file at the merge request's `diff_refs` commits through GitLab's raw file endpoint
   (`GET /projects/:id/repository/files/:file_path/raw`). GitLab before 15.7 has no merge request
   `diffs` endpoint, so Orca lists files through the older `changes` endpoint and still opens them in
-  the viewer. Orca reads every changed text file in full, up to its normal size limit, including
-  files GitLab marks as `too_large`. Files GitLab marks as binary show as binary without a read.
-  GitLab fills in `diff_refs` shortly after it creates a merge request. Until then, every file shows
-  its patch as colored rows. A file Orca cannot read shows the same rows with a Retry button.
+  the viewer. Orca lists the first 100 changed files of a merge request. It reads each listed text
+  file in full, up to its normal size limit, including files GitLab marks as `too_large`. Files
+  GitLab marks as binary show as binary without a read. GitLab fills in `diff_refs` shortly after it
+  creates a merge request. Until then, every file shows its patch as colored rows. A file Orca
+  cannot read shows the same rows with a Retry button.
 </Callout>
 
 ### Auto-merge
