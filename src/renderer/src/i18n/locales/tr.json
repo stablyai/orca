@@ -11034,8 +11034,8 @@
           "dd6f0a1d45": "Evcil Hayvan",
           "0e89a574ae": "Sağ alt köşede yüzen animasyonlu evcil hayvan.",
           "nativeChat": {
-            "resumeTitle": "Yeniden başlatmada çalışan sohbetleri sürdür",
-            "resumeCopy": "Orca kapatıldığında veya güncellendiğinde çalışmakta olan sohbetleri sürdürün.",
+            "resumeTitle": "Yeniden başlatmada çalışan ajanları sürdür",
+            "resumeCopy": "Orca yeniden başladığında kesintiye uğrayan sohbetleri sürdür. Bu bilgisayar yeniden başladığında desteklenen terminal ajanlarını da yeniden aç ve çalışmakta olanlardan devam etmelerini iste.",
             "resumeToggleLabel": "Yeniden başlatma sonrasında otomatik devam etmeyi aç/kapat",
             "shellEnvNamesLabel": "Kabuğunuzdan aktarılacak değişkenler",
             "shellEnvNamePlaceholder": "Değişken adı",

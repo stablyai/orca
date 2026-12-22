@@ -9930,8 +9930,8 @@
             "shellEnvTitle": "シェル変数をチャットと共有",
             "shellEnvCopy": "Claude と Codex はログインシェルでエクスポートした全変数を継承します。オフにすると共有する変数を選べます。",
             "shellEnvToggleLabel": "シェル環境の使用の切り替え",
-            "resumeTitle": "再起動時に実行中のチャットを再開",
-            "resumeCopy": "Orca の終了・更新時に作業中だったチャットを再開します。",
+            "resumeTitle": "再起動時に実行中だった Agent を再開",
+            "resumeCopy": "Orca の再起動時に中断したチャットを再開します。このコンピュータの再起動後は、対応するターミナル Agent も開き直し、作業中だったものに続行を指示します。",
             "resumeToggleLabel": "再起動後の自動再開の切り替え"
           },
           "agentDashboard": {
