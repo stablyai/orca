@@ -39,16 +39,6 @@ type RemoteCleanupHost = {
 // Remote legs by scan id, so cancelling a scan also closes its host-side work.
 const remoteScanControllers = new Map<string, AbortController>()
 
-// One fresh catalog read per repo per batch. Keep the first visible results in list order.
-export function orderCleanupScanTargets(ids: string[], visibleFirst = false): string[] {
-  const start = visibleFirst ? WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT : 0
-  if (ids.length - start <= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
-    return ids
-  }
-  const groups = Map.groupBy(start ? ids.slice(start) : ids, getRepoIdFromWorktreeId)
-  return ids.slice(0, start).concat([...groups.values()].flat())
-}
-
 async function scanLocalHost(
   args: WorkspaceCleanupScanArgs,
   signal: AbortSignal,
@@ -93,8 +83,8 @@ export async function scanWorkspaceCleanupHosts(
   onProgress?: (progress: WorkspaceCleanupScanProgress) => void
 ): Promise<WorkspaceCleanupScanResult> {
   const targets =
-    args.worktreeIds && args.worktreeIds.length > WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
-      ? { ...args, worktreeIds: orderCleanupScanTargets(args.worktreeIds, true) }
+    args.worktreeIds && args.worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT
+      ? { ...args, catalogPassId: args.catalogPassId ?? args.scanId }
       : args
   const controller = new AbortController()
   if (args.scanId) {
@@ -194,6 +184,7 @@ async function scanRemoteHost(
         'workspaceCleanup.scan',
         {
           ...(worktreeIds ? { worktreeIds } : {}),
+          ...(args.catalogPassId ? { catalogPassId: args.catalogPassId } : {}),
           ...(skipGitWorktreeIds !== undefined ? { skipGitWorktreeIds } : {}),
           ...(args.includeAllWorkspaces !== undefined
             ? { includeAllWorkspaces: args.includeAllWorkspaces }

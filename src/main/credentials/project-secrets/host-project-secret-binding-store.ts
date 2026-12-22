@@ -11,7 +11,8 @@ import {
   type HostProjectSecretBinding,
   type HostSecretBindingValue,
   type ProjectSecretBindingSummary,
-  type ProjectSecretCheckEntry
+  type ProjectSecretCheckEntry,
+  type ProjectSecretReadinessResult
 } from '../../../shared/project/secrets/project-secret-types'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
@@ -240,6 +241,10 @@ export class HostProjectSecretBindingStore {
     })
   }
 
+  bindingGeneration(projectId: string): string {
+    return this.resolver.generationFor(projectId)
+  }
+
   /** Resolve secret values on the executing host. Never send the returned env across IPC. */
   async resolveEnv(args: {
     projectId: string
@@ -247,11 +252,7 @@ export class HostProjectSecretBindingStore {
     connectors?: ProjectSecretConnectorsConfig
     stage?: 'build' | 'runtime' | 'all'
     fresh?: boolean
-  }): Promise<{
-    ready: boolean
-    resolvedEnv: Record<string, string>
-    entries: ProjectSecretCheckEntry[]
-  }> {
+  }): Promise<ProjectSecretReadinessResult> {
     if (args.declarations.length === 0) {
       return { ready: true, resolvedEnv: {}, entries: [] }
     }

@@ -1,6 +1,7 @@
 import {
   canReuseUnlockedListing,
-  probeWorktreeLock
+  probeWorktreeLock,
+  refreshRemovalRegistration
 } from '../../../workspaces/removal/worktree-removal-lock'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
@@ -40,10 +41,7 @@ import {
 import { assertGitCanRemoveMarker } from '../../../workspaces/removal/symlinked-git-marker'
 import { removeWorktreeLinkedPaths } from '../linked-paths/worktree-symlinks'
 import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import {
-  findRegisteredDeletableWorktree,
-  getRegisteredDeletableWorktree
-} from '../../../workspaces/removal/worktree-removal-safety'
+import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
   formatWorktreeRemovalError,
   isOrphanCompatiblePreflightError
@@ -72,8 +70,7 @@ export async function runRegisteredArchiveHook(args: {
     verifyCheckout: async () => {
       const guard = await captureAcceptedCheckoutGuard(path, markerOptions, accepted)
       if (!(await canReuseUnlockedListing(repo, registeredWorktree, guard.gitdir, localOptions))) {
-        const rows = await listWorktreesStrict(repo.path, localOptions)
-        const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
+        const current = await refreshRemovalRegistration(repo, path, localOptions)
         const lock = current.locked
           ? 'locked'
           : await probeWorktreeLock(repo, current, guard.gitdir, localOptions)
@@ -122,6 +119,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   refreshed: GitWorktreeInfo
   guard: AcceptedCheckoutGuard
   markerMissing: boolean
+  verifyUnlocked: () => Promise<void>
   removeLinkedPaths: () => Promise<void>
 } | null> {
   const { repo, registeredWorktree, force, localOptions, hasLocalOptions, linkedPaths } = args
@@ -188,6 +186,21 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     refreshed,
     guard,
     markerMissing,
+    verifyUnlocked: async () => {
+      // Git status and the watcher gate can outlive the lock state we first accepted.
+      const lock = await probeWorktreeLock(repo, refreshed, guard.gitdir, localOptions)
+      if (lock === 'unlocked') {
+        return
+      }
+      const current =
+        lock === 'unknown'
+          ? await refreshRemovalRegistration(repo, canonicalWorktreePath, localOptions)
+          : null
+      if (!current || current.locked) {
+        const error = createLockedWorktreeRemovalError(current?.lockReason)
+        throw args.canSkipLocked ? new PreflightWorktreeLockError(error.message) : error
+      }
+    },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(
         canonicalWorktreePath,

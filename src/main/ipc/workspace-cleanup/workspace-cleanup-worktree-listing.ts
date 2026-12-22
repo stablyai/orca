@@ -49,6 +49,10 @@ import { assertWslUncPathRunning, wslDistroForPath } from '../../wsl/filesystem/
 import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
 import { readDesktopWorktreeCatalog } from '../worktrees/listing/detected-worktree-scan-cache'
+import { peekWorktreeCatalog } from '../../workspaces/catalog/repo-worktree-catalog-owner'
+import type { WorktreeCatalogObservation } from '../../workspaces/catalog/repo-worktree-catalog-observation'
+
+const verifiedForPass = new WeakMap<WorktreeCatalogObservation, string>()
 
 export async function listCleanupGitWorktrees(
   store: RuntimeStore,
@@ -109,17 +113,28 @@ async function readSharedLocalCatalog(
   ) {
     return null
   }
+  const runtimeKey = resolveWorktreeScanRuntime(store, repo).runtimeKey
+  const passId = typeof catalogCheck === 'object' ? catalogCheck.passId : undefined
+  const known = passId && peekWorktreeCatalog(repo, runtimeKey)
+  const samePass =
+    known &&
+    known.current &&
+    !known.latestScanFailed &&
+    verifiedForPass.get(known.observation) === passId
   const { observation, superseded } = await readDesktopWorktreeCatalog(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as in the runtime catalog reader, the hygiene plan reads only settings, worktree meta and roots.
     store as unknown as Store,
     repo,
-    resolveWorktreeScanRuntime(store, repo).runtimeKey,
+    runtimeKey,
     gitOptions,
     false,
-    catalogCheck !== 'reuse'
+    catalogCheck !== 'reuse' && !samePass
   )
   if (!observation || superseded || observation.outcome.kind === 'failed') {
     return null
+  }
+  if (passId && !samePass) {
+    verifiedForPass.set(observation, passId)
   }
   return observation.outcome.kind === 'rows' ? observation.outcome.worktrees : []
 }

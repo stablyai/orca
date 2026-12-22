@@ -1,3 +1,6 @@
+import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
+import { getRegisteredDeletableWorktree } from './worktree-removal-safety'
 import { readRepoCommonDirFromGit } from '../../git/worktrees/catalog/worktree-list-reader'
 import { lstat, realpath } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
@@ -14,6 +17,15 @@ import {
   type LocalWorktreeFilesystemOptions
 } from './local-worktree-filesystem'
 import { wslUnlockedWorktreeScript } from './wsl-worktree-marker-script'
+
+export async function refreshRemovalRegistration(
+  repo: Repo,
+  path: string,
+  options?: LocalWorktreeFilesystemOptions
+): Promise<GitWorktreeInfo> {
+  const rows = await listWorktreesStrict(repo.path, options)
+  return getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
+}
 
 // The initial listing can outlive a lock change. Check just this checkout on the common path.
 export async function canReuseUnlockedListing(

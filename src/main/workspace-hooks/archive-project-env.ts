@@ -49,10 +49,7 @@ export async function archiveProjectEnv(
   }
   // Store records are mutable. Capture the grant before resolving project values.
   const { id, updatedAt } = grant
-  const isCurrent = () => {
-    const current = authorizedProject()
-    return current?.id === id && current.updatedAt === updatedAt
-  }
+  let bindingsCurrent: (() => boolean) | undefined
   const checkout = await archiveCheckoutIdentity(cwd)
   const { resolveProjectRuntimeContext } =
     await import('../runtime/project-context/project-runtime-context-resolver')
@@ -65,8 +62,24 @@ export async function archiveProjectEnv(
     repoId,
     principal: { kind: 'user-terminal' },
     stage: 'runtime',
+    resolveSecrets: async (params) => {
+      const { getHostProjectSecretBindingStore } =
+        await import('../credentials/project-secrets/host-project-secret-binding-store')
+      const bindings = getHostProjectSecretBindingStore()
+      const generation = bindings.bindingGeneration(id)
+      bindingsCurrent = () => bindings.bindingGeneration(id) === generation
+      return bindings.resolveEnv(params)
+    },
     timeoutMs: 3500
   })
+  const hasValues = Object.keys(env).length > 0
+  const isCurrent = () => {
+    const current = authorizedProject()
+    return (
+      current?.id === id &&
+      (!hasValues || (current.updatedAt === updatedAt && (bindingsCurrent?.() ?? true)))
+    )
+  }
   if (project?.id !== id || checkout !== (await archiveCheckoutIdentity(cwd)) || !isCurrent()) {
     throw new Error('Project or archive command changed. Review the settings and retry removal.')
   }
