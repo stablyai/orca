@@ -38,10 +38,10 @@ async function awaitPublication(data: string, id?: string) {
   }
   throw new PublicationPending(waiting)
 }
-async function launch(data: string, home: string) {
+async function launch(data: string, home: string, retry: boolean) {
   const { read, locked, load, publish } = profileAccounts(data)
   if (hasSecretStore()) {
-    await read(true)
+    await read(retry)
   } else if (!(await awaitPublication(data))) {
     return null
   }
@@ -53,20 +53,20 @@ async function launch(data: string, home: string) {
   }, home)
 }
 
-export const selectedAgyAccountId = (data: string, userHome = homedir()) =>
-  launches.run(data, () => launch(data, userHome))
+export const selectedAgyAccountId = (data: string, userHome = homedir(), retry = true) =>
+  launches.run(data, () => launch(data, userHome, retry))
 
-export async function pinnedProfile(data: string, id: string, home: string) {
+export async function pinnedProfile(data: string, id: string, home: string, retry = true) {
   if (!agyProfileRoutingEnabled()) {
     return requireAntigravityProfile(data, id, home)
   }
   const store = profileAccounts(data)
-  const state = hasSecretStore() ? await store.read(true) : await awaitPublication(data, id)
+  const state = hasSecretStore() ? await store.read(retry) : await awaitPublication(data, id)
   const row = state?.byId.get(id)
   assert(row && !row.retiring, 'Antigravity profile is unavailable.')
   assert(!row.needsReauth, SIGN_IN_AGAIN)
   if (row.pending) {
-    await store.fill(id, true)
+    await store.fill(id)
   }
   const dir = await requireAntigravityProfile(data, id, home)
   await assertCommitted(dir)

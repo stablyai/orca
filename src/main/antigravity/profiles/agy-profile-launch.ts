@@ -29,10 +29,10 @@ export { selectedAgyAccountId, pinnedProfile }
 const tokenName = slots.antigravityTokenFileForSlot
 export const terminalStore = (data: string, id: string) =>
   join(data, 'agy-sessions', nativeChatScratchFolderName(`terminal:${id}`))
-export async function selectedAgyProfile(data: string, userHome = homedir()) {
+export async function selectedAgyProfile(data: string, userHome = homedir(), retry = true) {
   if (agyProfileRoutingEnabled()) {
-    const accountId = await selectedAgyAccountId(data, userHome)
-    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome))
+    const accountId = await selectedAgyAccountId(data, userHome, retry)
+    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome, false))
     return profileDir && accountId ? { kind: 'managed' as const, accountId, profileDir } : null
   }
   const selection = await readAntigravityHostPointer(data, { userHome })
@@ -186,7 +186,7 @@ export async function resolveAgyProfileLaunch(
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
   const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
-  await pinnedProfile(data, basename(profile), user)
+  await pinnedProfile(data, basename(profile), user, false)
   return {
     program: capability.binaryPath,
     args:

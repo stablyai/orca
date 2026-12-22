@@ -152,16 +152,17 @@ export async function pinAgyCommand(
   }
   let pin = config?.agentEnv.ORCA_AGY_PIN
   let route: AgyTerminalRoute = null
+  const retry = env?.ORCA_AGY_USER_DATA !== data || !!env.ORCA_AGY_LAUNCHER
   try {
     if (pin === undefined) {
-      route = await selectedAgyProfile(data)
+      route = await selectedAgyProfile(data, homedir(), retry)
       pin = route ? `id:${route.accountId}` : 'default'
     } else if (pin !== 'default') {
       if (!pin.startsWith('id:')) {
         throw new Error('Invalid saved agy account.')
       }
       const accountId = pin.slice(3)
-      route = { accountId, profileDir: await pinnedProfile(data, accountId, homedir()) }
+      route = { accountId, profileDir: await pinnedProfile(data, accountId, homedir(), retry) }
     }
   } catch (error) {
     if (
