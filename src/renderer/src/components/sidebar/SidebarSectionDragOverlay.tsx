@@ -47,7 +47,7 @@ const sidebarSectionDragModifiers: Modifier[] = [
 
 // The workspace header's id follows its grouping.
 const sectionOfHeader = (id: string | number): SidebarSection =>
-  id === 'bots' || id === 'threads' ? id : 'projects'
+  id === 'bots' || id === 'bot-groups' || id === 'threads' ? id : 'projects'
 
 /** Dropping one section header on another swaps the two sections. */
 export function SidebarSectionDragArea({

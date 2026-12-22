@@ -25,8 +25,7 @@ import { openBotTemplates } from './templates/bot-templates-open'
 export function BotSidebarNewMenu({
   open,
   onOpenChange,
-  canCreateGroup,
-  hideNewGroupWhenUnavailable = false,
+  canCreateGroup = false,
   onNewBot,
   onImport,
   onNewGroup,
@@ -34,21 +33,17 @@ export function BotSidebarNewMenu({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  canCreateGroup: boolean
-  hideNewGroupWhenUnavailable?: boolean
+  canCreateGroup?: boolean
   onNewBot: () => void
   onImport: () => void
-  onNewGroup: () => void
+  /** Only provided in popped-out bot windows that do not render the top-level Bot Groups section. */
+  onNewGroup?: () => void
   onNewFolder?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const newBotLabel = t('bots.section.newBot', 'New bot')
-  const groupLabel = onNewFolder
-    ? t('bots.folders.newChat', 'New group chat')
-    : t('bots.groups.newGroup', 'New group')
-  const newLabel = onNewFolder
-    ? t('bots.folders.createMenu', 'New bot, group chat or folder')
-    : t('bots.section.new', 'New bot or group')
+  const groupLabel = t('bots.groups.newGroup', 'New group')
+  const newLabel = onNewFolder ? t('bots.folders.createBotMenu', 'New bot or folder') : newBotLabel
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <Tooltip>
@@ -75,7 +70,7 @@ export function BotSidebarNewMenu({
           <BotIcon />
           {newBotLabel}
         </DropdownMenuItem>
-        {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
+        {onNewGroup ? (
           <MenuItemBlockedReason
             reason={
               canCreateGroup
@@ -91,7 +86,7 @@ export function BotSidebarNewMenu({
               </DropdownMenuItem>
             )}
           />
-        )}
+        ) : null}
         {onNewFolder && (
           <DropdownMenuItem onSelect={onNewFolder}>
             <FolderPlus />

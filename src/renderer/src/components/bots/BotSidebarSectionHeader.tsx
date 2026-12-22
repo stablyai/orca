@@ -33,8 +33,8 @@ export function BotSidebarSectionHeader({
   onNewMenuOpenChange,
   canCreateGroup,
   onNewBot,
-  onImport,
-  onNewGroup
+  onNewGroup,
+  onImport
 }: {
   windowScoped: boolean
   standalone?: boolean
@@ -54,10 +54,10 @@ export function BotSidebarSectionHeader({
   showSearch: boolean
   newMenuOpen: boolean
   onNewMenuOpenChange: (open: boolean) => void
-  canCreateGroup: boolean
+  canCreateGroup?: boolean
   onNewBot: () => void
+  onNewGroup?: () => void
   onImport: () => void
-  onNewGroup: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const folders = React.useContext(FolderMenuContext)
@@ -118,10 +118,9 @@ export function BotSidebarSectionHeader({
               open={newMenuOpen}
               onOpenChange={onNewMenuOpenChange}
               canCreateGroup={canCreateGroup}
-              hideNewGroupWhenUnavailable={windowScoped}
               onNewBot={onNewBot}
-              onImport={onImport}
               onNewGroup={onNewGroup}
+              onImport={onImport}
               onNewFolder={folders ? () => folders.edit({ kind: 'new', keys: [] }) : undefined}
             />
           </>

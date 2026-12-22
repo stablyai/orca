@@ -2,7 +2,6 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
 import { useBots } from '@/lib/bot-catalog'
-import { useBotGroups } from '@/lib/bot-group-list'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { appStoreActions } from '@/store/actions'
@@ -87,10 +86,9 @@ export function SidebarBotsSectionGate({
   ...props
 }: SidebarBotsSectionProps & { sidebarOpen?: boolean }): React.JSX.Element {
   const botCount = useBots().length
-  const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
   const hasFolders = useSyncExternalStore(subscribeBotFolders, hasBotFolderPreference, () => false)
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || hasFolders
+  const listed = botCount > 0 || requestCount > 0 || hasFolders
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.

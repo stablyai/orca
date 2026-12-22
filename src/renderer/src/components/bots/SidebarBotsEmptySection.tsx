@@ -6,8 +6,6 @@ import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { BotSidebarNewMenu } from './BotSidebarNewMenu'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
 
-const noop = (): void => {}
-
 /**
  * The unfolded Bots section with nothing listed, in SidebarBotsSectionContent's exact markup for that
  * case, without the list, search, drag and preview machinery a listed bot needs.
@@ -74,15 +72,12 @@ export function SidebarBotsEmptySection({
               }
         }
         actions={
-          // A group needs two bots, so its menu row stays disabled here.
           <BotSidebarNewMenu
             open={newMenuOpen}
             onOpenChange={onNewMenuOpenChange}
-            canCreateGroup={false}
             onNewBot={openNewBot}
             onNewFolder={onNewFolder}
             onImport={openImport}
-            onNewGroup={noop}
           />
         }
       />

@@ -27,13 +27,22 @@ export function useBotSidebarRename(
   foldersEnabled: boolean,
   endForReveal: () => void,
   focusId: string | undefined,
-  cancelRename: boolean
+  cancelRename: boolean,
+  options?: { readonly foldGroupKey?: string; readonly revealKind?: 'all' | 'bot' | 'group' }
 ) {
+  const foldGroupKey = options?.foldGroupKey ?? group.BOTS_GROUP_KEY
   const [pendingRenameKey, setPendingRenameKey] = useState<string | null>(null)
-  const reveal = useBotsSidebarReveal(listRef, listShown, savedEntries, homeWorkers, () => {
-    endForReveal()
-    setPendingRenameKey(null)
-  })
+  const reveal = useBotsSidebarReveal(
+    listRef,
+    listShown,
+    savedEntries,
+    homeWorkers,
+    () => {
+      endForReveal()
+      setPendingRenameKey(null)
+    },
+    { foldGroupKey, revealKind: options?.revealKind }
+  )
   const revealId = pendingRenameKey ?? focusId ?? reveal.request?.target.entryKey
   useLayoutEffect(() => {
     if (revealId && foldersEnabled) {
@@ -49,8 +58,8 @@ export function useBotSidebarRename(
     cancelWorkerRename(reveal.request)
     endForReveal()
     setPendingRenameKey(entryKey)
-    if (useAppStore.getState().collapsedGroups.has(group.BOTS_GROUP_KEY)) {
-      appStoreActions.toggleCollapsedGroup(group.BOTS_GROUP_KEY)
+    if (useAppStore.getState().collapsedGroups.has(foldGroupKey)) {
+      appStoreActions.toggleCollapsedGroup(foldGroupKey)
     }
   }
   if (pendingRenameKey && (cancelRename || !arranged.some((e) => e.id === pendingRenameKey))) {

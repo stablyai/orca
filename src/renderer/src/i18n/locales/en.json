@@ -404,6 +404,9 @@
     },
     "threadsSplit": {
       "resize": "Resize threads"
+    },
+    "botGroupsSplit": {
+      "resize": "Resize bot groups and projects"
     }
   },
   "app": {
@@ -31244,7 +31247,6 @@
       "expand": "Expand Bots",
       "collapse": "Collapse Bots",
       "summary": "{{action}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
-      "new": "New bot or group",
       "expandAll": "Expand all bots",
       "collapseAll": "Collapse all bots",
       "emptyCardDetail": "Assign tasks or schedule work.",
@@ -35113,15 +35115,22 @@
       "items_other": "{{count}} items",
       "size_other": "{{count}} bots",
       "options": "Options for {{name}}",
-      "newChat": "New group chat",
-      "createMenu": "New bot, group chat or folder",
       "saveFailed": "Could not save bot folders on this device.",
       "incomplete": "Some pending decisions could not be loaded.",
       "openFailed": "Could not open this decision.",
       "last": "Last decision in this folder",
       "unavailable": "No pending decisions available.",
       "activity": "View activity",
-      "loadFailed": "Could not load pending decisions."
+      "loadFailed": "Could not load pending decisions.",
+      "createBotMenu": "New bot or folder"
+    },
+    "groupsSection": {
+      "expand": "Expand Bot Groups",
+      "collapse": "Collapse Bot Groups",
+      "search": "Search bot groups",
+      "title": "Bot Groups",
+      "summary": "{{action}}, {{total}} groups, {{unread}} unread",
+      "empty": "No bot groups yet"
     }
   },
   "plugins": {

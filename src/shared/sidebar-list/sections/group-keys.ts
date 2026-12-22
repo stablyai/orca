@@ -18,6 +18,8 @@ export const PINNED_GROUP_KEY = 'pinned'
 
 export const BOTS_GROUP_KEY = 'bots'
 
+export const BOT_GROUPS_GROUP_KEY = 'bot-groups'
+
 /** The whole Projects section, foldable while the Bots section sits above it. */
 export const PROJECTS_SECTION_GROUP_KEY = 'projects-section'
 

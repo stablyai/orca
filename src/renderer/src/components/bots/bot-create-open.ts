@@ -8,7 +8,10 @@ import {
 } from '@/lib/workspace/ownership/claim-created-in-window'
 import { isBotWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
+import {
+  BOTS_GROUP_KEY,
+  BOT_GROUPS_GROUP_KEY
+} from '../../../../shared/sidebar-list/sections/group-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { botErrorText } from './bot-presentation'
@@ -25,7 +28,13 @@ export function openCreatedBotGroup(group: BotGroup): void {
         )
       }
     }
-    await openBotGroup(group)
+    const opened = await openBotGroup(group)
+    if (opened !== null && !isBotWindow()) {
+      const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
+      if (collapsedGroups.has(BOT_GROUPS_GROUP_KEY)) {
+        toggleCollapsedGroup(BOT_GROUPS_GROUP_KEY)
+      }
+    }
   }
   void open().catch((error: unknown) =>
     toast.error(

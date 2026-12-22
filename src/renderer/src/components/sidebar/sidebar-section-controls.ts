@@ -1,4 +1,4 @@
-import { Bot, FolderClosed, MessagesSquare } from 'lucide-react'
+import { Bot, FolderClosed, MessagesSquare, Users } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { appStoreActions } from '@/store/actions'
@@ -22,7 +22,7 @@ export function useSidebarSectionControls(
 ) {
   const t = useTranslate()
   const botsEnabled = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
-  const { projects, bots, threads } = sidebarSectionVisibility(settings, botsEnabled)
+  const { projects, bots, botGroups, threads } = sidebarSectionVisibility(settings, botsEnabled)
   return {
     projects: {
       icon: FolderClosed,
@@ -30,7 +30,7 @@ export function useSidebarSectionControls(
       badge: undefined,
       description: undefined,
       checked: projects,
-      disabled: !bots && !threads,
+      disabled: !bots && !botGroups && !threads,
       onChange: (checked: boolean) => update({ showProjectsSection: checked })
     },
     bots: {
@@ -41,8 +41,19 @@ export function useSidebarSectionControls(
         ? t('settings.sidebarSections.botsUnavailable', 'Bots are turned off.')
         : undefined,
       checked: bots,
-      disabled: !botsEnabled || (!projects && !threads),
+      disabled: !botsEnabled || (!projects && !botGroups && !threads),
       onChange: (checked: boolean) => update({ showBotsSection: checked })
+    },
+    'bot-groups': {
+      icon: Users,
+      label: t('bots.groupsSection.title', 'Bot Groups'),
+      badge: undefined,
+      description: !botsEnabled
+        ? t('settings.sidebarSections.botsUnavailable', 'Bots are turned off.')
+        : undefined,
+      checked: botGroups,
+      disabled: !botsEnabled || (!projects && !bots && !threads),
+      onChange: (checked: boolean) => update({ showBotGroupsSection: checked })
     },
     threads: {
       icon: MessagesSquare,
@@ -50,7 +61,7 @@ export function useSidebarSectionControls(
       badge: t('terminal.attentionDeprecated.badge', 'Experimental'),
       description: undefined,
       checked: threads,
-      disabled: !projects && !bots,
+      disabled: !projects && !bots && !botGroups,
       onChange: (checked: boolean) => update({ showThreadsSection: checked })
     }
   }

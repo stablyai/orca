@@ -20,6 +20,7 @@ import {
   ACTIVITY_INBOX_STATUS_FILTER_VALUES,
   THREAD_READ_FILTER_VALUES
 } from '../../agent-status/presentation/agents-view-thread-filters'
+import { SIDEBAR_SECTIONS } from '../../sidebar-section-order'
 import { isReleaseChannel } from '../../updater/release-channel'
 import type { ReleaseChannel } from '../../updater/release-channel'
 import { ClientUiWorkspaceFilterFields } from './client-ui-workspace-filter-fields-params'
@@ -200,9 +201,14 @@ export const UiUpdateFields = lazyZodSchema(() =>
       workspaceBoardOpacity: z.number().finite().optional(),
       workspaceBoardColumnWidth: z.number().finite().optional(),
       sidebarBotsHeight: z.number().finite().nullable().optional(),
+      sidebarBotGroupsHeight: z.number().finite().nullable().optional(),
       sidebarThreadsHeight: z.number().finite().nullable().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
       sidebarThreadsPosition: z.number().finite().optional(),
+      sidebarSectionOrder: z
+        .array(z.enum(SIDEBAR_SECTIONS))
+        .max(SIDEBAR_SECTIONS.length)
+        .optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),
       _workspaceStatusesDefaultOrderMigrated: z.boolean().optional(),
       _workspaceStatusesReorderedDefaultRepaired: z.boolean().optional(),

@@ -389,6 +389,9 @@
     },
     "threadsSplit": {
       "resize": "調整討論串區域的高度"
+    },
+    "botGroupsSplit": {
+      "resize": "調整 Bot 群組與專案區域的大小"
     }
   },
   "app": {
@@ -32643,7 +32646,6 @@
       "expand": "展開 Bots",
       "collapse": "收合 Bots",
       "summary": "{{action}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個工作中",
-      "new": "新機器人或群組",
       "expandAll": "展開所有機器人",
       "collapseAll": "收合所有機器人",
       "emptyCardDetail": "指派任務或排定工作時間。",
@@ -34937,19 +34939,26 @@
       "items_one": "{{count}} 項",
       "size_other": "{{count}} 個機器人",
       "options": "{{name}} 的選項",
-      "newChat": "新增群組聊天",
-      "createMenu": "新增 bot、群組聊天或資料夾",
       "saveFailed": "無法在這台裝置上儲存 bot 資料夾。",
       "incomplete": "無法載入部分待決定的項目。",
       "openFailed": "無法開啟此待決定項目。",
       "last": "此資料夾中的最後一個待決定項目",
       "unavailable": "目前沒有待決定的項目。",
       "activity": "檢視活動",
-      "loadFailed": "無法載入待決定的項目。"
+      "loadFailed": "無法載入待決定的項目。",
+      "createBotMenu": "新建 bot 或資料夾"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
+    },
+    "groupsSection": {
+      "expand": "展開 Bot 群組",
+      "collapse": "摺疊 Bot 群組",
+      "search": "搜尋 Bot 群組",
+      "title": "Bot 群組",
+      "summary": "{{action}}，{{total}} 個群組，{{unread}} 個未讀",
+      "empty": "尚無 Bot 群組"
     }
   },
   "plugins": {

@@ -1,4 +1,4 @@
-import { BOTS_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { areVisibleBotSectionsFolded } from '../sidebar-section-visibility'
 import { projectGroupIdFromRepoId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '../../../../../shared/folder-workspaces/thread-home'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
@@ -65,19 +65,24 @@ export default function SidebarThreads({
   visible,
   standalone,
   projectsCollapsed,
-  projectsFirst
+  projectsFirst,
+  botsShown = false,
+  botGroupsShown = false
 }: {
   onOpen: () => void
   visible: boolean
   standalone: boolean
   projectsCollapsed: boolean
   projectsFirst: boolean
+  botsShown?: boolean
+  botGroupsShown?: boolean
 }) {
   const t = useTranslate()
   const savedHeight = useAppStoreKey('sidebarThreadsHeight')
   const botsFolded = useAppStoreKey(
     'collapsedGroups',
-    (groups) => projectsCollapsed && groups.has(BOTS_GROUP_KEY)
+    (groups) =>
+      projectsCollapsed && areVisibleBotSectionsFolded(groups, { botsShown, botGroupsShown })
   )
   const folded = useAppStoreKey('collapsedGroups', (groups) => !standalone && groups.has(FOLD_KEY))
   const profile = useAppStoreKey('activeOrcaProfileId')

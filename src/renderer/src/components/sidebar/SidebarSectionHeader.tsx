@@ -64,7 +64,9 @@ export function SidebarSectionHeader({
   const header = (
     <div
       ref={headerRef}
-      data-sidebar-section-header={fold || sectionId === 'bots' ? sectionId : undefined}
+      data-sidebar-section-header={
+        fold || sectionId === 'bots' || sectionId === 'bot-groups' ? sectionId : undefined
+      }
       data-sidebar-title-overlay={projectHeader && !fold?.collapsed ? '' : undefined}
       className={cn(
         'group/sidebar-header flex h-8 min-w-0 shrink-0 items-center justify-between px-2',

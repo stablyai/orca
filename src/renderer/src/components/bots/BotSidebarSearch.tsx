@@ -21,7 +21,7 @@ import {
   type BotSearchResultMenuActions
 } from './BotSearchResultRow'
 import { useBotSearchViewport } from './use-bot-search-viewport'
-import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
+import { setBotSidebarSearchHasQuery, type BotSidebarSearchSection } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
@@ -32,14 +32,16 @@ const ANNOUNCE_DELAY_MS = 400
 export function BotSidebarSearchButton({
   open,
   onToggle,
-  buttonRef
+  buttonRef,
+  label: labelOverride
 }: {
   open: boolean
   onToggle: () => void
   buttonRef: React.Ref<HTMLButtonElement>
+  label?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = t('bots.search.open', 'Search bots')
+  const label = labelOverride ?? t('bots.search.open', 'Search bots')
   return (
     // No tooltip while open, so it never covers the field.
     <Tooltip>
@@ -84,21 +86,25 @@ export function BotSidebarSearchHost({
   isDragArmed,
   panel,
   fillHeight = false,
+  searchLabel,
+  searchSection = 'bots',
   children
 }: {
   search: BotSidebarSearchState
   isDragArmed: () => boolean
   panel: SearchPanelProps
   fillHeight?: boolean
+  searchLabel?: string
+  searchSection?: BotSidebarSearchSection
   children: React.ReactNode
 }): React.JSX.Element {
   const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
   const { menuActions, shareDialog } = useBotSearchMenuActions(panel)
-  // Cmd+K leaves the list alone while it is hidden behind results.
+  // Cmd+K leaves this section's list alone while it is hidden behind results.
   useEffect(() => {
-    setBotSidebarSearchHasQuery(showingResults)
-    return () => setBotSidebarSearchHasQuery(false)
-  }, [showingResults])
+    setBotSidebarSearchHasQuery(showingResults, searchSection)
+    return () => setBotSidebarSearchHasQuery(false, searchSection)
+  }, [searchSection, showingResults])
   return (
     <div
       ref={regionRef}
@@ -148,6 +154,7 @@ export function BotSidebarSearchHost({
           onSupersede={supersede}
           menuActions={menuActions}
           onHasQueryChange={setHasQuery}
+          searchLabel={searchLabel}
         />
       ) : null}
       {/* Hidden, not unmounted, while results show: rows keep their chats and keep reading purposes. */}
@@ -170,13 +177,15 @@ function BotSidebarSearchPanel({
   onSelect,
   onSupersede,
   menuActions,
-  onHasQueryChange
+  onHasQueryChange,
+  searchLabel
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
   bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
   menuActions: BotSearchResultMenuActions
   onHasQueryChange: (hasQuery: boolean) => void
+  searchLabel?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
@@ -257,7 +266,7 @@ function BotSidebarSearchPanel({
     changeQuery('')
     inputRef.current?.focus()
   }
-  const label = t('bots.search.label', 'Search bots')
+  const label = searchLabel ?? t('bots.search.label', 'Search bots')
   const first = result.matches[0]
   // Nothing to list: the no-match line fills the held box under the field, centered in it.
   const empty = hasQuery && result.matches.length === 0

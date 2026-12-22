@@ -24,6 +24,8 @@ type WorkerRef = Pick<Worktree, 'id' | 'hostId'>
 
 export type SidebarBotsRevealTarget = {
   section: 'bots'
+  /** Set when the revealed row belongs to the Bot Groups section rather than Bots. */
+  isGroup?: true
   /** The bot's or group's row, `hostId/id`. */
   entryKey: string
   /** The bot chat whose tab is in front. */
@@ -179,7 +181,12 @@ export function resolveSidebarWorkspaceOwner(
     if (home.hidden) {
       return { section: 'none', reason: 'bot-hidden' }
     }
-    return { section: 'bots', entryKey: home.entryKey, hostDown: home.hostDown }
+    return {
+      section: 'bots',
+      entryKey: home.entryKey,
+      hostDown: home.hostDown,
+      ...(home.kind === 'group' ? { isGroup: true as const } : {})
+    }
   }
   // Bots off or Hide bot workspaces off: the worker's project lists it, as any workspace.
   if (!input.botsEnabled || !input.hideBotCreatedWorkspaces) {

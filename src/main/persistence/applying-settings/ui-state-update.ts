@@ -17,7 +17,10 @@ import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
-import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
+import {
+  normalizeSidebarSectionOrder,
+  normalizeSidebarThreadsPosition
+} from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
   normalizeExecutionHostScope,
@@ -167,6 +170,12 @@ export function updatePersistedUI(
           ? sanitizedUpdates.sidebarBotsHeight
           : operations.state.ui?.sidebarBotsHeight
       ) ?? undefined,
+    sidebarBotGroupsHeight:
+      normalizeSidebarBotsHeight(
+        sanitizedUpdates.sidebarBotGroupsHeight !== undefined
+          ? sanitizedUpdates.sidebarBotGroupsHeight
+          : operations.state.ui?.sidebarBotGroupsHeight
+      ) ?? undefined,
     sidebarThreadsHeight:
       normalizeSidebarBotsHeight(
         sanitizedUpdates.sidebarThreadsHeight !== undefined
@@ -177,6 +186,11 @@ export function updatePersistedUI(
       (sanitizedUpdates.sidebarProjectsFirst ?? operations.state.ui?.sidebarProjectsFirst) === true,
     sidebarThreadsPosition: normalizeSidebarThreadsPosition(
       sanitizedUpdates.sidebarThreadsPosition ?? operations.state.ui?.sidebarThreadsPosition
+    ),
+    sidebarSectionOrder: normalizeSidebarSectionOrder(
+      sanitizedUpdates.sidebarSectionOrder !== undefined
+        ? sanitizedUpdates.sidebarSectionOrder
+        : operations.state.ui?.sidebarSectionOrder
     ),
     syncTaskStatusFromWorkspaceBoard:
       sanitizedUpdates.syncTaskStatusFromWorkspaceBoard !== undefined

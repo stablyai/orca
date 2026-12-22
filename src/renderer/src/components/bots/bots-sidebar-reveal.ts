@@ -18,9 +18,13 @@ import {
 } from '../../../../shared/sidebar-list/sidebar-reveal-target'
 import {
   findBotsRevealElement,
+  matchesBotsRevealKind,
+  observeBotsRevealContainer,
   planBotsRevealTarget,
+  unfoldRevealGroups,
   wantedDepth,
-  type BotsRevealEntry
+  type BotsRevealEntry,
+  type BotsRevealKind
 } from './bots-sidebar-reveal-dom'
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
@@ -53,8 +57,10 @@ export function useBotsSidebarReveal(
   entries: readonly BotsRevealEntry[],
   homeWorkers: readonly BotHomeWorkersEntry[],
   /** Runs as a request starts: a search hiding the list ends, so the revealed row shows. */
-  beforeReveal: () => void
+  beforeReveal: () => void,
+  options?: { readonly revealKind?: BotsRevealKind; readonly foldGroupKey?: string }
 ): BotsRevealContextValue {
+  const { revealKind = 'all', foldGroupKey } = options ?? {}
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
   const live = useRef<LiveRequest | null>(null)
   const glow = useRef<BotsRevealGlow | null>(null)
@@ -213,18 +219,22 @@ export function useBotsSidebarReveal(
       }
       const target = readSidebarRevealTarget()
       const keyboardBot = detail?.target?.keyboardBotEntryKey
-      if (target.section !== 'bots' || (keyboardBot && keyboardBot !== target.entryKey)) {
+      if (
+        target.section !== 'bots' ||
+        !matchesBotsRevealKind(revealKind, target) ||
+        (keyboardBot && keyboardBot !== target.entryKey)
+      ) {
         return
       }
       beforeRevealRef.current()
       const store = useAppStore.getState()
-      const preserveFolds = keyboardBot ? store.collapsedGroups : undefined
-      const plan = planBotsRevealTarget(target, entriesRef.current, preserveFolds)
-      for (const key of plan.toUnfold) {
-        if (store.collapsedGroups.has(key)) {
-          store.toggleCollapsedGroup(key)
-        }
-      }
+      const plan = planBotsRevealTarget(
+        target,
+        entriesRef.current,
+        keyboardBot ? store.collapsedGroups : undefined,
+        foldGroupKey
+      )
+      unfoldRevealGroups(store.collapsedGroups, store.toggleCollapsedGroup, plan.toUnfold)
       stop(live.current)
       nonceRef.current += 1
       const next: BotsRevealRequest = {
@@ -261,7 +271,7 @@ export function useBotsSidebarReveal(
     return () => {
       window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onRequest)
     }
-  }, [attempt, finish, stop])
+  }, [attempt, finish, foldGroupKey, revealKind, stop])
 
   const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
     state.activeView === 'terminal' ? state.pendingRevealWorktree : null
@@ -282,23 +292,7 @@ export function useBotsSidebarReveal(
       return
     }
     attempt(entry)
-    let frame: number | null = null
-    const observer = new MutationObserver(() => {
-      if (frame !== null) {
-        return
-      }
-      frame = window.requestAnimationFrame(() => {
-        frame = null
-        attempt(entry)
-      })
-    })
-    observer.observe(container, { childList: true, subtree: true })
-    return () => {
-      observer.disconnect()
-      if (frame !== null) {
-        window.cancelAnimationFrame(frame)
-      }
-    }
+    return observeBotsRevealContainer(container, () => attempt(entry))
   }, [request, listShown, attempt, listRef])
 
   // What is in front moved (another workspace, tab or view): the request is stale; drop it.

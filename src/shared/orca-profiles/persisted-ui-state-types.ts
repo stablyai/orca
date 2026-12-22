@@ -40,6 +40,7 @@ import type { PersistedAutomationHostFilter } from '../automations/ownership/aut
 import type { PendingRuntimeRepoRemoval } from '../remote-runtime/host-catalog/pending-runtime-repo-removal'
 import type { BotFolderMirror } from '../bots/bot-folder-mirror'
 import type { BotSidebarView } from '../bots/bot-sidebar-view'
+import type { SidebarSection } from '../sidebar-section-order'
 
 export type PersistedUIState = {
   gitGraphFiltersByWorktree?: Record<string, GitHistoryRefs>
@@ -158,10 +159,13 @@ export type PersistedUIState = {
   workspaceBoardColumnWidth?: number
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  sidebarBotGroupsHeight?: number | null
   sidebarThreadsHeight?: number | null
   sidebarProjectsFirst?: boolean
   /** How many sidebar sections sit above Threads; absent keeps it last. */
   sidebarThreadsPosition?: number
+  /** Explicit top-level sidebar section order; absent derives from legacy order flags. */
+  sidebarSectionOrder?: SidebarSection[]
   syncTaskStatusFromWorkspaceBoard?: boolean
   /** Migrate reversed defaults once; never infer later user order from IDs/labels. */
   _workspaceStatusesDefaultOrderMigrated?: boolean

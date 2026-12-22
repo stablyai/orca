@@ -24,15 +24,21 @@ export type BotSidebarRowSelection = {
 
 const getBotEntryKey = (entry: BotSidebarSelectionEntry): string => entry.id
 
-const getBotSidebarScope = (): Element | null => document.querySelector('[data-bot-sidebar-list]')
+const getBotSidebarScope = (): Element | null =>
+  document.querySelector('[data-bot-sidebar-list]:not([data-bot-groups-sidebar-list])')
 
 /** Multi-selection state for the Bots sidebar, scoped independently from Projects. */
 export function useBotSidebarSelection(args: {
   readonly entries: readonly BotSidebarSelectionEntry[]
   readonly activeWorkspaceId: string | null
   readonly activeGroupId: string | null | undefined
+  readonly scopeSelector?: string
 }) {
-  const { entries, activeWorkspaceId, activeGroupId } = args
+  const { entries, activeWorkspaceId, activeGroupId, scopeSelector } = args
+  const getScope = useCallback(
+    () => (scopeSelector ? document.querySelector(scopeSelector) : getBotSidebarScope()),
+    [scopeSelector]
+  )
   const activeEntryId = useMemo(
     () =>
       entries.find((entry) =>
@@ -46,7 +52,7 @@ export function useBotSidebarSelection(args: {
   const selection = useListMultiSelection({
     items: entries,
     getKey: getBotEntryKey,
-    getScope: getBotSidebarScope
+    getScope
   })
 
   const {
