@@ -26,7 +26,6 @@ import {
   rejectClaudeBuiltinReset
 } from './claude-structured-dispatch-content'
 import { withClaudeMcpSkill } from '../mcp-skills/claude-mcp-skill-session'
-import { claudeNextJoinsCompactedRequest } from '../../cli-capabilities/claude-hook-event-versions'
 import { dispatchWriteOutcomeUnknownReason } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { DISPATCH_REJECTED_QUEUE_FULL } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import {
@@ -213,13 +212,9 @@ export async function dispatchClaudeTurn(
           checkTarget()
           pending.replay = arm()
           if (steers) {
-            // `now` ends the running step at once; its open turn carries on with this message. It
-            // would also abort and restart Claude's compaction, so `next` joins the request after
-            // the summary. Read at commit, after admission's wait, so the write sees current state.
-            message.priority =
-              session.compacting && claudeNextJoinsCompactedRequest(session.translator?.cliVersion)
-                ? 'next'
-                : 'now'
+            // `next` lets the running step finish, then Claude reads this message. It never aborts
+            // compaction either, since `next` joins the request after the summary.
+            message.priority = 'next'
             pending.replay.waiter.steers = true
           }
         })

@@ -250,7 +250,7 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
       })
     ).resolves.toMatchObject({ state: 'admitted' })
     const steerUuid = sentUuid(h.sent[1])
-    expect(h.sent[1]).toMatchObject({ uuid: steerUuid, priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ uuid: steerUuid, priority: 'next' })
 
     // Captured Trial 1 frames: steer aborts streaming before any assistant message is written.
     h.emit(11_980, {
@@ -609,7 +609,7 @@ describe('Claude steer during automatic compaction', () => {
     ).toMatchObject({ answeredInTurn: { via: 'steer' } })
   })
 
-  it('steers with now again once Claude reports the compaction over', async () => {
+  it('steers with next after compaction ends', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn()
@@ -624,31 +624,30 @@ describe('Claude steer during automatic compaction', () => {
     })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now on a CLI that holds a next message until the step after compaction', async () => {
+  it('steers with next during compaction on an older CLI', async () => {
     const h = openHarness()
     await h.startSession()
-    // Captured from claude 2.1.337: a `next` sent while compacting waits for that step's tools.
     await h.openFirstTurn('2.1.337')
     h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now when Claude names no CLI version', async () => {
+  it('steers with next when Claude names no CLI version', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn(null)
     h.emit(11_910, { type: 'system', subtype: 'status', status: 'compacting', uuid: 'cs-1' })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
-  it('steers with now while only a subagent compacts', async () => {
+  it('steers with next while only a subagent compacts', async () => {
     const h = openHarness()
     await h.startSession()
     await h.openFirstTurn()
@@ -661,7 +660,7 @@ describe('Claude steer during automatic compaction', () => {
     })
 
     await steer(h, 'client-2', 'also say BANANA')
-    expect(h.sent[1]).toMatchObject({ priority: 'now' })
+    expect(h.sent[1]).toMatchObject({ priority: 'next' })
   })
 
   it.each([
