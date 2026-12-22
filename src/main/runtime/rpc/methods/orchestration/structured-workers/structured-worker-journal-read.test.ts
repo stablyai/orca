@@ -361,6 +361,23 @@ describe('structured worker journal tailing and cursor continuation', () => {
     }
   })
 
+  it.each([
+    'The structured session was already closed, so its journal could not be preserved.',
+    "None of this conversation's 2 sessions could be read, so its journal could not be preserved.",
+    'The latest session of this conversation was already closed, so its journal could not be preserved; earlier sessions were.',
+    'The latest 12 sessions of this conversation were already closed, so their journals could not be preserved; earlier sessions were.'
+  ])('reports lost v1 session history at EOF: %s', (warning) => {
+    const saved = { messages: [], limited: false, warnings: [warning] }
+    const tail = readSaved(saved)
+    const idle = readSaved(saved, tail.cursor)
+    expect(idle.cursor).toBe(tail.cursor)
+    for (const result of [tail, idle]) {
+      expect(result.transcript.limited).toBe(false)
+      expect(result.contentComplete).toBe(false)
+      expect(result.clipping).toEqual(['journal_unavailable'])
+    }
+  })
+
   it('reports multiple saved losses once and preserves them at the end of the archive', () => {
     const saved = boundStructuredJournalTail([
       journalMessage(0, 'x'.repeat(1_500)),

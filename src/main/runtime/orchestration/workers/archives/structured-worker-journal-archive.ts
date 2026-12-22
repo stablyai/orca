@@ -4,7 +4,10 @@ import type { AgentType } from '../../../../../shared/agent-status/contracts/age
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import { projectStructuredItemsToNativeChat } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { boundWorkerTranscriptTail } from '../transcripts/worker-transcript-payload'
+import {
+  boundWorkerTranscriptTail,
+  PAYLOAD_WARNINGS
+} from '../transcripts/worker-transcript-payload'
 
 /** A chat worker's output copy, saved by releases before references. */
 export type WorkerStructuredJournalArchive = {
@@ -14,6 +17,29 @@ export type WorkerStructuredJournalArchive = {
   messages: NativeChatMessage[]
   limited: boolean
   warnings: string[]
+}
+
+// V1 recorded lost sessions only in these warnings, even when it saved no messages.
+function journalUnavailable(warning: string): boolean {
+  return (
+    warning ===
+      'The structured session was already closed, so its journal could not be preserved.' ||
+    warning ===
+      'The latest session of this conversation was already closed, so its journal could not be preserved; earlier sessions were.' ||
+    /^None of this conversation's (?:[2-9]|[1-9]\d+) sessions could be read, so its journal could not be preserved\.$/.test(
+      warning
+    ) ||
+    /^The latest (?:[2-9]|[1-9]\d+) sessions of this conversation were already closed, so their journals could not be preserved; earlier sessions were\.$/.test(
+      warning
+    )
+  )
+}
+
+export function savedJournalClipping(warnings: readonly string[]): string[] {
+  return [
+    ...(warnings.some(journalUnavailable) ? ['journal_unavailable'] : []),
+    ...(warnings.some((warning) => PAYLOAD_WARNINGS.has(warning)) ? ['transcript_payload'] : [])
+  ]
 }
 
 // A session journal can grow without limit.

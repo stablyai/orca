@@ -6,7 +6,7 @@ import type { OrchestrationWorkerReadTranscriptResult } from '../../../../../../
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { WorkerStructuredJournalArchive } from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
+import * as archive from '../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import type { WorkerTerminalReleaseState } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import {
   readStructuredLineageJournalPage,
@@ -248,7 +248,7 @@ export function readArchivedStructuredJournal(args: {
   createdAt: string
   /** Only a SETTLED release proves the session is gone; `releasing` and `unknown` never do. */
   releaseState: WorkerTerminalReleaseState
-  archive: WorkerStructuredJournalArchive
+  archive: archive.WorkerStructuredJournalArchive
   cursor?: string | number
   limit?: number
 }): OrchestrationWorkerReadTranscriptResult {
@@ -306,8 +306,8 @@ function pageMessages(input: {
 }): OrchestrationWorkerReadTranscriptResult {
   const { end, ...page } = transcript.pageWorkerTranscriptMessages(input)
   const clipping = [...input.clipping, ...page.clipping]
-  if (input.alreadyBounded && input.warnings.some((w) => transcript.PAYLOAD_WARNINGS.has(w))) {
-    clipping.push('transcript_payload')
+  if (input.alreadyBounded) {
+    clipping.push(...archive.savedJournalClipping(input.warnings))
   }
   // Stamp the prefix through end so later revisions below it invalidate the next cursor.
   const sourceIdentity = input.identityAt(end)
