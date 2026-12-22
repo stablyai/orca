@@ -10,6 +10,9 @@ export type AvatarImageAgentStatus = {
   status: 'ready' | 'signed-out' | 'checking'
 }
 
+/** A sign-in check slower than this counts as ready, so it holds up neither the picker nor a run. */
+export const ANTIGRAVITY_SIGN_IN_LIMIT_MS = 3_000
+
 /** Installed agents that can make images, in preference order; empty hides Generate. */
 export type AvatarGenerationCapability = { agents: AvatarImageAgentStatus[] }
 
@@ -33,7 +36,7 @@ export const MAX_AVATAR_DESCRIPTION_CHARS = 500
 export type AvatarGenerationApi = {
   /** Runs only the agents' own quick commands; Antigravity comes back `checking`. */
   capability: () => Promise<AvatarGenerationCapability>
-  /** May start keychain helpers, so only an open picker asks. */
+  /** May start keychain helpers, so only an open picker asks. For display: `generate` checks again. */
   antigravitySignIn: () => Promise<'ready' | 'signed-out'>
   generate: (args: {
     requestId: string

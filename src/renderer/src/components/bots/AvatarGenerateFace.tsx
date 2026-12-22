@@ -156,8 +156,8 @@ function DescriptionField({
     ? t('bots.avatar.generate.tryAgain', 'Try again')
     : t('bots.avatar.generate.button', 'Generate')
   const allSignedOut = face.agents.length > 0 && face.agent === null
-  const ready =
-    face.description.trim().length > 0 && face.agent !== null && !face.checking && !running
+  const status = face.agents.find((entry) => entry.agent === face.agent)?.status
+  const ready = face.description.trim().length > 0 && status === 'ready' && !running
   const onlySignedOutAgent = allSignedOut && face.agents.length === 1 ? face.agents[0].agent : null
   const placeholder = onlySignedOutAgent
     ? t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
@@ -170,7 +170,7 @@ function DescriptionField({
     <AvatarGenerateAgentMenu
       agent={face.agent}
       agents={face.agents}
-      checking={face.checking}
+      checking={status === 'checking'}
       disabled={running}
       onSelectAgent={(next) => {
         face.selectAgent(next)

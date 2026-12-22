@@ -18,7 +18,12 @@ import {
 import { BotPictureCarousel, type BotPictureFace } from './BotPictureCarousel'
 import { GenerateField, GenerateFaceTile, type GenerateFace } from './AvatarGenerateFace'
 import { BotPictureRowFold } from './BotPictureRowFold'
-import { avatarGenerationApi, useOpenPickerSignInCheck } from './avatar-generation-capability-store'
+import {
+  avatarGenerationApi,
+  readAvatarCapability,
+  refreshAvatarCapability,
+  useAntigravitySignInCheck
+} from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { CUSTOM_FACE, pictureFaceOrder, type PictureFaceKey } from './bot-picture-face-order'
 
@@ -147,7 +152,13 @@ export function BotPicturePicker({
   const outlinePicker = useBotAvatarIntakeHost(rootRef, intake)
   // Desktop only: a paired web or phone client has no local agents to run.
   const withGenerate = avatarGenerationApi() !== null
-  useOpenPickerSignInCheck()
+  // Reopening the popover after signing in (or when the shared face stayed mounted) picks up ready agents.
+  useEffect(() => {
+    if (readAvatarCapability()?.some((entry) => entry.status === 'signed-out')) {
+      refreshAvatarCapability()
+    }
+  }, [])
+  useAntigravitySignInCheck()
   const order = pictureFaceOrder(custom ? custom.after : null)
   const currentKey: PictureFaceKey = showingCustom
     ? CUSTOM_FACE

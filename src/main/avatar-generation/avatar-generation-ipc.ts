@@ -36,25 +36,43 @@ const CAPABILITY_TTL_MS = 30_000
 // Reopening the picker after signing in can re-probe sooner than the full TTL, without probing on every generate.
 const SIGNED_OUT_REFRESH_MIN_MS = 2_000
 
-/** Shares one answer briefly. A failed one doesn't stick, and a signed-out one can be asked again sooner. */
-function briefAnswer<T>(ask: () => Promise<T>, isSignedOut: (answer: T) => boolean) {
-  let cached: { at: number; value: Promise<T>; hasSignedOut: boolean } | null = null
-  return {
-    read: (allowSignedOutRefresh = false): Promise<T> => {
-      const age = cached ? Date.now() - cached.at : Infinity
-      if (
-        cached &&
-        age <= CAPABILITY_TTL_MS &&
-        !(allowSignedOutRefresh && cached.hasSignedOut && age > SIGNED_OUT_REFRESH_MIN_MS)
-      ) {
-        return cached.value
-      }
-      const value = ask()
+export function registerAvatarGenerationHandlers(
+  agentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined,
+  ipc: IpcHandleRegistrar = ipcMain
+): void {
+  const runs = new Map<string, AbortController>()
+  let cached: {
+    at: number
+    value: Promise<AvatarGenerationCapability>
+    hasSignedOut: boolean
+  } | null = null
+
+  // Never fall back to the default account when the selected one fails to prepare.
+  const envFor: AvatarAgentEnv = async (agent) => {
+    const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
+    return prepared.ok ? prepared.env : null
+  }
+  const antigravitySignIn = async (env: NodeJS.ProcessEnv | undefined) =>
+    (await import('./antigravity-avatar-sign-in')).antigravityAvatarSignIn(env)
+  // Windows share a check still running; its answer is never kept.
+  let pickerSignIn: ReturnType<typeof antigravitySignIn> | null = null
+  let signedOutRuns = 0
+  const capability = (allowSignedOutRefresh = false): Promise<AvatarGenerationCapability> => {
+    const age = cached ? Date.now() - cached.at : Infinity
+    if (
+      !cached ||
+      age > CAPABILITY_TTL_MS ||
+      (allowSignedOutRefresh && cached.hasSignedOut && age > SIGNED_OUT_REFRESH_MIN_MS)
+    ) {
+      const value = probeAvatarGenerationCapability(envFor)
       const entry = { at: Date.now(), value, hasSignedOut: false }
       cached = entry
+      // A failed probe must not stick for the whole TTL; remember signed-out status for picker reopen refreshes.
       void value.then(
-        (answer) => {
-          entry.hasSignedOut = isSignedOut(answer)
+        (found) => {
+          if (cached === entry) {
+            entry.hasSignedOut = found.agents.some((item) => item.status === 'signed-out')
+          }
         },
         () => {
           if (cached === entry) {
@@ -63,40 +81,8 @@ function briefAnswer<T>(ask: () => Promise<T>, isSignedOut: (answer: T) => boole
         }
       )
       return value
-    },
-    forget: (): void => {
-      cached = null
     }
-  }
-}
-
-export function registerAvatarGenerationHandlers(
-  agentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
-  const runs = new Map<string, AbortController>()
-
-  // Never fall back to the default account when the selected one fails to prepare.
-  const envFor: AvatarAgentEnv = async (agent) => {
-    const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
-    return prepared.ok ? prepared.env : null
-  }
-  const installed = briefAnswer(
-    () => probeAvatarGenerationCapability(envFor),
-    ({ agents }) => agents.some((entry) => entry.status === 'signed-out')
-  )
-  // Apart from `installed`, so an answer about versions never passes for one about the sign-in.
-  const antigravitySignIn = briefAnswer(
-    async () => {
-      const { antigravityAvatarSignIn } = await import('./antigravity-avatar-sign-in')
-      const env = await envFor('antigravity')
-      return env === null ? 'ready' : antigravityAvatarSignIn(env ?? process.env)
-    },
-    (status) => status === 'signed-out'
-  )
-  const forgetSignIns = (): void => {
-    installed.forget()
-    antigravitySignIn.forget()
+    return cached.value
   }
 
   if (ipc === ipcMain) {
@@ -106,18 +92,19 @@ export function registerAvatarGenerationHandlers(
     ipcMain.removeHandler('avatarGeneration:cancel')
   }
   ipc.handle('avatarGeneration:capability', () =>
-    installed.read(true).catch((error: unknown) => {
+    capability(true).catch((error: unknown) => {
       console.error('[avatar-generation] Capability probe failed:', error)
       return { agents: [] } satisfies AvatarGenerationCapability
     })
   )
-  ipc.handle('avatarGeneration:antigravitySignIn', () =>
-    antigravitySignIn.read(true).catch((error: unknown) => {
-      console.error('[avatar-generation] Antigravity sign-in check failed:', error)
-      // Unknown, as when it is slow.
-      return 'ready' as const
-    })
-  )
+  ipc.handle('avatarGeneration:antigravitySignIn', () => {
+    pickerSignIn ??= envFor('antigravity')
+      .then((env) => (env === null ? 'ready' : antigravitySignIn(env)))
+      .finally(() => {
+        pickerSignIn = null
+      })
+    return pickerSignIn
+  })
 
   ipc.handle(
     'avatarGeneration:generate',
@@ -129,21 +116,17 @@ export function registerAvatarGenerationHandlers(
       runs.set(requestId, controller)
       const releaseOwner = abortWhenOwnerDocumentEnds(event.sender, controller)
       // The picker offers only agents the probe found; a stale pick is refused, not swapped.
-      const found = (await installed.read().catch(() => null))?.agents.find(
+      const found = (await capability().catch(() => null))?.agents.find(
         (entry) => entry.agent === agent
       )
-      const status =
-        found?.status === 'checking'
-          ? await antigravitySignIn.read().catch(() => undefined)
-          : found?.status
-      if (status !== 'ready') {
+      if (!found || found.status === 'signed-out') {
         releaseOwner()
         if (runs.get(requestId) === controller) {
           runs.delete(requestId)
         }
-        if (status === 'signed-out') {
+        if (found) {
           // The next click probes again, so signing in elsewhere takes effect at once.
-          forgetSignIns()
+          cached = null
           return { ok: false, error: 'signed-out', agent }
         }
         return { ok: false, error: 'unavailable', agent }
@@ -155,6 +138,17 @@ export function registerAvatarGenerationHandlers(
         }
         if (env === null) {
           return { ok: false, error: 'failed', agent }
+        }
+        if (agent === 'antigravity') {
+          const earlier = signedOutRuns
+          const signIn = await antigravitySignIn(env)
+          if (controller.signal.aborted) {
+            return { ok: false, error: 'canceled', agent }
+          }
+          // A run that ended signed out meanwhile knows better than this check.
+          if (signIn === 'signed-out' || signedOutRuns !== earlier) {
+            return { ok: false, error: 'signed-out', agent }
+          }
         }
         const prompt = avatarGenerationPrompt(description)
         const outcome = await runAvatarImageAgent({
@@ -170,7 +164,8 @@ export function registerAvatarGenerationHandlers(
           return { ok: true, agent, image: outcome.image }
         }
         if (outcome.error === 'signed-out') {
-          forgetSignIns()
+          cached = null
+          signedOutRuns += agent === 'antigravity' ? 1 : 0
         }
         return { ok: false, error: outcome.error, agent }
       } finally {

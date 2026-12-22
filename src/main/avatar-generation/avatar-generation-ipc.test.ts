@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as agyCredentials from '../antigravity/agy-credential-presence'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-handle-group'
 import * as imageRun from './avatar-image-agent-run'
@@ -35,47 +35,62 @@ async function write(path: string, contents: string): Promise<void> {
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'orca-agy-picture-ipc-'))
   await write('bin/agy', '#!/bin/sh\n[ "$1" = --version ] && echo 1.5.31\n')
-  await write('bin/codex', '#!/bin/sh\necho "image_generation  stable  true"\n')
 })
 afterEach(async () => {
   vi.restoreAllMocks()
   await rm(root, { recursive: true, force: true })
 })
 
-it.skipIf(process.platform === 'win32')(
-  'starts Antigravity only on a sign-in answer, never on a version-only one',
-  async () => {
+function register() {
+  const handlers = new Map<string, IpcHandleListener>()
+  registerAvatarGenerationHandlers(() => undefined, {
+    handle: (channel, listener) => handlers.set(channel, listener)
+  })
+  const call = (channel: string, args?: unknown): unknown =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the only reader of the event is mocked above.
+    handlers.get(channel)?.({} as Parameters<IpcHandleListener>[0], args)
+  return {
+    call,
+    generate: (requestId: string) =>
+      call('avatarGeneration:generate', { requestId, description: 'a fox', agent: 'antigravity' })
+  }
+}
+
+describe.skipIf(process.platform === 'win32')('Generate with Antigravity', () => {
+  it('checks the sign-in afresh, whatever the picker was told', async () => {
     const check = vi.spyOn(agyCredentials, 'agyCredentialPresence')
+    const run = vi.spyOn(imageRun, 'runAvatarImageAgent')
+    const { call, generate } = register()
+    await write(TOKEN_FILE, '{"token":"example"}')
+
+    await call('avatarGeneration:capability')
+    expect(check).not.toHaveBeenCalled()
+    expect(await call('avatarGeneration:antigravitySignIn')).toBe('ready')
+
+    await rm(join(root, TOKEN_FILE))
+    expect(await generate('a')).toEqual({ ok: false, error: 'signed-out', agent: 'antigravity' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('starts no second run once the first ended signed out while the second was still checking', async () => {
+    const check = vi.spyOn(agyCredentials, 'agyCredentialPresence').mockResolvedValueOnce('present')
+    let endFirst: (outcome: { ok: false; error: 'signed-out' }) => void = () => {}
     const run = vi
       .spyOn(imageRun, 'runAvatarImageAgent')
-      .mockResolvedValue({ ok: false, error: 'no-image' })
-    const handlers = new Map<string, IpcHandleListener>()
-    registerAvatarGenerationHandlers(() => undefined, {
-      handle: (channel, listener) => handlers.set(channel, listener)
-    })
-    const call = (channel: string, args?: unknown): unknown =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the only reader of the event is mocked above.
-      handlers.get(channel)?.({} as Parameters<IpcHandleListener>[0], args)
-    const generate = (agent: string) =>
-      call('avatarGeneration:generate', { requestId: 'r', description: 'a fox', agent })
+      .mockReturnValue(new Promise((resolve) => (endFirst = resolve)))
+    const { generate } = register()
+    const first = generate('a')
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1), { timeout: 10_000 })
 
-    expect(await call('avatarGeneration:capability')).toEqual({
-      agents: [
-        { agent: 'codex', status: 'ready' },
-        { agent: 'antigravity', status: 'checking' }
-      ]
-    })
-    await generate('codex')
+    let answer: (presence: 'locked') => void = () => {}
+    check.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    const second = generate('b')
+    await vi.waitFor(() => expect(check).toHaveBeenCalledTimes(2), { timeout: 10_000 })
+    endFirst({ ok: false, error: 'signed-out' })
+    await first
+    answer('locked')
+
+    expect(await second).toEqual({ ok: false, error: 'signed-out', agent: 'antigravity' })
     expect(run).toHaveBeenCalledTimes(1)
-    expect(check).not.toHaveBeenCalled()
-
-    // The version-only answer is still cached here.
-    expect(await generate('antigravity')).toMatchObject({ ok: false, error: 'signed-out' })
-    expect(check).toHaveBeenCalledTimes(1)
-    expect(run).toHaveBeenCalledTimes(1)
-
-    await write(TOKEN_FILE, '{"token":"example"}')
-    await generate('antigravity')
-    expect(run).toHaveBeenCalledTimes(2)
-  }
-)
+  })
+})

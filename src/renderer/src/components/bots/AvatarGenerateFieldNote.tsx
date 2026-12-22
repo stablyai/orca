@@ -83,26 +83,6 @@ export function sameNote(a: FieldNote, b: FieldNote | null): boolean {
   return b !== null && a.failure === b.failure && a.agent === b.agent
 }
 
-/** An agent that can't be picked, dimmed, with why beside it. */
-function BlockedAgentRow({
-  agent,
-  label,
-  children
-}: {
-  agent: AvatarImageAgent
-  label: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="flex min-h-7 items-center justify-between gap-2 py-0.5 pr-1 pl-2.5 text-[13px] leading-4 select-none">
-      <span aria-disabled="true" className="flex min-w-0 flex-1 py-1 opacity-45">
-        <AgentIconLabel icon={<AgentIcon agent={agent} size={14} />} label={label} />
-      </span>
-      {children}
-    </div>
-  )
-}
-
 /** Held back a moment, so a quick answer shows nothing. */
 function CheckingLabel(): React.JSX.Element {
   const t = useTranslate()
@@ -110,6 +90,44 @@ function CheckingLabel(): React.JSX.Element {
     <span className="shrink-0 text-xs font-normal text-muted-foreground transition-opacity delay-200 duration-0 starting:opacity-0">
       {t('bots.avatar.generate.checking', 'Checking…')}
     </span>
+  )
+}
+
+function BlockedAgentRow({
+  agent,
+  label,
+  checking,
+  onSignIn
+}: {
+  agent: AvatarImageAgent
+  label: string
+  checking: boolean
+  onSignIn: (agent: AvatarImageAgent) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex min-h-7 items-center justify-between gap-2 py-0.5 pr-1 pl-2.5 text-[13px] leading-4 select-none">
+      <span aria-disabled="true" className="flex min-w-0 flex-1 py-1 opacity-45">
+        <AgentIconLabel icon={<AgentIcon agent={agent} size={14} />} label={label} />
+      </span>
+      {checking ? (
+        <CheckingLabel />
+      ) : (
+        <DropdownMenuItem asChild variant="account-row-action" onSelect={() => onSignIn(agent)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
+              agent: label
+            })}
+            className="cursor-pointer"
+          >
+            {t('bots.avatar.generate.signIn', 'Sign in')}
+          </Button>
+        </DropdownMenuItem>
+      )}
+    </div>
   )
 }
 
@@ -216,29 +234,13 @@ export function AvatarGenerateAgentMenu({
           const entryLabel = getAgentLabel(entry.agent)
           if (entry.status !== 'ready') {
             return (
-              <BlockedAgentRow key={entry.agent} agent={entry.agent} label={entryLabel}>
-                {entry.status === 'checking' ? (
-                  <CheckingLabel />
-                ) : (
-                  <DropdownMenuItem
-                    asChild
-                    variant="account-row-action"
-                    onSelect={() => onSignIn(entry.agent)}
-                  >
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      aria-label={t('bots.avatar.generate.signInAgent', 'Sign in to {{agent}}', {
-                        agent: entryLabel
-                      })}
-                      className="cursor-pointer"
-                    >
-                      {t('bots.avatar.generate.signIn', 'Sign in')}
-                    </Button>
-                  </DropdownMenuItem>
-                )}
-              </BlockedAgentRow>
+              <BlockedAgentRow
+                key={entry.agent}
+                agent={entry.agent}
+                label={entryLabel}
+                checking={entry.status === 'checking'}
+                onSignIn={onSignIn}
+              />
             )
           }
           return (
