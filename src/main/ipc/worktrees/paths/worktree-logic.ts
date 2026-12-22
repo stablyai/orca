@@ -336,5 +336,20 @@ export function formatWorktreeRemovalError(
     .map((value) => value?.trim())
     .find(Boolean)
 
-  return details ? `${fallback} ${details}` : fallback
+  return details ? `${fallback} ${summarizeLongLines(details)}` : fallback
+}
+
+const REMOVAL_DETAIL_MAX_LINES = 20
+
+// A refused removal lists every dirty path; keep the first ones and say how to see the rest.
+function summarizeLongLines(details: string): string {
+  const lines = details.split(/\r?\n/u)
+  if (lines.length <= REMOVAL_DETAIL_MAX_LINES) {
+    return details
+  }
+  const omitted = lines.length - REMOVAL_DETAIL_MAX_LINES
+  return [
+    ...lines.slice(0, REMOVAL_DETAIL_MAX_LINES),
+    `…and ${omitted} more. Run \`git status --untracked-files=all\` in the worktree to see them all.`
+  ].join('\n')
 }
