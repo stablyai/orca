@@ -1,5 +1,6 @@
 export type FirstWorkBranchRenameEvent = {
   paneKey: string
+  isRemoteHost?: boolean
   /** Untrusted agent echo; use only as a fallback. */
   worktreeId: string | undefined
   tabId: string | undefined

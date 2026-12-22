@@ -72,7 +72,8 @@ export async function maybeAutoRenameBranchOnFirstWork(
   // Prefer authoritative tab mapping over an agent-echoed workspace ID.
   const tabId = parsePaneKey(event.paneKey)?.tabId ?? event.tabId
   const worktreeId = (tabId ? deps.resolveWorktreeIdForTab(tabId) : undefined) ?? event.worktreeId
-  if (!worktreeId) {
+  // Folder instance IDs can match across hosts. Only a local turn can name a local project.
+  if (!worktreeId || (event.isRemoteHost && deps.getFolderProject?.(worktreeId))) {
     return
   }
   const incarnation = deps.readIncarnation(worktreeId)

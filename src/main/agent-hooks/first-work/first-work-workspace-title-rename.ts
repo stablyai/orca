@@ -93,7 +93,12 @@ export async function runFolderWorkspaceTitleAutoRename(
   const generated = await generateBranchNameFromContext(
     resolved.context,
     resolvedParams.params,
-    target
+    target,
+    () =>
+      attempt.isCurrent() &&
+      !moving() &&
+      !changed() &&
+      deps.getSettings().autoRenameBranchFromWork === true
   )
   // Generation may outlive a manual rename or workspace removal.
   if (changed()) {

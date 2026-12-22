@@ -20,10 +20,10 @@ import { resolveGitRouteForHost } from '../../providers/execution-host-provider-
 import {
   guardWslUncPathAccess,
   runAsWslUserAct,
+  wslDistroForPath,
   wslGitRuntimeDistro
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-routing/local-git-runtime-route'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { readBranchChangesForNaming } from './first-work-branch-changes'
 import { runFirstWorkRename, type FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { clearFirstWorkAutomaticPause } from './first-work-generation-backoff'
@@ -120,7 +120,7 @@ function retryWslDistros(worktreeId: string, deps: FirstWorkRetryDeps): (string 
     parseWorkspaceKey(worktreeId)?.type === 'folder' || deps.getFolderProject?.(worktreeId)
       ? deps.getFolderWorkspacePath?.(worktreeId)
       : splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  return [runtime.kind === 'wsl' ? runtime.distro : null, path ? wslDistroForCommand(path) : null]
+  return [runtime.kind === 'wsl' ? runtime.distro : null, path ? wslDistroForPath(path) : null]
 }
 
 function lookupSource(

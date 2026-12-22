@@ -1,3 +1,4 @@
+import { isLocalHookConnectionId } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type * as FirstWorkBranchRename from './first-work-branch-rename'
 import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename'
 import { agentHookServer } from '../server/agent-hook-server'
@@ -26,6 +27,7 @@ export function installFirstWorkRenameHookSubscription(
     }
     const renameEvent = {
       paneKey: event.paneKey,
+      isRemoteHost: !isLocalHookConnectionId(event.connectionId),
       tabId: event.tabId,
       worktreeId: event.worktreeId,
       state: event.payload.state,
