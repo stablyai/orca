@@ -66,6 +66,7 @@ import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-com
 import { botItemCommentDraftKey, useBotItemCommentDraftEmpty } from './bot-item-comment-drafts'
 import { useMobileNativeChatDraftInputs } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
+import { useBotItemPageRevealAtBottom } from './use-bot-item-reveal-at-bottom'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
 
@@ -165,6 +166,8 @@ export function MobileBotItemPage({
     boxEmpty
   )
   const openAsk = view.item ? botItemOpenAsk(view.item, view.events) : null
+  const titleScroll = useBotItemPageTitleScroll(jump)
+  const reveal = useBotItemPageRevealAtBottom(itemKey, openAsk?.askId ?? null, jump, titleScroll)
   // A reply already on its way answers its question, before the host's read says so.
   const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
@@ -175,7 +178,9 @@ export function MobileBotItemPage({
     host: view.item ? { item: view.item, events: view.events } : null,
     send: quick,
     commentScope: `bot-item-comment:${uid}`,
-    hasDraft: !boxEmpty
+    hasDraft: !boxEmpty,
+    deferredUntilBottom: reveal.deferred,
+    onExpandDeferred: reveal.reveal
   })
   const commentField = useRef<TextInputInstance>(null)
   const allowHostFiles = !bot.shareViewer
@@ -196,7 +201,6 @@ export function MobileBotItemPage({
     onOpenFile: openLinkFile
   })
   const item = view.item
-  const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const stepRow =
@@ -253,14 +257,10 @@ export function MobileBotItemPage({
               contentContainerStyle={styles.content}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
-              onContentSizeChange={jump.onContentSizeChange}
-              onLayout={jump.onLayout}
-              onScroll={titleScroll.onScroll}
+              {...reveal.scrollProps}
               onScrollToTop={jump.tail.releaseFollow}
               onScrollBeginDrag={jump.tail.beginUserScroll}
-              onScrollEndDrag={jump.tail.endUserDrag}
               onMomentumScrollBegin={jump.tail.beginMomentum}
-              onMomentumScrollEnd={jump.tail.endMomentum}
               scrollEventThrottle={32}
             >
               <View style={[styles.head, !item.description && styles.titleOnly]}>
@@ -371,7 +371,7 @@ export function MobileBotItemPage({
             <MobileEdgeFade edge="bottom" color={colors.sheetSurface} />
             <MobileNativeChatFloatingControls
               showJumpToTail={jump.tail.showJumpToTail}
-              onJumpToTail={jump.jumpToTail}
+              onJumpToTail={reveal.onJumpToTail}
             />
           </View>
           <View
