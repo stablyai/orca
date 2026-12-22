@@ -1,6 +1,7 @@
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { hasComposerModalUnsavedDraft, type ComposerModalData } from './composer-modal-data'
 import { toast } from 'sonner'
+import { openFolderAsBlankWorkspace } from './open-folder-as-blank-workspace'
 import {
   formatWorkspaceCreateError,
   getWorkspaceCreateErrorToastMessage
@@ -291,24 +292,10 @@ function QuickTabBody({
     selectAddedProjectRepo,
     selectAddedProjectGroup
   })
-  const handleOpenFolderAsBlankWorkspace = useCallback(async (): Promise<void> => {
-    // Why: another modal can replace the composer while the picker or add is pending; remember which composer open this belongs to.
-    const openingModalData = useAppStore.getState().modalData
-    const path = await window.api.repos.pickFolder()
-    if (!path) {
-      return
-    }
-    // Why: one step from an empty composer to a folder workspace — the add action reuses or creates the folder project and reveals its workspace.
-    const added = await appStoreActions.addNonGitFolder(path, { runtimeEnvironmentId: null })
-    if (!added?.workspaceOpened) {
-      return
-    }
-    const state = useAppStore.getState()
-    if (state.activeModal !== 'new-workspace-composer' || state.modalData !== openingModalData) {
-      return
-    }
-    onClose()
-  }, [onClose])
+  const handleOpenFolderAsBlankWorkspace = useCallback(
+    () => openFolderAsBlankWorkspace(onClose),
+    [onClose]
+  )
   const isFolderWorkspaceTarget =
     cardProps.projectOptions.find((option) => option.id === cardProps.selectedProjectId)?.kind ===
     'project-group'

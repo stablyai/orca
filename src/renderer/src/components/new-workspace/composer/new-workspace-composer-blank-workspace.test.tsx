@@ -2,10 +2,13 @@
 
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type React from 'react'
+import { toast } from 'sonner'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import type { AddRepoPathOptions, NonGitFolderAddResult } from '@/store/repos/repo-state'
 import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+
+vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
 
 const host = vi.hoisted(() => ({
   pickFolder: vi.fn<() => Promise<string | null>>(),
@@ -207,6 +210,18 @@ it('leaves the composer open when the folder picker is dismissed', async () => {
 
   await openFolderAsBlankWorkspace()
 
+  expect(host.addNonGitFolder).not.toHaveBeenCalled()
+  expect(host.closeModal).not.toHaveBeenCalled()
+})
+
+it('reports the folder picker failure and leaves the composer open', async () => {
+  host.pickFolder.mockRejectedValue(
+    new Error("Error invoking remote method 'repos:pickFolder': Error: dialog unavailable")
+  )
+
+  await openFolderAsBlankWorkspace()
+
+  expect(toast.error).toHaveBeenCalledWith('dialog unavailable')
   expect(host.addNonGitFolder).not.toHaveBeenCalled()
   expect(host.closeModal).not.toHaveBeenCalled()
 })
