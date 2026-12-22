@@ -75,6 +75,56 @@ afterEach(async () => {
 })
 
 describe('plain-folder multi-repo TaskFolder lifecycle', () => {
+  it('keeps a tracked file that blocks an included path and copies the remaining includes', async () => {
+    const parentRoot = await createTempDir('orca-plain-include-parent-')
+    const taskRoot = path.join(await createTempDir('orca-plain-include-task-'), 'task')
+    const repo = path.join(parentRoot, 'api')
+    await fs.mkdir(repo)
+    initGitRepo(repo)
+    const git = (...args: string[]): void => {
+      execFileSync('git', args, { cwd: repo, stdio: 'ignore' })
+    }
+    await fs.writeFile(path.join(repo, 'config'), 'tracked config\n')
+    git('add', 'config')
+    git('commit', '-m', 'Track config on the base')
+    git('switch', '-c', 'source')
+    git('rm', 'config')
+    git('commit', '-m', 'Remove the flat config')
+    await fs.mkdir(path.join(repo, 'config'))
+    await fs.writeFile(path.join(repo, 'config', 'local.txt'), 'local config\n')
+    await fs.writeFile(path.join(repo, 'local-notes.txt'), 'notes to copy\n')
+    await fs.writeFile(
+      path.join(repo, 'orca.yaml'),
+      'worktree:\n  include:\n    - config/local.txt\n    - local-notes.txt\n'
+    )
+
+    const materialized = await materializePlainFolderTaskFolder({
+      plan: {
+        projectId: 'project',
+        anchor: {
+          memberId: 'anchor',
+          displayName: 'Project',
+          kind: 'folder',
+          sourcePath: parentRoot,
+          segment: 'project'
+        },
+        companions: [
+          { memberId: 'api', displayName: 'API', kind: 'git', sourcePath: repo, segment: 'api' }
+        ]
+      },
+      taskRootPath: taskRoot,
+      branchName: 'task',
+      baseBranch: 'main'
+    })
+
+    expect(materialized.members.map((member) => member.memberId)).toEqual(['api'])
+    const checkout = materialized.members[0]!.checkoutPath
+    expect(await fs.readFile(path.join(checkout, 'config'), 'utf8')).toBe('tracked config\n')
+    expect(await fs.readFile(path.join(checkout, 'local-notes.txt'), 'utf8')).toBe(
+      'notes to copy\n'
+    )
+  })
+
   it('materializes aligned worktrees + loose root symlinks and tears down safely without harming parent files', async () => {
     const parentRoot = await createTempDir('orca-plain-parent-')
     const taskRoot = path.join(await createTempDir('orca-plain-task-'), 'feat-billing')
