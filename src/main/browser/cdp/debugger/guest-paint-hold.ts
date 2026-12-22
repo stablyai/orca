@@ -2,7 +2,7 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 
 /** Draws a hidden guest while a capture or agent input needs its frames; returns its release. */
-export type CapturePaintHold = () => () => void
+export type CapturePaintHold = (purpose?: 'screenshot') => () => void
 
 function retainUntilSettled<T>(acquire: () => () => void, run: () => Promise<T>): Promise<T> {
   let release: () => void
@@ -38,4 +38,29 @@ export function holdPaintUntilCdpCaptureSettles<T>(
     () => acquireElectronDebugger(webContents).release,
     () => retainUntilSettled(holdPaint, capture)
   )
+}
+
+const pendingRepaints = new WeakSet<WebContents>()
+
+export function tryInvalidateGuest(webContents: WebContents, holdPaint?: CapturePaintHold): void {
+  if (!holdPaint) {
+    try {
+      webContents.invalidate()
+    } catch {
+      // Guest teardown can reject repaint requests; still try CDP.
+    }
+    return
+  }
+  // Hidden webviews can ignore invalidate(). Read one pixel without changing the clip or keeping the display awake.
+  if (pendingRepaints.has(webContents)) {
+    return
+  }
+  pendingRepaints.add(webContents)
+  const done = (): boolean => pendingRepaints.delete(webContents)
+  void holdPaintUntilSettled(holdPaint, () =>
+    webContents.capturePage(
+      { x: 0, y: 0, width: 1, height: 1 },
+      { stayHidden: true, stayAwake: false }
+    )
+  ).then(done, done)
 }
