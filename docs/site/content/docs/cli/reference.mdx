@@ -532,6 +532,15 @@ orca account rm --agent codex --account old@example.com         # forget a saved
 
 A selection applies to every agent of that provider launched on the host after it — the same switch as the status-bar account menu — not to a single workspace. An email shared by several accounts (one sign-in in two organizations) is refused; pass the id instead. Antigravity has no `system` default, and `account rm` never removes system credentials.
 
+Read the usage limits the Usage view shows, with each window's reset time and pace:
+
+```bash
+orca usage            # remaining %, reset countdown and pace per window
+orca usage --json     # result.providers[].windows[]: kind, remainingPercent, resetsAt, expectedRemainingPercent, pace
+```
+
+Pace compares what is left with an even spend across the window (`under_pace`, `on_pace`, `over_pace`, within 5 points counts as on pace). `stale: true` marks a last-known reading whose latest refresh failed. Freshness is best effort: the reply includes the stale-window refreshes that settle within a short wait, and slower ones finish later. A saved account with no reading yet is listed with `status: "unread"` (or `"fetching"` while its first read runs) and no windows. That includes an account selected only in a WSL distro, which this host doesn't read. If the active account's first read fails, its entry has `status: "error"`, the `error` and no windows. Antigravity entries carry `selected`, the saved account Orca tries to restore at launch. It can differ from the live login, and when restoring it would need a prompt, Orca can launch on the live login instead.
+
 ## Artifacts
 
 Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
