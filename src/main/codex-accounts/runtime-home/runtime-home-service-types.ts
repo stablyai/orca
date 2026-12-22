@@ -3,6 +3,7 @@ import type { CodexSettingsPromotionHomes } from '../../codex/configuration/sett
 import type { UsageReadingAccount } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
 export type CodexHomeLaunchOptions = {
+  onHistoryPrepared?: (check: () => Promise<void>) => void
   assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string

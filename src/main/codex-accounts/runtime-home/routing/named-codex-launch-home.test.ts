@@ -4,6 +4,7 @@ import {
   mkdirSync,
   realpathSync,
   renameSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync
@@ -182,6 +183,30 @@ it('refuses fresh and reused launches without replacing an unrelated history lin
     })
   ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
 })
+
+it.each([false, true])(
+  'fences a store retarget during hook admission (named=%s)',
+  async (named) => {
+    const { system, desktop } = await fixture(true)
+    const alias = join(testState.fakeHomeDir, 'selected')
+    const next = join(testState.fakeHomeDir, 'next')
+    mkdirSync(next)
+    symlinkSync(system, alias, 'junction')
+    vi.stubEnv('CODEX_HOME', alias)
+    const admission = await import('../../../agent-hooks/installation/agent-hook-birth-proof')
+    vi.spyOn(admission, 'pendingAgentHookBirthProof').mockImplementationOnce(async () => {
+      rmSync(alias)
+      symlinkSync(next, alias, 'junction')
+    })
+    await expect(
+      desktop.prepareCodexStructuredLaunch({
+        launchEnv: {},
+        targetAccount: named ? target(aId) : undefined
+      })
+    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
+    expect(realpathSync(alias)).toBe(realpathSync(next))
+  }
+)
 
 it('leaves a local edit pending when the attempt expires during hook admission', async () => {
   const { a, system, desktop } = await fixture(false)

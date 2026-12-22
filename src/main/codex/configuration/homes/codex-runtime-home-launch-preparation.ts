@@ -106,6 +106,10 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
         }
         await verification.check()
       } else {
+        options.onHistoryPrepared = (check) => {
+          verification.check = check
+          launchContext?.onVerified?.(check)
+        }
         runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, options)
       }
       if (launchContext?.reusePreparedLaunch) {
@@ -116,6 +120,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
             systemHomePath: getSystemCodexHomePath()
           })
         }
+        await verification.check?.()
         return runtimeHomePath
       }
       const launchesCodex = launchContext?.launchesCodex === true
@@ -216,6 +221,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       return runtimeHomePath
     } finally {
       if (!targetAccount && !configComplete) {
+        await verification.check?.()
         configPreparation.run()
       }
     }

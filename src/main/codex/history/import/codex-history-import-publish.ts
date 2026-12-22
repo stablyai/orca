@@ -21,6 +21,7 @@ export type StagedImport = {
   deletionEpoch: number
   /** The import setting is unchanged and Orca isn't quitting. */
   isCurrent: () => boolean
+  isStoreCurrent?: () => Promise<boolean>
   isHandled: () => boolean
 }
 
@@ -52,9 +53,7 @@ async function linkUnlessDeleted(job: StagedImport): Promise<'copied' | 'existin
     await writeFile(marker, '')
     try {
       // Checked again with nothing awaited before each link attempt, which is the publish.
-      const linked = stillWanted()
-        ? await linkStagedRollout(job.staged, job.final, stillWanted)
-        : 'refused'
+      const linked = await linkStagedRollout(job.staged, job.final, stillWanted, job.isStoreCurrent)
       if (linked === 'refused') {
         await rm(marker, { force: true, maxRetries: 3 })
       }

@@ -36,6 +36,7 @@ export type CodexHistoryImportArgs = {
   runId: string
   /** The import setting is unchanged and Orca isn't quitting. */
   isCurrent: () => boolean
+  isStoreCurrent?: () => Promise<boolean>
   /** Resolves once no launch waits for the history queue. */
   waitForLaunches: () => Promise<void>
   /** Runs a short publish job inside the history queue. */

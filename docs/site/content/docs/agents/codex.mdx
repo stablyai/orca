@@ -51,6 +51,8 @@ Orca installs its status hooks in the home each launch uses: its inherited `CODE
 
 Older builds ignore custom-home state and settings handoff journals. Before downgrading, stop Codex writers and finish pending settings edits in their original homes. Restart the current build with `CODEX_HOME` unset, sync each managed account, and verify that its runtime config and baseline both match the default source with no pending edits or source changes. Completing a custom-home handoff alone does not make downgrading safe.
 
+Older builds also cannot finish store-specific history index repairs, even for the default home. Before downgrading, check that the conversations you imported or shared appear in Codex’s resume list. If any are missing, use a build that supports store-specific repairs, select the original store, and launch a managed account with history sharing enabled to retry indexing. Keep the original transcripts and the `codex-account-history/index-pending-*` directories in Orca’s user data intact. Do not combine or rename repair directories across stores.
+
 ## Codex 0.157 and later
 
 If an Orca-managed account home is too long for Codex's background daemon socket, Orca turns off that daemon for the home so Codex can start. This applies whether you launch Codex from the agent picker or type `codex` in an Orca terminal. Orca keeps the account data in place and does not change your system `~/.codex/config.toml`.

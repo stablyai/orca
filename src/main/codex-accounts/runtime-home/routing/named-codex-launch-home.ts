@@ -77,7 +77,7 @@ export async function prepareNamedCodexLaunchHome(
     settings: () => GlobalSettings
     resolve: (account: CodexManagedAccount) => Promise<CodexSelfContainedManagedHomeResolution>
     managedAccountsRoot: string
-    prepared: (home: string, shared: boolean) => Promise<boolean>
+    captureReadiness: (home: string, shared: boolean) => () => Promise<boolean>
     prepareHistory: (home: string, shared: boolean, check: () => Promise<void>) => Promise<void>
   }
 ): Promise<string | null> {
@@ -156,6 +156,8 @@ export async function prepareNamedCodexLaunchHome(
     return contents && hasStoredCodexSubscription(contents) ? readCodexAuthIdentity(contents) : null
   }
   const initialSystemLogin = account ? null : await systemLogin()
+  let historyReady =
+    account && options.reusePreparedLaunch ? deps.captureReadiness(home, shared) : undefined
   const recheck = async (path: string | null = result) => {
     requireLaunch(path === result)
     check()
@@ -164,7 +166,7 @@ export async function prepareNamedCodexLaunchHome(
     if (account) {
       const contents = await readLogin()
       requireLaunch(contents && matchesNamedCodexLogin(contents, account))
-      requireLaunch(!options.reusePreparedLaunch || (await deps.prepared(home, shared)))
+      requireLaunch(!historyReady || (await historyReady()))
     } else {
       const login = await systemLogin()
       requireLaunch(
@@ -187,6 +189,7 @@ export async function prepareNamedCodexLaunchHome(
     requireLaunch(options.deferConfigSync)
     check()
     await deps.prepareHistory(home, shared, recheck)
+    historyReady = deps.captureReadiness(home, shared)
     await verify()
     check()
     options.deferConfigSync({ runtimeHomePath: home, systemHomePath: system, syncResources: true })

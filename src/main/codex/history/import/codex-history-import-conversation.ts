@@ -51,6 +51,9 @@ export async function copyConversationIntoStore(
     return 'failed'
   }
   try {
+    if ((args.isStoreCurrent && !(await args.isStoreCurrent())) || !args.isCurrent()) {
+      return 'refused'
+    }
     if ((await stageImportRollout(copy.from, staged)) === 'source-changed') {
       return 'refused'
     }
@@ -62,6 +65,7 @@ export async function copyConversationIntoStore(
         indexPendingDir: args.indexPendingDir,
         deletionEpoch,
         isCurrent: args.isCurrent,
+        isStoreCurrent: args.isStoreCurrent,
         isHandled: copy.isHandled
       })
     )

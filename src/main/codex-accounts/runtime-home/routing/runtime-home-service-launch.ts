@@ -47,15 +47,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   /** Prepare the launch home without waiting for background history bridging. */
-  prepareForCodexLaunch(
-    target?: CodexAccountSelectionTarget,
-    launchEnv?: NodeJS.ProcessEnv,
-    options?: CodexHomeLaunchOptions
-  ): Promise<string | null> {
-    return this.prepareForCodexLaunchInternal(target, launchEnv, options)
-  }
-
-  private async prepareForCodexLaunchInternal(
+  async prepareForCodexLaunch(
     target?: CodexAccountSelectionTarget,
     launchEnv?: NodeJS.ProcessEnv,
     options?: CodexHomeLaunchOptions
@@ -93,8 +85,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       initialStableHome,
       getSelfContainedAccount: () => this.getSelfContainedManagedHostAccount(),
       isHistoryShared: () => isCodexHistorySharedAcrossAccounts(this.store.getSettings()),
-      isPreparedForLaunch: (homePath, shared) =>
-        this.accountHistoryPasses.isPreparedForLaunch(homePath, shared),
+      captureReadiness: (home, shared) =>
+        this.accountHistoryPasses.captureLaunchReadiness(home, shared),
       ensureHistoryPrepared: !options?.assertHome
         ? (homePath) => this.prepareAccountHistory(homePath, { forLaunch: true })
         : undefined,
@@ -234,7 +226,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       })
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunchInternal(target, launchEnv, options)
+      return this.prepareForCodexLaunch(target, launchEnv, options)
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

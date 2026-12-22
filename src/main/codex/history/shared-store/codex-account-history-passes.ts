@@ -120,15 +120,18 @@ export class CodexAccountHistoryPasses {
     markerPath: () =>
       join(getOrcaUserDataPath(), 'codex-account-history', 'copies-cleanup-sent.json')
   })
-  async isPreparedForLaunch(accountHome: string, shared: boolean): Promise<boolean> {
+  captureLaunchReadiness(accountHome: string, shared: boolean): () => Promise<boolean> {
     const key = normalizeHome(accountHome)
-    const ready = await isSettledHistoryPassCurrent(
-      accountHome,
-      getSystemCodexHomePath(),
-      shared,
-      () => this.settledThisRun.get(key)
-    )
-    return ready && !this.requests.has(key)
+    const approved = this.settledThisRun.get(key)
+    const settled = () => this.settledThisRun.get(key)
+    return async () => {
+      const home = getSystemCodexHomePath()
+      const ready = await isSettledHistoryPassCurrent(accountHome, home, shared, settled)
+      return ready && settled() === approved && !this.requests.has(key)
+    }
+  }
+  isPreparedForLaunch(accountHome: string, shared: boolean): Promise<boolean> {
+    return this.captureLaunchReadiness(accountHome, shared)()
   }
 
   /** `forLaunch`: a launch waits on it, so it goes ahead of queued background passes. */

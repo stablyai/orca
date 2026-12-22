@@ -205,8 +205,9 @@ it('never acknowledges successor-store markers through a legacy default pending 
     expect(targetA.indexPendingDir).not.toBe(targetB.indexPendingDir)
     await mkdir(targetB.indexPendingDir, { recursive: true })
     await writeFile(join(targetB.indexPendingDir, marker), '')
+    const destinations: string[] = []
     vi.spyOn(stateDb, 'readCodexStateDbIndexedThreadsOffMain').mockImplementation(async (home) => {
-      expect(home).toBe(targetB.storeHome)
+      destinations.push(home)
       return { kind: 'ok', indexedIds: ['0199a1b2-c3d4-7e5f-8a9b-000000000003'] }
     })
     await writeFile(join(legacy, marker), '')
@@ -215,7 +216,8 @@ it('never acknowledges successor-store markers through a legacy default pending 
     requestHostCodexIndexHeal(legacy, targetA.storeHome, progress)
     paused = false
     requestHostCodexIndexHeal(targetB.indexPendingDir, targetB.storeHome, progress)
-    await vi.waitFor(async () => expect(await readdir(targetB.indexPendingDir)).toEqual([]))
+    await _internals.waitForHeals()
+    expect(await readdir(targetB.indexPendingDir)).toEqual([])
     expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true)
     expect(await readdir(legacy)).toEqual([marker])
     await rm(fallback)
@@ -223,7 +225,9 @@ it('never acknowledges successor-store markers through a legacy default pending 
     const directDefault = await resolveHistoryStoreState(fallback)
     expect(directDefault.indexPendingDir).not.toBe(legacy)
     requestHostCodexIndexHeal(legacy, directDefault.storeHome, progress)
-    await vi.waitFor(() => expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true))
+    await _internals.waitForHeals()
+    expect(destinations).toEqual([targetB.storeHome])
+    expect(hasIncompleteHostCodexIndexHeal(legacy)).toBe(true)
     expect(await readdir(legacy)).toEqual([marker])
   } finally {
     await rm(root, { recursive: true, force: true })

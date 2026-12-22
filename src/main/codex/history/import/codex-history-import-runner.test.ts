@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -17,6 +18,44 @@ import {
   resolveHistoryStoreState
 } from '../shared-store/codex-history-store-state'
 import { CodexHistoryImportRunner } from './codex-history-import-runner'
+
+it('discards staged history when the selected alias changes in the publish queue', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-import-retarget-'))
+  try {
+    const first = join(root, 'first')
+    const next = join(root, 'next')
+    const alias = join(root, 'selected')
+    const source = join(root, 'source')
+    const name = 'rollout-2026-11-18T10-00-00-0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a51.jsonl'
+    for (const home of [first, next, source]) {
+      mkdirSync(join(home, 'archived_sessions'), { recursive: true })
+    }
+    writeFileSync(join(source, 'archived_sessions', name), 'private history')
+    symlinkSync(first, alias, 'junction')
+    vi.stubEnv('CODEX_HOME', alias)
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'data'))
+    const runner = new CodexHistoryImportRunner({
+      publish: (job) => {
+        if (realpathSync(alias) === realpathSync(first)) {
+          rmSync(alias)
+          symlinkSync(next, alias, 'junction')
+        }
+        return job()
+      },
+      waitForLaunches: async () => {},
+      requestIndexHeal: () => {}
+    })
+    const run = () => runner.importHistory(() => ({ codexSessionSourceHome: { host: source } }))
+    await run()
+    expect(readdirSync(join(first, 'archived_sessions'))).toEqual([])
+    expect(readdirSync((await resolveHistoryStoreState(first)).indexPendingDir)).toEqual([])
+    await run()
+    expect(readFileSync(join(next, 'archived_sessions', name), 'utf8')).toBe('private history')
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 it('imports into each home once and preserves deletions when returning to a home', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-import-home-'))

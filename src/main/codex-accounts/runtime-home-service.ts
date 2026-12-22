@@ -26,7 +26,8 @@ export class CodexRuntimeHomeService extends CodexRuntimeHomeAuthSync {
       settings: () => this.store.getSettings(),
       resolve: (account) => this.resolveSelfContainedManagedHomeAsync(account),
       managedAccountsRoot: this.getManagedAccountsRoot(),
-      prepared: (home, shared) => this.accountHistoryPasses.isPreparedForLaunch(home, shared),
+      captureReadiness: (home, shared) =>
+        this.accountHistoryPasses.captureLaunchReadiness(home, shared),
       prepareHistory: (home, shared, beforePass) =>
         this.accountHistoryPasses.run(home, shared, { forLaunch: true, beforePass })
     })

@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { resolveHistoryStoreState } from '../shared-store/codex-history-store-state'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import {
+  historyStoreIdentity,
+  resolveHistoryStoreState
+} from '../shared-store/codex-history-store-state'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
@@ -86,18 +88,27 @@ export class CodexHistoryImportRunner {
       const { storeHome, ledgerPath, indexPendingDir } =
         await resolveHistoryStoreState(selectedHome)
       const heal = () => this.host.requestIndexHeal(storeHome, indexPendingDir)
-      const key = JSON.stringify([ledgerPath, normalizeRuntimePathForComparison(importHome)])
+      const key = JSON.stringify([ledgerPath, historyStoreIdentity(importHome)])
       if (Date.now() - (this.importedAt.get(key) ?? -Infinity) < IMPORT_INTERVAL_MS) {
         return
       }
       try {
+        let retired = false
         const copied = await importCodexHistory({
           importHome,
           storeHome,
           ledgerPath,
           indexPendingDir,
           runId: IMPORT_RUN_ID,
+          isStoreCurrent: async () => {
+            const current = await resolveHistoryStoreState(selectedHome).catch(() => null)
+            retired ||=
+              !current ||
+              historyStoreIdentity(current.storeHome) !== historyStoreIdentity(storeHome)
+            return !retired
+          },
           isCurrent: () =>
+            !retired &&
             !isCodexAccountHistoryWorkStopping() &&
             getSystemCodexHomePath() === selectedHome &&
             resolveImportHome(getSettings()) === importHome,
@@ -108,7 +119,7 @@ export class CodexHistoryImportRunner {
             return published
           }
         })
-        if (copied !== null) {
+        if (!retired && copied !== null) {
           this.importedAt.set(key, Date.now())
         }
       } finally {

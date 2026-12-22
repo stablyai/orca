@@ -55,7 +55,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
   initialStableHome: VerifiedStableHostLaunchHome | null
   getSelfContainedAccount: () => CodexManagedAccount | null
   isHistoryShared: () => boolean
-  isPreparedForLaunch: (homePath: string, shared: boolean) => Promise<boolean>
+  captureReadiness: (home: string, shared: boolean) => () => Promise<boolean>
   ensureHistoryPrepared?: (homePath: string) => Promise<void>
   resolveSelfContainedHomeAsync: (
     account: CodexManagedAccount
@@ -75,6 +75,40 @@ export async function prepareHostManagedAccountLaunch(deps: {
         syncResources?.()
       }
     : options?.deferConfigSync
+  const prepare = async (
+    account: CodexManagedAccount,
+    shared: boolean,
+    resolved: CodexSelfContainedManagedHomeResolution,
+    ready: () => Promise<boolean>,
+    assertHome?: CodexHomeLaunchOptions['assertHome']
+  ) => {
+    const home = await deps.prepareManagedHome(
+      account,
+      options?.unavailableManagedHomePath,
+      deferConfigSync,
+      assertHome,
+      resolved
+    )
+    if (home && resolved.kind === 'owned') {
+      const check = async () => {
+        if (
+          !(await ready()) ||
+          deps.isHistoryShared() !== shared ||
+          !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
+          (deps.initialStableHome &&
+            !codexAuthIdentityCurrent(
+              deps.initialStableHome.authHome,
+              deps.initialStableHome.authEpochBefore
+            ))
+        ) {
+          throw launchAccountFencedError()
+        }
+      }
+      options?.onHistoryPrepared?.(check)
+      await check()
+    }
+    return home
+  }
   if (options?.assertHome) {
     const account = deps.getSelfContainedAccount()
     const expectedAccount = deps.initialStableHome?.selfContained?.account ?? null
@@ -91,44 +125,42 @@ export async function prepareHostManagedAccountLaunch(deps: {
     if (!account) {
       return null
     }
-    if (
-      options.reusePreparedLaunch &&
-      !(await deps.isPreparedForLaunch(account.managedHomePath, deps.sharedBefore))
-    ) {
-      throw launchAccountFencedError()
-    }
     const { authHome, authEpochBefore } = deps.initialStableHome
     const preResolved = deps.initialStableHome.selfContained!.resolved
-    return deps.prepareManagedHome(
+    const assertCurrent = () => {
+      if (
+        !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
+        deps.isHistoryShared() !== deps.sharedBefore ||
+        !codexAuthIdentityCurrent(authHome, authEpochBefore)
+      ) {
+        throw launchAccountFencedError()
+      }
+    }
+    const ready = deps.captureReadiness(account.managedHomePath, deps.sharedBefore)
+    if ((options.reusePreparedLaunch || preResolved.kind === 'owned') && !(await ready())) {
+      throw launchAccountFencedError()
+    }
+    assertCurrent()
+    return prepare(
       account,
-      options.unavailableManagedHomePath,
-      deferConfigSync,
+      deps.sharedBefore,
+      preResolved,
+      ready,
       // Owned homes already passed assertHome + post-await ownership checks in assertStableHostLaunchHome.
       preResolved.kind === 'owned'
         ? undefined
         : async (home) => {
             await options.assertHome!(home)
-            if (
-              !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
-              (options.reusePreparedLaunch && deps.isHistoryShared() !== deps.sharedBefore) ||
-              !codexAuthIdentityCurrent(authHome, authEpochBefore)
-            ) {
-              throw launchAccountFencedError()
-            }
+            assertCurrent()
             const rechecked = await deps.resolveSelfContainedHomeAsync(account)
             if (rechecked.kind === 'indeterminate') {
               throw new ManagedCodexHomeTemporarilyUnavailableError()
             }
-            if (
-              rechecked.kind !== preResolved.kind ||
-              !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
-              (options.reusePreparedLaunch && deps.isHistoryShared() !== deps.sharedBefore) ||
-              !codexAuthIdentityCurrent(authHome, authEpochBefore)
-            ) {
+            assertCurrent()
+            if (rechecked.kind !== preResolved.kind) {
               throw launchAccountFencedError()
             }
-          },
-      preResolved
+          }
     )
   }
   const ensuredHistory = new Set<string>()
@@ -138,10 +170,8 @@ export async function prepareHostManagedAccountLaunch(deps: {
       return null
     }
     const currentShared = deps.isHistoryShared()
-    if (
-      options?.reusePreparedLaunch &&
-      !(await deps.isPreparedForLaunch(account.managedHomePath, currentShared))
-    ) {
+    const ready = deps.captureReadiness(account.managedHomePath, currentShared)
+    if (options?.reusePreparedLaunch && !(await ready())) {
       throw launchAccountFencedError()
     }
     const resolved = await deps.resolveSelfContainedHomeAsync(account)
@@ -151,18 +181,10 @@ export async function prepareHostManagedAccountLaunch(deps: {
       }
       continue
     }
-    if (
-      options?.reusePreparedLaunch &&
-      (deps.isHistoryShared() !== currentShared ||
-        !(await deps.isPreparedForLaunch(account.managedHomePath, currentShared)))
-    ) {
-      throw launchAccountFencedError()
-    }
-    if (
-      deps.ensureHistoryPrepared &&
-      resolved.kind === 'owned' &&
-      !(await deps.isPreparedForLaunch(resolved.homePath, currentShared))
-    ) {
+    if (resolved.kind === 'owned' && !(await ready())) {
+      if (options?.reusePreparedLaunch || !deps.ensureHistoryPrepared) {
+        throw launchAccountFencedError()
+      }
       const historyKey = `${resolved.homePath}\0${currentShared}`
       if (ensuredHistory.has(historyKey)) {
         throw new ManagedCodexHomeTemporarilyUnavailableError(
@@ -182,13 +204,7 @@ export async function prepareHostManagedAccountLaunch(deps: {
       }
       continue
     }
-    return deps.prepareManagedHome(
-      account,
-      options?.unavailableManagedHomePath,
-      deferConfigSync,
-      undefined,
-      resolved
-    )
+    return prepare(account, currentShared, resolved, ready)
   }
   throw new ManagedCodexHomeTemporarilyUnavailableError()
 }

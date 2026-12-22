@@ -212,6 +212,11 @@ function startHostCodexIndexHeal(key: string, request: HostHealRequest): void {
 }
 
 export const _internals = {
+  waitForHeals: async (): Promise<void> => {
+    while (hostHealsByPendingDir.size) {
+      await Promise.all(hostHealsByPendingDir.values())
+    }
+  },
   reset: (): void => {
     stopping = false
     hostHealsByPendingDir.clear()
