@@ -18,6 +18,8 @@ import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/ru
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods/mobile-delivery/bundled-mobile-web-bundle'
 import type { RuntimeRendererReloadFence } from '../runtime/session-graph/renderer-reload-fence'
+import { assertUniqueRuntimeGraphTabIds } from '../runtime/session-graph/runtime-graph-tab-ids'
+import { assertBrowserPageInventoryFrames } from '../runtime/session-tabs/inventory/mobile-session-inventory-base'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
 import { resolveBackendSenderWindow } from './backend-core-ipc-host'
 
@@ -126,6 +128,10 @@ export function registerBackendWindowGraphIpcHandlers({
       }
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
+      }
+      if (runtime.hasHeadlessAuthority) {
+        assertUniqueRuntimeGraphTabIds(graph.tabs)
+        assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
       }
       runtime.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')

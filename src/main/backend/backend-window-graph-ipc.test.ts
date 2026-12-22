@@ -609,6 +609,44 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     expect(runtime.getMobileDisplayMode('pty-a')).toBe('auto')
   })
 
+  it('keeps headless authority when a graph is rejected after promotion times out', async () => {
+    vi.useFakeTimers()
+    const runtime = createRealRuntime()
+    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    const h = createHarness(runtime)
+    const main = makeFakeWindow(94, 'main', MAIN_WINDOW_KEY)
+    const tab = {
+      tabId: TAB_A,
+      worktreeId: WORKTREE_A,
+      title: null,
+      activeLeafId: null,
+      layout: null
+    }
+    const graph = { leaves: [], rendererGeneration: 'gen-main' }
+    const sync = (tabs: (typeof tab)[]) =>
+      h.invoke('runtime:syncWindowGraph', main.event, { ...graph, tabs })
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    try {
+      const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
+      expect(runtime.getStatus().graphStatus).toBe('reloading')
+      vi.advanceTimersByTime(15_000)
+      expect(runtime.getStatus()).toMatchObject(headless)
+      timers.mockClear()
+
+      await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
+      expect.soft(runtime.getStatus()).toMatchObject(headless)
+      expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
+      await expect(sync([tab])).resolves.toMatchObject({
+        authoritativeWindowId: 94,
+        graphStatus: 'ready'
+      })
+    } finally {
+      timers.mockRestore()
+      h.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it('restores the agent list after a cancelled navigation even if the surviving document synced', async () => {
     vi.useFakeTimers()
     const runtime = createRealRuntime()
