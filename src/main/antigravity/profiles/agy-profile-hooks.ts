@@ -193,7 +193,13 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     if (mode === 'install' || mode === 'remove') {
       desired = mode
     }
-    const status = await host
+    let status: Status | undefined
+    let failure: { error: unknown } | undefined
+    try {
+      status = await host
+    } catch (error) {
+      failure = { error }
+    }
     const current = () =>
       shouldContinue() && (mode === 'status' || mode === 'refresh' || mode === desired)
     const { profileAccounts } = await import('./antigravity-profile-accounts.js')
@@ -202,8 +208,16 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
     let state: ProfileAccounts | null
     try {
       state = mode === 'status' ? await store.load() : await store.read()
-    } catch {
+    } catch (cause) {
       verified.clear()
+      if (failure) {
+        throw failure.error
+      }
+      if (mode === 'install' || mode === 'remove') {
+        throw new Error('Could not update hooks for saved Antigravity accounts. Try again.', {
+          cause
+        })
+      }
       const result = status ?? missing('')
       return { ...result, detail: result.detail ?? 'Could not check saved Antigravity accounts.' }
     }
@@ -216,7 +230,6 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
         verified.delete(dir)
       }
     }
-    const errors: unknown[] = []
     for (const dir of live) {
       if (!current()) {
         break
@@ -225,11 +238,13 @@ export function createProfileHooks(configStatus: typeof Hooks.configStatus) {
         const run = () => reconcileOne(data, dir, mode, current, install)
         await (mode === 'status' ? run() : paths.withAntigravityProfileLock(dir, run))
       } catch (error) {
-        errors.push(error)
+        if (mode !== 'status') {
+          failure ??= { error }
+        }
       }
     }
-    if (mode !== 'status' && errors.length) {
-      throw new AggregateError(errors, 'Could not reconcile Antigravity profile hooks.')
+    if (failure) {
+      throw failure.error
     }
     return profileHookStatus(status)
   }
