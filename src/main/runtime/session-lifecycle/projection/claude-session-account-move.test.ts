@@ -112,6 +112,13 @@ class TestRuntime extends OrcaRuntimeService {
     }
   }
 
+  replaceIncarnation(ptyId: string): void {
+    const pty = this.ptysById.get(ptyId)
+    if (pty) {
+      Object.assign(pty, { incarnationId: 'replaced' })
+    }
+  }
+
   /** Runs `onScan` at each check for the conversation live in another pane. */
   onLiveElsewhereScan(onScan: (scan: number) => void): void {
     let scans = 0
@@ -502,6 +509,29 @@ describe('moveClaudeSessionToAccount', () => {
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
     ).toEqual({ ok: false, reason: 'needs_sign_in' })
+    expect(stopped).toEqual([])
+  })
+
+  it('stops only the terminal it first read, though another takes its id while the account is prepared', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({
+      prepared: b.managedAuthPath,
+      onPrepare: () => runtime.replaceIncarnation('pty-1')
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'session_changed' })
     expect(stopped).toEqual([])
   })
 
