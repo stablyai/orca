@@ -210,11 +210,13 @@ export type AgentSessionConversationOwner = { sessionId: string; workspaceId: st
 type ConversationOwnerFacts = { owner?: AgentSessionConversationOwner }
 
 /** Why a queued card's Send refused the card itself, named by the reason it is refused with alone;
- *  `verificationUnavailable`: its bot group guard could not be asked just now. */
+ *  `verificationUnavailable`: its bot group guard could not be asked just now; `queuedCardChanged`:
+ *  the card changed underneath the Send. */
 const QUEUED_CARD_REFUSALS = [
   'continuationSuperseded',
   'mailOwnerUnconfirmed',
-  'verificationUnavailable'
+  'verificationUnavailable',
+  'queuedCardChanged'
 ] as const
 
 export type AgentSessionQueuedCardRefusal = (typeof QUEUED_CARD_REFUSALS)[number]

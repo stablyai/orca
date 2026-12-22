@@ -14,6 +14,7 @@ import {
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { QueuedMessageNotConsumableError } from '../../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { agentSessionRefusalNotice } from '../../../../../shared/agent-session/failures/agent-session-refusal-notice'
+import { BotFailureError } from '../../../../../shared/bots/bot-failure-copy'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -128,8 +129,11 @@ it('leaves mail queued ahead of a Send now and still sends the pressed card when
 })
 
 /** A running turn whose guard passes the card named `refused.id` at the Send's first check and
- *  refuses it at its own hand-off, as when it changed in between; steers ahead of it pass. */
-async function refusingPressedCard(): Promise<{
+ *  refuses it at its own hand-off with what `refusal` makes, as the bot group guard throws once its
+ *  turn ended in between, or as when the card changed; steers ahead of it pass. */
+async function refusingPressedCard(
+  refusal: (id: string) => Error = (id) => new QueuedMessageNotConsumableError(id, 'waiting')
+): Promise<{
   current: QueuedMessageTestRig
   refused: { id?: string }
 }> {
@@ -139,7 +143,7 @@ async function refusingPressedCard(): Promise<{
     hostDeps: {
       assertQueuedMessageAllowed: (_session, id, quiet) => {
         if (!quiet && id === refused.id && ++asked > 1) {
-          throw new QueuedMessageNotConsumableError(id, 'waiting')
+          throw refusal(id)
         }
       }
     }
@@ -147,29 +151,73 @@ async function refusingPressedCard(): Promise<{
   return { current, refused }
 }
 
-it('says the earlier steers went when the pressed card is refused after them', async () => {
-  const { current, refused } = await refusingPressedCard()
+it.each([
+  [
+    "the bot group guard's refusal",
+    () => new BotFailureError('groupTurnInactive'),
+    "Your earlier queued messages were sent, but this one wasn't. This group request or member is no longer active."
+  ],
+  [
+    'a card that changed',
+    (id: string) => new QueuedMessageNotConsumableError(id, 'waiting'),
+    "Your earlier queued messages were sent, but this one wasn't. Try again."
+  ]
+] as const)(
+  'says the earlier steers went when the pressed card meets %s after them',
+  async (_n, refusal, notice) => {
+    const { current, refused } = await refusingPressedCard(refusal)
+    await current.send('first').result
+    await eventually(() => expect(texts(current)).toContain('first'))
+    await current.send('second').result
+    const next = await queue(current, 'next')
+    // Its first check passes; only its hand-off, after the steer, is refused.
+    refused.id = next
+    const result = await current.sendNow(next)
+    expect(result).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'earlierQueuedMessagesSent' }
+      }
+    })
+    await eventually(() => expect(texts(current)).toContain('second'))
+    expect(texts(current)).not.toContain('next')
+    if (result.ok) {
+      throw new Error('expected a refusal')
+    }
+    expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe(notice)
+  }
+)
+
+it('says the earlier steers went and removes pressed mail no longer owed at its hand-off', async () => {
+  // Owed at the Send's first check, stale by its own hand-off.
+  let asked = 0
+  let stale = false
+  const current = await runningTurn({
+    hostDeps: { queuedAgentMessageOwed: () => (stale && ++asked > 1 ? 'stale' : 'owed') }
+  })
   await current.send('first').result
   await eventually(() => expect(texts(current)).toContain('first'))
   await current.send('second').result
-  const next = await queue(current, 'next')
-  // Its first check passes; only its hand-off, after the steer, is refused.
-  refused.id = next
-  const result = await current.sendNow(next)
+  await current.send('mail', undefined, { from: MAIL }).result
+  const mail = (await current.drafts()).at(-1)!.messageId
+  stale = true
+  const result = await current.sendNow(mail)
   expect(result).toMatchObject({
     ok: false,
     refusal: {
       code: 'agent_session_operation_invalid',
-      details: { reason: 'earlierQueuedMessagesSent' }
+      details: { reason: 'earlierQueuedMessagesSent', queuedCardRefusal: 'continuationSuperseded' }
     }
   })
   await eventually(() => expect(texts(current)).toContain('second'))
-  expect(texts(current)).not.toContain('next')
+  expect(texts(current)).not.toContain('mail')
+  expect((await current.drafts()).map((draft) => draft.messageId)).not.toContain(mail)
   if (result.ok) {
     throw new Error('expected a refusal')
   }
   expect(agentSessionRefusalNotice(result.refusal, 'send')).toBe(
-    "Your earlier queued messages were sent, but this one wasn't."
+    "Your earlier queued messages were sent, but this one wasn't. It no longer applies, so it was removed."
   )
 })
 

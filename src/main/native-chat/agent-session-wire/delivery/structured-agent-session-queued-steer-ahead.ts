@@ -17,11 +17,6 @@ import {
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { BotFailureError } from '../../../../shared/bots/bot-failure-copy'
-import type { AgentSessionRefusalDetailsByCode } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
-import {
-  refuse,
-  type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import {
   queuedCardPicksOtherAgent,
@@ -29,12 +24,23 @@ import {
   queuedSendOptions
 } from './structured-agent-session-queued-send-pick'
 import { tellQueuedMessageAdmitted } from '../operations/structured-agent-session-message-admitted'
+import { codexChoicesDifferFromOpeningSends } from '../options/structured-agent-session-message-options'
+import { QueuedSteersAheadBrokenError } from './structured-agent-session-queued-card-refusal'
+
+// What a Send answers when its pressed card is refused after steers went lives beside this file.
+export {
+  QueuedSteersAheadBrokenError,
+  earlierQueuedMessagesSentRefusal,
+  isQueuedCardRefusal,
+  queuedCardRefusalAnswer
+} from './structured-agent-session-queued-card-refusal'
 
 /** A person's steers still waiting ahead of a card Sent now, such as behind mail the agent has not
- *  read: they were meant for this turn first, so they go just before it. Mail or unsteerable ones
- *  stay, and so does each one a pause holds: a Stop holds only cards queued before it, so a steer
- *  sent after it still goes, as the drain would take it. One being edited is a barrier, as in the
- *  drain: no steer behind it goes ahead of it, though the pressed card still goes. */
+ *  read: they were meant for this turn first, so they go just before it. Mail stays, and so does
+ *  each one a pause or hold keeps: a Stop holds only cards queued before it, so a steer sent after
+ *  it still goes, as the drain would take it. One the drain would wait on is a barrier, as in the
+ *  drain: being edited, picking another agent, or unable to join this turn (other settings than the
+ *  turn running or opening). No steer behind it goes ahead of it, though the pressed card goes. */
 async function steersAheadOfSend(
   context: StructuredAgentSessionMutationContext,
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'journal'>,
@@ -72,28 +78,31 @@ async function steersAheadOfSend(
       break
     }
     if (
-      card.holdReason === null &&
-      !queuePauseHolding(pauses, card) &&
-      card.body.command === undefined &&
-      !queuedCardPicksOtherAgent(record, card, picksApply) &&
-      canSteerStructuredQueuedMessage(steering, card)
+      card.holdReason !== null ||
+      queuePauseHolding(pauses, card) ||
+      card.body.command !== undefined
     ) {
-      ahead.push(card)
+      continue
     }
+    // A turn still opening is checked as the pressed card is (queued-send-pick).
+    const opening =
+      record?.provider === 'codex' &&
+      work.activeTurnId() === null &&
+      codexChoicesDifferFromOpeningSends(
+        record,
+        queuedSendOptions(context, record, card, false, picksApply),
+        work.queueState().owedSendingSubmissions
+      )
+    if (
+      queuedCardPicksOtherAgent(record, card, picksApply) ||
+      !canSteerStructuredQueuedMessage(steering, card) ||
+      opening
+    ) {
+      break
+    }
+    ahead.push(card)
   }
   return ahead
-}
-
-/** A steer ahead of a Send broke, not refused, after others went: the Send answers that they went,
- *  and its pressed card stays queued behind the broken one. */
-export class QueuedSteersAheadBrokenError extends Error {
-  constructor(
-    readonly handedOver: number,
-    cause: unknown
-  ) {
-    super(`a steer ahead of a Send failed after ${handedOver} went`, { cause })
-    this.name = 'QueuedSteersAheadBrokenError'
-  }
 }
 
 /** The options and pick a steer handed over ahead of a Send carries: its own, as the queue reads them. */
@@ -142,13 +151,14 @@ export async function handOverSteersAheadOfSend(
       if (error instanceof QueuedMessageNotConsumableError) {
         continue
       }
-      // A steer its guard refuses was not handed over: it stays queued for the drain to hold or
-      // retry, and the card the person pressed still goes.
-      if (
-        error instanceof BotFailureError ||
-        error instanceof QueuedMessageAdmissionUnavailableError
-      ) {
+      // A steer its guard refuses was not handed over: it stays queued for the drain to hold, which
+      // then sends the ones behind it, and the card the person pressed still goes. One its guard
+      // could not be asked about waits for the drain's retry, so none behind it goes ahead of it.
+      if (error instanceof BotFailureError) {
         continue
+      }
+      if (error instanceof QueuedMessageAdmissionUnavailableError) {
+        break
       }
       // Earlier ones already reached the agent, so the Send says they went; the failure is logged.
       if (handedOver > 0) {
@@ -170,107 +180,6 @@ export async function handOverSteersAheadOfSend(
     })
   }
   return handedOver
-}
-
-/** Whether a Send's hand-off of its pressed card was refused rather than broken: it changed, its
- *  mail is no longer owed or can't be confirmed, or its guard turned it down. */
-export function isQueuedCardRefusal(error: unknown): boolean {
-  return (
-    error instanceof QueuedMessageNotConsumableError ||
-    error instanceof QueuedMessageNotOwedError ||
-    error instanceof BotFailureError ||
-    error instanceof QueuedMessageAdmissionUnavailableError
-  )
-}
-
-type EarlierQueuedMessagesSentDetails =
-  AgentSessionRefusalDetailsByCode['agent_session_operation_invalid']
-
-/** What refused the pressed card, in the fields its notice reads; none when it changed. */
-function refusedCardDetails(error: unknown): Omit<EarlierQueuedMessagesSentDetails, 'reason'> {
-  if (error instanceof BotFailureError) {
-    return { botFailure: error.data.botFailure }
-  }
-  if (error instanceof QueuedMessageAdmissionUnavailableError) {
-    return { queuedCardRefusal: 'verificationUnavailable' }
-  }
-  if (error instanceof QueuedMessageNotOwedError) {
-    return {
-      queuedCardRefusal: error.owed === 'stale' ? 'continuationSuperseded' : 'mailOwnerUnconfirmed'
-    }
-  }
-  return {}
-}
-
-/** The pressed card was refused after steers ahead of it were handed over: that they went, and why
- *  this one did not. An older client, which does not know the reason, falls back to the code's
- *  words: that the message was not sent. */
-export function earlierQueuedMessagesSentRefusal(refusal?: unknown): AgentSessionWireRefusal {
-  return refuse(
-    'agent_session_operation_invalid',
-    { reason: 'earlierQueuedMessagesSent', ...refusedCardDetails(refusal) },
-    'The earlier queued messages were sent ahead of this Send, but this message was not.'
-  )
-}
-
-/** A Send's answer when the hand-off of its pressed card threw: the refusal the person is shown, or
- *  undefined when the throw was no refusal and the Send rethrows it. */
-export async function queuedCardRefusalAnswer(
-  ctx: Pick<AgentSessionTurnContext, 'journal'>,
-  messageId: string,
-  error: unknown,
-  sentAhead: number
-): Promise<{ ok: false; refusal: AgentSessionWireRefusal } | undefined> {
-  // Logged where it broke; the pressed card was never handed over, so nothing names why.
-  if (error instanceof QueuedSteersAheadBrokenError) {
-    return { ok: false, refusal: earlierQueuedMessagesSentRefusal() }
-  }
-  // Steers handed over ahead of it already reached the agent, so whatever refused the pressed
-  // card, the notice says they went, this one did not, and why.
-  const refusedAfterSteers =
-    sentAhead > 0 && isQueuedCardRefusal(error)
-      ? { ok: false as const, refusal: earlierQueuedMessagesSentRefusal(error) }
-      : undefined
-  if (error instanceof QueuedMessageNotConsumableError) {
-    return (
-      refusedAfterSteers ?? {
-        ok: false,
-        refusal: {
-          code: 'agent_session_operation_invalid',
-          message: 'The queued message changed underneath this Send; try again.'
-        }
-      }
-    )
-  }
-  // Typed reasons, so desktop and phone say what happened: one notice, never this prose.
-  if (error instanceof QueuedMessageNotOwedError) {
-    if (error.owed === 'unavailable') {
-      return (
-        refusedAfterSteers ?? {
-          ok: false,
-          // Not only after a restart, so never the restart's words: refused before admission, so
-          // the same Send can be pressed again once the mailbox answers.
-          refusal: refuse(
-            'execution_owner_reconciling',
-            { reason: 'mailOwnerUnconfirmed' },
-            "Orca can't confirm this queued mail is still owed to this chat."
-          )
-        }
-      )
-    }
-    await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
-    return (
-      refusedAfterSteers ?? {
-        ok: false,
-        refusal: refuse(
-          'agent_session_operation_invalid',
-          { reason: 'continuationSuperseded' },
-          'This message no longer applies to this chat, so it was removed.'
-        )
-      }
-    )
-  }
-  return refusedAfterSteers
 }
 
 /** Asks the pressed card's guard and owed check before any steer goes ahead of it, so a card that

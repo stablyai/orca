@@ -271,7 +271,8 @@ const QUEUED_CARD_REFUSAL_WORDS: Record<
 > = {
   continuationSuperseded: ['queuedCardRemoved'],
   mailOwnerUnconfirmed: ['mailOwnerUnconfirmed', 'tryAgain'],
-  verificationUnavailable: ['waitMoment', 'tryAgain']
+  verificationUnavailable: ['waitMoment', 'tryAgain'],
+  queuedCardChanged: ['tryAgain']
 }
 
 /** A queued card's Send that handed earlier steers over and then had its card refused: that they

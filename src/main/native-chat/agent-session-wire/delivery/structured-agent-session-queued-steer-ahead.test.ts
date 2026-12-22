@@ -79,29 +79,48 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
   /** Each card the guard was asked about, and whether it was asked quietly. */
   const asked: [string, boolean][] = []
   const owed = new Map<string, QueuedMessageOwed>()
+  /** A write that breaks, by card: before it is written, or after. */
+  const breaks = new Map<string, 'before' | 'after'>()
+  /** The submissions written, by id. */
+  const written = new Set<string>()
   const journal = {
+    reads: { submission: async (id: string) => (written.has(id) ? { id } : undefined) },
     queuedMessages: {
       get: (id: string) => cards.get(id),
       list: async () => [...cards.values()],
       pauses: async () => [],
       editHeld: async (id: string) => editing.has(id),
       withdraw: async (ids: string[]) => {
+        if (breaks.has('withdraw')) {
+          throw new Error('withdraw failed')
+        }
         ids.forEach((id) => cards.set(id, { ...cards.get(id)!, state: 'withdrawn' }))
         return ids
       }
     },
     // As the journal does: the owed check is asked at the write, and a refusal writes nothing.
     appendSubmission: async (
-      input: { clientMessageId: string },
+      input: { clientMessageId: string; payloadFingerprint: string },
       consume: { messageId: string; owed?: () => QueuedMessageOwed }
     ) => {
+      // A card edited since it was read is not consumed.
+      if (cards.get(consume.messageId)?.fingerprint !== input.payloadFingerprint) {
+        throw new QueuedMessageNotConsumableError(consume.messageId, 'waiting')
+      }
       const answer = consume.owed?.()
       if (answer === 'stale' || answer === 'unavailable') {
         throw new QueuedMessageNotOwedError(consume.messageId, answer)
       }
+      if (breaks.get(consume.messageId) === 'before') {
+        throw new Error('disk full')
+      }
       handedOver.push(consume.messageId)
       submitted.set(consume.messageId, input.clientMessageId)
+      written.add(input.clientMessageId)
       cards.set(consume.messageId, { ...cards.get(consume.messageId)!, state: 'dispatched' })
+      if (breaks.get(consume.messageId) === 'after') {
+        throw new Error('lost the reply')
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the hand-off reads only these
@@ -148,7 +167,14 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
       await handOverQueuedCard(context, ctx, pressed, 'waiting', 'op-1', {})
       return { ok: true as const }
     } catch (error) {
-      const refused = await queuedCardRefusalAnswer(ctx, pressed.messageId, error, sentAhead)
+      const refused = await queuedCardRefusalAnswer(
+        context,
+        ctx,
+        pressed.messageId,
+        'op-1',
+        error,
+        sentAhead
+      )
       if (refused) {
         return refused
       }
@@ -162,6 +188,7 @@ function makeRig(rows: QueuedMessageRow[], setup: { work?: unknown } = {}) {
     guard,
     asked,
     owed,
+    breaks,
     sendNow,
     sendNowAnswer,
     state,
@@ -218,18 +245,24 @@ it.each([
   expect([rig.state('first'), rig.state('second')]).toEqual(['waiting', 'waiting'])
 })
 
+// The drain holds a card its guard refuses and sends the ones behind it, but retries one its guard
+// could not be asked about before any behind it.
 it.each([
-  ['a bot failure', () => new BotFailureError('groupTurnInactive')],
-  ['an unavailable guard', () => new QueuedMessageAdmissionUnavailableError(new Error('down'))]
+  ['a bot failure', () => new BotFailureError('groupTurnInactive'), ['first', 'third', 'pressed']],
+  [
+    'an unavailable guard',
+    () => new QueuedMessageAdmissionUnavailableError(new Error('down')),
+    ['first', 'pressed']
+  ]
 ])(
   'leaves a steer queued when its guard throws %s and still sends the pressed card',
-  async (_n, make) => {
+  async (_n, make, sent) => {
     rig = makeRig([card('first', 1), card('refused', 2), card('third', 3), card('pressed', 4)])
     rig.guard.set('refused', () => {
       throw make()
     })
     await rig.sendNow(rig.cards.get('pressed')!)
-    expect(rig.handedOver).toEqual(['first', 'third', 'pressed'])
+    expect(rig.handedOver).toEqual(sent)
     expect(rig.state('refused')).toBe('waiting')
   }
 )
@@ -367,6 +400,15 @@ describe('a pressed card refused after the steers ahead of it went', () => {
           botFailure: { code: 'groupTurnInactive' }
         }
       ]
+    ],
+    [
+      'a card changed underneath the Send',
+      (r: Rig) => {
+        const pressed = r.cards.get('pressed')!
+        r.cards.set('pressed', { ...pressed, fingerprint: 'fp-edited' })
+      },
+      { queuedCardRefusal: 'queuedCardChanged' },
+      ['earlierQueuedMessagesSent', 'tryAgain']
     ]
   ] as const)('says they went and why this one did not: %s', async (_n, refuse, facts, parts) => {
     const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!, () => refuse(rig))
@@ -393,5 +435,58 @@ describe('a pressed card refused after the steers ahead of it went', () => {
     } as unknown as AgentSessionWireRefusal)
     expect(failure.details).toBeUndefined()
     expect(agentSessionWriteNoticeParts(failure, 'send')).toEqual(['notDoneSend'])
+  })
+})
+
+describe('a pressed card that breaks after the steers ahead of it went', () => {
+  it('says they went when its hand-off was not written, and logs what broke', async () => {
+    rig.breaks.set('pressed', 'before')
+    const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!)
+    expect(rig.handedOver).toEqual(['first', 'second'])
+    expect(answer).toEqual({
+      ok: false,
+      refusal: expect.objectContaining({ details: { reason: 'earlierQueuedMessagesSent' } })
+    })
+    expect(rig.state('pressed')).toBe('waiting')
+    expect(rig.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ error: expect.objectContaining({ message: 'disk full' }) })
+    )
+  })
+
+  it('still throws when its hand-off was written before it broke', async () => {
+    rig.breaks.set('pressed', 'after')
+    await expect(rig.sendNowAnswer(rig.cards.get('pressed')!)).rejects.toThrow('lost the reply')
+    expect(rig.handedOver).toEqual(['first', 'second', 'pressed'])
+  })
+
+  it('still throws when none went before it', async () => {
+    rig = makeRig([card('pressed', 1)])
+    rig.breaks.set('pressed', 'before')
+    await expect(rig.sendNowAnswer(rig.cards.get('pressed')!)).rejects.toThrow('disk full')
+  })
+
+  it('says they went when stale mail could not be removed, and logs what broke', async () => {
+    rig.breaks.set('withdraw', 'before')
+    const answer = await rig.sendNowAnswer(rig.cards.get('pressed')!, () =>
+      rig.owed.set('term_sender', 'stale')
+    )
+    expect(rig.handedOver).toEqual(['first', 'second'])
+    expect(answer).toEqual({
+      ok: false,
+      refusal: expect.objectContaining({ details: { reason: 'earlierQueuedMessagesSent' } })
+    })
+    expect(rig.state('pressed')).toBe('waiting')
+    expect(rig.warn).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ error: expect.objectContaining({ message: 'withdraw failed' }) })
+    )
+  })
+
+  it('still throws a failed removal of stale mail when none went before it', async () => {
+    rig = makeRig([card('pressed', 1, true)])
+    rig.owed.set('term_sender', 'stale')
+    rig.breaks.set('withdraw', 'before')
+    await expect(rig.sendNowAnswer(rig.cards.get('pressed')!)).rejects.toThrow('withdraw failed')
   })
 })

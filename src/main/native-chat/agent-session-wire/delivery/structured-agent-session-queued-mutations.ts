@@ -172,7 +172,14 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
-        const refused = await steerAhead.queuedCardRefusalAnswer(ctx, messageId, error, sentAhead)
+        const refused = await steerAhead.queuedCardRefusalAnswer(
+          context,
+          ctx,
+          messageId,
+          submissionId,
+          error,
+          sentAhead
+        )
         if (refused) {
           return refused
         }

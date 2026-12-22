@@ -1,7 +1,7 @@
 // Which earlier cards a Send now hands over first, with the real steer gate and agent pick: only the
 // person's steers the running turn can take, in queue order. Mail and steers choosing other Codex
 // settings stay queued, and neither holds up the card the person pressed.
-import { expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   QueuedMessageNotOwedError,
   type QueuedMessageOwed
@@ -59,7 +59,12 @@ function card(
 
 function makeRig(
   rows: QueuedMessageRow[],
-  setup: { pauses?: DerivedQueuePause[]; picksApply?: boolean } = {}
+  setup: {
+    pauses?: DerivedQueuePause[]
+    picksApply?: boolean
+    /** No turn running yet: the options of each send still opening one. */
+    opening?: Record<string, string>[]
+  } = {}
 ) {
   const cards = new Map(rows.map((row) => [row.messageId, row]))
   const handedOver: string[] = []
@@ -97,10 +102,11 @@ function makeRig(
     readStopping: async () => false,
     deps: {
       adapter: {
-        captureMessageSteeringInputs: () => ({
-          kind: 'codex',
-          compiler: { active: TURN, activeInput: TURN, defaults: TURN }
-        })
+        // A turn still opening has no settings to read yet.
+        captureMessageSteeringInputs: () =>
+          setup.opening
+            ? { kind: 'codex-unavailable' }
+            : { kind: 'codex', compiler: { active: TURN, activeInput: TURN, defaults: TURN } }
       },
       isProviderSwitchReleased: () => setup.picksApply ?? false,
       queuedAgentMessageOwed: (_session: string, from: { orchestration?: { mailbox?: string } }) =>
@@ -115,10 +121,12 @@ function makeRig(
   const record = { sessionId: 's1', provider: 'codex' } as unknown as Parameters<
     typeof handOverSteersAheadOfSend
   >[2]
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running turn
+  const opening = (setup.opening ?? []).map((options) => ({ fence: 1, options }))
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a running or opening turn
   const work = {
-    activeTurnId: () => 'turn-1',
-    activeTurn: () => null
+    activeTurnId: () => (setup.opening ? null : 'turn-1'),
+    activeTurn: () => null,
+    queueState: () => ({ owedEnteredSubmissions: opening, owedSendingSubmissions: opening })
   } as unknown as Parameters<typeof handOverSteersAheadOfSend>[3]
   /** The Send now's order of steps, as sendQueuedStructuredAgentMessage runs them. */
   const sendNow = async (pressed: QueuedMessageRow) => {
@@ -212,3 +220,55 @@ it.each([
     expect({ options, ...(targetSelection ? { targetSelection } : {}) }).toEqual(expected)
   }
 )
+
+// As the drain does, a steer it would wait on holds back the ones behind it; the pressed card goes.
+it.each([
+  ['chooses other Codex settings than the turn', { options: { model: 'gpt-other' } }, false],
+  ['picks another agent', { targetSelection: { agent: 'claude' } }, true]
+] as const)('hands no steer over from behind one that %s', async (_n, extra, picksApply) => {
+  const rig = makeRig(
+    [card('first', 1), card('waits', 2, extra), card('after', 3), card('pressed', 4)],
+    { picksApply }
+  )
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['first', 'pressed'])
+  expect([rig.state('waits'), rig.state('after')]).toEqual(['waiting', 'waiting'])
+})
+
+it('still passes a steer a Stop holds and hands over the one behind it', async () => {
+  const stop: DerivedQueuePause = { reason: 'stopped', since: { epoch: 'e1', sequence: 10 } }
+  const rig = makeRig(
+    [
+      card('held', 1, { queuedAt: 5, options: { model: 'gpt-other' } }),
+      card('after', 2, { queuedAt: 12 }),
+      card('pressed', 3, { queuedAt: 13 })
+    ],
+    { pauses: [stop] }
+  )
+  await rig.sendNow(rig.cards.get('pressed')!)
+  expect(rig.handedOver).toEqual(['after', 'pressed'])
+})
+
+describe('a Codex turn still opening', () => {
+  it('hands over a steer choosing the opening send’s settings first', async () => {
+    const rig = makeRig([card('same', 1, { options: TURN }), card('pressed', 2)], {
+      opening: [TURN]
+    })
+    await rig.sendNow(rig.cards.get('pressed')!)
+    expect(rig.handedOver).toEqual(['same', 'pressed'])
+  })
+
+  it('leaves a steer choosing other settings queued, and the ones behind it', async () => {
+    const rig = makeRig(
+      [
+        card('other', 1, { options: { model: 'gpt-other' } }),
+        card('same', 2, { options: TURN }),
+        card('pressed', 3)
+      ],
+      { opening: [TURN] }
+    )
+    await rig.sendNow(rig.cards.get('pressed')!)
+    expect(rig.handedOver).toEqual(['pressed'])
+    expect([rig.state('other'), rig.state('same')]).toEqual(['waiting', 'waiting'])
+  })
+})
