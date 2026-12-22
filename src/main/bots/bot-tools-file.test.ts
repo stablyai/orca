@@ -1,10 +1,14 @@
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
 import { botToolAppsOf } from '../../shared/bots/bot-connector-entries'
 import { botToolDraftInput, draftFromServer } from '../../shared/bots/bot-tool-draft'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  setSecretStore
+} from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import {
   botToolCredentialMetadata,
@@ -180,9 +184,21 @@ const signedInNotion = async () => {
 describe('an edited tool', () => {
   it('keeps its credential id, so a running chat’s relay address gets the new value', async () => {
     const folder = tempDir('bot-tools-file-')
-    await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
+    const tool = { ...notion, headers: { authorization: SECRET } }
+    await writeBotToolServers(folder, [tool])
     const [before] = await readBotToolServers(folder)
     const id = before && 'credential' in before ? before.credential! : ''
+    const details = await readBotToolDetails(folder, 'notion')
+    expect(details.server).toEqual({
+      ...notion,
+      transport: 'http',
+      headers: [{ key: 'authorization', configured: true }],
+      credentialKind: 'headers',
+      credentialRevision: expect.stringMatching(/.+/)
+    })
+    expect(JSON.stringify(details)).not.toContain(SECRET)
+    await writeBotToolServers(folder, [tool])
+    expect((await readBotToolDetails(folder, 'notion')).server).toEqual(details.server)
     await changeBotToolServers(
       folder,
       (servers) =>
@@ -197,6 +213,96 @@ describe('an edited tool', () => {
     const [after] = await readBotToolServers(folder)
     expect(after && 'credential' in after ? after.credential : null).toBe(id)
     expect(readBotToolCredential(folder, id)?.headers).toEqual({ authorization: 'rotated' })
+    const rotated = await readBotToolDetails(folder, 'renamed')
+    assert('url' in rotated.server && 'url' in details.server)
+    expect(rotated.server.credentialRevision).toMatch(/.+/)
+    expect(rotated.server.credentialRevision).not.toBe(details.server.credentialRevision)
+    expect(JSON.stringify(rotated)).not.toContain('rotated')
+  })
+
+  it('reads the source metadata and editor version from the same store snapshot', async () => {
+    const folder = tempDir('bot-tools-file-')
+    const id = newBotToolCredentialId()
+    await changeBotToolServers(
+      folder,
+      () => [{ ...notion, credential: id }],
+      undefined,
+      undefined,
+      new Map([[id, { url: notion.url, headers: {}, source: 'private-hub' }]])
+    )
+    const expected = await readBotToolDetails(folder, 'notion')
+    expect(expected.server).toEqual({
+      ...notion,
+      transport: 'http',
+      headers: [],
+      credentialKind: 'source',
+      credentialRevision: expect.stringMatching(/.+/)
+    })
+    expect(JSON.stringify(expected)).not.toContain('private-hub')
+    const store = getSecretStore()
+    setSecretStore({
+      ...store,
+      decryptString(bytes) {
+        // Another writer removes the credential while the version is being computed.
+        rmSync(botToolCredentialsPath(folder), { force: true })
+        return store.decryptString(bytes)
+      }
+    })
+    // Listing the tools alone must not open the entry.
+    await readBotToolServers(folder)
+    expect(await readBotToolDetails(folder, 'notion')).toEqual(expected)
+    expect((await readBotToolDetails(folder, 'notion')).server).toMatchObject({
+      headers: [],
+      credentialKind: null,
+      credentialRevision: null
+    })
+  })
+
+  it('reports OAuth revisions without tokens even after sign-out', async () => {
+    const { folder, id, tokens } = await signedInNotion()
+    const signedIn = await readBotToolDetails(folder, 'notion')
+    expect(signedIn.server).toEqual({
+      ...notion,
+      transport: 'http',
+      headers: [],
+      credentialKind: 'oauth',
+      credentialRevision: 'oauth:2'
+    })
+    expect(JSON.stringify(signedIn)).not.toContain(tokens.access_token)
+    commitBotToolOAuth(folder, id, () => ({
+      url: notion.url,
+      grant: 2,
+      record: { resource: notion.url }
+    }))
+    expect((await readBotToolDetails(folder, 'notion')).server).toEqual({
+      ...signedIn.server,
+      credentialRevision: 'oauth:3'
+    })
+  })
+
+  it('masks unavailable HTTP credentials and keeps credential metadata off commands', async () => {
+    const folder = tempDir('bot-tools-file-')
+    const command = { name: 'local', command: 'npx', args: ['server'] }
+    await writeBotToolServers(folder, [
+      notion,
+      { ...notion, name: 'locked', headers: { authorization: SECRET } },
+      { ...command, env: { KEY: SECRET } }
+    ])
+    _resetSecretStoreForTests()
+    for (const name of ['notion', 'locked']) {
+      expect((await readBotToolDetails(folder, name)).server).toEqual({
+        name,
+        url: notion.url,
+        transport: 'http',
+        headers: [],
+        credentialKind: null,
+        credentialRevision: null
+      })
+    }
+    expect((await readBotToolDetails(folder, 'local')).server).toStrictEqual({
+      ...command,
+      env: [{ key: 'KEY', configured: true }]
+    })
   })
 
   it('keeps its Orca sign-in when the editor saves it unchanged', async () => {

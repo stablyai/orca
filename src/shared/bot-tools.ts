@@ -149,10 +149,17 @@ export function botToolInputError(
 
 export type BotToolSecretInput = z.infer<typeof SecretRow>
 export type BotToolMaskedSecret = { key: string; configured: boolean }
+export type BotToolCredentialKind = 'headers' | 'source' | 'oauth'
 export type BotToolDetails = {
   version: string
   server: { name: string } & (
-    | { url: string; transport: 'http'; headers: BotToolMaskedSecret[] }
+    | {
+        url: string
+        transport: 'http'
+        headers: BotToolMaskedSecret[]
+        credentialKind?: BotToolCredentialKind | null
+        credentialRevision?: string | null
+      }
     | { command: string; args: string[]; env: BotToolMaskedSecret[] }
   )
 }

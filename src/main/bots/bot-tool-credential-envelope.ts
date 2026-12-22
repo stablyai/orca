@@ -61,31 +61,45 @@ export type BotToolCredential = {
   source?: string
 }
 
-export function fingerprintsOf(
-  stored: Stored,
-  ids: ReadonlySet<string>
-): () => Map<string, unknown> {
-  // Let go of once the answer is made, so no opened entry outlives it.
-  let sealed: Stored | undefined = stored
-  let fingerprints: Map<string, unknown> | undefined
-  return () => {
-    if (!fingerprints) {
-      const store = sealed!
-      fingerprints = new Map(
-        [...ids].sort().map((id) => {
-          const slot = store[id]
-          const entry = slot?.entry
-          return [
-            id,
-            entry?.kind === 'oauth'
-              ? [entry.kind, entry.url, entry.grant]
-              : (slot?.envelope ?? null)
-          ]
-        })
-      )
-      sealed = undefined
+export function credentialMetadataOf(entry: Entry | null) {
+  return {
+    headerNames: entry && entry.kind !== 'oauth' ? Object.keys(entry.headers) : [],
+    credentialKind: entry?.kind ?? null,
+    credentialRevision:
+      entry?.kind === 'oauth' ? `oauth:${entry.revision}` : (entry?.revision ?? null)
+  }
+}
+
+export function credentialSnapshotOf(sealed: Stored | undefined, ids: ReadonlySet<string>) {
+  const fingerprints = new Map<string, unknown>()
+  const metadata = new Map<string, ReturnType<typeof credentialMetadataOf>>()
+  const materialize = () => {
+    if (!sealed) {
+      return
     }
-    return fingerprints
+    for (const id of [...ids].sort()) {
+      const slot = Object.hasOwn(sealed, id) ? sealed[id] : undefined
+      const entry = slot?.entry
+      fingerprints.set(
+        id,
+        entry?.kind === 'oauth' ? [entry.kind, entry.url, entry.grant] : (slot?.envelope ?? null)
+      )
+      if (entry) {
+        metadata.set(id, credentialMetadataOf(entry))
+      }
+    }
+    // The slots cache opened secrets. Keep only the fingerprints and masked metadata.
+    sealed = undefined
+  }
+  return {
+    get fingerprints() {
+      materialize()
+      return fingerprints
+    },
+    metadata(id: string | undefined) {
+      materialize()
+      return (id ? metadata.get(id) : undefined) ?? credentialMetadataOf(null)
+    }
   }
 }
 

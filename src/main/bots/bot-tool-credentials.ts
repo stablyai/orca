@@ -11,7 +11,8 @@ import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
 import {
   type BotToolCredential,
   type Entry,
-  fingerprintsOf,
+  credentialMetadataOf,
+  credentialSnapshotOf,
   parseStoredFile,
   refuseUnsealedSecrets,
   replaceHeaderEntries,
@@ -177,32 +178,16 @@ function oauthOf(entry: Entry | null): BotToolOAuthEntry | null {
  * address and sign-in for an app Orca signs in to, so a refreshed token restarts no chat.
  */
 export function botToolCredentialsFingerprint(folder: string, ids: ReadonlySet<string>): string {
-  return JSON.stringify([...botToolCredentialFingerprints(folder, ids)()])
+  return JSON.stringify([...botToolCredentialSnapshot(folder, ids).fingerprints])
 }
 
-/**
- * `botToolCredentialsFingerprint`'s part for each credential, by id, from one read of the store taken
- * now; its entries are opened only the first time the answer is asked for, so a reader that never
- * needs it opens none.
- */
-export function botToolCredentialFingerprints(
-  folder: string,
-  ids: ReadonlySet<string>
-): () => Map<string, unknown> {
-  if (ids.size === 0) {
-    return () => new Map()
-  }
-  return fingerprintsOf(readCredentialFile(folder).stored, ids)
+/** Read once now, opening the entries only when a fingerprint or metadata is needed. */
+export function botToolCredentialSnapshot(folder: string, ids: ReadonlySet<string>) {
+  return credentialSnapshotOf(ids.size ? readCredentialFile(folder).stored : undefined, ids)
 }
 
 export function botToolCredentialMetadata(folder: string, id: string | undefined) {
-  const entry = id ? entryOf(readCredentialFile(folder).stored, id) : null
-  return {
-    headerNames: entry && entry.kind !== 'oauth' ? Object.keys(entry.headers) : [],
-    credentialKind: entry?.kind ?? null,
-    credentialRevision:
-      entry?.kind === 'oauth' ? `oauth:${entry.revision}` : (entry?.revision ?? null)
-  }
+  return credentialMetadataOf(id ? entryOf(readCredentialFile(folder).stored, id) : null)
 }
 
 /** Header names only, for an editor that shows which values are saved. */
