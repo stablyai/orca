@@ -21,6 +21,8 @@ const itemsInput = (bot: ActivityBotRow): ActivityBotItemsInput => ({
 const combineItems = (results: QueryObserverResult<readonly BotItem[]>[]) => ({
   data: results.map((result) => result.data),
   pending: results.some((result) => result.isPending),
+  // A computer that isn't connected never reads, so it doesn't count as on its way.
+  loading: results.some((result) => result.isPending && result.fetchStatus !== 'idle'),
   failed: results.some((result) => result.isError)
 })
 
@@ -59,6 +61,7 @@ export function useActivityBotItems(
   const {
     data: results,
     pending,
+    loading,
     failed
   } = useQueries({ queries, combine: combineItems, subscribed })
   const itemsByBot = useMemo(
@@ -78,7 +81,7 @@ export function useActivityBotItems(
       ),
     [queryClient, hostFilter]
   )
-  return { askingBots, itemsByBot, refetch, pending, failed }
+  return { askingBots, itemsByBot, refetch, pending, loading, failed }
 }
 
 // Counts alone cannot tell whether a cleared question moved. Share the tab's reads for just those bots.

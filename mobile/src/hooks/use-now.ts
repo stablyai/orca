@@ -75,7 +75,10 @@ function sharedClock(intervalMs: number): SharedClock {
   if (!clock) {
     clock = { now: Date.now(), listeners: new Set(), timer: null, stopWatchingApp: null }
     sharedClocks.set(intervalMs, clock)
-  } else if (clock.listeners.size === 0 && Date.now() - clock.now >= intervalMs) {
+  } else if (
+    clock.listeners.size === 0 &&
+    (Date.now() < clock.now || Date.now() - clock.now >= intervalMs)
+  ) {
     // A stopped clock catches up before render, once, so every reader in that render sees one time.
     clock.now = Date.now()
   }
@@ -110,7 +113,8 @@ const subscribeWhileDisabled = (): (() => void) => () => {}
 export function useSharedNowSnapshot<T>(
   intervalMs: number,
   select: (now: number) => T,
-  enabled = true
+  enabled = true,
+  shouldTick?: (value: T) => boolean
 ): T {
   const clock = sharedClock(intervalMs)
   const subscribe = useCallback(
@@ -147,5 +151,6 @@ export function useSharedNowSnapshot<T>(
   )
   const read = useCallback(() => select(clock.now), [clock, select])
   const shown = useRouteShown()
-  return useSyncExternalStore(enabled && shown ? subscribe : subscribeWhileDisabled, read, read)
+  const active = enabled && shown && (shouldTick ? shouldTick(read()) : true)
+  return useSyncExternalStore(active ? subscribe : subscribeWhileDisabled, read, read)
 }
