@@ -44,10 +44,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 async function report() {
-  const payload = {
-    session_id: session.providerSession.id,
-    transcript_path: join(root, 'log.jsonl')
-  }
+  const transcript_path = join(root, 'log.jsonl')
+  const payload = { session_id: session.providerSession.id, transcript_path }
   await postHookEvent(
     server,
     buildBody({ ...payload, hook_event_name: 'SessionStart', source: 'resume' })
@@ -196,16 +194,14 @@ function signedOut(pending: Pending, paneKey: string) {
 
 async function startCodex(transcript?: string, exported: string = PANE) {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
-  const body = buildBody(
-    {
-      hook_event_name: 'UserPromptSubmit',
-      prompt: 'Continue',
-      session_id: session.providerSession.id,
-      turn_id: 'turn-1',
-      transcript_path: transcript
-    },
-    { paneKey: exported, tabId: exported.split(':')[0] }
-  )
+  const payload = {
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'Continue',
+    session_id: session.providerSession.id,
+    turn_id: 'turn-1',
+    transcript_path: transcript
+  }
+  const body = buildBody(payload, { paneKey: exported, tabId: exported.split(':')[0] })
   expect((await postHookEvent(server, body, '/hook/codex')).status).toBe(204)
   expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
 }
@@ -225,13 +221,19 @@ it.each([
   ['empty source', PANE, 'idle'],
   ['startup repair', PANE, 'idle', `tab-1:${LEAF_2}`],
   ['saved alias', PANE, 'idle', lastTab],
+  ['stale fence', PANE, 'idle', lastTab],
+  ['another alias first', PANE, 'idle', lastTab],
   ['follower or early terminal report', PANE, 'idle', lastTab]
 ])(
   'delivers one transcript-only limit after %s to %s while %s',
   async (route, destination, phase, exported?: string) => {
     const path = join(root, 'rollout.jsonl')
     writeFileSync(path, '')
-    if (exported) {
+    if (route === 'stale fence') {
+      server['restartedStatusLaunchTokenHashByPaneKey'].set(PANE, { hash: 'a'.repeat(64) })
+    } else if (route === 'another alias first') {
+      drag(moved, PANE)
+    } else if (exported) {
       server.ingestTerminalStatus({
         paneKey: PANE,
         tabId: 'tab-1',
@@ -239,17 +241,17 @@ it.each([
         ptyId: 'pty-1',
         payload: { agentType: 'codex', state: 'working', prompt: 'from terminal' }
       })
-      server.transferPaneAuthority(exported, PANE, 'pty-1', 5, {
-        authorityVerified: route !== 'saved alias'
-      })
+    }
+    if (exported) {
+      const authorityVerified = route !== 'saved alias'
+      server.transferPaneAuthority(exported, PANE, 'pty-1', 5, { authorityVerified })
     }
     await startCodex(path, exported)
     if (exported) {
       expect(server.getStatusSnapshotForPane(exported)).toEqual([])
       expect(server.getStatusSnapshotForPane(PANE)[0]?.prompt).toBe('Continue')
-      expect(server['getPersistedPaneKeyAliases']()).toEqual([
-        { legacyPaneKey: exported, stablePaneKey: PANE, ptyId: 'pty-1', updatedAt: 5 }
-      ])
+      const alias = { legacyPaneKey: exported, stablePaneKey: PANE, ptyId: 'pty-1', updatedAt: 5 }
+      expect(server['getPersistedPaneKeyAliases']()).toContainEqual(alias)
     }
     const ends: string[] = []
     server.subscribeEnrichedStatus((row) => {
@@ -270,25 +272,21 @@ it.each([
     } else if (!exported) {
       drag(PANE, moved)
       if (route === 'exported key first') {
-        server.transferPaneAuthority(PANE, destination, 'pty-1', Date.now(), {
-          authorityVerified: true
-        })
+        server.transferPaneAuthority(PANE, destination, 'pty-1')
       }
       drag(moved, destination)
     }
-    if (phase === 'idle') {
-      vi.advanceTimersByTime(250)
-    }
+    vi.advanceTimersByTime(phase === 'idle' ? 250 : 0)
     vi.useRealTimers()
     await vi.waitFor(() => expect(ends).toEqual([destination]))
     expect(server.getStatusSnapshotForPane(destination)[0]?.mainAgent?.failure?.error).toBe(
       'usage_limit_exceeded'
     )
-    expect(server.resolvePaneAuthorityOwner(moved)).toBe(moved)
-    if (destination !== PANE) {
-      expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
+    const usedMiddle = route === 'another alias first' || (!exported && route !== 'empty source')
+    expect(server.resolvePaneAuthorityOwner(moved)).toBe(usedMiddle ? destination : moved)
+    for (const key of [PANE, moved].filter((key) => key !== destination)) {
+      expect(server.getStatusSnapshotForPane(key)).toEqual([])
     }
-    expect(server.getStatusSnapshotForPane(moved)).toEqual([])
     expect(server['transcriptPollScheduler'].peek(destination)).toBeUndefined()
   }
 )
@@ -306,5 +304,5 @@ it('ignores duplicate moves before the terminal posts its first hook', () => {
   drag(PANE, moved)
   drag(moved, lastTab)
   expect(server.resolvePaneAuthorityOwner(PANE)).toBe(lastTab)
-  expect(server.resolvePaneAuthorityOwner(moved)).toBe(moved)
+  expect(server.resolvePaneAuthorityOwner(moved)).toBe(lastTab)
 })
