@@ -5,6 +5,7 @@ import {
   stepShownBotChat,
   type ShownBot
 } from '@/components/bots/bot-chat-shortcuts'
+import { readLivePaletteScope } from '@/components/worktree-jump/state/live-palette-scope'
 import { readBotsEnabled } from '@/lib/bot-catalog'
 import { hasVisibleOverlay, isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
@@ -30,7 +31,7 @@ export function createBotCommandHandlers(
       return shown ? claim(actionId, () => run(shown)) : false
     }
   const searchBots = (): boolean => {
-    const { activeModal, modalData, openModal, closeModal } = useAppStore.getState()
+    const { activeModal, openModal, closeModal } = useAppStore.getState()
     const paletteOpen = activeModal === 'worktree-palette'
     if (
       !readBotsEnabled() ||
@@ -39,7 +40,7 @@ export function createBotCommandHandlers(
       return false
     }
     return claim('bot.search', () => {
-      if (paletteOpen && modalData.scope === 'bots') {
+      if (paletteOpen && readLivePaletteScope() === 'bots') {
         closeModal()
       } else {
         openModal('worktree-palette', { floatingWorkspaceFocused, scope: 'bots' })

@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../shared/bot-types'
@@ -21,7 +22,11 @@ export type ShownBot = { bot: Bot; workspaceId: string; front: Tab | null }
 
 export function readShownBot(): ShownBot | null {
   const state = useAppStore.getState()
-  if (!readBotsEnabled() || state.activeView !== 'terminal') {
+  if (
+    !readBotsEnabled() ||
+    state.activeView !== 'terminal' ||
+    selectWorktreeCreationSurfaceShown(state)
+  ) {
     return null
   }
   const front = selectFrontTab(state)
@@ -69,8 +74,9 @@ function openSideChatIds({ bot, workspaceId }: ShownBot): string[] {
         : []
     )
   )
-  const listed = orderBotChats(readBotChats(bot)).flatMap((chat) =>
-    open.has(chat.chatId) ? [chat.chatId] : []
+  // A chat continued by /clear can be open here under its successor's id.
+  const listed = orderBotChats(readBotChats(bot)).flatMap(({ chatId, liveSessionId }) =>
+    (liveSessionId ? [chatId, liveSessionId] : [chatId]).filter((id) => open.has(id))
   )
   return [...new Set([...listed, ...open])]
 }
