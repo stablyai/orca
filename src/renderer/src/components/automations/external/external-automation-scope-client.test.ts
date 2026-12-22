@@ -63,9 +63,16 @@ describe('listScopedExternalAutomationManagers', () => {
       }
     })
 
-    const { failures } = await listScopedExternalAutomationManagers(
-      externalAutomationScopes(entries)
+    const sshScopes = entries.flatMap((entry) =>
+      entry.owner && entry.stableRef.selector.kind === 'ssh'
+        ? [{ owner: entry.owner, provider: 'openclaw' as const }]
+        : []
     )
+    expect(externalAutomationScopes(entries).map((scope) => scope.owner.selector)).toEqual([
+      { kind: 'self' }
+    ])
+
+    const { failures } = await listScopedExternalAutomationManagers(sshScopes)
 
     expect(failures.map((failure) => failure.message)).toEqual(['ssh: connect timed out'])
     expect(externalAutomationUncheckedHosts(failures, entries).map((host) => host.label)).toEqual([
