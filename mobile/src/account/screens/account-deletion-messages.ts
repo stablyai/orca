@@ -1,14 +1,13 @@
 import type {
   AccountDeletionPreview,
-  AccountDeletionPreviewResult,
   AccountDeletionStartResult
 } from '../../../../src/shared/orca-profiles/account-deletion'
 import type { Translate } from '../../i18n/mobile-i18n'
 
-type Message = { title: string; message: string }
+export type AccountNotice = { title: string; message: string }
 
 /** Why the account can't be deleted yet: the first team to leave, or that support has to do it. */
-export function deletionBlocker({ teams }: AccountDeletionPreview, t: Translate): Message {
+export function deletionBlocker({ teams }: AccountDeletionPreview, t: Translate): AccountNotice {
   const team = teams[0]
   if (!team) {
     return {
@@ -34,33 +33,32 @@ export function deletionBlocker({ teams }: AccountDeletionPreview, t: Translate)
       }
 }
 
-/** What to say when a deletion didn't start cleanly; `blocked` has its own sheet. */
-export function deletionProblem(
-  result: AccountDeletionPreviewResult | AccountDeletionStartResult,
-  t: Translate
-): Message | null {
-  if (result.status === 'ok' || result.status === 'deleting' || result.status === 'blocked') {
-    return null
+/** The account couldn't be checked, so there is nothing to ask yet. */
+export function deletionCheckFailed(t: Translate): AccountNotice {
+  return {
+    title: t('account.delete.failedTitle', 'Couldn’t delete your account'),
+    message: t(
+      'account.delete.failedMessage',
+      'Nothing was changed. Try again, or email help@stably.ai.'
+    )
   }
+}
+
+/** A deletion that may have happened, so trying again is not the next step; nothing when it surely did not. */
+export function deletionDoubt(
+  result: Extract<AccountDeletionStartResult, { status: 'started_with_problem' | 'failed' }>,
+  t: Translate
+): AccountNotice | null {
   if (result.status === 'started_with_problem') {
     return {
       title: t('account.delete.startedTitle', 'Deletion started, but hit a problem'),
       message: t('account.delete.startedMessage', 'Email help@stably.ai if you need help.')
     }
   }
-  // Only these leave it open whether the account is still there.
-  const unsure =
-    'errorCode' in result && ['unknown_outcome', 'already_frozen'].includes(result.errorCode ?? '')
-  return unsure
+  return ['unknown_outcome', 'already_frozen'].includes(result.errorCode ?? '')
     ? {
         title: t('account.delete.unsureTitle', 'Couldn’t confirm deletion'),
         message: t('account.delete.unsureMessage', 'Email help@stably.ai before you try again.')
       }
-    : {
-        title: t('account.delete.failedTitle', 'Couldn’t delete your account'),
-        message: t(
-          'account.delete.failedMessage',
-          'Nothing was changed. Try again, or email help@stably.ai.'
-        )
-      }
+    : null
 }

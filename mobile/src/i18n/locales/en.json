@@ -10391,7 +10391,8 @@
       "unsureTitle": "Couldn’t confirm deletion",
       "unsureMessage": "Email help@stably.ai before you try again.",
       "failedTitle": "Couldn’t delete your account",
-      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai."
+      "failedMessage": "Nothing was changed. Try again, or email help@stably.ai.",
+      "failed": "Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai."
     },
     "noComputer": {
       "message": "Sign in there as {{email}} and it shows up here.",

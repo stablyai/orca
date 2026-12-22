@@ -1,22 +1,15 @@
 import { useState } from 'react'
-import { ActivityIndicator, Alert, useWindowDimensions } from 'react-native'
+import { ActivityIndicator, useWindowDimensions } from 'react-native'
 import { useRouter } from 'expo-router'
-import type { AccountDeletionPreview } from '../../../../src/shared/orca-profiles/account-deletion'
 import { ListRow } from '../../components/list/ListGroup'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { phoneAccount, usePhoneAccountState } from '../phone-account'
-import { AccountDeleteSheet } from './AccountDeleteSheet'
-import { deletionProblem } from './account-deletion-messages'
+import { AccountDeleteSheet, type AccountDeletionStep } from './AccountDeleteSheet'
+import { deletionBlocker, deletionCheckFailed, deletionDoubt } from './account-deletion-messages'
 import { useLeaveForHome } from './use-leave-for-home'
-
-function report(problem: ReturnType<typeof deletionProblem>): void {
-  if (problem) {
-    Alert.alert(problem.title, problem.message)
-  }
-}
 
 export function AccountScreen() {
   const t = useMobileTranslation()
@@ -25,10 +18,12 @@ export function AccountScreen() {
   const largeText = useWindowDimensions().fontScale > 1.3
   const account = usePhoneAccountState()?.account
   const [busy, setBusy] = useState<'sign-out' | 'delete' | null>(null)
-  const [sheet, setSheet] = useState<'sign-out' | 'delete' | null>(null)
-  const [preview, setPreview] = useState<AccountDeletionPreview | null>(null)
-  useLeaveForHome(!account)
-  if (!account) {
+  const [askingSignOut, setAskingSignOut] = useState(false)
+  const [deletion, setDeletion] = useState<AccountDeletionStep | null>(null)
+  // A deletion signs the phone out before its sheet has said how it went.
+  const email = deletion?.email ?? account?.email
+  useLeaveForHome(!email)
+  if (!email) {
     return null
   }
 
@@ -39,18 +34,37 @@ export function AccountScreen() {
   }
   const askToDelete = async () => {
     const result = await phoneAccount.previewDeletion()
-    if (result.status === 'ok') {
-      setPreview(result.preview)
-      setSheet('delete')
+    if (result.status !== 'ok') {
+      setDeletion({ email, notice: deletionCheckFailed(t) })
+      return
     }
-    report(deletionProblem(result, t))
+    const { preview } = result
+    setDeletion({
+      email: preview.email,
+      notice: preview.blocked ? deletionBlocker(preview, t) : undefined
+    })
   }
-  const startDeletion = async (email: string) => {
-    const result = await phoneAccount.startDeletion(email)
+  const startDeletion = async (typed: string) => {
+    setDeletion({ email })
+    const result = await phoneAccount.startDeletion(typed)
     if (result.status === 'blocked') {
       return askToDelete()
     }
-    return report(deletionProblem(result, t))
+    if (result.status === 'deleting') {
+      return setDeletion(null)
+    }
+    const notice = deletionDoubt(result, t)
+    return setDeletion(
+      notice
+        ? { email, notice }
+        : {
+            email,
+            problem: t(
+              'account.delete.failed',
+              'Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai.'
+            )
+          }
+    )
   }
   const spinner = <ActivityIndicator size="small" color={colors.textSecondary} />
 
@@ -61,7 +75,7 @@ export function AccountScreen() {
       overlays={
         <>
           <ConfirmModal
-            visible={sheet === 'sign-out'}
+            visible={askingSignOut}
             title={t('account.signOut.title', 'Sign out of Orca?')}
             message={t(
               'account.signOut.message',
@@ -69,24 +83,22 @@ export function AccountScreen() {
             )}
             confirmLabel={t('account.signOut.action', 'Sign out')}
             onConfirm={() => void run('sign-out', phoneAccount.signOut)}
-            onCancel={() => setSheet(null)}
+            onCancel={() => setAskingSignOut(false)}
           />
-          {preview ? (
-            <AccountDeleteSheet
-              visible={sheet === 'delete'}
-              preview={preview}
-              onDelete={(email) => void run('delete', () => startDeletion(email))}
-              onClose={() => setSheet(null)}
-            />
-          ) : null}
+          <AccountDeleteSheet
+            step={deletion}
+            busy={busy === 'delete'}
+            onDelete={(typed) => void run('delete', () => startDeletion(typed))}
+            onClose={() => setDeletion(null)}
+          />
         </>
       }
     >
       <SettingsSection first>
         <ListRow
           title={t('account.signedInAs', 'Signed in as')}
-          value={largeText ? undefined : account.email}
-          subtitle={largeText ? account.email : undefined}
+          value={largeText ? undefined : email}
+          subtitle={largeText ? email : undefined}
         />
       </SettingsSection>
       <SettingsSection>
@@ -95,7 +107,7 @@ export function AccountScreen() {
           accessory={busy === 'sign-out' ? spinner : undefined}
           busy={busy === 'sign-out'}
           disabled={busy === 'delete'}
-          onPress={() => setSheet('sign-out')}
+          onPress={() => setAskingSignOut(true)}
         />
       </SettingsSection>
       <SettingsSection>
