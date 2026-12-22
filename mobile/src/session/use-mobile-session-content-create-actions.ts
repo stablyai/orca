@@ -42,7 +42,7 @@ export function useMobileSessionContentCreateActions(
     fetchPendingBrowserSessionTabs
   } = scope
   const mountedRef = useRef(true)
-  const browserCreateInFlight = useRef(false)
+  const creatingPageIdRef = useRef<string | null>(null)
   useEffect(() => {
     mountedRef.current = true
     return () => {
@@ -112,7 +112,7 @@ export function useMobileSessionContentCreateActions(
   }
 
   async function handleCreateBrowser(rawUrl = 'about:blank', profileId?: string): Promise<boolean> {
-    if (!client || browserCreateInFlight.current) {
+    if (!client || creatingPageIdRef.current) {
       return false
     }
     // Read capability via ref so pre-probe taps and old callbacks see the current host facts.
@@ -142,7 +142,7 @@ export function useMobileSessionContentCreateActions(
     const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
     pendingBrowserFocusPageIdRef.current = isLink ? provisionalPageId : null
     // A second tap can arrive before the busy state renders.
-    browserCreateInFlight.current = true
+    creatingPageIdRef.current = provisionalPageId
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
     setCreateError('')
     let responseReceived = false
@@ -239,7 +239,7 @@ export function useMobileSessionContentCreateActions(
       showToast(message, 1800)
       return false
     } finally {
-      browserCreateInFlight.current = false
+      creatingPageIdRef.current = null
       if (mountedRef.current) {
         setCreatingBrowser(null)
       }
@@ -248,7 +248,7 @@ export function useMobileSessionContentCreateActions(
   handleCreateBrowserRef.current = handleCreateBrowser
 
   async function handleBrowserHardReload(tab: Extract<MobileSessionTab, { type: 'browser' }>) {
-    if (!client || !tab.browserPageId) {
+    if (!client || !tab.browserPageId || tab.browserPageId === creatingPageIdRef.current) {
       showToast(
         translate(
           'session.useContentCreateActions.browserUnavailable',
