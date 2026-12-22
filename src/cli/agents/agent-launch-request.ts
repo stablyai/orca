@@ -17,6 +17,7 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_TRAE_MODEL_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -150,6 +151,16 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start Pi on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (
+    launch.agent === 'trae' &&
+    launch.sessionOptions &&
+    !capabilities.includes(AGENT_LAUNCH_TRAE_MODEL_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start Trae on a chosen model. Update Orca on the execution host, or omit --model.'
     )
   }
   if (
