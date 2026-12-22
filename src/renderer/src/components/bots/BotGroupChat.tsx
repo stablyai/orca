@@ -356,7 +356,9 @@ export function BotGroupChat({
               onError={setError}
             />
           ) : null}
-          {group ? <BotGroupPausedQueue members={group.members} sessions={sessions} /> : null}
+          {group ? (
+            <BotGroupPausedQueue members={group.members} bots={localBots} sessions={sessions} />
+          ) : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}

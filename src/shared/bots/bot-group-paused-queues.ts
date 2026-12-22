@@ -1,12 +1,12 @@
 type MemberQueue = { pausedIds: ReadonlySet<string>; resume: () => Promise<boolean> }
 
 /** The queues of the room's members that a pause holds; a member that left has none. */
-export function pausedBotGroupQueues<Queue extends MemberQueue>(
-  members: readonly { sessionId: string }[],
-  queueOf: (sessionId: string) => Queue | undefined
+export function pausedBotGroupQueues<Member, Queue extends MemberQueue>(
+  members: readonly Member[],
+  queueOf: (member: Member) => Queue | undefined
 ): Queue[] {
-  return members.flatMap(({ sessionId }) => {
-    const queue = queueOf(sessionId)
+  return members.flatMap((member) => {
+    const queue = queueOf(member)
     return queue && queue.pausedIds.size > 0 ? [queue] : []
   })
 }

@@ -10,11 +10,11 @@ import { mapSettledWithConcurrency } from '../../../../../shared/concurrency/map
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuedMessageDeleteResult,
-  AgentSessionQueuedMessagesResumeResult,
   AgentSessionQueuePause
 } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { useStructuredAgentSessionQueuedEdit } from './editing/use-structured-agent-session-queued-edit'
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
+import { resumeQueuedMessages } from './resume-queued-messages'
 import type { StructuredAgentSessionPendingSend } from '../session/structured/delivery/structured-agent-session-pending-sends'
 import {
   headSendableQueuedMessageCard,
@@ -145,7 +145,8 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   // Kept with the chat tab: a view released mid-request returns still excluding what that request holds.
   // Read synchronously, so same-frame double clicks and chords are refused before disabled state renders.
   const [inFlight, setInFlight, readInFlight] = useNativeChatViewGuard(
-    'queue-in-flight',
+    // By session: a room's tab holds a queue for each of its members.
+    `queue-in-flight:${sessionId}`,
     NONE_IN_FLIGHT
   )
   const run = useCallback(
@@ -216,16 +217,11 @@ export function useStructuredAgentSessionQueuedMessages(args: {
     head !== null && editingMessageId !== head.messageId && !inFlight.has(head.messageId)
 
   const resume = useCallback(
-    (): Promise<boolean> =>
-      run([QUEUE_KEY], 'resume', async () => {
-        const result = await mutate<AgentSessionQueuedMessagesResumeResult>(
-          'agentSession.queuedMessagesResume',
-          'agentSession.queuedMessagesResume',
-          {}
-        )
-        return result?.resumed === true
-      }),
-    [mutate, run]
+    (botName?: string): Promise<boolean> =>
+      run([QUEUE_KEY], 'resume', () =>
+        resumeQueuedMessages({ mutate, admit, capturePresentation }, botName)
+      ),
+    [admit, capturePresentation, mutate, run]
   )
 
   const pending = useCallback(

@@ -29,7 +29,7 @@ export function MobileBotGroupComposerTop({
 }): React.JSX.Element {
   const paused = pausedBotGroupQueues(
     group?.members ?? NO_MEMBERS,
-    (id) => sessions.get(id)?.queued
+    ({ sessionId }) => sessions.get(sessionId)?.queued
   )
   return (
     <>

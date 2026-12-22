@@ -50,7 +50,7 @@ function room() {
     ran,
     paused: pausedBotGroupQueues(
       members.map((sessionId) => ({ sessionId })),
-      (id) => queues.get(id)
+      ({ sessionId }) => queues.get(sessionId)
     )
   }
 }
