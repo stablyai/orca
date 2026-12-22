@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { OrchestrationDb } from './orchestration-db'
 import { persistantRow, persistantRows } from './persistant-sql-rows'
+import { assertPersistantWorkCanComplete } from './persistant-work-completion-gate'
 import {
   PERSISTANT_WORK_STATES,
   type PersistantWork,
@@ -268,55 +269,7 @@ export function attachPersistantWorkStore(ctor: { prototype: object }): void {
         throw new Error('Persistant work revision conflict')
       }
       if (patch.state === 'completed') {
-        const dispatches = persistantRows<{ status: string }>(
-          this,
-          'SELECT d.status FROM dispatch_contexts d JOIN persistant_work_dispatches p ON p.dispatch_id=d.id WHERE p.work_id=?',
-          id
-        )
-        if (dispatches.length === 0) {
-          throw new Error('Persistant work cannot complete without execution evidence')
-        }
-        if (
-          dispatches.some((dispatch) =>
-            ['pending', 'dispatched', 'starting'].includes(dispatch.status)
-          )
-        ) {
-          throw new Error('Persistant work cannot complete while workers are still running')
-        }
-        if (dispatches.some((dispatch) => ['failed', 'circuit_broken'].includes(dispatch.status))) {
-          throw new Error('Persistant work cannot complete while a worker has failed')
-        }
-        if (
-          /(?:review|independent|verify|\u590d\u6838|\u72ec\u7acb|\u5ba1\u67e5)/i.test(
-            `${current.objective}\n${current.acceptance}`
-          ) &&
-          !persistantRows<{ start_options: string }>(
-            this,
-            `SELECT d.start_options FROM dispatch_contexts d
-             JOIN persistant_work_dispatches p ON p.dispatch_id=d.id
-             WHERE p.work_id=?`,
-            id
-          ).some((dispatch) => {
-            try {
-              return JSON.parse(dispatch.start_options).reviewBeforeDone === true
-            } catch {
-              return false
-            }
-          })
-        ) {
-          throw new Error('Persistant work cannot complete without an independent review')
-        }
-        const pendingDecision = persistantRow<{ id: string }>(
-          this,
-          `SELECT g.id FROM decision_gates g
-           JOIN dispatch_contexts d ON d.task_id=g.task_id
-           JOIN persistant_work_dispatches p ON p.dispatch_id=d.id
-           WHERE p.work_id=? AND g.status='pending' LIMIT 1`,
-          id
-        )
-        if (pendingDecision) {
-          throw new Error('Persistant work cannot complete with an unresolved decision')
-        }
+        assertPersistantWorkCanComplete(this, current)
       }
       const next = { ...current, ...patch, revision: current.revision + 1, updatedAt: Date.now() }
       const result = this.db

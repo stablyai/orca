@@ -160,16 +160,18 @@ describe('Persistant work store', () => {
     addDispatch(db, 'lead', 'completed')
     db.linkPersistantWorkDispatch(work.id, 'lead')
     const settled = db.getPersistantWork(work.id)!
-    expect(() => db.updatePersistantWork(settled.id, settled.revision, { state: 'completed' })).toThrow(
-      /independent review/
-    )
+    expect(() =>
+      db.updatePersistantWork(settled.id, settled.revision, { state: 'completed' })
+    ).toThrow(/independent review/)
     db.db
-      .prepare("UPDATE dispatch_contexts SET start_options='{\"reviewBeforeDone\":true}'")
+      .prepare(
+        "INSERT INTO worker_dispatches (dispatch_id, state, start_options) VALUES ('lead', 'succeeded', '{\"reviewBeforeDone\":true}')"
+      )
       .run()
     const reviewed = db.getPersistantWork(work.id)!
-    expect(db.updatePersistantWork(reviewed.id, reviewed.revision, { state: 'completed' }).state).toBe(
-      'completed'
-    )
+    expect(
+      db.updatePersistantWork(reviewed.id, reviewed.revision, { state: 'completed' }).state
+    ).toBe('completed')
     db.close()
   })
 
