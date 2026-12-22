@@ -19,6 +19,7 @@ import {
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
+import { escapeRegex } from '../text/regex-escaping'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -203,6 +204,16 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
+}
+
+const NL = '\\r?\\n'
+const PROPOSAL_SOUL = new RegExp(
+  `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
+)
+
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+export function isProposalSoul(soul: string): boolean {
+  return PROPOSAL_SOUL.test(soul.trim())
 }
 
 // ---- The card a bot shows with `orca bot create --offer` ----

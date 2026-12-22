@@ -70,7 +70,11 @@ export async function cleanUpDictatedText(
       return { status: prepared }
     }
     if (!prepared.ok) {
-      return { status: 'failed', reason: prepared.error }
+      return {
+        status: 'failed',
+        reason: prepared.error,
+        ...textGenerationFailureCodeFields(prepared)
+      }
     }
     await mkdir(cwd, { recursive: true })
     const generation = generateDictationCleanup({

@@ -112,7 +112,7 @@ export function slackMarkupPlainText(text: string): string {
 
 // A person, channel or ping written exactly as Slack writes one, ids and all.
 const SLACK_ID_TOKEN =
-  /<((?:@[UW][A-Z0-9]{2,}|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
+  /<((?:@(?:[UW][A-Z0-9]{2,}|ou_\w+|\d{17,19})|#[CG][A-Z0-9]{2,}|!(?:here|channel|everyone)|!subteam\^S[A-Z0-9]+)(?:\|[^<>]*)?)>/g
 const SLACK_ID_TOKEN_PROBE = new RegExp(SLACK_ID_TOKEN.source)
 
 export function hasSlackMentionMarkup(text: string): boolean {
@@ -165,13 +165,13 @@ const TYPED_MARKER = /orca-mention:/gi
 
 /** A Slack message in two forms: `text` reads as Slack shows it (copy, titles, previews), with
  *  links as `text (url)`; `markdown` is what the chat draws, its mentions as `SLACK_MENTION_HREF`
- *  links and every label escaped. Null when the message holds no token. */
+ *  links and every label escaped. Null when the message holds no token or Slack escape. */
 export function slackMarkupShownText(text: string): { text: string; markdown: string } | null {
-  if (!text.includes('<')) {
+  if (!/[<&]/.test(text)) {
     return null
   }
   const segments = slackMarkupSegments(text)
-  if (segments.every((segment) => segment.kind === 'text')) {
+  if (segments.every((segment) => segment.kind === 'text') && decodeEntities(text) === text) {
     return null
   }
   const readable = segments.map((segment) =>

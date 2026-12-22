@@ -130,8 +130,7 @@ function consumeOrcaContextBlock(text: string, pos: number, end: number): number
   return first === 84 ? consumeContinuationContext(text, pos, end) : -1
 }
 
-/** True when `text.slice(0, end)` consists solely of recognized closed Orca context blocks. */
-export function isAntigravityOrcaContextPrefix(text: string, end = text.length): boolean {
+function matchesOrcaContextPrefix(text: string, end: number, allowOpenNoteTail: boolean): boolean {
   if (end <= 0 || end > text.length) {
     return false
   }
@@ -140,12 +139,29 @@ export function isAntigravityOrcaContextPrefix(text: string, end = text.length):
   while (pos < end) {
     const next = consumeOrcaContextBlock(text, pos, end)
     if (next <= pos) {
-      return false
+      return (
+        allowOpenNoteTail &&
+        (startsWithWithin(text, FIRST_RUN_PREFIX, pos, end) ||
+          startsWithWithin(text, TOOK_OVER_PREFIX, pos, end))
+      )
     }
     blocks++
     pos = skipLineBreaks(text, next, end, 2)
   }
   return blocks > 0
+}
+
+/** True when `text.slice(0, end)` consists solely of recognized closed Orca context blocks. */
+export function isAntigravityOrcaContextPrefix(text: string, end = text.length): boolean {
+  return matchesOrcaContextPrefix(text, end, false)
+}
+
+/**
+ * True when `text.slice(0, end)` consists of recognized Orca context blocks, allowing an unbounded
+ * Orca-only opener note (first-run rules or took-over notice) at the tail for reconcile matching.
+ */
+export function isAntigravityReconcileContextPrefix(text: string, end = text.length): boolean {
+  return matchesOrcaContextPrefix(text, end, true)
 }
 
 /** Strips well-delimited leading Orca context blocks from an Antigravity user prompt. */
@@ -169,10 +185,10 @@ export function stripAntigravityOrcaContextPrefix(text: string): string {
   return pos === 0 ? text : text.slice(pos).trim()
 }
 
-/** Text of a root single-text `legacy:antigravity:<sessionId>:step:<N>` message without presentation override. */
-export function legacyAntigravityStepText(
+function rootPlainAntigravityText(
   item: AgentJournalRenderItem,
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant',
+  matchesRecordId: (recordId: string) => boolean
 ): string | null {
   const { body } = item
   if (
@@ -193,9 +209,27 @@ export function legacyAntigravityStepText(
   const identity = parseAgentJournalItemKey(item.itemId)
   return identity?.provider === 'legacy' &&
     identity.agent === 'antigravity' &&
-    /^step:\d+$/.test(identity.recordId)
+    matchesRecordId(identity.recordId)
     ? first.text
     : null
+}
+
+const isLegacyStepRecordId = (recordId: string): boolean => /^step:\d+$/.test(recordId)
+
+const isAntigravityAssistantRecordId = (recordId: string): boolean =>
+  isLegacyStepRecordId(recordId) || recordId.startsWith('item:p:') || recordId.startsWith('item:m:')
+
+/** Text of a root single-text `legacy:antigravity:<sessionId>:step:<N>` message without presentation override. */
+export function legacyAntigravityStepText(
+  item: AgentJournalRenderItem,
+  role: 'user' | 'assistant'
+): string | null {
+  return rootPlainAntigravityText(item, role, isLegacyStepRecordId)
+}
+
+/** Text of a root single-text Antigravity assistant row (imported step or live ACP item) without presentation override. */
+export function antigravityAssistantMessageText(item: AgentJournalRenderItem): string | null {
+  return rootPlainAntigravityText(item, 'assistant', isAntigravityAssistantRecordId)
 }
 
 /** Display projection for imported `legacy:antigravity:<sessionId>:step:<N>` user items. */

@@ -21,6 +21,7 @@ import {
 } from '../installation/structured-agent-runtime-metadata'
 import type { StructuredAgentRuntimeMetadata } from '../installation/structured-agent-runtime-registration-types'
 import { recaptureHostShellEnvironment } from '../environment/structured-agent-shell-environment'
+import { readWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
 import { chatProgramInstalled } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
@@ -104,7 +105,7 @@ async function observeChatProgram(
     if (isAbsolute(command)) {
       return 'available'
     }
-    const path = (env.PATH ?? env.Path ?? '').split(delimiter)
+    const path = (readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path ?? '').split(delimiter)
     // A literal `~` entry (e.g. macOS /etc/paths.d/dotnet-cli-tools) practically never names a
     // workspace dir: execvp/libuv never expand it.
     if (
@@ -217,10 +218,13 @@ export function installStructuredAgentAvailability(
         withCliCommandLookupPass(() =>
           Promise.all(
             STRUCTURED_AGENT_RUNTIME_METADATA.map(
-              async (agent): Promise<AgentSessionAgentAvailability> => ({
-                ...(await observeHostAgent(agent, runtime)),
-                chatProgram: await observeChatProgram(agent, runtime)
-              })
+              async (agent): Promise<AgentSessionAgentAvailability> => {
+                const [host, chatProgram] = await Promise.all([
+                  observeHostAgent(agent, runtime),
+                  observeChatProgram(agent, runtime)
+                ])
+                return { ...host, chatProgram }
+              }
             )
           )
         )

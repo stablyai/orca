@@ -1,11 +1,14 @@
 import { useId, useState } from 'react'
+import { RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { Switch } from '../../ui/switch'
 import { Textarea } from '../../ui/textarea'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 import type { PluginSettingContribution } from '../../../../../shared/plugins/contributions/plugin-settings-contribution'
 import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
 import { DetailSection } from './PluginDetailSections'
@@ -99,6 +102,42 @@ function SettingControl(props: SettingControlProps): React.JSX.Element {
   return <TextSetting {...props} />
 }
 
+/** Stays mounted at the default so showing it never shifts the title or the control. */
+function SettingResetButton({
+  title,
+  changed,
+  onReset
+}: {
+  title: string
+  changed: boolean
+  onReset: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost-muted"
+          size="icon-xs"
+          className={cn('-my-0.5', !changed && 'invisible')}
+          aria-label={t(
+            'auto.components.settings.PluginSettingsSection.resetSetting',
+            'Reset {{title}} to default',
+            { title }
+          )}
+          onClick={onReset}
+        >
+          <RotateCcw />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top" sideOffset={4}>
+        {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function SettingRow({
   setting,
   value,
@@ -110,7 +149,6 @@ function SettingRow({
   error: string | undefined
   onWrite: (value: PluginJsonValue) => void
 }): React.JSX.Element {
-  const t = useTranslate()
   const id = useId()
   const changed = value !== undefined && value !== (setting.default ?? undefined)
   const stacked = setting.multiline === true
@@ -121,18 +159,24 @@ function SettingRow({
         className="flex items-center gap-3 data-[stacked=true]:flex-col data-[stacked=true]:items-stretch"
       >
         <div className="min-w-0 flex-1">
-          <Label htmlFor={id}>{setting.title}</Label>
+          <div className="flex min-w-0 items-start gap-1">
+            <Label htmlFor={id} variant="control" className="min-w-0">
+              {setting.title}
+            </Label>
+            {setting.default !== undefined ? (
+              <SettingResetButton
+                title={setting.title}
+                changed={changed}
+                onReset={() => onWrite(null)}
+              />
+            ) : null}
+          </div>
           {setting.description ? (
             <p className="mt-0.5 text-xs text-muted-foreground">{setting.description}</p>
           ) : null}
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center">
           <SettingControl id={id} setting={setting} value={value} onCommit={onWrite} />
-          {changed && setting.default !== undefined ? (
-            <Button variant="ghost" size="xs" onClick={() => onWrite(null)}>
-              {t('auto.components.settings.PluginSettingsSection.reset', 'Reset')}
-            </Button>
-          ) : null}
         </div>
       </div>
       {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}

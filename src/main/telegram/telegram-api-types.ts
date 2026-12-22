@@ -13,6 +13,8 @@ export type TelegramBotFullInfo = TelegramUser & {
   can_read_all_group_messages?: boolean
   supports_inline_queries?: boolean
   has_topics_enabled?: boolean
+  allows_users_to_create_topics?: boolean
+  has_topic_sidebar?: boolean
 }
 
 export type TelegramChatType = 'private' | 'group' | 'supergroup' | 'channel'
@@ -42,6 +44,11 @@ export type TelegramPhotoSize = {
   height: number
   file_size?: number
 }
+
+export type TelegramUserProfilePhotos = {
+  total_count: number
+  photos: TelegramPhotoSize[][]
+}
 export type TelegramMediaFile = {
   file_id: string
   file_unique_id: string
@@ -63,10 +70,14 @@ export type TelegramMessage = {
   caption?: string
   entities?: TelegramMessageEntity[]
   caption_entities?: TelegramMessageEntity[]
+  media_group_id?: string
+  /** Set by Orca, not Telegram: every item of a folded album, this one included. */
+  album?: TelegramMessage[]
   photo?: TelegramPhotoSize[]
   document?: TelegramDocument
   voice?: TelegramMediaFile
   audio?: TelegramMediaFile
+  video?: TelegramMediaFile
   video_note?: TelegramMediaFile
   forum_topic_created?: { name?: string }
   migrate_to_chat_id?: number

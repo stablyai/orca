@@ -1,6 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React from 'react'
-import { Check, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { DiscordIcon } from '@/components/icons/DiscordIcon'
 import { Button } from '@/components/ui/button'
@@ -8,14 +7,13 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { DiscordAwait } from '@/lib/bot-discord-state'
 import { focusOpenedBrowserLink } from '@/lib/browser/navigation/browser-link-focus'
-import { cn } from '@/lib/class-names'
 import { connectorBrowserChoices, type ConnectorBrowser } from '@/lib/connector-page-browser-policy'
 import type { Bot } from '../../../../../shared/bot-types'
 import type {
   ConnectorDiscordGuildListEntry,
   ConnectorDiscordInstallResponse
 } from '../../../../../shared/connector-bot-discord-contract'
-import { ConnectWaiting } from '../connector-connect-parts'
+import { ConnectWaiting, StepCard } from '../connector-connect-parts'
 import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 import type { BotDiscordSetupStep } from './discord-setup-step'
@@ -36,38 +34,6 @@ export const INITIAL_DISCORD_INSTALL_UI: DiscordInstallUiState = {
   waiting: false,
   joinable: [],
   joiningGuildId: null
-}
-
-const STEP_STYLE = {
-  done: ['bg-muted/40 px-3 py-2.5', 'bg-status-success text-white'],
-  active: ['gap-2.5 bg-card px-3.5 py-3', 'bg-primary text-primary-foreground'],
-  upcoming: ['gap-2 bg-muted/40 px-3.5 py-3 opacity-70', 'border border-border bg-card']
-} as const
-
-function StepCard(p: {
-  n: 1 | 2
-  title: string
-  state: keyof typeof STEP_STYLE
-  children?: React.ReactNode
-}) {
-  const [frame, badge] = STEP_STYLE[p.state]
-  return (
-    <div className={cn('flex flex-col rounded-[10px] border border-border', frame)}>
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold',
-            badge
-          )}
-        >
-          {p.state === 'done' ? <Check className="size-3 stroke-[2.75]" /> : p.n}
-        </span>
-        <span className="min-w-0 flex-1 text-[13px] font-medium">{p.title}</span>
-      </div>
-      {p.children}
-    </div>
-  )
 }
 
 function InviteUrlRow({

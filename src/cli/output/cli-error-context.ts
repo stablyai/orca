@@ -6,6 +6,7 @@ export type CliErrorContext = {
   worktreeSelector?: string
   /** The runtime error omits the original --repo selector. */
   repoSelector?: string
+  terminalSelector?: { value: string; serverFlag?: string; environmentId?: string }
   /** True when --environment, --pairing-code, --host runtime:, or their env vars chose a server. */
   remoteServerSelected?: boolean
   /** How --environment, --pairing-code, --host runtime: or their env vars named that server. */

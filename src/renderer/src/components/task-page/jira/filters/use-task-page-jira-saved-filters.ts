@@ -13,6 +13,7 @@ import type {
 import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_SAVED_FILTER_STATE: JiraSavedFilterState = { filters: [], activeFilterId: null }
 
@@ -99,9 +100,8 @@ export function useTaskPageJiraSavedFilters(
       } catch (reason) {
         if (!cancelled && lifetimeRef.current === lifetime) {
           setError(
-            reason instanceof Error
-              ? reason.message
-              : translate('jira.savedFilters.loadFailed', 'Could not load saved Jira filters.')
+            readIpcErrorDetail(reason) ??
+              translate('jira.savedFilters.loadFailed', 'Could not load saved Jira filters.')
           )
         }
       } finally {

@@ -1,6 +1,6 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import React, { useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { ExternalLink, FolderOpen } from 'lucide-react'
 import {
   ContextMenuItem,

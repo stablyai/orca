@@ -24,7 +24,10 @@ import { AgentBrowserBridgeQueue } from '../command-queue/agent-browser-bridge-q
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
+import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
 import { enrichSnapshotWithDomInteractiveFallback } from '../observation/agent-browser-snapshot-dom-fallback'
+import { withSnapshotAuthGuard } from '../observation/browser-auth-notice'
+import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
@@ -45,32 +48,43 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
       }
       const beforeUrl = wc.getURL()
       wc.on('did-navigate', onDocNavigate)
+      let liveTarget = target
       try {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-        const result = (await this.execAgentBrowser(
-          sessionName,
-          agentBrowserSnapshotArgs(options)
-        )) as BrowserSnapshotResult
+        const result = (await runPageRead(target.browserPageId, async () => {
+          // A process swap while the read waited its turn replaces the guest and drops its session.
+          liveTarget = this.resolveCommandTarget(worktreeId, target.browserPageId)
+          await this.ensureSession(sessionName, liveTarget.browserPageId, liveTarget.webContentsId)
+          return this.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
+        })) as BrowserSnapshotResult
         // The agent now holds this tree, so its next action diffs against a fresh baseline.
         this.forgetDeltaBaseline(sessionName)
         // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
-        const liveWc = this.requireTargetWebContents(target)
+        const liveWc = this.requireTargetWebContents(liveTarget)
         assertRemoteCliPageAccess(liveWc.id)
         const currentUrl = liveWc.getURL()
         const currentTitle = liveWc.getTitle()
-        const { snapshot, domFallback } = await enrichSnapshotWithDomInteractiveFallback(
-          liveWc,
-          result.snapshot,
-          options,
-          {
-            skip:
-              this.isSessionScopedToChildFrame(sessionName) ||
-              docNavigated ||
-              liveWc !== wc ||
-              currentUrl !== beforeUrl,
-            isStale: () => docNavigated || liveWc.isDestroyed() || liveWc.getURL() !== currentUrl
-          }
-        )
+        const { snapshot, domFallback, httpStatus, authNotice } = await withSnapshotAuthGuard({
+          guest: liveWc,
+          url: currentUrl,
+          isCurrentGuest: () =>
+            this.getRegisteredPageWebContentsId(liveTarget.browserPageId, worktreeId) === liveWc.id,
+          getHttpStatus: () =>
+            this.browserManager.getBrowserPageHttpStatus(liveTarget.browserPageId),
+          profile: this.resolveAuthNoticeProfile(liveTarget.browserPageId),
+          skipDomProbe:
+            this.isSessionScopedToChildFrame(sessionName) ||
+            isPageTextWithheld({ browserPageId: liveTarget.browserPageId, url: currentUrl }),
+          run: (isCurrentDoc) =>
+            enrichSnapshotWithDomInteractiveFallback(liveWc, result.snapshot, options, {
+              skip:
+                this.isSessionScopedToChildFrame(sessionName) ||
+                docNavigated ||
+                liveWc !== wc ||
+                currentUrl !== beforeUrl,
+              isStale: () => docNavigated || !isCurrentDoc()
+            })
+        })
         return {
           ...result,
           snapshot,
@@ -78,6 +92,8 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
           browserPageId: target.browserPageId,
           url: redactKagiSessionToken(currentUrl),
           title: redactKagiSessionToken(currentTitle),
+          ...(httpStatus !== undefined ? { httpStatus } : {}),
+          ...(authNotice ? { authNotice } : {}),
           passkeyRequest: getBrowserPasskeyRequest(liveWc.id)
         }
       } finally {

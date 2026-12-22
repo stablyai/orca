@@ -5,7 +5,7 @@ import {
 } from '../../../agent-session/failures/agent-session-failure-words'
 import type { NativeChatTextBlock } from '../../native-chat-types'
 
-const CLAUDE_SUCCESS_RESULT_FRAME_KIND = 'message:result:success'
+export const CLAUDE_SUCCESS_RESULT_FRAME_KIND = 'message:result:success'
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

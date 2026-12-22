@@ -55,7 +55,7 @@ export function MobileBotMemoryUpdatedRow({
         style={styles.line}
       >
         <Text style={[styles.summary, scaledType(typography.bodySize, fontScale)]}>
-          {botMemoryUpdatedSummary(note)}
+          {botMemoryUpdatedSummary(note, t)}
         </Text>
         <Chevron size={14} color={colors.textMuted} />
       </Pressable>

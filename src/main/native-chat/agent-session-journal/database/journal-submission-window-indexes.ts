@@ -1,4 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
+import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { JOURNAL_PRODUCER_ORDINAL_INDEX } from './journal-producer-ordinal-index'
 
 /** The queued card a send carried, as the operation window reads it. */
@@ -16,10 +17,26 @@ export const OPENER_TURN_ROW_SQL = `hidden=0 AND root=1 AND turn_id IS NOT NULL`
 export const QUEUE_CARD_CONSUMED_AS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.consumedAs') END)`
 /** A queued card's sender kind ('agent' for another agent's card); a malformed payload has none. */
 export const QUEUE_CARD_SENDER_KIND_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.from.kind') END)`
+/** The automation whose run queued a card; a malformed payload has none. */
+export const QUEUE_CARD_AUTOMATION_ID_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.automationRun.automation.id') END)`
 /** The turn row a send was answered in, as the operation window reads it. */
 export const SEND_ANSWERED_TURN_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.answeredInTurn.turnItemId') END)`
 /** Matches a status row's usage-limit failure kind without indexing non-usage-limit statuses. */
 export const JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.failure.kind') END)='usageLimitReached'`
+export const JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
+  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
+  WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};`
+
+export const JOURNAL_TURN_WORK_KIND_SQL = `kind IN ('message','tool-call','diff')`
+export const JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_turn_work_position
+  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal)
+  WHERE hidden=0 AND turn_item_id IS NOT NULL AND ${JOURNAL_TURN_WORK_KIND_SQL};`
+
+/** Matches an Antigravity status row marked at classification time as an exact prediction permission denial. */
+export const JOURNAL_PREDICTION_DENIED_STATUS_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.body.providerFrame.kind') END)='${ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND}'`
+export const JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_prediction_denied_status
+  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
+  WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_PREDICTION_DENIED_STATUS_SQL};`
 
 export const JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_queued_card_settled
   ON journal_submission_attempts(session_id, epoch, ${SEND_QUEUED_CARD_SQL}) WHERE current=1 AND ${SETTLED_SEND_STATE_SQL};`
@@ -29,6 +46,12 @@ export const SEND_EFFECTIVE_FENCE_SQL = `COALESCE(handover_fence, dispatch_fence
 export const JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_accepted_fence
   ON journal_submission_attempts(session_id, epoch, ${SEND_EFFECTIVE_FENCE_SQL})
   WHERE dispatch_state='accepted' AND accepted_sequence IS NOT NULL;`
+
+/** Handed-over unsettled sends, indexed so Claude acquisition never scans legacy unknown rows. */
+export const SEND_HANDED_OVER_SQL = `(CASE WHEN json_valid(payload_json) THEN json_extract(payload_json,'$.handedOverAt') END)`
+export const JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX = `CREATE INDEX IF NOT EXISTS journal_submission_unsettled_handed_over
+  ON journal_submission_attempts(session_id, epoch, ordinal, message_id)
+  WHERE current=1 AND dispatch_state IN ('pending','unknown') AND ${SEND_HANDED_OVER_SQL} IS NOT NULL;`
 
 export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journal_queue_consumed_as
   ON journal_queue_cards(session_id, epoch, message_id, ${QUEUE_CARD_CONSUMED_AS_SQL}) WHERE ${QUEUE_CARD_CONSUMED_AS_SQL} IS NOT NULL;`
@@ -50,11 +73,12 @@ CREATE INDEX IF NOT EXISTS journal_items_send_place
 const JOURNAL_NEW_DB_ITEMS_INDEXES = `
 ${JOURNAL_SUBMISSION_QUEUED_CARD_SETTLED_INDEX}
 ${JOURNAL_SUBMISSION_ACCEPTED_FENCE_INDEX}
+${JOURNAL_SUBMISSION_UNSETTLED_HANDED_OVER_INDEX}
 ${JOURNAL_QUEUE_CONSUMED_AS_INDEX}
 ${JOURNAL_PRODUCER_ORDINAL_INDEX}
-CREATE INDEX IF NOT EXISTS journal_items_usage_limit_status
-  ON journal_items(session_id, epoch, turn_item_id, sequence, sequence_index, ordinal, item_id)
-  WHERE hidden=0 AND root=1 AND kind='status' AND turn_item_id IS NOT NULL AND ${JOURNAL_USAGE_LIMIT_STATUS_FAILURE_SQL};
+${JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX}
+${JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX}
+${JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source

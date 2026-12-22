@@ -36,8 +36,8 @@ export function installPtyInputForward(session: ConnectPanePtySession): void {
       return
     }
     const currentPtyId = session.transport.getPtyId()
-    // Protocol replies keep the TUI responsive while an account notice blocks typing.
-    if (isTerminalQueryReply(data)) {
+    // Protocol replies keep the TUI responsive while an account notice blocks typing; user-typed modified F3 shares CPR bytes and stays typing.
+    if (!wasUserInput && isTerminalQueryReply(data)) {
       session.sendDesktopQueryReplyImmediate(data)
       return
     }
