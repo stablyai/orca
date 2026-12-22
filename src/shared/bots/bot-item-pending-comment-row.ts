@@ -12,7 +12,8 @@ export type BotItemPendingCommentNotice =
   | { kind: 'sending'; showAt: number }
   | { kind: 'failure'; canRetry: boolean; uploadFailed?: true; uploadFailureReason?: 'stalled' }
 
-const SENDING_CUE_DELAY_MS = 1000
+/** How long a sent comment goes without a word on what it waits for. */
+export const BOT_ITEM_COMMENT_CUE_DELAY_MS = 1000
 
 export function botItemPendingCommentNotice(
   entry: BotItemPendingComment
@@ -29,7 +30,10 @@ export function botItemPendingCommentNotice(
     return { kind: 'uploading' }
   }
   return entry.eventId === null
-    ? { kind: 'sending', showAt: (entry.retriedAt ?? entry.event.at) + SENDING_CUE_DELAY_MS }
+    ? {
+        kind: 'sending',
+        showAt: (entry.retriedAt ?? entry.event.at) + BOT_ITEM_COMMENT_CUE_DELAY_MS
+      }
     : null
 }
 

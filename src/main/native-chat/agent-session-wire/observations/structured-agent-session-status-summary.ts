@@ -24,6 +24,8 @@ import type {
   StructuredAgentSessionStatusFeedDeps,
   StatusPublication
 } from './structured-agent-session-status-feed-deps'
+import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { botItemMailEvents } from '../../../../shared/bots/bot-item-note-runs'
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
@@ -35,6 +37,8 @@ export function structuredAgentSessionStatusSummary({
   record,
   state,
   stopping,
+  compacting,
+  opener,
   starting,
   usageLimitContinue,
   runningPermissionMode,
@@ -58,6 +62,9 @@ export function structuredAgentSessionStatusSummary({
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   runningPermissionMode?: string
   stopping: boolean
+  compacting?: boolean
+  /** The message that opened the running turn. */
+  opener?: AgentJournalItemBody
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
   namingFailure: StructuredChatNamingFailure | undefined
   now: () => number
@@ -77,6 +84,7 @@ export function structuredAgentSessionStatusSummary({
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
   const steering = session.child ? structuredAgentSessionRuntimeSteering(session.child) : undefined
+  const openedByItemEvents = botItemMailEvents(opener)
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
@@ -98,6 +106,11 @@ export function structuredAgentSessionStatusSummary({
     runtimePermission: structuredAgentSessionRuntimePermission(session.child ?? undefined),
     // Only a working session is still being stopped; any other status already ended that work.
     ...(stopping && projected.status === 'working' ? { stopping: true as const } : {}),
+    // The host's own live activity: gone with the agent, whatever it last said.
+    ...(compacting && session.child && projected.status === 'working'
+      ? { compacting: true as const }
+      : {}),
+    ...(openedByItemEvents.length > 0 ? { openedByItemEvents } : {}),
     ...(record?.rewind?.phase === 'prepared' || record?.rewind?.phase === 'provider-succeeded'
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
@@ -247,6 +260,7 @@ export function releasedStructuredStatusSummary(
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
     stopping: _stopping,
+    compacting: _compacting,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,

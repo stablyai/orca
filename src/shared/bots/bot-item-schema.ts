@@ -184,6 +184,15 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
       })
       .nullable(),
+    commentMail: salvagedOptional(
+      'commentMail',
+      z.looseObject({
+        eventId: z.string(),
+        sessionId: z.string(),
+        read: z.literal(true).optional(),
+        turnAt: z.number().optional()
+      })
+    ),
     closeNote: z.string().nullable(),
     // Hosts before Waiting send none.
     wait: z.looseObject({ text: z.string(), at: z.number() }).nullable().catch(null),

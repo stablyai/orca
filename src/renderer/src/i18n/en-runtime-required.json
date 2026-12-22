@@ -1993,6 +1993,13 @@
         "waitWokeAtDeadline": "Wait {{name}} woke at its deadline",
         "waitWokeOn": "Wait {{name}} woke when {{event}}"
       },
+      "commentWait": {
+        "attention": "Waiting for you in the chat",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "working": "Working on this…"
+      },
       "link": {
         "automation": "Automation",
         "watchingPr": "Watching PR #{{number}}"

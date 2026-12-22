@@ -13,6 +13,8 @@ import {
   BotItemsOwnerSnooze,
   BotItemsOwnerStatus
 } from '../../../../shared/rpc-contract/bots-items-params'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botItemCommentMail } from '../../../bots/bot-item-comment-mail'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { readOwnerStatusCloseInputs } from '../../../bots/bot-item-passive-wake'
 import { closeFinishedBotChat } from '../../../bots/bot-finished-chat-close'
@@ -52,6 +54,9 @@ const LIST = defineMethod({
   handler: listOwnerItems
 })
 
+// Enough to find a comment just sent; one under more events shows no waiting card.
+const RECENT_EVENTS = 10
+
 const SHOW = defineMethod({
   name: 'bots.items.owner.show',
   permission: 'workspace',
@@ -68,10 +73,19 @@ const SHOW = defineMethod({
       throw new BotItemError('invalid_argument', 'after and before take an event id such as e41.')
     }
     const limit = BOT_ITEM_LIMITS.eventsPage
-    const [item] = botItemsForClient(
-      await botItems.views([record], false, true, itemsViewerOf(context)),
-      context
+    const [views, recent] = await Promise.all([
+      botItems.views([record], false, true, itemsViewerOf(context)),
+      botItems.eventsBefore(record.uid, 0, RECENT_EVENTS)
+    ])
+    const commentMail = botItemCommentMail(
+      recent,
+      context.runtime.getOrchestrationDb(),
+      getStructuredAgentSessionHost()
     )
+    const [item] = botItemsForClient(views, context)
+    if (commentMail && item) {
+      item.commentMail = commentMail
+    }
     if (params.newest) {
       // The newest page; `earlierCursor` pages back from its oldest event.
       const events = await botItems.eventsBefore(record.uid, before, limit + 1)
