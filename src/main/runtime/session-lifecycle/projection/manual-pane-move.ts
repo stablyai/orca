@@ -16,8 +16,7 @@ import {
 } from './automatic-pane-move'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
-export const ACCOUNT_MOVE_CONTINUATION =
-  'This chat moved to another account. Check whether your last action completed before repeating it, then carry on with the interrupted work. Ask again for any unanswered question or approval you still need.'
+import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
 
 type Refusal = { moved: false; reason: string }
 const refuse = (reason: string): Refusal => ({ moved: false, reason })
@@ -102,7 +101,8 @@ async function probe({
     terminal.resumes &&
     terminal.accountRevision?.() === revision &&
     terminal.hostAccount() === target
-  const current = () => Date.now() < deadline && sameAccount()
+  const controller = new AbortController()
+  const current = () => !controller.signal.aborted && Date.now() < deadline && sameAccount()
   const unique = () =>
     holders.target === target &&
     holders.sessionByPty.get(ptyId) === session.id &&
@@ -173,20 +173,35 @@ async function probe({
         return failure('already_consumed')
       }
       consumed = true
-      const stale = beforeStop()
-      if (stale || !worker.eligible()) {
-        return failure(stale ?? 'worker_unavailable')
+      try {
+        const stale = beforeStop()
+        if (stale || !worker.eligible()) {
+          return failure(stale ?? 'worker_unavailable')
+        }
+      } catch {
+        return failure('preflight_failed')
       }
-      const controller = new AbortController()
+      let interrupted = false
+      let stopListening: (() => void) | undefined
       let submitted = false
       const manualMove = {
         current,
         beforeStop,
         get busy() {
-          return busy
+          return busy && !interrupted
         },
         prepareInput: () => runtime.prepareMoveInputCheck(ptyId),
+        get stopBegan() {
+          return stopping
+        },
         stopping: () => {
+          const facts = runtime.terminalRunFacts
+          const revision = facts.readTypedInputRevision(ptyId)
+          stopListening = facts.onInput((id) => {
+            if (id === ptyId && facts.readTypedInputRevision(id) !== revision) {
+              interrupted = true
+            }
+          })
           stopping = true
         },
         signal: controller.signal,
@@ -205,7 +220,7 @@ async function probe({
           useSelectedAccount: true,
           followupPrompt: ACCOUNT_MOVE_CONTINUATION,
           assertBeforeFollowup() {
-            if (!current() || controller.signal.aborted) {
+            if (!current() || interrupted) {
               throw new Error('startup_followup_expired')
             }
           }
@@ -263,17 +278,20 @@ async function probe({
             }
           }
         }
-        const reason = !sameAccount()
-          ? 'superseded'
-          : busy && Date.now() >= deadline
-            ? 'timeout'
-            : result.keptOldAccount
-              ? 'kept_old_account'
-              : prompt === 'refused' || prompt === 'unconfirmed'
-                ? `followup_${prompt}`
-                : null
+        const reason = interrupted
+          ? 'input_during_stop'
+          : !sameAccount()
+            ? 'superseded'
+            : busy && Date.now() >= deadline
+              ? 'timeout'
+              : result.keptOldAccount
+                ? 'kept_old_account'
+                : prompt === 'refused' || prompt === 'unconfirmed'
+                  ? `followup_${prompt}`
+                  : null
         return { ...moved, prompt, reason }
       } finally {
+        stopListening?.()
         controller.abort()
       }
     }

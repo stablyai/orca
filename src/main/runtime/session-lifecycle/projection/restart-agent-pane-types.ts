@@ -6,6 +6,7 @@ import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup
 export type PaneRestartSession = {
   manualMove?: {
     readonly busy: boolean
+    readonly stopBegan: boolean
     current: () => boolean
     beforeStop: () => AgentPaneRestartRefusal | null
     prepareInput: () => Promise<() => AgentPaneRestartRefusal | null>
@@ -35,6 +36,7 @@ export type AgentPaneRestartRefusal =
   | 'restart_in_progress'
   | 'resume_in_progress'
   | 'shared_session'
+  | 'preflight_failed'
   | 'history_unavailable'
   | 'foreground_unverified'
   | 'stale_pane'

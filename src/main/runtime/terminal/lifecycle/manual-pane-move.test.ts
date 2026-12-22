@@ -1,26 +1,22 @@
-import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
+import { setupMove } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import {
-  createRuntime,
   PANE_KEY,
   PTY_ID,
   temporaryDirectories
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
 import {
   SESSION_ID,
-  seedReadyWorker,
   replacePaneWithNewProcess,
   reportResumedAgent
 } from './worker-in-place-replacement.test-fixture'
 import { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
-import {
-  ACCOUNT_MOVE_CONTINUATION,
-  inspectManualPaneMove
-} from '../../session-lifecycle/projection/manual-pane-move'
+import { ACCOUNT_MOVE_CONTINUATION } from '../../../../shared/agent-session/lifecycle/stopping/account-move-continuation'
+import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { scanAutomaticPaneHolders } from '../../session-lifecycle/projection/automatic-pane-holders'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 vi.mock('electron', () => ({
@@ -50,6 +46,13 @@ afterEach(() => {
 })
 
 it.each([
+  ['lost reply', 'working', 'working', 'stopped', 'none', 'create_failed'],
+  ['claim throws', 'working', 'working', 'untouched', 'none', 'preflight_failed'],
+  ['history throws', 'working', 'working', 'untouched', 'none', 'history_unavailable'],
+  ['clock rollback', 'working', 'working', 'untouched', 'none', 'timeout'],
+  ['\x1b', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
+  ['\x03', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
+  ['x', 'working', 'working', 'moved', 'refused', 'input_during_stop'],
   ['busy', 'working', 'working', 'moved', 'started', null],
   ['ordinary', 'needs-you', 'needs-you', 'moved', 'started', null],
   ['question', 'needs-you', 'needs-you', 'moved', 'started', null],
@@ -75,41 +78,12 @@ it.each([
 ] as const)('%s', async (scenario, initial, final, stage, prompt, reason) => {
   const db = new OrchestrationDb(':memory:')
   try {
-    const agent = scenario === 'kept' || scenario === 'edited' ? 'codex' : 'claude'
-    const { runtime } = await createRuntime(db, {
-      launchAgent: agent,
-      foregroundProcess: agent
-    })
-    const store = runtime['store']!
-    withDurableRuntimeStore(Object.assign(store, { flushOrThrow: () => {} }))
+    const { agent, runtime, store, pane, busy, id, launchConfig, terminal } = await setupMove(
+      db,
+      scenario,
+      initial
+    )
     let phase: AgentPhase = initial
-    const busy = initial === 'working' || initial === 'needs-you'
-    const id =
-      scenario === 'ordinary'
-        ? null
-        : seedReadyWorker(db, { agent, presence: busy ? 'working' : 'resting' })
-    if (!id) {
-      runtime['_orchestrationDb'] = null
-      runtime['orchestrationDbPath'] = () => join(temporaryDirectories[0], 'absent.db')
-    }
-    if (scenario === 'unholdable') {
-      db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
-    }
-    const pane = {
-      agent,
-      pty: runtime['ptysById'].get(PTY_ID)!,
-      paneKey: PANE_KEY,
-      session: { key: 'session_id', id: SESSION_ID }
-    } as const
-    const terminal = {
-      agents: [agent] as const,
-      resumes: true,
-      panes: async () => [pane],
-      paneForKey: () => pane,
-      paneAccount: () => 'a',
-      hostAccount: () => 'b',
-      paneStillMoves: () => true
-    }
     const mover = new AutomaticPaneMover({
       isSwitchingEnabled: () => false,
       phaseOf: () => phase,
@@ -129,7 +103,15 @@ it.each([
       await stop()
       return { release: () => {}, keptOldAccount: scenario === 'kept' }
     }
+    if (scenario === 'claim throws') {
+      controller.claimStablePaneCreate = () => {
+        throw new Error('claim')
+      }
+    }
     controller.spawn = async (opts) => {
+      if (scenario === 'lost reply') {
+        throw new Error('Connection lost')
+      }
       if (scenario === 'failed create') {
         throw new Error('spawn ENOENT')
       }
@@ -160,6 +142,9 @@ it.each([
     }
     let current = true
     controller.stopAndWait = async (ptyId) => {
+      if (scenario.length === 1) {
+        runtime.terminalRunFacts.recordInput(ptyId, 'driving', scenario)
+      }
       checkpoint = saved()
       exits.push(ptyId)
       if (scenario === 'late stop') {
@@ -171,6 +156,7 @@ it.each([
       }
       return true
     }
+    const gate = Promise.withResolvers<void>()
     const activity = runtime['getAgentPromptActivity'].bind(runtime)
     Object.assign(runtime, {
       getAgentPromptActivity: (handle: string, id: string) => ({
@@ -183,6 +169,9 @@ it.each([
         launchAgent: agent
       }),
       captureAgentRestartHistorySeed: async () => {
+        if (scenario === 'history throws') {
+          throw new Error('history')
+        }
         phase = final
         if (scenario === 'typing') {
           vi.spyOn(runtime['terminalRunFacts'], 'readLastTypedInputAt').mockReturnValue(Date.now())
@@ -195,24 +184,29 @@ it.each([
       waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
       readLaunchedAgentForeground: async () => 'agent',
       launchedAgentHostProvesAgent: () => true,
-      readCurrentTerminalWaitScreen: async (id: string) => ({
-        sequence: 1,
-        lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
-          ? [' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel']
-          : ['❯ '],
-        draft:
-          id === PTY_ID
-            ? scenario === 'draft'
-              ? 'draft'
-              : undefined
-            : scenario === 'refused'
-              ? 'draft'
-              : agent === 'codex' && prompts.length
-                ? scenario === 'edited'
-                  ? 'changed'
-                  : ACCOUNT_MOVE_CONTINUATION
+      readCurrentTerminalWaitScreen: async (id: string) => {
+        if (scenario === 'clock rollback') {
+          await gate.promise
+        }
+        return {
+          sequence: runtime.getPtyOutputSequence(id),
+          lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
+            ? [' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', ' esc to cancel']
+            : ['❯ '],
+          draft:
+            id === PTY_ID
+              ? scenario === 'draft'
+                ? 'draft'
                 : undefined
-      })
+              : scenario === 'refused'
+                ? 'draft'
+                : agent === 'codex' && prompts.length
+                  ? scenario === 'edited'
+                    ? 'changed'
+                    : ACCOUNT_MOVE_CONTINUATION
+                  : undefined
+        }
+      }
     })
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
     const offer = await inspectManualPaneMove({
@@ -240,6 +234,11 @@ it.each([
     const moving = offer.move()
     await vi.advanceTimersByTimeAsync(4500)
     const result = await moving
+    if (scenario === 'clock rollback') {
+      vi.setSystemTime(1_800_000_000_000)
+      gate.resolve()
+      await vi.advanceTimersByTimeAsync(100)
+    }
     expect(result).toMatchObject({ stage, prompt, reason })
     expect(await offer.move()).toMatchObject({ stage: 'untouched', reason: 'already_consumed' })
     expect(exits).toEqual(stage === 'untouched' ? [] : [PTY_ID])
@@ -249,7 +248,21 @@ it.each([
     if (stage === 'moved') {
       expect(result).toMatchObject({ ptyId: 'new', keptOldAccount: scenario === 'kept' })
     }
-    expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
+    if (scenario === 'idle' || scenario === 'failed create') {
+      expect(
+        store.getWorkspaceSession!('local').sleepingAgentSessionsByPaneKey?.[PANE_KEY]
+      ).toMatchObject({
+        origin: stage === 'stopped' ? 'worktree-sleep' : 'live',
+        launchConfig
+      })
+    } else if (stage !== 'moved') {
+      expect(saved()).toBe(stage === 'stopped' ? SESSION_ID : undefined)
+    }
+    if (scenario === 'lost reply') {
+      expect(
+        runtime['agentSessionResumeClaims'].isHeld({ agent, providerSession: pane.session })
+      ).toBe(true)
+    }
     expect(prompts).toEqual(
       prompt === 'started' || prompt === 'unconfirmed'
         ? [

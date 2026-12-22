@@ -1,6 +1,7 @@
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
-import { OrcaRuntimeWithPaneRestartPreflight, retainManualResume } from './pane-restart-preflight'
+import { OrcaRuntimeWithPaneRestartPreflight } from './pane-restart-preflight'
+import { retainManualResume, paneStartRejected } from './manual-pane-recovery'
 import { retireReplacedPaneBinding } from '../../../ipc/pty/pane/pane-owner-replacement'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../../ipc/pty/host-env/codex-restart-runtime'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -8,7 +9,6 @@ import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-r
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
 import type {
   PaneRestartSession,
   AgentPaneRestartRefusal,
@@ -19,10 +19,6 @@ export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithPaneRestartPreflight {
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
-  protected abstract captureAgentRestartHistorySeed(
-    ptyId: string
-  ): Promise<{ busy: true } | { busy: false; historySeed?: PtyHistorySeed }>
-
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
    *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
    *  resume itself elsewhere. The replacement must prove the requested conversation for a manual move.
@@ -109,7 +105,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       if (session.manualMove && !retainManualResume(resumeRecord, pty, ownPaneKey, session)) {
         return refuse('resume_conflict')
       }
-      const seedCapture = await this.captureAgentRestartHistorySeed(ptyId)
+      const seedCapture = await this.restartHistory(ptyId, !!manual)
       if (seedCapture.busy) {
         return refuse(manual ? 'history_unavailable' : 'busy')
       }
@@ -152,15 +148,16 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
       let stopped = false
       const paneRef = { worktreeId: pty.worktreeId, tabId, leafId: pane.leafId }
       const failedStart = () => this.failedPaneStart(paneRef, ptyId, manual ? null : resumeRecord)
-      const clear = manual
+      const finishSave = manual
         ? await this.saveMoveResume(resumeRecord!, pty, ownPaneKey).catch(() => null)
         : undefined
-      if (clear === null) {
+      if (finishSave === null) {
         return refuse('resume_save_failed')
       }
       const successor = manual
         ? this.trackSuccessor(session, ownPaneKey, pty.worktreeId)
         : undefined
+      let committed = false
       let replacement: string | undefined
       let releaseRestart: (() => void) | undefined
       try {
@@ -185,9 +182,6 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           claim.settleFailure(false)
           if (stopped) {
             return await failedStart()
-          }
-          if (stopResult.refusal !== 'stop_failed') {
-            await clear?.(false)
           }
           const reason = stopResult.refusal
           if (manual && reason === 'busy') {
@@ -223,7 +217,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             manualStart: successor && {
               assertManualResume: assertCreate,
               onPtySpawnCommitted: () => {
-                dispatched = true
+                committed = true
               }
             },
             command: resume.command,
@@ -259,9 +253,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
                 throw new Error('pane_restart_account_changed')
               }
               assertCreate()
-              if (!manual) {
-                dispatched = true
-              }
+              dispatched = true
             },
             onPtyCreated: (id, result) => {
               claim.bind(id)
@@ -275,9 +267,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
             return refuse('wrong_successor')
           }
           replacement = created.tab.ptyId
-          if (clear) {
-            await clear(true)
-          }
+          await finishSave?.(true)
           return {
             ok: true,
             ptyId: created.tab.ptyId,
@@ -288,14 +278,18 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         claim.settleFailure(dispatched)
         return await failedStart()
       } catch (error) {
-        const refusedBeforeSpawn =
-          error instanceof Error &&
-          ['tab_not_found', 'terminal_split_source_not_found'].includes(error.message)
-        claim.settleFailure(dispatched && !refusedBeforeSpawn, error)
+        const failed = paneStartRejected(error, !!manual && !committed)
+        claim.settleFailure(dispatched && !failed, error)
         console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
+        if (manual && !manual.stopBegan) {
+          return refuse('preflight_failed')
+        }
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
         try {
+          if (manual && !manual.stopBegan) {
+            await finishSave?.(false)
+          }
           worker?.finish(stopped, replacement, session.sameAccount)
         } finally {
           successor?.ready.resolve(replacement ? (worker?.workerBound ?? true) : false)
@@ -305,7 +299,10 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
     } catch (error) {
       held?.settleFailure(dispatched, error)
       console.warn('[runtime] could not restart an agent pane in place', { ptyId, error })
-      return { ok: false, reason: 'create_failed' }
+      return {
+        ok: false,
+        reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
+      }
     } finally {
       this.agentPaneRestartsByPaneKey.delete(paneKey)
     }
