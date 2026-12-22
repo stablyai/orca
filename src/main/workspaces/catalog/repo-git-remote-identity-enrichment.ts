@@ -87,10 +87,13 @@ function shouldWriteProbedIdentity(current: Repo, probed: Repo['gitRemoteIdentit
     return !(probed === null && existing === null)
   }
   // Missing identities permit access; retain resolved identities when probes find nothing.
+  if (!probed || probed.canonicalKey !== existing.canonicalKey) {
+    return !!probed
+  }
+  // Only origin can restore a missing clone. A same-key upstream must not replace it.
   return (
-    !!probed &&
-    (probed.canonicalKey !== existing.canonicalKey ||
-      probed.remoteName !== existing.remoteName ||
+    probed.remoteName === 'origin' &&
+    (existing.remoteName !== 'origin' ||
       cloneKey(probed.remoteUrl) !== cloneKey(existing.remoteUrl))
   )
 }
