@@ -164,3 +164,17 @@ it('reads chips inside table cells', () => {
   )
   expect(findInDocument(documentTexts(doc), 'Ada', true)).toEqual([])
 })
+
+it('shows one URL for a styled hyperlink without adding it to editable text', () => {
+  const link = { url: 'https://example.test/spec' }
+  const elements = [
+    { startIndex: 1, textRun: { content: 'Project ', textStyle: { link } } },
+    { startIndex: 9, textRun: { content: 'brief', textStyle: { link, bold: true } } }
+  ]
+  const doc = DocumentSchema.parse({
+    documentId: 'checklist',
+    body: { content: [{ paragraph: { elements } }] }
+  })
+  expect(renderDocument(doc).text).toBe('Project brief (https://example.test/spec)')
+  expect(documentTexts(doc).map((text) => text.text)).toEqual(['Project brief'])
+})

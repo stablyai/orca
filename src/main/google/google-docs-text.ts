@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   ParagraphElementSchema,
-  renderParagraphElement,
+  renderParagraphElements,
   type ParagraphElement
 } from './google-docs-paragraph-element'
 
@@ -118,10 +118,10 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
   const parts = tabs.map((tab) => {
     const lists = tab.documentTab?.lists ?? {}
     const paragraphText = (element: Element) =>
-      (element.paragraph?.elements ?? [])
-        .map((part) => renderParagraphElement(part, suggestions))
-        .join('')
-        .replaceAll(String.fromCharCode(11), '\n')
+      renderParagraphElements(element.paragraph?.elements ?? [], suggestions).replaceAll(
+        String.fromCharCode(11),
+        '\n'
+      )
     const render = (content: Element[]): string[] =>
       content.flatMap((element) => {
         if (element.table) {

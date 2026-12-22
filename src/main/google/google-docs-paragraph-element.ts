@@ -8,7 +8,18 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
   }
   return z.object({
     startIndex: z.number().optional(),
-    textRun: z.object({ content: z.string().optional(), ...suggestions }).optional(),
+    textRun: z
+      .object({
+        content: z.string().optional(),
+        textStyle: z
+          .object({
+            link: z.object({ url: z.string().optional() }).optional()
+          })
+          .optional()
+          .catch(undefined),
+        ...suggestions
+      })
+      .optional(),
     person: z
       .object({
         personProperties: z.object({ name: z.string().optional(), email: z.string() }),
@@ -54,7 +65,7 @@ function elementText(part: ParagraphElement): string {
   return part.dateElement?.dateElementProperties.displayText ?? ''
 }
 
-export function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>): string {
+function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>): string {
   const element = part.textRun ?? part.person ?? part.richLink ?? part.dateElement
   if (!element) {
     return ''
@@ -71,4 +82,27 @@ export function renderParagraphElement(part: ParagraphElement, suggestions: Set<
     : element.suggestedInsertionIds?.length
       ? `[+${content}+]`
       : content
+}
+
+/** A link can span several text runs when only part of its label is bold or italic. */
+export function renderParagraphElements(
+  parts: ParagraphElement[],
+  suggestions: Set<string>
+): string {
+  const text: string[] = []
+  let label = ''
+  for (const [index, part] of parts.entries()) {
+    const content = renderParagraphElement(part, suggestions)
+    const url = part.textRun?.textStyle?.link?.url
+    if (!url) {
+      text.push(content)
+      continue
+    }
+    label += content
+    if (parts[index + 1]?.textRun?.textStyle?.link?.url !== url) {
+      text.push(label ? labeledValue(label, url) : '')
+      label = ''
+    }
+  }
+  return text.join('')
 }
