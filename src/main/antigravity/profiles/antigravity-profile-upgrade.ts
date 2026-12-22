@@ -1,3 +1,4 @@
+import { syncDirectory, renameDurable } from '../../filesystem/durable-file-write'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { waiting, withProfileLock } from './antigravity-profile-lock'
 import assert from 'node:assert/strict'
@@ -40,7 +41,7 @@ export class DamagedVault extends Error {
   }
 }
 export { waiting }
-const failed = new Map<string, { version?: string; until: number; error: Error }>()
+const failed = new Map<string, { version?: string; until: number; error?: Error }>()
 export async function needsImport(data: string, state: ProfileAccounts | null, retry = false) {
   const version = await vaultVersion(data).catch((e) =>
     state && e instanceof DamagedVault ? state.vaultVersion : Promise.reject(e)
@@ -49,7 +50,7 @@ export async function needsImport(data: string, state: ProfileAccounts | null, r
   if (retry) {
     failed.delete(data)
   } else if (last && last.version === version && Date.now() < last.until) {
-    if (!state) {
+    if (!state && last.error) {
       throw last.error
     }
     return false
@@ -86,11 +87,18 @@ async function stage(data: string, row: legacy.StoredAntigravityAccount) {
     await writeCredentialFileAtomic(join(app, name), Buffer.from(login.contents), check, true)
     if (login.unified) {
       await assertReserved()
-      await slots.writeUnifiedSessionFlag(join(app, slots.ANTIGRAVITY_UNIFIED_SESSION_FILE))
+      await writeCredentialFileAtomic(
+        join(app, slots.ANTIGRAVITY_UNIFIED_SESSION_FILE),
+        Buffer.alloc(0),
+        check,
+        true
+      )
     }
     assert((await profileCredential(dir)).login.contents === login.contents)
     await assertReserved()
-    await rename(dir, target)
+    await syncDirectory(app)
+    await syncDirectory(dir)
+    await renameDurable(dir, target)
     await assertReserved(target)
   }
 }
@@ -110,39 +118,50 @@ export async function fillProfile(
       return
     }
     assert(hasSecretStore(), waiting)
-    let promote: Awaited<ReturnType<typeof stage>> | undefined
-    if (!(await privateEntry(dir))) {
-      const vault = await vaultVersion(data)
-        .then((key) => readVault(data, key, retry))
-        .catch((e) => {
-          throw e instanceof DamagedVault ? new DamagedVault(true) : e
-        })
-      const saved = vault.accounts.find((a) => a.id === id)
-      const same =
-        (!saved?.subject || saved.subject === row.subject) &&
-        (!saved?.email || saved.email.toLowerCase() === row.email?.toLowerCase())
-      assert(saved && same && saved.authMethod === row.authMethod, 'Antigravity login changed.')
-      promote = await stage(data, saved)
-    }
+    const version = await vaultVersion(data)
+    const vault = await readVault(data, version, retry)
+    const saved = vault.accounts.find((a) => a.id === id)
+    assert(saved && version, 'Antigravity login changed.')
+    const promote = await stage(data, saved)
     await tx(async (s) => {
       const current = s.byId.get(id)
       assert(current?.pending && !current.retiring && current.updatedAt === row.updatedAt)
-      await promote?.()
+      assert.equal(await vaultVersion(data), version, 'Antigravity store changed during setup.')
+      await rm(dir, { force: true, recursive: true })
+      await promote()
       await paths.assertCommitted(dir)
-      if (!promote) {
-        const { login } = await profileCredential(dir)
-        assert(login.authMethod === row.authMethod && grant(login.refreshToken) === row.grant)
-      }
-      const accounts = s.accounts.map((a) => (a.id === id ? { ...a, pending: undefined } : a))
+      const accounts = s.accounts.map((a) =>
+        a.id === id ? { ...imported(saved, a), pending: undefined } : a
+      )
       return metadata.parse({ ...s, accounts })
     })
+    const { profileHooks } = await import('../hook-service.js')
+    await profileHooks.afterLogin(data, dir).catch((error: unknown) => {
+      console.warn('[antigravity] Could not reconcile profile hooks:', error)
+    })
   })
+}
+
+export function pendingLogins(data: string, state: State) {
+  let snapshot: ReturnType<typeof readPending> | undefined
+  return async (id: string) => {
+    snapshot ??= readPending(data, state).catch(() => new Map<string, ReturnType<typeof parse>>())
+    return (await snapshot).get(id)
+  }
+}
+async function readPending(data: string, state: State) {
+  const version = await vaultVersion(data)
+  if (!version || version !== state.vaultVersion) {
+    return new Map<string, ReturnType<typeof parse>>()
+  }
+  const vault = await readVault(data, version)
+  return new Map(vault.accounts.map((a) => [a.id, parse(a.credentials)]))
 }
 
 async function readVault(data: string, key: string | undefined, retry = false) {
   assert(!key || hasSecretStore(), waiting)
   const last = failed.get(data)
-  if (!retry && last && last.version === key && Date.now() < last.until) {
+  if (!retry && last?.error && last.version === key && Date.now() < last.until) {
     throw last.error
   }
   const vault = await legacyStore(data)
@@ -154,7 +173,9 @@ async function readVault(data: string, key: string | undefined, retry = false) {
       throw error
     })
   assert(key === (await vaultVersion(data)), 'Antigravity store changed while reading.')
-  failed.delete(data)
+  if (last?.error) {
+    failed.delete(data)
+  }
   return vault
 }
 
@@ -191,22 +212,29 @@ export async function startingState(data: string, current: State | null, fallbac
     if (vault.pendingAutomaticSelection && removed.has(vault.pendingAutomaticSelection)) {
       delete vault.pendingAutomaticSelection
     }
-    await legacyStore(data).write(vault, async () =>
-      assert.equal(await vaultVersion(data), version)
-    )
+    try {
+      await legacyStore(data).write(vault, async () =>
+        assert.equal(await vaultVersion(data), version)
+      )
+    } catch {
+      failed.set(data, { version, until: Date.now() + 60000 })
+      return current!
+    }
   }
   const rows = orderedAntigravityVault(vault, true).accounts
-  const present = new Set(rows.map((r) => r.id))
+  const present = new Map(rows.map((r) => [r.id, r]))
   const accounts: State['accounts'] = []
   for (const a of current?.accounts ?? []) {
-    if (a.pending && !present.has(a.id)) {
+    const saved = present.get(a.id)
+    if (!a.pending || a.retiring) {
+      accounts.push(a)
+    } else if (saved) {
+      accounts.push(imported(saved, a))
+    } else {
       const target = paths.antigravityProfileDir(data, a.id)
-      if (!(await privateEntry(target))) {
-        await discard(target)
-        continue
-      }
+      await discard(target)
+      await rm(target, { recursive: true, force: true })
     }
-    accounts.push(a)
   }
   const names = new Set(accounts.map((a) => a.id.toLowerCase()))
   for (const row of rows) {
@@ -215,15 +243,7 @@ export async function startingState(data: string, current: State | null, fallbac
     }
     assert(!names.has(row.id.toLowerCase()), 'Conflicting Antigravity folder names.')
     names.add(row.id.toLowerCase())
-    const login = parse(row.credentials)
-    accounts.push({
-      ...row,
-      email: row.email ?? login.identity?.email ?? codec.resolveCredentialEmail(login),
-      subject: row.subject ?? login.identity?.subject ?? null,
-      grant: grant(login.refreshToken),
-      needsReauth: false,
-      pending: true
-    })
+    accounts.push(imported(row))
   }
   const id = current ? current.selectedAccountId : vault.selectedAccountId
   return metadata.parse({
@@ -233,4 +253,17 @@ export async function startingState(data: string, current: State | null, fallbac
     vaultVersion: version,
     selectedAccountId: accounts.some((a) => a.id === id) ? id : null
   })
+}
+
+function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'][number]) {
+  const login = parse(row.credentials)
+  return {
+    ...row,
+    displayName: prior?.displayName ?? row.displayName,
+    email: row.email ?? login.identity?.email ?? codec.resolveCredentialEmail(login),
+    subject: row.subject ?? login.identity?.subject ?? null,
+    grant: grant(login.refreshToken),
+    needsReauth: false,
+    pending: true as const
+  }
 }
