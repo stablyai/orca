@@ -69,6 +69,13 @@ export function GitLabItemDialogView({
   const visibleLabels = normalizeGitLabLabels(details?.item.labels ?? item?.labels ?? [])
   const field = useCommentField(commentDraft)
   const [activeTab, setActiveTab] = useState('description')
+  // Opening, closing or switching items starts on Description, like the uncontrolled tabs did.
+  const tabItemKey = item ? `${item.repoId}:${item.type}:${item.number}` : null
+  const [tabOwnerKey, setTabOwnerKey] = useState(tabItemKey)
+  if (tabOwnerKey !== tabItemKey) {
+    setTabOwnerKey(tabItemKey)
+    setActiveTab('description')
+  }
 
   return (
     <Sheet open={item !== null} onOpenChange={(open) => !open && onClose()}>
@@ -153,7 +160,7 @@ export function GitLabItemDialogView({
             </header>
 
             <Tabs
-              value={isMR || activeTab !== 'files' ? activeTab : 'description'}
+              value={activeTab}
               onValueChange={setActiveTab}
               className="flex min-h-0 flex-1 flex-col"
             >
