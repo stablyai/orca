@@ -1,5 +1,5 @@
 import { ScanQrCode, Settings } from 'lucide-react-native'
-import { Text, View } from 'react-native'
+import { Text, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { OrcaLogo } from '../../components/icons/OrcaLogo'
 import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
@@ -22,6 +22,7 @@ export function AccountStartScreen() {
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const tabTitle = useMobileHomeTabTitle()
+  const largeText = useWindowDimensions().fontScale > 1.3
   if (usePhoneAccountState() === 'unknown') {
     return <View style={styles.waiting} />
   }
@@ -63,7 +64,8 @@ export function AccountStartScreen() {
       <Text style={[text.message, text.centred, styles.message]}>
         {t('account.start.message', 'Scan the code in Orca on your computer, or sign in.')}
       </Text>
-      <View style={styles.headerBalance} />
+      {/* Large text needs the room more than a centred logo. */}
+      {largeText ? null : <View style={styles.headerBalance} />}
     </AccountPageFrame>
   )
 }
