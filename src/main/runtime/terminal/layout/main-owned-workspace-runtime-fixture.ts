@@ -31,7 +31,7 @@ export const LEAF_B = '22222222-2222-4222-8222-222222222222'
 export const PTY_A = 'pty-a'
 export const PTY_B = 'pty-b'
 
-function session(split: boolean, pinned: boolean): WorkspaceSessionState {
+export function mainOwnedWorkspaceSession(split: boolean, pinned = false): WorkspaceSessionState {
   const root: TerminalPaneLayoutNode = split
     ? {
         type: 'split',
@@ -78,7 +78,7 @@ export async function setupMainOwnedWorkspace(
   } = {}
 ) {
   let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
-  let current = session(opts.split === true, opts.pinned === true)
+  let current = mainOwnedWorkspaceSession(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
     current = next

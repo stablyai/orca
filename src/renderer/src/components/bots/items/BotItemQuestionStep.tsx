@@ -27,6 +27,7 @@ import { botItemOtherSeed } from './bot-item-other-drafts'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import { BotItemFoldedLine, botItemShownAnswer } from './BotItemFoldedAnswer'
 import { BOT_ITEM_OPEN_QUESTION_TEXT, BotItemQuickReplyRows } from './BotItemQuickReplyRows'
+import { useBotItemOffline } from './bot-item-offline-context'
 import type { BotItemQuestionSteps, BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
 /** An answer's Markdown on its line: its first paragraph runs on after the arrow. */
@@ -115,6 +116,8 @@ export function BotItemQuestionStep({
   onDropLine: (index: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
+  const sendDisabled = Boolean(steps.sendDisabled || offline)
   const rows = useRef<HTMLDivElement | null>(null)
   const sendButton = useRef<HTMLButtonElement | null>(null)
   // After a pick, focus moves on: to the next open line's first control, else to Send.
@@ -143,6 +146,14 @@ export function BotItemQuestionStep({
       return
     }
     moveFocus.current = false
+    const sendTarget =
+      sendButton.current && !sendButton.current.disabled ? sendButton.current : null
+    const fallback =
+      sendTarget ??
+      sendButton.current
+        ?.closest('[data-bot-item-question]')
+        ?.querySelector<HTMLButtonElement>('button:not(:disabled)') ??
+      sendButton.current?.closest<HTMLElement>('[data-bot-item-focus-home], [data-bot-item-pane]')
     // A reopened single-pick focuses its pick so Enter keeps it; multi-pick focuses its first control
     // so Enter does not accidentally uncheck a restored row.
     focusInView(
@@ -150,8 +161,10 @@ export function BotItemQuestionStep({
         (reopened === null || shownMulti
           ? null
           : rows.current?.querySelector<HTMLElement>('textarea')) ??
-        rows.current?.querySelector<HTMLElement>('button, textarea') ??
-        sendButton.current
+        rows.current?.querySelector<HTMLElement>(
+          'button:not(:disabled), textarea:not(:disabled)'
+        ) ??
+        fallback
     )
   })
   const setCheck = (index: number, next: ReadonlySet<string> | undefined): void =>
@@ -218,6 +231,9 @@ export function BotItemQuestionStep({
     moveFocus.current = true
   }
   const send = (): void => {
+    if (sendDisabled) {
+      return
+    }
     const override =
       shown !== undefined && (shownWords || (shown === reopened && shownMulti))
         ? { index: shown, words: shownWords || null }
@@ -371,7 +387,7 @@ export function BotItemQuestionStep({
           type="button"
           size="sm"
           className="shrink-0"
-          disabled={sending || !canSend}
+          disabled={sendDisabled || sending || !canSend}
           aria-busy={sending || undefined}
           onClick={send}
         >

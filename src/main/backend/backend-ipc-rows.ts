@@ -10,6 +10,7 @@ import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
@@ -69,6 +70,7 @@ export function registerBackendIpcRows(
   })
   registerCleanup(registerBackendDesktopStateIpcHandlers(ipcOptions))
   registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
   registerCleanup(installBackendWindowHost(ipcOptions).dispose)
   registerBackendIntegrationIpcHandlers({
