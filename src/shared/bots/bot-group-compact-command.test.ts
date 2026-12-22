@@ -17,6 +17,7 @@ it.each([
   ['@Scout, @Sage Bot: /compact', {}],
   ['@everyone /compact', {}],
   ['@Scout\uFF0C/compact', {}],
+  ['@Scout\n@Sage Bot /compact', {}],
   ['/compact @Scout', {}],
   [
     '@Scout /compact keep the dates\nand the names',
@@ -36,6 +37,8 @@ it.each([
   '`/compact`',
   '@Scout `/compact`',
   '```\n/compact\n```',
+  '@Scout\n\n    /compact',
+  '@Scout\n\n\t/compact',
   '> /compact',
   '/compact/notes.md',
   '/compacted',

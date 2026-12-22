@@ -5,6 +5,7 @@ import { roomMentions } from './bot-group-mentions'
 
 // What may stand between an address list and its command, full-width punctuation escaped.
 const LEADING_SEPARATORS = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]+/u
+const INDENTED_CODE = /\n(?: {4}|\t)\s*$/
 
 /** The `/compact` a post is once its leading `@Name`s are read, or null for ordinary words. Text after
  *  it steers the summary, as in any chat; `@Name`s alone there only address it. */
@@ -20,7 +21,7 @@ export function botGroupCompactCommand(
   )
   const from = LEADING_SEPARATORS.exec(words)?.[0].length ?? 0
   const argument = structuredAgentSessionCompactArgument(words.slice(from))
-  if (argument === null) {
+  if (argument === null || INDENTED_CODE.test(text.slice(0, from))) {
     return null
   }
   const instructions = argument && structuredAgentSessionCompactArgument(text.slice(from))
