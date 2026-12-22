@@ -126,16 +126,11 @@ export class AcpStructuredTurns {
    *  update, so it walks the lists in place. */
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
     const { steering, joined, active } = this.flight
-    for (let index = steering.length + joined.length - 1; index >= -1; index -= 1) {
-      const flight =
-        index >= joined.length
-          ? steering[index - joined.length]
-          : index >= 0
-            ? joined[index]
-            : active
-      if (!flight) {
-        continue
-      }
+    for (const flight of [
+      ...steering.toReversed(),
+      ...joined.toReversed(),
+      ...(active ? [active] : [])
+    ]) {
       const title = acpPromptRequestedRenameTitle(flight.send.prompt, availableCommands)
       if (title !== null) {
         return { requestId: flight.send.clientMessageId, title }
@@ -181,6 +176,10 @@ export class AcpStructuredTurns {
   }
   get holdsSteers(): boolean {
     return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
+  }
+  /** Held steers other than one model-command preparation, which holds its own steer. */
+  get holdsSteersOtherThanPreparing(): boolean {
+    return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 1
   }
   get withdrawalEpoch(): number {
     return this.withdrawals

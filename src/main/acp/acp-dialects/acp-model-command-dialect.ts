@@ -13,6 +13,8 @@ export type AcpModelCommand = {
   noModel(error: AcpAgentError): boolean
   /** The first release whose command resolves what its option refuses; older ones take ids only. */
   resolvesSelectorsFrom: string
+  /** A `modelUnavailable` refusal may only mean this process's model list is stale. */
+  staleModelRefusal?: true
   text(value: string): string
   reply(text: string): AcpModelCommandReply
 }

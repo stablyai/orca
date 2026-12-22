@@ -45,8 +45,8 @@ export class AcpStructuredChildren {
   drainPendingWrites = () =>
     resumeCursor.drainAcpPendingWrites(this.pendingBackgroundWrites, this.sessions)
 
-  claimStaleModelRecycle = (sessionId: string, clientMessageId: string): boolean => {
-    const key = `${sessionId}:${clientMessageId}`
+  claimStaleModelRecycle = (sessionId: string, messageId: string, model?: string): boolean => {
+    const key = `${sessionId}:${model === undefined ? `message:${messageId}` : `model:${model}`}`
     if (this.staleModelRetried.has(key)) {
       return false
     }

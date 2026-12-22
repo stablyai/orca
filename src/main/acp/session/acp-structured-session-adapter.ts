@@ -147,7 +147,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         signal,
         msgOptions.mailModelCommand(command, steersMail, session.turns),
         input.admitFreshInput
-          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          ? (modelValue) =>
+              this.children.claimStaleModelRecycle(sessionId, input.clientMessageId, modelValue)
           : undefined
       )
       if (!prepared.applied) {

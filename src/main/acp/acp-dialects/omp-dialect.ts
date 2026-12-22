@@ -180,6 +180,8 @@ export const OMP_ACP_DIALECT: AcpDialect = {
     noModel: (error) => errorDetails(error)?.startsWith('No model selected.') === true,
     // Checked against published packages: 18.1.8's `/model` matches ids, 18.1.9's resolves roles.
     resolvesSelectorsFrom: '18.1.9',
+    // OMP loads models.yml only at session/new, so a running process can refuse a newly added model.
+    staleModelRefusal: true,
     text: (value) => `/model ${value}`,
     reply: modelCommandReply
   },

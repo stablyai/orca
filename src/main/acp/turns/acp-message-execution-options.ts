@@ -53,7 +53,7 @@ export async function applyAcpMessageOptions(
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
   /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
-  claimStaleModelRecycle?: () => boolean
+  claimStaleModelRecycle?: (modelValue?: string) => boolean
 ): Promise<boolean> {
   return (
     await prepareAcpMessageOptions(
@@ -79,8 +79,9 @@ export async function prepareAcpMessageOptions(
   signal?: AbortSignal,
   /** The agent's own model command when its model option is absent or rejects the value. */
   modelCommand?: (value: string) => Promise<void>,
-  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown. */
-  claimStaleModelRecycle?: () => boolean
+  /** Claims a single host-managed child recycle when a degraded process rejects a model as unknown;
+   *  `modelValue` keys a command refusal to that model across resends. */
+  claimStaleModelRecycle?: (modelValue?: string) => boolean
 ): Promise<{ applied: boolean; confirmedModel?: string }> {
   if (session.turns?.steerCancel.is('recycling')) {
     return { applied: true }
@@ -163,6 +164,14 @@ export async function prepareAcpMessageOptions(
         throw error
       }
       if (error instanceof AcpModelCommandRefusedError) {
+        if (
+          error.reply.refused === 'modelUnavailable' &&
+          session.spec.dialect.modelCommand?.staleModelRefusal === true &&
+          sessionIdleForModelRecycle(session, true) &&
+          claimStaleModelRecycle?.(value)
+        ) {
+          throw new StructuredAgentSessionInputNotAdmitted(undefined, 'replaced')
+        }
         throw modelCommandRefusal(error, value, await acpAgentUpdate(session))
       }
       if (error instanceof AcpAgentError) {
@@ -196,13 +205,19 @@ export async function prepareAcpMessageOptions(
   return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
 }
 
-function sessionIdleForModelRecycle(session: AcpStructuredSession): boolean {
+function sessionIdleForModelRecycle(
+  session: AcpStructuredSession,
+  ownsPreparingSteer = false
+): boolean {
   const translator = session.lane?.translator
+  const holdsOtherSteers = ownsPreparingSteer
+    ? (session.turns?.holdsSteersOtherThanPreparing ?? session.turns?.holdsSteers)
+    : session.turns?.holdsSteers
   return (
     !session.closeRequested &&
     session.journalClosed === null &&
     !session.turns?.running &&
-    !session.turns?.holdsSteers &&
+    !holdsOtherSteers &&
     session.lane?.openTurnId === null &&
     (translator?.backgroundTasks.runningIds.length ?? 0) === 0 &&
     !acpHasHiddenBackgroundWork(translator) &&
