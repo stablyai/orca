@@ -105,3 +105,47 @@ describe('ChatAgentWatchdog Stop retrying', () => {
     expect(timers).toEqual([])
   })
 })
+
+describe('ChatAgentWatchdog foreground reads across an exit', () => {
+  it('does not let an agent read that predates a clean /exit erase it into a resumed crash', async () => {
+    const reads: ((foreground: 'agent' | 'shell') => void)[] = []
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: () => new Promise((resolve) => reads.push(resolve)),
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    const staleRead = watchdog.confirmGone(pane)
+    watchdog.noteCommandFinished(pane.ptyId, 0)
+    reads.shift()!('agent')
+    await staleRead
+
+    const freshRead = watchdog.confirmGone(pane)
+    reads.shift()!('shell')
+    expect(await freshRead).toBe(true)
+
+    const { state } = watchdog.recordOf(pane.paneKey)!
+    expect(state.phase).toBe('exited')
+    expect(state.exit?.exitCode).toBe(0)
+  })
+})

@@ -76,6 +76,26 @@ describe('nextNativeChatAgentPresence', () => {
     ).toBeNull()
   })
 
+  it('keeps the exited session as the previous one when a successor is suspended before it is seen running', () => {
+    const exited = nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, {
+      agentGone: true,
+      agentRunning: false,
+      exitCode: 137,
+      sessionId: 'a',
+      now: 10
+    })
+    const suspended = nextNativeChatAgentPresence(exited, {
+      agentGone: true,
+      agentRunning: false,
+      suspended: true,
+      exitCode: 148,
+      sessionId: 'b',
+      now: 20
+    })
+    expect(suspended.exit).toBeNull()
+    expect(suspended.restartFrom).toEqual({ sessionId: 'a' })
+  })
+
   it('names SIGKILL as a kill and other signal deaths by signal', () => {
     expect(nativeChatAgentExitWording(137)).toEqual({ kind: 'killed', code: 137 })
     expect(nativeChatAgentExitWording(143)).toEqual({

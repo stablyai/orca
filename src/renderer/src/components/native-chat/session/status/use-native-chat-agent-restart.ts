@@ -30,10 +30,10 @@ export type NativeChatAgentRestart = {
 }
 
 /** Restart with history: the prompt is read first, held only for a restart that still runs, and without it nothing
- *  restarts (starting without the history is the separate Start fresh). */
+ *  restarts (starting without the history is the separate Start fresh). `hold` returns the prompt's withdrawal. */
 export type NativeChatAgentRestartHistory = {
   read: () => Promise<string | null>
-  hold: (prompt: string) => void
+  hold: (prompt: string) => () => void
 }
 
 /** Resume or start the pane's agent again in place; settles when the chat sees it running. */
@@ -64,6 +64,8 @@ export function useNativeChatAgentRestart(args: {
   } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
   const operationRef = useRef(0)
+  // The held history prompt belongs to its attempt: a refusal or any later choice withdraws it if still unsent.
+  const withdrawHistoryRef = useRef<(() => void) | null>(null)
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
   const [seenExited, setSeenExited] = useState(exited)
   if (seenExited !== exited) {
@@ -97,6 +99,8 @@ export function useNativeChatAgentRestart(args: {
       const target: Partial<NativeChatAgentRestartTarget> =
         retried ?? (mode === 'resume' && sessionId ? { sessionId, transcriptPath } : {})
       const operation = ++operationRef.current
+      withdrawHistoryRef.current?.()
+      withdrawHistoryRef.current = null
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase({ kind: 'restarting', mode, ...target })
       const run = (): ReturnType<typeof restartPaneAgent> =>
@@ -118,13 +122,15 @@ export function useNativeChatAgentRestart(args: {
               if (!prompt) {
                 return { ok: false as const, reason: 'no_history' as const }
               }
-              history.hold(prompt)
+              withdrawHistoryRef.current = history.hold(prompt)
               return run()
             })
           : run()
       ).then((result) => {
         // Only the newest request may report back.
         if (!result.ok && isCurrent()) {
+          withdrawHistoryRef.current?.()
+          withdrawHistoryRef.current = null
           setPhase({ kind: 'failed', mode, reason: result.reason, ...target })
         }
       })

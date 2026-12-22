@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 
 const EMPTY: readonly string[] = []
 /** A refused send (a session option still being applied) is tried again this much later, not in a loop. */
@@ -26,10 +33,22 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
   notify()
 }
 
-/** Puts `text` ahead of whatever waits now, leaving the rest of the queue as the user left it. */
-export function holdNativeChatSendFirst(paneKey: string, text: string): void {
+/** Puts `text` ahead of whatever waits now, leaving the rest of the queue as the user left it. Returns its
+ *  withdrawal, a no-op once it was sent. */
+export function holdNativeChatSendFirst(paneKey: string, text: string): () => void {
   heldByPane.set(paneKey, [text, ...(heldByPane.get(paneKey) ?? EMPTY)])
   notify()
+  return () => {
+    const held = heldByPane.get(paneKey) ?? EMPTY
+    const index = held.indexOf(text)
+    if (index !== -1) {
+      heldByPane.set(
+        paneKey,
+        held.filter((_, at) => at !== index)
+      )
+      notify()
+    }
+  }
 }
 
 export function discardNativeChatHeldSends(paneKey: string): void {
@@ -59,6 +78,8 @@ export function useDeliverNativeChatHeldSends(
   send: (retry: { text: string }) => boolean
 ): void {
   const held = useNativeChatHeldSends(paneKey)
+  // The latest sender, read when a send runs: a draft edit replaces it and must not restart the retry pause.
+  const sendNow = useEffectEvent(send)
   // A send the composer refused (a session option still applying) is tried again after a pause or the next
   // block-and-return, so it cannot spin.
   const stalled = useRef(false)
@@ -74,7 +95,7 @@ export function useDeliverNativeChatHeldSends(
     if (!stalled.current) {
       const texts = takeNativeChatHeldSends(paneKey)
       // In order: once one is refused, the rest wait behind it.
-      const refused = texts.findIndex((text) => !send({ text }))
+      const refused = texts.findIndex((text) => !sendNow({ text }))
       if (refused === -1) {
         return undefined
       }
@@ -87,5 +108,5 @@ export function useDeliverNativeChatHeldSends(
       setRetry((count) => count + 1)
     }, REFUSED_RETRY_MS)
     return () => clearTimeout(timer)
-  }, [blocked, held, paneKey, send, retry])
+  }, [blocked, held, paneKey, retry])
 }

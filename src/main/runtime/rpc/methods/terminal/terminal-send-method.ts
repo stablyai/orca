@@ -11,9 +11,10 @@ import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime
 import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
-  commitMobileInputFloorClaim,
   chatAgentPresenceGuard,
   getTerminalSendGuardRefusedReason,
+  partiallyWrittenSend,
+  trackSendWrites,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
   resolveMobileFloorClientId,
@@ -109,7 +110,8 @@ export const TERMINAL_SEND_METHODS = [
         ) {
           return refusedSend(params.terminal)
         }
-        // A chat never types into the shell its agent left behind; the client holds the message.
+        // A chat pane's shell is refused when this host knows or just read that its agent left; the client holds the
+        // message. An inconclusive read with no recorded exit still sends.
         const chatRefusal = await runtime.chatSendRefusal(params.terminal, params.chatInput)
         if (
           (leaf?.ptyId && isTerminalInputPaused(runtime, leaf.ptyId, inputSource)) ||
@@ -222,6 +224,7 @@ export const TERMINAL_SEND_METHODS = [
               }
             : undefined
         const answered = observeQuestionAnswerSend(params, runtime)
+        const writes = trackSendWrites(params, mobileFloorClientId, mobileFloorClaim)
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -261,15 +264,16 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.enter === true ? { waitForLaunchComposer: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
-                  ...(params.inputKind !== 'query-reply' && mobileFloorClientId
-                    ? { afterWrite: () => commitMobileInputFloorClaim(mobileFloorClaim) }
-                    : {})
+                  afterWrite: writes.afterWrite
                 }
               )
         } catch (error) {
           mobileFloorClaim.current?.rollback()
           if (acceptedPromptCheckpoint) {
             return acceptedPromptCheckpoint
+          }
+          if (writes.any) {
+            return partiallyWrittenSend(params.terminal)
           }
           const refusedReason = getTerminalSendGuardRefusedReason(error)
           if (refusedReason) {

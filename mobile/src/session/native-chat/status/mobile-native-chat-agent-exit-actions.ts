@@ -23,7 +23,7 @@ export function mobileNativeChatAgentExitActions(args: {
   restart: MobileNativeChatAgentRestart
   watchdog: MobileChatAgentWatchdog | null
   restarting: boolean
-  holdFirst: ((text: string) => void) | undefined
+  holdFirst: ((text: string) => () => void) | undefined
   t: Translate
 }): MobileNativeChatAgentNoticeAction[] {
   const { restart, watchdog, restarting, holdFirst, t } = args

@@ -40,7 +40,7 @@ export function mobileNativeChatAgentNotice(args: {
   /** The host's watchdog verdict; null on older hosts. */
   watchdog?: MobileChatAgentWatchdog | null
   /** Queues the history prompt ahead of the chat's waiting messages, for Restart with history. */
-  holdFirst?: (text: string) => void
+  holdFirst?: (text: string) => () => void
   t: Translate
 }): MobileNativeChatAgentNotice | null {
   const { presence, restart, t } = args

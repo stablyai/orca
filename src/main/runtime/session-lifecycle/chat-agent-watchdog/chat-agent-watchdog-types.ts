@@ -27,9 +27,11 @@ export type ChatAgentWatchdogDeps = {
   listChatPanes: () => ChatAgentWatchdogPane[]
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
   readOomKill: (sinceMs: number) => Promise<boolean>
+  /** `isCurrent` turns false once a user stop or newer fact outdates this attempt: no launch may follow it. */
   restart: (
     pane: ChatAgentWatchdogPane,
-    record: ChatAgentWatchdogRecord
+    record: ChatAgentWatchdogRecord,
+    isCurrent: () => boolean
   ) => Promise<ChatAgentRestartOutcome>
   autoRestartEnabled: () => boolean
   save: (records: ReadonlyMap<string, ChatAgentWatchdogRecord>) => void

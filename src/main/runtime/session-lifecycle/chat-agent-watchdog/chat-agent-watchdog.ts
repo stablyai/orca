@@ -13,6 +13,7 @@ import type {
 } from './chat-agent-watchdog-types'
 import { ClosedChatPaneSweep } from './closed-chat-pane-sweep'
 import { ChatAgentShellFinishes } from './chat-agent-shell-finishes'
+import { ChatAgentPaneGenerations } from './chat-agent-pane-generations'
 import { ReplacedChatTerminalShells } from './replaced-chat-terminal-shells'
 import { nextRunningChatAgentRecord } from './chat-agent-running-record'
 
@@ -27,13 +28,15 @@ export class ChatAgentWatchdog {
   private readonly restartTimers = new Map<string, () => void>()
   private readonly restartsInFlight = new Set<string>()
   private readonly restartProofDeadline = new Map<string, number>()
-  /** Bumped by each user stop, so a resume already past a wait doesn't start or schedule another. */
-  private readonly cancellations = new Map<string, number>()
   private readonly closedPanes = new ClosedChatPaneSweep()
   private readonly replacedShells = new ReplacedChatTerminalShells()
   /** The shell's last reported exit code per terminal, for an exit a later read confirms. */
   private readonly finishes = new ChatAgentShellFinishes()
   private ticking = false
+
+  private readonly generations = new ChatAgentPaneGenerations((ptyId, agent) =>
+    this.deps.readForeground(ptyId, agent)
+  )
 
   constructor(private readonly deps: ChatAgentWatchdogDeps) {}
 
@@ -64,9 +67,9 @@ export class ChatAgentWatchdog {
   }
 
   /** A send's fresh read: an agent in front is back (resumed by hand), a shell in front is never typed into, with or
-   *  without a record; only an unknown read leaves the record's verdict. */
+   *  without a record; only an unknown or outdated read leaves the record's verdict. */
   async confirmGone(pane: ChatAgentWatchdogPane): Promise<boolean> {
-    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    const foreground = await this.generations.readFresh(pane)
     if (foreground === 'agent') {
       if (!this.restartsInFlight.has(pane.paneKey)) {
         this.noteRunning(pane, this.records.get(pane.paneKey))
@@ -84,21 +87,24 @@ export class ChatAgentWatchdog {
 
   noteCommandFinished(ptyId: string, exitCode: number | null): void {
     const pane = this.deps.listChatPanes().find((candidate) => candidate.ptyId === ptyId)
-    if (!pane || this.records.get(pane.paneKey)?.seenPtyId !== ptyId) {
+    const record = pane ? this.records.get(pane.paneKey) : undefined
+    // Only a running agent's finish counts: a restart in flight owns the pane until it settles.
+    if (!pane || record?.seenPtyId !== ptyId || record.state.phase !== 'running') {
       return
     }
+    this.generations.bump(pane.paneKey)
     // Kept for a suspension too: the heartbeat then sees the shell and must not call it an exit.
     this.finishes.note(ptyId, exitCode, this.deps.now())
     if (isChatAgentSuspension(exitCode)) {
       return
     }
     this.deps.schedule(() => {
-      void this.deps.readForeground(ptyId, pane.agent).then((foreground) => {
-        if (foreground === 'shell' && !this.isAgentGone(pane.paneKey)) {
-          return this.recordExit(pane, exitCode)
-        }
-        return undefined
-      })
+      // recordExit takes only a running agent's exit.
+      void this.generations
+        .readFresh(pane)
+        .then((foreground) =>
+          foreground === 'shell' ? this.recordExit(pane, exitCode) : undefined
+        )
     }, FINISH_CONFIRM_DELAY_MS)
   }
 
@@ -123,7 +129,7 @@ export class ChatAgentWatchdog {
       return
     }
     this.cancelTimer(paneKey)
-    this.cancellations.set(paneKey, (this.cancellations.get(paneKey) ?? 0) + 1)
+    this.generations.bump(paneKey)
     const record = this.records.get(paneKey)
     if (record?.state.phase === 'restarting') {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
@@ -134,17 +140,17 @@ export class ChatAgentWatchdog {
     if (this.restartsInFlight.has(pane.paneKey)) {
       return
     }
-    const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
+    const foreground = await this.generations.readFresh(pane)
     const record = this.records.get(pane.paneKey)
     if (foreground === 'agent') {
       this.noteRunning(pane, record)
       return
     }
-    if (!record) {
+    // An outdated read decides nothing.
+    if (!record || foreground === null) {
       return
     }
-    const { phase } = record.state
-    if (phase === 'running') {
+    if (record.state.phase === 'running') {
       // A replaced terminal (Orca restarted, its agent killed with the old one) is believed after a while; longer
       // when it holds a launch of its own (an account switch or restore still starting its agent).
       if (
@@ -155,7 +161,7 @@ export class ChatAgentWatchdog {
       }
       return
     }
-    if (phase === 'restarting') {
+    if (record.state.phase === 'restarting') {
       const deadline = this.restartProofDeadline.get(pane.paneKey)
       if (deadline !== undefined && this.deps.now() >= deadline) {
         this.restartProofDeadline.delete(pane.paneKey)
@@ -175,6 +181,7 @@ export class ChatAgentWatchdog {
     this.finishes.forget(pane.ptyId)
     const next = nextRunningChatAgentRecord(pane, record, this.deps.now())
     if (next) {
+      this.generations.bump(pane.paneKey)
       this.cancelTimer(pane.paneKey)
       this.update(pane.paneKey, next)
     }
@@ -197,22 +204,19 @@ export class ChatAgentWatchdog {
       ...record,
       state: { ...record.state, phase: 'exited', exit: { at, exitCode, cause, oom: false } }
     }
+    this.generations.bump(pane.paneKey)
     this.update(pane.paneKey, exited)
-    const cancellation = this.cancellations.get(pane.paneKey)
+    const isCurrent = this.generations.check(pane.paneKey)
     const oom =
       cause === 'killed' || cause === 'gone' ? await this.deps.readOomKill(at - 60_000) : false
     const current = this.records.get(pane.paneKey)
-    if (current?.state.exit?.at !== at) {
+    if (!current || current.state.exit?.at !== at) {
       return
     }
     const withOom = oom
       ? { ...current, state: { ...current.state, exit: { at, exitCode, cause, oom } } }
       : current
-    if (
-      isDeliberateChatAgentExit(cause) ||
-      !this.deps.autoRestartEnabled() ||
-      this.cancellations.get(pane.paneKey) !== cancellation
-    ) {
+    if (isDeliberateChatAgentExit(cause) || !this.deps.autoRestartEnabled() || !isCurrent()) {
       this.update(pane.paneKey, withOom)
       return
     }
@@ -260,16 +264,15 @@ export class ChatAgentWatchdog {
       this.update(paneKey, { ...record, state: { ...record.state, phase: 'gave-up' } })
       return
     }
-    const cancellation = this.cancellations.get(paneKey)
-    const isCancelled = (): boolean => this.cancellations.get(paneKey) !== cancellation
+    const isCurrent = this.generations.check(paneKey)
     // Someone resumed it by hand meanwhile: never two agents on one session.
     const foreground = await this.deps.readForeground(pane.ptyId, pane.agent)
-    if (foreground === 'agent') {
-      this.noteRunning(pane, this.records.get(paneKey))
+    const current = this.records.get(paneKey)
+    if (!isCurrent() || current?.state.phase !== 'restarting') {
       return
     }
-    const current = this.records.get(paneKey)
-    if (isCancelled() || current?.state.phase !== 'restarting') {
+    if (foreground === 'agent') {
+      this.noteRunning(pane, current)
       return
     }
     const now = this.deps.now()
@@ -282,13 +285,13 @@ export class ChatAgentWatchdog {
     this.restartsInFlight.add(paneKey)
     let outcome: ChatAgentRestartOutcome
     try {
-      outcome = await this.deps.restart(pane, started)
+      outcome = await this.deps.restart(pane, started, isCurrent)
     } catch {
       outcome = { ok: false, reason: 'failed' }
     } finally {
       this.restartsInFlight.delete(paneKey)
     }
-    if (isCancelled()) {
+    if (!isCurrent()) {
       return
     }
     if (outcome.ok) {
@@ -321,7 +324,7 @@ export class ChatAgentWatchdog {
     for (const paneKey of closed) {
       this.replacedShells.forget(paneKey)
       this.cancelTimer(paneKey)
-      this.cancellations.delete(paneKey)
+      this.generations.forget(paneKey)
       this.records.delete(paneKey)
     }
     if (closed.length > 0) {

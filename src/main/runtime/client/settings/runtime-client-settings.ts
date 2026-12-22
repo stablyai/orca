@@ -147,6 +147,8 @@ export class RuntimeClientSettingsController {
         sttModel: settings.voice?.sttModel ?? ''
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
+      // The watchdog restarts unless switched off, so an unset value reads as on.
+      nativeChatAgentAutoRestart: settings.nativeChatAgentAutoRestart !== false,
       ...projectChatPreferences(settings),
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),

@@ -53,8 +53,19 @@ export function nextNativeChatAgentPresence(
 ): NativeChatAgentPresence {
   const exitCode = observation.exitCode ?? null
   if (observation.suspended && !observation.agentRunning) {
-    // Any exit still shown predates this suspension: the agent is stopped, not gone.
-    return previous.exit ? { ...previous, exit: null } : previous
+    // Any exit still shown predates this suspension: the agent is stopped, not gone. Unless it is that same session,
+    // a successor was stopped, so the exited one stays offered as the previous session.
+    if (!previous.exit) {
+      return previous
+    }
+    const { sessionId, transcriptPath } = previous.exit
+    return sessionId !== null && sessionId === observation.sessionId
+      ? { ...previous, exit: null }
+      : {
+          ...previous,
+          exit: null,
+          restartFrom: { sessionId, ...(transcriptPath ? { transcriptPath } : {}) }
+        }
   }
   // A suspended agent still holds its session; it comes back with `fg`, not a restart.
   const agentGone = observation.agentGone && !isSuspendedAgentExitCode(exitCode)

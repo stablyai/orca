@@ -41,6 +41,8 @@ type PaneHostTerminal = { environmentId: string; handle: string }
 type PaneAgentRestartExecutor = {
   /** Restarts one of a tab's panes in place; false when that pane is not mounted here. */
   run: (leafId: string, startup: PaneAgentRestartStartup) => boolean
+  /** The pane's live terminal, or null when it has none. */
+  ptyId: (leafId: string) => string | null
   hostTerminal: (leafId: string) => PaneHostTerminal | null
 }
 
@@ -191,6 +193,11 @@ export async function restartPaneAgent(
     : undefined
   if (!pane || !executor || !tabEntry?.tab) {
     return refuse('pane_unavailable')
+  }
+  // The host checked one terminal; a pane that has since started another runs a successor it must not interrupt.
+  const livePtyId = request.ptyId ? executor.ptyId(pane.leafId) : null
+  if (livePtyId && livePtyId !== request.ptyId) {
+    return refuse('failed')
   }
   // Why: restarting here would only reattach to the host's live shell, never stopping it.
   const hostTerminal = executor.hostTerminal(pane.leafId)

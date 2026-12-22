@@ -51,7 +51,7 @@ export type MobileNativeChatAgentRestart = {
  *  restarts (starting without the history is the separate Start fresh). */
 export type MobileNativeChatAgentRestartHistory = {
   read: () => Promise<string | null>
-  hold: (prompt: string) => void
+  hold: (prompt: string) => () => void
 }
 
 /** Asks the host to restart the chat's agent in its own terminal, then waits for it to run. */
@@ -74,6 +74,8 @@ export function useMobileNativeChatAgentRestart(args: {
   const [phase, setPhase] = useState<MobileNativeChatAgentRestartPhase>({ kind: 'idle' })
   // Only the newest request on this terminal may report back.
   const operationRef = useRef(0)
+  // The held history prompt belongs to its attempt: a refusal or any later choice withdraws it if still unsent.
+  const withdrawHistoryRef = useRef<(() => void) | null>(null)
   // A new exit drops the last failure; a restart in flight rides through its own stop; a new terminal starts clean.
   const [seen, setSeen] = useState({ exited, terminal })
   if (seen.exited !== exited || seen.terminal !== terminal) {
@@ -100,8 +102,16 @@ export function useMobileNativeChatAgentRestart(args: {
   const restart = useCallback(
     (mode: PaneAgentRestartMode, history?: MobileNativeChatAgentRestartHistory) => {
       const operation = ++operationRef.current
+      const withdrawHistory = (): void => {
+        withdrawHistoryRef.current?.()
+        withdrawHistoryRef.current = null
+      }
+      withdrawHistory()
       const report = (next: MobileNativeChatAgentRestartPhase): void => {
         if (operationRef.current === operation) {
+          if (next.kind === 'failed') {
+            withdrawHistory()
+          }
           setPhase(next)
         }
       }
@@ -151,7 +161,7 @@ export function useMobileNativeChatAgentRestart(args: {
                 report(failed('no_history'))
                 return undefined
               }
-              history.hold(prompt)
+              withdrawHistoryRef.current = history.hold(prompt)
               return run()
             })
           : run()

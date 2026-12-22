@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/terminal/input/terminal-input'
 import type { TerminalViewportClient } from './terminal-stream-types'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
+import { writeUnverifiable } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,
@@ -255,4 +256,34 @@ export function assertTerminalSendExactPtyBinding(
     // Fall through to the stable guarded-send result below.
   }
   throw new Error('terminal_guard_not_writable')
+}
+
+/** A send that failed after some of its bytes went out: what arrived is unknown, so it is never reported as refused. */
+export function partiallyWrittenSend(handle: string) {
+  return {
+    send: {
+      handle,
+      accepted: false,
+      bytesWritten: 0,
+      writeSettlement: writeUnverifiable('partial_write', true)
+    }
+  }
+}
+
+/** A send's afterWrite: notes that bytes went out, and commits a deliberate mobile send's floor claim. */
+export function trackSendWrites(
+  params: { inputKind?: string },
+  mobileFloorClientId: string | null | undefined,
+  claim: MobileInputFloorClaimHolder
+) {
+  const writes = {
+    any: false,
+    afterWrite: async (): Promise<void> => {
+      writes.any = true
+      if (params.inputKind !== 'query-reply' && mobileFloorClientId) {
+        await commitMobileInputFloorClaim(claim)
+      }
+    }
+  }
+  return writes
 }

@@ -81,8 +81,10 @@ export function queueMobileNativeChatOfflineSend(
   write(scope, (current) => [...current, { ...send, id: createUuidV4(), seq: nextSeq++ }])
 }
 
-/** Puts a message ahead of everything waiting: a restart's history prompt must reach the new session first. */
-export function holdMobileNativeChatSendFirst(scope: string, text: string): void {
+/** Puts a message ahead of everything waiting: a restart's history prompt must reach the new session first.
+ *  Returns its withdrawal, a no-op once it was sent. */
+export function holdMobileNativeChatSendFirst(scope: string, text: string): () => void {
+  const id = createUuidV4()
   write(scope, (current) => [
     {
       text,
@@ -90,11 +92,12 @@ export function holdMobileNativeChatSendFirst(scope: string, text: string): void
       files: [],
       skills: [],
       skillOrigin: null,
-      id: createUuidV4(),
+      id,
       seq: Math.min(nextSeq, ...current.map((send) => send.seq)) - 1
     },
     ...current
   ])
+  return () => removeMobileNativeChatOfflineSends(scope, [id])
 }
 
 export function removeMobileNativeChatOfflineSends(scope: string, ids: readonly string[]): void {

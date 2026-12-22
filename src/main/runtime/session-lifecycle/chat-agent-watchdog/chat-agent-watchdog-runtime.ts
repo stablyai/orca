@@ -17,18 +17,14 @@ import type {
 import { readKernelOomKillSince } from './chat-agent-oom-probe'
 import { ChatAgentHistoryKeeper } from './chat-agent-history-keeper'
 import { chatTabPaneKey } from './chat-tab-pane-key'
-import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import type {
-  PaneAgentRestartReply,
-  PaneAgentRestartResult
-} from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
+import { requestWindowChatAgentRestart } from './chat-agent-window-restart'
 import {
   loadChatAgentWatchdogRecords,
   saveChatAgentWatchdogRecords
 } from './chat-agent-watchdog-store'
 
 const HEARTBEAT_MS = 10_000
-const WINDOW_RESTART_TIMEOUT_MS = 15_000
 
 /** Every chat pane's agent is watched on the host itself, so a headless server notices and resumes a
  *  killed agent with no window or phone attached. */
@@ -150,7 +146,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       listChatPanes: () => this.listChatAgentPanes(),
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
       readOomKill: readKernelOomKillSince,
-      restart: (pane, record) => this.restartChatAgentPane(pane, record),
+      restart: (pane, record, isCurrent) => this.restartChatAgentPane(pane, record, isCurrent),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
       save: (records) => {
         saveChatAgentWatchdogRecords(userDataPath, records)
@@ -278,30 +274,13 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       // A serve host has no window: the host restarts the pane itself.
       return null
     }
-    const reply = await getRuntimeDesktopSurface()
-      .requestRenderer<PaneAgentRestartReply>(windowId, {
-        channel: 'terminal:requestPaneAgentRestart',
-        replyChannel: 'terminal:paneAgentRestartReply',
-        payload: {
-          paneKey: pane.paneKey,
-          mode: 'resume',
-          agent: pane.agent,
-          sessionId: record.state.sessionId,
-          transcriptPath: record.state.transcriptPath ?? null,
-          ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
-        },
-        timeoutMs: WINDOW_RESTART_TIMEOUT_MS,
-        timeoutMessage: 'Agent restart timed out'
-      })
-      .catch(() => null)
-    return reply && (reply.result.ok || reply.result.reason !== 'pane_unavailable')
-      ? reply.result
-      : null
+    return requestWindowChatAgentRestart(windowId, pane, record)
   }
 
   private async restartChatAgentPane(
     pane: ChatAgentWatchdogPane,
-    record: ChatAgentWatchdogRecord
+    record: ChatAgentWatchdogRecord,
+    isCurrent: () => boolean
   ): Promise<ChatAgentRestartOutcome> {
     const pty = this.ptysById.get(pane.ptyId)
     if (!pty || !isResumableTuiAgent(pane.agent)) {
@@ -329,6 +308,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       ))
     ) {
       return { ok: false, reason: 'no_resume' }
+    }
+    // A stop that came while the window was asked or the file checked ends the attempt: nothing launches after it.
+    if (!isCurrent()) {
+      return { ok: false, reason: 'cancelled' }
     }
     const result = await this.restartAgentPaneInPlace(pane.ptyId, {
       agent: pane.agent,

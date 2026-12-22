@@ -108,6 +108,14 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
       managerRef.current?.getPanes().find((candidate) => candidate.leafId === leafId),
     [managerRef]
   )
+  const livePtyId = useCallback(
+    (leafId: string) => {
+      const pane = findPane(leafId)
+      const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
+      return transport?.isConnected() ? transport.getPtyId() : null
+    },
+    [findPane, paneTransportsRef]
+  )
   // A chat's Resume or Start new session restarts its pane in place, as an account switch does.
   useEffect(
     () =>
@@ -120,18 +128,17 @@ export function useTerminalPaneProcessExitActions(controller: TerminalPaneCloseC
           handleRestartPane(pane.id, startup, { focus: false })
           return true
         },
+        ptyId: livePtyId,
         // An ended host terminal has no shell left to stop; the local restart creates a new one.
         hostTerminal: (leafId) => {
-          const pane = findPane(leafId)
-          const transport = pane ? paneTransportsRef.current.get(pane.id) : undefined
-          const ptyId = transport?.isConnected() ? transport.getPtyId() : null
+          const ptyId = livePtyId(leafId)
           const remote = ptyId ? parseRemoteRuntimePtyId(ptyId) : null
           return remote?.environmentId
             ? { environmentId: remote.environmentId, handle: remote.handle }
             : null
         }
       }),
-    [findPane, handleRestartPane, paneTransportsRef, tabId]
+    [findPane, handleRestartPane, livePtyId, tabId]
   )
 
   useReadyPaneAccountRestarts({

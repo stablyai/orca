@@ -7,15 +7,13 @@ export function nextRunningChatAgentRecord(
   record: ChatAgentWatchdogRecord | undefined,
   now: number
 ): ChatAgentWatchdogRecord | null {
-  // A path is carried forward only with its own session: never a predecessor's under a successor's ID.
-  const transcriptPath =
-    pane.transcriptPath ??
-    (!pane.sessionId || pane.sessionId === record?.state.sessionId
-      ? record?.state.transcriptPath
-      : undefined)
+  // A path or recipe is carried forward only with its own session: never a predecessor's under a successor's ID.
+  const inherited =
+    !pane.sessionId || pane.sessionId === record?.state.sessionId ? record : undefined
+  const transcriptPath = pane.transcriptPath ?? inherited?.state.transcriptPath
   const next: ChatAgentWatchdogRecord = {
     seenPtyId: pane.ptyId,
-    launchConfig: pane.launchConfig ?? record?.launchConfig,
+    launchConfig: pane.launchConfig ?? inherited?.launchConfig,
     state: {
       phase: 'running',
       agent: pane.agent,
