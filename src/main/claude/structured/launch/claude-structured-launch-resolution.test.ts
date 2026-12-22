@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -137,7 +145,7 @@ it.each([10, 100])(
     const separateBucket = join(profileHome('separate'), 'projects', 'bucket-0')
     mkdirSync(separateBucket, { recursive: true })
     const transcriptName = '5cb2acdc-b8f7-42d0-a39f-296b59100b52.jsonl'
-    const launch = () =>
+    const launch = (recordHome = profileHome('linked-a')) =>
       claudeLaunchResumesTranscript({
         router: new ClaudeProfileRouter({
           getSettings: () => ({
@@ -154,7 +162,7 @@ it.each([10, 100])(
         adopted: true,
         providerSessionId: '5cb2acdc-b8f7-42d0-a39f-296b59100b52',
         claudeConfigDir: selectedHome,
-        recordHome: profileHome('linked-a')
+        recordHome
       })
 
     vi.mocked(lstat).mockClear()
@@ -167,5 +175,26 @@ it.each([10, 100])(
 
     writeFileSync(join(separateBucket, transcriptName), '{}\n')
     await expect(launch()).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+
+    // Linux keeps both Unicode spellings of a name as separate folders; macOS may not.
+    const composed = join(root, 'caf\u00e9')
+    const decomposed = join(root, 'cafe\u0301')
+    mkdirSync(composed)
+    if (existsSync(decomposed)) {
+      return
+    }
+    rmSync(join(separateBucket, transcriptName))
+    mkdirSync(join(decomposed, 'bucket-0'), { recursive: true })
+    writeFileSync(join(decomposed, 'bucket-0', transcriptName), '{}\n')
+    for (const [id, target] of [
+      ['composed', composed],
+      ['decomposed', decomposed]
+    ]) {
+      mkdirSync(profileHome(id), { recursive: true })
+      symlinkSync(target, join(profileHome(id), 'projects'), 'junction')
+    }
+    await expect(launch(profileHome('composed'))).rejects.toMatchObject({
+      reason: 'historyInOtherAccount'
+    })
   }
 )
