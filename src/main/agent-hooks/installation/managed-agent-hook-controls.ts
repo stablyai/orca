@@ -160,13 +160,14 @@ async function installHooks(
             options.shouldContinue?.(agent) !== false
         )
       : []
+  const piCli = plugins.flatMap((a) => (a === 'pi' || a === 'omp' ? cliPresenceTarget(a) : []))
   let presenceByAgent
   try {
     presenceByAgent =
-      admitted && !targets.length && !plugins.length
+      admitted && !targets.length && !piCli.length
         ? {}
         : await detectLocalManagedAgentCliPresence<AgentHookWriteTarget>(
-            plugins.length ? [...targets, ...plugins.map(cliPresenceTarget)] : targets,
+            [...targets, ...piCli],
             settings,
             { shouldHydrateShellPath: options.shouldHydrateShellPath }
           )
@@ -187,7 +188,7 @@ async function installHooks(
     const { installPluginAgents } = await import('./plugin-agent-files.js')
     const found = (agent: AgentHookWriteTarget) =>
       options.skipCliCheck || presenceByAgent[agent]?.state === 'found'
-    const agents = plugins.filter((agent) => agent === 'omp' || found(agent))
+    const agents = plugins.filter((agent) => agent !== 'pi' || found(agent))
     results.push(...(await installPluginAgents(agents, settings, shouldContinue, !found('omp'))))
   }
   for (const entry of installers) {

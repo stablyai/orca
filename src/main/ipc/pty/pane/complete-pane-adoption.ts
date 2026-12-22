@@ -1,3 +1,5 @@
+import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { waitingOpenCodeFolder } from '../host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -75,6 +77,12 @@ export async function completePaneAdoption(
       return null
     }
     const result = attempt.attached.result
+    const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
+    const settings = !args.connectionId && native ? args.store?.getSettings?.() : undefined
+    const remember =
+      readAgentHookAdmissionPhase(settings) === 'waiting'
+        ? await waitingOpenCodeFolder(settings, result.launchAgent)
+        : undefined
     if (args.spawnOptions.signal?.aborted) {
       throw new Error('client_disconnected')
     }
@@ -194,6 +202,9 @@ export async function completePaneAdoption(
           materialized: true as const
         }
       }
+    }
+    if (remember && readAgentHookAdmissionPhase(args.store?.getSettings()) === 'waiting') {
+      remember(result.id)
     }
     runtime?.noteTerminalSpawnCommit?.(result)
     if (!owner.handle && terminalHandle) {

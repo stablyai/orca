@@ -1,3 +1,6 @@
+import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { readShellStartupEnvVarsAsync } from '../../../pty/shell-startup/shell-startup-env-async'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import {
   OPENCODE_CONFIG_DIR_ENV_KEYS,
   isOpenCodeLegacySharedConfigDir
@@ -100,15 +103,8 @@ export function applyOpenCodeStatusPluginEnv(
       ...executionEnv,
       XDG_CONFIG_HOME: shellConfigHome ?? executionEnv.XDG_CONFIG_HOME
     })
-    Object.assign(
-      env,
-      service.buildPtyEnv(
-        id,
-        config.directory,
-        defaultConfigDir,
-        !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
-      )
-    )
+    const mode = !selected ? 'waiting' : options.allowLocalHook ? 'managed' : 'legacy'
+    Object.assign(env, service.buildPtyEnv(id, config.directory, defaultConfigDir, mode))
   }
   if (env.OPENCODE_CONFIG_DIR) {
     // Shell startup can re-export the default; preserve this pane's overlay and original source.
@@ -120,4 +116,32 @@ export function applyOpenCodeStatusPluginEnv(
     }
   }
   return agent
+}
+
+// A live daemon pane is adopted without rebuilding its environment.
+export async function waitingOpenCodeFolder(
+  settings: GlobalSettings | undefined,
+  launchAgent: BuildPtyHostEnvOptions['launchAgent']
+) {
+  const { HOME, SHELL, XDG_CONFIG_HOME, OPENCODE_CONFIG_DIR } = process.env
+  const keys = ['XDG_CONFIG_HOME', 'OPENCODE_CONFIG_DIR'] as const
+  const [agents, shell] = await Promise.all([
+    detectBareShellPluginAgentsOnPath(settings),
+    readShellStartupEnvVarsAsync(keys, HOME, SHELL, XDG_CONFIG_HOME)
+  ])
+  const agent = selectOpenCodeHookAgent(
+    launchAgent,
+    undefined,
+    (a) => isTuiAgentEnabled(a, settings?.disabledTuiAgents),
+    (a) => agents.has(a)
+  )
+  if (!agent) {
+    return
+  }
+  const service = agent === 'opencode2' ? openCode2HookService : openCodeHookService
+  const source = OPENCODE_CONFIG_DIR ?? shell.OPENCODE_CONFIG_DIR?.at(-1)
+  const home = resolveOpenCodeConfigDirectory({
+    XDG_CONFIG_HOME: shell.XDG_CONFIG_HOME?.at(-1) ?? XDG_CONFIG_HOME
+  })
+  return (id: string) => service.waiting.set(id, [source, home])
 }

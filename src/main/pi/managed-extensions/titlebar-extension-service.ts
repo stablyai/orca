@@ -207,23 +207,17 @@ export class PiTitlebarExtensionService {
     }
   }
 
-  ompStatusEnv(
-    existing: string | undefined,
-    config: string | undefined,
-    onPath: boolean
-  ): Record<string, string> {
-    if (onPath && this.agentDirExists(existing || getDefaultPiAgentDir('omp', config))) {
-      return {}
-    }
-    const path = join(this.ompFallbackDir(), ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
+  private ompStatusPath(dir?: string): Record<string, string> {
+    const path = join(dir ?? this.ompFallbackDir(), ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     try {
       const file = this.readExtension(path)
-      return file === undefined || file.includes(ORCA_MANAGED_EXTENSION_MARKER)
-        ? { ORCA_OMP_STATUS_EXTENSION: path }
-        : {}
+      if (file === undefined || file.includes(ORCA_MANAGED_EXTENSION_MARKER)) {
+        return { ORCA_OMP_STATUS_EXTENSION: path }
+      }
     } catch {
-      return {}
+      // An unreadable file cannot be treated as ours.
     }
+    return dir ? this.ompStatusPath() : {}
   }
 
   buildOmpFallbackStatusEnv(report?: ReportError): Record<string, string> {
@@ -243,6 +237,7 @@ export class PiTitlebarExtensionService {
     existingAgentDir: string | undefined,
     kind: PiAgentKind,
     options?: {
+      waiting?: boolean
       materializeDefaultHome?: boolean
       configDirName?: string
       cliOnPath?: boolean
@@ -257,6 +252,17 @@ export class PiTitlebarExtensionService {
       Object.assign(freshConfigEnv, this.buildOmpFallbackStatusEnv())
     }
     const sourceAgentDir = existingAgentDir || getDefaultPiAgentDir(kind, options?.configDirName)
+    if (options?.waiting) {
+      const home = options.cliOnPath && this.agentDirExists(sourceAgentDir)
+      if (kind === 'pi') {
+        return home ? { ORCA_PI_SOURCE_AGENT_DIR: sourceAgentDir } : {}
+      }
+      return {
+        ...freshConfigEnv,
+        ...(home ? { ORCA_OMP_SOURCE_AGENT_DIR: sourceAgentDir } : {}),
+        ...this.ompStatusPath(home ? join(sourceAgentDir, 'extensions') : undefined)
+      }
+    }
     if (kind !== 'prime-agent') {
       try {
         this.safeRemoveOverlay(this.getPtyOverlayDir(ptyId, kind), kind)

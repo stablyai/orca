@@ -52,11 +52,6 @@ type OpenCodeHookVariant = {
   tuiOnlyDirectory?: string
 }
 
-// IDs are hashed downstream, so separators are valid; cap pathological input.
-function isUsableId(id: string): boolean {
-  return typeof id === 'string' && id.length > 0 && id.length <= 1024
-}
-
 export class OpenCodeHookService {
   private readonly pluginSource: () => string
   private readonly pluginFileName: string
@@ -91,15 +86,16 @@ export class OpenCodeHookService {
     this.configDirGc = new OpenCodeDirGcLifecycle(() => this.getOverlayRoot(), this.pluginFileName)
   }
 
-  clearPty(_ptyId: string): void {
-    // Directories outlive individual PTYs; recursive cleanup here can freeze Windows main.
+  readonly waiting = new Map<string, [string | undefined, string | undefined]>()
+
+  clearPty(id: string): void {
+    this.waiting.delete(id)
   }
 
   installIntoSourceOverlay(
     directory: string,
     sourceConfigDir: string,
-    owner: OpenCodeHookService,
-    report?: (error: unknown) => void
+    owner: OpenCodeHookService
   ): 'unmatched' | 'installed' | 'failed' {
     if (directory !== owner.getSourceOverlayDir(sourceConfigDir)) {
       return 'unmatched'
@@ -110,11 +106,10 @@ export class OpenCodeHookService {
           return 'failed'
         }
       }
-      this.writePluginToDirectory(directory, 'overlay', !!report)
+      this.writePluginToDirectory(directory, 'overlay')
       owner.configDirGc.reference(directory)
       return 'installed'
-    } catch (error) {
-      report?.(error)
+    } catch {
       return 'failed'
     }
   }
@@ -123,25 +118,29 @@ export class OpenCodeHookService {
     ptyId: string,
     existingConfigDir?: string | undefined,
     defaultConfigDir?: string,
-    mode: 'waiting' | 'managed' | 'legacy' = 'legacy'
+    mode: 'waiting' | 'managed' | 'legacy' = 'legacy',
+    report?: (error: unknown) => void
   ): Record<string, string> {
-    if (!isUsableId(ptyId)) {
+    if (typeof ptyId !== 'string' || !ptyId || ptyId.length > 1024) {
       return existingConfigDir ? { OPENCODE_CONFIG_DIR: existingConfigDir } : {}
     }
 
-    if (mode !== 'waiting') {
+    if (mode === 'waiting') {
+      this.waiting.set(ptyId, [existingConfigDir, defaultConfigDir])
+    } else {
       this.refreshLegacySharedPlugin(mode === 'managed')
     }
+
     if (!existingConfigDir || existingConfigDir === this.getSharedConfigDir()) {
       try {
         if (mode !== 'waiting') {
           const dir = defaultConfigDir ?? resolveOpenCodeConfigDirectory()
           this.writePluginToDirectory(dir, 'canonical', mode === 'managed')
         }
-        return {}
-      } catch {
-        return {}
+      } catch (error) {
+        report?.(error)
       }
+      return {}
     }
     if (!existsSync(existingConfigDir) && !this.tuiOnlyDirectory) {
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
@@ -163,7 +162,8 @@ export class OpenCodeHookService {
       }
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
-    } catch {
+    } catch (error) {
+      report?.(error)
       return { OPENCODE_CONFIG_DIR: existingConfigDir }
     }
   }
@@ -222,7 +222,7 @@ export class OpenCodeHookService {
     }
   }
 
-  getOverlayRoot(): string {
+  private getOverlayRoot(): string {
     return join(getAppEnvironment().getPath('userData'), this.overlayDir)
   }
 
@@ -302,7 +302,7 @@ export class OpenCodeHookService {
 
   private readPlugin = (path: string) => readFileSync(path, 'utf8')
 
-  writePluginToDirectory(
+  private writePluginToDirectory(
     configDir: string,
     ownership: 'canonical' | 'overlay',
     managed = false
