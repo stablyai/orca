@@ -243,7 +243,8 @@ export class LarkReplyDrainer {
         fill: row.fill,
         markdown,
         replyInThreadDisabled: this.deps.replyInThreadDisabled,
-        claimed
+        claimed,
+        requests: deliveryIds
       })
       return true
     } finally {

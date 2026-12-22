@@ -4,6 +4,7 @@ import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { MAX_BOT_ASKS_IN_A_ROW, MAX_BOT_STARTS } from '../local-connectors/bot-asks'
 import { larkReplyAccount } from './lark-message-text'
+import { asLarkAsker, sendOwnLarkAnswer } from './lark-own-answers'
 import {
   APP_PIP,
   APP_SCOUT,
@@ -57,6 +58,17 @@ function cardFrom(sender: Peer, to: Peer, input: Record<string, unknown> & { id:
       ]
     }
   }
+}
+
+const EVENT = {
+  appId: APP_SCOUT,
+  chatId: 'oc_topic_grp',
+  chatType: 'group',
+  msgType: 'interactive',
+  content: '{}',
+  senderOpenId: PIP.seenByOther,
+  senderType: 'bot',
+  mentions: []
 }
 
 describe('another bot asking on Feishu/Lark', () => {
@@ -197,5 +209,98 @@ describe('another bot asking on Feishu/Lark', () => {
       )
     }
     await personAsks(h, last + 2)
+  })
+
+  /** People ask Pip, who answers them in one message that tags Scout; returns the card Scout hears. */
+  async function pipAnswersFor(asked: Record<string, string>, scout: BotMember[] = []) {
+    const ids = Object.keys(asked)
+    const h = await createTopicHarness(tracker, {
+      messagesById: Object.fromEntries(
+        ids.map((id) => [id, [{ message_id: id, sender: { id: asked[id], sender_type: 'user' } }]])
+      )
+    })
+    h.bots[0]!.members = scout
+    const pip = { botOpenId: PIP.self, botName: 'Pip' }
+    await h.push(APP_PIP, { id: ids[0]!, text: '@_user_1 ask Scout', ...pip })
+    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(1))
+    for (const id of ids) {
+      h.outbox.rows.push({
+        account: larkReplyAccount(APP_PIP),
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: h.fake.turns[0]!.externalId },
+        sessionId: 'sess',
+        epoch: 'ep_1',
+        messageId: 'm_1',
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          answerDeliveryId: ids[0]!,
+          prose: `<@${SCOUT.seenByOther}> ship it?`,
+          filledAt: 1_700_000_000_000
+        }
+      })
+    }
+    h.service.repliesFilled()
+    await vi.waitFor(() => expect(h.outbox.rows).toHaveLength(0))
+    const id = h.server.ops.findLast((op) => op.kind === 'reply')!.messageId
+    return { h, card: { id, threadId: 'omt_pip', rootId: ids[0]! } }
+  }
+
+  it('hears our own bot as the person it answered, without being on Who can ask', async () => {
+    const { h, card } = await pipAnswersFor({ om_ask: 'ou_member_sam' }, [
+      { id: 'ou_member_sam', name: 'Sam', source: 'lark', workspaceId: APP_SCOUT }
+    ])
+    await ask(h, { ...card, id: 'om_not_ours' })
+    await ask(h, card)
+    await vi.waitFor(() => expect(h.fake.turns).toHaveLength(2))
+    const { asker } = h.fake.turns[1]!
+    expect(asker).toMatchObject({
+      userId: 'ou_member_sam',
+      role: 'member',
+      via: { userId: PIP.seenByOther, name: 'Pip' }
+    })
+    expect(asker).not.toHaveProperty('app')
+    expect(connectorAskerPrompt('lark', asker!).text).toContain(
+      `who has access (not your owner) · written for them by their Orca bot <@${PIP.seenByOther}|Pip>`
+    )
+  })
+
+  it('gives our own bot no more rights than the one person it answered', async () => {
+    const stranger = await pipAnswersFor({ om_ask: 'ou_stranger' }, [allow(PIP, SCOUT)])
+    await ask(stranger.h, stranger.card)
+    const two = await pipAnswersFor({ om_ask: 'ou_owner_ada', om_more: 'ou_stranger' })
+    await ask(two.h, two.card)
+    const untagged = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    await ask(untagged.h, { ...untagged.card, mentions: [] })
+    for (const { h } of [stranger, two, untagged]) {
+      const replies = h.server.ops.filter((op) => op.kind === 'reply')
+      expect(replies.map((op) => op.targetId)).toEqual(['om_ask', 'om_ask'])
+      await h.push(APP_SCOUT, { id: 'om_marker', text: '@_user_1 still there?' })
+      await vi.waitFor(() => expect(h.fake.turns.at(-1)?.asker?.text).toBe('still there?'))
+      expect(h.fake.turns).toHaveLength(2)
+    }
+  })
+
+  it('never lets a bot ask itself through another app of its own', async () => {
+    const { h, card } = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    const { getApp } = h.service.router['deps']
+    h.service.router['deps'].getApp = (appId) => ({ ...getApp(appId)!, botId: 'bot-scout' })
+    await ask(h, card)
+    await personAsks(h, 2)
+  })
+
+  it('waits for the id of an answer Lark delivers before its send returns', async () => {
+    let sent = (_id: string) => {}
+    const answer = { appId: APP_PIP, botName: 'Pip', requests: ['om_early_ask'] }
+    const sending = sendOwnLarkAnswer(answer, () => new Promise((resolve) => (sent = resolve)))
+    const event = { ...EVENT, messageId: 'om_early' }
+    const heard = asLarkAsker(event, {
+      getMessage: async (messageId) => [
+        { messageId, msgType: 'text', senderType: 'user', senderId: 'ou_ada' }
+      ]
+    })
+    sent('om_early')
+    await sending
+    expect((await heard).writtenFor?.openId).toBe('ou_ada')
   })
 })

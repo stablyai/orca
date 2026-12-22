@@ -88,7 +88,9 @@ export class LarkRouter {
       return
     }
     if (author.fromBot) {
-      if (event.chatType !== 'group') {
+      // An assistant never asks itself through another app of its own.
+      const from = event.writtenFor && this.deps.getApp(event.writtenFor.appId)
+      if (event.chatType !== 'group' || from?.botId === app.botId) {
         return
       }
     } else if (this.admission.isIgnoredSender(author, app.botOpenId)) {
@@ -164,7 +166,8 @@ export class LarkRouter {
       mentioned: mentionedBot,
       addressedToOther: isGroup && isLarkAddressedToOther(event.mentions, app.botOpenId),
       bufferTeammate: Boolean(thread),
-      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId
+      conversationId: thread?.rootMessageId ?? event.rootId ?? event.messageId,
+      writtenFor: event.writtenFor?.openId
     })
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(app, event, decision.text)) === false) {
@@ -185,10 +188,17 @@ export class LarkRouter {
       await this.deps.onAuthorizedMessage({
         app,
         bot,
-        event,
+        ...(event.writtenFor
+          ? {
+              event: { ...event, senderOpenId: event.writtenFor.openId, senderType: 'user' },
+              via: { userId: author.id, name: event.writtenFor.botName }
+            }
+          : {
+              event,
+              senderName: author.fromBot ? larkMemberName(bot, app.appId, author.id) : undefined
+            }),
         text: text ?? '',
         role: decision.role,
-        ...(author.fromBot ? { senderName: larkMemberName(bot, app.appId, author.id) } : {}),
         isGroup,
         ...(isGroup && (thread || mentionedBot) ? { mentionedBot } : {}),
         ...(thread

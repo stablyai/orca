@@ -35,6 +35,8 @@ export type InboundMessage = {
   readonly botSenderId?: string | null
   /** The same for every message of one conversation, from its first; bots are capped by it. */
   readonly conversationId?: string
+  /** The person our own assistant wrote it for: it asks as them, with no more rights than theirs. */
+  readonly writtenFor?: string
 }
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
@@ -219,7 +221,11 @@ export class LocalConnectorAdmission {
     msg: InboundMessage,
     now: number
   ): AdmissionDecision {
-    const { accountId, author, place } = msg
+    const { accountId, author, place, writtenFor } = msg
+    const asker = writtenFor ?? author.id
+    const role =
+      localSenderRole(bot, this.source, accountId, writtenFor ? ownerId : null, asker) ??
+      (writtenFor && localGroupAllowed(bot, this.source, accountId, place.chatId) ? 'member' : null)
     if (
       this.options.ownerOnly ||
       place.kind !== 'group' ||
@@ -227,14 +233,14 @@ export class LocalConnectorAdmission {
       msg.hasContent === false ||
       bot.paused ||
       author.id === ownerId ||
-      localSenderRole(bot, this.source, accountId, null, author.id) === null
+      !role
     ) {
       return IGNORED
     }
     if (!this.botAsks.take(msg, now)) {
       return IGNORED
     }
-    return this.admit(accountId, place.threadId, 'member')
+    return this.admit(accountId, place.threadId, role)
   }
 
   private takeNotice(
