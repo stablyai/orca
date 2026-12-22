@@ -307,6 +307,53 @@ test('stacked right panel: collapsed left controls do not overlap the panel head
 })
 
 // oxlint-disable-next-line no-empty-pattern -- manages its own restart session and repos
+test('stacked right panel: one seam spans the panel, and no frame shadow shows through the card', async ({
+  orcaPage
+}) => {
+  await waitForSessionReady(orcaPage)
+  await stackPanel(orcaPage)
+  for (const position of ['top', 'side'] as const) {
+    await orcaPage.evaluate((next) => {
+      window.__store!.getState().setActivityBarPosition(next)
+    }, position)
+    await expect(
+      orcaPage.locator('[data-right-sidebar-open] > .side-activity-bar-windows-inset')
+    ).toHaveCount(position === 'side' ? 1 : 0)
+    const seam = await orcaPage.evaluate(() => {
+      const panel = document.querySelector('[data-right-sidebar-open]')!
+      const card = document.querySelector('[data-workspace-shell-content]')!
+      const bounds = panel.getBoundingClientRect()
+      const drawn = [...panel.children]
+        .filter((child) => getComputedStyle(child).borderBottomWidth === '1px')
+        .map((child) => ({
+          rect: child.getBoundingClientRect(),
+          color: getComputedStyle(child).borderBottomColor
+        }))
+      return {
+        panel: { width: bounds.width, bottom: bounds.bottom },
+        drawnWidth: drawn.reduce((sum, { rect }) => sum + rect.width, 0),
+        bottoms: drawn.map(({ rect }) => rect.bottom),
+        colors: [
+          ...new Set([...drawn.map(({ color }) => color), getComputedStyle(card).borderLeftColor])
+        ]
+      }
+    })
+    expect(seam.drawnWidth).toBeCloseTo(seam.panel.width, 0)
+    for (const bottom of seam.bottoms) {
+      expect(bottom).toBeCloseTo(seam.panel.bottom, 0)
+    }
+    expect(seam.colors).toHaveLength(1)
+    await shot(orcaPage, `seam-${position}`)
+  }
+
+  const shadow = await orcaPage.evaluate(() => {
+    document.documentElement.setAttribute('data-theme-background', '')
+    return getComputedStyle(document.querySelector('.app-shell-frame')!).boxShadow
+  })
+  expect(shadow).toBe('none')
+})
+
+// oxlint-disable-next-line no-empty-pattern -- Playwright test callbacks require object destructuring here.
 test('stacked right panel: each window keeps its own split and gets it back after a restart', async ({}, testInfo) => {
   test.setTimeout(300_000)
   const repoPath = createSeededTestRepo({ publishPath: false })

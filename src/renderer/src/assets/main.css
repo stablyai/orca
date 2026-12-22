@@ -2116,7 +2116,10 @@ body[data-modal-overlay-open]
   margin-right: 0;
 }
 
-[data-shell-card][data-right-sidebar-stacked] [data-right-sidebar-open] > :first-child {
+/* The seam runs the panel's full width: under its column and, when the activity bar sits beside it, that strip. */
+[data-shell-card][data-right-sidebar-stacked]
+  [data-right-sidebar-open]
+  > :is(:first-child, .side-activity-bar-windows-inset) {
   border-bottom: 1px solid var(--worktree-sidebar-section-divider);
 }
 
@@ -2147,6 +2150,8 @@ body[data-modal-overlay-open]
   --collapsed-sidebar-header-width: 0px;
   border-top: none;
   border-right: none;
+  /* Continues the panel column's left edge, so it takes that line's color. */
+  border-left-color: var(--worktree-sidebar-section-divider);
   border-radius: 0;
 }
 
@@ -2279,6 +2284,7 @@ body[data-modal-overlay-open]
     &::after {
       border-top: none;
       border-right: none;
+      border-left-color: var(--worktree-sidebar-section-divider);
     }
   }
 }
