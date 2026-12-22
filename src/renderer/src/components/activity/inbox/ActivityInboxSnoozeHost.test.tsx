@@ -33,8 +33,10 @@ vi.mock('sonner', () => ({
   toast: { error: (...args: unknown[]) => toastErrorMock(...args) }
 }))
 
+const FIXED_NOW = new Date(2026, 11, 21, 14, 0, 0, 0).getTime()
+
 vi.mock('@/lib/window-activity/use-now', () => ({
-  useNow: () => new Date(2026, 11, 21, 14, 0, 0, 0).getTime()
+  useNow: () => FIXED_NOW
 }))
 
 const NO_SELECTION: ActivityInboxSelection = {
@@ -201,20 +203,20 @@ describe('ActivityInboxSnoozeHost & row controls', () => {
 
     // Inadmissible closed item is ignored synchronously without calling RPC
     act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: closedItem }, Date.now() + 60_000)
+      ref.current?.rowHandlers.snoozeItem?.({ bot, item: closedItem }, FIXED_NOW + 60_000)
     })
     expect(snoozeBotItemsMock).not.toHaveBeenCalled()
 
     // Failed RPC surfaces error toast without uncaught rejection, and retry succeeds
     snoozeBotItemsMock.mockRejectedValueOnce(new Error('host unreachable'))
     act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, Date.now() + 60_000)
+      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, FIXED_NOW + 60_000)
     })
     await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(1))
 
     snoozeBotItemsMock.mockResolvedValueOnce(undefined)
     act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, Date.now() + 120_000)
+      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, FIXED_NOW + 120_000)
     })
     await waitFor(() => expect(snoozeBotItemsMock).toHaveBeenCalledTimes(2))
   })
