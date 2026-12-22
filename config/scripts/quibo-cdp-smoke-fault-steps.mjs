@@ -58,7 +58,7 @@ function watchExpression(name, check) {
 
 const watched = (key) => `window.__smokeWatch?.seen[${JSON.stringify(key)}] ?? null`
 
-async function control(url, path) {
+export async function control(url, path) {
   const response = await fetch(url + path, { method: 'POST' })
   if (!response.ok) {
     throw new Error(`second computer refused ${path}: HTTP ${response.status}`)

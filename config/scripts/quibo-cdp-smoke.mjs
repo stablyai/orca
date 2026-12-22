@@ -7,8 +7,8 @@
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
 //   [--app-timeout-ms 240000] [--ready-timeout-ms 30000] [--theme dark|light|both]
 //   [--machines 2 | --notion]
-// --machines 2 adds the All Machines steps, with the second computer slow and then dropped, and
-// --notion the Notion-backed org's Tasks steps; the seeded engine must be started with the same
+// --machines 2 adds the All Machines steps, with the second computer slow, dropped, and swapping an
+// item, and --notion the Notion-backed org's Tasks steps; the seeded engine must be started with the same
 // option. XFAIL marks a known gap, and it fails once it is fixed.
 // --out-dir needs the app started with QUIBO_SMOKE_DISPLAY=1, so screenshots show a fixed machine.
 // Seeded data: node config/scripts/quibo-cdp-smoke-engine.mjs --profile <dir>, then run the launch
@@ -39,6 +39,7 @@ import {
 } from './quibo-cdp-smoke-notion.mjs'
 import { POLL_MS, sleep, waitUntilReady } from './quibo-cdp-smoke-ready.mjs'
 import { waitForPageTarget } from './quibo-cdp-smoke-targets.mjs'
+import { SWAP_STEP } from './quibo-cdp-smoke-swap-step.mjs'
 
 export const FACTORY_TABS = [
   'Needs you',
@@ -92,7 +93,7 @@ export function layoutBSteps(machines, notion = false) {
     ...(notion
       ? NOTION_STEPS
       : // SLOW_STEP first, because it reloads the page.
-        [SLOW_STEP, ALL_MACHINES_STEP, APPROVE_STEP, ...DROP_STEPS, THIS_COMPUTER_STEP]),
+        [SLOW_STEP, ALL_MACHINES_STEP, APPROVE_STEP, ...DROP_STEPS, SWAP_STEP, THIS_COMPUTER_STEP]),
     ...SETTINGS_STEPS
   ]
 }
@@ -426,6 +427,7 @@ async function runLayoutBStep(session, step, readyTimeoutMs) {
       return await step.run({
         evaluate: (expression) => evaluate(session, expression),
         reload: () => session.send('Page.reload'),
+        emulateFocus: (enabled) => session.send('Emulation.setFocusEmulationEnabled', { enabled }),
         waitUntilReady,
         timeoutMs: readyTimeoutMs
       })

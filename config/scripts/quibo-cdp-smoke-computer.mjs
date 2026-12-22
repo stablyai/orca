@@ -8,8 +8,9 @@ import { NOTION_METHODS, NOTION_ORG, NOTION_SNAPSHOT } from './quibo-cdp-smoke-n
 const DEVICE_TOKEN = 'smoke-device-token'
 const COMPUTER_NAME = 'smoke-mini'
 const ORG_NAME = 'Globex Labs'
-// Id prefix per org; the smoke never selects the last two, so they are read only for their badges.
+// Id prefix per org; an org the smoke has not selected is read only for its badge.
 const ORGS = { [ORG_NAME]: 'g', 'Side Lab': 'side-g', 'Field Ops': 'field-g' }
+const SWAPPED_ORG = 'Side Lab'
 const orgsOf = (state) => (state.notion ? { [NOTION_ORG.name]: 'g' } : ORGS)
 const RUNTIME_ID = 'smoke-mini-runtime'
 
@@ -34,14 +35,18 @@ function buildSnapshot(state, orgName, now = Date.now()) {
     ticket(203, 'Trim the nightly report', 'open', 25),
     ticket(204, 'Archive old exports', 'done', 120)
   ]
+  const waiting =
+    state.swapped && orgName === SWAPPED_ORG
+      ? { approval: 'a2', number: 203, title: 'Trim the nightly report', pr: 78 }
+      : { approval: 'a1', number: 202, title: 'Approve the invoice template', pr: 77 }
   const approvals = [
     {
-      id: `${prefix}a1`,
-      ticketId: `${prefix}202`,
-      cardId: 'T-202',
-      ticketTitle: 'Approve the invoice template',
+      id: `${prefix}${waiting.approval}`,
+      ticketId: `${prefix}${waiting.number}`,
+      cardId: `T-${waiting.number}`,
+      ticketTitle: waiting.title,
       kind: 'merge',
-      summary: 'Merge PR #77 into main',
+      summary: `Merge PR #${waiting.pr} into main`,
       createdAt: ago(8),
       status: 'pending',
       canDecide: true
@@ -248,6 +253,13 @@ const CONTROLS = {
   },
   '/restore': (state) => {
     state.dropped = false
+  },
+  // Another item waits instead of the seeded one, so the count stays the same.
+  '/swap-needs-you': (state) => {
+    const prefix = ORGS[SWAPPED_ORG]
+    state.swapped = true
+    state.tickets.set(`${prefix}202`, { status: 'open', reason: null })
+    state.tickets.set(`${prefix}203`, { status: 'needs-approval', reason: 'PR ready for review' })
   }
 }
 
@@ -261,6 +273,7 @@ export async function startSmokeComputer({ port = 0, notion = false } = {}) {
     notion,
     tickets: new Map(),
     decisions: new Map(),
+    swapped: false,
     received: [],
     heldHealth: [],
     calls: {}
@@ -273,6 +286,7 @@ export async function startSmokeComputer({ port = 0, notion = false } = {}) {
     if (req.method === 'DELETE') {
       state.tickets.clear()
       state.decisions.clear()
+      state.swapped = false
       state.received.length = 0
     }
     const control = req.method === 'POST' ? CONTROLS[req.url] : () => {}
