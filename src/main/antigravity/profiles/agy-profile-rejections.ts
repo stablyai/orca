@@ -9,21 +9,15 @@ import { readPrivate } from './antigravity-profile-paths'
 
 type Rejection = [id: string, updatedAt: number, rejectedAt: number]
 const evidence = generationCache<Rejection[]>()
-let known: { data: string; rows: Rejection[] } | undefined
 
-export function profileRejections(data: string, root: string) {
+export function profileRejections(root: string) {
   async function ledgerAt(file: string) {
-    const previous = known
     const entry = await privateEntry(file)
     const parse = async () => {
       const rows = JSON.parse(await readPrivate(file, entry!, 4 * 1024 * 1024))
       return z.array(z.tuple([z.string(), z.number(), z.number()])).parse(rows)
     }
-    const rows = entry ? await evidence(file, entry, parse) : []
-    if (previous === known) {
-      known = { data, rows }
-    }
-    return rows
+    return entry ? evidence(file, entry, parse) : []
   }
   const signedOut = async () =>
     (await privateEntry(join(root, '.locks'))) ? accountLedger(root, ledgerAt) : []
@@ -64,11 +58,8 @@ export function profileRejections(data: string, root: string) {
     if (!isDeepStrictEqual(old, next)) {
       await writeFileDurable(durableWriteTempPath(file), file, JSON.stringify(next), 0o600)
     }
-    known = { data, rows: next }
     const id = event?.id ?? state.selectedAccountId
     return !!id && old.some(([key]) => key === id) !== rows.has(id)
   }
-  const mayBeRejected = (id: string) =>
-    known?.data !== data || known.rows.some(([key]) => key === id)
-  return { signedOut, ledgerAt, update, mayBeRejected }
+  return { signedOut, ledgerAt, update }
 }

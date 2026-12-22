@@ -43,6 +43,11 @@ const GO_POST_URL_ERROR_PREFIX = /\bPost "(?:[^"\\\r\n]|\\.)*":\s*/g
 const NETWORK_FAILURE_DETAIL_PATTERN =
   /\b(?:dial tcp|lookup\s+\S+|i\/o timeout|context deadline exceeded|connection refused|connection reset|network is unreachable|no such host|proxyconnect|socks connect|tls handshake|eof|network error)\b/i
 
+export const agyConnectionFailed = (output: string) =>
+  NETWORK_FAILURE_DETAIL_PATTERN.test(output) ||
+  isProxyAuthenticationError(output) ||
+  /\b(?:proxy error|dns|timeout|timed out|econnreset|enotfound|etimedout|eai_again)\b/i.test(output)
+
 /** Strips ANSI/control chars and redacts tokens, sensitive URLs, and emails from agy output. */
 function sanitizeAgyLoginOutput(raw: string, truncated = false): string {
   // Fail closed when the 4 KB tail overflowed: the cut may have removed a token prefix or PEM

@@ -65,7 +65,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
   const load = () => privateEntry(file).then((e) => (e ? parse(e) : null))
   const writePtr = (d: string | null, u?: boolean) =>
     paths.writeAntigravityHostPointer(data, d, { unavailable: u })
-  const rejections = profileRejections(data, root)
+  const rejections = profileRejections(root)
   async function publish(state: ProfileAccounts, force = false, sync = false) {
     const [selected, key] = [selectedRow(state), state.selectedAccountId ?? '']
     const dir = selected ? paths.antigravityProfileDir(data, selected.id) : null

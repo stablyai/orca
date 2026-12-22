@@ -1,4 +1,5 @@
 // @orca-isolated-worker The billed-turn hold intentionally lasts until process exit.
+import { profileAccounts } from '../../../antigravity/profiles/antigravity-profile-accounts'
 import { profileBackups } from '../../../antigravity/profiles/agy-profile-service'
 import { storedAntigravityReading } from '../../../antigravity/native-account-usage-schema'
 import { lock } from '../../../../shared/filesystem/file-lock'
@@ -155,6 +156,20 @@ it('holds the file lock through a shared probe while one caller cancels', async 
   const live = profileUsage(runner, other.signal)
   expect(await live).toMatchObject({ code: 0 })
   await pending
+})
+
+it('keeps the login and retries normally after a proxy failure with a sign-in prompt', async () => {
+  const { runner } = await profiles()
+  const good = runner.run
+  runner.run = async () => ({
+    ...output(''),
+    code: 1,
+    stderr: 'Authentication required. Please visit the URL\nproxyconnect tcp: EOF'
+  })
+  expect(await profileUsage(runner)).toBe('network')
+  expect(await profileAccounts().signedOut()).toEqual([])
+  runner.run = good
+  expect(await profileUsage(runner)).toMatchObject({ code: 0 })
 })
 
 it('retains a cancelled sign-in challenge until explicit refresh', async () => {

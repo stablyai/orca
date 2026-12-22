@@ -262,29 +262,29 @@ export async function initializeAcpStructuredSession(
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)
   const warnings = await acpStartWarningRows(launch, takeover, initialized, started)
   assertStarting()
-  const reading = liveLane
   child.unbindReadingControl = acquire.events?.bindReadingControl?.(
-    createAcpReadingControl(connection, reading, input.lanes.setReadingPaused)
+    createAcpReadingControl(connection, liveLane, input.lanes.setReadingPaused)
   )
   if (connection.exited || connection.closed) {
     throw new Error(connection.stderrTail() || `${spec.command} exited while starting`)
   }
   if (warnings.length > 0) {
-    reading.apply(warnings)
+    liveLane.apply(warnings)
   }
   assertStarting()
   child.resumed = started.kind !== 'new'
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
-  const steering = spec.dialect.sessionSteering
-  const steeringSupported = steering?.supported(initialized) === true
+  const { sessionSteering } = spec.dialect
+  const steering = sessionSteering?.supported(initialized) ? sessionSteering : undefined
   child.turns = new AcpStructuredTurns({
-    steering: steeringSupported ? { sessionId: started.sessionId, protocol: steering } : undefined,
+    steering: steering ? { sessionId: started.sessionId, protocol: steering } : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
+    onPromptSuccess: spec.onChatSuccess,
     agentName,
     ...acpTurnsDialectDeps(launch, child, started.sessionId, now),
     now,
@@ -302,11 +302,11 @@ export async function initializeAcpStructuredSession(
     input.poisoned?.clear(resume.sessionId)
   }
   notifyAcpAuthObserved(spec, true, launch, authSnapshot)
+  spec.onChatSuccess?.()
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),
-    ...((spec.dialect.steerCommand && options.hasSteerCommand) ||
-    (steering?.live && steeringSupported)
+    ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
       ? { steering: 'inject' as const }
       : {}),
     catalogListing: options.startListing(),
