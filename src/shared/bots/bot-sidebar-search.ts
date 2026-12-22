@@ -231,14 +231,13 @@ const SNIPPET_LEAD = 24
 /** A purpose cut to start shortly before its first match, at a word, with "…" when cut. */
 export function botPurposeSnippet(
   text: string,
-  ranges: readonly BotSearchRange[],
-  lead = SNIPPET_LEAD
+  ranges: readonly BotSearchRange[]
 ): { text: string; ranges: BotSearchRange[] } {
   const first = ranges[0]
-  if (!first || first.start <= lead) {
+  if (!first || first.start <= SNIPPET_LEAD) {
     return { text, ranges: [...ranges] }
   }
-  const from = first.start - lead
+  const from = first.start - SNIPPET_LEAD
   const space = text.indexOf(' ', from)
   let cut = space !== -1 && space < first.start ? space + 1 : from
   // Never start on the second half of a surrogate pair.

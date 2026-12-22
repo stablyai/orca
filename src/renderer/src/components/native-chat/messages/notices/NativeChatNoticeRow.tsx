@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
+import { NativeChatPiGoalEventRow } from './NativeChatPiGoalEventRow'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { BotTurnedOffLine } from '@/components/bots/BotTurnedOffLine'
@@ -217,6 +218,16 @@ export function NativeChatNoticeRow({
       </Card>
     )
   }
+  if (look.kind === 'pi-goal-event') {
+    return (
+      <NativeChatPiGoalEventRow
+        event={look.event}
+        fallbackText={block.text}
+        messageId={messageId}
+        timestamp={timestamp}
+      />
+    )
+  }
   if (look.kind === 'auto-review-denied') {
     return (
       <NativeChatAutoReviewDenialRow
@@ -248,7 +259,11 @@ export function NativeChatNoticeRow({
             )
     const payload = block.providerFrame?.payload
     return (
-      <Details.NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
+      <Details.NativeChatDetailsDisclosure
+        summary={summary}
+        bodyClassName={toneClass(look.tone)}
+        revealChevronOnHover
+      >
         {block.text}
         {payload ? '\n\n' : ''}
         {payload?.truncated
@@ -320,6 +335,7 @@ export function NativeChatNoticeRow({
         block={block}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
+        revealChevronOnHover
       />
     ) : null
   const row = (resolved: boolean): React.JSX.Element => (
@@ -369,6 +385,7 @@ export function NativeChatNoticeRow({
               block={block}
               detail={signInDetail}
               summary={t('components.native-chat.notices.details', 'Details')}
+              revealChevronOnHover
             />
           ) : null
         }
