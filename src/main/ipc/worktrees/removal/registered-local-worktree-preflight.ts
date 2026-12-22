@@ -13,7 +13,10 @@ import {
   nativeWindowsMarkerMissing,
   usesNativeWindowsRemoval
 } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  assertWorktreeCleanForRemoval,
+  WorktreeStatusRefusal
+} from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -175,7 +178,8 @@ export async function assertRegisteredLocalWorktreePreflight(
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
     }
-    if (!isOrphanCompatiblePreflightError(error)) {
+    // Filenames in dirty status can contain Git diagnostics such as ENOENT.
+    if (error instanceof WorktreeStatusRefusal || !isOrphanCompatiblePreflightError(error)) {
       throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
     }
     // Git may discover orphaning after preflight; recursive fallback still requires strict PTY teardown.

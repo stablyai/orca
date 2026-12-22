@@ -29,6 +29,10 @@ import {
   readWorktreeSubmodules
 } from './worktree-submodule-repositories'
 
+const DIRTY_WORKTREE = 'Worktree has uncommitted or untracked changes.'
+
+export class WorktreeStatusRefusal extends Error {}
+
 export async function assertWorktreeCleanForRemoval(
   worktreePath: string,
   force = false,
@@ -55,7 +59,7 @@ export async function assertWorktreeCleanForRemoval(
     adminDirectory &&
     (await containsSubmoduleCheckout(worktreePath, execution, adminDirectory))
   ) {
-    throw new Error(SUBMODULE_DIRTY_REMOVAL_DETAIL)
+    throw new WorktreeStatusRefusal(SUBMODULE_DIRTY_REMOVAL_DETAIL)
   }
   // Windows refused above; elsewhere a failed probe leaves the decision to Git's refusal and the delete-slot recheck.
   const readSubmoduleCheckoutGitDir = async (): Promise<string | null> => {
@@ -69,7 +73,21 @@ export async function assertWorktreeCleanForRemoval(
     return found ? gitDir : null
   }
   const useNullTerminatedStatus = ignoredUntrackedPaths.length > 0
-  const { stdout } = await gitExecFileAsync(cleanStatusArgs(useNullTerminatedStatus), execution)
+  const { stdout } = await gitExecFileAsync(
+    cleanStatusArgs(useNullTerminatedStatus),
+    execution
+  ).catch((error: unknown) => {
+    // Preserve the dirty refusal on truncated status, without forwarding partial filenames.
+    if (
+      error instanceof Error &&
+      'stdout' in error &&
+      typeof error.stdout === 'string' &&
+      /^(?:[ MADRCUT][ MADRCUT]|\?\?) /.test(error.stdout)
+    ) {
+      throw new WorktreeStatusRefusal(`${DIRTY_WORKTREE} ${error.message}`, { cause: error })
+    }
+    throw error
+  })
   // Use the same entries for the verdict and the error message.
   const blockingEntries = useNullTerminatedStatus
     ? getBlockingUntrackedStatusEntries(stdout, ignoredUntrackedPaths)
@@ -86,11 +104,11 @@ export async function assertWorktreeCleanForRemoval(
   const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
   if (await readSubmoduleCheckoutGitDir()) {
     // Force Delete also destroys submodule-only commits; put that detail before stdout for the formatter.
-    throw new Error(`${SUBMODULE_DIRTY_REMOVAL_DETAIL}\n${blockingStatus.trim()}`)
+    throw new WorktreeStatusRefusal(`${SUBMODULE_DIRTY_REMOVAL_DETAIL}\n${blockingStatus.trim()}`)
   }
 
   // Render filtered entries without raw NULs or tolerated shared links.
-  throw Object.assign(new Error('Worktree has uncommitted or untracked changes.'), {
+  throw Object.assign(new WorktreeStatusRefusal(DIRTY_WORKTREE), {
     stdout: blockingStatus
   })
 }
