@@ -745,3 +745,13 @@ it.each(['chat', 'terminal'] as const)(
     expect(isAgentStatusHooksEnabledForAgent(settings, 'amp')).toBe(last === 'terminal')
   }
 )
+
+it('removes leftover hooks on repeated online master off', async () => {
+  const store = chatStore()
+  const runtime = new RuntimeClientSettingsController(store)
+  for (let i = 0; i < 2; i++) {
+    expect(kimiHookService.install().state).toBe('installed')
+    await runtime.update({ agentStatusHooksEnabled: false })
+    expect(kimiHookService.getStatus().state).toBe('not_installed')
+  }
+})
