@@ -40,7 +40,9 @@ import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu'
 import type { FileExplorerRowProps } from './FileExplorerRow'
+import { FileExplorerAddToIgnoreSubmenu } from './FileExplorerAddToIgnoreSubmenu'
 import {
+  shouldShowAddToIgnoreAction,
   shouldShowCollapseFolderAction,
   shouldShowCopyFileAction,
   shouldShowFindInFolderAction,
@@ -77,7 +79,10 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'onRequestDelete'
   | 'onCollapseFolderSubtree'
   | 'onFindInFolder'
->
+> & {
+  // Search-result rows have no ignore-file writer, so they omit it.
+  onAddToIgnore?: FileExplorerRowProps['onAddToIgnore']
+}
 
 export function FileExplorerRowContextMenu({
   node,
@@ -95,6 +100,7 @@ export function FileExplorerRowContextMenu({
   onStartNew,
   onStartRename,
   onDuplicate,
+  onAddToIgnore,
   onAddFolderAsProject,
   canAddAsProject,
   onOpenInTerminal,
@@ -195,6 +201,9 @@ export function FileExplorerRowContextMenu({
           <Files />
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
+      )}
+      {onAddToIgnore && shouldShowAddToIgnoreAction(node, connectionId) && (
+        <FileExplorerAddToIgnoreSubmenu nodePath={node.path} onAddToIgnore={onAddToIgnore} />
       )}
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>

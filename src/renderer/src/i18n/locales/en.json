@@ -28156,6 +28156,14 @@
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
     },
+    "addToIgnore": {
+      "alreadyPresent": "Already in {{file}}",
+      "changedOnDisk": "{{file}} changed while updating. Try again.",
+      "failed": "Could not update {{file}}",
+      "isSymlink": "{{file}} is a symbolic link. Edit the file it points to instead.",
+      "label": "Add to ignore",
+      "willCreate": "Will be created at the repo root"
+    },
     "combinedSearch": {
       "files": "Files",
       "filesIn": "Files in {{path}}",

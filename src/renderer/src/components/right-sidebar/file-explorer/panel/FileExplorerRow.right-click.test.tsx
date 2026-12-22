@@ -80,6 +80,7 @@ function ExplorerRowsHarness({
           onStartNew={noop}
           onStartRename={noop}
           onDuplicate={noop}
+          onAddToIgnore={noop}
           onAddFolderAsProject={noop}
           canAddAsProject={false}
           onOpenInTerminal={noop}
