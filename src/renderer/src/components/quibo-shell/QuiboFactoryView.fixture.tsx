@@ -314,11 +314,19 @@ function Sample({
     <div className="dark flex h-[600px]" style={QUIBO_SHELL_THEME_VARS as React.CSSProperties}>
       <QuiboSidebar
         activeOrg={activeOrg}
-        snapshot={snapshot}
-        projects={[]}
+        header={{
+          orgs: [activeOrg],
+          notionConnected: false,
+          appCount: 0,
+          orgSettingsAvailable: false,
+          onSelectOrg: () => {},
+          onOpenSettings: () => {},
+          onOpenApps: () => {},
+          onOpenBudgets: () => {}
+        }}
         section="factory"
         onSelectSection={() => {}}
-        onSelectProject={() => {}}
+        onOpenAccounts={() => {}}
         health={null}
         healthChecking={false}
         lastSyncedAt={null}

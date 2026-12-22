@@ -19,7 +19,7 @@ const click = (page, selector) =>
   page.evaluate((target) => document.querySelector(target)?.click(), selector)
 
 const SIDEBAR_TOGGLE = '[data-quibo-topbar] button'
-const SETTINGS_BUTTON = '[data-quibo-org-rail] > div:last-child button'
+const PERSONAL_MENU = '[data-testid="quibo-personal-menu"]'
 
 /** Makes the sidebar usable. Resolves to a function that restores section, organisation and sidebar. */
 export async function openSidebar(page, timeoutMs) {
@@ -47,12 +47,25 @@ export async function openSidebar(page, timeoutMs) {
     if (before.org) {
       await click(page, `[data-testid="${before.org}"]`)
     }
+    if (nav === 'quibo-nav-automations') {
+      // More may have closed when the smoke left Automations.
+      await click(page, '[data-testid="quibo-nav-more"][data-state="closed"]')
+    }
     await click(page, nav ? `[data-testid="${nav}"]` : HOME_NAV)
     if (collapsed) {
       await click(page, SIDEBAR_TOGGLE)
     }
     if (before.settings) {
-      await click(page, SETTINGS_BUTTON)
+      await page.evaluate(async (menu) => {
+        // Radix menus open on pointerdown, not on click.
+        document
+          .querySelector(menu)
+          ?.dispatchEvent(
+            new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+          )
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        document.querySelector('[data-testid="quibo-personal-appearance"]')?.click()
+      }, PERSONAL_MENU)
     }
   }
 }

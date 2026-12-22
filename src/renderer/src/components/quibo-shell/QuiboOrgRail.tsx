@@ -1,10 +1,11 @@
 import type React from 'react'
-import { Settings } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboAddOrganisationMenu } from './QuiboAddOrganisationMenu'
+import { QuiboPersonalMenu } from './QuiboPersonalMenu'
 import type { QuiboAddActions } from './use-quibo-add-organisation'
+import type { QuiboOpenSettings } from './use-quibo-settings-navigation'
 
 type QuiboOrgRailProps = {
   orgs: readonly QuiboOrgSummary[]
@@ -13,7 +14,9 @@ type QuiboOrgRailProps = {
   onSelectOrg: (name: string) => void
   addActions: QuiboAddActions
   addButtonRef: React.RefObject<HTMLButtonElement | null>
-  onOpenSettings: () => void
+  /** The selected computer answers. */
+  online: boolean
+  onOpenSettings: QuiboOpenSettings
   settingsActive: boolean
 }
 
@@ -24,6 +27,7 @@ export function QuiboOrgRail({
   onSelectOrg,
   addActions,
   addButtonRef,
+  online,
   onOpenSettings,
   settingsActive
 }: QuiboOrgRailProps): React.JSX.Element {
@@ -78,25 +82,11 @@ export function QuiboOrgRail({
         </div>
 
         <div className="mt-auto">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('quibo.shell.nav.settings', 'Settings')}
-                onClick={onOpenSettings}
-                className={`flex size-8 items-center justify-center rounded-md transition-colors ${
-                  settingsActive
-                    ? 'bg-[#25252a] text-[#ececef]'
-                    : 'text-[#6e6e77] hover:bg-[#222226] hover:text-[#ececef]'
-                }`}
-              >
-                <Settings className="size-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              {t('quibo.shell.nav.settings', 'Settings')}
-            </TooltipContent>
-          </Tooltip>
+          <QuiboPersonalMenu
+            online={online}
+            settingsActive={settingsActive}
+            onOpenSettings={onOpenSettings}
+          />
         </div>
       </aside>
     </TooltipProvider>

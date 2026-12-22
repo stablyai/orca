@@ -74,16 +74,18 @@ const FACTORY_TABS: readonly FactoryTab[] = [
 
 export type QuiboFactoryViewProps = Omit<QuiboPipelineTabProps, 'activeOrg' | 'state'> & {
   activeOrg: QuiboOrgSummary | null
+  initialTab?: 'pipeline' | 'costs'
   state: QuiboPipelineTabProps['state'] & Pick<QuiboShellState, 'orgsLoading'>
 }
 
 /** The selected organisation's factory, on the selected computer. */
 export function QuiboFactoryView({
   activeOrg,
+  initialTab = PIPELINE,
   ...props
 }: QuiboFactoryViewProps): React.JSX.Element {
   const t = useTranslate()
-  const [tab, setTab] = useState(FACTORY_TABS[0].id)
+  const [tab, setTab] = useState<string>(initialTab)
   const [found, setFound] = useState<{ scope: string; search: string } | null>(null)
   const { activeComputer, orgsLoading } = props.state
   const scope = JSON.stringify([activeComputer.id, activeOrg?.name])
@@ -93,7 +95,7 @@ export function QuiboFactoryView({
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background text-foreground"
     >
       <header className="px-5 pt-5">
-        <h1 className="text-lg font-semibold">{t('quibo.shell.nav.factory', 'Factory')}</h1>
+        <h1 className="text-lg font-semibold">{t('quibo.shell.nav.factory', 'Pipeline')}</h1>
         <p className="mt-0.5 text-xs text-muted-foreground">
           {[activeOrg?.name, formatComputerName(activeComputer.label)].filter(Boolean).join(' · ')}
         </p>

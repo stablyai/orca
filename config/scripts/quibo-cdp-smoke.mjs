@@ -63,7 +63,9 @@ export const LAYOUT_B_SECTIONS = [
   { id: 'needs-you', name: 'Needs you', view: '[data-testid="quibo-needs-you-view"]' },
   { id: 'tasks', name: 'Tasks', view: '[data-testid="quibo-tasks-view"]' },
   { id: 'agents', name: 'Agents', view: '[data-testid="quibo-agents-view"]' },
-  { id: 'automations', name: 'Automations', view: '[data-rail-page]' }
+  { id: 'factory', name: 'Pipeline', view: '[data-testid="quibo-factory-view"]' },
+  { id: 'apps', name: 'Apps', view: '[data-testid="quibo-apps-view"]' },
+  { id: 'automations', name: 'Automations', view: '[data-rail-page]', more: true }
 ]
 
 export const SETTINGS_STEPS = [
@@ -220,20 +222,23 @@ const PENDING_TARGET = {
   machine: 'computer switcher not found'
 }
 
+const MORE_TOGGLE = '[data-testid="quibo-nav-more"]'
+const PERSONAL_MENU = '[data-testid="quibo-personal-menu"]'
+
 const settingsRow = (step) => `document.querySelector('[data-testid="settings-page-${step.id}"]')`
 
 // Evaluates to null once the step can be clicked, otherwise to what it is still waiting for.
 export function buildTargetPendingExpression(step) {
   if (step.kind === 'settings') {
-    return `${settingsRow(step)} || document.querySelector('button[aria-label="Settings"]')
+    return `${settingsRow(step)} || document.querySelector('${PERSONAL_MENU}')
       ? null
-      : 'Settings button not found'`
+      : 'personal menu not found'`
   }
   return `(() => {
     const failed = document.querySelector('[data-quibo-orgs-error]')
     if (failed) return 'orgs failed to load: ' + failed.textContent.trim()
     if (document.querySelector('[data-quibo-org-rail][aria-busy="true"]')) return 'orgs still loading'
-    return document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
+    return document.querySelector(${JSON.stringify(step.more ? MORE_TOGGLE : layoutBTargetSelector(step))})
       ? null
       : ${JSON.stringify(PENDING_TARGET[step.kind] ?? `${step.name} nav item not found`)}
   })()`
@@ -274,10 +279,14 @@ export function buildScreenPendingExpression(step) {
 export function buildClickExpression(step) {
   if (step.kind === 'settings') {
     return `(async () => {
-      if (!${settingsRow(step)}) document.querySelector('button[aria-label="Settings"]')?.click()
+      // Radix menus open on pointerdown, not on click.
+      if (!${settingsRow(step)}) document.querySelector('${PERSONAL_MENU}')?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+      )
       const until = Date.now() + 10_000
       while (!${settingsRow(step)}) {
         if (Date.now() > until) return false
+        document.querySelector('[data-testid="quibo-personal-appearance"]')?.click()
         await new Promise((resolve) => setTimeout(resolve, ${POLL_MS}))
       }
       ${settingsRow(step)}.click()
@@ -294,8 +303,13 @@ export function buildClickExpression(step) {
     return buildSelectTaskExpression(step)
   }
   if (step.kind === 'org' || step.kind === 'nav') {
-    return `(() => {
-      const hit = document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
+    return `(async () => {
+      const find = () => document.querySelector(${JSON.stringify(layoutBTargetSelector(step))})
+      if (${Boolean(step.more)} && !find()) {
+        document.querySelector('${MORE_TOGGLE}')?.click()
+        await new Promise((resolve) => setTimeout(resolve, ${POLL_MS}))
+      }
+      const hit = find()
       if (!hit) return false
       hit.click()
       return true

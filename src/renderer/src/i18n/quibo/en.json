@@ -4409,7 +4409,6 @@
         "checking": "Checking…",
         "synced": "Engine synced",
         "waiting": "Waiting for engine",
-        "connected": "Engine connected",
         "label": "Engine"
       },
       "agents": {
@@ -4422,7 +4421,7 @@
         "tree": "Tree",
         "newSession": "New session",
         "noSessions": "No active agent sessions on {{computer}}",
-        "noSessionsHint": "Start a new workspace session or pick a project in the sidebar to open a live Claude terminal.",
+        "noSessionsHint": "Start a new workspace session or pick a repository in Apps to open a live Claude terminal.",
         "startSession": "Start Claude session",
         "ticketContext": "Ticket context",
         "openTasks": "Tasks ↗",
@@ -4457,11 +4456,14 @@
       "nav": {
         "home": "Home",
         "needsYou": "Needs you",
-        "settings": "Settings",
         "tasks": "Tasks",
         "agents": "Agents",
         "automations": "Automations",
-        "factory": "Factory"
+        "factory": "Pipeline",
+        "apps": "Apps",
+        "accounts": "Accounts",
+        "more": "More",
+        "label": "Sections"
       },
       "age": {
         "justNow": "just now",
@@ -4561,15 +4563,14 @@
         "syncing": "Syncing…",
         "syncedSeconds": "Synced {{value}}s",
         "syncedMinutes": "Synced {{value}}m",
-        "notionConnected": "Notion connected",
-        "repos_one": "{{count}} repo",
-        "repos_other": "{{count}} repos",
         "noOrganisation": "No organisation",
         "selectComputer": "Select a computer or add an org",
-        "projects": "Projects",
         "noRepositories": "No repositories linked yet",
         "liveSessions": "{{count}} live",
-        "workers": "Workers: {{active}} / {{max}}"
+        "workers": "Workers: {{active}} / {{max}}",
+        "notion": "Notion",
+        "apps_one": "{{count}} app",
+        "apps_other": "{{count}} apps"
       },
       "statusBar": {
         "openHealth": "Open machine health & refresh",
@@ -4896,6 +4897,22 @@
         "setupDescription": "Other organisations keep their own connection. The token is stored encrypted on the computer that runs this organisation.",
         "done": "Done",
         "open": "Notion"
+      },
+      "orgMenu": {
+        "settings": "Org settings",
+        "integrations": "Integrations",
+        "remoteHosts": "Remote hosts",
+        "budgets": "Budgets",
+        "organisations": "Organisations"
+      },
+      "personalMenu": {
+        "online": "You (online)",
+        "offline": "You (offline)",
+        "profile": "Profile",
+        "appearance": "Appearance",
+        "notifications": "Notifications",
+        "shortcuts": "Keyboard shortcuts",
+        "accounts": "AI Provider Accounts"
       }
     },
     "ticket": {

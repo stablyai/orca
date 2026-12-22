@@ -486,8 +486,8 @@
         "title": "{{org}} · Orca Bots & Automations"
       },
       "sidebar": {
-        "repos_one": "{{count}} repo",
-        "repos_other": "{{count}} repos"
+        "apps_one": "{{count}} app",
+        "apps_other": "{{count}} apps"
       },
       "statusBar": {
         "agents_one": "{{count}} agent",

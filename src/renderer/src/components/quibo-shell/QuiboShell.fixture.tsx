@@ -367,3 +367,59 @@ export const agentsWaitingAllMachines = agentsShell(...OLDER_HOST, pairedStore(t
   await new Promise((resolve) => setTimeout(resolve, 150))
   waiting.scrollIntoView({ block: 'end' })
 })
+
+const NAV_ORGS = [
+  { ...ORG, runningAgentsCount: 1, waitingAgentsCount: 2, needsYouCount: 2 },
+  { ...ORG, id: 'globex', name: 'Globex Labs', initials: 'GL', online: false }
+]
+const LONG_ORG = { ...ORG, name: 'Northwind International Trading and Logistics Company' }
+
+function navShell(
+  orgs: QuiboOrgSummary[],
+  interact: ComponentFixture['interact'],
+  store = AGENT_STORE
+): ComponentFixture {
+  const snapshot = { ...agentSnapshot(orgs[0], AGENT_TICKETS), notionConnected: true }
+  return {
+    ...shell(async () => orgs, interact, 1100, store),
+    setup: stubShell(async () => orgs, snapshot, HEALTH)
+  }
+}
+
+const openMenu = (testId: string) => async (): Promise<void> => {
+  await settled()
+  const trigger = await waitFor(`[data-testid="${testId}"]`)
+  trigger.focus()
+  trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await waitFor('[role="menu"]')
+}
+
+const press = (testId: string) => async (): Promise<void> => {
+  await settled()
+  ;(await waitFor(`[data-testid="${testId}"]`)).click()
+}
+
+export const navigation = navShell(NAV_ORGS, settled)
+
+export const orgMenu = navShell(NAV_ORGS, openMenu('quibo-org-menu'))
+
+export const personalMenu = navShell(NAV_ORGS, openMenu('quibo-personal-menu'))
+
+export const moreOpen = navShell(NAV_ORGS, async () => {
+  await press('quibo-nav-more')()
+  // The other fixtures share this storage and start with More closed.
+  window.localStorage.removeItem('quibo.sidebarMoreOpen')
+})
+
+export const apps = navShell(NAV_ORGS, press('quibo-nav-apps'), {
+  ...AGENT_STORE,
+  repos: ['shop', 'warehouse', 'docs-site'].map(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shell reads only these fields
+    (id) => ({ id, path: `/work/${id}`, displayName: id }) as Repo
+  )
+})
+
+export const longOrganisationName = navShell(
+  [{ ...LONG_ORG, id: 'northwind', online: false }, ...NAV_ORGS],
+  settled
+)

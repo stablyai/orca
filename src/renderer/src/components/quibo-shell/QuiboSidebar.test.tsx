@@ -36,11 +36,19 @@ describe('QuiboSidebar live agent counts', () => {
     render(
       <QuiboSidebar
         activeOrg={activeOrg}
-        snapshot={null}
-        projects={[]}
+        header={{
+          orgs: [activeOrg],
+          notionConnected: false,
+          appCount: 0,
+          orgSettingsAvailable: true,
+          onSelectOrg: vi.fn(),
+          onOpenSettings: vi.fn(),
+          onOpenApps: vi.fn(),
+          onOpenBudgets: vi.fn()
+        }}
         section="home"
         onSelectSection={vi.fn()}
-        onSelectProject={vi.fn()}
+        onOpenAccounts={vi.fn()}
         health={health}
         healthChecking={false}
         lastSyncedAt={1_700_000_000_000}

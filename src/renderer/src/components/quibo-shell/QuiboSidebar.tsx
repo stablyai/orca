@@ -1,26 +1,35 @@
 import type React from 'react'
-import { Bot, CheckSquare, Factory, GitBranch, Home, Inbox, Zap } from 'lucide-react'
+import {
+  Bot,
+  CheckSquare,
+  ChevronRight,
+  Home,
+  Inbox,
+  KeyRound,
+  LayoutGrid,
+  Workflow,
+  Zap
+} from 'lucide-react'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type {
   QuiboMachineHealth,
-  QuiboOrgSnapshot,
-  QuiboOrgSummary,
-  QuiboProjectSummary
+  QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import { WorkersPlaceholder } from './HealthPlaceholder'
 import { QuiboAgentWaitingBadge } from './QuiboAgentWaitingBadge'
+import { QuiboOrgHeader, type QuiboOrgHeaderProps } from './QuiboOrgHeader'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import type { QuiboSectionId } from './quibo-shell-types'
-
-export type QuiboSidebarProject = QuiboProjectSummary & { waitingSessions?: number }
+import { useQuiboSidebarMore } from './use-quibo-sidebar-more'
 
 type QuiboSidebarProps = {
   activeOrg: QuiboOrgSummary | null
-  snapshot: QuiboOrgSnapshot | null
-  projects: readonly QuiboSidebarProject[]
+  /** The organisation header; its organisation is `activeOrg`. */
+  header: Omit<QuiboOrgHeaderProps, 'activeOrg'>
   section: QuiboSectionId
   onSelectSection: (section: QuiboSectionId) => void
-  onSelectProject: (projectId: string) => void
+  onOpenAccounts: () => void
   health: QuiboMachineHealth | null
   healthChecking: boolean
   lastSyncedAt: number | null
@@ -29,6 +38,13 @@ type QuiboSidebarProps = {
   /** Agents that wait for a person; the counts above leave them out. */
   waitingAgentsCount?: number
   openTasksCount: number
+}
+
+type NavItem = {
+  id: QuiboSectionId | 'accounts'
+  label: string
+  icon: React.JSX.Element
+  badge?: React.JSX.Element
 }
 
 function syncedLabel(t: Translate, lastSyncedAt: number | null): string {
@@ -46,11 +62,10 @@ function syncedLabel(t: Translate, lastSyncedAt: number | null): string {
 
 export function QuiboSidebar({
   activeOrg,
-  snapshot,
-  projects,
+  header,
   section,
   onSelectSection,
-  onSelectProject,
+  onOpenAccounts,
   health,
   healthChecking,
   lastSyncedAt,
@@ -65,29 +80,10 @@ export function QuiboSidebar({
     runningSessionsCount
   )
   const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
-  const subtitleParts: string[] = []
-  if (activeOrg && !activeOrg.online) {
-    subtitleParts.push(t('quibo.shell.engine.offline', 'Engine offline'))
-  } else if (snapshot?.notionConnected) {
-    subtitleParts.push(t('quibo.shell.sidebar.notionConnected', 'Notion connected'))
-  } else if (activeOrg) {
-    subtitleParts.push(t('quibo.shell.engine.connected', 'Engine connected'))
-  }
-  if (projects.length > 0) {
-    subtitleParts.push(
-      t('quibo.shell.sidebar.repos', '{{count}} repos', {
-        count: projects.length,
-        defaultValue_one: '{{count}} repo'
-      })
-    )
-  }
+  const [moreOpen, setMoreOpen] = useQuiboSidebarMore()
+  const moreActive = section === 'automations'
 
-  const navItems: {
-    id: QuiboSectionId
-    label: string
-    icon: React.JSX.Element
-    badge?: React.JSX.Element
-  }[] = [
+  const navItems: NavItem[] = [
     {
       id: 'home',
       label: t('quibo.shell.nav.home', 'Home'),
@@ -116,6 +112,11 @@ export function QuiboSidebar({
         ) : undefined
     },
     {
+      id: 'factory',
+      label: t('quibo.shell.nav.factory', 'Pipeline'),
+      icon: <Workflow className="size-3.5 shrink-0" />
+    },
+    {
       id: 'agents',
       label: t('quibo.shell.nav.agents', 'Agents'),
       icon: <Bot className="size-3.5 shrink-0" />,
@@ -136,92 +137,74 @@ export function QuiboSidebar({
         ) : undefined
     },
     {
-      id: 'factory',
-      label: t('quibo.shell.nav.factory', 'Factory'),
-      icon: <Factory className="size-3.5 shrink-0" />
-    },
+      id: 'apps',
+      label: t('quibo.shell.nav.apps', 'Apps'),
+      icon: <LayoutGrid className="size-3.5 shrink-0" />
+    }
+  ]
+  const moreItems: NavItem[] = [
     {
       id: 'automations',
       label: t('quibo.shell.nav.automations', 'Automations'),
       icon: <Zap className="size-3.5 shrink-0" />
+    },
+    {
+      id: 'accounts',
+      label: t('quibo.shell.nav.accounts', 'Accounts'),
+      icon: <KeyRound className="size-3.5 shrink-0" />
     }
   ]
+  const renderItem = ({ id, label, icon, badge }: NavItem): React.JSX.Element => {
+    const isActive = section === id
+    return (
+      <button
+        key={id}
+        type="button"
+        data-testid={`quibo-nav-${id}`}
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => (id === 'accounts' ? onOpenAccounts() : onSelectSection(id))}
+        className={`flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+          isActive
+            ? 'bg-accent font-medium text-foreground'
+            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+        }`}
+      >
+        {icon}
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {badge ?? null}
+      </button>
+    )
+  }
 
   return (
     <aside
       data-quibo-sidebar=""
       className="flex w-[220px] shrink-0 flex-col border-r border-[#232327] bg-[#171719] select-none"
     >
-      <div className="border-b border-[#1c1c20] px-3.5 py-3">
-        <div className="truncate text-[13.5px] font-semibold text-[#ececef]">
-          {activeOrg?.name ?? t('quibo.shell.sidebar.noOrganisation', 'No organisation')}
-        </div>
-        <div className="mt-0.5 truncate text-[11px] text-[#6e6e77]">
-          {subtitleParts.join(' · ') ||
-            t('quibo.shell.sidebar.selectComputer', 'Select a computer or add an org')}
-        </div>
-      </div>
+      <QuiboOrgHeader activeOrg={activeOrg} {...header} />
 
-      <nav className="flex flex-col gap-0.5 p-2">
-        {navItems.map((item) => {
-          const isActive = section === item.id
-          return (
+      <nav
+        aria-label={t('quibo.shell.nav.label', 'Sections')}
+        className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2 scrollbar-sleek"
+      >
+        {navItems.map(renderItem)}
+        {/* The active section stays visible, so More cannot close over it. */}
+        <Collapsible open={moreOpen || moreActive} onOpenChange={setMoreOpen} disabled={moreActive}>
+          <CollapsibleTrigger asChild>
             <button
-              key={item.id}
               type="button"
-              data-testid={`quibo-nav-${item.id}`}
-              aria-current={isActive ? 'page' : undefined}
-              onClick={() => onSelectSection(item.id)}
-              className={`flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] transition-colors ${
-                isActive
-                  ? 'bg-[#25252a] font-medium text-[#ececef]'
-                  : 'text-[#a1a1aa] hover:bg-[#222226] hover:text-[#ececef]'
-              }`}
+              data-testid="quibo-nav-more"
+              className="group flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] text-muted-foreground outline-none transition-colors enabled:hover:bg-accent enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className={isActive ? 'text-[#ececef]' : 'text-[#6e6e77]'}>{item.icon}</span>
-              <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.badge ?? null}
+              <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
+              {t('quibo.shell.nav.more', 'More')}
             </button>
-          )
-        })}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-0.5 flex flex-col gap-0.5">{moreItems.map(renderItem)}</div>
+          </CollapsibleContent>
+        </Collapsible>
       </nav>
-
-      <div className="mt-2 flex min-h-0 flex-1 flex-col border-t border-[#1c1c20] px-2 pt-3">
-        <div className="mb-1.5 px-2 text-[10.5px] font-semibold tracking-[0.06em] text-[#6e6e77] uppercase">
-          {t('quibo.shell.sidebar.projects', 'Projects')}
-        </div>
-        <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto scrollbar-sleek">
-          {projects.length === 0 ? (
-            <div className="px-2 py-1.5 text-[11.5px] text-[#52525b]">
-              {t('quibo.shell.sidebar.noRepositories', 'No repositories linked yet')}
-            </div>
-          ) : (
-            projects.map((project) => (
-              <button
-                key={project.id}
-                type="button"
-                onClick={() => onSelectProject(project.id)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12.5px] text-[#a1a1aa] transition-colors hover:bg-[#222226] hover:text-[#ececef]"
-              >
-                <GitBranch className="size-3.5 shrink-0 text-[#6e6e77]" />
-                <span className="min-w-0 flex-1 truncate">{project.name}</span>
-                {project.liveSessions > 0 ? (
-                  <span className="font-mono text-[11px] text-[#34d399]">
-                    {t('quibo.shell.sidebar.liveSessions', '{{count}} live', {
-                      count: project.liveSessions
-                    })}
-                  </span>
-                ) : project.branch && !project.waitingSessions ? (
-                  <span className="font-mono text-[11px] text-[#52525b]">{project.branch}</span>
-                ) : null}
-                {project.waitingSessions ? (
-                  <QuiboAgentWaitingBadge count={project.waitingSessions} />
-                ) : null}
-              </button>
-            ))
-          )}
-        </div>
-      </div>
 
       <div className="flex items-center justify-between border-t border-[#1c1c20] px-3.5 py-2.5 font-mono text-[11px] text-[#6e6e77]">
         <span data-testid="quibo-sidebar-workers">

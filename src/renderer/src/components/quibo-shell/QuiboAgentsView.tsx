@@ -174,7 +174,7 @@ export function QuiboAgentsView({
               <div className="max-w-sm text-[12.5px] text-[#6e6e77]">
                 {t(
                   'quibo.shell.agents.noSessionsHint',
-                  'Start a new workspace session or pick a project in the sidebar to open a live Claude terminal.'
+                  'Start a new workspace session or pick a repository in Apps to open a live Claude terminal.'
                 )}
               </div>
               <button
