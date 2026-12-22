@@ -3,7 +3,7 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
-import { NewerAgentHooks } from './webhook-host-newer-agent-hooks'
+import { NewerAgentHooks, type HookFilesByBot } from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
   StoredLedger,
@@ -34,9 +34,9 @@ export class WebhookHostLedger {
   constructor(
     private readonly userDataPath: string,
     private readonly account: () => string | null,
-    newerAgentBotIds: () => ReadonlySet<string>
+    hookFilesByBot: HookFilesByBot
   ) {
-    this.newerAgentHooks = new NewerAgentHooks(userDataPath, newerAgentBotIds, LedgerHook)
+    this.newerAgentHooks = new NewerAgentHooks(userDataPath, hookFilesByBot, LedgerHook)
   }
 
   private get path(): string {

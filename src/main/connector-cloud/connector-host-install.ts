@@ -23,7 +23,10 @@ import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
-import { splitBotsByOlderBuildSupport } from '../../shared/bots/bot-older-build-support'
+import {
+  botRequiresDaybreak,
+  splitBotsByOlderBuildSupport
+} from '../../shared/bots/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
@@ -106,8 +109,13 @@ export function installConnectorHost({
         return folder ? [folder] : []
       }),
     botExists: (botId) => store.getBots().some((entry) => entry.id === botId),
-    newerAgentBotIds: () =>
-      new Set(splitBotsByOlderBuildSupport(store.getBots()).newer.map((bot) => bot.id)),
+    hookFilesByBot: () =>
+      new Map(
+        splitBotsByOlderBuildSupport(store.getBots()).newer.map((bot) => [
+          bot.id,
+          botRequiresDaybreak(bot) ? 'daybreak' : 'newer'
+        ])
+      ),
     bot: (botId) => store.getBots().find((entry) => entry.id === botId),
     notifyOwner: (bot, automation, notice) =>
       notifyBotCouldNotFinish(runtimeBotOwnerNotice(runtime), bot, automation, notice),

@@ -1,105 +1,114 @@
-// Hooks of bots on agents the previous release can't read, kept out of the host ledger file. That
-// release reads only the ledger file, finds no such bot and deletes its hook in the cloud, so after a
-// rollback the hook's URL would be gone for good.
+// Keep registrations with bots a downgraded host cannot see. Otherwise its orphan cleanup
+// removes the hook in the cloud. The build before Blue already reads the newer-agents file.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
 
-const NEWER_AGENT_HOOKS_FILE = 'webhook-host-newer-agents.json'
-
+const FILES = {
+  newer: 'webhook-host-newer-agents.json',
+  daybreak: 'webhook-host-daybreak.json'
+}
+const groups = ['newer', 'daybreak'] as const
+type Group = keyof typeof FILES
 type FiledHook = { hookId: string; botId: string }
+export type HookFilesByBot = () => ReadonlyMap<string, Group>
 
 export class NewerAgentHooks<H extends FiledHook> {
-  // The file's hooks as last read or written; text is null while the ledger file may still hold some.
-  private written: { text: string | null; ids: ReadonlySet<string> } | null = null
-  // The ledger file as last written, so a change to these hooks alone doesn't rewrite it.
+  private readonly written = new Map<Group, readonly H[]>()
   private ledgerText: string | null = null
+  private misfiled = false
 
   constructor(
     private readonly userDataPath: string,
-    private readonly botIds: () => ReadonlySet<string>,
+    private readonly filesByBot: HookFilesByBot,
     private readonly hookSchema: z.ZodType<H>
   ) {}
 
-  private get path(): string {
-    return join(this.userDataPath, NEWER_AGENT_HOOKS_FILE)
-  }
-
-  /**
-   * The ledger file's hooks, then this file's it lacks: a build that reads only the ledger file may
-   * have written there since, so its copy is the newer one.
-   */
+  /** Prefer the ledger on duplicates. An older host may have edited its copy since rollback. */
   load(account: string, ledgerHooks: H[]): H[] {
-    const stored = this.read(account)
-    const botIds = this.botIds()
-    const misfiled = ledgerHooks.some((hook) => botIds.has(hook.botId))
-    const filed = snapshotOf(stored)
-    this.written = misfiled ? { ...filed, text: null } : filed
-    const listed = new Set(ledgerHooks.map((hook) => hook.hookId))
-    return [...ledgerHooks, ...stored.filter((hook) => !listed.has(hook.hookId))]
+    const files = this.filesByBot()
+    this.ledgerText = null
+    this.misfiled = ledgerHooks.some((hook) => files.has(hook.botId))
+    const hooks = new Map(ledgerHooks.map((hook) => [hook.hookId, hook]))
+    for (const group of groups) {
+      const stored = this.read(group, account)
+      this.written.set(group, structuredClone(stored))
+      for (const hook of stored) {
+        if (!hooks.has(hook.hookId)) {
+          hooks.set(hook.hookId, hook)
+        }
+      }
+    }
+    return [...hooks.values()]
   }
 
-  private read(account: string): H[] {
+  private read(group: Group, account: string): H[] {
+    const file = FILES[group]
     try {
       const parsed = z
         .object({ account: z.string(), hooks: z.array(this.hookSchema) })
-        .safeParse(JSON.parse(readFileSync(this.path, 'utf8')))
+        .safeParse(JSON.parse(readFileSync(join(this.userDataPath, file), 'utf8')))
       return parsed.success && parsed.data.account === account ? parsed.data.hooks : []
     } catch (error) {
       if (!isMissingFileError(error)) {
-        console.warn(`[webhooks] ${NEWER_AGENT_HOOKS_FILE} was unreadable; starting a new one`)
+        console.warn(`[webhooks] ${file} was unreadable; starting a new one`)
       }
       return []
     }
   }
 
-  /** A bot changed agents since the last write, so its hooks belong in the other file. */
   unfiled(hooks: readonly H[]): boolean {
-    const botIds = this.botIds()
-    return JSON.stringify(hooks.filter((hook) => botIds.has(hook.botId))) !== this.written?.text
+    const files = this.filesByBot()
+    return (
+      this.misfiled ||
+      groups.some(
+        (group) =>
+          JSON.stringify(hooks.filter((hook) => files.get(hook.botId) === group)) !==
+          JSON.stringify(this.written.get(group))
+      )
+    )
   }
 
-  /**
-   * Writes the ledger file without these hooks, and this file when they changed. A hook moving
-   * between the two lands in its new file first, so a crash between the writes leaves it in both.
-   */
   save(
     ledgerPath: string,
     ledger: { account: string; hooks: readonly H[] },
     durable: boolean
   ): void {
-    const botIds = this.botIds()
-    const newer = ledger.hooks.filter((hook) => botIds.has(hook.botId))
-    const rest = ledger.hooks.filter((hook) => !botIds.has(hook.botId))
-    const next = snapshotOf(newer)
-    const saveLedger = () => {
-      const text = JSON.stringify({ ...ledger, hooks: rest }, null, 2)
-      if (text !== this.ledgerText) {
-        writeSecureFile(ledgerPath, text, { durable })
-        this.ledgerText = text
+    const files = this.filesByBot()
+    const write = (group: Group, hooks: H[]) => {
+      if (JSON.stringify(this.written.get(group)) === JSON.stringify(hooks)) {
+        return
       }
+      const text = JSON.stringify({ account: ledger.account, hooks }, null, 2)
+      writeSecureFile(join(this.userDataPath, FILES[group]), text, { durable })
+      this.written.set(group, structuredClone(hooks))
     }
-    if (next.text === this.written?.text) {
-      saveLedger()
-      return
+    // A move must land in the destination before it leaves its source, including simultaneous
+    // moves in opposite directions. A crash between writes leaves a duplicate, never a lost hook.
+    const retained = new Set(ledger.hooks.map((hook) => hook.hookId))
+    const finish = new Map<Group, H[]>()
+    for (const group of groups) {
+      const next = ledger.hooks.filter((hook) => files.get(hook.botId) === group)
+      const staying = new Set(next.map((hook) => hook.hookId))
+      const leaving = (this.written.get(group) ?? []).filter(
+        (hook) => retained.has(hook.hookId) && !staying.has(hook.hookId)
+      )
+      if (leaving.length) {
+        finish.set(group, next)
+      }
+      write(group, [...next, ...leaving])
     }
-    const saveNewer = () => {
-      const text = JSON.stringify({ account: ledger.account, hooks: newer }, null, 2)
-      writeSecureFile(this.path, text, { durable })
-      this.written = next
+    const hooks = ledger.hooks.filter((hook) => !files.has(hook.botId))
+    const text = JSON.stringify({ ...ledger, hooks }, null, 2)
+    if (text !== this.ledgerText) {
+      writeSecureFile(ledgerPath, text, { durable })
+      this.ledgerText = text
     }
-    if (rest.some((hook) => this.written?.ids.has(hook.hookId))) {
-      saveLedger()
-      saveNewer()
-    } else {
-      saveNewer()
-      saveLedger()
+    this.misfiled = false
+    for (const [group, hooks] of finish) {
+      write(group, hooks)
     }
   }
-}
-
-function snapshotOf(hooks: readonly FiledHook[]): { text: string; ids: ReadonlySet<string> } {
-  return { text: JSON.stringify(hooks), ids: new Set(hooks.map((hook) => hook.hookId)) }
 }

@@ -33,6 +33,7 @@ import {
 import { WebhookHooks } from './webhook-hooks'
 import { webhookNoticeText } from './webhook-notice-text'
 import { WebhookHostLedger } from './webhook-host-ledger'
+import type { HookFilesByBot } from './webhook-host-newer-agent-hooks'
 import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
@@ -62,8 +63,8 @@ export type WebhookHostServiceDeps = {
   /** Every bot's folder on this host, for the call-file sweep. */
   botFolders: () => readonly string[]
   botExists: (botId: string) => boolean
-  /** Bots on agents the previous release can't read; their hooks stay out of the ledger file it reads. */
-  newerAgentBotIds: () => ReadonlySet<string>
+  /** Registrations stay out of files read by hosts that cannot load their bots. */
+  hookFilesByBot: HookFilesByBot
   bot: (botId: string) => Bot | undefined
   /** The bot's "couldn't finish" notification, on this computer and paired phones; never an agent turn. */
   notifyOwner: (
@@ -90,7 +91,7 @@ export class WebhookHostService {
   private router: WebhookCallRunsDeps['route'] | null = null
 
   constructor(private readonly deps: WebhookHostServiceDeps) {
-    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.newerAgentBotIds)
+    this.ledger = new WebhookHostLedger(deps.userDataPath, deps.account, deps.hookFilesByBot)
     this.routes = deps.routes ?? webhookCloudCalls(deps.cloud)
     this.hooks = new WebhookHooks({
       ledger: this.ledger,
