@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { fileErrorPath } from '../../../filesystem/file-write-error'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   createManagedCommandMatcher,
@@ -190,11 +191,10 @@ export function trustWriteError(
 ): AgentHookInstallStatus {
   const source = typeof error === 'object' && error !== null ? error : {}
   const code = 'code' in source ? source.code : undefined
-  const path = 'path' in source ? source.path : undefined
   return {
     agent: 'codex',
     state: 'error',
-    configPath: typeof path === 'string' && path && !path.endsWith('.tmp') ? path : configPath,
+    configPath: fileErrorPath(error) || configPath,
     ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent,
     detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
