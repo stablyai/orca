@@ -28,6 +28,12 @@ import { ensureBundledMobileWebBundleCheckedAsync } from '../runtime/rpc/methods
 import { warmGitBashAvailabilityWithin } from '../pty/shell-startup/git-bash'
 import { MACHINE_NAME_PUBLISH_WAIT_MS } from '../runtime/hosts/platform-probe/runtime-machine-name'
 import { WindowAgentSenderDeltaEncoder } from '../../shared/orchestration/mailbox/agent-sender-publication-delta'
+import {
+  authorizeNativeChatResponse,
+  createReasoningDeliveryDecoder,
+  reasoningDocumentToken,
+  reasoningTranslationAuthorizationGeneration
+} from '../native-chat/translation/reasoning-translation-authorization'
 
 export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
   void ensureBundledMobileWebBundleCheckedAsync().catch(() => {})
@@ -157,6 +163,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime RPC call must originate from the current main frame')
       }
+      const documentToken = reasoningDocumentToken(event.senderFrame)
+      const generation = reasoningTranslationAuthorizationGeneration(event.sender.id)
       const senderWindow = windowOfSender(event.sender)
       const attribution = senderWindow
         ? {
@@ -165,7 +173,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
             webContentsId: senderWindow.webContentsId
           }
         : undefined
-      return runWithWindowWriteAttribution(attribution, () =>
+      const response = await runWithWindowWriteAttribution(attribution, () =>
         dispatcher.dispatch(
           {
             id: 'desktop-ipc',
@@ -191,6 +199,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           }
         )
       )
+      authorizeNativeChatResponse(event.sender, documentToken, args.method, response, generation)
+      return response
     }
   )
 
@@ -203,6 +213,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       if (event.senderFrame !== event.sender.mainFrame) {
         throw new Error('Runtime subscription must originate from the current main frame')
       }
+      const documentToken = reasoningDocumentToken(event.senderFrame)
+      const generation = reasoningTranslationAuthorizationGeneration(event.sender.id)
       const senderSubscriptions = desktopSenders.subscriptionsFor(event.sender)
       const connectionId = desktopSenders.connectionIdFor(event.sender)
       const previous = senderSubscriptions.get(args.subscriptionId)
@@ -210,6 +222,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
       const controller = new AbortController()
       senderSubscriptions.set(args.subscriptionId, controller)
       const channel = `runtime:subscription:${args.subscriptionId}`
+      const decodeDelivery = createReasoningDeliveryDecoder(args.method)
       // Streaming outlives dispatch setup; unsubscribe or sender retirement owns cancellation.
       void dispatcher.dispatchStreamingObjects(
         {
@@ -220,6 +233,16 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         },
         (response) => {
           if (!controller.signal.aborted && !event.sender.isDestroyed()) {
+            const decoded = decodeDelivery ? decodeDelivery(response) : response
+            if (decoded) {
+              authorizeNativeChatResponse(
+                event.sender,
+                documentToken,
+                args.method,
+                decoded,
+                generation
+              )
+            }
             event.sender.send(channel, response)
           }
         },

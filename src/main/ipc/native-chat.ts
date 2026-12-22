@@ -19,6 +19,14 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { resolveSessionFilePath } from '../native-chat/session-file-resolver'
 import type { GrokTranscriptLookup } from '../../shared/native-chat/grok-transcript-lookup'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
+import { translateReasoningText } from '../native-chat/translation/reasoning-translation'
+import {
+  authorizeReasoningWithToken,
+  captureReasoningAuthorization,
+  clearReasoningTranslationAuthorizations,
+  isReasoningTranslationRequestAuthorized
+} from '../native-chat/translation/reasoning-translation-authorization'
+import { isFullTrustUIRendererMainFrame } from './ui'
 
 export type NativeChatReadSessionArgs = {
   agent: AgentType
@@ -128,6 +136,7 @@ function teardownAllForSender(senderId: number): void {
   const lifetime = senderLifetimes.get(senderId)
   senderLifetimes.delete(senderId)
   lifetime?.dispose()
+  clearReasoningTranslationAuthorizations(senderId)
   for (const pending of pendingSubscriptions.get(senderId)?.values() ?? []) {
     pending.controller.abort()
   }
@@ -190,6 +199,7 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
   if (sender.isDestroyed()) {
     return
   }
+  const authorization = captureReasoningAuthorization(sender.id, event.senderFrame)
   const { subscriptionId, agent, sessionId, transcriptPath } = args
   const limit = args.limit && args.limit > 0 ? Math.floor(args.limit) : DESKTOP_READ_WINDOW
   const pending = beginPendingSubscription(sender.id, subscriptionId)
@@ -198,6 +208,7 @@ async function handleSubscribe(event: IpcMainEvent, args: NativeChatSubscribeArg
     !sender.isDestroyed() && !rendererSignal.aborted && !pending.controller.signal.aborted
   const publish = (frame: NativeChatAppendedPayload['frame']): void => {
     if (canPublish()) {
+      authorizeReasoningWithToken(sender, authorization, frame)
       const payload: NativeChatAppendedPayload = { subscriptionId, frame }
       sender.send('nativeChat:appended', payload)
     }
@@ -281,9 +292,12 @@ export function clearNativeChatSubscriptions(): void {
 }
 
 export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMain): void {
-  ipc.handle('nativeChat:readSession', (_event, args: NativeChatReadSessionArgs) =>
-    readSession(args)
-  )
+  ipc.handle('nativeChat:readSession', async (event, args: NativeChatReadSessionArgs) => {
+    const authorization = captureReasoningAuthorization(event.sender.id, event.senderFrame)
+    const result = await readSession(args)
+    authorizeReasoningWithToken(event.sender, authorization, result)
+    return result
+  })
   ipc.handle('nativeChat:resolveGrokTranscriptPath', (_event, lookup: GrokTranscriptLookup) =>
     resolveSessionFilePath('grok', lookup.sessionId, { cwd: lookup.cwd, hostOnly: true })
   )
@@ -291,6 +305,15 @@ export function registerNativeChatHandleChannels(ipc: IpcHandleRegistrar = ipcMa
   ipc.handle('nativeChat:conversationNameFailureOutput', (_event, sessionId: unknown) => {
     const naming = getStructuredAgentSessionHost()?.deps.conversationNaming
     return typeof sessionId === 'string' ? (naming?.failureOutput(sessionId) ?? null) : null
+  })
+  ipc.handle('nativeChat:translateReasoning', (event, args: unknown) => {
+    if (
+      !isFullTrustUIRendererMainFrame(event) ||
+      !isReasoningTranslationRequestAuthorized(event.sender.id, event.senderFrame, args)
+    ) {
+      throw new Error('Translation request is not authorized for this reasoning block')
+    }
+    return translateReasoningText(args)
   })
 }
 

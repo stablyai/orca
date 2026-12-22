@@ -93,6 +93,7 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
+  linkPreviews?: boolean
 }
 
 const NO_NAMES: readonly string[] = []
@@ -255,7 +256,8 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
   renderImages: boolean,
-  documentVariant: boolean
+  documentVariant: boolean,
+  linkPreviews: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const base = withFileDestinations(
@@ -290,7 +292,7 @@ function createNativeChatImageExtension(
             ) : (
               <a href={props.href}>{children}</a>
             )
-          return documentVariant ? (
+          return documentVariant && linkPreviews ? (
             <NativeChatLinkPeek
               href={props.href}
               imageShown={renderImages && 'data-native-chat-image-previewed' in props}
@@ -342,6 +344,7 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  linkPreviews = true,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -362,10 +365,12 @@ export function NativeChatMarkdown({
         slackMentions,
         slackPeople,
         renderImages,
-        variant === 'document'
+        variant === 'document',
+        linkPreviews
       ),
     [
       everyone,
+      linkPreviews,
       mentionNames,
       onLinkClick,
       renderImages,

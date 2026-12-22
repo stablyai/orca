@@ -67,6 +67,15 @@ export type NativeChatReadSessionOptions = {
   beforeOffset?: number
 }
 
+export type NativeChatTranslationArgs = {
+  text: string
+  targetLanguage?: string
+}
+
+export type NativeChatTranslationResult = {
+  text: string
+}
+
 export type NativeChatApi = {
   /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
    *  a paused video's frame, and the PNG's size.
@@ -97,4 +106,6 @@ export type NativeChatApi = {
   resolveGrokTranscriptPath?: (lookup: GrokTranscriptLookup) => Promise<string | null>
   /** A local structured chat's last failed naming output; null when none or not local. */
   getConversationNameFailureOutput: (sessionId: string) => Promise<string | null>
+  /** Desktop-only: machine translation of a piece of reasoning markdown. */
+  translateReasoning?: (args: NativeChatTranslationArgs) => Promise<NativeChatTranslationResult>
 }

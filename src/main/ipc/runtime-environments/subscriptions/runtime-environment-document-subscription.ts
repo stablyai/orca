@@ -22,7 +22,8 @@ import {
 export async function subscribeRuntimeEnvironmentForDocument(
   deps: RuntimeEnvironmentSubscriptionHandlerDependencies,
   document: DocumentDeliveryEndpoint,
-  args: RuntimeEnvironmentSubscribeArgs
+  args: RuntimeEnvironmentSubscribeArgs,
+  onResponse?: (response: unknown) => void
 ): Promise<{ subscriptionId: string; requestId: string }> {
   const {
     getUserDataPath,
@@ -150,17 +151,12 @@ export async function subscribeRuntimeEnvironmentForDocument(
               return
             }
             if (transportIsCurrent() && !document.isGone()) {
-              const windowPayload =
+              const scopedResponse =
                 payload.type === 'response'
-                  ? {
-                      ...payload,
-                      response: scopeSharedHostWindowResponse(
-                        args.selector,
-                        args.method,
-                        payload.response
-                      )
-                    }
-                  : payload
+                  ? scopeSharedHostWindowResponse(args.selector, args.method, payload.response)
+                  : null
+              const windowPayload =
+                payload.type === 'response' ? { ...payload, response: scopedResponse } : payload
               const result =
                 payload.type === 'response' && payload.response.ok && payload.response.result
               if (
@@ -171,6 +167,9 @@ export async function subscribeRuntimeEnvironmentForDocument(
                 result.type === 'agentCliUpdateFinished'
               ) {
                 receiptFeed.finished?.(environment.id)
+              }
+              if (payload.type === 'response' && document.isCurrent()) {
+                onResponse?.(scopedResponse)
               }
               document.send('runtimeEnvironments:subscriptionEvent', {
                 subscriptionId,

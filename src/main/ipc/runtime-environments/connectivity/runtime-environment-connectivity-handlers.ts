@@ -73,6 +73,11 @@ import {
 } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import { getActiveTeamCapabilities } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
 import type { RemoteServerPolicySettingsReader } from '../../../updater/releases/remote-server-release-policy'
+import {
+  authorizeNativeChatResponse,
+  reasoningDocumentToken,
+  reasoningTranslationAuthorizationGeneration
+} from '../../../native-chat/translation/reasoning-translation-authorization'
 
 let stopPairedTeammateViewSwitch: (() => void) | null = null
 
@@ -267,12 +272,18 @@ function registerPassiveCallHandler(
   ipcMain.handle(
     'runtimeEnvironments:call',
     async (event, args: WindowCallArgs): Promise<RuntimeRpcResponse<unknown>> => {
+      const documentToken = reasoningDocumentToken(event.senderFrame)
+      const generation = reasoningTranslationAuthorizationGeneration(event.sender.id)
+      const respond = (response: RuntimeRpcResponse<unknown>) => {
+        authorizeNativeChatResponse(event.sender, documentToken, args.method, response, generation)
+        return response
+      }
       if (isTeammateViewSelector(args.selector)) {
-        return answerTeammateViewCall(args, isHostWindowDocument(event))
+        return respond(await answerTeammateViewCall(args, isHostWindowDocument(event)))
       }
       const relayed = relayedWslHostCall(getUserDataPath(), args)
       if (relayed) {
-        return relayed
+        return respond(await relayed)
       }
       // Un-scope before answerSharedHostFirst and main-side observers so held sends and records stay raw.
       const rawParams = prepareSharedHostOutboundParams(args.selector, args.method, args.params)
@@ -290,7 +301,7 @@ function registerPassiveCallHandler(
             readDesktopConnectorAccount
           )
       )
-      return scopeSharedHostWindowResponse(args.selector, args.method, response)
+      return respond(scopeSharedHostWindowResponse(args.selector, args.method, response))
     }
   )
 }
