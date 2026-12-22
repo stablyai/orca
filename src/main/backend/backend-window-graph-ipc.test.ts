@@ -623,8 +623,8 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       layout: null
     }
     const graph = { leaves: [], rendererGeneration: 'gen-main' }
-    const sync = (tabs: (typeof tab)[]) =>
-      h.invoke('runtime:syncWindowGraph', main.event, { ...graph, tabs })
+    const sync = (tabs: (typeof tab)[], window = main) =>
+      h.invoke('runtime:syncWindowGraph', window.event, { ...graph, tabs })
     const timers = vi.spyOn(globalThis, 'setTimeout')
     try {
       const headless = { authoritativeWindowId: 0, graphStatus: 'ready' }
@@ -636,6 +636,13 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
       await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
       expect.soft(runtime.getStatus()).toMatchObject(headless)
       expect(timers.mock.calls.filter(([, delay]) => delay === 15_000)).toHaveLength(0)
+
+      const secondary = makeFakeWindow(95, 'workspace', 'ws-secondary')
+      await expect(sync([], secondary)).resolves.toMatchObject({ authoritativeWindowId: 95 })
+      await expect(sync([tab, tab])).rejects.toThrow('duplicate_runtime_tab_id')
+      secondary.win.closeNow()
+      expect(runtime.getStatus()).toMatchObject(headless)
+
       await expect(sync([tab])).resolves.toMatchObject({
         authoritativeWindowId: 94,
         graphStatus: 'ready'

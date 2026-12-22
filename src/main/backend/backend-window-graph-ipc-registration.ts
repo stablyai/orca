@@ -129,10 +129,8 @@ export function registerBackendWindowGraphIpcHandlers({
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
-      if (runtime.hasHeadlessAuthority) {
-        assertUniqueRuntimeGraphTabIds(graph.tabs)
-        assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
-      }
+      assertUniqueRuntimeGraphTabIds(graph.tabs)
+      assertBrowserPageInventoryFrames(graph.mobileSessionTabs)
       runtime.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
       runtime.attachWindow(windowId)
