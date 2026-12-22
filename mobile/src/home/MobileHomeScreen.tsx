@@ -5,6 +5,8 @@ import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
+import { AccountStartScreen } from '../account/screens/AccountStartScreen'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -55,6 +57,9 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
+  const signInFirst = startsWithSignIn(usePhoneAccountState())
+  // A list that could not be read is empty too, but not proof that nothing is paired.
+  const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
   const { sortedHosts, applyAgentActivity } = data
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
@@ -92,7 +97,7 @@ export function MobileHomeScreen() {
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
-  useMobileDictationClearance(focused ? bottomCovered : 0)
+  useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(bottomCovered, sortedHosts, applyAgentActivity)
 
   const selectTab = useCallback((next: HomeTabId) => {
@@ -103,7 +108,7 @@ export function MobileHomeScreen() {
   // Android Back from another tab returns to Feed before it leaves the app.
   useFocusEffect(
     useCallback(() => {
-      if (tab === 'feed') {
+      if (tab === 'feed' || atStart) {
         return undefined
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -111,7 +116,7 @@ export function MobileHomeScreen() {
         return true
       })
       return () => subscription.remove()
-    }, [selectTab, tab])
+    }, [atStart, selectTab, tab])
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
@@ -202,6 +207,10 @@ export function MobileHomeScreen() {
   const automationsHasFab =
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
+
+  if (atStart) {
+    return <AccountStartScreen />
+  }
 
   return (
     // Agent rows swipe; no gesture root sits above Home.

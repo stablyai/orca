@@ -10829,8 +10829,8 @@
             "shellEnvTitle": "Partager les variables du shell avec les chats",
             "shellEnvCopy": "Claude et Codex héritent de toutes les variables exportées du shell de connexion. Désactivez pour choisir celles à partager.",
             "shellEnvToggleLabel": "Activer l'utilisation de l'environnement de votre shell",
-            "resumeTitle": "Reprendre les chats en cours au redémarrage",
-            "resumeCopy": "Reprenez les chats qui étaient en cours lorsque Orca a été fermé ou mis à jour.",
+            "resumeTitle": "Reprendre les agents en cours au redémarrage",
+            "resumeCopy": "Reprenez les chats interrompus au redémarrage d’Orca. Au redémarrage de cet ordinateur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer.",
             "resumeToggleLabel": "Activer la reprise automatique après un redémarrage"
           },
           "agentDashboard": {

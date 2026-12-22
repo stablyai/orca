@@ -76,7 +76,8 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
       state: 'error',
       configPath: home.hooksJsonPath,
       managedHooksPresent: false,
-      detail: problem
+      detail: problem.detail,
+      ...(problem.unparsable ? { failureKind: 'parse' as const } : {})
     }
   }
   const status = readHomeStatus(home, answer)

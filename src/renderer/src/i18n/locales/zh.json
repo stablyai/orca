@@ -9938,8 +9938,8 @@
             "shellEnvTitle": "与聊天共享 shell 变量",
             "shellEnvCopy": "Claude 和 Codex 继承登录 shell 导出的所有变量。关闭后可选择共享哪些变量。",
             "shellEnvToggleLabel": "切换使用 shell 环境",
-            "resumeTitle": "重启后恢复运行中的聊天",
-            "resumeCopy": "恢复 Orca 退出或更新时正在工作的聊天。",
+            "resumeTitle": "重启后恢复运行中的智能体",
+            "resumeCopy": "Orca 重启时恢复中断的聊天。此计算机重启后，还会重新打开受支持的终端智能体，并要求当时正在工作的智能体继续执行任务。",
             "resumeToggleLabel": "切换重启后自动重新连接"
           },
           "agentDashboard": {

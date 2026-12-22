@@ -8999,8 +8999,8 @@
           "dd6f0a1d45": "Bichinho",
           "0e89a574ae": "Bichinho animado flutuante no canto inferior direito.",
           "nativeChat": {
-            "resumeTitle": "Retomar chats em execução ao reiniciar",
-            "resumeCopy": "Retome chats que estavam trabalhando quando o Orca foi fechado ou atualizado.",
+            "resumeTitle": "Retomar agentes em execução ao reiniciar",
+            "resumeCopy": "Retome os chats interrompidos ao reiniciar o Orca. Ao reiniciar este computador, reabra também os agentes de terminal compatíveis e peça aos que estavam trabalhando que continuem.",
             "resumeToggleLabel": "Alternar reconexão automática após reiniciar",
             "shellEnvNamesLabel": "Variáveis a passar do seu shell",
             "shellEnvNamePlaceholder": "Nome da variável",
