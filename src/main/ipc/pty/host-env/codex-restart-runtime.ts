@@ -171,10 +171,11 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   providerSession: AgentProviderSessionMetadata | null
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
+  worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   checkBeforeStop: () => Refusal | null
 }) {
   const { ptyController, pty, tabId, leafId, paneKey, providerSession, checkBeforeStop } = args
-  let preStopRefusal: Refusal | null = null
+  let preStopRefusal: Refusal | 'busy' | null = null
   let stopAttempted = false
   let stopped = false
   let releasePaneCreate: (() => void) | undefined
@@ -196,25 +197,33 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     release
   })
   const runStop = async () => {
-    const refusal = checkBeforeStop()
-    if (refusal) {
-      preStopRefusal = refusal
-      return false
-    }
     releasePaneCreate = ptyController.claimStablePaneCreate?.({
       worktreeId: pty.worktreeId,
       connectionId: null,
       tabId,
       leafId
     })
+    if (args.worker?.acquire() === false) {
+      preStopRefusal = 'busy'
+      return false
+    }
+    const refusal = checkBeforeStop()
+    if (refusal) {
+      preStopRefusal = refusal
+      return false
+    }
     const settleStop = args.intentionalPtyStops.mark(
       pty.ptyId,
-      providerSession ? 'replaced-resume' : 'replaced',
+      // A pre-held worker owns the exit already. A late exit must never open a second hold.
+      providerSession && !args.worker?.dispatched ? 'replaced-resume' : 'replaced',
       pty.incarnationId ?? null
     )
     stopAttempted = true
     try {
       stopped = (await ptyController.stopAndWait?.(pty.ptyId)) === true
+      if (stopped) {
+        args.worker?.stopped()
+      }
     } finally {
       settleStop(stopped)
     }

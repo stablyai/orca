@@ -32,7 +32,9 @@ import { syncClaudeProfileSettings } from './claude-profile-settings'
 import { mergeClaudeProfileState, selectSharedClaudeProfileState } from './claude-profile-state'
 import {
   copyClaudeProfileFile,
+  isFilledDirectory,
   linkClaudeProfileDirectory,
+  linkClaudeProfileSkills,
   privateProfileFiles,
   PRIVATE_FILES,
   SETTINGS_FILES
@@ -238,7 +240,8 @@ export async function provisionClaudeProfile(args: {
     }
   }
   const isPrivateFile = privateProfileFiles(defaultHome, privatePaths, settingsPaths)
-  for (const name of names.filter(isSharedEntry)) {
+  // Always visit skills: links in the account folder can outlive the personal folder.
+  for (const name of new Set([...names.filter(isSharedEntry), 'skills'])) {
     const heldName = args.skipManagedHooks ? name.toLowerCase() : undefined
     if (heldName === markerName) {
       continue
@@ -246,6 +249,15 @@ export async function provisionClaudeProfile(args: {
     const source = join(defaultHome, name)
     const target = join(args.profileHome, name)
     await runClaudeProfileSurface(report, name, async () => {
+      // First setup merges the folder, and an empty one becomes a single link, like any directory.
+      if (name === 'skills' && !args.firstSetup && (await isFilledDirectory(target))) {
+        return linkClaudeProfileSkills({
+          source,
+          target,
+          platform,
+          onWarning: (error) => warnClaudeProfile(report, name, error)
+        })
+      }
       // Share linked entries according to their target type.
       const entry = statSync(source, { throwIfNoEntry: false })
       const personalOnly = heldName === 'keybindings.json'

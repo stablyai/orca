@@ -106,13 +106,14 @@ export function startDesktopAgentHooks(host: {
       return import('../../codex/hooks/installation/hook-service').then(
         async ({ codexHookService }) => {
           if (!host.isQuitting() && isCodexEnabled() && host.resolveCodexLaunchHome() === home) {
-            await codexHookService.prepareRuntimeHomeForLaunch(
+            return await codexHookService.prepareRuntimeHomeForLaunch(
               home,
               undefined,
               isCodexEnabled,
               false
             )
           }
+          return undefined
         }
       )
     },
