@@ -37,7 +37,8 @@ import {
   rememberFolderRetryPrompt,
   runningFirstWorkAttempt,
   startFirstWorkAttempt,
-  type FirstWorkAttempt
+  type FirstWorkAttempt,
+  type FolderPrompt
 } from './first-work-rename-attempts'
 import type {
   FirstWorkContextResolution,
@@ -87,7 +88,8 @@ export async function retryFirstWorkRename(
     return running.promise
   }
   // The click is a user act on the workspace's distro: its generation may start a stopped distro.
-  return runAsWslUserAct(
+  let recovered: FolderPrompt | undefined
+  const result = await runAsWslUserAct(
     retryWslDistros(worktreeId, deps),
     () =>
       startFirstWorkAttempt(
@@ -96,13 +98,19 @@ export async function retryFirstWorkRename(
         (attempt) =>
           runFirstWorkRename(
             worktreeId,
-            lookupSource(worktreeId, incarnation, attempt, deps),
+            lookupSource(worktreeId, incarnation, attempt, deps, (first) => {
+              recovered = first
+            }),
             deps,
             attempt
           ),
         deps
       ).promise
   )
+  if (recovered) {
+    rememberFolderRetryPrompt(worktreeId, incarnation, recovered, result.outcome, deps)
+  }
+  return result
 }
 
 /** The runtime's distro and a WSL-share path's, either of which the click's generation may start. */
@@ -119,7 +127,8 @@ function lookupSource(
   worktreeId: string,
   incarnation: string,
   attempt: FirstWorkAttempt,
-  deps: FirstWorkRetryDeps
+  deps: FirstWorkRetryDeps,
+  onRecovered: (first: FolderPrompt) => void
 ): FirstWorkContextSource {
   return async () => {
     const controller = new AbortController()
@@ -141,7 +150,16 @@ function lookupSource(
     })
     try {
       return await Promise.race([
-        lookupContext(worktreeId, incarnation, attempt, signal, deadlineAt, deps, retained),
+        lookupContext(
+          worktreeId,
+          incarnation,
+          attempt,
+          signal,
+          deadlineAt,
+          deps,
+          retained,
+          onRecovered
+        ),
         expired
       ])
     } finally {
@@ -157,7 +175,8 @@ async function lookupContext(
   signal: AbortSignal,
   deadlineAt: number,
   deps: FirstWorkRetryDeps,
-  retained: ReturnType<typeof folderRetryPrompt>
+  retained: FolderPrompt | undefined,
+  onRecovered: (first: FolderPrompt) => void
 ): Promise<FirstWorkContextResolution> {
   const createdAt = deps.getWorkspaceCreatedAt(worktreeId)
   if (createdAt !== undefined) {
@@ -171,17 +190,8 @@ async function lookupContext(
     }
     // A new chat may have been created after the terminal's first attempt failed.
     if (native.kind === 'found' && (!retained || native.submittedAt < retained.observedAt)) {
-      if (
-        retained &&
-        !signal.aborted &&
-        attempt.isCurrent() &&
-        deps.getSettings().autoRenameBranchFromWork &&
-        deps.isPendingFirstAgentMessageRename?.(worktreeId)
-      ) {
-        rememberFolderRetryPrompt(incarnation, {
-          prompt: native.prompt,
-          observedAt: native.submittedAt
-        })
+      if (!signal.aborted && attempt.isCurrent()) {
+        onRecovered({ prompt: native.prompt, observedAt: native.submittedAt })
       }
       return { kind: 'context', context: { firstPrompt: native.prompt } }
     }

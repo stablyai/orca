@@ -102,15 +102,13 @@ export async function maybeAutoRenameBranchOnFirstWork(
     (attempt) => runFirstWorkRename(worktreeId, source, deps, attempt),
     deps
   ).promise
-  if (
-    (outcome.kind === 'failed' || outcome.kind === 'deferred') &&
-    deps.getFolderProject?.(worktreeId) &&
-    deps.getSettings().autoRenameBranchFromWork &&
-    deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
-    deps.readIncarnation(worktreeId) === incarnation
-  ) {
-    rememberFolderRetryPrompt(incarnation, previous ?? { prompt, observedAt })
-  }
+  rememberFolderRetryPrompt(
+    worktreeId,
+    incarnation,
+    previous ?? { prompt, observedAt },
+    outcome,
+    deps
+  )
 }
 
 /** One attempt with every effect fenced to the admitted workspace incarnation. */

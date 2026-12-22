@@ -4,6 +4,7 @@ import type {
   BranchAutoRenameAttemptEvent,
   BranchAutoRenameOutcome
 } from '../../../shared/worktree/branch-auto-rename-attempt'
+import type { FirstWorkBranchRenameDeps } from './first-work-branch-rename-deps'
 import {
   clearFirstWorkGenerationFailures,
   pauseFirstWorkAutomaticAttempts,
@@ -71,10 +72,25 @@ let lastAttemptId = 0
 export const FIRST_WORK_BRANCH_RENAME_SETTLED_CACHE_LIMIT = 500
 
 // A folder project's terminal has no chat journal or Git fallback. Keep failed prompts in memory only.
-type FolderPrompt = { prompt: string; observedAt: number }
+export type FolderPrompt = { prompt: string; observedAt: number }
 const folderRetryPrompts = new BoundedMap<string, FolderPrompt>({ maxEntries: 32 })
 
-export function rememberFolderRetryPrompt(incarnation: string, first: FolderPrompt): void {
+export function rememberFolderRetryPrompt(
+  worktreeId: string,
+  incarnation: string,
+  first: FolderPrompt,
+  outcome: BranchAutoRenameOutcome,
+  deps: FirstWorkBranchRenameDeps
+): void {
+  if (
+    (outcome.kind !== 'failed' && outcome.kind !== 'deferred') ||
+    !deps.getFolderProject?.(worktreeId) ||
+    !deps.getSettings().autoRenameBranchFromWork ||
+    !deps.isPendingFirstAgentMessageRename?.(worktreeId) ||
+    deps.readIncarnation(worktreeId) !== incarnation
+  ) {
+    return
+  }
   const current = folderRetryPrompts.get(incarnation)
   if (!current || first.observedAt < current.observedAt) {
     folderRetryPrompts.set(incarnation, {
