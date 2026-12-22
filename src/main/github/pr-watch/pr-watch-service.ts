@@ -37,6 +37,7 @@ export class PRWatchService {
   private readonly deliveries: PREventDeliveryTrigger
   private stopObserving: (() => void) | null = null
   private readonly outcomes = new Map<string, Promise<unknown>>()
+  private watchUpdates = Promise.resolve()
   private readonly sweeps = new PRChatSweepCadence(() => this.now())
   private readonly now: () => number
 
@@ -51,7 +52,8 @@ export class PRWatchService {
       readAfterPush: (candidate) => refresh.enqueuePRRefresh(candidate, 'post-push'),
       resolveCommitSha: resolvePRCommitSha,
       isCommitInPRHead,
-      settle: (row, indices, verified) => this.settleActions(row, indices, verified),
+      settle: (row, indices, verified) =>
+        this.updateWatches(() => this.settleActions(row, indices, verified)),
       now: this.now
     })
     this.earlierHeads = new PREarlierHeadJobs({
@@ -165,9 +167,6 @@ export class PRWatchService {
       return
     }
     await this.deps.database.write({ kind: 'settle', row, indices, verified })
-    if (this.stopped) {
-      return
-    }
     for (const { action, candidate } of verified) {
       await this.watchChatPR(pullRequestKey(action), action, this.now(), candidate)
     }
@@ -220,9 +219,9 @@ export class PRWatchService {
     }
   }
 
-  private activeCandidate(prKey: string): reads.GitHubPRRefreshCandidate | null {
+  private activeWatch(prKey: string): ChatWatch | undefined {
     const watch = this.chatWatches.get(prKey)
-    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch.candidate : null
+    return watch && watch.lastActionAt + ACTION_WINDOW_MS > this.now() ? watch : undefined
   }
 
   private async observe(
@@ -241,11 +240,8 @@ export class PRWatchService {
       return
     }
     await this.resume.verifyRead(candidate, pr, outcome.fetchedAt)
-    if (this.stopped) {
-      return
-    }
-    const active = this.activeCandidate(prKey)
-    if (!active) {
+    const watch = !this.stopped && this.activeWatch(prKey)
+    if (!watch) {
       return
     }
     await this.sweepGoneChats(false)
@@ -265,31 +261,41 @@ export class PRWatchService {
     const settled = prWatchSettled(pr)
     const reviewChatIds = await observePRReviewPosts(
       prKey,
-      this.chatWatches.get(prKey),
+      watch,
       settled,
       this.now(),
       this.deps,
-      () => !this.stopped && this.activeCandidate(prKey) !== null
+      () => !this.stopped && this.activeWatch(prKey) !== undefined
     )
     if (this.stopped) {
       return
     }
-    if (settled && reviewChatIds === null) {
-      refresh.schedulePRWatchRead({ prKey }, active, this.now() + PR_REVIEW_READ_INTERVAL_MS)
-    }
     this.deliveries.owe(reviewChatIds ?? [])
-    await (pr.state === 'merged' || pr.state === 'closed'
-      ? this.deps.database.write({ kind: 'delete-moved', prKey })
-      : this.earlierHeads.scheduleMoved(prKey, active))
-    if (this.stopped) {
-      return
-    }
-    if (settled && reviewChatIds !== null) {
-      await this.endChatWatch(prKey)
-    }
-    if (!settled) {
-      refresh.deferPRWatchRead({ prKey }, active, outcome)
-    }
+    return this.updateWatches(async () => {
+      if (this.stopped || this.chatWatches.get(prKey) !== watch) {
+        return
+      }
+      if (settled && reviewChatIds !== null) {
+        return this.endChatWatch(prKey)
+      }
+      if (settled) {
+        const retryAt = this.now() + PR_REVIEW_READ_INTERVAL_MS
+        refresh.schedulePRWatchRead({ prKey }, watch.candidate, retryAt)
+      }
+      await (pr.state === 'merged' || pr.state === 'closed'
+        ? this.deps.database.write({ kind: 'delete-moved', prKey })
+        : this.earlierHeads.scheduleMoved(prKey, watch.candidate))
+      if (!this.stopped && !settled) {
+        refresh.deferPRWatchRead({ prKey }, watch.candidate, outcome)
+      }
+    })
+  }
+
+  // A verified action commits before its watch is visible; retirement must wait for both.
+  private updateWatches(update: () => Promise<void>): Promise<void> {
+    const result = this.watchUpdates.then(update)
+    this.watchUpdates = result.catch(() => {})
+    return result
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {

@@ -10,6 +10,7 @@ import SyncDatabase from '../../sqlite/sync-database'
 import { readPRReviewObservations } from './pr-review-observations'
 import { applyPRWatchStorage, readPRWatchStorage } from './pr-watch-storage'
 import { ensurePRWatchTables, insertPRChatAction } from './pr-watch-tables'
+import * as githubRepositories from '../repositories/github-api-repository'
 import { recordPRChatAction } from './pr-head-evaluation'
 import { PRWatchService } from './pr-watch-service'
 import type {
@@ -29,6 +30,11 @@ import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refr
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', () => ({
   ghExecFileAsync: vi.fn()
+}))
+
+vi.mock('../repositories/github-api-repository', async (importOriginal) => ({
+  ...(await importOriginal<typeof githubRepositories>()),
+  resolveGitHubApiRepositoryCandidates: vi.fn()
 }))
 
 vi.mock('../pull-requests/refresh/pr-refresh-coordinator', () => ({
@@ -218,19 +224,29 @@ it.each([
   expect(parsePullRequestBotPost(text.replace(`#${fragment}`, ''), itemId)).toBeNull()
 })
 
-it('requeues a settled watch after a failed scan and ends it after a successful empty scan', async () => {
-  vi.mocked(ghExecFileAsync)
-    .mockRejectedValueOnce(new Error('GitHub read timed out'))
-    .mockResolvedValueOnce({
-      stdout: JSON.stringify({
-        data: {
-          repository: {
-            pullRequest: { comments: page([]), reviews: page([]), reviewThreads: page([]) }
-          }
-        }
-      }),
-      stderr: ''
-    })
+const emptyScan = {
+  stdout: JSON.stringify({
+    data: {
+      repository: {
+        pullRequest: { comments: page([]), reviews: page([]), reviewThreads: page([]) }
+      }
+    }
+  }),
+  stderr: ''
+}
+
+async function withSettledWatch(
+  run: (fixture: {
+    db: SyncDatabase
+    queue: PRRefreshQueue
+    queueKey: string
+    prKey: string
+    reads: (outcome: PRRefreshOutcome) => void
+    outcome: PRRefreshOutcome
+    setNow: (time: number) => void
+  }) => Promise<void>,
+  prepare?: (db: SyncDatabase) => void
+): Promise<void> {
   const queue = new PRRefreshQueue(() => {})
   vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, dueAt) => {
     schedulePRWatchEntry(queue, job, candidate, dueAt, false)
@@ -263,12 +279,12 @@ it('requeues a settled watch after a failed scan and ends it after a successful 
   let now = postTime
   const service = new PRWatchService({
     database,
-    chatWorkspace: async () => ({
+    chatWorkspace: async (chatId) => ({
       repoId: 'orca',
       repoKind: 'git',
       repoPath: process.cwd(),
-      checkoutPath: process.cwd(),
-      branch: 'work',
+      checkoutPath: join(process.cwd(), chatId),
+      branch: chatId,
       connectionId: null
     }),
     chatExists: () => true,
@@ -311,23 +327,132 @@ it('requeues a settled watch after a failed scan and ends it after a successful 
         observedAt: now
       })
     )
+    prepare?.(db)
     await service.start()
     const initial = queue.get(queueKey)
     if (!initial || !observe) {
       throw new Error('Expected a watch for the saved owning chat')
     }
-    queue.delete(queueKey)
-    observe(initial.candidate, outcome, [])
-    await vi.waitFor(() => expect(queue.get(queueKey)?.dueAt).toBe(postTime + 120_000))
-    expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
-
-    now += 120_000
-    queue.delete(queueKey)
-    observe(initial.candidate, { ...outcome, fetchedAt: now }, [])
-    await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
-    expect(queue.get(queueKey)).toBeUndefined()
+    const read = observe
+    await run({
+      db,
+      queue,
+      queueKey,
+      prKey,
+      reads: (result) => read(initial.candidate, result, []),
+      outcome,
+      setNow: (time) => {
+        now = time
+      }
+    })
   } finally {
     service.stop()
     db.close()
   }
+}
+
+it('requeues a settled watch after a failed scan and ends it after a successful empty scan', async () => {
+  vi.mocked(ghExecFileAsync)
+    .mockRejectedValueOnce(new Error('GitHub read timed out'))
+    .mockResolvedValueOnce(emptyScan)
+  await withSettledWatch(async ({ db, queue, queueKey, prKey, reads, outcome, setNow }) => {
+    queue.delete(queueKey)
+    reads(outcome)
+    await vi.waitFor(() => expect(queue.get(queueKey)?.dueAt).toBe(postTime + 120_000))
+    expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
+
+    const retryAt = postTime + 120_000
+    setNow(retryAt)
+    queue.delete(queueKey)
+    reads({ ...outcome, fetchedAt: retryAt })
+    await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+    expect(queue.get(queueKey)).toBeUndefined()
+  })
+})
+
+it('keeps a newly verified watch and its pending CI work when an older final scan finishes', async () => {
+  const repository = { host: 'github.example.test', owner: 'example', repo: 'orca' }
+  const verification = Promise.withResolvers<{
+    candidates: (typeof repository)[]
+    headRepo: null
+  }>()
+  vi.mocked(githubRepositories.resolveGitHubApiRepositoryCandidates).mockReturnValueOnce(
+    verification.promise
+  )
+  const scanStarted = Promise.withResolvers<void>()
+  const scan = Promise.withResolvers<typeof emptyScan>()
+  vi.mocked(ghExecFileAsync).mockImplementationOnce(() => {
+    scanStarted.resolve()
+    return scan.promise
+  })
+  const followUp = Promise.withResolvers<void>()
+  vi.mocked(ghExecFileAsync).mockImplementationOnce(() => {
+    followUp.resolve()
+    return Promise.resolve(emptyScan)
+  })
+
+  await withSettledWatch(
+    async ({ db, queue, queueKey, prKey, reads, outcome, setNow }) => {
+      queue.delete(queueKey)
+      reads(outcome)
+      await scanStarted.promise
+
+      setNow(postTime + 1)
+      verification.resolve({ candidates: [repository], headRepo: null })
+      await vi.waitFor(() => expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner'))
+
+      scan.resolve({
+        ...emptyScan,
+        stdout: JSON.stringify({
+          data: {
+            repository: {
+              pullRequest: {
+                comments: page([
+                  {
+                    ...post('comment'),
+                    url: 'https://github.example.test/example/orca/pull/12#issuecomment-123'
+                  }
+                ]),
+                reviews: page([]),
+                reviewThreads: page([])
+              }
+            }
+          }
+        })
+      })
+      await vi.waitFor(() =>
+        expect(readPRWatchStorage(db, { kind: 'owed-chats' })).toEqual(['owner-chat'])
+      )
+      expect(queue.get(queueKey)?.candidate.branch).toBe('new-owner')
+      expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
+
+      queue.delete(queueKey)
+      reads({ ...outcome, fetchedAt: postTime + 1 })
+      await followUp.promise
+      await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+    },
+    (db) => {
+      db.prepare(`INSERT INTO pr_pending_actions (chat_id, anchor_item_id, anchor_revision,
+        evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, next_attempt_at, attempts)
+        VALUES (?, ?, 1, ?, ?, ?, ?, ?, 0)`).run(
+        'new-owner',
+        'create',
+        JSON.stringify([
+          {
+            kind: 'opened',
+            target: {
+              forgeHost: repository.host,
+              owner: repository.owner,
+              repo: repository.repo,
+              number: 12
+            }
+          }
+        ]),
+        postTime + 1,
+        postTime + 60_000,
+        postTime + 60_000,
+        postTime
+      )
+    }
+  )
 })
