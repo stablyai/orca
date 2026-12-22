@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import { createHash } from 'node:crypto'
 import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
@@ -140,7 +141,7 @@ export async function profileUsage(
     }
     scrubAgyOrcaHomeEnvironment(env, {})
     Object.assign(env, usage.ANTIGRAVITY_PROBE_ENV, {
-      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+      ...AGY_FILE_STORAGE,
       AGY_UNIFIED_LOGIN: String(unified),
       GEMINI_HOME: dir
     })

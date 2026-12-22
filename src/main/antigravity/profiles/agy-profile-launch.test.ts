@@ -1,3 +1,5 @@
+import type { SpawnSourceControlAgent } from '../../text-generation/source-control-text-generation-types'
+import { discoverModelsLocal } from '../../text-generation/models/commit-message-model-discovery'
 import { addOrcaWslInteropEnv } from '../../pty/shell-startup/wsl-orca-env'
 import * as headless from './agy-headless-launch'
 import { profileAccounts } from './antigravity-profile-accounts'
@@ -13,8 +15,8 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getPowerShellEscapeNativeArgsFunction } from '../../../shared/shell/launch/powershell-native-argument'
+import { stripAgyHostEnvironment } from '../../../shared/shell/launch/agents/agy-guest-environment'
 import {
-  stripAgyHostEnvironment,
   FISH_AGY_FUNCTION,
   POSIX_AGY_FUNCTION,
   POWERSHELL_AGY_FUNCTION
@@ -201,7 +203,47 @@ it('refuses directory aliases, unsupported binaries and corrupt selection before
   await expect(resolveAgyProfileLaunch(data, 'current', [], {})).rejects.toThrow('Cannot launch')
 })
 
+it.skipIf(process.platform === 'win32')(
+  'lists source control models with the selected private login',
+  async () => {
+    vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
+    vi.spyOn(paths, 'getProfileUserDataPath').mockReturnValue(data)
+    const profile = await select('A')
+    const spawnAgent = vi.fn<SpawnSourceControlAgent>(() => {
+      throw new Error('Stop before launching the CLI')
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await discoverModelsLocal({
+      agentId: 'antigravity',
+      env: {
+        ORCA_AGY_LAUNCHER: process.execPath,
+        AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0',
+        GEMINI_API_KEY: 'host'
+      },
+      options: {},
+      backslash: 'escape',
+      spawnAgent
+    })
+    const [launch] = spawnAgent.mock.calls[0]
+    expect(launch.args).toEqual(expect.arrayContaining([profile, 'models']))
+    expect(launch.env).toMatchObject({
+      GEMINI_HOME: profile,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1'
+    })
+    expect(launch.env).not.toHaveProperty('GEMINI_API_KEY')
+  }
+)
+
+it('preserves WSL credentials when private routing is disabled', () => {
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(false)
+  const env = { GEMINI_API_KEY: 'guest', WSLENV: 'GEMINI_API_KEY/u:TERM' }
+  addOrcaWslInteropEnv(env)
+  expect(env.GEMINI_API_KEY).toBe('guest')
+  expect(env.WSLENV.split(':')).toContain('GEMINI_API_KEY/u')
+})
+
 it('keeps desktop credentials and paths out of SSH and WSL', async () => {
+  vi.spyOn(routing, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = {
     ORCA_AGY_USER_DATA: data,
     ORCA_AGY_LAUNCHER: 'C:\\orca.exe',

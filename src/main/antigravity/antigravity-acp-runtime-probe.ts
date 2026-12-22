@@ -1,3 +1,4 @@
+import { AGY_FILE_STORAGE } from './profiles/agy-file-storage'
 // Initialize agy from a disposable folder, to ask what it can serve without starting a chat.
 
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
@@ -60,7 +61,7 @@ async function initializeFromDisposableFolder(
       }))
     ]
     if (agyProfileRoutingEnabled()) {
-      launch = { ...launch, env: { ...launch.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } }
+      launch = { ...launch, env: { ...launch.env, ...AGY_FILE_STORAGE } }
     }
     const probeAbort = new AbortController()
     const launchedAtMs = Date.now()
