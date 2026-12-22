@@ -12,9 +12,17 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from './managed-server-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
+import { isConnectedRuntimeHostState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeEnvironmentStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 
 /** Update anyway's consent plus the counted terminals its strip names. */
 type HeldUpdate = OrcadManagedPastLiveTerminals & { liveTerminals?: number }
+
+// The same verdict the row's green dot uses, so the managed status re-asks exactly when the dot turns green.
+const selectHostConnected = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
+  isConnectedRuntimeHostState(runtimeHostConnectionStateForEntry(entry))
 
 export type ManagedServerAction =
   | 'update'
@@ -128,6 +136,16 @@ export function useManagedServerLifecycle({
     }
     wasDialogAttemptRunning.current = dialogAttemptRunning
   }, [loadStatus, dialogAttemptRunning])
+
+  // A reconnect publishes to the shared host status, not to this row; re-ask so an old sign-in error cannot outlive the recovery.
+  const hostConnected = useRuntimeHostStatusSelector(environment.id, selectHostConnected)
+  const wasHostConnected = useRef(hostConnected)
+  useEffect(() => {
+    if (hostConnected && !wasHostConnected.current) {
+      void loadStatus()
+    }
+    wasHostConnected.current = hostConnected
+  }, [hostConnected, loadStatus])
 
   const run = async (action: ManagedServerAction): Promise<void> => {
     const pastLiveTerminals = action === 'forceUpdate' ? confirmingForceUpdate : null
