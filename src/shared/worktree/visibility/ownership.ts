@@ -1,6 +1,8 @@
 import {
+  getRuntimePathBasename,
   normalizeRuntimePathForComparison,
-  relativePathInsideRoot
+  relativePathInsideRoot,
+  resolveRuntimePath
 } from '../../file-access/cross-platform-path'
 import { parseWslUncPath } from '../../file-access/wsl-paths'
 import {
@@ -145,7 +147,7 @@ export function classifyWorktreeOwnership(args: {
     return 'unknown-legacy'
   }
 
-  if (isInsideRepoWithBlankWorkspaceDirHistory(args)) {
+  if (isUnderBlankWorkspaceDirRoot(args)) {
     return 'unknown-legacy'
   }
 
@@ -257,15 +259,23 @@ function isUnderFlatOrUntrustedOrcaRoot(
   return false
 }
 
-/** A blank workspaceDir used to put worktrees in the repo; hiding them as external reads as lost work (#23896). */
-function isInsideRepoWithBlankWorkspaceDirHistory(args: {
+/** A blank nested workspaceDir put worktrees in <repo>/<repoName>; hiding those as external reads as lost work (#23896). */
+function isUnderBlankWorkspaceDirRoot(args: {
   repo: Pick<Repo, 'path'>
   worktree: Pick<Worktree, 'path'>
   settings: Pick<GlobalSettings, 'workspaceDirHistory'>
 }): boolean {
+  if (
+    !args.settings.workspaceDirHistory?.some(
+      (layout) => layout.path === '' && layout.nestWorkspaces
+    )
+  ) {
+    return false
+  }
+  const repoName = getRuntimePathBasename(args.repo.path).replace(/\.git$/, '')
   return (
-    (args.settings.workspaceDirHistory ?? []).some((layout) => !layout.path.trim()) &&
-    relativePathInsideRoot(args.repo.path, args.worktree.path) !== null
+    relativePathInsideRoot(resolveRuntimePath(args.repo.path, repoName), args.worktree.path) !==
+    null
   )
 }
 

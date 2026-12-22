@@ -106,7 +106,7 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     expect(newWorktreePath()).toBe(defaultWorktreePath)
   })
 
-  it('keeps worktrees a blank workspace directory put in the repo visible (#23896)', async () => {
+  it('keeps only the in-repo worktrees a blank workspace directory placed visible (#23896)', async () => {
     const repo = makeRepo({
       path: '/repos/app',
       externalWorktreeVisibility: 'hide',
@@ -127,11 +127,12 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
       const listed = buildDetectedCatalogWorktrees(
         store,
         repo,
-        [worktreeAt('/repos/app/app/fix'), worktreeAt('/elsewhere/fix')],
+        ['/repos/app/app/fix', '/repos/app/.worktrees/fix', '/elsewhere/fix'].map(worktreeAt),
         { persist: false }
       )
       expect(listed.map(({ ownership, visible }) => ({ ownership, visible }))).toEqual([
         { ownership: 'unknown-legacy', visible: true },
+        { ownership: 'external', visible: false },
         { ownership: 'external', visible: false }
       ])
       // The first pass saves the repair, so later loads read the default path back.
