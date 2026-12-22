@@ -242,9 +242,9 @@ export async function completePaneAdoption(
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {
-      void restorePluginFolders(result.id, initial, result.launchAgent)
-        .then((files) => hooks.catchUpPlugins(files, () => args.store?.getSettings()))
-        .catch(() => {})
+      void restorePluginFolders(result.id, initial, result.launchAgent, (files) =>
+        hooks.catchUpPlugins(files, () => args.store?.getSettings())
+      ).catch(() => {})
     }
     return {
       result: response,

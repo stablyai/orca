@@ -36166,10 +36166,10 @@
       "keep": "Conserver",
       "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
       "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
-      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres.",
       "openSettings": "Ouvrir les paramètres",
       "declinedTitle": "La Barre d'application reste désactivée",
-      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Apparence."
     }
   },
   "chats": {

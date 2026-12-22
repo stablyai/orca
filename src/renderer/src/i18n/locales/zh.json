@@ -35522,10 +35522,10 @@
       "keep": "保留",
       "keepFailed": "无法保存应用栏，请重试。",
       "keptTitle": "应用栏和活动中心已开启",
-      "keptDescription": "你可以随时在“设置 › 实验性”中更改或关闭它们。",
+      "keptDescription": "你可以随时在“设置”中更改或关闭它们。",
       "openSettings": "打开设置",
       "declinedTitle": "应用栏保持关闭",
-      "declinedDescription": "你可以随时在“设置 › 实验性”中开启应用栏。"
+      "declinedDescription": "你可以随时在“设置 › 外观”中开启应用栏。"
     }
   },
   "chats": {

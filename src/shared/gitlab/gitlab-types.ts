@@ -79,6 +79,10 @@ export type MRComment = {
   threadId?: string
   /** Whether the discussion has been resolved. Only meaningful when threadId is set. */
   isResolved?: boolean
+  /** True when the note was placed on an older MR head, so `line` may not match the current code. */
+  isOutdated?: boolean
+  /** LEFT notes sit on removed lines, so `line` counts old-file lines. Absent for every other note. */
+  side?: 'LEFT' | 'RIGHT'
   line?: number
   startLine?: number
   /** True when GitLab marks the author as a bot. Mirrors GitHub PRComment.isBot. */

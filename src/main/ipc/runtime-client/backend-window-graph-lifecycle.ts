@@ -1,4 +1,4 @@
-import { BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD } from '../../../shared/backend/backend-runtime-contract'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '../../../shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
   type BackendWindowGraphLifecycleEvent
@@ -30,7 +30,7 @@ export function installBackendWindowGraphLifecycle(backend: BackendRuntimeContro
       return
     }
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: BACKEND_WINDOW_GRAPH_LIFECYCLE_NOTIFY_CHANNEL,
         senderId: 0,
         args: [event]
