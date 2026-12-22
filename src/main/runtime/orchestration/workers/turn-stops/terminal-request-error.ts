@@ -12,14 +12,7 @@ import type {
 } from '../../../../providers/accounts/automatic-switch-adapter'
 import { failureRequestError } from './chat-worker-error-words'
 import { redactFailure } from './worker-turn-stop-wording'
-import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
-import type { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import {
-  sendWorkerReport,
-  stopReportId,
-  type WorkerRequestError,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+import type { WorkerRequestError } from './worker-turn-stop-report'
 
 export type TerminalAdapterLimitMatch = {
   provider: AutomaticSwitchProvider
@@ -73,36 +66,4 @@ export function terminalRequestError(
       ...(resetsAt !== undefined ? { resetsAt: new Date(resetsAt).toISOString() } : {})
     }
   }
-}
-
-// The pane may belong to someone else now. Report only to the original assignment.
-export async function reportFailedReconnect(
-  waiting: Extract<TerminalLimitSwitchOutcome, { outcome: 'waiting-for-terminal' }>,
-  original: NonNullable<ReturnType<typeof resolveTerminalWorkerDispatch>>,
-  failure: WorkerRequestError,
-  turnEndedAt: number,
-  deps: WorkerTurnStopReportDeps
-): Promise<void> {
-  const result = await waiting.reconnected
-  if (result.outcome !== 'unmoved' && !(result.outcome === 'moved' && !result.continued)) {
-    return
-  }
-  const db = deps.getDb()
-  if (!db || db !== original.db || db.isWorkerStopRequested(waiting.dispatchId)) {
-    return
-  }
-  const reason = result.outcome === 'unmoved' && result.reasonText
-  const text = reason ? `${failure.text} ${reason}` : failure.text
-  sendWorkerReport(
-    db,
-    original.target,
-    {
-      from: original.handle,
-      reason: 'errored',
-      lastOutput: undefined,
-      requestError: { ...failure, text, facts: { ...failure.facts, error: text } }
-    },
-    stopReportId(waiting.dispatchId, `reconnect:${turnEndedAt}`),
-    deps
-  )
 }

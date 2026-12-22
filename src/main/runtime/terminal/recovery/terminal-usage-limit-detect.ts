@@ -25,13 +25,8 @@ import type { AutomaticPaneMover } from '../../session-lifecycle/projection/auto
 
 export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
-  | { outcome: 'unmoved'; reasonText?: string }
+  | { outcome: 'unmoved'; reasonText?: string; mayContinue?: true }
   | { outcome: 'superseded' }
-  | {
-      outcome: 'waiting-for-terminal'
-      dispatchId: string
-      reconnected: Promise<TerminalLimitSwitchOutcome>
-    }
 
 export type TerminalUsageLimitDeps = {
   isSwitchingEnabled: () => boolean

@@ -21,7 +21,6 @@ export type TerminalOutcomeEntry = {
   superseded?: true
   unhydrated?: true
   resolvedAccount?: true
-  reconnect?: PromiseWithResolvers<TerminalLimitSwitchOutcome>
 }
 
 type OutcomeByPane = Map<string, TerminalOutcomeEntry>
@@ -73,7 +72,14 @@ export function awaitTerminalOutcome(
   stateStartedAt: number
 ): Promise<TerminalLimitSwitchOutcome> | null {
   return entry && (entry.stateStartedAt === stateStartedAt || entry.turnEndedAt === stateStartedAt)
-    ? entry.promise.then((outcome) => (entry.superseded ? { outcome: 'superseded' } : outcome))
+    ? entry.promise.then((outcome) => {
+        if (entry.superseded) {
+          return { outcome: 'superseded' }
+        }
+        return entry.unhydrated && entry.dispatchId && outcome.outcome === 'unmoved'
+          ? { ...outcome, mayContinue: true }
+          : outcome
+      })
     : null
 }
 
@@ -113,16 +119,6 @@ export function trackTerminalOutcome(
     })
   }
   if (register) {
-    const previous = outcomeByPane.get(paneKey)
-    if (previous?.reconnect && previous.unhydrated && previous.turnEndedAt === entry.turnEndedAt) {
-      const reconnect = previous.reconnect
-      entry.reconnect = reconnect
-      void entry.promise.then((result) => {
-        if (!entry.superseded && result.outcome !== 'waiting-for-terminal') {
-          reconnect.resolve(result)
-        }
-      })
-    }
     settledOutcomeKeys.delete(paneKey)
     outcomeByPane.set(paneKey, entry)
   }

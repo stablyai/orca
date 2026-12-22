@@ -215,14 +215,6 @@ export class TerminalUsageLimit {
       entry.unhydrated =
         isRestored || resolved.timedOut || !resolved.warmReady || !pane ? true : undefined
       entry.onward = entry.unhydrated ? pending : undefined
-      if (!resolved.timedOut && !pane && entry.dispatchId) {
-        entry.reconnect ??= Promise.withResolvers<TerminalLimitSwitchOutcome>()
-        return {
-          outcome: 'waiting-for-terminal',
-          dispatchId: entry.dispatchId,
-          reconnected: entry.reconnect.promise
-        }
-      }
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
       }

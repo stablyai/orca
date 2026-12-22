@@ -35,11 +35,7 @@ import {
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import {
-  reportFailedReconnect,
-  terminalRequestError,
-  type TerminalAdapterLimitMatch
-} from './terminal-request-error'
+import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
@@ -184,6 +180,14 @@ export class TerminalWorkerTurnStops {
             reasonText: switchOutcome?.outcome === 'unmoved' ? switchOutcome.reasonText : undefined
           })
         : null
+    if (
+      requestError &&
+      stopped.target.kind === 'local' &&
+      switchOutcome?.outcome === 'unmoved' &&
+      switchOutcome.mayContinue
+    ) {
+      requestError.usageLimit = { ...requestError.usageLimit, mayContinue: true }
+    }
     // A clean finish has the agent's own last words; an error or prompt is on the screen.
     const lastOutput = requestError
       ? undefined
@@ -203,22 +207,8 @@ export class TerminalWorkerTurnStops {
     if (!resolved || (!moved && this.incarnationOf(resolved.handle) !== incarnation)) {
       return
     }
-    const waiting = switchOutcome?.outcome === 'waiting-for-terminal' ? switchOutcome : null
-    if (waiting && waiting.dispatchId !== stop.dispatchId) {
-      return
-    }
-    // Replays, including a later all-clear from children, belong to the same failed turn.
-    const reportedFence = waiting
-      ? failedLeadTurnFence(at)
-      : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
-    const error =
-      waiting && requestError
-        ? {
-            ...requestError,
-            heldByWaits: undefined,
-            usageLimit: { ...requestError.usageLimit, waitingForTerminal: true as const }
-          }
-        : requestError
+    // A failed turn already reported while its children ran is the same failure once they settle.
+    const reportedFence = reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
       resolved.target,
@@ -237,15 +227,12 @@ export class TerminalWorkerTurnStops {
           mailTaken: stop.mailTaken,
           latestCoordinatorSequence: stop.latestCoordinatorSequence,
           lastOutput,
-          ...(error ? { requestError: error } : {}),
+          ...(requestError ? { requestError } : {}),
           ...(approval ? { approval } : {})
         }
       },
       this.deps
     )
-    if (waiting && sent && requestError) {
-      void reportFailedReconnect(waiting, resolved, requestError, at, this.deps)
-    }
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
     }

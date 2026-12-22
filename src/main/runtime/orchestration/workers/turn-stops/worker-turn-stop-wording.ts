@@ -85,11 +85,6 @@ function describeUsageLimitNextStep(
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
   const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
-  if (limit?.waitingForTerminal) {
-    return [
-      'Its terminal is not connected yet. When it reconnects, Orca switches the worker to another account and continues it. Check on the worker before giving the task to another agent.'
-    ]
-  }
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined
@@ -125,9 +120,10 @@ function describeUsageLimitNextStep(
     limit?.resetsAt !== undefined
       ? `the limit resets at ${at(limit.resetsAt)}`
       : 'the agent gave no reset time'
-  return [
-    `Orca has not scheduled a continue for this worker (${reset}). To move the task, ${move}, or wait until the limit resets.`
-  ]
+  const status = limit?.mayContinue
+    ? 'Its terminal or account is not ready yet, so Orca could not switch it now. If automatic switching has an account with usage left, the worker may continue by itself later. Check on it before giving the task to another agent.'
+    : `Orca has not scheduled a continue for this worker (${reset}).`
+  return [`${status} To move the task, ${move}, or wait until the limit resets.`]
 }
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {

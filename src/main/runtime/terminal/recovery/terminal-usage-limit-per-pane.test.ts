@@ -50,7 +50,7 @@ function harness(
   const mover = new AutomaticPaneMover({
     paneRestartDispatchId: worker?.paneRestartDispatchId,
     capturePaneRestartWorker: worker?.capturePaneRestartWorker,
-    isSwitchingEnabled: () => true,
+    isSwitchingEnabled: () => worker?.enabled ?? true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
     restartRefusalBeforeStop: () => null,
@@ -92,7 +92,7 @@ function harness(
   }
   const trigger = new TerminalUsageLimit({
     adapters: () => new Map([[adapter.provider, adapter]]),
-    isSwitchingEnabled: () => true,
+    isSwitchingEnabled: () => worker?.enabled ?? true,
     paneMover: () => mover,
     hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: '/tmp/a' }),
     readHookRow: (key) => rows.get(key) ?? null,
@@ -201,19 +201,21 @@ it.each([
   ['claude', 'live', 'new turn'],
   ['codex', 'live', 'worker'],
   ['claude', 'live', 'no account'],
+  ['codex', 'live', 'finished'],
+  ['codex', 'restored', 'reported'],
+  ['codex', 'live', 'disabled'],
+  ['codex', 'live', 'loading'],
+  ['codex', 'restored', 'unknown'],
   ['codex', 'live', 'reassigned']
 ] as const)('%s %s limit before pane adoption with %s', async (agent, source, activity) => {
   const { runtime, bindPane } = await setupMainOwnedWorkspace()
   const paneKey = makePaneKey(TAB_ID, LEAF_A)
-  const worker = ['worker', 'no account', 'reassigned'].includes(activity)
-    ? limitWorker(runtime, paneKey)
-    : undefined
-  const h = harness(1, async () => true, undefined, agent, worker)
-  if (activity === 'no account') {
-    h.switchAccount.mockImplementation(async ({ cuts }) => ({
-      reasons: [{ cut: cuts[0], reason: 'no-other-account' }]
-    }))
+  const worker = limitWorker(runtime, paneKey, activity)
+  const warm = vi.fn(async () => true)
+  if (activity === 'loading') {
+    warm.mockImplementationOnce(() => new Promise(() => {}))
   }
+  const h = harness(1, warm, undefined, agent, worker)
   Object.assign(runtime, { terminalUsageLimit: h.trigger })
   const owner = { tabId: TAB_ID, leafId: LEAF_A, ptyId: 'pty-0' }
   bindPane(TAB_ID, LEAF_A, owner.ptyId)
@@ -236,6 +238,7 @@ it.each([
     return pty?.ptyId === owner.ptyId ? { agent, paneKey, pty, session } : null
   }
   h.panes[0] = { ...h.panes[0], paneKey, session }
+  worker?.prepare(h.adapter, h.panes[0])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: adoption only calls spawn on the provider.
   const provider = {
     spawn: async () => ({ id: owner.ptyId, isReattach: true })
@@ -258,7 +261,7 @@ it.each([
         : { kind: 'seeded', paneKey, workspace: stop.workspace, phase: 'done', at: NOW }
     )
     if (worker) {
-      await worker.waiting(h.trigger, row, activity === 'reassigned')
+      await worker.waiting(h.trigger, row)
     } else {
       expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual({
         outcome: 'unmoved'
@@ -282,12 +285,12 @@ it.each([
     }
     await adopt()
     const canceled = activity === 'new turn'
-    const failed = activity === 'no account' || activity === 'reassigned'
+    const failed = ['no account', 'reassigned', 'finished', 'disabled'].includes(activity)
     expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toMatchObject(
       canceled ? { outcome: 'superseded' } : failed ? { outcome: 'unmoved' } : continued
     )
-    worker?.check(!failed)
-    expect(h.switchAccount).toHaveBeenCalledTimes(canceled ? 0 : 1)
+    worker?.check()
+    expect(h.switchAccount).toHaveBeenCalledTimes(canceled || activity === 'disabled' ? 0 : 1)
     expect(h.resumes).toEqual(
       canceled || failed ? [] : [[session, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE]]
     )
