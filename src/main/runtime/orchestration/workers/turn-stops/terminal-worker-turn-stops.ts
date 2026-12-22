@@ -12,11 +12,7 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import {
-  failedLeadTurnFence,
-  workerTurnStopDispatchId,
-  type WorkerTurnStopReportDeps
-} from './worker-turn-stop-report'
+import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -32,7 +28,7 @@ import {
   readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
-import { reportedFailedLeadFence } from './reported-failed-lead-fence'
+import { reportedFailedLeadFence, terminalLimitFence } from './reported-failed-lead-fence'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
 import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
@@ -254,12 +250,12 @@ export class TerminalWorkerTurnStops {
     ) {
       return
     }
-    // A limit can surface again under live children or before the process is known after restart.
+    const processFence = `${incarnation}:${stop.row.stateStartedAt}`
     const failureFence =
       source === 'rebound'
         ? null
         : requestError?.kind === 'usageLimitReached'
-          ? failedLeadTurnFence(at)
+          ? terminalLimitFence(resolved.db, resolved.target, at, processFence)
           : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
@@ -268,8 +264,7 @@ export class TerminalWorkerTurnStops {
         presence: 'at-rest',
         // An approval seen on a prompt already reported is news of its own.
         fence:
-          failureFence ??
-          `${incarnation}:${stop.row.stateStartedAt}${approval ? `:approval:${approval.approvalId}` : ''}`,
+          failureFence ?? `${processFence}${approval ? `:approval:${approval.approvalId}` : ''}`,
         legacyStopKey: `${stop.paneKey}:${stop.row.stateStartedAt}`,
         rest: {
           from: resolved.handle,

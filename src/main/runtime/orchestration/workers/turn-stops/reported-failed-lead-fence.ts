@@ -1,6 +1,9 @@
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { hasRelayedWorkerReport } from '../../db/worker-presence/worker-presence-store'
+import {
+  hasRelayedWorkerReport,
+  readWorkerPresence
+} from '../../db/worker-presence/worker-presence-store'
 import type { WorkerRest } from './worker-presence-report'
 import {
   failedLeadTurnFence,
@@ -27,4 +30,15 @@ export function reportedFailedLeadFence(
       ? db.getMessageById(id) !== undefined
       : hasRelayedWorkerReport(db, dispatchId, id)
   return reported ? fence : null
+}
+
+/** Preserve an older build's report when the same stopped terminal survives an upgrade. */
+export function terminalLimitFence(
+  db: OrchestrationDb,
+  target: WorkerTurnStopDispatch,
+  at: number,
+  processFence: string
+): string {
+  const current = readWorkerPresence(db, workerTurnStopDispatchId(target))
+  return current?.fence === processFence ? processFence : failedLeadTurnFence(at)
 }

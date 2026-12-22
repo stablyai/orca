@@ -8,6 +8,8 @@ import {
   movedToDone,
   NOW
 } from '../../../terminal/recovery/terminal-usage-limit.test-fixture'
+import { terminalRequestError } from './terminal-request-error'
+import { observeWorker } from './worker-presence-report'
 import { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -170,3 +172,36 @@ it.each(['child work', 'restart'])(
     expect(reports()).toHaveLength(3)
   }
 )
+
+it('reports only the next limit when a terminal survives an upgrade', async () => {
+  const row = makeRow({ paneKey: PANE_KEY })
+  const dispatch = db.getActiveDispatchForTerminal(HANDLE, PANE_KEY)!
+  const reports = () => db.getUnreadRunMailbox(runId, 10, ['escalation'])
+  observeWorker(
+    db,
+    { kind: 'local', dispatch },
+    {
+      presence: 'at-rest',
+      fence: `pty:1:${row.stateStartedAt}`,
+      legacyStopKey: `${PANE_KEY}:${row.stateStartedAt}`,
+      rest: {
+        from: HANDLE,
+        reason: 'errored',
+        lastOutput: undefined,
+        requestError: terminalRequestError(row)!
+      }
+    },
+    { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  )
+  expect(reports()).toHaveLength(1)
+
+  stopOrca()
+  const stops = startOrca(row, 'pty:1')
+  await stops.reportRestingPane(PANE_KEY)
+  expect(reports()).toHaveLength(1)
+
+  row.stateStartedAt = NOW
+  row.mainAgent = { ...row.mainAgent!, stateStartedAt: NOW }
+  await stops.reportRestingPane(PANE_KEY)
+  expect(reports()).toHaveLength(2)
+})
