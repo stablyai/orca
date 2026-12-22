@@ -216,7 +216,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : options.assertContinuation || (submitWithPaste && agent !== 'omp')
+      : options.skipSubmitRetry || (submitWithPaste && agent !== 'omp')
         ? 1
         : 1 +
           (await this.resubmitHeldAgentPromptForSend(
@@ -230,7 +230,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             {
               baseline,
               readActivity,
-              assertWritable: () => assertWritable(admissionSignal),
+              assertWritable: () => {
+                assertWritable(admissionSignal)
+                options.assertContinuation?.()
+              },
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
                 writeHostPlatform,

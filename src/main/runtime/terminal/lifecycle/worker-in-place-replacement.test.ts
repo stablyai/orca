@@ -596,7 +596,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
     const db = new OrchestrationDb(':memory:')
     try {
       vi.useFakeTimers({ now: NOW })
-      const agent = scenario === 'codex' || scenario === 'deadline after stop' ? 'codex' : 'claude'
+      const agent =
+        scenario.startsWith('codex') || scenario === 'deadline after stop' ? 'codex' : 'claude'
       const { runtime } = await createRuntime(db, { launchAgent: agent })
       let account = 'a'
       const pastDeadline = Promise.withResolvers<void>()
@@ -654,13 +655,31 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         openAt('opens after stop')
         return true
       }
-      runtime['ptyController']!.write = (_, text) => {
+      const typeBeforeRetry = scenario === 'codex input before retry'
+      runtime['ptyController']!.write = (id, text) => {
         prompts.push(text)
+        if (typeBeforeRetry && text === '\r') {
+          // A fresh bracketed paste marker makes the retry recheck the foreground.
+          runtime.onPtyData(id, '\x1b[?2004h', 1)
+        }
         return true
       }
+      let retrying = false
+      const activity = runtime['getAgentPromptActivity'].bind(runtime)
       Object.assign(runtime, {
         waitForFreshWorkerComposer: async () => ({ satisfied: true, status: 'ready' }),
-        readLaunchedAgentForeground: async () => 'agent',
+        readLaunchedAgentForeground: async () => {
+          retrying = prompts.includes('\r')
+          return 'agent'
+        },
+        getAgentPromptActivity: (handle: string, id: string) => {
+          // Input lands during the final activity read, after the retry's foreground check.
+          if (retrying && typeBeforeRetry) {
+            runtime.terminalRunFacts.recordInput(id, 'driving', 'my draft')
+            retrying = false
+          }
+          return activity(handle, id)
+        },
         launchedAgentHostProvesAgent: () => true,
         resolveTerminalWorkspaceLaunchScope: async () => ({}),
         resolveMobileSessionResumeCommand: async () => ({
@@ -773,7 +792,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       await opened?.()
       await vi.advanceTimersByTimeAsync(91_000)
       pastDeadline.resolve()
-      await vi.advanceTimersByTimeAsync(1_000)
+      await vi.advanceTimersByTimeAsync(2_000)
       const result = await outcome()
       expectRestartDatabase(runtime, scenario, dispatchId, expected, heldBeforeExit)
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
@@ -786,10 +805,12 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           process_incarnation: 'pty-new:inc-new'
         })
       } else if (expected === 'continued' || expected === 'ordinary') {
-        expect(prompts).toEqual([
-          `\x1b[200~${NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE}\x1b[201~`,
-          '\r'
-        ])
+        const paste = `\x1b[200~${NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE}\x1b[201~`
+        if (typeBeforeRetry) {
+          expect(runtime.terminalRunFacts.readLastTypedInputAt('pty-new')).not.toBeNull()
+        }
+        const retry = agent === 'codex' && !typeBeforeRetry
+        expect(prompts).toEqual(retry ? [paste, '\r', '\r'] : [paste, '\r'])
         expect(result).toEqual({ outcome: 'moved', continued: true })
       } else if (expected === 'failed') {
         expect(exits).toEqual([PTY_ID])

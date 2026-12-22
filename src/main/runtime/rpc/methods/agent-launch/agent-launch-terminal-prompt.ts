@@ -182,6 +182,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
       ...(assertContinuation && {
         expectedBinding: { ptyId: created!.ptyId!, processIncarnation: created!.incarnationId! },
         assertContinuation,
+        skipSubmitRetry: !!args.manualContinuation,
         withholdSubmitOnDialog: true
       }),
       // A fresh launch's composer was just seen ready; a reused pane's state is only inferred.

@@ -26,6 +26,7 @@ export const restartCases = [
   ['success', 'continued'],
   ['new input', 'held'],
   ['codex', 'continued'],
+  ['codex input before retry', 'continued'],
   ['deadline before stop', 'untouched'],
   ['deadline during stop', 'continued'],
   ['deadline after stop', 'continued'],
