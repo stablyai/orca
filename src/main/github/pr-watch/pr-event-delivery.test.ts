@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest'
 import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/journal-store'
+import type { PRPendingDelivery } from './pr-check-event-tables'
 import { deliverPendingPullRequestEvents } from './pr-event-delivery'
 import type { PRWatchRead, PRWatchReadValues, PRWatchStorage } from './pr-watch-storage'
 
-function outbox(initial?: PRWatchReadValues['oldest-delivery']) {
-  let pending: PRWatchReadValues['oldest-delivery'] = initial ?? {
+function outbox() {
+  let pending: PRPendingDelivery | null = {
     eventId: 1,
     prKey: 'github.com/example/project#12',
     headSha: 'a'.repeat(40),
@@ -34,10 +35,7 @@ function outbox(initial?: PRWatchReadValues['oldest-delivery']) {
   }
 }
 
-function openJournal(
-  complete: () => void | Promise<void>,
-  newestTurn: () => Promise<unknown> = async () => null
-) {
+function openJournal(complete: () => void, newestTurn: () => Promise<unknown> = async () => null) {
   const deliveredFences: number[] = []
   const journal = {
     reads: {
@@ -51,7 +49,7 @@ function openJournal(
       if (effect?.kind !== 'pr-watch' || effect.operation.kind !== 'delivered') {
         throw new Error('CI delivery must be marked in the journal append')
       }
-      await complete()
+      complete()
       deliveredFences.push(options.fence)
       return true
     }
@@ -90,35 +88,4 @@ it('delivers pending CI through the reopened journal after the previous journal 
 
   expect(old.deliveredFences).toEqual([])
   expect(reopened.deliveredFences).toEqual([2])
-})
-
-it('lets chat opening finish while a bot notice is still waiting to append', async ({
-  onTestFinished
-}) => {
-  const { database, deliver } = outbox({
-    verdict: 'review-post',
-    eventId: 1,
-    prKey: 'github.com/example/project#12',
-    postId: 'bot-comment',
-    completedAt: 1_000,
-    text: 'New comment by review-bot'
-  })
-  const entered = Promise.withResolvers<void>()
-  const release = Promise.withResolvers<void>()
-  const current = openJournal(async () => {
-    entered.resolve()
-    await release.promise
-    deliver()
-  })
-  const opening = deliverPendingPullRequestEvents({
-    database,
-    sessionId: 'chat',
-    fence: 1,
-    journal: current.journal,
-    openLogger: { warn: () => {} }
-  })
-  onTestFinished(() => release.resolve())
-  await Promise.all([entered.promise, opening])
-  expect(current.deliveredFences).toEqual([])
-  release.resolve()
 })
