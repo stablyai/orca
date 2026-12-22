@@ -1,5 +1,6 @@
 import {
   holdOpening,
+  expectRestartDatabase,
   observeTerminalLimit,
   NOW,
   restartCases,
@@ -99,7 +100,7 @@ async function replacePaneWithNewProcess(
       launchAgent
     }
   })
-  await runtime.syncWindowGraph(1, {
+  const graph = {
     tabs: [
       {
         tabId: TAB_ID,
@@ -118,7 +119,8 @@ async function replacePaneWithNewProcess(
         ptyId: nextPtyId
       }
     ]
-  })
+  }
+  await runtime.syncWindowGraph(1, graph, { includeAgentSenders: false })
 }
 
 function reportResumedAgent(runtime: Awaited<ReturnType<typeof createRuntime>>['runtime']): void {
@@ -688,6 +690,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         prompts.push(prompt)
         return true
       })
+      const { mover, openAt } = restartMover(runtime, scenario, db, temporaryDirectories)
       const exits: string[] = []
       let heldBeforeExit = false
       runtime['ptyController']!.stopAndWait = async (id) => {
@@ -700,7 +703,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         if (scenario === 'deadline during stop') {
           await pastDeadline.promise
         }
+        openAt('opens during stop')
         await runtime.onPtyExit(id, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+        openAt('opens after stop')
         return true
       }
       Object.assign(runtime, {
@@ -737,6 +742,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
           _surface: unknown,
           opts: OwnedMobileTerminalCreateOptions
         ) => {
+          openAt('opens at spawn')
           opts.onPtySpawnDispatched?.()
           if (scenario === 'failed create') {
             throw new Error('spawn_failed')
@@ -778,7 +784,6 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         paneKey: PANE_KEY,
         session: { key: 'session_id', id: SESSION_ID }
       } as const
-      const mover = restartMover(runtime, scenario, db, temporaryDirectories)
       const adapter: AutomaticSwitchAdapter = {
         provider: agent,
         label: agent,
@@ -787,9 +792,8 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         stateKey: () => account,
         terminal: {
           warm: async () => {
-            if (scenario === 'opens empty' || scenario === 'opens assigned') {
-              runtime.setOrchestrationDb(db)
-            }
+            openAt('opens empty')
+            openAt('opens assigned')
             if (scenario === 'reassigned while warming') {
               db.completeDispatch(dispatchId)
               seedReadyWorker(db)
@@ -814,6 +818,9 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       }
       const opened = holdOpening(runtime, scenario, pane, exits)
       const outcome = observeTerminalLimit(adapter, mover, PANE_KEY, timing, () => {
+        if (scenario === 'cold assigned') {
+          return openAt('cold assigned')
+        }
         db.completeDispatch(dispatchId)
         if (scenario === 'reassigned') {
           seedReadyWorker(db)
@@ -824,14 +831,10 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
       pastDeadline.resolve()
       await vi.advanceTimersByTimeAsync(1_000)
       const result = await outcome()
+      expectRestartDatabase(runtime, scenario, dispatchId, expected, heldBeforeExit)
       expect(runtime.restartResume.isHeld(dispatchId)).toBe(false)
       expect(account).not.toBe('a')
       if (expected === 'continued' || expected === 'ordinary') {
-        expect(heldBeforeExit).toBe(expected === 'continued')
-        if (dispatchId) {
-          const current = runtime['_orchestrationDb']?.getDispatchContextById(dispatchId)
-          expect(current?.process_incarnation).toBe('pty-new:inc-new')
-        }
         expect(prompts).toEqual([NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE])
         expect(result).toEqual({ outcome: 'moved', continued: true })
       } else if (expected === 'failed') {

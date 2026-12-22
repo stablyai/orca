@@ -48,12 +48,17 @@ export function isUnknownTaskFolderMethodError(error: unknown): boolean {
 
 export function getTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
-  local: { workspaceRoot: string; members: readonly TaskFolderMemberCheckout[] },
+  local: {
+    workspaceRoot: string
+    members: readonly TaskFolderMemberCheckout[]
+    memberRootPath?: string
+  },
   wakeWslDistro = false
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
   if (route.target.kind === 'local') {
     return window.api.projects.getMultiRepoStatus({
       worktreeId: route.worktreeId,
+      memberRootPath: local.memberRootPath,
       workspaceRoot: local.workspaceRoot,
       explicitMembers: [...local.members],
       discoverNested: false,
@@ -65,6 +70,7 @@ export function getTaskFolderStatus(
     'git.taskFolderStatus',
     {
       worktree: toRuntimeWorktreeSelector(route.worktreeId),
+      memberRootPath: local.memberRootPath,
       ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     { timeoutMs: 30_000 }

@@ -1,7 +1,7 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/admission'
+import { localSenderRole } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
 import { clearLarkChatMembers, loadLarkChatMembers } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'

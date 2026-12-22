@@ -10,7 +10,6 @@
 6 src/renderer/src/app-shell/chrome/use-app-chrome-layout.ts:wildcard
 1 src/renderer/src/app-shell/chrome/use-rail-page-focus-recovery.ts:wildcard
 2 src/renderer/src/app-shell/chrome/window-move-back-action.ts:wildcard
-1 src/renderer/src/app-shell/root-surfaces/AppNotificationCards.tsx:wildcard
 2 src/renderer/src/app-shell/storage/use-app-session-persistence.ts:wildcard
 1 src/renderer/src/app-shell/storage/use-persisted-ui-writer.ts:wildcard
 2 src/renderer/src/attention/unread/UnreadDockBadgeSync.tsx:wildcard

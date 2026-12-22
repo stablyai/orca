@@ -1,6 +1,5 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { capturePaneRestartWorker, paneDispatch } from './pane-restart-worker'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
 import type { PaneRestartOwner } from '../../orchestration/workers/restart-resume/restart-resume-holds'
@@ -194,12 +193,11 @@ export abstract class RuntimeReplacedPaneStop extends RuntimePtyExitWorkerObserv
   }
 
   paneRestartDispatchId(paneKey: string) {
-    if (isHostShuttingDown()) {
+    if (!this._orchestrationDb) {
       return undefined
     }
     try {
-      const db = this._orchestrationDb ?? this.getExistingOrchestrationDbForReceipts()
-      return db?.getActiveDispatchForPane(paneKey)?.id ?? null
+      return this._orchestrationDb.getActiveDispatchForPane(paneKey)?.id ?? null
     } catch {
       // A dispatch visible at restart still vetoes the move.
       return null

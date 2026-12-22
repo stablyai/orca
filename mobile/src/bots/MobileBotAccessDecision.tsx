@@ -85,7 +85,7 @@ export function MobileBotAccessDecisionContent({
           <SectionHeader title={copy.whatTheyCanDo} first />
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {copy.rows.map((row) => (
-              <ListRow key={row.kind} title={row.text} leading={<RowIcon row={row} />} />
+              <ListRow key={row.kind} title={row.text} wrapTitle leading={<RowIcon row={row} />} />
             ))}
           </ListGroup>
           <SettingsNote>{mobileBotAccessCopy(t, 'removeAnyTime')}</SettingsNote>
