@@ -45,6 +45,7 @@ export function useActivityInboxKeyboard({
   onFocus: (event: React.FocusEvent<HTMLElement>) => void
 } {
   const [focusedKey, setFocusedKey] = useState<string | null>(null)
+  const prevOrderedKeysRef = useRef(orderedKeys)
   // A row moved to by key may be outside the virtual window; it mounts in the same commit, since the
   // list always renders its active row, and takes focus right after.
   const pendingFocusRef = useRef<string | null>(null)
@@ -57,6 +58,37 @@ export function useActivityInboxKeyboard({
     pendingFocusRef.current = null
     rowButton(list, pending)?.focus({ preventScroll: false })
   }, [listRef, focusedKey])
+
+  // Recover focus when the focused row commits out of the list (e.g. after Snooze), never stealing external focus.
+  useEffect(() => {
+    const prev = prevOrderedKeysRef.current
+    prevOrderedKeysRef.current = orderedKeys
+    if (
+      focusedKey === null ||
+      orderedKeys.includes(focusedKey) ||
+      (document.activeElement && document.activeElement !== document.body)
+    ) {
+      return
+    }
+    const prevIndex = prev.indexOf(focusedKey)
+    if (prevIndex === -1) {
+      return
+    }
+    const remaining = new Set(orderedKeys)
+    const next =
+      prev.slice(prevIndex + 1).find((k) => remaining.has(k)) ??
+      prev
+        .slice(0, prevIndex)
+        .toReversed()
+        .find((k) => remaining.has(k))
+    const list = listRef.current
+    const target = next !== undefined && list ? rowButton(list, next) : null
+    if (target) {
+      target.focus({ preventScroll: false })
+    } else {
+      fallbackFocusRef.current?.focus({ preventScroll: true })
+    }
+  }, [orderedKeys, focusedKey, listRef, fallbackFocusRef])
 
   const moveTo = useCallback((key: string | undefined) => {
     if (key !== undefined) {

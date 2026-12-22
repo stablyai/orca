@@ -287,9 +287,10 @@ export function ActivityInboxRow({
       ) : null}
       {actions ? (
         <span
+          data-activity-inbox-actions=""
           data-activity-inbox-actions-placement={insetActions ? 'inset' : 'seam'}
           className={cn(
-            'absolute right-1.5 hidden items-center gap-0.5 rounded-lg border border-border bg-popover p-px shadow-sm group-focus-within/inbox-row:flex group-hover/inbox-row:flex group-data-[picking=true]/inbox:!hidden',
+            'absolute right-1.5 hidden items-center gap-0.5 rounded-lg border border-border bg-popover p-px shadow-sm group-focus-within/inbox-row:flex group-hover/inbox-row:flex has-[[aria-expanded=true]]:flex group-data-[picking=true]/inbox:!hidden',
             insetActions ? 'top-1' : '-top-3.5'
           )}
         >
@@ -335,7 +336,7 @@ function RowTime({
         'shrink-0 whitespace-nowrap py-0.5 text-xs font-medium tabular-nums',
         read ? 'text-foreground/70' : 'text-foreground',
         coveredOnHover &&
-          'group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible group-data-[picking=true]/inbox:!visible'
+          'group-focus-within/inbox-row:invisible group-hover/inbox-row:invisible group-has-[[data-activity-inbox-actions]_[aria-expanded=true]]/inbox-row:invisible group-data-[picking=true]/inbox:!visible'
       )}
     >
       {formatUiShortTimeAgo(timestamp, intlLocale, now)}
