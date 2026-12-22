@@ -23,6 +23,7 @@ import {
 import {
   hasMatchingVisiblePasswordForm,
   isWatchedFormOffScreen,
+  isWatchedFieldEdit,
   matchesWatchedForm,
   snapshotWatchedForm,
   type WatchedFormSnapshot
@@ -92,9 +93,7 @@ function findSubmitControl(event: Event): Element | null {
   return null
 }
 
-function hasTypedValue(capture: BrowserPasswordGuestCapture): boolean {
-  return capture.username !== null || capture.password !== null || capture.newPassword !== null
-}
+type SubmitSource = BrowserPasswordSubmitSource | 'navigate'
 
 function hasSecretValue(capture: BrowserPasswordGuestCapture): boolean {
   return capture.password !== null || capture.newPassword !== null
@@ -105,6 +104,7 @@ export function createBrowserPasswordSubmitTracker(
 ): BrowserPasswordSubmitTracker {
   let lastGesture: { signature: string; values: string; at: number } | null = null
   let watched: WatchedSubmission | null = null
+  let passwordStep: string | undefined
 
   const clearWatched = (): void => {
     if (watched?.settleTimer !== null && watched?.settleTimer !== undefined) {
@@ -166,13 +166,13 @@ export function createBrowserPasswordSubmitTracker(
     entry.settleTimer = setTimeout(finishSettle, delay)
   }
 
-  const report = (
-    form: ScannedPasswordForm,
-    source: BrowserPasswordSubmitSource | 'navigate'
-  ): void => {
+  const report = (form: ScannedPasswordForm, source: SubmitSource): void => {
     context.flushTyped()
     const capture = context.captureOf(form)
-    if (!hasTypedValue(capture) || (source === 'navigate' && !capture.username)) {
+    if (
+      !capture.username &&
+      (!hasSecretValue(capture) || (source === 'navigate' && form.signature !== passwordStep))
+    ) {
       return
     }
     const values = JSON.stringify([capture.username, capture.password, capture.newPassword])
@@ -204,6 +204,7 @@ export function createBrowserPasswordSubmitTracker(
     if (!hasSecretValue(capture)) {
       return
     }
+    passwordStep = form.parsed.username ? undefined : form.signature
     clearWatched()
     watched = {
       snapshot: snapshotWatchedForm(form, context.scanner.summaryOf(form)),
@@ -214,10 +215,7 @@ export function createBrowserPasswordSubmitTracker(
     }
   }
 
-  const reportRoot = (
-    root: BrowserPasswordFormRoot,
-    source: BrowserPasswordSubmitSource | 'navigate'
-  ): void => {
+  const reportRoot = (root: BrowserPasswordFormRoot, source: SubmitSource): void => {
     const form = context.scanner.scan().find((candidate) => candidate.root === root)
     if (form) {
       report(form, source)
@@ -226,8 +224,13 @@ export function createBrowserPasswordSubmitTracker(
 
   return {
     onEdit(input) {
-      // A retry can remove the fields before the debounced capture or edit another form first.
-      if (watched && watched.snapshot.fields.some((field) => field.deref() === input)) {
+      lastGesture = null
+      if (
+        watched?.reportedGone &&
+        performance.now() - watched.submittedAt >= SAME_DOCUMENT_RETRACTION_MS
+      ) {
+        clearWatched()
+      } else if (watched && isWatchedFieldEdit(context.scanner, input, watched.snapshot)) {
         reportFormReturned(watched)
       }
     },
@@ -247,7 +250,20 @@ export function createBrowserPasswordSubmitTracker(
         context.flushTyped()
       }
       if (event.sourceElement instanceof HTMLFormElement) {
+        const previous = watched
         reportRoot(formRootOf(event.sourceElement), 'navigate')
+        const current = watched
+        if (current && current !== previous) {
+          event.signal.addEventListener(
+            'abort',
+            () => {
+              if (watched === current) {
+                reportFormReturned(current)
+              }
+            },
+            { once: true }
+          )
+        }
       }
     },
     onKeyDown(event) {
@@ -304,6 +320,8 @@ export function createBrowserPasswordSubmitTracker(
       scheduleSettle(watched)
     },
     reset() {
+      passwordStep = undefined
+      lastGesture = null
       clearWatched()
     }
   }
