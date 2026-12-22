@@ -7,9 +7,9 @@ import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
 
 type Input = 'empty' | 'draft' | 'unknown'
 
-const CODEX_QUESTION = /enter to submit answer/i
+const CODEX_QUESTION = /enter to submit (?:answer|all)/i
 const CODEX_APPROVAL = /press enter to confirm or esc to cancel/i
-const CLAUDE_QUESTION = /^Ask · /
+const CLAUDE_QUESTION = /^Ask(?: · | {2,}.+ +Submit$)/
 const CLAUDE_APPROVAL = /Do you want to proceed\?/i
 const OPTION = /^[\u276f\u203a]\s+\d+\. /
 const FREE_ANSWER = /^(?:\u276f\s+)?\d+\. Type something(?: else)?\.?$/
@@ -18,10 +18,9 @@ function dialog(rows: string[]): Input | null {
   const footer = rows.slice(-4).join(' ')
   const selected = rows.findLastIndex((row) => OPTION.test(row))
   if (CODEX_QUESTION.test(footer)) {
-    const question = rows.findLast((row) => /^Question \d+\//.test(row))
-    return question?.startsWith('Question 1/1 ') &&
-      selected !== -1 &&
-      /tab to add notes/i.test(footer)
+    const header = rows.findLast((row) => /^Question \d+\//.test(row))
+    const counts = header?.match(/^Question \d+\/(\d+) \((\d+) unanswer/)
+    return counts && counts[1] === counts[2] && selected !== -1 && /tab to add notes/i.test(footer)
       ? 'empty'
       : 'draft'
   }
@@ -39,8 +38,7 @@ function dialog(rows: string[]): Input | null {
   }
   const body = rows.slice(start + 1)
   if (body.some((row) => CLAUDE_QUESTION.test(row))) {
-    // A partly answered multi-question form has a progress header or completed tabs.
-    return body[0]?.match(/^Ask · [^·✓✔☑]+$/) &&
+    return CLAUDE_QUESTION.test(body[0]!) &&
       body.some((row) => FREE_ANSWER.test(row)) &&
       !/enter to submit|\d+\s*\/\s*\d+|[✓✔☑]/i.test(body.join(' '))
       ? 'empty'

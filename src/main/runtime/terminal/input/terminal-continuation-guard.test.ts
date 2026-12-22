@@ -55,6 +55,7 @@ it.each([
   'claudePermission65',
   'claudeQuestion65',
   'codexQuestion65',
+  'codexMultiDraft',
   'codexPermission65'
 ] as const)('guards Enter after paste at %s', async (input) => {
   const retry = typeof input === 'number'
@@ -98,22 +99,6 @@ it.each(Object.entries(frames))('reads captured %s after reattachment', async (n
     expect((await runtime.prepareMoveInputCheck('pty'))()).toBe(
       name.endsWith('Draft') ? 'draft' : null
     )
-  } finally {
-    await runtime.onPtyExit('pty', 0)
-  }
-})
-
-it.each([
-  [
-    'claude',
-    frames.claudeQuestion65.map((line) => line.replace('Ask · Branch', 'Ask · ✓ Branch · Target'))
-  ],
-  ['codex', frames.codexQuestion65.map((line) => line.replace('1/1', '2/2'))]
-] as const)('keeps a half-answered %s form', async (agent, lines) => {
-  const { runtime } = terminal(agent, 65, '')
-  runtime.onPtyData('pty', paint(lines), 1)
-  try {
-    expect((await runtime.prepareMoveInputCheck('pty'))()).toBe('draft')
   } finally {
     await runtime.onPtyExit('pty', 0)
   }
