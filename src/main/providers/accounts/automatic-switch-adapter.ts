@@ -13,10 +13,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import {
-  usageLimitContinueIdentity,
-  type HostUsageLimitCut
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   createProviderRecoveryCheck,
   DEFAULT_ACCOUNT_COOLDOWN_MS
@@ -140,18 +137,6 @@ export type AutomaticAccountSwitchCut = {
     resetsAt?: number
   }
 }
-
-export type AutomaticAccountSwitchRequest = Omit<
-  HostAutomaticAccountSwitchRequest,
-  'provider' | 'hostId'
-> & {
-  provider: OrderedAccountProvider
-}
-
-export const automaticSwitchCutIdentity = (
-  id: string,
-  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt'>
-): string => `${id}:${usageLimitContinueIdentity(cut)}`
 
 export type HostAutomaticAccountSwitchRequest = {
   provider: AutomaticSwitchProvider

@@ -2,13 +2,8 @@ import { provisionWslClaudeAccountProfile } from './claude-profile-wsl-provision
 
 // Runs inside a WSL distro on Orca's pinned Node: `<guest home> <distro> <account id>`.
 async function main(): Promise<void> {
-  const [userHome = '', distro = '', accountId = '', mode] = process.argv.slice(2)
-  const report = await provisionWslClaudeAccountProfile(
-    userHome,
-    distro,
-    accountId,
-    mode === 'address'
-  )
+  const [userHome = '', distro = '', accountId = ''] = process.argv.slice(2)
+  const report = await provisionWslClaudeAccountProfile(userHome, distro, accountId)
   if (report.outcome !== 'prepared') {
     console.error(JSON.stringify(report))
     process.exitCode = 2

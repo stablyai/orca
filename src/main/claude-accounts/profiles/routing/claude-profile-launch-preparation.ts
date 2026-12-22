@@ -1,5 +1,4 @@
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { needsAddressRepair } from '../setup/claude-profile-copied-address'
 import {
   isHookStartupQuitting,
   pendingAgentHookBirthProof
@@ -14,16 +13,26 @@ import { existsSync } from 'node:fs'
 import { removeClaudeAccountFolder } from '../../sign-in/claude-account-folder'
 import { claudeProfileMarkerPath, type ClaudeProfileDescriptor } from '../claude-profile-paths'
 import type { ClaudeProfileSetupReport } from '../setup/claude-profile-setup'
-import { ClaudeAddressWriteError, claudeProfileSetupFailed } from './claude-profile-launch-errors'
+import { claudeProfileSetupFailed } from './claude-profile-launch-errors'
 import { isDirectory } from '../claude-profile-homes'
 
 /** First construction requires setup; a prepared profile keeps its existing bounded refresh behavior. */
 export async function prepareClaudeProfileForLaunch(
   profile: ClaudeProfileDescriptor,
   setUp: (profile: ClaudeProfileDescriptor) => Promise<ClaudeProfileSetupReport>,
-  waitMs = 5_000
+  check: Promise<string>,
+  waitMs: number | null = 5_000
 ): Promise<void> {
-  if (!isDirectory(profile.home) || !existsSync(claudeProfileMarkerPath(profile))) {
+  const status = await withTimeout(check, 2000, 'timeout')
+  if (status === 'failed') {
+    throw claudeProfileSetupFailed()
+  }
+  const refreshWait = status === 'timeout' ? 0 : waitMs
+  if (
+    refreshWait === null ||
+    !isDirectory(profile.home) ||
+    !existsSync(claudeProfileMarkerPath(profile))
+  ) {
     const report = await setUp(profile).catch(() => null)
     if (report?.outcome !== 'prepared') {
       throw claudeProfileSetupFailed()
@@ -33,7 +42,7 @@ export async function prepareClaudeProfileForLaunch(
   const refresh = setUp(profile).catch((error: unknown) => {
     console.warn('[claude-profile] Account refresh failed:', error)
   })
-  await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, waitMs).unref())])
+  await Promise.race([refresh, new Promise((resolve) => setTimeout(resolve, refreshWait).unref())])
 }
 
 /** Serialize account removal against in-flight setup and concurrent removals for the same account. */
@@ -88,36 +97,15 @@ export class ClaudeProfileSetup {
     private readonly homesCache: { invalidateAccountHomes: () => void }
   ) {}
 
-  async checkAddress(profile: ClaudeProfileDescriptor): Promise<void> {
-    if (!(await withTimeout(needsAddressRepair(profile.home), 500, false))) {
-      return
-    }
-    await this.envReady
-    if (this.router.shellCredential() || this.removalLock.wait(profile.accountId)) {
-      return
-    }
-    const run = this.args.runSetup ?? runClaudeProfileSetupInWorker
-    const job = { ...this.job(profile), hooks: false, claudeVersion: undefined, addressOnly: true }
-    const report = await withTimeout(run(job, undefined, 2000), 2100, null)
-    if (report?.outcome === 'refused' && report.surfaces['settings.json'] === 'failed') {
-      throw new ClaudeAddressWriteError()
-    }
-  }
-
-  private job(profile: ClaudeProfileDescriptor) {
-    return {
-      dataRoot: this.args.dataRoot,
-      profile,
-      userHome: this.router.userHome,
-      userConfigDir: this.router.userConfigDir(),
-      shellCredential: this.router.shellCredential()
-    }
-  }
-
-  removeAccount(accountId: string): Promise<void> {
+  removeAccount(accountId: string, check?: Promise<unknown>): Promise<void> {
     this.deferredHooks.delete(accountId)
     const pending = this.setups.get(accountId) ?? this.releases.get(accountId)
-    return this.removalLock.remove(this.args.dataRoot, accountId, pending, this.homesCache)
+    return this.removalLock.remove(
+      this.args.dataRoot,
+      accountId,
+      Promise.allSettled([pending, check && withTimeout(check, 60_000, undefined)]),
+      this.homesCache
+    )
   }
 
   setUpInBackground(profile: ClaudeProfileDescriptor): void {
@@ -178,6 +166,10 @@ export class ClaudeProfileSetup {
       await other.catch(() => {})
     }
     await this.envReady
+    const check = this.router.checkAddress(profile.accountId)
+    if ((await withTimeout(check, 60_000, 'timeout')) === 'timeout') {
+      return { outcome: 'refused', surfaces: {}, warnings: [] }
+    }
     const settings = this.args.getSettings()
     const proof = pendingAgentHookBirthProof()
     const hooks = !proof && isAgentStatusHooksEnabledForAgent(settings, 'claude')
@@ -200,7 +192,10 @@ export class ClaudeProfileSetup {
     }
     try {
       const report = await (this.args.runSetup ?? runClaudeProfileSetupInWorker)({
-        ...this.job(profile),
+        dataRoot: this.args.dataRoot,
+        profile,
+        userHome: this.router.userHome,
+        userConfigDir: this.router.userConfigDir(),
         hooks,
         ...(resumeHooksOnly && { resumeHooksOnly }),
         ...(skipManagedHooks && { skipManagedHooks }),

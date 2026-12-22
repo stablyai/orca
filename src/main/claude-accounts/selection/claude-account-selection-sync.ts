@@ -19,17 +19,13 @@ export type ClaudeSelectionOutcome = 'moved' | 'unchanged' | 'unknown'
 async function applyClaudeSelectionOrRestore(
   runtimeAuth: Pick<ClaudeAccountRuntime, 'syncForCurrentSelection' | 'publishAll'>,
   saveSettings: (patch: Partial<ClaudeAccountSettings>) => void,
-  change: {
-    previous: ClaudeSelectionPointer
-    next: ClaudeSelectionPointer
-    operation: 'select' | 'remove'
-  },
+  change: { previous: ClaudeSelectionPointer; next: ClaudeSelectionPointer },
   target: ClaudeAccountSelectionTarget | undefined,
   restoreSettled: (outcome: Exclude<ClaudeSelectionOutcome, 'unchanged'>) => void
 ): Promise<void> {
   try {
     saveSettings(pointer(change.next))
-    await runtimeAuth.syncForCurrentSelection(target, change.operation === 'select')
+    await runtimeAuth.syncForCurrentSelection(target)
   } catch (error) {
     try {
       saveSettings(pointer(change.previous))
@@ -60,13 +56,12 @@ export function claudeSelectionApplier(
   return (
     previous: ClaudeSelectionPointer,
     target: ClaudeAccountSelectionTarget | undefined,
-    next: ClaudeSelectionPointer,
-    operation: 'select' | 'remove' = 'select'
+    next: ClaudeSelectionPointer
   ): Promise<void> =>
     applyClaudeSelectionOrRestore(
       runtimeAuth(),
       saveSettings,
-      { previous, next, operation },
+      { previous, next },
       target,
       restoreSettled
     )

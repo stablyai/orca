@@ -127,7 +127,6 @@ export async function resolveNextHostAccount(input: {
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
   affectedChats: readonly RecoveryHistorySubject[]
-  unavailable?: ReadonlySet<string>
   skipHistoryCheck?: boolean
   now: number
   assertCurrent?: () => void
@@ -211,10 +210,6 @@ export async function resolveNextHostAccount(input: {
 
   for (const account of candidates) {
     input.assertCurrent?.()
-    if (input.unavailable?.has(account.id)) {
-      skip(account, 'coolingDown')
-      continue
-    }
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
       continue

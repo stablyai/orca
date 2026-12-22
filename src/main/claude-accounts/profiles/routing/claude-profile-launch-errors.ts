@@ -16,9 +16,3 @@ export function claudeProfileSetupFailed(): AgentSessionPreSpawnError {
     reason: 'claudeAccountSetupFailed'
   })
 }
-
-export class ClaudeAddressWriteError extends AgentSessionPreSpawnError {
-  constructor() {
-    super(new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE), { reason: 'claudeAccountSetupFailed' })
-  }
-}

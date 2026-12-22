@@ -15,8 +15,6 @@ const job = workerData as ClaudeProfileSetupJob
 
 void provisionClaudeAccountProfile({
   dataRoot: job.dataRoot,
-  shellCredential: job.shellCredential,
-  addressOnly: job.addressOnly,
   skipManagedHooks: job.skipManagedHooks,
   resumeHooksOnly: job.resumeHooksOnly,
   profile: job.profile,

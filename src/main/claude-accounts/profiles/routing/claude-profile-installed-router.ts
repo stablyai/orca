@@ -1,4 +1,3 @@
-import { isAgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { join } from 'node:path'
 import { isDirectory } from '../claude-profile-homes'
 // Keep the router setup graph out of scan workers.
@@ -36,21 +35,6 @@ export function installClaudeWslProfileRouter(router: ClaudeWslProfileRouter | u
 
 export function getClaudeWslProfileRouter(): ClaudeWslProfileRouter | undefined {
   return installedWsl
-}
-
-export async function prepareClaudeTerminalEnv(
-  env: Record<string, string> | undefined,
-  target: ClaudeAccountSelectionTarget,
-  claudeLaunch: boolean
-) {
-  if (!claudeLaunch && target.runtime !== 'wsl') {
-    await installed?.publish().catch((error: unknown) => {
-      if (isAgentSessionPreSpawnError(error) && error.reason === 'claudeAccountSetupFailed') {
-        console.warn('[claude-profile] Could not set aside the custom API address')
-      }
-    })
-  }
-  return withClaudeProfileTerminalEnv(env, target)
 }
 
 export function withClaudeProfileTerminalEnv<Env extends Record<string, string> | undefined>(

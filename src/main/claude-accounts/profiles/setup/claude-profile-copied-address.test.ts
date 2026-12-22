@@ -1,15 +1,12 @@
+import * as publication from '../../../plugins/installation/plugin-atomic-file-write'
 import {
-  installClaudeProfileRouter,
-  prepareClaudeTerminalEnv
-} from '../routing/claude-profile-installed-router'
-import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
-  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +15,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { describeClaudeProfile, prepareClaudeProfileDirectory } from '../claude-profile-paths'
 import { ClaudeProfileRouter } from '../routing/claude-profile-router'
 import { provisionClaudeAccountProfile } from './claude-profile-setup'
-import { syncClaudeProfileSettings } from './claude-profile-settings'
 
 const address = 'http://127.0.0.1:8099'
 function fixture() {
@@ -33,20 +29,12 @@ function fixture() {
   const source = join(userHome, '.claude', 'settings.json')
   mkdirSync(dirname(source), { recursive: true })
   prepareClaudeProfileDirectory(dataRoot, profile, userHome)()
+  writeFileSync(join(dirname(marker), 'settings-sync.json'), '{}')
   const write = (env = {}) =>
     writeFileSync(file, JSON.stringify({ env: { ANTHROPIC_BASE_URL: address, ...env } }))
   write()
   const read = () => JSON.parse(readFileSync(file, 'utf8')).env.ANTHROPIC_BASE_URL
-  const setup = (resumeHooksOnly = false) =>
-    provisionClaudeAccountProfile({
-      dataRoot,
-      userHome,
-      profile,
-      installHooks: null,
-      skipManagedHooks: true,
-      resumeHooksOnly
-    })
-  return { dataRoot, userHome, profile, file, source, marker, write, read, setup }
+  return { dataRoot, userHome, profile, file, marker, write, read }
 }
 
 let f: ReturnType<typeof fixture>
@@ -54,77 +42,15 @@ beforeEach(() => {
   f = fixture()
 })
 afterEach(() => {
-  installClaudeProfileRouter(undefined)
   vi.restoreAllMocks()
   rmSync(f.dataRoot, { recursive: true, force: true })
 })
 
-it.each([false, true])(
-  'keeps the empty override through deferred and resumed setup (resume %s)',
-  async (resume) => {
-    f.write({ ANTHROPIC_API_KEY: '' })
-    await f.setup(resume)
-    expect(f.read()).toBe('')
-    expect(JSON.parse(readFileSync(f.marker, 'utf8'))).toEqual({ address, source: 'settings.json' })
-    if (process.platform !== 'win32') {
-      expect(statSync(f.marker).mode & 0o777).toBe(0o600)
-    }
-    writeFileSync(f.source, JSON.stringify({ env: { SHARED: 'updated' } }))
-    await f.setup()
-    expect(f.read()).toBe('')
-    f.write()
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    await f.setup()
-    expect(f.read()).toBe(address)
-    expect(warn).toHaveBeenCalledTimes(1)
-    expect(warn.mock.calls.flat().join(' ')).not.toContain(address)
-  }
-)
-
-it('keeps paired settings and never edits a symlink target', async () => {
-  f.write({ ANTHROPIC_AUTH_TOKEN: 'present' })
-  await f.setup()
-  expect(f.read()).toBe(address)
-  expect(existsSync(f.marker)).toBe(true)
-  rmSync(f.marker)
-  rmSync(f.file)
-  writeFileSync(f.source, JSON.stringify({ env: { ANTHROPIC_BASE_URL: address } }))
-  symlinkSync(f.source, f.file)
-  await f.setup()
-  expect(existsSync(f.marker)).toBe(false)
-  expect(f.read()).toBe(address)
-})
-
-it.each([false, true])(
-  'finishes after interruption before or after the settings write (%s)',
-  async (emptied) => {
-    writeFileSync(
-      join(dirname(f.marker), 'address-pending.json'),
-      JSON.stringify({ address, source: 'settings.json' })
-    )
-    if (emptied) {
-      f.write({ ANTHROPIC_BASE_URL: '' })
-    }
-    await f.setup()
-    expect(f.read()).toBe('')
-    expect(JSON.parse(readFileSync(f.marker, 'utf8'))).toEqual({ address, source: 'settings.json' })
-  }
-)
-
-it.each([false, true])('serializes sync and repair in either order (%s)', async (syncFirst) => {
-  writeFileSync(f.source, JSON.stringify({ env: { SHARED: 'changed' } }))
-  const sync = () =>
-    syncClaudeProfileSettings(f.source, f.file, join(dirname(f.marker), 'settings-sync.json'))
-  await Promise.all(syncFirst ? [sync(), f.setup(true)] : [f.setup(true), sync()])
-  expect(JSON.parse(readFileSync(f.file, 'utf8')).env).toEqual({
-    ANTHROPIC_BASE_URL: '',
-    SHARED: 'changed'
-  })
-})
-
 function launchRouter(
-  env: NodeJS.ProcessEnv,
-  runSetup: NonNullable<ConstructorParameters<typeof ClaudeProfileRouter>[0]['runSetup']>
+  env: NodeJS.ProcessEnv = {},
+  runSetup: NonNullable<ConstructorParameters<typeof ClaudeProfileRouter>[0]['runSetup']> = async (
+    job
+  ) => provisionClaudeAccountProfile({ ...job, installHooks: null })
 ) {
   return new ClaudeProfileRouter({
     dataRoot: f.dataRoot,
@@ -151,82 +77,145 @@ function launchRouter(
   })
 }
 
-it('opens a plain terminal on a failed repair but refuses a managed Claude launch and retries', async () => {
-  let fail = true
-  const router = launchRouter({}, async (job) => {
-    if (fail && job.addressOnly) {
-      return { outcome: 'refused', warnings: [], surfaces: { 'settings.json': 'failed' } }
-    }
-    return provisionClaudeAccountProfile({ ...job, installHooks: null })
+it('keeps the empty override through sync and respects a later edit', async () => {
+  f.write({ MAX_THINKING_TOKENS: 8000, DISABLE_TELEMETRY: true })
+  writeFileSync(join(f.profile.home, '.claude.json'), '{')
+  await launchRouter({ CLAUDE_CODE_OAUTH_TOKEN: 'inherited' }).prepareLaunch()
+  expect(JSON.parse(readFileSync(f.file, 'utf8')).env).toEqual({
+    ANTHROPIC_BASE_URL: '',
+    MAX_THINKING_TOKENS: 8000,
+    DISABLE_TELEMETRY: true
   })
-  installClaudeProfileRouter(router)
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  await expect(
-    prepareClaudeTerminalEnv({ TERM: 'xterm' }, { runtime: 'host' }, false)
-  ).resolves.toMatchObject({ TERM: 'xterm' })
-  expect(warn.mock.calls.flat().join(' ')).not.toContain(address)
-  await expect(router.prepareLaunch()).rejects.toMatchObject({ reason: 'claudeAccountSetupFailed' })
-  fail = false
-  await router.prepareLaunch()
-  expect(f.read()).toBe('')
-})
-
-it('never dispatches address work for a shell key, invalid input or a different pending value', async () => {
-  const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'present' }
-  const attempts: string[] = []
-  const router = launchRouter(env, async (job) => {
-    if (job.addressOnly) {
-      attempts.push(job.profile.accountId)
-    }
-    return { outcome: 'prepared', warnings: [], surfaces: {} }
-  })
-  await router.prepareLaunch()
-  delete env.ANTHROPIC_API_KEY
-  writeFileSync(f.file, '{')
-  await router.prepareLaunch()
+  expect(JSON.parse(readFileSync(f.marker, 'utf8'))).toEqual({ address, source: 'settings.json' })
+  if (process.platform !== 'win32') {
+    expect(statSync(f.marker).mode & 0o777).toBe(0o600)
+  }
   f.write()
-  writeFileSync(
-    join(dirname(f.marker), 'address-pending.json'),
-    JSON.stringify({ address: 'https://other.invalid' })
-  )
-  await router.prepareLaunch()
-  expect(attempts).toEqual([])
+  await launchRouter().prepareLaunch()
+  expect(f.read()).toBe(address)
 })
 
-it('rechecks on the first launch without a shell credential before the refresh starts', async () => {
-  const env: NodeJS.ProcessEnv = { ANTHROPIC_API_KEY: 'present' }
-  const observed: string[] = []
-  const router = launchRouter(env, async (job) => {
-    if (!job.addressOnly) {
-      observed.push(f.read())
-    }
-    return provisionClaudeAccountProfile({ ...job, installHooks: null })
-  })
-  await router.prepareLaunch()
+it.each([{ ANTHROPIC_CUSTOM_HEADERS: 'Api-Key: present' }, { ANTHROPIC_API_KEY: 123 }])(
+  'retains a paired address and records the result',
+  async (env) => {
+    f.write(env)
+    await launchRouter().prepareLaunch()
+    expect(f.read()).toBe(address)
+    expect(JSON.parse(readFileSync(f.marker, 'utf8'))).toEqual({})
+  }
+)
+
+it('reconsiders a shell credential at the next start', async () => {
+  await launchRouter({ ANTHROPIC_AUTH_TOKEN: 'present' }).prepareLaunch()
   expect(f.read()).toBe(address)
   expect(existsSync(f.marker)).toBe(false)
-  delete env.ANTHROPIC_API_KEY
-  await router.prepareLaunch()
-  expect(observed).toEqual([address, ''])
-})
-
-it('overrides a state-only address without changing the state file', async () => {
-  const state = join(f.profile.home, '.claude.json')
-  const raw = JSON.stringify({ env: { ANTHROPIC_BASE_URL: address } })
-  writeFileSync(state, raw)
-  rmSync(f.file)
-  await f.setup()
+  await launchRouter().prepareLaunch()
   expect(f.read()).toBe('')
-  expect(readFileSync(state, 'utf8')).toBe(raw)
-  expect(JSON.parse(readFileSync(f.marker, 'utf8'))).toEqual({ address, source: '.claude.json' })
 })
 
-it('respects a credential in the other file', async () => {
-  writeFileSync(
-    join(f.profile.home, '.claude.json'),
-    JSON.stringify({ env: { ANTHROPIC_API_KEY: 'present' } })
-  )
-  await f.setup()
-  expect(f.read()).toBe(address)
-  expect(existsSync(f.marker)).toBe(true)
+it('uses an empty override for an address from account state', async () => {
+  const state = join(f.profile.home, '.claude.json')
+  writeFileSync(state, readFileSync(f.file))
+  rmSync(f.file)
+  await launchRouter().prepareLaunch()
+  expect(f.read()).toBe('')
+  expect(JSON.parse(readFileSync(f.marker, 'utf8')).source).toBe('.claude.json')
 })
+
+it.each([false, true])('finishes an interrupted update after restart (%s)', async (emptied) => {
+  writeFileSync(
+    join(dirname(f.marker), 'address-pending.json'),
+    JSON.stringify({ address, source: 'settings.json' })
+  )
+  if (emptied) {
+    f.write({ ANTHROPIC_BASE_URL: '' })
+  }
+  await launchRouter().prepareLaunch()
+  expect(f.read()).toBe('')
+  expect(JSON.parse(readFileSync(f.marker, 'utf8')).address).toBe(address)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'stops managed launches on a read-only home and retries after permission is restored',
+  async () => {
+    chmodSync(f.profile.home, 0o500)
+    const router = launchRouter()
+    try {
+      await expect(router.prepareLaunch()).rejects.toMatchObject({
+        reason: 'claudeAccountSetupFailed'
+      })
+      await expect(router.prepareAccount('saved', 'launch')).rejects.toMatchObject({
+        reason: 'claudeAccountSetupFailed'
+      })
+      expect(f.read()).toBe(address)
+      expect(existsSync(f.marker)).toBe(false)
+    } finally {
+      chmodSync(f.profile.home, 0o700)
+    }
+    await router.prepareLaunch()
+    expect(f.read()).toBe('')
+  }
+)
+
+function pauseSave() {
+  const entered = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  let writes = 0
+  const write = publication.writePluginFileAtomically
+  vi.spyOn(publication, 'writePluginFileAtomically').mockImplementation(
+    async (file, contents, options) => {
+      if (file === f.file) {
+        writes++
+        entered.resolve()
+        await resume.promise
+      }
+      await write(file, contents, options)
+    }
+  )
+  return { entered: entered.promise, resume: resume.resolve, writes: () => writes }
+}
+
+it('keeps a credential and model saved while the update is pending', async () => {
+  const pause = pauseSave()
+  const launch = launchRouter().prepareLaunch()
+  await pause.entered
+  const edit = {
+    model: 'opus',
+    env: { ANTHROPIC_BASE_URL: address, ANTHROPIC_AUTH_TOKEN: 'present' }
+  }
+  writeFileSync(f.file, JSON.stringify(edit))
+  pause.resume()
+  await launch
+  expect(JSON.parse(readFileSync(f.file, 'utf8'))).toMatchObject(edit)
+})
+
+it('shares one update across startup and concurrent launches before sync', async () => {
+  const pause = pauseSave()
+  const observed: string[] = []
+  const router = launchRouter({}, async (job) => {
+    observed.push(f.read())
+    return provisionClaudeAccountProfile({ ...job, installHooks: null })
+  })
+  router.publish()
+  const launches = Array.from({ length: 100 }, () => router.prepareLaunch())
+  await pause.entered
+  expect(observed).toEqual([])
+  expect(router.terminalEnv().CLAUDE_CONFIG_DIR).toBe(f.profile.home)
+  pause.resume()
+  await Promise.all(launches)
+  expect(new Set(observed)).toEqual(new Set(['']))
+  expect(pause.writes()).toBe(1)
+})
+
+it.skipIf(process.platform === 'darwin')(
+  'removes the folder only after the running update settles',
+  async () => {
+    const pause = pauseSave()
+    const router = launchRouter()
+    await pause.entered
+    const removed = router.removeAccount('saved')
+    pause.resume()
+    await removed
+    expect(existsSync(dirname(f.profile.home))).toBe(false)
+  }
+)
