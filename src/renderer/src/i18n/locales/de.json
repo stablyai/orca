@@ -34717,7 +34717,9 @@
         "noMatchWithGroupsDetail": "Hier erscheinen Gruppen, denen {{name}} angehört, und Personen, die der Bot in {{org}} gesehen hat.",
         "outsidersWithGroups": "Alle anderen in {{org}}, die keiner der Gruppen {{groups}} angehören, erhalten den Hinweis, dass nur der Eigentümer oder eingeladene Personen fragen dürfen.",
         "groupNoteOne": "Alle in der Gruppe {{groups}} können {{name}} per @Erwähnung in der Gruppe fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
-        "groupNoteMany": "Alle in den Gruppen {{groups}} können {{name}} per @Erwähnung in diesen Gruppen fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen."
+        "groupNoteMany": "Alle in den Gruppen {{groups}} können {{name}} per @Erwähnung in diesen Gruppen fragen. Sie können dem Bot keine Direktnachrichten senden und keine Aktionen genehmigen.",
+        "hearAppsFeishu": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Feishu-Berechtigungen</permissions>",
+        "hearAppsLark": "Damit {{names}} gehört wird, aktiviere „Receive mentions from other bots and users“ in den <permissions>Lark-Berechtigungen</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnosedaten in die Zwischenablage kopiert",

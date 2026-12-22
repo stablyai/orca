@@ -34845,7 +34845,9 @@
         "noMatchWithGroupsDetail": "{{name}} 참여 그룹과 {{org}}에서 확인된 사용자가 여기에 표시됩니다.",
         "outsidersWithGroups": "{{groups}} 그룹 밖의 {{org}} 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
         "groupNoteOne": "{{groups}} 그룹의 모든 사람이 해당 그룹에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
-        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다."
+        "groupNoteMany": "{{groups}} 그룹의 모든 사람이 해당 그룹들에서 @{{name}} 멘션으로 질문할 수 있습니다. 다이렉트 메시지를 보내거나 작업을 승인할 수는 없습니다.",
+        "hearAppsFeishu": "{{names}}의 멘션을 받으려면 <permissions>Feishu 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요",
+        "hearAppsLark": "{{names}}의 멘션을 받으려면 <permissions>Lark 권한</permissions>에서 “Receive mentions from other bots and users” 권한을 켜세요"
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",

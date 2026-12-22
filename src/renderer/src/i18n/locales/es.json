@@ -35481,7 +35481,9 @@
         "noMatchWithGroupsDetail": "Aquí aparecen los grupos a los que pertenece {{name}} y las personas que ha visto en {{org}}.",
         "outsidersWithGroups": "A las demás personas de {{org}} que no pertenecen a {{groups}} se les indica que solo el propietario y las personas invitadas pueden preguntar.",
         "groupNoteOne": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en ese grupo. No pueden enviarle mensajes directos ni aprobar acciones.",
-        "groupNoteMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos. No pueden enviarle mensajes directos ni aprobar acciones."
+        "groupNoteMany": "Los miembros de {{groups}} pueden preguntar a {{name}} mencionándolo con @ en esos grupos. No pueden enviarle mensajes directos ni aprobar acciones.",
+        "hearAppsFeishu": "Para recibir las menciones de {{names}}, activa «Receive mentions from other bots and users» en los <permissions>permisos de Feishu</permissions>",
+        "hearAppsLark": "Para recibir las menciones de {{names}}, activa «Receive mentions from other bots and users» en los <permissions>permisos de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado al portapapeles",

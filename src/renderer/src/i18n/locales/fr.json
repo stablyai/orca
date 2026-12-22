@@ -35481,7 +35481,9 @@
         "noMatchWithGroupsDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot a vues dans {{org}}.",
         "outsidersWithGroups": "Les autres personnes de {{org}} qui ne font pas partie de {{groups}} sont informées que seuls le propriétaire et les personnes invitées peuvent solliciter le bot.",
         "groupNoteOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
-        "groupNoteMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions."
+        "groupNoteMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
+        "hearAppsFeishu": "Pour recevoir les mentions de {{names}}, activez « Receive mentions from other bots and users » dans les <permissions>autorisations de Feishu</permissions>",
+        "hearAppsLark": "Pour recevoir les mentions de {{names}}, activez « Receive mentions from other bots and users » dans les <permissions>autorisations de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copiés dans le presse-papiers",
