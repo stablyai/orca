@@ -233,9 +233,9 @@ describe('parsePasswordForm', () => {
     ['camelCase otp name is excluded', [password('otpCode')], '', null],
     [
       'a masked OTPCode is not a second password',
-      [input('user'), password('passNew'), password('OTPCode')],
+      [input('user'), password('SMSPassword'), password('OTPCode')],
       '',
-      roles('login', 'user', 'passNew')
+      roles('login', 'user', 'SMSPassword')
     ],
     ['SSN and CVC fields are excluded', [input('ssn'), password('card_cvc')], '', null],
     [

@@ -24,7 +24,7 @@ export type PasswordFieldDescriptor = {
 
 const TEXT_LIKE_TYPES = new Set(['text', 'email', 'number', 'search', 'tel', 'url'])
 const OTP_PATTERN =
-  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
+  /one.?time|\b(otp|otc|totp|sms|2fa|mfa)(?:code)?\b|verif(y|ication)?.?code|two.?factor|2.?factor|security.?code/i
 const SSN_PATTERN = /ssn|social.?security/i
 const CVC_PATTERN = /cvc|cvv|csc|card.?(verification|security)/i
 const USERNAME_WORDS_PATTERN = /user.?name|login|email|e-mail|account|userid|user.?id|identifier/i
@@ -59,13 +59,11 @@ export function isCandidatePasswordFormField(field: PasswordFieldDescriptor): bo
   if (role === 'one-time-code' || role.startsWith('cc-')) {
     return false
   }
+  // Why word-split: `\b` alone misses `otp_code` and `otpCode`.
   const nameAndId = words(`${field.name} ${field.id}`).join(' ')
-  if (OTP_PATTERN.test(nameAndId) || SSN_PATTERN.test(nameAndId) || CVC_PATTERN.test(nameAndId)) {
-    return false
-  }
-  // Splitting OTPCode earlier would hide CVC in CVCode and SSN in SSNumber.
-  const otpWords = nameAndId.replace(/(?<=[A-Z])(?=[A-Z][a-z])/g, ' ')
-  return otpWords === nameAndId || !OTP_PATTERN.test(otpWords)
+  return (
+    !OTP_PATTERN.test(nameAndId) && !SSN_PATTERN.test(nameAndId) && !CVC_PATTERN.test(nameAndId)
+  )
 }
 
 export function matchesUsernameWords(field: PasswordFieldDescriptor): boolean {
@@ -74,9 +72,12 @@ export function matchesUsernameWords(field: PasswordFieldDescriptor): boolean {
   )
 }
 
-/** Splits `searchInput`, `site-search` and `q_find` alike into words. */
+/** Splits `searchInput`, `site-search` and `q_find` alike into lowercase words. */
 function words(text: string): string[] {
-  return text.split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])/).filter(Boolean)
+  return text
+    .split(/[^A-Za-z0-9]+|(?<=[a-z])(?=[A-Z])/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase())
 }
 
 export function isSearchField(field: PasswordFieldDescriptor): boolean {
@@ -84,7 +85,7 @@ export function isSearchField(field: PasswordFieldDescriptor): boolean {
     return true
   }
   return [field.name, field.id, field.placeholder].some((text) =>
-    words(text).some((word) => SEARCH_TOKENS.has(word.toLowerCase()))
+    words(text).some((word) => SEARCH_TOKENS.has(word))
   )
 }
 
