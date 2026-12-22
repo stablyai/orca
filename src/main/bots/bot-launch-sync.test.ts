@@ -234,14 +234,17 @@ describe('bot launch settings apply on the next turn', () => {
   })
 
   it('moves every group seat the room did not pick for, field by field, and keeps room picks', async () => {
-    const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5']
+    const [sonnet, opus, haiku] = ['claude-sonnet-4-6', 'claude-opus-4-6', 'haiku']
     const older = 'claude-opus-4-5'
-    const start = { model: sonnet, effort: 'medium' }
+    const { claude } = TEST_CATALOGS
+    const noEffort = { id: 'haiku', label: 'Haiku', isDefault: false, efforts: [] }
+    const catalog = { ...claude, models: [...claude.models, noEffort] }
+    const start = { model: sonnet, effort: 'low' }
     let saved = makeTestBot({
       id: 'bot-seats',
       agent: 'claude',
       folderWorkspaceId: 'home-bot-seats',
-      launch: { model: sonnet, options: { effort: 'medium' } }
+      launch: { model: sonnet, options: { effort: 'low' } }
     })
     const [room, thread, stale, ownModel, ownEffort, former] = [
       'room',
@@ -283,7 +286,7 @@ describe('bot launch settings apply on the next turn', () => {
         await seed(id, start)
       }
       // Left behind by an earlier build, which never carried the bot's edits into its seats.
-      await seed(stale, { model: older, effort: 'low' })
+      await seed(stale, { model: older, effort: 'medium' })
       const member = (sessionId: string) => ({ botId: saved.id, sessionId })
       new BotGroupStore(db).put({
         id: 'group',
@@ -315,7 +318,7 @@ describe('bot launch settings apply on the next turn', () => {
           }
         },
         ensureStructuredAgentSessionHost: async () => undefined,
-        structuredAgentModelCatalog: async () => ({ read: async () => TEST_CATALOGS.claude }),
+        structuredAgentModelCatalog: async () => ({ read: async () => catalog }),
         getOrchestrationDb: () => db,
         getExistingOrchestrationDbForReceipts: () => db,
         listAutomationsForScope: () => ({ automations: [] }),
@@ -339,7 +342,7 @@ describe('bot launch settings apply on the next turn', () => {
         })
         const modelId = cur.store.getRecord(sessionId)?.options?.model ?? value
         const picks = [{ modelId, optionId: key, value }]
-        await keepSessionPicksOnBot(ctx.runtime, {
+        await keepSessionPicksOnBot(ctx.runtime.bots, {
           type: 'apply-picks',
           agent: 'claude',
           sessionId,
@@ -349,23 +352,20 @@ describe('bot launch settings apply on the next turn', () => {
       const options = (id: string) => cur.store.getRecord(id)?.options
       const all = () => [room, thread, ownModel, ownEffort].map(options)
 
-      await pick(ownModel, 'model', older)
-      await pick(ownEffort, 'effort', 'low')
-      expect(saved.launch).toEqual({ model: sonnet, options: { effort: 'medium' } })
-      const ownLow = { model: sonnet, effort: 'low' }
-      expect(all()).toEqual([start, start, { model: older, effort: 'medium' }, ownLow])
-
       await save({ model: sonnet, options: { effort: 'high' } })
       const high = { model: sonnet, effort: 'high' }
-      expect(all()).toEqual([high, high, { model: older, effort: 'high' }, ownLow])
+      expect([...all(), options(stale)]).toEqual([high, high, high, high, high])
 
-      expect(options(stale)).toEqual(high)
+      await pick(ownModel, 'model', older)
+      expect(saved.launch?.model).toBe(older)
+      await pick(ownEffort, 'effort', 'medium')
+      const keptModel = { model: older, effort: 'high' }
+      expect(all()).toEqual([high, high, keptModel, { model: sonnet, effort: 'medium' }])
 
       const running = await cur.workingSend()
       const next = { model: opus, effort: 'high' }
       await save({ model: opus, options: { effort: 'high' } })
-      const lowNext = { model: opus, effort: 'low' }
-      expect(all()).toEqual([next, next, { model: older, effort: 'high' }, lowNext])
+      expect(all()).toEqual([next, next, keptModel, { model: opus, effort: 'medium' }])
       expect(options(former)).toEqual(start)
       expect(cur.host.agentRunning(room)).toBe(true)
       await cur.settleAccepted(running, 't-1')
@@ -374,31 +374,17 @@ describe('bot launch settings apply on the next turn', () => {
       setStructuredAgentSessionHost(cur.host)
       const nextPost = await cur.workingSend()
       expect(cur.dispatch.mock.calls.at(-1)![0].executionOptions).toMatchObject(next)
-      expect(options(ownModel)).toEqual({ model: older, effort: 'high' })
       await cur.settleAccepted(nextPost, 't-2')
 
-      // Back on the agent's default, a seat's saved model is only what that default ran.
+      // Haiku has no effort, which ended that pick; the bot giving the same value back is not one.
+      await save({ model: haiku })
+      expect(options(ownEffort)).toEqual({ model: haiku })
+      await save({ model: opus, options: { effort: 'medium' } })
+      await save({ model: opus, options: { effort: 'high' } })
+      expect(options(ownEffort)).toEqual(next)
+
       await save(null)
       expect([options(thread), options(ownModel)?.model]).toEqual([{}, older])
-      await pick(thread, 'model', haiku)
-      await save({ model: sonnet })
-      expect([options(room)?.model, options(thread)?.model]).toEqual([sonnet, haiku])
-
-      // A pick in the bot's own chat becomes its saved model, so the seats still on it follow.
-      await seed('side-chat', { model: sonnet })
-      await pick('side-chat', 'model', opus)
-      expect(saved.launch?.model).toBe(opus)
-      expect([options(room)?.model, options(thread)?.model]).toEqual([opus, haiku])
-
-      // Once an edit replaces a pick, the same model run as the agent's default is not that pick.
-      await save({ model: haiku })
-      await save(null)
-      expect(options(thread)).toEqual({})
-      const fence = cur.store.getConversation(thread)!.currentFence
-      const ran = { sessionId: thread, fence, model: haiku, options: {}, models: undefined, now: 3 }
-      await cur.store.updateRecord(thread, { kind: 'ran-options', args: ran })
-      await save({ model: sonnet })
-      expect(options(thread)?.model).toBe(sonnet)
     } finally {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)

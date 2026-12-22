@@ -11,7 +11,6 @@ import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-seri
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { supportedStructuredSeedOptions } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import type { LaunchOptionsStageTarget } from '../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -83,39 +82,22 @@ async function syncGroupSeats(
     supportedStructuredSeedOptions(agent, botLaunchSeedOptions(launch))
   const [saved, next] = [own(previous), own(committed)]
   const changed = STRUCTURED_LAUNCH_SEED_OPTION_IDS.filter((key) => saved[key] !== next[key])
-  const seatIds = changed.length
-    ? (readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? [])
-    : []
+  if (!changed.length) {
+    return
+  }
+  // Any edit also moves a seat still on an older saved model.
+  const seatKeys = next.model === undefined ? changed : ['model', ...changed]
+  const seatIds = readBotGroupPermissionSessions(runtime).byBotId.get(botId) ?? []
   const options = botEffectiveLaunchOptions(runtime.requireStore().getSettings(), committed)
   // Batched so writing very many seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
     await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
       provider: committed.agent,
       options,
-      seatEdits: [{ saved, changed, options }],
+      seatKeys,
       ...(changedBy ? { changedBy } : {})
     })
   }
-}
-
-/** For a launch the bot took from a pick in its own chat: only its group seats still have to follow. */
-export function syncBotGroupSeatLaunch(
-  runtime: OrcaRuntimeService,
-  botId: string,
-  committed: BotSetup,
-  previous: BotSetup,
-  changedBy?: AgentSessionChangeOrigin
-): Promise<void> {
-  return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
-    try {
-      const host = getStructuredAgentSessionHost()
-      if (host) {
-        await syncGroupSeats(runtime, host, botId, committed, previous, changedBy)
-      }
-    } catch (error: unknown) {
-      console.warn("[bots] could not propagate a picked launch to bot's group seats", botId, error)
-    }
-  })
 }
 
 export function syncBotLaunchOptions(

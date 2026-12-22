@@ -224,7 +224,7 @@ export const CLIENT_UI_METHODS = [
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
       if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
-        const bot = await keepSessionPicksOnBot(runtime, mutation)
+        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
         if (!bot && mutation.agent === 'codex') {
           runtime.updateClientNativeChatSessionOptions(mutation)
         }

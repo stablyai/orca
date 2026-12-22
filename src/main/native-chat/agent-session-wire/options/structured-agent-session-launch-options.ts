@@ -70,7 +70,7 @@ async function applySingleLaunchOptions(
         ...(older.previousOptions && mine
           ? { previousOptions: { ...older.previousOptions, ...mine } }
           : {}),
-        ...(rest.seatEdits ? { seatEdits: [...(older.seatEdits ?? []), ...rest.seatEdits] } : {})
+        ...(rest.seatKeys ? { seatKeys: [...(older.seatKeys ?? []), ...rest.seatKeys] } : {})
       }
     }
     pendingSync.set(sessionId, { syncId, input })
