@@ -1,6 +1,11 @@
 import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { TERMINAL_STOP_TIMEOUT_MS } from '../../../terminals/sleep/terminal-shutdown'
+import { isManagedBrowserProfileOf } from '../../../../../../shared/browser/profiles/browser-profile-scope'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import type { WorktreeCatalogVersion } from '../../../../../../shared/worktree/catalog/catalog-version'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
@@ -96,9 +101,29 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     return finishDetached()
   }
   // SSH and paired hosts cannot delete the desktop profile left behind by their checkout.
+  const owner = { kind: 'worktree', id: worktreeId } as const
+  let retiringProfileId: string | undefined
   const deleteBrowserProfile = () => {
-    void get().deleteManagedBrowserSessionProfile({ kind: 'worktree', id: worktreeId })
+    const state = get()
+    const profiles = state.browserSessionProfilesByHostId[LOCAL_EXECUTION_HOST_ID]
+    const profile = profiles?.find((entry) => isManagedBrowserProfileOf(entry, owner))
+    // A returning twin can create a different profile before the stop settles.
+    if (profile && profile.id === retiringProfileId) {
+      return
+    }
+    retiringProfileId = profile?.id
+    void state.deleteManagedBrowserSessionProfile(owner)
   }
+  const deleteIfUnowned = () => {
+    if (
+      current() &&
+      !resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, args.ignoreScan)
+    ) {
+      deleteBrowserProfile()
+    }
+  }
+  // Give returning owners the terminal stop budget, but don't strand the profile on a hung PTY.
+  const profileTimer = setTimeout(deleteIfUnowned, TERMINAL_STOP_TIMEOUT_MS)
   try {
     await get().shutdownWorktreeTerminals(worktreeId, {
       shutdownReason: 'remove-worktree',
@@ -112,13 +137,10 @@ export async function tearDownRemovedWorktreeRendererState(args: {
       }
     })
   } catch (error) {
-    if (
-      current() &&
-      !resolveSameIdSurvivingHostId(get(), worktreeId, requiredExecutionHostId, args.ignoreScan)
-    ) {
-      deleteBrowserProfile()
-    }
+    deleteIfUnowned()
     throw error
+  } finally {
+    clearTimeout(profileTimer)
   }
   if (current()) {
     if (args.preserveTwin()) {
