@@ -52,10 +52,10 @@ function endIntro(): void {
   appStoreActions.setAppRailIntroStage(null)
 }
 
-function openExperimentalSettings(action: IntroProps['action']): void {
+function openAppRailSettings(action: IntroProps['action']): void {
   trackIntro(action)
   appStoreActions.openSettingsTarget({
-    pane: 'experimental',
+    pane: 'appearance',
     repoId: null,
     sectionId: 'experimental-app-rail'
   })
@@ -144,12 +144,12 @@ export async function keepAppRail(): Promise<void> {
   endIntro()
   toast.success(translate('appRail.intro.keptTitle', 'App rail and Activity Center are on'), {
     description: translate(
-      'appRail.intro.keptDescription',
-      'You can change or turn them off anytime in Settings › Experimental.'
+      'appRail.intro.keptInSettings',
+      'You can change or turn them off anytime in Settings.'
     ),
     action: {
       label: translate('appRail.intro.openSettings', 'Open Settings'),
-      onClick: () => openExperimentalSettings('settings_opened_after_keep')
+      onClick: () => openAppRailSettings('settings_opened_after_keep')
     }
   })
 }
@@ -157,12 +157,12 @@ export async function keepAppRail(): Promise<void> {
 function showDeclinedToast(): void {
   toast(translate('appRail.intro.declinedTitle', 'App rail stays off'), {
     description: translate(
-      'appRail.intro.declinedDescription',
-      'You can turn on App rail anytime in Settings › Experimental.'
+      'appRail.intro.declinedInAppearance',
+      'You can turn on App rail anytime in Settings › Appearance.'
     ),
     action: {
       label: translate('appRail.intro.openSettings', 'Open Settings'),
-      onClick: () => openExperimentalSettings('settings_opened_after_decline')
+      onClick: () => openAppRailSettings('settings_opened_after_decline')
     }
   })
 }
