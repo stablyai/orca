@@ -4,9 +4,15 @@ import { useLayoutEffect } from 'react'
 
 let openCount = 0
 let confirmingCount = 0
+let changeCount = 0
 
 export function isAnyConnectorSetupOpen(): boolean {
   return openCount > 0
+}
+
+/** How often a setup opened or closed. */
+export function connectorSetupChanges(): number {
+  return changeCount
 }
 
 /** Whether an open setup confirms an account link that comes back through Orca. */
@@ -24,9 +30,11 @@ export function useConnectorSetupOpen(open: boolean, confirmsLinks = true): void
     const confirming = confirmsLinks ? 1 : 0
     openCount++
     confirmingCount += confirming
+    changeCount += 1
     return () => {
       openCount--
       confirmingCount -= confirming
+      changeCount += 1
     }
   }, [open, confirmsLinks])
 }

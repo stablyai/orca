@@ -8,7 +8,7 @@ import {
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { botDiscordServers } from '../../../shared/bot-types'
-import { readHostBots } from './bot-catalog-snapshot'
+import { readBotHostListed, readHostBots } from './bot-catalog-snapshot'
 import { botDiscordCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import {
@@ -79,6 +79,7 @@ const discord = createConnectorHostState<BotDiscordView>({
       view.discord.accounts.length > 0 &&
       view.discord.guilds.length > 0 &&
       view.discord.guilds.every(({ installed, joined }) => installed && joined) &&
+      readBotHostListed(hostId) &&
       readHostBots(hostId)
         .flatMap(botDiscordServers)
         .every((saved) => view.discord.guilds.some(({ guildId }) => guildId === saved.guildId))),

@@ -154,6 +154,10 @@ function hostReads<T>(
       subscribed.listeners.delete(listener)
       if (subscribed.listeners.size === 0) {
         subscribed.poller()
+        // A read still out may yet be kept.
+        if (!subscribed.loading && !current(key)) {
+          entries.delete(key)
+        }
       }
     }
   }

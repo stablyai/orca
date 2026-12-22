@@ -7,7 +7,7 @@ import {
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { botLinearWorkspaces } from '../../../shared/bot-types'
-import { readHostBots } from './bot-catalog-snapshot'
+import { readBotHostListed, readHostBots } from './bot-catalog-snapshot'
 import { botLinearCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import { createConnectorHostState } from './connector-host-state'
@@ -54,6 +54,7 @@ const linear = createConnectorHostState<BotLinearView>({
     (view.status === 'ready' &&
       view.linear.workspaces.length > 0 &&
       view.linear.workspaces.every(({ installed }) => installed) &&
+      readBotHostListed(hostId) &&
       readHostBots(hostId)
         .flatMap(botLinearWorkspaces)
         .every((saved) =>

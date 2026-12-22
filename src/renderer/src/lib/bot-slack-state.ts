@@ -11,7 +11,7 @@ import { hostConnectorAccount, useHostConnectorAccount } from './signed-in-orca-
 import { followProviderReturn } from './browser-return-watch'
 import { connectorReads, type ConnectionReadStamp } from './connection-read-reuse'
 import { botSlackCalls } from './bot-connector-host-calls'
-import { readHostBots } from './bot-catalog-snapshot'
+import { readBotHostListed, readHostBots } from './bot-catalog-snapshot'
 import { botRefKey, type BotRef } from './bot-hosts'
 
 export type BotSlackView =
@@ -121,7 +121,12 @@ async function askBotSlack(
     view.error !== BOT_SLACK_DESKTOP_ERRORS.signedOut &&
     views.get(key)?.status === 'ready'
   if (latestRequest.get(key) === request) {
-    kept.set(key, view.status === 'ready' && healthy(view.slack, bot) ? stamp : null)
+    kept.set(
+      key,
+      view.status === 'ready' && readBotHostListed(bot.hostId) && healthy(view.slack, bot)
+        ? stamp
+        : null
+    )
     if (!keepsLast) {
       views.set(key, view)
       listeners.forEach((listener) => listener())

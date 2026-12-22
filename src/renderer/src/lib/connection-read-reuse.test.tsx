@@ -108,6 +108,7 @@ beforeEach(() => {
   vi.useFakeTimers({ now: Date.UTC(2026, 11, ++testDay) })
   host.answer = answerHealthy
   signIn('ada')
+  publishBots([], { threadReplies: false, webhooks: undefined })
   host.calls.length = 0
 })
 afterEach(() => {
@@ -201,6 +202,19 @@ it('an answer without a workspace or server a bot is connected to is never kept'
   expect(host.calls).toHaveLength(6)
 })
 
+it('an answer read before the computer lists its bots is never kept', async () => {
+  const remote = { ...BOT, hostId: SERVER }
+  for (const useRead of [
+    () => useBotSlack(remote),
+    () => useBotLinear(SERVER),
+    () => useBotDiscord(SERVER)
+  ]) {
+    await visit<unknown>(useRead)
+    await visit<unknown>(useRead)
+  }
+  expect(host.calls).toHaveLength(6)
+})
+
 it('an answer asked for before a change that landed after it is not kept', async () => {
   let land = (): void => {}
   host.answer = (call) => new Promise((resolve) => (land = () => resolve(answerHealthy(call))))
@@ -228,6 +242,19 @@ it('nothing is kept while a setup is open, nor what was read during it', async (
   await visit(useGitHub)
   await visit(useGitHub)
   expect(asked(GITHUB)).toBe(4)
+})
+
+it('an answer asked for before a setup opened is not kept once it closes', async () => {
+  let land = (): void => {}
+  host.answer = (call) => new Promise((resolve) => (land = () => resolve(answerHealthy(call))))
+  const read = refreshBotGitHub(LOCAL)
+  const setup = renderHook(() => useConnectorSetupOpen(true))
+  land()
+  await act(async () => void (await read))
+  setup.unmount()
+  host.answer = answerHealthy
+  await visit(useGitHub)
+  expect(asked(GITHUB)).toBe(2)
 })
 
 it('nothing is kept while a change at the provider is waited for', async () => {

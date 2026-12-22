@@ -7,7 +7,7 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { onBotsChanged } from './bots-changed-window-event'
-import { isAnyConnectorSetupOpen } from './connector-setup-open'
+import { connectorSetupChanges, isAnyConnectorSetupOpen } from './connector-setup-open'
 import { orcaAccountChanges } from './signed-in-orca-account'
 
 const REUSE_MS = 5 * 60_000
@@ -17,7 +17,7 @@ export type ConnectionReadStamp = {
   readonly hostId: ExecutionHostId
   readonly at: number
   readonly changes: number
-  readonly duringSetup: boolean
+  readonly setups: number
 }
 
 /** `kinds`: the host notices that can mean these reads changed. `onChange`: for reads on screen. */
@@ -48,7 +48,7 @@ export function createConnectionReadReuse(
       hostId,
       at: Date.now(),
       changes: changesOf(hostId),
-      duringSetup: isAnyConnectorSetupOpen()
+      setups: connectorSetupChanges()
     }
   }
 
@@ -57,7 +57,12 @@ export function createConnectionReadReuse(
 
   /** How much longer a healthy answer is shown without asking; 0 once it must be asked again. */
   const reusableFor = (read: ConnectionReadStamp | null | undefined): number => {
-    if (!read || read.duringSetup || isAnyConnectorSetupOpen() || !isCurrent(read)) {
+    if (
+      !read ||
+      isAnyConnectorSetupOpen() ||
+      read.setups !== connectorSetupChanges() ||
+      !isCurrent(read)
+    ) {
       return 0
     }
     const age = Date.now() - read.at
