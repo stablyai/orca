@@ -23,11 +23,13 @@ function profileFromFlags(flags: ReadonlyMap<string, string | boolean>) {
     throw new RuntimeClientError('invalid_argument', `Invalid ADE port: ${portValue}`)
   }
   return resolveAdeProfile({
-    homeDir: homedir(),
-    rootDir: optionalString(flags.get('root')),
-    dataDir: optionalString(flags.get('data-root')),
-    runtimeDir: optionalString(flags.get('runtime-root')),
-    providerHomeDir: optionalString(flags.get('provider-home')),
+    homeDir: process.env.PERSISTANT_ADE_HOME ?? homedir(),
+    rootDir: optionalString(flags.get('root')) ?? process.env.PERSISTANT_ADE_ROOT,
+    dataDir: optionalString(flags.get('data-root')) ?? process.env.PERSISTANT_ADE_DATA_ROOT,
+    runtimeDir:
+      optionalString(flags.get('runtime-root')) ?? process.env.PERSISTANT_ADE_RUNTIME_ROOT,
+    providerHomeDir:
+      optionalString(flags.get('provider-home')) ?? process.env.PERSISTANT_ADE_PROVIDER_HOME,
     port,
     bind: optionalString(flags.get('bind'))
   })

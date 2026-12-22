@@ -16,6 +16,7 @@ export type AdeProfileInput = {
 }
 
 export type AdeProfile = {
+  homeDir: string
   rootDir: string
   dataDir: string
   runtimeDir: string
@@ -97,6 +98,7 @@ export function resolveAdeProfile(input: AdeProfileInput = {}): AdeProfile {
   }
 
   return {
+    homeDir,
     rootDir,
     dataDir,
     runtimeDir,
@@ -115,6 +117,11 @@ export function buildAdeEnvironment(
   return {
     HOME: profile.providerHomeDir,
     PATH: pathValue,
+    PERSISTANT_ADE_HOME: profile.homeDir,
+    PERSISTANT_ADE_ROOT: profile.rootDir,
+    PERSISTANT_ADE_DATA_ROOT: profile.dataDir,
+    PERSISTANT_ADE_RUNTIME_ROOT: profile.runtimeDir,
+    PERSISTANT_ADE_PROVIDER_HOME: profile.providerHomeDir,
     ORCA_USER_DATA: profile.dataDir,
     ORCA_USER_DATA_PATH: profile.dataDir,
     ORCA_INSTANCE_ID: profile.instanceId,

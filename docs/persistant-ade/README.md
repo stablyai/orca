@@ -100,6 +100,10 @@ orca account add --agent codex
 这些命令会把账号写入 `~/.persistant-ade/provider-home` 和 ADE 数据根。官方 Orca 使用的
 `~/.claude`、`~/.codex` 和 `~/.orca` 不会被读取或修改。关闭当前 shell 后环境变量也会消失。
 
+脚本同时保存 `PERSISTANT_ADE_*` 路径变量，所以在同一个 shell 中执行 `orca ade pair`、
+`orca ade doctor` 或 `orca ade service status` 仍会指向刚才的 ADE 配置，不会因为 `HOME`
+切到 provider 目录而生成第二套嵌套配置。
+
 ## 当前边界
 
 - 当前实现先完成独立服务和配置边界，尚未安装到服务器

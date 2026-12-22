@@ -14,6 +14,7 @@ describe('Persistant ADE profile isolation', () => {
     expect(profile.runtimeDir).toBe('/home/alice/.persistant-ade/runtime')
     expect(profile.providerHomeDir).toBe('/home/alice/.persistant-ade/provider-home')
     expect(buildAdeEnvironment(profile).ORCA_USER_DATA).toBe(profile.dataDir)
+    expect(buildAdeEnvironment(profile).PERSISTANT_ADE_ROOT).toBe(profile.rootDir)
   })
 
   it('rejects official profile roots and port', () => {
@@ -53,5 +54,6 @@ describe('Persistant ADE profile isolation', () => {
     expect(shell).toContain("export HOME='/home/alice/o'\\''connor/.persistant-ade/provider-home'")
     expect(shell).toContain("export ORCA_USER_DATA='/home/alice/o'\\''connor/.persistant-ade/data'")
     expect(shell).toContain("export PATH='/usr/bin:/opt/agent tools'")
+    expect(shell).toContain("export PERSISTANT_ADE_ROOT='/home/alice/o'\\''connor/.persistant-ade'")
   })
 })
