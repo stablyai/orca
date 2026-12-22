@@ -24,7 +24,7 @@ export function SourceControlBranchPicker({ model }: { model: SourceControlPanel
     <WorkspaceBranchPicker
       worktreeId={activeWorktreeId}
       worktreePath={activeWorktree.path}
-      hostId={model.scope?.executionHostId ?? activeWorktree.hostId ?? 'local'}
+      hostId={activeWorktree.hostId ?? 'local'}
       repoId={activeRepo.id}
       target={requireGitOwnerTarget(activeRepoTarget)}
       branch={branchName}

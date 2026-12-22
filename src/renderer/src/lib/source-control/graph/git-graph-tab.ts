@@ -1,18 +1,22 @@
-import { resolveOwnerOfRoute } from '../../workspace/ownership/resolve-owner'
 import { useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import { useAppStore } from '@/store/index'
 import {
-  sourceControlTabRouteConflicts,
-  sourceControlTabScope,
-  type SourceControlTabState
-} from '../source-control-tab-scope'
+  findFirstIndexedWorktree,
+  findIndexedWorktreeOwnerForHost
+} from '../../workspace/ownership/worktree-runtime-owner-index'
+import { findIndexedRepoOwnerForHost } from '../../workspace/ownership/repo-owner-index'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  resolveWorktreeOperationRoute,
+  resolveWorktreeOperationRouteForHost,
+  type WorktreeOperationRouteState
+} from '../../workspace/ownership/worktree-operation-route'
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
@@ -24,6 +28,9 @@ import {
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+
+type ScopeState = WorktreeOperationRouteState &
+  Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
 
 export function gitGraphScopeInputs(state: ReturnType<typeof useAppStore.getState>) {
   return {
@@ -52,32 +59,32 @@ export function useGitGraphScope(worktreeId: string, executionHostId?: Execution
 
 export function gitGraphScope(
   worktreeId: string,
-  state: SourceControlTabState = useAppStore.getState(),
+  state: ScopeState = useAppStore.getState(),
   executionHostId?: ExecutionHostId
 ) {
-  const scope = sourceControlTabScope(state, worktreeId, executionHostId)
-  if (!scope) {
-    return null
-  }
-  const { worktree, route } = scope
-  const owner = resolveOwnerOfRoute(state, worktreeId, route)
-  if (owner.kind !== 'resolved') {
-    return null
-  }
-  return {
-    worktree,
-    route,
-    isTwin: scope.isTwin,
-    connectionId: getSshTargetIdForExecutionHost(owner.owner.at),
-    target: runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId)
-  }
+  const worktrees = selectWorktreesByRepo(state)
+  const route = executionHostId
+    ? resolveWorktreeOperationRouteForHost(state, worktreeId, executionHostId)
+    : resolveWorktreeOperationRoute(state, worktreeId)
+  const worktree = route?.executionHostId
+    ? findIndexedWorktreeOwnerForHost(worktrees, worktreeId, route.executionHostId)
+    : findFirstIndexedWorktree(worktrees, worktreeId)
+  const repo =
+    worktree &&
+    route?.executionHostId &&
+    findIndexedRepoOwnerForHost(state.repos, worktree.repoId, route.executionHostId)
+  return worktree && route && repo?.kind !== 'folder'
+    ? {
+        worktree,
+        route,
+        connectionId: getSshTargetIdForExecutionHost(route.executionHostId),
+        target: runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId)
+      }
+    : null
 }
 
-export function gitGraphSupport(
-  worktreeId: string,
-  executionHostId?: ExecutionHostId
-): boolean | null {
-  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
+export function gitGraphSupport(worktreeId: string): boolean | null {
+  const scope = gitGraphScope(worktreeId)
   if (!scope) {
     return null
   }
@@ -86,11 +93,8 @@ export function gitGraphSupport(
     : readCachedRuntimeEnvironmentCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export async function probeGitGraphSupport(
-  worktreeId: string,
-  executionHostId?: ExecutionHostId
-): Promise<boolean | null> {
-  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
+export async function probeGitGraphSupport(worktreeId: string): Promise<boolean | null> {
+  const scope = gitGraphScope(worktreeId)
   if (!scope) {
     return null
   }
@@ -99,12 +103,8 @@ export async function probeGitGraphSupport(
     : runtimeEnvironmentSupportsCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export function gitGraphUpdateMessage(
-  worktreeId: string,
-  t: Translate = translate,
-  executionHostId?: ExecutionHostId
-): string {
-  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
+export function gitGraphUpdateMessage(worktreeId: string, t: Translate = translate): string {
+  const scope = gitGraphScope(worktreeId)
   const state = useAppStore.getState()
   const environmentId =
     scope?.target.kind === 'environment' ? scope.target.environmentId : undefined
@@ -122,25 +122,23 @@ export async function openGitGraph(
   // Lazy so a split is created only when a new tab actually opens.
   resolveTargetGroupId?: () => string | undefined,
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
-  placementWorkspaceId: string = worktreeId,
-  executionHostId?: ExecutionHostId
+  placementWorkspaceId: string = worktreeId
 ): Promise<void> {
-  const supported = await probeGitGraphSupport(worktreeId, executionHostId)
+  const supported = await probeGitGraphSupport(worktreeId)
   if (!supported) {
     return
   }
-  const scope = gitGraphScope(worktreeId, useAppStore.getState(), executionHostId)
+  const scope = gitGraphScope(worktreeId)
   if (!scope) {
     return
   }
   const state = useAppStore.getState()
-  const id = `${worktreeId}::git-graph`
+  const existing = state.unifiedTabsByWorktree?.[worktreeId]?.find(
+    (tab) => tab.contentType === 'git-graph'
+  )
+  const id = existing?.entityId ?? `${worktreeId}::git-graph`
   const label = translate('gitGraph.title', 'Git Graph')
-  const existing = state.openFiles.find((file) => file.id === id)
-  if (existing) {
-    if (sourceControlTabRouteConflicts(existing, scope)) {
-      return
-    }
+  if (state.openFiles.some((file) => file.id === id)) {
     const placementHasTab =
       state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
         (tab) => tab.contentType === 'git-graph' && tab.entityId === id

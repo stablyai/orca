@@ -82,8 +82,7 @@ export function SourceControlChangeScopeBar({
   overflowMenu?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const scope = useSourceControlScope()
-  const placementWorkspaceId = scope?.placementWorkspaceId
+  const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
   const intlLocale = useIntlLocale()
   const scopeTriggerRef = useRef<HTMLButtonElement>(null)
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
@@ -256,8 +255,7 @@ export function SourceControlChangeScopeBar({
             void openGitGraph(
               currentWorktreeId,
               () => resolveSplitTargetGroupId(),
-              placementWorkspaceId,
-              scope?.executionHostId
+              placementWorkspaceId
             )
           }}
           onRetry={() => void refreshGitHistory({ wakeWslDistro: true })}

@@ -83,8 +83,7 @@ export function HostedReviewHeaderLink({
             if (
               targetWorktreeId &&
               openPullRequestTab(targetWorktreeId, {
-                placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId,
-                executionHostId: scope?.executionHostId
+                placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId
               })
             ) {
               return

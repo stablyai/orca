@@ -78,9 +78,7 @@ export function useSequencerRecovery({
       expectedRunIdentity
     }: { confirmed?: boolean; expectedRunIdentity?: string } = {}
   ) => {
-    const hostId = context.scope?.executionHostId
-    const placement = context.scope?.placementWorkspaceId ?? worktreeId
-    const copy = resolveWorktreeGitCopyNow(worktreeId, hostId)
+    const copy = resolveWorktreeGitCopyNow(worktreeId)
     const target = copy?.transport
     const path = context.worktreePath
     if (
@@ -96,8 +94,8 @@ export function useSequencerRecovery({
     const generation = navigation.current
     const shouldApply = () =>
       generation === navigation.current &&
-      useAppStore.getState().activeWorktreeId === placement &&
-      JSON.stringify(resolveWorktreeGitCopyNow(worktreeId, hostId)) === JSON.stringify(copy)
+      useAppStore.getState().activeWorktreeId === worktreeId &&
+      JSON.stringify(resolveWorktreeGitCopyNow(worktreeId)) === JSON.stringify(copy)
     if (
       action === 'abort' &&
       !confirmed &&

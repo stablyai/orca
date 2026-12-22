@@ -1,6 +1,3 @@
-import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
-import { attachedWorktreeOwnerKey } from '../../folder-workspaces/folder-workspace-attached-worktrees'
-import type { SourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'
 import {
   resolveOwner,
@@ -9,23 +6,18 @@ import {
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import {
-  OWNER_FIELDS,
-  ACTIVE_OWNER_FIELDS
-} from '@/runtime/sync-runtime-graph/catalog-owner-equality'
+import type { AppState } from '@/store/types'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export function sourceControlFileWatchRuntimeEnvironmentId(
-  state: WorktreeOperationRouteState,
+  state: AppState,
   owner: AttachedWorktreeOwner
 ): string | null | undefined {
   const match = resolveOwner(state, {
     workspaceId: owner.worktreeId,
-    hostId: owner.executionHostId
+    ...(owner.worktree.hostId ? { hostId: owner.executionHostId } : {})
   })
   // A runtime proxy to nested SSH cannot watch that filesystem either.
   if (match.kind !== 'resolved' || match.owner.at !== 'local') {
@@ -35,32 +27,8 @@ export function sourceControlFileWatchRuntimeEnvironmentId(
   return endpoint.kind === 'environment' ? endpoint.environmentId : null
 }
 
-export function useSourceControlFileWatch(
-  owner: SourceControlScope | null,
-  enabled: boolean
-): string | null | undefined {
-  const fileWatchRuntimeEnvironmentId = useAppStoreFieldsWhen(
-    !!owner && enabled,
-    [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS],
-    (state) => (owner ? sourceControlFileWatchRuntimeEnvironmentId(state, owner) : undefined),
-    undefined
-  )
-  useSourceControlWatchConsumer(
-    owner ? attachedWorktreeOwnerKey(owner) : '',
-    owner && enabled && fileWatchRuntimeEnvironmentId !== undefined
-      ? {
-          worktreeId: owner.worktreeId,
-          worktreePath: owner.worktree.path,
-          connectionId: owner.repo.connectionId ?? undefined,
-          runtimeEnvironmentId: fileWatchRuntimeEnvironmentId
-        }
-      : null
-  )
-  return fileWatchRuntimeEnvironmentId
-}
-
 function ownerTargetFor(
-  state: WorktreeOperationRouteState,
+  state: AppState,
   worktreeId: string | null | undefined,
   hostId?: ExecutionHostId
 ): RuntimeClientTarget | null {
