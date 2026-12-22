@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "记忆已在此聊天之外编辑",
-      "soul": "已应用更新后的灵魂"
-    },
     "tidyUp": {
       "tidiedMemory": "已整理记忆",
       "changes_one": "{{count}} 项更改",
