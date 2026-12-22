@@ -175,13 +175,17 @@ export async function prepareHostManagedAccountLaunch(deps: {
       throw launchAccountFencedError()
     }
     const resolved = await deps.resolveSelfContainedHomeAsync(account)
-    if (!sameManagedHostAccount(deps.getSelfContainedAccount(), account)) {
+    const needsHistory = resolved.kind === 'owned' && !(await ready())
+    if (
+      !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
+      deps.isHistoryShared() !== currentShared
+    ) {
       if (options?.reusePreparedLaunch) {
         throw launchAccountFencedError()
       }
       continue
     }
-    if (resolved.kind === 'owned' && !(await ready())) {
+    if (needsHistory) {
       if (options?.reusePreparedLaunch || !deps.ensureHistoryPrepared) {
         throw launchAccountFencedError()
       }
@@ -193,15 +197,6 @@ export async function prepareHostManagedAccountLaunch(deps: {
       }
       ensuredHistory.add(historyKey)
       await deps.ensureHistoryPrepared(resolved.homePath)
-      continue
-    }
-    if (
-      !sameManagedHostAccount(deps.getSelfContainedAccount(), account) ||
-      deps.isHistoryShared() !== currentShared
-    ) {
-      if (options?.reusePreparedLaunch) {
-        throw launchAccountFencedError()
-      }
       continue
     }
     return prepare(account, currentShared, resolved, ready)

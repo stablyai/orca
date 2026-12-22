@@ -630,53 +630,63 @@ describe('CodexRuntimeHomeService async polled home resolution', () => {
     await expect(managedResult).resolves.toBe(homeA)
   })
 
-  it.each([false, true])('rechecks selection after history readiness (reuse=%s)', async (reuse) => {
-    const accountA = createCodexAccountRecord(
-      'A',
-      'a@synthetic.test',
-      'A',
-      join(testState.userDataDir, 'A')
-    )
-    const accountB = createCodexAccountRecord(
-      'B',
-      'b@synthetic.test',
-      'B',
-      join(testState.userDataDir, 'B')
-    )
-    let selected = accountA
-    let readied = 0
-    const prepared: string[] = []
-    const result = prepareHostManagedAccountLaunch({
-      options: { reusePreparedLaunch: reuse },
-      sharedBefore: true,
-      initialStableHome: null,
-      getSelfContainedAccount: () => selected,
-      isHistoryShared: () => true,
-      captureReadiness: () => async () => {
-        readied += 1
-        if (readied === (reuse ? 2 : 1)) {
-          selected = accountB
+  it.each([
+    { reuse: false, ready: false },
+    { reuse: false, ready: true },
+    { reuse: true, ready: true }
+  ])(
+    'rechecks selection after history readiness (reuse=$reuse, ready=$ready)',
+    async ({ reuse, ready }) => {
+      const accountA = createCodexAccountRecord(
+        'A',
+        'a@synthetic.test',
+        'A',
+        join(testState.userDataDir, 'A')
+      )
+      const accountB = createCodexAccountRecord(
+        'B',
+        'b@synthetic.test',
+        'B',
+        join(testState.userDataDir, 'B')
+      )
+      let selected = accountA
+      let readied = 0
+      const prepared: string[] = []
+      const result = prepareHostManagedAccountLaunch({
+        options: { reusePreparedLaunch: reuse },
+        sharedBefore: true,
+        initialStableHome: null,
+        getSelfContainedAccount: () => selected,
+        isHistoryShared: () => true,
+        captureReadiness: () => async () => {
+          readied += 1
+          if (readied === (reuse ? 2 : 1)) {
+            selected = accountB
+            return ready
+          }
+          return true
+        },
+        ensureHistoryPrepared: async () => {
+          throw new Error('History preparation must not run for the previous account')
+        },
+        resolveSelfContainedHomeAsync: async (account) => ({
+          kind: 'owned',
+          homePath: account.managedHomePath
+        }),
+        prepareManagedHome: async (account) => {
+          prepared.push(account.id)
+          return account.managedHomePath
         }
-        return true
-      },
-      ensureHistoryPrepared: async () => {},
-      resolveSelfContainedHomeAsync: async (account) => ({
-        kind: 'owned',
-        homePath: account.managedHomePath
-      }),
-      prepareManagedHome: async (account) => {
-        prepared.push(account.id)
-        return account.managedHomePath
+      })
+      if (reuse) {
+        await expect(result).rejects.toSatisfy(isLaunchAccountFenced)
+        expect(prepared).toEqual([])
+      } else {
+        expect(await result).toBe(accountB.managedHomePath)
+        expect(prepared).toEqual(['B'])
       }
-    })
-    if (reuse) {
-      await expect(result).rejects.toSatisfy(isLaunchAccountFenced)
-      expect(prepared).toEqual([])
-    } else {
-      expect(await result).toBe(accountB.managedHomePath)
-      expect(prepared).toEqual(['B'])
     }
-  })
+  )
 
   it.each(['selection', 'sharing', 'auth', 'unchanged'])(
     'checks the pinned account after the readiness await (%s)',
