@@ -63,6 +63,7 @@ export function useWorktreeCardFoundation({
     [cardProps, compactWorktreeCards, newCardStyle]
   )
   const { compactCards } = cardDetails
+  const compactCardHover = settings?.compactWorktreeCardHover !== false
   const handleEditIssue = useCallback(
     (e: React.MouseEvent) => {
       e.stopPropagation()
@@ -200,6 +201,7 @@ export function useWorktreeCardFoundation({
     newCardStyleV2,
     v2ActivePaint,
     compactCards,
+    compactCardHover,
     cardDetails,
     handleEditIssue,
     handleManageLinks,

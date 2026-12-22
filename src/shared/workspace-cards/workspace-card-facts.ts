@@ -116,6 +116,8 @@ export type WorkspaceCardFacts = {
     /** Card display's "Project name": Minimal and PR focused draw the project badge on line 2 unless off. */
     projectName?: boolean
     agentRows: 'full' | 'compact'
+    /** Whether a compact card opens its properties hover card. */
+    compactHover: boolean
   }
   env: { projectGroups: boolean }
 }

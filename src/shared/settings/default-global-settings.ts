@@ -290,6 +290,7 @@ export function buildDefaultSettings(args: {
     machineName: '',
     ...DEFAULT_EXPERIMENTAL_SETTINGS,
     compactWorktreeCards: false,
+    compactWorktreeCardHover: true,
     // Why: local desktop stays the default until the user picks a saved runtime environment.
     activeRuntimeEnvironmentId: null,
     // Why: null keeps Automatic host selection (follow active workspace) until the user pins a default host.

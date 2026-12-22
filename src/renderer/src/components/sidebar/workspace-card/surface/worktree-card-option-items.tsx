@@ -110,10 +110,16 @@ export function WorktreeCardPropertiesMenuItem({
   const t = useTranslate()
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
+  const compactHover = useAppStoreKey(
+    'settings',
+    (settings) => settings?.compactWorktreeCardHover !== false
+  )
+  const updateSettings = getAppStoreState().updateSettings
   const agentActivityDisplayMode = useAppStoreKey('agentActivityDisplayMode')
   const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
-  const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
+  // Why: with the hover off, compact cards only show the checked properties as title-row icons.
+  const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact && compactHover)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
@@ -134,6 +140,23 @@ export function WorktreeCardPropertiesMenuItem({
         className="w-48"
         data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
       >
+        {compact ? (
+          <>
+            <DropdownMenuCheckboxItem
+              checked={compactHover}
+              onCheckedChange={(checked) =>
+                void updateSettings({ compactWorktreeCardHover: checked === true })
+              }
+              onSelect={(e) => e.preventDefault()}
+            >
+              {t(
+                'auto.components.sidebar.SidebarWorkspaceOptionsMenu.compactCardHover',
+                'Show on hover'
+              )}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         {PROPERTY_OPTIONS.map((opt) => (
           <DropdownMenuCheckboxItem
             key={opt.id}
