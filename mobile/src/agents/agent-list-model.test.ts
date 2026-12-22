@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentListStatus } from '../../../src/shared/agent-status/presentation/agent-list-status'
 import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
-import { buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
+import { homeAgentEntries, type HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
+import { agentListRowsIn, buildAgentList, DEFAULT_AGENT_LIST_VIEW } from './agent-list-model'
 import { selectActiveAgents, selectAgentsNeedingYou } from './agent-list-rows'
 
 const NOW = 1_000_000
@@ -120,6 +120,66 @@ describe('buildAgentList Status grouping', () => {
       'working'
     ])
   })
+})
+
+it('keeps bulk actions on the selected installation when its relay gives way to a direct connection', () => {
+  const done = (paneKey: string, childOf?: string) => {
+    const { agent } = entry(paneKey, 'done', childOf)
+    if (agent.activity?.listed) {
+      agent.activity.unread = true
+      agent.activity.clearable = true
+    }
+    return agent
+  }
+  const workspace = { displayName: 'Demo', repo: 'repo', branch: 'main' }
+  const local = [done('lead'), done('worker', 'lead')]
+  const remote = [done('ssh-worker', 'lead')]
+  const agents = homeAgentEntries([
+    { ...workspace, worktreeId: 'desk', agents: local },
+    { ...workspace, worktreeId: 'remote', hostId: 'ssh:build', agents: remote }
+  ])
+  const computer = (hostId: string) => ({ hostId, totalWorktrees: 2, activeCount: 2, agents })
+  const input = {
+    hosts: [{ id: 'mac' }, { id: 'clone' }],
+    hostStates: { mac: 'connected', clone: 'connected' } as const,
+    worktreeInfo: { mac: computer('mac'), clone: computer('clone') },
+    agentHostDetails: (computerId: string, id: string) =>
+      id === 'local' ? { installationId: 'shared', runtimeId: computerId } : undefined,
+    now: NOW
+  }
+  const relay = {
+    computerId: 'relay',
+    id: 'runtime:mac',
+    label: 'Mac',
+    installationId: 'shared'
+  } as const
+  const view = {
+    ...DEFAULT_AGENT_LIST_VIEW,
+    groupBy: 'project',
+    executionHost: { ...relay, runtimeId: 'mac' }
+  } as const
+  const options = { view, hostFilter: null, query: '' }
+  const { sections } = buildAgentList(input, options)
+  expect(agentListRowsIn(sections).map((row) => [row.key, row.unread, row.clearable])).toEqual([
+    ['mac:lead', true, true],
+    ['mac:worker', true, true]
+  ])
+  const ssh = { ...view.executionHost, id: 'ssh:build', via: relay.id } as const
+  const filtered = buildAgentList(input, { ...options, view: { ...view, executionHost: ssh } })
+  expect(agentListRowsIn(filtered.sections).map((row) => row.key)).toEqual(['mac:ssh-worker'])
+  const cloneOnly = { ...input, worktreeInfo: { clone: input.worktreeInfo.clone } }
+  expect(buildAgentList(cloneOnly, options).sections).toEqual([])
+  const noRuntime = { ...view, executionHost: relay }
+  expect(buildAgentList(cloneOnly, { ...options, view: noRuntime }).sections).toEqual([])
+  const candidateWithoutRuntime = {
+    ...cloneOnly,
+    agentHostDetails: (_computerId: string, id: string) =>
+      id === 'local' ? { installationId: 'shared' } : undefined
+  }
+  expect(buildAgentList(candidateWithoutRuntime, options).sections).toEqual([])
+  expect(
+    buildAgentList(input, { ...options, view: noRuntime, hostFilter: 'clone' }).sections
+  ).toEqual([])
 })
 
 describe('buildAgentList workspace grouping', () => {

@@ -1,5 +1,9 @@
 import type { AgentWorkingMode } from '../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+import {
+  normalizeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import type { MobileRelayServerWorktreeRow } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorkspaceLineage } from '../../../../src/shared/worktree/lineage-types'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
@@ -32,7 +36,9 @@ export type HomeAgentEntry = Readonly<{
   agent: RuntimeWorktreeAgentRow
   /** Set when the agent is a bot's chat in its home: the row names and pictures the bot. */
   bot?: HomeAgentBot
-  /** Set when the agent runs on a host the desktop relays to (its WSL host or a paired server), not on the desktop. */
+  /** An SSH workspace can run remotely while its paired desktop still owns the pane and read actions. */
+  workspaceHostId?: ExecutionHostId
+  /** Only a relayed session needs a separate route to open its pane. */
   executionHost?: Readonly<{ id: ExecutionHostId; label: string }>
 }>
 
@@ -63,9 +69,10 @@ export type HostWorktreeInfo = {
 }
 
 type AgentWorkspace = Pick<
-  HomeWorktreeSummary,
-  'worktreeId' | 'displayName' | 'repo' | 'branch' | 'agents'
->
+  Worktree,
+  'worktreeId' | 'hostId' | 'identity' | 'displayName' | 'repo' | 'branch' | 'agents'
+> &
+  Pick<MobileRelayServerWorktreeRow, 'relayedSshHostId'>
 
 export function appendHomeAgentEntries(
   entries: HomeAgentEntry[],
@@ -73,9 +80,12 @@ export function appendHomeAgentEntries(
   bot?: HomeAgentBot
 ): void {
   const { agents } = worktree
-  if (!Array.isArray(agents)) {
+  if (!Array.isArray(agents) || agents.length === 0) {
     return
   }
+  const workspaceHostId = normalizeExecutionHostId(
+    worktree.identity?.executionHostId ?? worktree.relayedSshHostId ?? worktree.hostId
+  )
   for (let i = 0; i < agents.length; i++) {
     if (!(i in agents)) {
       continue
@@ -83,6 +93,7 @@ export function appendHomeAgentEntries(
     const agent = agents[i]
     entries.push({
       worktreeId: worktree.worktreeId,
+      ...(workspaceHostId ? { workspaceHostId } : {}),
       workspaceName: bot?.name || worktree.displayName || worktree.repo,
       repo: worktree.repo,
       branch: worktree.branch,
