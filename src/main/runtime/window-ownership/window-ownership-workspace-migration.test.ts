@@ -1,3 +1,4 @@
+import { ipcMain } from 'electron'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -433,7 +434,7 @@ function registerUpgradeHandler(store: Store, ownership: WindowOwnershipService)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double providing only isDestroyed and webContents.send used by project-group-handlers.
   const mainWindow = mockMainWindow as unknown as MainWindowArg
-  registerProjectGroupHandlers(mainWindow, store, fakeRuntime)
+  registerProjectGroupHandlers(mainWindow, store, fakeRuntime, ipcMain)
   return ipcHandlers.get('projectGroups:upgradeToMultiRepoProject')!
 }
 

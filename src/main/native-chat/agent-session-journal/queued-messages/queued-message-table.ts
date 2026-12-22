@@ -25,6 +25,13 @@ export function isUnsettledQueuedMessage(row: Pick<QueuedMessageRow, 'state'>): 
   return row.state === 'waiting' || row.state === 'returned'
 }
 
+/** Whether an attempt admitted from this selected current card counts as the person's own input. */
+export function journalDomainAdmittedPersonal(
+  card: Pick<QueuedMessageRow, 'body' | 'unattended'>
+): boolean {
+  return card.unattended !== true && card.body.from === undefined
+}
+
 export type QueuedMessageRow = {
   messageId: string
   position: number

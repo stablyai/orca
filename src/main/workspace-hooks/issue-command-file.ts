@@ -215,7 +215,7 @@ export async function writeIssueCommand(
     // A partial in-place write would leave a truncated override; swap a complete temp file in instead.
     const written = await replaceLocalFileBytesIfUnchanged(
       filePath,
-      (tempPath) => writeFile(tempPath, `${trimmed}\n`, 'utf8'),
+      (tempPath, options) => writeFile(tempPath, `${trimmed}\n`, options),
       {}
     )
     if (!written.ok) {

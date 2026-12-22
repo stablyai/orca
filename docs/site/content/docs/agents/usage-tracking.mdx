@@ -7,6 +7,8 @@ Orca tracks usage for Claude Code, Codex, Muse Code, Gemini, Antigravity, OpenCo
 
 Antigravity usage is read via `agy -p /usage` (requires `agy` 1.1.11 or newer) and appears by default whenever `agy` is installed. To stop background usage checks, hide Antigravity from the status bar menu (**Settings → Appearance → Status bar**) or disable the agent. The choice applies to the host running Antigravity.
 
+In a Claude or Antigravity structured chat, type `/usage` to see the account and its remaining quota in the conversation.
+
 ## What's shown
 
 - Current usage against the active account's plan.
@@ -47,7 +49,7 @@ When polling is enabled, Orca uses the token from your existing Claude Code logi
 
 The status bar always reflects the _active_ account. Other configured accounts are visible in the account switcher with their own usage.
 
-When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex terminal or worker to the next saved account on that host. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. Manual account changes still follow the provider's normal restart rules.
+When **Switch accounts automatically** is on, a confirmed limit can move an eligible Codex chat, terminal or worker to the next saved account on that host. A Codex chat limit card offers **Auto-switch** when an eligible alternative is saved; turning it on resumes the chat and enables automatic switching. Orca waits for the current turn to finish before restarting the session on the selected account; the chat shows **Switching accounts automatically** while it works. A terminal moves only when that terminal reaches its own limit; other terminals can continue on their accounts. Manual account changes still follow the provider's normal restart rules.
 
 ## Usage roster
 

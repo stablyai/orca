@@ -1,7 +1,15 @@
 // Anchored side popover for answering a bot's item directly from the Activity inbox without switching
 // workspaces. Reuses BotItemView so quick replies, multi-step asks, comments, attachments, status and
 // snooze behave identically to the bot's Home panel.
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ExternalLink, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
@@ -20,6 +28,7 @@ import {
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
 import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
+import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -27,11 +36,11 @@ import {
   readAppHeaderHeight
 } from './activity-inbox-popover-bounds'
 
-// Toasts render outside the React tree, and item rows handle their own toggle/switch on click.
+// Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
 // The whole row, so its read/clear actions and checkbox don't dismiss the popover either.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
-  '[data-sonner-toaster], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
+  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls]'
 
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 
@@ -78,12 +87,15 @@ export function ActivityInboxBotItemPopover({
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
+  const itemKey = `${bot.hostId}\0${bot.id}\0${item.uid}`
+  const [goneKey, setGoneKey] = useState<string | null>(null)
+  const onItemGone = useCallback(() => setGoneKey(itemKey), [itemKey])
   return (
     <ActivityInboxBotItemPopoverFrame
       bot={bot}
       itemTitle={item.title}
       open={open}
-      canOpenInBot={canOpenInBot}
+      canOpenInBot={canOpenInBot && goneKey !== itemKey}
       onOpenChange={onOpenChange}
       onOpenInBot={onOpenInBot}
       renderAnchor={renderAnchor}
@@ -96,6 +108,7 @@ export function ActivityInboxBotItemPopover({
           listed={item}
           takeFocus={canBotItemPaneTakeFocus}
           commentRef={commentRef}
+          onGone={onItemGone}
         />
       )}
     </ActivityInboxBotItemPopoverFrame>
@@ -249,17 +262,14 @@ export function ActivityInboxBotItemPopoverFrame({
             dismissedFromInsideRef.current = false
           }
         }}
-        onPointerDownOutside={(event) => {
-          if (shouldIgnoreOutsideInteraction(event.target)) {
-            event.preventDefault()
-          }
-        }}
+        // onPointerDown above decides; Radix waits for the click, when the pressed button may be gone.
+        onPointerDownOutside={(event) => event.preventDefault()}
         onFocusOutside={(event) => {
           if (shouldIgnoreOutsideInteraction(event.target)) {
             event.preventDefault()
           }
         }}
-        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(460px,var(--radix-popover-content-available-width,460px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:var(--color-panel-surface)]"
+        className="flex h-[var(--radix-popover-content-available-height,calc(100vh-24px))] w-[min(600px,var(--radix-popover-content-available-width,600px))] min-w-[280px] flex-col [--bot-item-gutter:16px] [--bot-item-surface:var(--color-panel-surface)]"
       >
         <ActivityInboxBotItemPopoverPane
           bot={bot}
@@ -348,7 +358,9 @@ function ActivityInboxBotItemPopoverPane({
         {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
         <BotItemAnswerSentContext value={onClose}>
           <BotItemLinkOpenedContext value={onClose}>
-            {children(commentRef)}
+            <ActivityItemLinkBotContext value={bot}>
+              {children(commentRef)}
+            </ActivityItemLinkBotContext>
           </BotItemLinkOpenedContext>
         </BotItemAnswerSentContext>
       </fieldset>

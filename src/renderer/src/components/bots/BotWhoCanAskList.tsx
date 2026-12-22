@@ -12,7 +12,10 @@ import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
-import type { BotAccessConnector } from '../../../../shared/bots/bot-access-reach'
+import type {
+  BotAccessApprovers,
+  BotAccessConnector
+} from '../../../../shared/bots/bot-access-reach'
 import { AttentionDot } from './AttentionDot'
 import { BotWhoCanAskPicker } from './BotWhoCanAskPicker'
 import { OrcaCloudSignInLine } from './orca-cloud-sign-in'
@@ -21,7 +24,7 @@ import { requestLine, useBotWhoCanAsk } from './use-bot-who-can-ask'
 
 /** complete is false when the service's people are too many to read whole. */
 export type BotWhoCanAskFound = {
-  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color. */
+  /** `app`: another Slack app's bot user; `role`: a Discord role with optional 24-bit RGB color; `group`: a Feishu/Lark group. */
   members: {
     id: string
     name: string
@@ -29,6 +32,7 @@ export type BotWhoCanAskFound = {
     avatarUrl?: string
     app?: true
     role?: true
+    group?: true
     color?: number
   }[]
   complete: boolean
@@ -48,6 +52,8 @@ export type BotWhoCanAskService = {
   peopleHeading: string
   /** Optional heading when the picker also offers Discord roles. */
   rolesHeading?: string
+  /** Optional heading when the picker also offers Feishu/Lark groups. */
+  groupsHeading?: string
   /** Optional label for the inset list's Add row (defaults to "Add people"). */
   addLabel?: string
   /** Optional live role metadata (color and deleted status) for saved role entries. */
@@ -160,6 +166,7 @@ export function BotWhoCanAskList({
   const {
     owner,
     listed,
+    scopeNote,
     requests,
     requestsWaitOnSignIn,
     pickerOpen,
@@ -176,6 +183,9 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
+  const hasScoped = listed.some((member) => member.kind === 'group' || member.kind === 'role')
+  const hasDirect = listed.some((member) => member.kind !== 'group' && member.kind !== 'role')
+  const approvers: BotAccessApprovers = !hasScoped ? 'asker' : hasDirect ? 'people-only' : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)
   const showConfirmOnlyMe = confirmOnlyMe && listed.length > 1
   const requestOnlyMe = (): void => {
@@ -190,7 +200,7 @@ export function BotWhoCanAskList({
     <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
       <PopoverTrigger asChild>
         <Button
-          size="xs"
+          size={compact ? 'xs' : 'pill'}
           variant={compact ? 'ghost' : 'outline'}
           className={compact ? '-mr-1.5' : undefined}
           aria-label={compact ? t('bots.whoCanAsk.addPeople', 'Add people') : undefined}
@@ -262,7 +272,13 @@ export function BotWhoCanAskList({
         }
         action={
           !compact && listed.length > 0 && !showConfirmOnlyMe ? (
-            <Button size="xs" variant="ghost" disabled={saving} onClick={requestOnlyMe}>
+            <Button
+              size="xs"
+              variant="ghost"
+              className="-mr-2"
+              disabled={saving}
+              onClick={requestOnlyMe}
+            >
               {t('bots.whoCanAsk.onlyMe', 'Only me')}
             </Button>
           ) : undefined
@@ -287,6 +303,9 @@ export function BotWhoCanAskList({
           roleMeta={service.roleMeta}
           add={compact ? undefined : addPeople}
         />
+        {!compact && scopeNote ? (
+          <p className="mt-2 text-xs leading-5 text-muted-foreground">{scopeNote}</p>
+        ) : null}
         {showConfirmOnlyMe ? (
           <div
             role="alert"
@@ -350,7 +369,12 @@ export function BotWhoCanAskList({
         <>
           {/* Only you can ask: nothing shows, so its access isn't read. */}
           {listed.length > 0 ? (
-            <BotAccessDetails bot={bot} others={listed.length} connector={service.kind} />
+            <BotAccessDetails
+              bot={bot}
+              others={listed.length}
+              connector={service.kind}
+              approvers={approvers}
+            />
           ) : null}
           <p className="mt-2.5 text-xs text-muted-foreground">
             {service.outsiders ?? service.notYet}
