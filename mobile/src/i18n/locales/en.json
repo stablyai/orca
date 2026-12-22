@@ -8072,7 +8072,16 @@
       "controlBriefIfAdded": "Anyone you add can act as you here.",
       "controlBriefOnHost": "They can act as you on {{computer}}.",
       "controlBriefIfAddedOnHost": "Anyone you add can act as you on {{computer}}.",
-      "yourComputer": "your computer"
+      "yourComputer": "your computer",
+      "reachDiscord": "Post in Discord as {{name}}",
+      "reachTelegram": "Post in Telegram as {{name}}",
+      "reachLark": "Post in Feishu / Lark as {{name}}",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs."
     },
     "accessDecide": {
       "expired": "This request was already answered or has expired.",
@@ -8740,7 +8749,8 @@
       "backShort": "Back",
       "addGitHubAccess": "Add repositories or organizations",
       "addBack": "Add back",
-      "addBackNamed": "Add {{name}} back"
+      "addBackNamed": "Add {{name}} back",
+      "manageOn": "Manage on {{host}}"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9040,7 +9050,9 @@
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "noMatchDetail": "Members, guests and people from other organizations in {{workspace}}’s Slack can be added. Anyone else gets a private note to ask you.",
       "add": "Add",
-      "allAdded": "They can already ask"
+      "allAdded": "They can already ask",
+      "needsUpdate": "To add people from {{services}}",
+      "noneYet": "No one else to add yet"
     },
     "linear": {
       "whoCanAsk": {
@@ -9379,7 +9391,33 @@
     "memoryHistory": {
       "tidyUp": "Tidy-up"
     },
-    "newAgentChatUnavailable": "Unavailable"
+    "newAgentChatUnavailable": "Unavailable",
+    "discord": {
+      "whoCanAsk": {
+        "emptyHint": "Ask them to mention @Orca in {{server}} first.",
+        "search": "Search roles or people",
+        "rolesHeading": "Discord roles",
+        "peopleIn": "Seen in {{server}}",
+        "noMatch": "No role or person matching “{{query}}”"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Ask them to message {{handle}} first.",
+        "search": "Search people in Telegram",
+        "heading": "People in Telegram",
+        "noMatch": "No person matching “{{query}}”"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "Add {{name}} to a {{service}} group, or ask them to message it first.",
+        "searchInWithGroups": "Search groups or people in {{org}}",
+        "groupsHeading": "{{service}} groups",
+        "peopleIn": "People in {{org}}",
+        "noMatchWithGroups": "No group or person matching “{{query}}”"
+      }
+    }
   },
   "mobileWebShell": {
     "terminalDirectionPad": {

@@ -8518,7 +8518,16 @@
       "controlBriefIfAdded": "你新增的人可以在這裡以你的身分操作。",
       "controlBriefOnHost": "對方可以在 {{computer}} 上以你的身分操作。",
       "controlBriefIfAddedOnHost": "你新增的人可以在 {{computer}} 上以你的身分操作。",
-      "yourComputer": "你的電腦"
+      "yourComputer": "你的電腦",
+      "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
+      "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
+      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
+      "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
+      "titleMixed": "要授予存取 {{name}} 的權限嗎？",
+      "confirmRoleScope": "在 {{server}} 中擁有 {{roles}} 的任何人（包括之後加入的人）都可以向 {{name}} 提問。",
+      "confirmGroupScopeOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。"
     },
     "accessDecide": {
       "expired": "此請求已被回覆或已過期。",
@@ -9421,7 +9430,8 @@
       "backShort": "返回",
       "addGitHubAccess": "新增存放庫或組織",
       "addBack": "重新新增",
-      "addBackNamed": "重新新增 {{name}}"
+      "addBackNamed": "重新新增 {{name}}",
+      "manageOn": "在 {{host}} 上管理"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -9721,7 +9731,9 @@
       "needsSlack": "請先將 {{name}} 新增到 Slack，才能從你的工作區中選擇人員。",
       "noMatchDetail": "可以新增 Slack 工作區 {{workspace}} 中的成員、訪客以及來自其他組織的人員。其他人會收到一則私密提示，可藉此向你申請存取權限。",
       "add": "新增",
-      "allAdded": "他們已經可以提問"
+      "allAdded": "他們已經可以提問",
+      "noneYet": "目前沒有其他人可新增",
+      "needsUpdate": "更新後即可新增來自 {{services}} 的人員"
     },
     "linear": {
       "whoCanAsk": {
@@ -9993,7 +10005,33 @@
       "backLabel": "Bots",
       "reconnecting": "正在重新連線至 {{owner}} 的電腦…"
     },
-    "newAgentChatUnavailable": "無法使用"
+    "newAgentChatUnavailable": "無法使用",
+    "discord": {
+      "whoCanAsk": {
+        "search": "搜尋角色或人員",
+        "emptyHint": "請他們先在 {{server}} 中提及 @Orca。",
+        "rolesHeading": "Discord 身分組",
+        "peopleIn": "曾在 {{server}} 出現的使用者",
+        "noMatch": "找不到符合「{{query}}」的身分組或使用者"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "請他們先傳訊息給 {{handle}}。",
+        "search": "搜尋 Telegram 中的人員",
+        "heading": "Telegram 中的人員",
+        "noMatch": "找不到符合「{{query}}」的人員"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "將 {{name}} 加入{{service}}群組，或請他們先傳訊息給它。",
+        "searchInWithGroups": "在 {{org}} 中搜尋群組或人員",
+        "groupsHeading": "{{service}} 群組",
+        "peopleIn": "{{org}} 中的人員",
+        "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員"
+      }
+    }
   },
   "hostMutation": {
     "renameOffline": "{{host}} 已離線。你的文字會保留在這裡，直到可以儲存為止。",
