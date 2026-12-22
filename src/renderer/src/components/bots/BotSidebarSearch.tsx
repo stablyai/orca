@@ -84,11 +84,13 @@ export function BotSidebarSearchHost({
   search,
   panel,
   fillHeight = false,
+  shortcutTargetsVisible = true,
   children
 }: {
   search: BotSidebarSearchState
   panel: SearchPanelProps
   fillHeight?: boolean
+  shortcutTargetsVisible?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   const { open, showingResults, setHasQuery, regionRef, select, supersede, cancel } = search
@@ -145,6 +147,7 @@ export function BotSidebarSearchHost({
           onSelect={select}
           onSupersede={supersede}
           menuActions={menuActions}
+          shortcutTargetsVisible={shortcutTargetsVisible}
           onHasQueryChange={setHasQuery}
         />
       ) : null}
@@ -168,12 +171,14 @@ function BotSidebarSearchPanel({
   onSelect,
   onSupersede,
   menuActions,
+  shortcutTargetsVisible,
   onHasQueryChange
 }: Pick<SearchPanelProps, 'entries' | 'allEntries'> & {
   bots: readonly Bot[]
   onSelect: BotSidebarSearchState['select']
   onSupersede: BotSidebarSearchState['supersede']
   menuActions: BotSearchResultMenuActions
+  shortcutTargetsVisible: boolean
   onHasQueryChange: (hasQuery: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -230,7 +235,7 @@ function BotSidebarSearchPanel({
     [readRowPurpose, rosterPurposes, memberNames]
   )
   const result = useMemo(() => search(query, readPurpose), [search, query, readPurpose])
-  useBotSearchShortcutTargets(hasQuery, result.matches, onSelect)
+  useBotSearchShortcutTargets(hasQuery && shortcutTargetsVisible, result.matches, onSelect)
   // Before the first paint, so the open field never shows at a height typing would then change.
   useLayoutEffect(() => {
     const input = inputRef.current

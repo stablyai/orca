@@ -271,10 +271,10 @@ export function useGlobalKeybindings(args: {
     const onSecondaryWindowKeyDown = (e: KeyboardEvent): void =>
       routeSecondaryWindowShortcut?.(e, doubleTapReader.readKeyDown(e), shortcutStateRef.current)
     const onKeyDown = (e: KeyboardEvent & { doubleTapModifier?: PhysicalModifierToken }): void => {
+      const detected = doubleTapReader.readKeyDown(e)
       if (routePairedWebBotShortcut(e, shortcutStateRef.current, notifyTerminalCapture)) {
         return
       }
-      const detected = doubleTapReader.readKeyDown(e)
       if (e.repeat) {
         return
       }

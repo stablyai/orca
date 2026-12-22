@@ -238,6 +238,7 @@ export function SidebarBotsSectionContent({
         <BotSidebarSearchHost
           search={search}
           fillHeight={windowScoped}
+          shortcutTargetsVisible={sidebarOpen}
           panel={{
             entries: arranged,
             allEntries: savedEntries,

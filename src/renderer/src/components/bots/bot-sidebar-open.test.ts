@@ -245,6 +245,59 @@ describe('bot sidebar and workspace open', () => {
     }
   )
 
+  it('cancels a routed numbered Home when the sender picks another tab', async () => {
+    const previousApi = window.api
+    const delivered = Promise.withResolvers<BotOpenRequest>()
+    Object.defineProperty(window, 'api', {
+      configurable: true,
+      value: {
+        ...previousApi,
+        ownership: {
+          openBot: async (request: BotOpenRequest) => {
+            delivered.resolve(request)
+            return { ok: true }
+          }
+        }
+      }
+    })
+    try {
+      useAppStore.setState({ activeWorktreeId: HOME_KEY, activeView: 'terminal' })
+      useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+        entityId: 'thread-1',
+        label: 'Thread 1',
+        activate: true
+      })
+      const newerTab = useAppStore.getState().createUnifiedTab(HOME_KEY, 'agent-session', {
+        entityId: 'thread-2',
+        label: 'Thread 2',
+        activate: false
+      })
+      setWindowOwnershipSnapshot(
+        {
+          claims: [],
+          ownerByWorkspace: { [workspaceIdentityOf('local', HOME_KEY)]: 'bot-win-1' }
+        },
+        { hydrated: true }
+      )
+      const opening = openBotHomeTab(BOT, { requireHome: true })
+      const request = await delivered.promise
+      const activation = Promise.withResolvers<boolean>()
+      const ownerStarted = Promise.withResolvers<void>()
+      const owner = receiveReviewOpen(request.reviewId!, (signal) => {
+        ownerStarted.resolve()
+        return activation.promise.then((opened) => opened && !signal.aborted)
+      })
+      await ownerStarted.promise
+      useAppStore.getState().activateTab(newerTab.id, { worktreeId: HOME_KEY })
+      activation.resolve(true)
+      await expect(opening).resolves.toBe(false)
+      await owner
+      expect(useAppStore.getState().getActiveTab(HOME_KEY)?.id).toBe(newerTab.id)
+    } finally {
+      Object.defineProperty(window, 'api', { configurable: true, value: previousApi })
+    }
+  })
+
   it('preserves a bot’s open non-Home chat when switching to another bot and back from the sidebar', async () => {
     mocks.rpc.mockImplementation(async () => ({}))
     useAppStore.setState({

@@ -172,17 +172,33 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     const routingIntent = confirmation
       ? watchChatOpenIntent(undefined, () => confirmation.abort())
       : undefined
+    const routingPickFence = confirmation
+      ? watchChatOpenPickFence({
+          worktreeId:
+            useAppStore.getState().activeWorktreeId ?? folderWorkspaceKey(bot.folderWorkspaceId),
+          sessionId: bot.chatSessionId ?? undefined,
+          onSuperseded: () => confirmation.abort()
+        })
+      : undefined
     try {
       const routed = await routeBotHomeTabToOwner(
         bot,
-        readChatSessionId,
-        () => options?.current?.() !== false && !routingIntent?.moved(),
+        async () => {
+          const sessionId = await readChatSessionId()
+          routingPickFence?.setSessionId(sessionId)
+          return sessionId
+        },
+        () =>
+          options?.current?.() !== false &&
+          !routingIntent?.moved() &&
+          routingPickFence?.stillWanted() !== false,
         { draft: options?.draft, confirmation: confirmation?.signal }
       )
       if (routed !== null) {
         return routed
       }
     } finally {
+      routingPickFence?.stop()
       routingIntent?.stop()
     }
   }
