@@ -109,6 +109,8 @@ const IF_OPERATOR_SEPARATORS = ' \t,;'
 const CMD_WORD_TERMINATORS = ' \t&|<>()"^:/'
 const COMMAND_PREFIX_CHARS = ' \t@('
 const NOT_CALLED_WORDS = new Set(['call', 'goto', 'if'])
+// CALL re-expands paths. Require a blank since even cd/d can be a batch file (cd\d.cmd).
+const PATH_AND_ENV_BUILTIN = /^(?:cd|chdir|pushd|set)[ \t]/i
 
 // call returns from npm/pnpm batch shims but cannot run if, for, rem, labels or ( ) blocks,
 // so call each command those statements run instead of the whole line.
@@ -197,9 +199,8 @@ function callEachCommand(
       continue
     }
     atCommandStart = false
-    // CALL expands %variables% a second time, which can redirect a literal checkout path.
-    const nativePathCommand = state.scopedExit && (word === 'pushd' || word === 'set')
-    if (char !== ')' && !NOT_CALLED_WORDS.has(word) && !nativePathCommand) {
+    const builtin = PATH_AND_ENV_BUILTIN.test(line.slice(index))
+    if (char !== ')' && !builtin && !NOT_CALLED_WORDS.has(word)) {
       text += `${line.slice(copied, index)}call `
       copied = index
       // Change only the command token, never an argument (e.g. cmd /c exit 3) or an existing /b.

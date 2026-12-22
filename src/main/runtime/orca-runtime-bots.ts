@@ -53,6 +53,9 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
   protected servedOrcaProfileId: string | null = null
 
   serveOrcaProfile(profileId: string): void {
+    if (this.servedOrcaProfileId && this.servedOrcaProfileId !== profileId) {
+      this.botItems.slackDrain?.resetForSwitch()
+    }
     this.servedOrcaProfileId = profileId
   }
   /** The host's access-request store, once the desktop connector starts it; null on a host without one. */
@@ -333,25 +336,16 @@ export abstract class OrcaRuntimeWithBots extends OrcaRuntimeWithBotTeamShare {
     }
   }
 
-  /** Something a bot's settings or cards show changed on this host; windows and phones re-read.
-   *  Unscoped, every reader re-reads. */
-  notifyBotsChanged(scope: BotChangeScope = {}): void {
-    this.botChangeNotices.changed(scope)
-  }
+  notifyBotsChanged = (scope: BotChangeScope = {}): void => this.botChangeNotices.changed(scope)
 
-  /** The agents shared with this computer's account changed. Sent with no bots of its own too: a
-   *  phone listing those agents reads the notice. */
+  /** Connector settings can change before this host has any bots. */
+  notifyConnectorStatusChanged = (): void => this.botChangeNotices.connectorStatusChanged()
   readonly notifySharedBotsChanged = (): void => this.emitBotsChanged({ kinds: ['bot'] })
-
   private emitBotsChanged(scope: BotChangeScope): void {
     this.notifier?.botsChanged?.(scope)
     this.emitClientEvent({ type: 'botsChanged', ...scope })
   }
-
-  /** This host's waiting access requests changed; windows and phones re-read them. */
-  notifyBotAccessRequestsChanged(): void {
-    this.botChangeNotices.changed({ kinds: ['access'] })
-  }
+  notifyBotAccessRequestsChanged = (): void => this.botChangeNotices.changed({ kinds: ['access'] })
 
   /** A group's room, members or latest message changed; windows and phones re-read the groups, and
    *  open rooms of `groupIds` (every room when absent) re-read their page. */

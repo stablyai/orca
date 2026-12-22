@@ -14,6 +14,8 @@ import { botHostTarget, forEachBotHost, type BotRef } from './bot-hosts'
 type ByBot<T> = Readonly<Record<string, T>>
 
 export type BotHostPerBotRead<T> = {
+  /** Same last publication as useValue, including while refreshing. Use peek for confirmed data. */
+  lastValue: (bot: BotRef) => T | undefined
   /** The bot's value; undefined when none, or from a host without the method. */
   useValue: (bot: BotRef | null) => T | undefined
   /** Every host's values, by host then bot id. Passing enabled=false avoids starting reads. */
@@ -203,6 +205,7 @@ export function createBotHostPerBotRead<T, Answer>(args: {
   const snapshot = (): ReadonlyMap<ExecutionHostId, ByBot<T>> => byHost
 
   return {
+    lastValue: (bot) => snapshot().get(bot.hostId)?.[bot.id],
     useValue: (bot) => {
       const all = useSyncExternalStore(
         bot ? subscribe : subscribeNoop,

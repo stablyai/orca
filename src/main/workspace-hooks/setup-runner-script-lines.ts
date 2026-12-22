@@ -10,9 +10,7 @@ export function* iterateLfScriptLines(script: string): Generator<string> {
     lineStart = index + 1
   }
 
-  if (lineStart <= script.length) {
-    yield script.slice(lineStart)
-  }
+  yield script.slice(lineStart)
 }
 
 export function normalizeCrlfScriptLineEndings(script: string): string {

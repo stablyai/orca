@@ -1,5 +1,6 @@
 import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
@@ -10,6 +11,13 @@ import type {
   WarpThemeImportSource
 } from '../../../shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookRowState } from './settings-api'
+import {
+  AGENT_HOOK_NOTICE_CHANNEL,
+  type AgentHookEdit,
+  type AgentHookNotice
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),
@@ -20,6 +28,21 @@ export const settingsApi = {
 
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) =>
     ipcRenderer.invoke('settings:set-perf-notice-off', args),
+
+  setAgentHookEnabled: (args: AgentHookEdit): Promise<AgentHookInstallStatus[]> =>
+    ipcRenderer.invoke('settings:set-agent-hook-enabled', args),
+
+  getAgentHookRows: (agents: string[]): Promise<AgentHookRowState[]> =>
+    ipcRenderer.invoke('settings:get-agent-hook-rows', agents),
+
+  onAgentHooksChanged: (callback: () => void): (() => void) =>
+    subscribeToIpc('agentHooks:changed', () => callback()),
+
+  onAgentHookNotice: (callback: (notice: AgentHookNotice) => void): (() => void) =>
+    subscribeToIpc(
+      AGENT_HOOK_NOTICE_CHANNEL,
+      (_event: Electron.IpcRendererEvent, notice: AgentHookNotice) => callback(notice)
+    ),
 
   setActiveRuntimeEnvironmentPreference: (args: { environmentId: string | null }) =>
     ipcRenderer.invoke('settings:set-active-runtime-environment-preference', args),
@@ -43,8 +66,7 @@ export const settingsApi = {
   onChanged: (callback: (updates: Record<string, unknown>) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, updates: Record<string, unknown>): void =>
       callback(updates)
-    ipcRenderer.on('settings:changed', listener)
-    return () => ipcRenderer.removeListener('settings:changed', listener)
+    return subscribeToIpc('settings:changed', listener)
   }
 } satisfies PreloadApi['settings']
 
@@ -57,7 +79,6 @@ export const agentCliAutoUpdateApi = {
   onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
       callback(state)
-    ipcRenderer.on('agentCliAutoUpdate:changed', listener)
-    return () => ipcRenderer.removeListener('agentCliAutoUpdate:changed', listener)
+    return subscribeToIpc('agentCliAutoUpdate:changed', listener)
   }
 }

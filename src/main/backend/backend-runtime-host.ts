@@ -1,9 +1,11 @@
+import { BackendTerminalPreview } from './backend-terminal-preview'
+import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
+import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams,
-  type BackendBootstrap,
-  type BackendDocumentBinding
+  type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
@@ -24,6 +26,7 @@ import {
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
+  type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -40,26 +43,20 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import {
-  installBackendAgentStatusPublisher,
-  registerBackendCoreIpcHandlers
-} from './backend-core-ipc-registration'
-import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
 
 export type DesktopBackendRuntimeHost = {
+  terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
   invokeControl(method: string, params: unknown, signal: AbortSignal): Promise<unknown>
-  invokeDocument(
-    binding: BackendDocumentBinding,
-    method: string,
-    params: unknown,
-    signal: AbortSignal
-  ): Promise<unknown>
+  invokeDocument: BackendDocumentOperation
 }
 
 export async function startDesktopBackendRuntimeHost(args: {
@@ -83,19 +80,16 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const hostSend = async (
+  const callHost = (params: BackendRuntimeCoreIpcHostParams) =>
+    control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, abortSignal)
+  const notifyHost = async (params: BackendRuntimeCoreIpcHostParams): Promise<void> => {
+    await callHost(params).catch(() => {})
+  }
+  const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
-    sendArgs: unknown[]
-  ): Promise<void> => {
-    await control
-      .call(
-        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-        { op: 'send', senderId, channel, args: sendArgs },
-        abortSignal
-      )
-      .catch(() => {})
-  }
+    args: unknown[]
+  ) => notifyHost({ op: 'send', senderId, channel, args })
   const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
   const coreIpcHost = createBackendCoreIpcHost({
@@ -117,25 +111,27 @@ export async function startDesktopBackendRuntimeHost(args: {
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
         : {}),
-      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerPublisherCleanup) => {
-        installBackendAgentStatusPublisher({
-          runtime,
-          agentHookServer,
-          hostSend,
-          registerCleanup: registerPublisherCleanup
-        })
-      },
+      installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
+        installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
           (method, params, signal) => control.call(method, params, signal),
           abortSignal
         )
+      },
+      prepareFirstRunEducation: async (store) => {
+        // First desktop callback after store load, before worktree recovery can launch Git.
+        if (process.platform === 'win32') {
+          registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
+        }
+        await prepareBackendFirstRunEducation(store, config)
       },
       runQuitHandlers,
       onProgress: progress,
@@ -159,45 +155,24 @@ export async function startDesktopBackendRuntimeHost(args: {
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void control
-    .call(
-      BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
-      { op: 'proxySettings', httpProxyUrl, httpProxyBypassRules },
-      abortSignal
-    )
-    .catch(() => {})
   terminalIpcHost.attachRuntime(runtime)
-  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
-  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  registerBackendCoreIpcHandlers({
-    registrar: coreIpcHost.registrar,
+  const previews = new BackendTerminalPreview(runtime)
+  registerCleanup(() => previews.dispose())
+  const onCoreIpcSenderCleanup = registerBackendIpcRows({
     userDataPath: config.paths.userData,
+    coreIpcHost,
     runtime,
     store,
     services: activatedServices,
-    hasLiveDesktopRenderer,
     hostSend,
-    hostTrash: async (path) => {
-      await control.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, { op: 'trash', path }, abortSignal)
-    },
-    onSenderCleanupRegistered: (cb) => {
-      onCoreIpcSenderCleanup = cb
-    }
-  })
-  registerBackendIntegrationIpcHandlers({
-    registrar: coreIpcHost.registrar,
-    runtime,
-    store,
-    services: activatedServices,
-    hasLiveDesktopRenderer,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId),
-    hostSend
+    callHost,
+    notifyHost,
+    registerCleanup
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
 
   return {
+    terminal: previews.withPty(terminalIpcHost.direct),
     async invokeControl(method, params, signal) {
       if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
         const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
@@ -205,7 +180,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         if (senderId !== undefined) {
           terminalIpcHost.cleanupSender(senderId)
           coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup?.(senderId)
+          onCoreIpcSenderCleanup(senderId)
         }
         return null
       }
@@ -242,7 +217,10 @@ export async function startDesktopBackendRuntimeHost(args: {
             method: rpc.method,
             params: rpc.params
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method)
+          {
+            ...desktopRuntimeDispatchOptions(rpc.connectionId, signal, rpc.method),
+            windowKey: rpc.windowKey
+          }
         )
       }
       if (method === BACKEND_RUNTIME_SUBSCRIBE_METHOD) {
@@ -278,7 +256,7 @@ export async function startDesktopBackendRuntimeHost(args: {
               } catch {}
             })
           },
-          desktopRuntimeDispatchOptions(rpc.connectionId, signal)
+          { ...desktopRuntimeDispatchOptions(rpc.connectionId, signal), windowKey: rpc.windowKey }
         )
         if (emittedError) {
           await eventTail
