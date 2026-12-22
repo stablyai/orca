@@ -184,8 +184,9 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
+  // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
   return byEnt || mentionRe.test(text.toLowerCase())
 }
