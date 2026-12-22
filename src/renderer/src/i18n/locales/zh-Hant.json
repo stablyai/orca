@@ -35513,10 +35513,10 @@
       "keep": "保留",
       "keepFailed": "無法儲存「應用程式導覽列」的設定。請再試一次。",
       "keptTitle": "已開啟「應用程式導覽列」和「活動中心」",
-      "keptDescription": "你可以隨時到「設定 › 實驗性」調整或關閉這兩項功能。",
+      "keptDescription": "你可以隨時到「設定」調整或關閉這兩項功能。",
       "openSettings": "開啟設定",
       "declinedTitle": "「應用程式導覽列」維持關閉",
-      "declinedDescription": "你可以隨時到「設定 › 實驗性」開啟「應用程式導覽列」。"
+      "declinedDescription": "你可以隨時到「設定 › 外觀」開啟「應用程式導覽列」。"
     }
   },
   "chats": {
@@ -36121,6 +36121,11 @@
     "failedDiskFull": "你的磁碟已滿。",
     "failedNotFound": "Orca 在這台電腦上找不到 {{agent}}。",
     "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
-    "failedSave": "Orca 無法儲存你的設定。"
+    "failedSave": "Orca 無法儲存你的設定。",
+    "noticeTitle": "代理程式即時狀態已開啟",
+    "noticeBody": "Orca 已設定 CLI 掛鉤，讓你查看代理程式何時正在工作、等待你的輸入或已完成。",
+    "noticeSettingsLink": "設定 › 代理程式",
+    "turnOff": "關閉",
+    "gotIt": "知道了"
   }
 }
