@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const ClientMetadataDocument = lazyZodSchema(() =>
-  z.object({
+  z.looseObject({
     client_id: z.string(),
     redirect_uris: z.array(z.string()),
     grant_types: z.array(z.string()),
