@@ -110,13 +110,15 @@ export function MobileBotToolAddedCard({
       .request(client, { botId, name: tool.name })
       .then((response) => {
         botToolRemove.interpret(response)
-        return read()
+        // The host took it off, so the row says so now rather than after another read.
+        setOwn((tools) => (tools ?? []).filter((entry) => entry.name !== tool.name))
+        sheet.close()
       })
-      // Open until the row knows it is gone, so a failed read still shows its error.
-      .then(() => sheet.close())
-      .catch((caught: unknown) =>
+      .catch((caught: unknown) => {
         setError(caught instanceof Error ? caught.message : String(caught))
-      )
+        // Closed while it waited, the row alone would hide that the tool is still there.
+        sheet.show()
+      })
       .finally(() => setBusy(false))
   }
   // Signing in opens the browser; the sheet waits under it for the address pasted back.
