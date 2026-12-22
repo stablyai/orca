@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
@@ -24,6 +24,7 @@ function LimitLine({
   turnItemId
 }: Member & { turnItemId: string }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const target = botTarget({ hostId })
   const feed = useMemo(() => getStructuredAgentSessionStatusFeed(target), [target])
   useEffect(() => feed.activate(), [feed])
@@ -35,5 +36,5 @@ function LimitLine({
     subscribe,
     () => feed.getSnapshot().get(sessionId)?.usageLimitContinue
   )
-  return <p className="text-sm">{botGroupLimitText(t, turnItemId, cut, useNow(60_000))}</p>
+  return <p className="text-sm">{botGroupLimitText(t, turnItemId, cut, useNow(60_000), locale)}</p>
 }

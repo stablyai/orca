@@ -250,6 +250,10 @@ async function settleReply(
     if (!source || !currentTurn) {
       return
     }
+    // A cut read late never takes back the answer a later turn finished.
+    if (!finished && typeof currentTurn.reply === 'string') {
+      return
+    }
     if (place && wakeOperation) {
       // Rollback reads this same intent by its native turn after the settled wake is gone.
       const promoted = { ...intent, after: place.after, endedAt: at }
