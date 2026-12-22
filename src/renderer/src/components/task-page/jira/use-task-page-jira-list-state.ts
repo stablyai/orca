@@ -63,20 +63,22 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   const [jiraJqlRejection, setJiraJqlRejection] = useState<JiraJqlRejection | null>(null)
   const [jiraSearchInput, setRawJiraSearchInput] = useState('')
   const [appliedJiraSearch, setRawAppliedJiraSearch] = useState('')
-  const [jiraSortedQuery, setJiraSortedQuery] = useState<string | null>(null)
-  const setAppliedJiraSearch = useCallback((query: string) => {
-    setJiraSortedQuery(null)
-    setRawAppliedJiraSearch(query)
+  const [jiraResult, setJiraResult] = useState({ query: '', sortedLocally: false })
+  const setJiraResultQuery = useCallback((query: string) => {
+    setJiraResult((prev) => (prev.query === query ? prev : { query, sortedLocally: false }))
   }, [])
-  const applyTypedJiraSearch = useCallback(
+  const restoreJiraOrder = useCallback((query: string) => {
+    setJiraResult((prev) =>
+      prev.query === query.trim() ? { ...prev, sortedLocally: false } : prev
+    )
+  }, [])
+  const setAppliedJiraSearch = useCallback(
     (query: string) => {
-      if (query.trim() !== appliedJiraSearch.trim()) {
-        setAppliedJiraSearch(query)
-      }
+      restoreJiraOrder(query)
+      setRawAppliedJiraSearch(query)
     },
-    [appliedJiraSearch, setAppliedJiraSearch]
+    [restoreJiraOrder]
   )
-  const [jiraResultQuery, setJiraResultQuery] = useState('')
   const [jiraHasWorkspace, setJiraLinkedView] = useState(loadJiraLinkedView)
   const setJiraHasWorkspace = useCallback((enabled: boolean) => {
     setJiraLinkedView(enabled)
@@ -96,7 +98,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
       setJiraSearchInput(jql)
       setAppliedJiraSearch(jql)
     },
-    [setJiraSearchInput]
+    [setAppliedJiraSearch, setJiraSearchInput]
   )
   const savedFilters = useTaskPageJiraSavedFilters(model, setSavedFilterQuery)
   const applyJiraSavedFilter = (filter: JiraSavedFilter) => {
@@ -107,6 +109,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     favourites.applyJiraFavouriteFilter(filter, savedFilters.clearJiraSavedFilterSelection, () => {
       setRawJiraSearchInput('')
       setAppliedJiraSearch('')
+      restoreJiraOrder(filter.jql)
       setJiraHasWorkspace(false)
     })
   const quickFilters = useTaskPageJiraQuickFilters(model)
@@ -136,9 +139,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     jiraOrderBy === 'updated' ? 'desc' : 'asc'
   )
   const keepsJiraOrder =
-    jiraSortedQuery !== jiraResultQuery &&
-    mayBeJql(jiraResultQuery) &&
-    hasJiraJqlOrderBy(jiraResultQuery)
+    !jiraResult.sortedLocally && mayBeJql(jiraResult.query) && hasJiraJqlOrderBy(jiraResult.query)
   const effectiveJiraOrderBy = keepsJiraOrder ? null : jiraOrderBy
   const [prioritySnapshot, setPrioritySnapshot] = useState<{
     scopeKey: string
@@ -215,7 +216,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
   }, [prioritiesEnabled, jiraPrioritySiteIdsKey, priorityScopeKey, owner])
   const handleJiraSort = useCallback(
     (column: JiraIssueSortColumn) => {
-      setJiraSortedQuery(jiraResultQuery)
+      setJiraResult((prev) => ({ ...prev, sortedLocally: true }))
       if (effectiveJiraOrderBy === column) {
         setJiraOrderDirection((prevDir) => (prevDir === 'asc' ? 'desc' : 'asc'))
       } else {
@@ -223,7 +224,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
         setJiraOrderDirection(column === 'updated' || column === 'status' ? 'desc' : 'asc')
       }
     },
-    [effectiveJiraOrderBy, jiraResultQuery]
+    [effectiveJiraOrderBy]
   )
   return Object.assign(model, {
     jiraHasWorkspace,
@@ -249,7 +250,7 @@ export function useTaskPageJiraListState(model: TaskPageLinearViewStateModel) {
     setJiraSearchInput,
     appliedJiraSearch,
     setAppliedJiraSearch,
-    applyTypedJiraSearch,
+    applyTypedJiraSearch: setRawAppliedJiraSearch,
     setJiraResultQuery,
     activeJiraPreset,
     setActiveJiraPreset,
