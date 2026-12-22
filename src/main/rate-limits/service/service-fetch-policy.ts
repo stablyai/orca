@@ -76,12 +76,20 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
     })
   }
 
+  protected isClaudeOAuthUsageEnabled(): boolean {
+    return this.claudeOAuthUsageEnabledResolver?.() ?? true
+  }
+
   protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
     return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
   }
 
   protected isProviderUsageEnabled(provider: GatedUsageProvider): boolean {
     return this.providerUsageGate.isEnabled(provider, this.usageViewers > 0)
+  }
+
+  protected isProviderActiveForPolling(provider: ActiveRateLimitProvider): boolean {
+    return this.providerUsageGate.isActiveForPolling(provider, this.usageViewers > 0)
   }
 
   protected providerUsageAbortSignal(provider: GatedUsageProvider): AbortSignal {

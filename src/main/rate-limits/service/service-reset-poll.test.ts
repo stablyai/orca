@@ -1,7 +1,6 @@
 import { EventEmitter } from 'node:events'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { publishSystemResume, publishSystemSuspend } from '../../power/system-power-lifecycle'
 import type * as Lifecycle from './service-window-lifecycle'
 import { RateLimitService } from './rate-limit-service'
 
@@ -89,7 +88,6 @@ it('coalesces simultaneous buckets, ignores the old period and keeps the origina
   win.emit('blur')
   focused = true
   win.emit('focus')
-  publishSystemResume()
   service.addUsageViewer()
   service.addUsageViewer()
   await vi.advanceTimersByTimeAsync(9 * minute - 15_001)
@@ -121,28 +119,19 @@ it.each(['switch', 'disable'])(
   }
 )
 
-it.each(['sleep', 'unwatched'])(
-  'covers a missed reset once after %s and waits out Retry-After',
-  async (pause) => {
-    service.hold = pause === 'unwatched' ? start + 9 * minute : 0
-    const release = service.addUsageViewer()
-    service.start()
-    await vi.advanceTimersByTimeAsync(minute)
-    if (pause === 'sleep') {
-      publishSystemSuspend()
-      vi.setSystemTime(start + 8 * minute)
-      publishSystemResume()
-    } else {
-      release()
-      await vi.advanceTimersByTimeAsync(7 * minute)
-      service.addUsageViewer()
-      await vi.advanceTimersByTimeAsync(minute - 1)
-      expect(service.reads).toEqual(['regular'])
-    }
-    await vi.advanceTimersByTimeAsync(1)
-    expect(service.reads).toEqual(['regular', 'codex'])
-  }
-)
+it('covers a missed reset once when watched again and waits out Retry-After', async () => {
+  service.hold = start + 9 * minute
+  const release = service.addUsageViewer()
+  service.start()
+  await vi.advanceTimersByTimeAsync(minute)
+  release()
+  await vi.advanceTimersByTimeAsync(7 * minute)
+  service.addUsageViewer()
+  await vi.advanceTimersByTimeAsync(minute - 1)
+  expect(service.reads).toEqual(['regular'])
+  await vi.advanceTimersByTimeAsync(1)
+  expect(service.reads).toEqual(['regular', 'codex'])
+})
 
 it('bounds a moving near reset to one check per poll and leaves rolling five-hour windows alone', async () => {
   service.ends = [1000]

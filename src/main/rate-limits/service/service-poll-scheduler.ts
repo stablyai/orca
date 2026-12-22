@@ -1,4 +1,3 @@
-import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isNonRetryableScheduledFailure } from './service-claude-freshness'
 import {
@@ -191,19 +190,11 @@ export class UsagePollScheduler {
   private wasWatched = false
   private lastRegularPollAt = 0
 
-  private offResume?: () => void
-
-  start(resync: () => void): void {
-    this.offResume ??= onSystemResume(() => {
-      this.clear()
-      resync()
-    })
+  start(): void {
     this.started = true
   }
 
   stop(): void {
-    this.offResume?.()
-    this.offResume = undefined
     this.started = false
     this.tickInFlight = false
     this.wasWatched = false

@@ -2,6 +2,7 @@ import { isBackgroundRefreshSuspended } from '../../power/system-power-lifecycle
 import { nextReset } from './service-reset-poll'
 import { RateLimitServiceFetchQueue } from './service-fetch-queue'
 import {
+  collectActiveProviderStates,
   computeNextFailureRetryAt,
   dueScheduledFailureRetryProviders,
   planActiveWindowRefresh,
@@ -15,6 +16,7 @@ import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   DEFERRED_STARTUP_ACTIVE_REFRESH_MS,
   normalizePollingInterval,
+  type ActiveProviderState,
   type ActiveRateLimitProvider,
   type ActiveWindowRefreshPlan
 } from './service-types'
@@ -57,6 +59,10 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     })
   }
 
+  protected stopTimer(): void {
+    this.pollScheduler.stop()
+  }
+
   protected scheduleDeferredStartupRefresh(): void {
     this.clearDeferredStartupRefresh()
     this.deferredStartupRefreshTimer = setTimeout(() => {
@@ -78,6 +84,14 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     return isWatchedRateLimitWindow(this.usageViewers, this.mainWindow)
   }
 
+  protected getActiveProviderState(state = this.state): ActiveProviderState[] {
+    return collectActiveProviderStates(
+      state,
+      (provider) => this.isProviderActiveForPolling(provider),
+      this.isClaudeOAuthUsageEnabled()
+    )
+  }
+
   protected getActiveWindowRefreshPlan(now: number): ActiveWindowRefreshPlan {
     return planActiveWindowRefresh({
       now,
@@ -92,29 +106,12 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     })
   }
 
-  private readonly singleFetchers: Partial<Record<ActiveRateLimitProvider, () => Promise<void>>> = {
-    claude: () => this.fetchClaudeOnly(),
-    codex: () => this.fetchCodexOnly(),
-    kimi: () => this.fetchKimiOnly(),
-    grok: () => this.fetchGrokOnly(),
-    cursor: () => this.fetchCursorOnly(),
-    copilot: () => this.fetchCopilotOnly(),
-    'opencode-go': () => this.fetchOpenCodeGoOnly(),
-    zcode: () => this.fetchZcodeOnly(),
-    deepseek: () => this.fetchDeepSeekOnly()
-  }
-
   private planReset(now: number) {
-    if (isBackgroundRefreshSuspended()) {
-      return { at: Infinity, provider: undefined }
-    }
     const state = { ...this.state, antigravity: this.publishedAntigravity() }
     return nextReset({
-      active: this.getActiveProviderState(state).filter(({ provider: p }) =>
-        p === 'antigravity'
-          ? !this.isAntigravityFetching
-          : !this.isFetching && this.singleFetchers[p]
-      ),
+      active: isBackgroundRefreshSuspended() ? [] : this.getActiveProviderState(state),
+      busy: this.isFetching,
+      antigravityBusy: this.isAntigravityFetching,
       admitted: this.resetReads,
       last: this.lastActiveFailureRetryAtByProvider,
       claudeCheckedAt: this.lastClaudeCheckCompletedAt,
@@ -123,10 +120,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     })
   }
 
-  protected async runActiveWindowRefreshPlan(
-    plan: ActiveWindowRefreshPlan,
-    reset = false
-  ): Promise<void> {
+  protected async runActiveWindowRefreshPlan(plan: ActiveWindowRefreshPlan): Promise<void> {
     if (plan.kind === 'none' || this.isWithinRefetchLimit(this.fetchThrewAt)) {
       return
     }
@@ -144,7 +138,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     const sharedProviders = plan.providers.filter((provider) => provider !== 'antigravity')
     if (plan.providers.includes('antigravity') && !this.isAntigravityLaneBusy()) {
       this.lastActiveFailureRetryAtByProvider.antigravity = Date.now()
-      void this.fetchAntigravityOnly({ switchRetry: reset }).catch(() => {})
+      void this.fetchAntigravityOnly().catch(() => {})
     }
     if (sharedProviders.length === 0 || this.isFetching) {
       if (this.isFetching && sharedProviders.includes('kimi') && this.state.kimi === null) {
@@ -156,8 +150,14 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     sharedProviders.forEach((provider) => {
       this.lastActiveFailureRetryAtByProvider[provider] = now
     })
+    const singleFetchers: Partial<Record<ActiveRateLimitProvider, () => Promise<void>>> = {
+      claude: () => this.fetchClaudeOnly(),
+      codex: () => this.fetchCodexOnly(),
+      kimi: () => this.fetchKimiOnly(),
+      grok: () => this.fetchGrokOnly()
+    }
     for (const provider of sharedProviders) {
-      await this.singleFetchers[provider]?.()
+      await singleFetchers[provider]?.()
     }
   }
 
@@ -262,7 +262,7 @@ export abstract class RateLimitServicePolling extends RateLimitServiceFetchQueue
     if (provider && at <= now) {
       this.resetReads.add(provider)
       const plan: ActiveWindowRefreshPlan = { kind: 'providers', providers: [provider] }
-      void this.runActiveWindowRefreshPlan(plan, true).catch(() => {})
+      void this.runActiveWindowRefreshPlan(plan).catch(() => {})
     }
   }
 

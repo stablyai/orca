@@ -3,12 +3,15 @@ import { validResetAt } from '../../../shared/agent-usage/rate-limits/rate-limit
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   MIN_REFETCH_MS,
+  INDIVIDUALLY_REFRESHABLE_PROVIDERS,
   type ActiveProviderState,
   type ActiveRateLimitProvider
 } from './service-types'
 
 export function nextReset(args: {
   active: ActiveProviderState[]
+  busy: boolean
+  antigravityBusy: boolean
   admitted: ReadonlySet<ActiveRateLimitProvider>
   last: Record<ActiveRateLimitProvider, number>
   claudeCheckedAt: number | null
@@ -19,6 +22,12 @@ export function nextReset(args: {
   let provider: ActiveRateLimitProvider | undefined
   const stagger = Math.max(...Object.values(args.last)) + INACTIVE_CODEX_PROBE_STAGGER_MS
   for (const { provider: p, limits } of args.active) {
+    if (
+      !INDIVIDUALLY_REFRESHABLE_PROVIDERS.has(p) ||
+      (p === 'antigravity' ? args.antigravityBusy : args.busy)
+    ) {
+      continue
+    }
     if (limits?.status !== 'ok' || args.admitted.has(p)) {
       continue
     }

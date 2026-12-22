@@ -37,7 +37,6 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
       if (next !== published) {
         published = next
         if (this.isProviderUsageEnabled('antigravity')) {
-          this.syncPollTimer()
           this.pushToRenderer()
         }
       }
@@ -119,7 +118,6 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     }
   }
 
-  protected abstract syncPollTimer(): void
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
   protected abstract isProviderUsageEnabled(provider: 'antigravity'): boolean
 
