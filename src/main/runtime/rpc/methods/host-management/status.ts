@@ -33,8 +33,12 @@ export const STATUS_METHODS = [
       // (updates are the owner's); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
+      const bundleReady = ensureBundledMobileWebBundleCheckedAsync()
       if (share) {
-        const { appVersion } = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
+        const [{ appVersion }] = await Promise.all([
+          getRemoteServerUpdaterSnapshot(runtime.getRuntimeId()),
+          bundleReady
+        ])
         return share({ ...runtime.getStatus(), appVersion })
       }
       // Bound friendly-name waiting below the CLI status timeout; slow lookup falls back to hostname, never host-down.
@@ -42,7 +46,7 @@ export const STATUS_METHODS = [
       const [, hostMachine] = await Promise.all([
         runtime.machineNameReady(),
         readHostMachineWithin(MACHINE_NAME_PUBLISH_WAIT_MS),
-        ensureBundledMobileWebBundleCheckedAsync(),
+        bundleReady,
         warmGitBashAvailabilityWithin(MACHINE_NAME_PUBLISH_WAIT_MS)
       ])
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
