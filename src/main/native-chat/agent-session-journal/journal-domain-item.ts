@@ -1,7 +1,7 @@
 import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
 import { capturePRPendingAction } from '../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from './journal-tool-output-cap'
-import { PULL_REQUEST_EVENT_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
+import { isPullRequestNoticePresentation } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { JournalSqlScope } from './journal-sql-scope'
 import {
   journalDomainNewestTurn,
@@ -294,7 +294,7 @@ export function applyJournalDomainItem(
     {
       fence: row.fence,
       observedAt:
-        row.body.kind === 'status' && row.body.presentation === PULL_REQUEST_EVENT_PRESENTATION
+        row.body.kind === 'status' && isPullRequestNoticePresentation(row.body.presentation)
           ? 0
           : row.ts
     }

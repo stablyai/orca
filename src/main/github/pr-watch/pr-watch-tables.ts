@@ -1,3 +1,4 @@
+import { deletePRReviewDeliveries, ensurePRReviewDeliveryTable } from './pr-review-deliveries'
 import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
@@ -72,6 +73,7 @@ CREATE TABLE IF NOT EXISTS pr_check_contexts (
   PRIMARY KEY (pr_key, head_sha, context)
 );
 `)
+  ensurePRReviewDeliveryTable(db)
 }
 
 export type PRChatActionKind = 'opened' | 'pushed'
@@ -195,6 +197,7 @@ export function deletePRWatchChats(db: Database.Database, chatIds: readonly stri
     deliveries.run(chatId)
     pending.run(chatId)
   }
+  deletePRReviewDeliveries(db, chatIds)
   db.exec(`
 DELETE FROM pr_check_events WHERE id NOT IN (SELECT event_id FROM pr_event_deliveries);
 DELETE FROM pr_pending_heads WHERE pr_key NOT IN (SELECT ${PR_KEY_SQL} FROM pr_chat_actions);

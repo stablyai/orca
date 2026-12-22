@@ -1,7 +1,6 @@
 import { orderPRWatchOutcome } from './pr-watch-outcome-order'
 import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
-// The host's CI-line service: chats' verified PR actions start watches the pr-refresh queue reads;
-// each new final result on a head becomes one line in every chat that owned the PR when it landed.
+// Verified PR actions start watches that deliver CI and bot review notices to owning chats.
 
 import type * as reads from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { pullRequestKey } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
@@ -17,6 +16,7 @@ import {
   type PRWatchJob
 } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
+import { observePRReviewPosts, type PRReviewWatch } from './pr-review-observations'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
 import { PRPendingActionResume } from './pr-pending-action-resume'
@@ -29,7 +29,7 @@ import { prKeyOf, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-t
 const ACTION_WINDOW_MS = 14 * 24 * 60 * 60_000
 const STARTUP_SPACING_MS = 10_000
 
-type ChatWatch = { candidate: reads.GitHubPRRefreshCandidate; lastActionAt: number }
+type ChatWatch = PRReviewWatch & { lastActionAt: number }
 
 export class PRWatchService {
   private readonly chatWatches = new Map<string, ChatWatch>()
@@ -58,7 +58,12 @@ export class PRWatchService {
     this.earlierHeads = new PREarlierHeadJobs({
       database: deps.database,
       apply: (prKey, headSha, rollup) =>
-        this.inOrder(prKey, () => this.applyHeadRead(prKey, headSha, rollup, false)),
+        this.inOrder(prKey, () =>
+          this.deliveries.recordHead(
+            { prKey, headSha, rollup, isCurrentHead: false, observedAt: this.now() },
+            this.isStopped
+          )
+        ),
       logger: deps.logger,
       now: this.now
     })
@@ -119,6 +124,8 @@ export class PRWatchService {
     }
     this.resume.drain()
   }
+
+  private readonly isStopped = (): boolean => this.stopped
 
   private get stopped(): boolean {
     return this.deps.database.isClosed || !this.stopObserving
@@ -186,6 +193,7 @@ export class PRWatchService {
       return
     }
     this.chatWatches.set(prKey, {
+      ...existing,
       candidate,
       lastActionAt: Math.max(existing?.lastActionAt ?? 0, action.observedAt)
     })
@@ -247,11 +255,26 @@ export class PRWatchService {
     }
     const rollup = observedPRCheckRollup(outcome)
     if (rollup) {
-      await this.applyHeadRead(prKey, pr.headSha, rollup, true, outcome.fetchedAt)
+      await this.deliveries.recordHead(
+        { prKey, headSha: pr.headSha, rollup, isCurrentHead: true, observedAt: outcome.fetchedAt },
+        this.isStopped
+      )
       if (this.stopped) {
         return
       }
     }
+    const reviewChatIds = await observePRReviewPosts(
+      prKey,
+      this.chatWatches.get(prKey),
+      prWatchSettled(pr),
+      this.now(),
+      this.deps,
+      () => !this.stopped && this.activeCandidate(prKey) !== null
+    )
+    if (this.stopped) {
+      return
+    }
+    this.deliveries.owe(reviewChatIds)
     await (pr.state === 'merged' || pr.state === 'closed'
       ? this.deps.database.write({ kind: 'delete-moved', prKey })
       : this.earlierHeads.scheduleMoved(prKey, active))
@@ -267,35 +290,6 @@ export class PRWatchService {
     if (plan && nextDueAt !== null) {
       refresh.schedulePRWatchRead({ prKey }, active, nextDueAt, { defer: true, plan })
     }
-  }
-
-  private async applyHeadRead(
-    prKey: string,
-    headSha: string,
-    rollup: readonly unknown[],
-    isCurrentHead: boolean,
-    observedAt = this.now()
-  ): Promise<boolean> {
-    if (this.stopped) {
-      return false
-    }
-    const written = await this.deps.database.write({
-      kind: 'head',
-      read: {
-        prKey,
-        headSha,
-        rollup,
-        isCurrentHead,
-        observedAt
-      }
-    })
-    if (this.stopped) {
-      return written.final
-    }
-    for (const chatId of written.chatIds) {
-      this.deliveries.owe(chatId, this.deps.openJournal(chatId))
-    }
-    return written.final
   }
 
   private async sweepGoneChats(force: boolean): Promise<void> {
