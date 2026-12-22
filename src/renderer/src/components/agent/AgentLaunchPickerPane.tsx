@@ -11,10 +11,13 @@ import {
 import type { AgentPickerSetup } from '../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import {
   agentPickerDraft,
+  agentPickerLaunchSurface,
+  agentPickerSelectedProfile,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import { codexProfileChatOffered } from '@/lib/agent-session/launch/codex-profile-chat-support'
 import type { AgentLaunchPickerDropdownProps } from './AgentLaunchPickerDropdown'
 
 type Agent = AgentPickerEntry['agent']
@@ -74,17 +77,29 @@ export function AgentLaunchPickerPane(
   ) => {
     const draft = submitted ?? setup.getDraft()
     const accepted = draft && acceptAgentPickerArguments(entry, draft)
-    const picked = accepted && (surface ? { ...accepted, surface } : accepted)
+    // A profile can rule out the draft's chat surface even when no surface was named.
+    const resolved =
+      accepted && agentPickerLaunchSurface(accepted, surface ?? accepted.surface, chatTakesProfile)
+    const launchSurface =
+      surface || (accepted && resolved !== accepted.surface) ? resolved : undefined
+    const picked = accepted && (launchSurface ? { ...accepted, surface: launchSurface } : accepted)
     if (!picked || !setup.accept(picked, !close)) {
       return
     }
-    onPick(entry.agent, picked, entry, surface, permissionPicked.current, modelPicked)
+    onPick(entry.agent, picked, entry, launchSurface, permissionPicked.current, modelPicked)
     if (close) {
       onClose()
     }
   }
+  const profileSelected = Boolean(agentPickerSelectedProfile(setup.draft))
+  const chatTakesProfile =
+    entry.agent !== 'codex' || codexProfileChatOffered(entry.draftTarget?.executionHostId)
+  const openEntry: AgentPickerEntry =
+    profileSelected && !chatTakesProfile && entry.surfaces.includes('terminal')
+      ? { ...entry, surfaces: ['terminal'], defaultSurface: 'terminal' }
+      : entry
   // The surface Enter and a model pick open with: the one switched on under Open in, if offered here.
-  const openSurface = offeredSurface(entry, selected?.surface ?? setup.draft.surface)
+  const openSurface = offeredSurface(openEntry, selected?.surface ?? setup.draft.surface)
   /** A model pick applies at once; `close` (Enter) also opens it the default way, as the filled button does. */
   const pickModel = (draft: AgentPickerDraft, close: boolean) => {
     setup.change(draft)
@@ -198,7 +213,7 @@ export function AgentLaunchPickerPane(
     >
       {props.selectAgentOnTab || entry.textGeneration ? null : (
         <AgentLaunchOpenIn
-          entry={entry}
+          entry={openEntry}
           surface={openSurface}
           disabled={props.disabled}
           onChoose={(surface) => commit(true, surface)}

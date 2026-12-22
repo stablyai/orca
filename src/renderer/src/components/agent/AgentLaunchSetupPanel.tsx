@@ -27,6 +27,7 @@ import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
+import { useAgentLaunchProfile } from './launch-settings/use-agent-launch-profile'
 import { NativeChatSessionOptionWriteGroup } from '../native-chat/session/options/controls/NativeChatSessionOptionWriteGroup'
 import {
   acceptAgentPickerArguments,
@@ -121,6 +122,17 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
   const modelPicksDisabled = state.modelDisabled
   useDemandSetupModelEfforts(entry, currentModel)
   const installed = entry.surfaces.length > 0
+  const profile = useAgentLaunchProfile({
+    entry,
+    state,
+    disabled,
+    browsing,
+    switcher: isSwitcher,
+    installed,
+    searching: false,
+    optionWriteInFlight: props.optionWriteInFlight,
+    onEdit: editDraft
+  })
   const { searching, results, agentResults, choices, choiceResults, startKey } =
     useAgentPickerSearch(search, modelQuery)
   const emptyMode = props.suppressEmptySearch
@@ -156,7 +168,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     return current ? props.onUse({ ...acceptAgentPickerArguments(entry, current), surface }) : false
   }
   // Enter opens the surface switched on under Open in.
-  const enterSurface = offeredSurface(entry, draft.surface)
+  const enterSurface = offeredSurface(profile.launchEntry, draft.surface)
   const renderModelRow = (model: (typeof modelRows.rows)[number]) => {
     const current =
       !browsing && (model.unlisted || (currentModel === model.id && !modelInArguments))
@@ -271,6 +283,11 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           ) : (
             <div className={isSwitcher ? 'shrink-0' : 'shrink-0 px-2 pt-2 pb-1'}>{searchInput}</div>
           )}
+          {profile.profileRow ? (
+            <div className="shrink-0 border-b border-border px-2.5 py-1.5">
+              {profile.profileRow}
+            </div>
+          ) : null}
           {!installed && !searching ? (
             <AgentLaunchInstallPrompt entry={entry} />
           ) : (

@@ -1,4 +1,5 @@
 import {
+  constants,
   cpSync,
   lstatSync,
   mkdirSync,
@@ -126,13 +127,12 @@ function linkSystemCodexResource(
   if (sourceObservation.kind === 'indeterminate') {
     return
   }
-  if (sourceObservation.kind === 'absent') {
+  const fileOnly = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  if (sourceObservation.kind === 'absent' || (fileOnly && !sourceObservation.value.isFile())) {
     removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    return
-  }
-  if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile()) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
-    console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
+    if (sourceObservation.kind === 'present') {
+      console.warn('[codex-home] Ignoring non-file Codex resource:', entryName)
+    }
     return
   }
 
@@ -226,32 +226,33 @@ function copySystemCodexResourceAsOwnedFallback(
   entryName: string,
   symlinkError?: unknown
 ): void {
+  // Every caller reaches here with the target absent; one that appeared since is not Orca's.
+  let copied = false
   try {
-    rmSync(targetPath, { recursive: true, force: true })
     cpSync(sourcePath, targetPath, {
       recursive: true,
       force: false,
       errorOnExist: true,
-      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
+      // The target may become a dangling symlink between the existence check and the write.
+      mode: constants.COPYFILE_EXCL,
+      // Materialize symlinked instructions: WSL, or Windows without link rights, cannot use a copied link.
       dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
     })
+    copied = true
     markCopiedResource(managedHomePath, entryName, sourcePath)
   } catch (copyError) {
-    // Roll back unmarked copies; later sync cannot safely refresh or remove them.
+    // Only a copy collision belongs to someone else. A marker failure leaves our own copy.
     try {
-      rmSync(targetPath, { recursive: true, force: true })
+      if (
+        copied ||
+        !/^(EEXIST|ERR_FS_CP_(EEXIST|NON_DIR_TO_DIR|DIR_TO_NON_DIR))$/.test(Object(copyError).code)
+      ) {
+        rmSync(targetPath, { recursive: true, force: true })
+      }
     } catch (cleanupError) {
-      console.warn(
-        '[codex-home] Failed to remove incomplete resource copy:',
-        entryName,
-        cleanupError
-      )
+      console.warn('[codex-home] Incomplete copy cleanup failed:', entryName, cleanupError)
     }
-    console.warn(
-      '[codex-home] Failed to mirror system Codex resource:',
-      entryName,
-      symlinkError ?? copyError
-    )
+    console.warn('[codex-home] Mirror failed:', entryName, symlinkError ?? copyError)
   }
 }
 

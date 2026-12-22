@@ -153,6 +153,7 @@ export async function prepareRuntimePtySpawn(
     })
   }
   const hostEnv = await resolvePtySpawnHostEnv({
+    envToDelete: args.envToDelete,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
@@ -174,6 +175,7 @@ export async function prepareRuntimePtySpawn(
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
+    agentRunsOnThisHost: !args.connectionId,
     provider: ctx.provider,
     deps:
       codexAccountRestart && 'prepared' in codexAccountRestart

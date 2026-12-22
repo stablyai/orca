@@ -2,7 +2,8 @@ import { expect, it } from 'vitest'
 import {
   demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
-  retryAgentPickerCatalog
+  retryAgentPickerCatalog,
+  syncAgentPickerCatalogProfile
 } from './agent-launch-picker-acquisition'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import {
@@ -54,6 +55,40 @@ it('a Refresh of a settled catalog shows what the listing it started found', asy
     'after-refresh'
   )
   expect(shown[0].catalogRead).toBe('settled')
+  stop()
+})
+
+it('reloads an OMP catalog when the selected profile changes', async () => {
+  const entry: AgentPickerEntry = { ...ENTRY, agent: 'omp', label: 'OMP' }
+  const profiles: (string | undefined)[] = []
+  let shown: AgentPickerEntry[] = []
+  const stop = observeAgentPickerAcquisition(
+    'omp-profile-catalog',
+    [entry],
+    {
+      catalog: async (_entry, _wait, _signal, _relist, _model, profile) => {
+        profiles.push(profile)
+        return catalog(profile ? `model-${profile}` : 'model-default')
+      },
+      support: async () => undefined
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'omp' }
+  )
+  await settle()
+  expect(profiles).toEqual([undefined])
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe(
+    'model-default'
+  )
+  syncAgentPickerCatalogProfile('omp-profile-catalog', 'omp', 'work')
+  await settle()
+  expect(profiles).toEqual([undefined, 'work'])
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe('model-work')
+  syncAgentPickerCatalogProfile('omp-profile-catalog', 'omp', undefined)
+  await settle()
+  expect(profiles).toEqual([undefined, 'work', undefined])
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe(
+    'model-default'
+  )
   stop()
 })
 

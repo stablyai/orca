@@ -13,6 +13,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     shellOverride: ctx.effectiveShellOverride
   })
   const hostEnv = await resolvePtySpawnHostEnv({
+    envToDelete: args.envToDelete,
     launchAgent: args.launchAgent,
     command: args.command,
     resumeProviderSession: args.resumeProviderSession,
@@ -32,6 +33,7 @@ export async function assemblePtyIpcSpawnCodexEnv(ctx: PtyIpcSpawnState): Promis
     emptySessionIdSkipsHostEnv: false,
     wslPassiveRestore: args.wslPassiveRestore === true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
+    agentRunsOnThisHost: !args.connectionId,
     provider: ctx.provider,
     deps: ctx.deps,
     mark: (phase) => ctx.spawnTiming.mark(phase)

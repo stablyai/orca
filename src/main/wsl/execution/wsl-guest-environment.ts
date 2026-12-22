@@ -4,8 +4,15 @@ import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { resolveWslExecutablePath } from './wsl-executable-path'
-import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
+import { resolveWslExecutablePathAsync } from './wsl-executable-path'
+import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
+import {
+  parseWslGuestAgentProfileHomes,
+  WSL_GUEST_AGENT_PROFILE_HOME_PRINTF_ARGS,
+  WSL_GUEST_AGENT_PROFILE_HOME_PRINTF_FORMAT,
+  type WslGuestAgentProfileHomes
+} from './wsl-guest-profile-homes'
+export type { WslGuestAgentProfileHomes } from './wsl-guest-profile-homes'
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
 
@@ -21,6 +28,7 @@ export type WslGuestEnvironment = {
   home: string
   /** Absolute path to `env`, used to run programs without a shell. */
   envBinary: string
+  agentProfileHomes?: Readonly<WslGuestAgentProfileHomes>
   proxyEnv?: Readonly<Record<string, string>>
   proxyProbedAt?: number
 }
@@ -77,7 +85,7 @@ function parseProbePayload(
   if (payload === null) {
     return null
   }
-  const [path = '', home = '', envBinary = '', ...proxyValues] = payload.split('\0')
+  const [path = '', home = '', envBinary = '', ...extraFields] = payload.split('\0')
   const isCleanAbsolute = (value: string): boolean =>
     value.startsWith('/') && !value.includes('\n') && !value.includes('\r')
   if (!path.includes('/') || path.length > 32_768 || /[\n\r]/.test(path)) {
@@ -86,16 +94,23 @@ function parseProbePayload(
   if (!isCleanAbsolute(home) || !isCleanAbsolute(envBinary)) {
     return null
   }
+  const proxyValues = extraFields.slice(0, PROXY_ENVIRONMENT_KEYS.length)
+  const agentProfileValues = extraFields.slice(PROXY_ENVIRONMENT_KEYS.length)
   const proxyEnv = complete ? parseWslGuestProxyFields(proxyValues) : null
-  return proxyEnv === null
-    ? { path, home, envBinary }
-    : {
-        path,
-        home,
-        envBinary,
-        ...(Object.keys(proxyEnv).length ? { proxyEnv } : {}),
-        proxyProbedAt: probedAt
-      }
+  const agentProfileHomes = complete ? parseWslGuestAgentProfileHomes(agentProfileValues) : null
+  if (proxyEnv === null) {
+    return agentProfileHomes
+      ? { path, home, envBinary, agentProfileHomes }
+      : { path, home, envBinary }
+  }
+  return {
+    path,
+    home,
+    envBinary,
+    ...(agentProfileHomes ? { agentProfileHomes } : {}),
+    ...(Object.keys(proxyEnv).length ? { proxyEnv } : {}),
+    proxyProbedAt: probedAt
+  }
 }
 
 async function probeGuestEnvironment(
@@ -106,15 +121,15 @@ async function probeGuestEnvironment(
   const script = [
     '_orca_env=$(command -v env 2>/dev/null || true)',
     'case "$_orca_env" in /*) [ -x "$_orca_env" ] || exit 127 ;; *) exit 127 ;; esac',
-    `printf '%s\\0%s\\0%s\\0${GUEST_PROXY_PRINTF_FORMAT}' "$PATH" "$HOME" "$_orca_env" ${GUEST_PROXY_PRINTF_ARGS}`
+    `printf '%s\\0%s\\0%s\\0${GUEST_PROXY_PRINTF_FORMAT}\\0${WSL_GUEST_AGENT_PROFILE_HOME_PRINTF_FORMAT}' "$PATH" "$HOME" "$_orca_env" ${GUEST_PROXY_PRINTF_ARGS} ${WSL_GUEST_AGENT_PROFILE_HOME_PRINTF_ARGS}`
   ].join('\n')
   const captured = buildWslCapturedLoginShellCommand(script)
   const result = await runProcess({
-    program: resolveWslExecutablePath(),
+    program: await resolveWslExecutablePathAsync(),
     args: buildWslExecArgs(distro, ['sh', '-c', captured.command]),
     // This path spawns wsl.exe directly; request UTF-8 or its UTF-16 errors corrupt the NUL-delimited payload (#9010).
     env: { ...process.env, WSL_UTF8: '1' },
-    cwd: resolveWslInteropSpawnCwd(),
+    cwd: await resolveWslInteropSpawnCwdAsync(),
     timeoutMs: Math.min(PROBE_TIMEOUT_MS, budgetMs),
     maxOutputBytes: PROBE_MAX_OUTPUT_BYTES,
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
@@ -245,11 +260,12 @@ export function updateWslGuestProxyEnv(
   if (resolved.get(key) !== expected) {
     return
   }
-  const { path, home, envBinary } = expected
+  const { path, home, envBinary, agentProfileHomes } = expected
   resolved.set(key, {
     path,
     home,
     envBinary,
+    ...(agentProfileHomes ? { agentProfileHomes } : {}),
     ...(proxyEnv && Object.keys(proxyEnv).length ? { proxyEnv } : {}),
     proxyProbedAt: probedAt
   })

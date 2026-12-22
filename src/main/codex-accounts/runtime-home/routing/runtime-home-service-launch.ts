@@ -1,4 +1,5 @@
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
+import { syncManagedCodexProfilesForHome } from '../../../codex/configuration/homes/codex-managed-home-profiles'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -33,6 +34,7 @@ import { CodexRuntimeHomeRouting } from './runtime-home-service-home-routing'
 import { blockedWslDistroForExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
 import type { CodexHomeLaunchOptions } from '../runtime-home-service-types'
+import { isSystemCodexSelection } from './host-system-codex-selection'
 
 export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   protected initializeLastSyncedState(): void {
@@ -235,7 +237,9 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       })
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunchInternal(target, launchEnv, options, true)
+      const home = await this.prepareForCodexLaunchInternal(target, launchEnv, options, true)
+      await syncManagedCodexProfilesForHome(home)
+      return home
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge
@@ -286,10 +290,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
   }
 
   private isHostSystemDefaultSessionMigrationRouteSelected(): boolean {
-    return (
-      normalizeCodexRuntimeSelection(this.store.getSettings()).host === null &&
-      !hasCustomCodexHomeOverrideForLaunch()
-    )
+    return isSystemCodexSelection(this.store.getSettings(), hasCustomCodexHomeOverrideForLaunch())
   }
 
   prepareHostSystemDefaultSessionMigrationPass(

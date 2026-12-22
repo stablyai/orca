@@ -19,7 +19,9 @@ export class StructuredAgentSessionCreateRefusalError extends StructuredAgentSes
     code: string = 'structured_agent_session_unsupported',
     refusal?: AgentSessionRefusalReference,
     /** The host's own word for why it can't run the chat here (`wsl`, `remote`), when it gave one. */
-    readonly hostReason?: string
+    readonly hostReason?: string,
+    /** Guidance this client produced for a retained failed chat, when the host gave no reason. */
+    readonly causeText?: string
   ) {
     super(message, code, refusal)
     this.name = 'StructuredAgentSessionCreateRefusalError'

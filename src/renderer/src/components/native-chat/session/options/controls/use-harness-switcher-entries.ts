@@ -11,7 +11,7 @@ import type { NativeChatHarnessSwitchControl } from '../structured/use-native-ch
 
 export type HarnessSwitchSource = Pick<
   NativeChatHarnessSwitchControl,
-  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'unavailable'
+  'worktreeId' | 'target' | 'activeAgent' | 'selectedAgent' | 'unavailable' | 'sessionId'
 >
 
 /** Resolve detection and menu scope from the chat's authoritative host so remote chats never read local catalogs. */
@@ -83,7 +83,16 @@ export function useHarnessSwitcherEntries(
         : observation.model,
     [blocked, observation.model, harnessSwitch.activeAgent, harnessSwitch.selectedAgent]
   )
-  const entries = useAgentLaunchPickerInventory(inventoryWorktreeId, chatModel, true, paneAgent)
+  const catalogSession = harnessSwitch.sessionId
+    ? { agent: harnessSwitch.activeAgent, sessionId: harnessSwitch.sessionId }
+    : undefined
+  const entries = useAgentLaunchPickerInventory(
+    inventoryWorktreeId,
+    chatModel,
+    true,
+    paneAgent,
+    catalogSession
+  )
   const listed = useMemo(() => {
     if (!blocked || observation.model.state !== 'settled') {
       return entries

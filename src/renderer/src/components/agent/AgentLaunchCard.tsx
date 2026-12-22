@@ -7,7 +7,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
-import { acceptAgentPickerArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import {
+  acceptAgentPickerArguments,
+  applyAgentPickerEdit
+} from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerButtonOrder,
   type AgentPickerDraft,
@@ -17,6 +20,8 @@ import {
 import { formatKeybinding } from '../../../../shared/keybindings/formatting'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
+import { useAgentLaunchSetupState } from './agent-launch-setup-state'
+import { useAgentLaunchProfile } from './launch-settings/use-agent-launch-profile'
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
 
 const loadPromptComposer = () => import('./AgentLaunchPromptComposer')
@@ -127,8 +132,25 @@ export function AgentLaunchCard({
     },
     [autoFocus]
   )
+  const state = useAgentLaunchSetupState(entry, draft, disabled, true)
+  const profile = useAgentLaunchProfile({
+    entry,
+    state,
+    disabled,
+    browsing: false,
+    switcher: false,
+    installed: entry.surfaces.length > 0,
+    searching: false,
+    onEdit: (edit) => {
+      const current = getDraft()
+      if (current) {
+        onDraftChange(applyAgentPickerEdit(entry, current, edit))
+      }
+    }
+  })
+  const launchEntry = profile.launchEntry
   // Enter launches the default way; a Launch button names its own before it submits the prompt.
-  const surface = useRef(entry.defaultSurface)
+  const surface = useRef(launchEntry.defaultSurface)
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
     if (disabled || blocked(next)) {
@@ -155,7 +177,7 @@ export function AgentLaunchCard({
         ) {
           event.preventDefault()
           event.stopPropagation()
-          const alternate = entry.surfaces.find((next) => next !== entry.defaultSurface)
+          const alternate = launchEntry.surfaces.find((next) => next !== launchEntry.defaultSurface)
           if (alternate && !event.repeat) {
             launch(alternate)
           }
@@ -167,7 +189,7 @@ export function AgentLaunchCard({
       <div
         onKeyDownCapture={(event) => {
           if (event.key === 'Enter') {
-            surface.current = entry.defaultSurface
+            surface.current = launchEntry.defaultSurface
           }
         }}
       >
@@ -194,7 +216,10 @@ export function AgentLaunchCard({
           {...{ entry, draft, getDraft, disabled, onDraftChange }}
           onClosed={() => composer.current?.focus()}
         />
-        <AgentLaunchSurfaceButtons {...{ entry, disabled, terminalBlocked }} onLaunch={launch} />
+        <AgentLaunchSurfaceButtons
+          {...{ entry: launchEntry, disabled, terminalBlocked }}
+          onLaunch={launch}
+        />
       </div>
     </div>
   )

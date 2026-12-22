@@ -14,8 +14,7 @@ import {
   AgentLaunchStructuredSessionRefusedError,
   type AgentLaunchSurfaceFactory
 } from '../../../../agent-launch/agent-launch-surface-factories'
-import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { launchWarning, requireInstalledHost } from './agent-launch-surface-checks'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 import { isPersonRpcCaller } from '../../callers/rpc-caller-identity'
 import { chatAuthorOf } from '../../../../bots/team-share/bot-share-chats'
@@ -44,6 +43,11 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import {
+  AGENT_PROFILE_OPTION_ID,
+  supportsAgentProfileChat
+} from '../../../../../shared/agent-launch/profiles/agent-profiles'
+import { CODEX_PROFILE_HOME_BINDING_OPTION_ID } from '../../../../../shared/agent-launch/startup/codex-profile'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -72,13 +76,23 @@ export function agentLaunchSurfaceFactory(
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const rawProfile =
+        options?.[AGENT_PROFILE_OPTION_ID] ?? chatOptions?.[AGENT_PROFILE_OPTION_ID]
+      const profile =
+        typeof rawProfile === 'string' && supportsAgentProfileChat(agent) ? rawProfile : undefined
+      const binding =
+        agent === 'codex'
+          ? (options?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID] ??
+            chatOptions?.[CODEX_PROFILE_HOME_BINDING_OPTION_ID])
+          : undefined
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
       )
+      // A profile launch takes only its explicit choices: Settings defaults would overlay the profile's.
       const seeded =
         chatOptions ??
-        (supported.model
+        (supported.model && !profile
           ? supportedStructuredSeedOptions(
               agent,
               structuredLaunchModelSeedOptions(
@@ -90,6 +104,16 @@ export function agentLaunchSurfaceFactory(
           : Object.keys(supported).length > 0
             ? supported
             : undefined)
+      const createOptions =
+        seeded || profile !== undefined
+          ? {
+              ...seeded,
+              ...(profile !== undefined ? { [AGENT_PROFILE_OPTION_ID]: profile } : {}),
+              ...(typeof binding === 'string'
+                ? { [CODEX_PROFILE_HOME_BINDING_OPTION_ID]: binding }
+                : {})
+            }
+          : undefined
       // A client that creates chats without starting them starts this one on its first message.
       const atRest =
         firstMessage !== undefined ||
@@ -123,8 +147,11 @@ export function agentLaunchSurfaceFactory(
         person: callerTabPerson(context.callerScope),
         stampsActsFor: true,
         author: chatAuthorOf(context.callerScope),
-        ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
-        ...(seeded ? { options: seeded } : {}),
+        // A profile names its own provider and model, so the remembered model must not overlay it.
+        ...(seeded?.model || profile !== undefined
+          ? { optionsMode: 'replace-model-selection' as const }
+          : {}),
+        ...(createOptions ? { options: createOptions } : {}),
         ...(tabId ? { tabId } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
@@ -285,17 +312,4 @@ export function agentLaunchSurfaceFactory(
       })
     }
   }
-}
-
-function launchWarning(...parts: (string | undefined)[]): { warning?: string } {
-  const warning = parts.filter(Boolean).join(' ')
-  return warning ? { warning } : {}
-}
-
-function requireInstalledHost(): StructuredAgentSessionHost {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    throw new Error('structured_agent_session_unsupported')
-  }
-  return host
 }

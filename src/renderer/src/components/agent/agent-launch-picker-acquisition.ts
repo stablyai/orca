@@ -18,15 +18,15 @@ import type {
 } from './agent-picker-inventory-source'
 
 /** Pending local IPC outlives observers; matching menus must retain its physical owner. */
-const pending = new Map<string, AgentPickerAcquisition>()
+export const pending = new Map<string, AgentPickerAcquisition>()
 type ReadKind = 'catalog' | 'refresh' | 'support'
 
-class AgentPickerAcquisition {
+export class AgentPickerAcquisition {
   readonly observers = new Set<Observer>()
   entries: AgentPickerEntry[]
   settingsPending = false
   private demand?: AbortController
-  private outstanding = { catalog: 0, refresh: 0, support: 0 }
+  outstanding = { catalog: 0, refresh: 0, support: 0 }
   private queued: Record<ReadKind, Set<number>>
   private supports = new Map<number, AgentPickerSupportRead>()
   private jobs: AgentPickerCatalogJob[]
@@ -133,6 +133,20 @@ class AgentPickerAcquisition {
     }
   }
 
+  /** Switches the catalog to a profile only when it differs from the one this agent last read. */
+  setProfile(agent: string, profile?: string) {
+    if (!this.observers.size) {
+      return
+    }
+    const job = this.jobs.find((candidate) => this.entries[candidate.index]?.agent === agent)
+    if (!job || job.profile === profile) {
+      return
+    }
+    this.requeueCatalogs((view) => view.agent === agent, 'profile', profile ?? null)
+    this.publish()
+    this.admit('catalog')
+  }
+
   /** Probes one unobserved model's efforts on demand without clearing the visible model list. */
   demandModel(agent: string, model: string) {
     if (!this.observers.size || this.reads.canDiscoverEfforts === false) {
@@ -150,13 +164,21 @@ class AgentPickerAcquisition {
   /** With `relist`, a read already running may answer from before the Refresh: it no longer counts. */
   private requeueCatalogs(
     matches: (view: AgentPickerEntry) => boolean,
-    mode?: 'relist' | 'invalidate'
+    mode?: 'relist' | 'invalidate' | 'profile',
+    profile?: string | null
   ) {
-    this.entries = requeueAgentPickerCatalogs(this.entries, this.jobs, this.queued, matches, mode)
+    this.entries = requeueAgentPickerCatalogs(
+      this.entries,
+      this.jobs,
+      this.queued,
+      matches,
+      mode,
+      profile
+    )
   }
 
+  // Pending sibling I/O owns its request, never renewed authority for completed defaults.
   currentEntries() {
-    // Pending sibling I/O owns its request, never renewed authority for completed defaults.
     return this.observers.size ? this.entries : this.project(true)
   }
 
@@ -184,7 +206,8 @@ class AgentPickerAcquisition {
       wait || !!job.relist,
       signal,
       job.relist,
-      job.selectedModel
+      job.selectedModel,
+      job.profile
     )
     if (job !== this.jobs[index] || (signal.aborted && this.observers.size > 0)) {
       return
@@ -286,43 +309,13 @@ class AgentPickerAcquisition {
       pending.delete(this.key)
     }
   }
-
-  diagnostics() {
-    return {
-      observers: this.observers.size,
-      settings: Number(this.settingsPending),
-      ...this.outstanding
-    }
-  }
 }
 
-export function observeAgentPickerAcquisition(
-  key: string,
-  entries: AgentPickerEntry[],
-  reads: Reads,
-  observer: Observer
-) {
-  let resource = pending.get(key)
-  if (!resource) {
-    resource = new AgentPickerAcquisition(key, entries, reads)
-    pending.set(key, resource)
-  }
-  return resource.observe(observer)
-}
-
-export function retryAgentPickerCatalog(key: string, agent: string, relist = false) {
-  pending.get(key)?.retry(agent, relist)
-}
-
-export function demandAgentPickerModelEfforts(key: string, agent: string, model: string) {
-  pending.get(key)?.demandModel(agent, model)
-}
-
-export function currentAgentPickerAcquisition(key: string) {
-  const resource = pending.get(key)
-  return resource?.currentEntries()
-}
-
-export function agentPickerAcquisitionDiagnostics() {
-  return [...pending.values()].map((resource) => ({ key: resource.key, ...resource.diagnostics() }))
-}
+export {
+  observeAgentPickerAcquisition,
+  retryAgentPickerCatalog,
+  syncAgentPickerCatalogProfile,
+  demandAgentPickerModelEfforts,
+  currentAgentPickerAcquisition,
+  agentPickerAcquisitionDiagnostics
+} from './agent-launch-picker-acquisition-registry'

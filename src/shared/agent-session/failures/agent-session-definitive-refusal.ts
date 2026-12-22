@@ -21,7 +21,8 @@ export function isAgentSessionCreateAdmissionRefusal(
   )
 }
 
-/** Source admission can prove these refusals only before the native fork begins. */
+/** Source admission can prove these refusals only before the native fork begins. A Codex fork
+ *  refuses an unreadable profile file with launchPreparationFailed before it sends thread/fork. */
 export function isAgentSessionForkSourceAdmissionRefusal(
   refusal: Pick<AgentSessionWireRefusal, 'code' | 'details'>
 ): boolean {
@@ -34,7 +35,8 @@ export function isAgentSessionForkSourceAdmissionRefusal(
         'conversationCleared',
         'rewindUnconfirmed',
         'turnActive',
-        'launchFolderMissing'
+        'launchFolderMissing',
+        'launchPreparationFailed'
       ].includes(refusal.details?.reason ?? ''))
   )
 }

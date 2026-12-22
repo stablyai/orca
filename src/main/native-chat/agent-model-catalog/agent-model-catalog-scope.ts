@@ -54,7 +54,7 @@ export async function resolveAgentModelCatalogScope(
   if (params.legacy && independentAgentModelCatalog(params.agent)) {
     const fingerprint = agentModelCatalogScopeFingerprint(base, 'legacy-account')
     let resolved = await probe
-      ?.resolveLegacy?.(home, operation, savedOnly() ? 'saved' : 'snapshot')
+      ?.resolveLegacy?.(home, operation, savedOnly() ? 'saved' : 'snapshot', params.profile)
       .catch(() => null)
     if (!current()) {
       return null
@@ -64,7 +64,9 @@ export async function resolveAgentModelCatalogScope(
     }
     if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
       params.onRecover()
-      resolved = await probe?.resolveLegacy?.(home, operation, 'recover').catch(() => null)
+      resolved = await probe
+        ?.resolveLegacy?.(home, operation, 'recover', params.profile)
+        .catch(() => null)
     }
     if (!current()) {
       return null
@@ -83,7 +85,14 @@ export async function resolveAgentModelCatalogScope(
     const cwd =
       params.workspacePath ?? (record ? await sessionWorkspacePath(deps, record) : undefined)
     let resolved = await probe
-      ?.resolve?.(home, cwd ?? '', savedOnly() ? 'saved' : 'snapshot', operation)
+      ?.resolve?.(
+        home,
+        cwd ?? '',
+        savedOnly() ? 'saved' : 'snapshot',
+        operation,
+        undefined,
+        params.profile
+      )
       .catch(() => null)
     if (!current()) {
       return null
@@ -93,7 +102,9 @@ export async function resolveAgentModelCatalogScope(
     }
     if (!savedOnly() && (params.relistRequested() || deps.store.probeDue(base))) {
       params.onRecover()
-      resolved = await probe?.resolve?.(home, cwd ?? '', 'recover', operation).catch(() => null)
+      resolved = await probe
+        ?.resolve?.(home, cwd ?? '', 'recover', operation, undefined, params.profile)
+        .catch(() => null)
     }
     if (!current()) {
       return null
@@ -130,10 +141,12 @@ export async function resolveAgentModelCatalogScope(
   const refusedKey = agentModelCatalogScopeFingerprint(base, listIn, { refusedIn: cwd })
   let failure: unknown
   const resolve = (lookup: AgentModelCatalogLookup) =>
-    probe?.resolve?.(home, listIn, lookup, operation, cwd).catch((error: unknown) => {
-      failure = error
-      return null
-    })
+    probe
+      ?.resolve?.(home, listIn, lookup, operation, cwd, params.profile)
+      .catch((error: unknown) => {
+        failure = error
+        return null
+      })
   const scopeKey = (resolved: AgentModelCatalogResolvedProbe | null | undefined) =>
     agentModelCatalogScopeFingerprint(base, listIn, resolved?.identity)
   let resolved = await resolve(savedOnly() ? 'saved' : 'snapshot')

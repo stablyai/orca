@@ -17,7 +17,9 @@ import {
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_PI_MODEL_RUNTIME_CAPABILITY,
-  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY
+  AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY,
+  AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY
 } from '../../shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -34,6 +36,10 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
+import {
+  CODEX_PROFILE_SESSION_OPTION_ID,
+  isCodexProfileName
+} from '../../shared/agent-launch/startup/codex-profile'
 
 type Flags = Map<string, string | boolean>
 
@@ -74,7 +80,9 @@ export function readCliAgentLaunch(
   agent: TuiAgent,
   target: { createsWorktree: boolean }
 ): CliAgentLaunch {
-  const surface = readSurfaceFlag(flags)
+  const profile = readCodexProfileFlag(flags, agent)
+  // A profile opens a terminal unless the caller asks for a chat, which needs a newer host.
+  const surface = readSurfaceFlag(flags) ?? (profile ? 'terminal' : undefined)
   const checked = checkAgentLaunchModelPreferences({
     agent,
     surface,
@@ -99,12 +107,36 @@ export function readCliAgentLaunch(
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
     ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
-    ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
+    ...(checked.preferences || profile
+      ? {
+          sessionOptions: {
+            ...checked.preferences,
+            ...(profile ? { [CODEX_PROFILE_SESSION_OPTION_ID]: profile } : {})
+          }
+        }
+      : {})
   }
 }
 
-export function hasLaunchModelFlags(flags: Flags): boolean {
-  return flags.has('model') || flags.has('effort')
+function readCodexProfileFlag(flags: Flags, agent: TuiAgent): string | undefined {
+  if (!flags.has('profile')) {
+    return undefined
+  }
+  if (agent !== 'codex') {
+    throw new RuntimeClientError('invalid_argument', '--profile works only with --agent codex.')
+  }
+  const profile = getRequiredStringFlag(flags, 'profile')
+  if (!isCodexProfileName(profile)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--profile takes the <name> of a <name>.config.toml file in the Codex home: letters, digits, ".", "_" and "-", starting with a letter or digit.'
+    )
+  }
+  return profile
+}
+
+export function hasLaunchPreferenceFlags(flags: Flags): boolean {
+  return flags.has('model') || flags.has('effort') || flags.has('profile')
 }
 
 // An older host strips `surface` and follows its own setting, so an explicit pick never reaches it.
@@ -160,6 +192,25 @@ export async function callAgentLaunch(
     throw new RuntimeClientError(
       'incompatible_runtime',
       'This Orca host cannot start DeepSeek Harness on a chosen model. Update Orca on the execution host, or omit --model.'
+    )
+  }
+  if (
+    launch.sessionOptions?.[CODEX_PROFILE_SESSION_OPTION_ID] &&
+    !capabilities.includes(AGENT_LAUNCH_CODEX_PROFILE_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot start Codex with a profile. Update Orca on the execution host, or omit --profile.'
+    )
+  }
+  if (
+    launch.sessionOptions?.[CODEX_PROFILE_SESSION_OPTION_ID] &&
+    launch.surface === 'chat' &&
+    !capabilities.includes(AGENT_LAUNCH_CODEX_PROFILE_CHAT_RUNTIME_CAPABILITY)
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host can start Codex with a profile only as a terminal. Update Orca on the execution host, or omit --surface chat.'
     )
   }
   if (!capabilities.includes(AGENT_LAUNCH_LOCAL_PRESENTATION_RUNTIME_CAPABILITY)) {

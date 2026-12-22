@@ -8,7 +8,8 @@ import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
 export async function newChatCatalogKey(
   deps: Pick<AgentModelCatalogServiceDeps, 'resolveAccountHome'>,
   agent: string,
-  folder?: string
+  folder?: string,
+  profile?: string
 ): Promise<{ fingerprint: string; accountHome: AgentSessionAccountHome } | null> {
   let accountHome: AgentSessionAccountHome
   try {
@@ -17,7 +18,13 @@ export async function newChatCatalogKey(
     return null
   }
   return {
-    fingerprint: agentModelCatalogFingerprint({ agent, accountHome, wslDistro: null, folder }),
+    fingerprint: agentModelCatalogFingerprint({
+      agent,
+      accountHome,
+      wslDistro: null,
+      folder,
+      profile
+    }),
     accountHome
   }
 }

@@ -5,6 +5,7 @@ import type {
   CatalogOption
 } from './agent-session-option-catalog-types'
 import { parseOmpModelList } from '../model-catalog/omp-model-list-probe'
+import { agentProfileCatalogOption } from '../../../agent-launch/profiles/agent-profile-option'
 
 /** Private enrichment-gate parser with option-free rows; actual probes parse through agent-model-probe-spec.ts. */
 function parseOmpCatalogModels(stdout: string): CatalogModel[] {
@@ -59,6 +60,6 @@ export const OMP_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
   },
   // Saved model IDs remain launch selections even when discovery no longer lists them.
   discoveredModelsAreAuthoritative: true,
-  unknownModelOptions: [OMP_THINKING],
+  unknownModelOptions: [OMP_THINKING, agentProfileCatalogOption('omp')],
   listModels: { command: 'omp models --json', parse: parseOmpCatalogModels }
 }

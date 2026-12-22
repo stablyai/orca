@@ -7,10 +7,7 @@ import { botToolsOffInstruction } from '../../bots/bot-launch-tools'
 import { withSessionMcpToolsEnv } from '../../mcp-servers/session-mcp-tools'
 import { acpSpecRelays } from '../process/acp-relay-work-markers'
 import * as launchMcp from './acp-structured-launch-mcp'
-import {
-  overlayEnvironmentVariables,
-  overlayLaunchEnvironment
-} from '../../../shared/shell/launch/environment-overlay'
+import { overlayLaunchEnvironment } from '../../../shared/shell/launch/environment-overlay'
 
 import {
   assertStructuredAgentResolutionCurrent,
@@ -21,6 +18,7 @@ import {
 
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { acpProfileLaunchedAccountHome } from './acp-chat-profile-home'
 import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
@@ -37,6 +35,7 @@ import {
   canLoadAcpVisuals
 } from './acp-visuals-instructions'
 import { withAcpToolFreeFolder } from '../session/acp-tool-free-run'
+import { acpAccountLaunchEnvironment, acpChatProfileDeps } from './acp-launch-account-environment'
 export type { AcpToolFreeStore } from '../session/acp-tool-free-run'
 export {
   acpProcessEnvironment,
@@ -78,10 +77,7 @@ async function readAcpLaunchInvocation(
   assertStructuredAgentResolutionCurrent(deps.operation)
   const base = await deps.resolveEnvironment()
   assertStructuredAgentResolutionCurrent(deps.operation)
-  const env: Record<string, string> = baseSpec.account.environment(
-    accountHome,
-    overlayEnvironmentVariables(base, deps.resolveLaunchEnv?.(baseSpec.agent), process.platform)
-  )
+  const env = await acpAccountLaunchEnvironment(baseSpec, accountHome, base, deps)
   inheritWindowsDiscoveryPath(base, env)
   const commandSettings = deps.resolveCommandSettings?.()
   const settingsKey = commandSettings ? acpLaunchSettingsKey(baseSpec.agent, commandSettings) : null
@@ -144,6 +140,7 @@ export function acpStructuredLaunchPart(
     const accountHome = movedHome ?? record.accountHome
     const invocation = await resolveAcpLaunchInvocation(agentSpec, accountHome, {
       chat: identity.sessionId,
+      ...acpChatProfileDeps(agentSpec.agent, record.options),
       resolveEnvironment: basis.baseEnvironment,
       resolveLaunchEnv: () => basis.launchEnv(),
       resolveCommandSettings: basis.commandSettings,
@@ -154,9 +151,12 @@ export function acpStructuredLaunchPart(
       ...(deps.inheritedEnv ? { inheritedEnv: deps.inheritedEnv } : {}),
       dataDirectory: deps.dataDirectory
     })
-    const { env, envToDelete, command, prefixArgs, defaultEnv, spec } = invocation
+    const { env, envToDelete, command, prefixArgs, defaultEnv, spec, version } = invocation
     const { antigravityChatAuth } = invocation
-    noteManagedServerUse(spec.agent, spec.managedRuntime, invocation.version)
+    const launchedAccountHome =
+      (await acpProfileLaunchedAccountHome(agentSpec.agent, accountHome, record.options, env)) ??
+      movedHome
+    noteManagedServerUse(spec.agent, spec.managedRuntime, version)
     const cwd = await basis.launchDirectory()
     const visuals = canLoadAcpVisuals(spec, basis) ? await basis.visuals() : null
     const linked = await basis.linkedSkills()
@@ -284,7 +284,7 @@ export function acpStructuredLaunchPart(
           ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }
           : {}),
         accountHome,
-        ...(movedHome ? { launchedAccountHome: movedHome } : {}),
+        ...(launchedAccountHome ? { launchedAccountHome } : {}),
         ...(kept ? { kept } : {}),
         resume: await resolveAcpLaunchResume({
           agent: spec.agent,
