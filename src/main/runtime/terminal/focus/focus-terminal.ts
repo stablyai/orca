@@ -5,7 +5,6 @@ import type {
   TerminalPaneRevealTarget
 } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { tablessPaneOf } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
@@ -19,13 +18,13 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
   ): ReturnType<PtyTerminalSummaryMethods['getPtyManualTitle']>
 
   /** Asking to see a tabless terminal is what gives it a tab, under the pane key it already has. */
-  private openTablessTerminal(pty: RuntimePtyWorktreeRecord): Promise<LayoutApplyReply> | null {
+  private async openTablessTerminal(pty: RuntimePtyWorktreeRecord): Promise<void> {
     const pane = this.paneOfPty(pty).tabId === null ? tablessPaneOf(pty.ptyId) : null
     if (!pane) {
-      return null
+      return
     }
     const title = this.getPtyManualTitle(pty)
-    return this.applyLayoutCommand({
+    const opened = await this.applyLayoutCommand({
       type: 'createTerminalTab',
       workspace: this.tabWorkspaceOf(pty),
       tabId: pane.tabId,
@@ -36,6 +35,9 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         ...(pty.incarnationId ? { incarnationId: pty.incarnationId } : {})
       }
     })
+    if (!opened.ok) {
+      throw new Error(opened.code)
+    }
   }
 
   async focusTerminal(
@@ -72,24 +74,18 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
         throw new Error('terminal_exited')
       }
       const opening = this.openTablessTerminal(pty.pty)
-      const opened = opening && (await opening)
-      if (opened && !opened.ok) {
-        throw new Error(opened.code)
-      }
       if (!navigateHost || !this.notifier?.revealTerminalSession) {
-        return {
-          handle,
-          tabId: this.paneOfPty(pty.pty).tabId ?? pty.record.tabId,
-          worktreeId: pty.pty.worktreeId,
-          navigated: false
-        }
+        await opening
+        return livePtyIdentity()
       }
       // Coalesce concurrent host navigations: only the latest full reveal claims navigated.
-      return this.terminalFocusNavigationCoalescer.run({
+      const navigation = this.terminalFocusNavigationCoalescer.run({
         key: handle,
         resolveSuperseded: (completed) =>
           completed ? { ...completed, navigated: false } : livePtyIdentity(),
         run: async (ctx) => {
+          // Awaited here, so the request keeps its place among the others.
+          await opening
           const live = this.getLivePtyForHandle(handle)
           if (!live?.pty.connected) {
             throw new Error('terminal_exited')
@@ -143,6 +139,9 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
         }
       })
+      // A refused tab is an error even when a newer request took the navigation over.
+      const [focus] = await Promise.all([navigation, opening])
+      return focus
     }
     this.assertGraphReady()
     const { leaf } = this.getLiveLeafForHandle(handle)
