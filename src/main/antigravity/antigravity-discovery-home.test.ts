@@ -1,12 +1,14 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs'
@@ -33,6 +35,8 @@ import {
   checkAntigravityHostAcp,
   forgetAntigravityHostAcpChecks
 } from './antigravity-host-acp'
+import { credential } from './native-account-test-fixtures'
+import * as profileRoots from '../orca-profiles/profile-storage-paths'
 
 vi.mock('./agy-credential-presence', () => ({
   agyCredentialPresence: async (home: string) =>
@@ -47,6 +51,7 @@ vi.mock('./antigravity-chat-api-key-store', () => ({ readAntigravityChatApiKey: 
 
 const roots: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   forgetAntigravityHostAcpChecks()
   for (const root of roots.splice(0)) {
     rmSync(root, { recursive: true, force: true })
@@ -56,13 +61,14 @@ afterEach(() => {
 function fakeHost() {
   const root = mkdtempSync(join(tmpdir(), 'orca-agy-discovery-'))
   roots.push(root)
+  vi.spyOn(profileRoots, 'getProfileUserDataPath').mockReturnValue(root)
   const home = join(root, '.gemini')
   const data = join(home, 'antigravity-cli')
   mkdirSync(join(data, 'conversations'), { recursive: true })
   const step = join(data, 'conversations', 'pending')
   writeFileSync(step, 'RUNNING')
   const login = join(data, 'antigravity-oauth-token')
-  writeFileSync(login, '{"account":"test"}')
+  writeFileSync(login, credential('test'))
   return { root, home, step, login, env: { HOME: root, USERPROFILE: root } }
 }
 
@@ -380,16 +386,25 @@ it('reports and stamps the host settings.json model for Enterprise Orca-home lis
   }
 })
 
-it('shares only the skill directories and keeps agy config migrations in each probe', async () => {
+it('copies real skill directories privately without symlinks and keeps agy config migrations in each probe', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const host = fakeHost()
   const orca = join(host.root, 'antigravity-agy-chat')
+  const outside = mkdtempSync(join(tmpdir(), 'orca-agy-outside-skill-'))
+  roots.push(outside)
+  writeFileSync(join(outside, 'SKILL.md'), 'outside')
   for (const skills of ['skills', join('config', 'skills'), join('antigravity-cli', 'skills')]) {
-    mkdirSync(join(host.home, skills), { recursive: true })
+    mkdirSync(join(host.home, skills, 'mine'), { recursive: true })
+    writeFileSync(join(host.home, skills, 'mine', 'SKILL.md'), 'original-skill')
   }
+  if (process.platform !== 'win32') {
+    symlinkSync(outside, join(host.home, 'config', 'skills', 'linked'), 'junction')
+  }
+  // Legacy symlinked skill folders in an Orca home are rejected (never followed into the probe).
   await linkAntigravityUserSkills(orca, host.root, process.platform, AGY_HOME_SKILL_FOLDERS)
-  for (const [source, appData] of [
-    [host.home, 'antigravity-cli'],
-    [orca, 'antigravity-acp']
+  for (const [source, appData, expectCopied] of [
+    [host.home, 'antigravity-cli', true],
+    [orca, 'antigravity-acp', false]
   ] as const) {
     const config = join(source, 'config')
     const privateFiles = ['hooks.json', 'mcp_config.json', '.migrated']
@@ -400,8 +415,20 @@ it('shares only the skill directories and keeps agy config migrations in each pr
     const folder = mkdtempSync(join(host.root, 'probe-'))
     const [, home] = await agyDiscoveryHomeArgs(folder, source)
     for (const skills of ['skills', join('config', 'skills'), join(appData, 'skills')]) {
-      expect(realpathSync(join(home!, skills))).toBe(realpathSync(join(source, skills)))
+      const staged = join(home!, skills)
+      if (expectCopied) {
+        expect(lstatSync(staged).isSymbolicLink()).toBe(false)
+        expect(lstatSync(staged).isDirectory()).toBe(true)
+        expect(readFileSync(join(staged, 'mine', 'SKILL.md'), 'utf8')).toBe('original-skill')
+        writeFileSync(join(staged, 'mine', 'SKILL.md'), 'probe-edit')
+        expect(readFileSync(join(source, skills, 'mine', 'SKILL.md'), 'utf8')).toBe(
+          'original-skill'
+        )
+      } else {
+        expect(existsSync(staged)).toBe(false)
+      }
     }
+    expect(existsSync(join(home!, 'config', 'skills', 'linked'))).toBe(false)
     const exposed = [...privateFiles, 'projects'].filter((name) =>
       existsSync(join(home!, 'config', name))
     )
