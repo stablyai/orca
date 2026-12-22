@@ -56,6 +56,7 @@ const EXTRA_AGENT_ARG_OPTIONS: Partial<Record<TuiAgent, readonly ExtraAgentArgOp
     { kind: 'effort', aliases: ['-c', '--config'], valuePrefix: 'model_reasoning_effort=' }
   ],
   codebuddy: [MODEL_OPTION, { kind: 'effort', aliases: ['--effort'] }],
+  doubao: [MODEL_OPTION, { kind: 'effort', aliases: ['--effort'] }],
   copilot: [
     MODEL_OPTION,
     { kind: 'effort', aliases: ['--reasoning-effort'], values: COPILOT_EFFORT_LEVELS },
