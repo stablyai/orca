@@ -22,6 +22,7 @@ export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
 export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
 export type AntigravityFetchOptions = {
   force?: boolean
+  explicitRefresh?: boolean
   allowDisabled?: boolean
   origin?: AntigravityUsageRefreshOrigin
   /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
@@ -45,6 +46,7 @@ export function mergeAntigravityQueuedFetch(
       : 'default'
   return {
     force: incoming.force || Boolean(existing?.force),
+    explicitRefresh: incoming.explicitRefresh || existing?.explicitRefresh,
     ...(existing?.allowDisabled || incoming.allowDisabled ? { allowDisabled: true } : {}),
     ...(incoming.switchRetry ? { switchRetry: true } : {}),
     origin
@@ -214,6 +216,7 @@ export function fetchAntigravityReadingForTarget(options: {
   targetKey: string
   networkProxySettings?: NetworkProxySettings
   refreshProxy?: boolean
+  explicitRefresh?: boolean
   isStillValid: () => boolean
   origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
@@ -230,6 +233,7 @@ export function fetchAntigravityReadingForTarget(options: {
             target: options.target,
             networkProxySettings: options.networkProxySettings,
             refreshProxy: options.refreshProxy,
+            explicitRefresh: options.explicitRefresh,
             ...(reducedDarwinHost
               ? {
                   resolveEnvironment: () => hostShellEnvironment(true),

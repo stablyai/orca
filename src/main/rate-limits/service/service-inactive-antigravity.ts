@@ -10,8 +10,8 @@ import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import type { InactiveAntigravityUsageRecordInput } from '../../antigravity/native-account-inactive-usage'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import {
-  fetchInactiveAntigravityAccountUsage,
-  isEligibleInactiveAntigravityCredential,
+  fetchInactiveAntigravityAccountUsage as fetchInactive,
+  isEligibleInactiveAntigravityCredential as eligibleCredential,
   sweepStaleInactiveAntigravityHomes,
   toInactiveAntigravityRecordInput
 } from '../providers/antigravity/antigravity-inactive-account-usage'
@@ -27,7 +27,7 @@ const INACTIVE_FLUSH_BATCH_SIZE = 5
 const INACTIVE_FLUSH_INTERVAL_MS = 10_000
 
 export type InactiveAntigravityProbeOutcome = {
-  outcome: Awaited<ReturnType<typeof fetchInactiveAntigravityAccountUsage>> | null
+  outcome: Awaited<ReturnType<typeof fetchInactive>> | null
   finishedAt: number
 }
 
@@ -65,16 +65,15 @@ export const canRunPass = (
 
 export function probeInactiveAccount(
   host: InactiveAntigravityQueueHost,
-  account: { id: string; credentials: string },
+  account: Parameters<typeof fetchInactive>[0],
   runner: NonNullable<Awaited<ReturnType<typeof prepareInactiveRunner>>>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  force = false
 ): Promise<InactiveAntigravityProbeOutcome> {
   const prevReadAt = host.state.lastReadAt.get(account.id)
   host.state.lastReadAt.set(account.id, Date.now())
   const run = (async (): Promise<InactiveAntigravityProbeOutcome> => {
-    const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal }).catch(
-      () => null
-    )
+    const outcome = await fetchInactive(account, runner, { signal, force }).catch(() => null)
     const finishedAt = Date.now()
     if (!outcome) {
       host.state.lastReadAt.set(account.id, finishedAt)
@@ -167,14 +166,15 @@ async function runInactiveAntigravityPass(
       return
     }
     lastFlushAt = Date.now()
-    const flushed = pendingUpdates.splice(0)
-    const updated = await recorder.recordInactiveReadings!(target, flushed).catch(() => null)
+    const batch = pendingUpdates.splice(0)
+    const save = recorder.recordInactiveReadings!(target, batch, isCancelled)
+    const updated = await save.catch(() => null)
     if (updated && !isCancelled()) {
       host.publishAccounts(updated, targetKey)
     }
     // Why: a read stays "reading" until saved; a skipped save or a stopped pass is left to finish().
     if (!isCancelled()) {
-      reads.settleFlush(updated, flushed)
+      reads.settleFlush(updated, batch)
     }
   }
   const waitActiveIdle = async (): Promise<boolean> => {
@@ -208,7 +208,7 @@ async function runInactiveAntigravityPass(
       if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         return false
       }
-      if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
+      if (!account.profileRevision && !eligibleCredential(account.credentials)) {
         unsupportedSignIns.push(account.id)
         return false
       }
@@ -234,12 +234,12 @@ async function runInactiveAntigravityPass(
     const eligibleIds = eligible.map((account) => account.id)
     reads.keepOnly(currentIds, unsupportedSignIns)
     reads.markReading(eligibleIds)
-    const runner =
-      eligible.length === 0
-        ? null
-        : await prepareInactiveRunner(host, signal, isCancelled, (status) =>
-            reads.set(eligibleIds, status)
-          )
+    if (!eligible.length) {
+      return
+    }
+    const runner = await prepareInactiveRunner(host, signal, isCancelled, (status) =>
+      reads.set(eligibleIds, status)
+    )
     if (!runner) {
       return
     }
@@ -273,7 +273,8 @@ async function runInactiveAntigravityPass(
       }
       staggerNext = true
       // Why: a switch check already reading this account owns that read and saves its result.
-      const { outcome } = await (shared ?? probeInactiveAccount(host, account, runner, signal))
+      const { outcome } = await (shared ??
+        probeInactiveAccount(host, account, runner, signal, force))
       if (outcome?.kind === 'unsupported-runtime') {
         reads.set(
           eligibleIds.filter((id) => reads.get(id) === 'reading'),

@@ -1,3 +1,5 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { profileUsageCapability } from '../providers/antigravity/antigravity-profile-usage'
 import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import { ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION } from '../providers/antigravity/antigravity-inactive-account-usage'
@@ -36,6 +38,17 @@ export async function prepareInactiveRunner(
   })
   if (!runner || !supportsInactiveAntigravityUsageOnPlatform(runner.platform) || isCancelled()) {
     return null
+  }
+  if (agyProfileRoutingEnabled()) {
+    const capability = await profileUsageCapability(runner, signal)
+    if (isCancelled()) {
+      return null
+    }
+    if (!capability) {
+      onVersionRejected?.('old-agy')
+      return null
+    }
+    return { ...runner, verifiedVersion: capability.version }
   }
   const version = await runner.verifyVersion()
   if (isCancelled()) {

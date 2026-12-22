@@ -142,10 +142,8 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     const targetKey = localAccountRuntimeTargetKey(target)
     const recorder = this.antigravityAccountUsageRecorder
     const previous = this.state.antigravity
-    const outgoingId =
-      options?.outgoingAccountId !== undefined
-        ? options.outgoingAccountId
-        : (previous?.usageMetadata?.account?.id ?? null)
+    const { origin, outgoingAccountId: outgoingId = previous?.usageMetadata?.account?.id ?? null } =
+      options ?? {}
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
     const generation = (this.antigravityFetchGeneration += 1)
@@ -161,7 +159,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (recorder) {
       const nameGen = this.displayNames.capture()
       const opts = { recorder, target, outgoingId, previous, stillOwnsTarget }
-      const switched = await withOrigin(options?.origin, target, () =>
+      const switched = await withOrigin(origin, target, () =>
         readingFetch.seedAndReadAntigravitySwitchSnapshot(opts)
       )
       if (!stillOwnsTarget()) {
@@ -174,7 +172,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (!this.isProviderUsageEnabled('antigravity')) {
       this.updateState({ ...this.state, antigravity: providerDisabledUsageSnapshot('antigravity') })
     } else if (!options?.skipFetch) {
-      const p = this.fetchAntigravityOnly({ force: true, origin: options?.origin })
+      const p = this.fetchAntigravityOnly({ force: true, origin })
       if (options?.awaitFetch) {
         await p
       } else {
@@ -205,8 +203,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     if (!options?.force && this.shouldSkipAutomatedFetch('antigravity', this.state.antigravity)) {
       return
     }
-    const generation = this.antigravityFetchGeneration
-    const target = this.antigravityFetchTarget
+    const { antigravityFetchGeneration: generation, antigravityFetchTarget: target } = this
     const targetKey = localAccountRuntimeTargetKey(target)
     const previousAntigravity = this.state.antigravity
     const isStillValid = (): boolean =>
@@ -229,6 +226,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       targetKey,
       networkProxySettings: this.networkProxySettingsResolver?.(),
       refreshProxy: Boolean(options?.force),
+      explicitRefresh: options?.explicitRefresh,
       isStillValid,
       origin: options?.origin
     })

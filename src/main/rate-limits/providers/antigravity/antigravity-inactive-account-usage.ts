@@ -1,3 +1,6 @@
+import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
+import { agyProfileRoutingEnabled } from '../../../../shared/shell/launch/agents/agy-shell-function'
+import { profileUsage } from './antigravity-profile-usage'
 import { createHash, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -15,6 +18,7 @@ import {
 import {
   ANTIGRAVITY_MIN_UNIFIED_SESSION_VERSION,
   ANTIGRAVITY_PROBE_ENV,
+  ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   antigravityUsageArgsForVersion,
   supportsInactiveAntigravityUsageOnPlatform
@@ -70,7 +74,7 @@ export type InactiveAntigravityReadResult =
   | { kind: 'error'; refreshedCredentials: string | null }
 
 export const toInactiveAntigravityRecordInput = (
-  account: { id: string; credentials: string },
+  account: { id: string; credentials: string; profileRevision?: string },
   outcome: InactiveAntigravityReadResult | null
 ) =>
   outcome &&
@@ -81,6 +85,7 @@ export const toInactiveAntigravityRecordInput = (
     ? {
         accountId: account.id,
         originalCredentials: account.credentials,
+        ...(account.profileRevision ? { profileRevision: account.profileRevision } : {}),
         refreshedCredentials: outcome.refreshedCredentials,
         limits: outcome.kind === 'ok' ? outcome.limits : null
       }
@@ -113,7 +118,7 @@ export function buildInactiveAntigravityProbeEnv(
     ...env,
     HOME: privateHome,
     USERPROFILE: privateHome,
-    AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1',
+    ...AGY_FILE_STORAGE,
     ...ANTIGRAVITY_PROBE_ENV
   }
 }
@@ -175,10 +180,11 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 }
 
 export async function fetchInactiveAntigravityAccountUsage(
-  account: { id: string; credentials: string },
+  account: { id: string; credentials: string; profileRevision?: string },
   runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
+    force?: boolean
     usageRootDir?: string
     now?: () => number
   } = {}
@@ -189,6 +195,30 @@ export async function fetchInactiveAntigravityAccountUsage(
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
   if (isAntigravityUsageRuntimeUnsupported(runtimeKey)) {
     return { kind: 'unsupported-runtime' }
+  }
+  const now = options.now ?? Date.now
+  if (agyProfileRoutingEnabled()) {
+    if (!account.profileRevision) {
+      return { kind: 'skipped' }
+    }
+    if (
+      antigravityUsageArgsForVersion(runner.verifiedVersion) !== ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS
+    ) {
+      return { kind: 'unsupported-runtime' }
+    }
+    const result = await profileUsage(
+      runner,
+      options.signal,
+      {
+        id: account.id,
+        revision: account.profileRevision
+      },
+      options.force
+    )
+    if (result === 'sign-in-hold') {
+      return { kind: 'sign-in-hold', refreshedCredentials: null }
+    }
+    return result ? classify(result, null) : { kind: 'unsupported-runtime' }
   }
   if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
     return { kind: 'skipped' }
@@ -202,7 +232,6 @@ export async function fetchInactiveAntigravityAccountUsage(
     return { kind: 'skipped' }
   }
 
-  const now = options.now ?? Date.now
   const root = usageRootPath(options.usageRootDir)
   const safeId = createHash('sha256').update(account.id).digest('hex').slice(0, 16)
   const dirName = `${safeId}-${randomUUID()}`
@@ -240,12 +269,21 @@ export async function fetchInactiveAntigravityAccountUsage(
     })
     const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
 
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+    return classify(result, refreshedCredentials)
+  } finally {
+    await rm(privateHome, { recursive: true, force: true }).catch(() => {})
+    activeInactiveAntigravityHomeNames.delete(dirName)
+  }
+  function classify(
+    result: Awaited<ReturnType<HostAntigravityRunner['run']>>,
+    refreshedCredentials: string | null
+  ): InactiveAntigravityReadResult {
+    if (result.sawModelTurn || stdoutShowsModelTurn(result.stdout)) {
       markAntigravityUsageRuntimeUnsupported(runtimeKey)
       return { kind: 'unsupported-runtime' }
     }
+    const reading = parseAntigravityUsageStdout(result.stdout)
+
     if (options.signal?.aborted) {
       return { kind: 'skipped', probed: true }
     }
@@ -269,8 +307,5 @@ export async function fetchInactiveAntigravityAccountUsage(
       },
       refreshedCredentials
     }
-  } finally {
-    await rm(privateHome, { recursive: true, force: true }).catch(() => {})
-    activeInactiveAntigravityHomeNames.delete(dirName)
   }
 }

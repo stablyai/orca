@@ -10,7 +10,8 @@ const OUTPUT_DRAIN_TIMEOUT_MS = 1_000
 // agy usage can start stdio MCP servers and leave them running (#70903). Only that silent-auth
 // subcommand runs in the kill-on-close job: -p /usage can open a browser sign-in that the job would kill.
 export const runWindowsAntigravityProbe: typeof runProcess = async (spec, outputCapture) => {
-  if (spec.args?.[0] !== ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS[0]) {
+  const index = spec.args?.[0] === '--gemini_dir' && spec.args[2] === '--app_data_dir' ? 4 : 0
+  if (spec.args?.[index] !== ANTIGRAVITY_USAGE_SUBCOMMAND_ARGS[0]) {
     return runProcess(spec, outputCapture)
   }
   const api = windowsJobObjectApi()

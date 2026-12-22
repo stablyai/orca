@@ -138,10 +138,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
     this.refreshAndRead(this.fetchOpenCodeGoOnly({ force: true }))
   refreshZcode = (): Promise<RateLimitState> =>
     this.refreshAndRead(this.fetchZcodeOnly({ force: true }))
-  refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
-    this.refreshAndRead(
-      this.fetchAntigravityOnly({ force: true, allowDisabled: options?.allowDisabled ?? true })
-    )
+  refreshAntigravity = ({ allowDisabled = true } = {}): Promise<RateLimitState> =>
+    this.refreshAndRead(this.fetchAntigravityOnly({ explicitRefresh: true, allowDisabled }))
 
   private pendingOrDisabledSnapshot(
     provider: 'opencode-go' | 'minimax' | 'zcode'
