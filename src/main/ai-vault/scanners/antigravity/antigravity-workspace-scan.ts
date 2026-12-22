@@ -1,4 +1,5 @@
-import { withSavedAgyWorkspaces } from './antigravity-saved-workspaces'
+import { join } from 'node:path'
+import { homedir } from 'node:os'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileChoice, SessionFileDiscovery } from '../../session-scanner-types'
@@ -147,6 +148,7 @@ export type AntigravityWorkspaceScanContext = {
 /** Share one scan-scoped Antigravity workspace resolver across transcript reads and consumers. */
 export async function withAntigravityWorkspaceScan<T>(
   args: {
+    profileDirs?: readonly string[]
     discoveries: readonly SessionFileDiscovery[]
     candidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
     titleCandidateIds?: (historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>
@@ -162,7 +164,8 @@ export async function withAntigravityWorkspaceScan<T>(
     signal: args.signal,
     onIssue: args.onIssue
   })
-  const readWorkspaces = withSavedAgyWorkspaces(summarySession.readWorkspaces, args.signal)
+  const shared = join(homedir(), '.gemini', 'antigravity-cli', 'history.jsonl')
+  const profiles = args.profileDirs?.map((dir) => join(dir, 'history.jsonl')) ?? []
   const failedMetadataRoots = new Set<string>()
   const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
@@ -182,11 +185,16 @@ export async function withAntigravityWorkspaceScan<T>(
         | ReadonlyMap<string, ReadonlySet<string>>
         | ((historyPath?: string) => ReadonlyMap<string, ReadonlySet<string>>),
       includeOpeningPromptReader = false
-    ): AntigravityWorkspaceResolver =>
-      createAntigravityWorkspaceResolver(
+    ): AntigravityWorkspaceResolver => {
+      const lookup = createAntigravitySummaryWorkspaceLookup(
+        summarySession.readWorkspaces,
+        overrideIds ?? getCandidateIds
+      )
+      const primary = createAntigravityWorkspaceResolver(
         (path, onTransientError) =>
           readLocalAntigravityHistory(path, args.signal, onTransientError),
-        createAntigravitySummaryWorkspaceLookup(readWorkspaces, overrideIds ?? getCandidateIds),
+        (db, id, resolved, path) =>
+          lookup(db, id, resolved, profiles.includes(path) ? shared : path),
         {
           ...(args.indexCache && args.fingerprintMetadata
             ? { indexCache: args.indexCache, fingerprintMetadata: args.fingerprintMetadata }
@@ -209,6 +217,26 @@ export async function withAntigravityWorkspaceScan<T>(
             : {})
         }
       )
+      if (!profiles.length) {
+        return primary
+      }
+      return {
+        ...primary,
+        async enrich(session, path, options) {
+          const result = await primary.enrich(session, path, options)
+          if (result.cwd || path !== shared) {
+            return result
+          }
+          for (const profile of profiles) {
+            const saved = await primary.enrich(session, profile, options)
+            if (saved.cwd) {
+              return saved
+            }
+          }
+          return result
+        }
+      }
+    }
     const resolver = buildResolver()
     // `agy /resume` F2 renames update only `conversation_summaries.db`, so it outranks the stale JSON cache.
     const title = async (sessionId: string, historyPath: string): Promise<string | null> => {

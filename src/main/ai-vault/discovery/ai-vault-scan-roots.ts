@@ -1,3 +1,10 @@
+import { homedir } from 'node:os'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import { profileAccounts } from '../../antigravity/profiles/antigravity-profile-accounts'
+import {
+  antigravityProfileAppDataDir,
+  requireAntigravityProfile
+} from '../../antigravity/profiles/antigravity-profile-paths'
 import { join } from 'node:path'
 import { ANTIGRAVITY_HISTORY_ROOTS } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -36,6 +43,7 @@ type LocalAiVaultScanRoots = Required<
     | 'claudeProfileProjectsDirs'
     | 'opencodeAccountDataDirs'
     | 'devinAccountCliDirs'
+    | 'antigravityProfileDirs'
     | 'antigravityChatBrainDir'
     | 'antigravitySessionSlotsDirs'
     | 'orcaJournalDbPath'
@@ -94,6 +102,7 @@ export async function resolveLocalAiVaultScanRoots(options?: {
       opencodeAccountDataDirs: managedOpenCodeAccountDataDirs(),
       devinAccountCliDirs,
       // The chat host's state root, as structured-session-account-home resolves it.
+      antigravityProfileDirs: await savedAntigravityHistoryDirs(),
       antigravityChatBrainDir: antigravityChatBrainDir(getProfileUserDataPath()),
       antigravitySessionSlotsDirs: antigravitySessionSlotRoots(getProfileUserDataPath()),
       orcaJournalDbPath: journalDomainDatabasePath(getProfileUserDataPath()),
@@ -156,4 +165,25 @@ export async function getAiVaultWslHomeDirs(): Promise<string[]> {
     return []
   }
   return listLastKnownRunningWslHomeDirs()
+}
+
+export async function savedAntigravityHistoryDirs() {
+  if (!agyProfileRoutingEnabled()) {
+    return []
+  }
+  const data = getProfileUserDataPath()
+  const state = await profileAccounts(data)
+    .load()
+    .catch(() => null)
+  const dirs: string[] = []
+  for (const account of state?.accounts ?? []) {
+    if (account.pending || account.retiring) {
+      continue
+    }
+    const profile = await requireAntigravityProfile(data, account.id, homedir()).catch(() => null)
+    if (profile) {
+      dirs.push(antigravityProfileAppDataDir(profile))
+    }
+  }
+  return dirs
 }

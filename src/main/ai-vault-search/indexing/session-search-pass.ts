@@ -128,6 +128,7 @@ export async function runSessionSearchPass(
       await withAntigravityWorkspaceScan(
         {
           discoveries: swept.discoveries,
+          profileDirs: args.roots.antigravityProfileDirs,
           // Give workspace and title prefetches independent cursors so neither steals the other's batch window.
           candidateIds: createAdmittedPrefetchWindow(),
           titleCandidateIds: createAdmittedPrefetchWindow(),
