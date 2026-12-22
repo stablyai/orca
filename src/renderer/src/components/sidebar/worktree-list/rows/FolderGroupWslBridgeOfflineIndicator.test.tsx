@@ -117,6 +117,18 @@ describe("a leftover bridge folder group's header", () => {
     ])
   })
 
+  it('with WSL hosts off, offers Move, which turns them on', async () => {
+    renderHeader(true, { settingOn: false })
+    await openMenu()
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Turn on WSL hosts and move to Ubuntu host…' })
+    )
+    expect(moveWslBridgeDistro).toHaveBeenCalledWith('Ubuntu', [
+      { kind: 'folder', id: 'a' },
+      { kind: 'folder', id: 'b' }
+    ])
+  })
+
   it('on WSL 1, says to convert, matching the command the menu offers', async () => {
     renderHeader(true, { wsl1: true })
     await openMenu()
@@ -133,8 +145,10 @@ describe("a leftover bridge folder group's header", () => {
   it('with moves paused, says so and offers only Remove', async () => {
     renderHeader(true, { acceptsNewWork: false })
     await openMenu()
-    expect(await screen.findByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
-    expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
+    await screen.findByRole('menuitem', { name: 'Remove from Orca…' })
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Remove from Orca…'
+    ])
     expect(
       screen.getByText(
         /moves to WSL hosts are paused for now\. You can remove these folder workspaces/

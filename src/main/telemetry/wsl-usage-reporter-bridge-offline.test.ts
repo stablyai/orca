@@ -15,7 +15,7 @@ vi.mock('../windows/windows-native-registry', () => ({
 }))
 
 const { gatherWslUsageSnapshotInput } = await import('./wsl-usage-reporter')
-const { noteWslBridgeOfflineAtLaunch, resetWslBridgeOfflineRolloutForTests } =
+const { noteWslBridgeOfflineAtLaunch } =
   await import('../wsl/host-lifecycle/wsl-bridge-offline-rollout')
 const { resetWslBridgeOfflineForTests } = await import('../wsl/host-lifecycle/wsl-bridge-offline')
 
@@ -23,7 +23,6 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 
 afterEach(() => {
   Object.defineProperty(process, 'platform', platform)
-  resetWslBridgeOfflineRolloutForTests()
   resetWslBridgeOfflineForTests()
 })
 
@@ -38,9 +37,9 @@ describe('the WSL usage snapshot input', () => {
       getHostRepoCatalogSnapshots: () => ({}),
       getSettings: () => ({})
     }
-    noteWslBridgeOfflineAtLaunch({ qa: true })
+    noteWslBridgeOfflineAtLaunch()
     expect((await gatherWslUsageSnapshotInput(store, '/tmp')).bridgeOfflineState).toBe('on')
-    noteWslBridgeOfflineAtLaunch({ percent: 0 })
+    resetWslBridgeOfflineForTests()
     expect((await gatherWslUsageSnapshotInput(store, '/tmp')).bridgeOfflineState).toBe('off')
   })
 })

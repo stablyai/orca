@@ -2,10 +2,8 @@
  * The bridge's end state (slice 10): local `\\wsl.localhost` projects that were never moved show
  * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So do
  * `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer their drive
- * path instead of a move. Its rollout (the code's percent, a cached policy, or a prerelease QA
- * override; see wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn
- * off mid-run, never on: turning on could pull a live terminal from under the user. Deciding it never
- * touches a distro (E9).
+ * path instead of a move. Every Windows launch turns it on (see wsl-bridge-offline-rollout).
+ * Deciding it never touches a distro (E9).
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
@@ -28,30 +26,17 @@ import {
 } from '../../../shared/execution-host/execution-host'
 
 let offline = false
-// While on from a rollout: whether Stage 2 still moves for this install. Stage 2 can widen once
-// mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
-// offline off for the rest of the run, and a later yes never turns it back on (fails safe).
-let stillAllowed: (() => boolean) | null = null
 let projectRoots: (() => readonly WslBridgeOfflineRoot[]) | null = null
 let cachedRoots: { at: number; keys: readonly RootKey[] } | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
 
-/** `whileAllowed`: asked on each use; the first no turns offline off for the rest of the run. */
-export function noteWslBridgeOffline(
-  on: boolean,
-  whileAllowed: (() => boolean) | null = null
-): void {
+export function noteWslBridgeOffline(on: boolean): void {
   offline = on
-  stillAllowed = on ? whileAllowed : null
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */
 export function wslBridgeOffline(): boolean {
-  if (offline && stillAllowed && !stillAllowed()) {
-    offline = false
-    stillAllowed = null
-  }
   return offline && process.platform === 'win32'
 }
 
@@ -132,7 +117,6 @@ export function runAsWslBridgeMove<T>(work: () => Promise<T>): Promise<T> {
 
 export function resetWslBridgeOfflineForTests(): void {
   offline = false
-  stillAllowed = null
   projectRoots = null
   cachedRoots = null
 }
