@@ -1,4 +1,4 @@
-import { hostBotsKey } from '../../bots/host-bots-read'
+import { hostBotsKey, pairedHostIdOfBotsKey } from '../../bots/host-bots-read'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { HomeBots, HomeBotsUnavailable } from './home-bot-rows'
 
@@ -26,13 +26,26 @@ export function homeBotsNotice(
   t: Translate,
   /** Shares offered to this account list above the rows, so the list isn't empty. */
   requests: boolean,
-  canCreate: boolean
+  canCreate: boolean,
+  onDemandHosts: ReadonlyMap<string, string>
 ): HomeBotsNotice {
   const empty = bots.rows.length === 0 && !requests
   if (empty && bots.awaiting) {
     return { kind: 'waiting' }
   }
-  const reasons = bots.unavailable
+  // One paired desktop can also be the route to several saved servers.
+  const reasons = onDemandHosts.size
+    ? distinct(
+        bots.unavailable.map((entry) => {
+          const host = pairedHostIdOfBotsKey(entry.key)
+          if (entry.reason !== 'unreachable' || host === undefined) {
+            return entry
+          }
+          const label = onDemandHosts.get(host)
+          return label === undefined ? entry : { key: host, label, reason: entry.reason }
+        })
+      )
+    : bots.unavailable
   if (empty && reasons.length === 0) {
     if (bots.computers.some((entry) => entry.mode === 'pending')) {
       return { kind: 'waiting' }
@@ -89,7 +102,10 @@ export function homeBotsNotice(
     .filter(
       (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
     )
-    .map((entry) => ({ key: `${entry.reason}:${entry.key}`, text: endLine(entry, t) }))
+    .map((entry) => ({
+      key: `${entry.reason}:${entry.key}`,
+      text: endLine(entry, t, onDemandHosts.get(entry.key))
+    }))
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
   return { kind: 'lines', lines, failures, updates }
 }
@@ -102,16 +118,32 @@ function distinct(entries: readonly HomeBotsUnavailable[]): HomeBotsUnavailable[
 
 type QuietReason = HomeBotsUnavailable & { reason: 'off' | 'unreachable' }
 
-function endLine(entry: QuietReason, t: Translate): string {
+export function offlineBotMessage(
+  t: Translate,
+  host: string,
+  openInFeed: string | undefined
+): string {
+  return openInFeed !== undefined
+    ? t('bots.list.openInFeed', 'Open {{host}} in Feed to connect.', { host: openInFeed })
+    : t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', { host })
+}
+
+function endLine(entry: QuietReason, t: Translate, openInFeed: string | undefined): string {
   const host = entry.label
   switch (entry.reason) {
     case 'off':
       return t('bots.list.offEnd', 'Bots are off on {{host}}.', { host })
     case 'unreachable':
-      return t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-        host
-      })
+      return offlineBotMessage(t, host, openInFeed)
   }
+}
+
+/** The paired computer, with its Update; a server is named and its computer updates it. */
+export function homeBotsUpdateTarget(entry: HomeBotsUnavailable) {
+  const hostId = pairedHostIdOfBotsKey(entry.key)
+  return entry.desktopLabel === undefined && hostId
+    ? { hostId, hostName: entry.label }
+    : { serverName: entry.label }
 }
 
 function emptyNotice(

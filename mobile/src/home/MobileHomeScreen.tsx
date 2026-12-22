@@ -41,6 +41,7 @@ import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
+import { offlineBotMessage } from './bots/home-bots-notice'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
@@ -121,7 +122,7 @@ export function MobileHomeScreen() {
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
-  const { router, setHostCatalog, bots, allClients } = data
+  const { router, setHostCatalog, bots, allClients, onDemandHosts } = data
   const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
   const openHost = useCallback(
@@ -195,15 +196,11 @@ export function MobileHomeScreen() {
             `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
           )
         : row.offline
-          ? Alert.alert(
-              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-                host: row.hostLabel
-              })
-            )
+          ? Alert.alert(offlineBotMessage(t, row.hostLabel, onDemandHosts.get(row.pairedHostId)))
           : row.kind === 'bot'
             ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
-    [openBotHome, router, t]
+    [onDemandHosts, openBotHome, router, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(

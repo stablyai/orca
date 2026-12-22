@@ -39,6 +39,28 @@ export type HomeHostConnectionInputs = {
   hostStates: Readonly<Record<string, ConnectionState>>
 }
 
+type HomeDialState = Pick<
+  HomeHostConnectionInputs,
+  'autoConnectHostIds' | 'hostStates' | 'hostConnections'
+>
+
+// A desktop outside Home's auto-connect slots hasn't failed just because it has no client.
+function opensOnTap(id: string, inputs: HomeDialState): boolean {
+  const state = inputs.hostStates[id]
+  return (
+    (state === undefined || state === 'disconnected') &&
+    !Object.hasOwn(inputs.hostConnections, id) &&
+    !inputs.autoConnectHostIds.includes(id)
+  )
+}
+
+export function homeOnDemandHostIds(
+  hosts: readonly { id: string }[],
+  inputs: HomeDialState
+): string[] {
+  return hosts.filter(({ id }) => opensOnTap(id, inputs)).map(({ id }) => id)
+}
+
 /** A paired desktop's connection as its Home row shows it. */
 export function classifyHomeHostConnection(
   host: { id: string; name: string; endpoint: string },
@@ -52,6 +74,12 @@ export function classifyHomeHostConnection(
     inputs.hostStates[host.id],
     inputs.autoConnectHostIds
   )
+  if (opensOnTap(host.id, inputs)) {
+    return {
+      state,
+      verdict: { kind: 'normal', label: t('components.hostCard.tapToConnect', 'Tap to connect') }
+    }
+  }
   const connection = inputs.hostConnections[host.id]
   const verdict = classifyConnection(
     {
@@ -72,7 +100,7 @@ export function classifyHomeHostConnection(
 }
 
 /** Paired desktops that answer nothing until something changes: not connected and not dialing, as
- *  their Home rows say (Disconnected, Can't connect, Can't reach, re-pair). */
+ *  their Home rows say. Includes desktops that connect only when opened. */
 export function homeUnreachableHostIds(
   hosts: readonly { id: string; name: string; endpoint: string }[],
   inputs: HomeHostConnectionInputs,

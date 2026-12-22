@@ -2087,6 +2087,7 @@
       "pairingTemporarilyUnavailable": "Сопряжение временно недоступно",
       "unlockHint": "Разблокируйте телефон, затем нажмите, чтобы повторить попытку",
       "worktreeAccessibilitySummary": "{{summary}}, активных: {{activeCount}}",
+      "tapToConnect": "Нажмите для подключения",
       "tapToPairAgain": "Нажмите для повторного сопряжения",
       "serverTooLarge": "{{name}}: слишком много рабочих пространств для списка"
     },
@@ -9625,6 +9626,7 @@
     },
     "list": {
       "updateOrcaOn": "Обновите Orca на {{host}}",
+      "openInFeed": "Чтобы подключиться, откройте {{host}} в ленте.",
       "cantReach": "Не удаётся связаться с {{host}}. Его боты появятся, когда он вернётся.",
       "waitingFor": "Ожидание {{host}}…",
       "notConnected": "{{host}} не подключён. Проверьте его на компьютере.",

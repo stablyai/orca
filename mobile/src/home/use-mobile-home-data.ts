@@ -39,7 +39,7 @@ import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
 import { useHomeBots } from './bots/use-home-bots'
 import { clearFeedPreviewLayout, recordFeedPreviewLayout } from './feed-preview-layout'
-import { projectHomeHostConnections } from './home-host-connection-projection'
+import { homeOnDemandHostIds, projectHomeHostConnections } from './home-host-connection-projection'
 import { useCalmHomeHostStates } from './use-calm-home-host-states'
 import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
@@ -63,6 +63,8 @@ const homeQueryOptions = <TData>(
 ) => hostObserverOptions(query, host.client, host.hostId, HOST_LIST_TARGET, NO_HOST_LIST_INPUT)
 
 const EMPTY_HOST_CATALOG: HostCatalogEntry[] = []
+
+const NO_ON_DEMAND: ReadonlyMap<string, string> = new Map()
 
 export function useMobileHomeData() {
   const router = useRouter()
@@ -253,6 +255,19 @@ export function useMobileHomeData() {
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
   const stats = useMemo(() => totalHomeStats(statsByHost, hostIds), [statsByHost, hostIds])
   const { autoConnectHostIds, hostAttempts } = connections
+  // A retry on another computer must not invalidate the tap handler on every bot row.
+  const onDemandKey = useMemo(
+    () =>
+      homeOnDemandHostIds(hosts, { autoConnectHostIds, hostStates, hostConnections }).join('\n'),
+    [hosts, autoConnectHostIds, hostStates, hostConnections]
+  )
+  const onDemandHosts = useMemo(() => {
+    if (!onDemandKey) {
+      return NO_ON_DEMAND
+    }
+    const ids = new Set(onDemandKey.split('\n'))
+    return new Map(hosts.filter((host) => ids.has(host.id)).map(({ id, name }) => [id, name]))
+  }, [hosts, onDemandKey])
   const unreachableHosts = useHomeUnreachableHosts(
     hosts,
     { autoConnectHostIds, hostAttempts, hostConnections, hostLastConnected, hostStates },
@@ -301,6 +316,7 @@ export function useMobileHomeData() {
     homeFocused,
     hostsConnecting,
     needsYouByHost,
+    onDemandHosts,
     refreshAgents,
     router,
     setHostCatalog: setLoadedHostCatalog,
