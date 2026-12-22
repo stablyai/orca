@@ -17,4 +17,18 @@ describe('bare filename links', () => {
       { pathText: 'seed.sql', line: 3 }
     ])
   })
+
+  it.each([
+    [
+      '我更新了 package.json、tsconfig.json 和 README.md。',
+      ['package.json', 'tsconfig.json', 'README.md']
+    ],
+    ['修改（.env）：见「設定.md」，或“config.yaml”', ['.env', '設定.md', 'config.yaml']],
+    ['└─a.ts', ['a.ts']],
+    ['notes.md:12:3个文件，共5', ['notes.md']],
+    ['报告（终稿）.md', []],
+    ['docker-entrypoint.s…', []]
+  ])('ends a name at prose punctuation: %s', (lineText, expected) => {
+    expect(pathTexts(lineText)).toEqual(expected)
+  })
 })

@@ -1,4 +1,5 @@
 import { isKnownExtensionlessFilename } from '../../file-links/extensionless-filenames'
+import { PROSE_BOUNDARY_CHARS } from '../../text/prose-url-boundary'
 import {
   detectTerminalFileLinkRanges,
   terminalFileLinkRangesOverlap,
@@ -11,7 +12,13 @@ import { createLsListingTokenChecker } from './terminal-ls-listing-line'
 import type { ParsedTerminalFileLink, TerminalFileLinkReadings } from './terminal-links'
 
 // Match VS Code separators except colon, which belongs to the existing line/column suffix parser.
-const WORD_TOKEN_REGEX = /[^\s()[\]{}'",;<>|`]+/g
+const WORD_TOKEN_REGEX = new RegExp(
+  String.raw`[^\s()[\]{}'",;<>|\x60\u2500${PROSE_BOUNDARY_CHARS}]+`,
+  'gu'
+)
+// `报告（终稿）.md` or `为什么？.mp4` is one longer name, so the `.md` left over is no dotfile.
+const MARK_BEFORE_EXTENSION = /(?![)\]}])[\p{Pe}\p{Pf}\uFF01\uFF1F]/u
+const NON_ASCII_MARK = /[^\s!-~]/
 
 const BARE_FILENAME_PATTERN = /^\.?[\p{L}\p{N}_$][\p{L}\p{N}\p{M}._+$-]*$/u
 const BARE_LOCATION_BEFORE_CONTENT = /^([^:]+:\d+(?::\d+)?):/
@@ -111,6 +118,9 @@ export function detectBareFilenameLinks(
   const guesses: ParsedTerminalFileLink[] = []
   const isLsListingToken = allowLsExtensionless ? createLsListingTokenChecker(sourceLineText) : null
   for (const range of detectTerminalFileLinkRanges(lineText, WORD_TOKEN_REGEX)) {
+    if (range.text[0] === '.' && MARK_BEFORE_EXTENSION.test(lineText[range.startIndex - 1] ?? '')) {
+      continue
+    }
     const claimed = terminalFileLinkRangesOverlap(range, claimedRanges)
     // A claim from the token's first character also covers any grep location prefix.
     if (
@@ -131,8 +141,11 @@ export function detectBareFilenameLinks(
           isLsListingToken(range)
       )
       if (link) {
+        // In grep's `a.md:12:3个，共5` the location before the mark shows where the name ends.
+        const glued =
+          unglued && (link.line === null || !NON_ASCII_MARK.test(lineText[range.endIndex] ?? ''))
         // `console.log를` and `$` names are ambiguous; only the host's existence check may make them links.
-        const readings = unglued || link.pathText.includes('$') ? guesses : links
+        const readings = glued || link.pathText.includes('$') ? guesses : links
         readings.push(link)
         continue
       }

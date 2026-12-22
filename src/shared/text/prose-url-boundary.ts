@@ -1,7 +1,9 @@
 // Why not all non-ascii punctuation: titles keep `・`, `–` and `·` unencoded in a url
 // (`/wiki/ジョン・スミス`), so only brackets, quotes, spaces and sentence marks end one.
-// Escaped CJK sentence marks 、。，．！？：；｡､…‥— keep this module's chunk one-byte in V8.
-const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Z}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2026\u2025\u2014]`
+// Escaped CJK sentence marks 、。，．！？：；｡､—…‥ keep this module's chunk one-byte in V8.
+/** Character-class source of marks that end a url or file name in prose; `…` shortens a name. */
+export const PROSE_BOUNDARY_CHARS = String.raw`\p{Ps}\p{Pe}\p{Pi}\p{Pf}\u3001\u3002\uFF0C\uFF0E\uFF01\uFF1F\uFF1A\uFF1B\uFF61\uFF64\u2014`
+const PROSE_URL_TERMINATOR_SOURCE = String.raw`(?![\0-\x7f])[${PROSE_BOUNDARY_CHARS}\p{Z}\u2026\u2025]`
 
 const NOT_PROSE_URL_TERMINATOR = `(?!${PROSE_URL_TERMINATOR_SOURCE})`
 
