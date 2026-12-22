@@ -86,7 +86,7 @@ export function MobileQueuedCardHeader({
           testID="queued-fold-toggle"
           disabled={!foldable}
           accessibilityRole={foldable ? 'button' : undefined}
-          accessibilityLabel={unsent ? `${state}, ${count}` : summary}
+          accessibilityLabel={unsent ? `${state}, ${count}` : count === 0 ? state : summary}
           accessibilityState={foldable ? { expanded: open } : undefined}
           // react-native-web maps aria-expanded but not accessibilityState.expanded.
           aria-expanded={foldable ? open : undefined}

@@ -229,7 +229,7 @@ export function MobileNativeChatQueuedMessages({
           'Resume sending the queued messages'
         )}
         icon={<Play size={12} color={colors.textPrimary} strokeWidth={2} />}
-        style={pausedActionStyle}
+        style={[pausedActionStyle, !onClearAll && { paddingRight: spacing.md }]}
         labelStyle={[styles.actionLabel, { fontWeight: '600' }]}
         spinnerColor={colors.textPrimary}
         pending={busyIds.get(QUEUE_KEY) === 'resume'}
