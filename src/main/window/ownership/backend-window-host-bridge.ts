@@ -28,6 +28,10 @@ import { appWindowByKey } from '../app-window-registry'
 import type { PersistedWindowRecord } from '../window-list/window-list-types'
 import { createBackendWindowHostRestore } from './backend-window-host-restore'
 import {
+  createBackendWindowMenuSource,
+  type BackendWindowMenuSource
+} from './backend-window-menu-source'
+import {
   createDesktopWindowHost,
   type DesktopWindowHost,
   type DesktopWindowHostDeps
@@ -77,6 +81,7 @@ export function createBackendWindowHostBridge(
     }
   }
   let hostRef: DesktopWindowHost | null = null
+  let menuSourceRef: BackendWindowMenuSource | null = null
   const restoreController = createBackendWindowHostRestore({
     invoke,
     isQuitting: deps.isQuitting,
@@ -86,6 +91,7 @@ export function createBackendWindowHostBridge(
         reader.update(empty)
         hostRef?.windows.broadcastChanged(empty)
       }
+      menuSourceRef?.clear()
     },
     onConnectedSync: () => {
       if (quitFrozen) {
@@ -164,6 +170,8 @@ export function createBackendWindowHostBridge(
 
   const host = createDesktopWindowHost({ ...deps, core })
   hostRef = host
+  const menuSource = createBackendWindowMenuSource({ reader, host, invoke })
+  menuSourceRef = menuSource
   const { windows: w, persistence: p } = host
 
   const handleAction = async (a: BackendWindowHostAction): Promise<unknown> => {
@@ -205,6 +213,8 @@ export function createBackendWindowHostBridge(
     } else if (a.type === 'changed') {
       reader.update(a.snapshot)
       w.broadcastChanged(a.snapshot)
+    } else if (a.type === 'titles') {
+      menuSource.applyTitles(a.titles, a.needsYou)
     } else if (a.type === 'payload') {
       const opts = a.parentWindowKey ? { parentWindowKey: a.parentWindowKey } : undefined
       if (a.payload) {
@@ -260,6 +270,7 @@ export function createBackendWindowHostBridge(
         setDesktopWindowHostActionHandler(null)
         setWindowOwnershipReader(null)
         closing.clear()
+        menuSource.dispose()
         restoreController.dispose()
         host.dispose()
       }

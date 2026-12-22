@@ -1,4 +1,5 @@
 // Each listed host's last bot list, held apart from bot-catalog so store code can read it without importing the store.
+import { askSet, publishAttention } from './bot-catalog-attention'
 import type { Bot } from '../../../shared/bot-types'
 import { botHasSyncedConnector } from '../../../shared/bots/bot-synced-connector'
 import type { BotListWait, BotListWaits } from '../../../shared/bots/bot-list-waits'
@@ -80,6 +81,7 @@ export function publishBots(
     return
   }
   const before = botHostEntryFacts(entry)
+  const { needsYou, pairedServerAskBotIds } = entry
   // An unchanged bot keeps its object, so a row of one bot never re-renders for another's change.
   entry.bots = reuseEqualJson(entry.bots, stampBotHostEntries(hostId, next))
   if (answer) {
@@ -124,6 +126,7 @@ export function publishBots(
     })
   }
   reflatten()
+  publishAttention(hostId, entry, needsYou, pairedServerAskBotIds)
   listeners.forEach((listener) => listener())
 }
 
@@ -136,6 +139,7 @@ export function publishBotNeedsYou(hostId: ExecutionHostId, needsYou: BotNeedsYo
   const before = entry.needsYou
   takeBotHostNeedsYou(entry, needsYou)
   if (entry.needsYou !== before) {
+    publishAttention(hostId, entry, before, entry.pairedServerAskBotIds)
     listeners.forEach((listener) => listener())
   }
 }
@@ -297,7 +301,8 @@ export function readBotWaits(
 export function readBotPairedServerAsk(
   bot: Pick<Bot, 'id'> & { hostId: ExecutionHostId }
 ): boolean {
-  return entryOf(bot.hostId)?.pairedServerAskBotIds.includes(bot.id) ?? false
+  const asks = entryOf(bot.hostId)?.pairedServerAskBotIds
+  return asks ? askSet(asks).has(bot.id) : false
 }
 
 /** Hears later changes to the list without loading it; the sidebar keeps it loaded. */

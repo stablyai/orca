@@ -69,7 +69,8 @@ export function useAgentLaunchPickerInventorySource(
   worktreeId: string | undefined,
   model: NewTabAgentMenuModel,
   open: boolean,
-  selected?: AgentPickerEntry['agent']
+  selected?: AgentPickerEntry['agent'],
+  seedSource: 'configured' | 'chat' = 'configured'
 ): AgentPickerInventorySource {
   const store = useAppStateView()
   const viewActive = useAppStateViewActive()
@@ -174,6 +175,7 @@ export function useAgentLaunchPickerInventorySource(
     () =>
       fingerprintString(
         JSON.stringify([
+          seedSource,
           context?.key,
           context?.workspace,
           context?.pairingRevision,
@@ -190,12 +192,13 @@ export function useAgentLaunchPickerInventorySource(
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
-            nativeChatSessionOptions: settings.nativeChatSessionOptions,
+            chat: seedSource === 'chat' && settings.nativeChatSessionOptions?.codex?.interactive,
             nativeChatPermissionMode: settings.nativeChatPermissionMode
           }
         ])
       ),
     [
+      seedSource,
       context,
       worktreeId,
       selector,
@@ -213,7 +216,7 @@ export function useAgentLaunchPickerInventorySource(
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({
@@ -228,6 +231,9 @@ export function useAgentLaunchPickerInventorySource(
             : {})
         }))
       : []
+  // Remote createSupport returns the interactive chat seed, even in a settings picker.
+  const needsChatSupport = (entry: AgentPickerEntry) =>
+    entry.surfaces.includes('chat') && (entry.agent !== 'codex' || seedSource === 'chat')
   const fallback = useMemo(
     () =>
       target?.kind === 'environment'
@@ -237,7 +243,7 @@ export function useAgentLaunchPickerInventorySource(
             structured: {},
             arguments: undefined,
             defaultsPending: true,
-            structuredDefaultsPending: entry.surfaces.includes('chat'),
+            structuredDefaultsPending: needsChatSupport(entry),
             ownerKey: key,
             draftTarget,
             worktreeId
@@ -281,7 +287,7 @@ export function useAgentLaunchPickerInventorySource(
                       defaultsPending: false,
                       // Without a workspace there are no workspace chat seeds to wait for.
                       structuredDefaultsPending:
-                        entry.surfaces.includes('chat') &&
+                        needsChatSupport(entry) &&
                         !defaults.structuredKnown &&
                         selector !== undefined,
                       ownerKey: key,

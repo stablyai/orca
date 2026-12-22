@@ -12,6 +12,7 @@ import {
   type DetectedBrowser
 } from '../cookies/sources/browser-cookie-source-profiles'
 import { translateMain } from '../../i18n/main-i18n'
+import { formatCookieWarning } from './browser-cookie-import-warning'
 
 const importCanceledError = (): string =>
   translateMain('browser.import.canceled', 'Import was canceled.')
@@ -23,59 +24,6 @@ const closeBrowserFirstError = (browser: string): string =>
   translateMain('browser.import.closeBrowserFirst', 'Make sure {{browser}} is fully closed', {
     browser
   })
-
-function formatCookieWarning(
-  result: Extract<BrowserCookieImportResult, { ok: true }>
-): string | undefined {
-  const { summary } = result
-  const warnings: string[] = []
-  if (summary.warning?.code === 'cookies-undecryptable') {
-    if (summary.warning.reason === 'app-bound-encryption') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesAppBound',
-          "{{count}} cookies use app-bound encryption and couldn't be decrypted.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else if (summary.warning.reason === 'linux-keyring-unavailable') {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesKeyringUnavailable',
-          "{{count}} cookies couldn't be decrypted because the system keyring was unavailable.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    } else {
-      warnings.push(
-        translateMain(
-          'browser.import.cookiesUndecryptable',
-          "{{count}} cookies couldn't be decrypted. Make sure the browser is fully closed.",
-          { count: summary.warning.failedCookies }
-        )
-      )
-    }
-  }
-  if (summary.partitionSkippedCookies && summary.partitionSkippedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookiesPartitionSkipped',
-        '{{count}} cookies had unreadable site partitions and were skipped.',
-        { count: summary.partitionSkippedCookies }
-      )
-    )
-  }
-  if (summary.writeRejectedCookies && summary.writeRejectedCookies > 0) {
-    warnings.push(
-      translateMain(
-        'browser.import.cookieWarning.writeRejected',
-        "{{count}} cookies couldn't be written to the session.",
-        { count: summary.writeRejectedCookies }
-      )
-    )
-  }
-  return warnings.length > 0 ? warnings.join(' ') : undefined
-}
 
 export async function importCookiesCategory(
   browser: DetectedBrowser,
@@ -268,7 +216,12 @@ export async function importPasswordsCategory(
       ? translateMain(
           'browser.import.passwordsUndecryptableCsvHint',
           "{{count}} saved passwords couldn't be decrypted. Export a CSV from {{browser}} to import them.",
-          { count: read.undecryptable, browser: browser.label }
+          {
+            count: read.undecryptable,
+            browser: browser.label,
+            defaultValue_one:
+              "{{count}} saved password couldn't be decrypted. Export a CSV from {{browser}} to import it."
+          }
         )
       : undefined
   const allUndecryptable = importedCount + duplicates + conflicts === 0 && read.undecryptable > 0

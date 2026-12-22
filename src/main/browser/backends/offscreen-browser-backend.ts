@@ -80,18 +80,14 @@ export class OffscreenBrowserBackend implements BrowserBackend {
     const browserPageId = params.browserPageId ?? randomUUID()
     this.assertCanCreate(browserPageId)
     const profile = resolveOffscreenCreateProfile(params.profileId)
-    const identity = {
-      profile,
-      worktreeId: params.worktreeId,
-      url: params.url
-    }
+    const identity = { profile, worktreeId: params.worktreeId, url: params.url }
     const joined = joinPendingOffscreenCreate(this.pendingCreates, browserPageId, identity)
     if (joined) {
       return joined
     }
     return schedulePendingOffscreenCreate(this.pendingCreates, browserPageId, identity, () => {
       this.assertCanCreate(browserPageId)
-      const current = resolveOffscreenCreateProfile(params.profileId, profile.partition)
+      const current = resolveOffscreenCreateProfile(profile.id, profile.partition)
       return this.createTabSynchronously(browserPageId, params, current)
     })
   }
@@ -154,6 +150,7 @@ export class OffscreenBrowserBackend implements BrowserBackend {
       win,
       requestedUrl: params.url,
       freed,
+      httpReferrer: params.httpReferrer,
       requestedUrlByWindow
     })
 

@@ -10,14 +10,15 @@ export const telegramReplyAccount = (id: string): string => `telegram:${id}`
 
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
-  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
+  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId' | 'installationId'
 >
 
 export const toTelegramBotRef = (c: TelegramBotCredential): TelegramBotRef => ({
   telegramBotId: c.telegramBotId,
   botId: c.botId,
   botUsername: c.botUsername,
-  ownerUserId: c.ownerUserId
+  ownerUserId: c.ownerUserId,
+  ...(c.installationId ? { installationId: c.installationId } : {})
 })
 
 export type TelegramConversationTarget = {
@@ -165,7 +166,7 @@ export function getRealReply(msg: TelegramMessage) {
     return undefined
   }
   const forumRoot =
-    Boolean(msg.is_topic_message || msg.chat.is_forum) &&
+    msg.is_topic_message === true &&
     msg.message_thread_id !== undefined &&
     r.message_id === msg.message_thread_id
   return forumRoot ? undefined : r

@@ -5,6 +5,8 @@ import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
+import { AccountStartScreen } from '../account/screens/AccountStartScreen'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -32,9 +34,10 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
-import { HOME_BAR_TABS, HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeActivityTab } from './tabs/MobileHomeActivityTab'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
+import { useHomeSessionsSegment } from './tabs/use-home-sessions-segment'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
@@ -43,8 +46,8 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeMoreTab } from './tabs/MobileHomeMoreTab'
-import { HomeTabBarUnderKeyboard, HomeTabPane, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
+import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 import { useHomeTabs } from './tabs/use-home-tabs'
 import { UsageWidgetSync } from './usage-widget/UsageWidgetSync'
@@ -56,7 +59,11 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
-  useHomeSparePage(data.hostCatalogLoaded ? data.sortedHosts.map((host) => host.id) : [])
+  const signInFirst = startsWithSignIn(usePhoneAccountState())
+  // A list that could not be read is empty too, but not proof that nothing is paired.
+  const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
+  const { sortedHosts, applyAgentActivity } = data
+  useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
   const openMobileHostEdit = useOpenMobileHostEdit()
   const openMobileTasks = useOpenMobileTasks()
@@ -91,17 +98,13 @@ export function MobileHomeScreen() {
   }
   const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
-  useMobileDictationClearance(focused ? bottomCovered : 0)
-  const agentActions = useAgentListRowActions(
-    bottomCovered,
-    data.sortedHosts,
-    data.applyAgentActivity
-  )
+  useMobileDictationClearance(focused && !atStart ? bottomCovered : 0)
+  const agentActions = useAgentListRowActions(bottomCovered, sortedHosts, applyAgentActivity)
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useFocusEffect(
     useCallback(() => {
-      if (tab === 'feed') {
+      if (tab === 'feed' || atStart) {
         return undefined
       }
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -109,14 +112,13 @@ export function MobileHomeScreen() {
         return true
       })
       return () => subscription.remove()
-    }, [selectTab, tab])
+    }, [atStart, selectTab, tab])
   )
 
   // Stable handlers keep the memoized Feed sections and desktop rows from redrawing on every Home update.
-  const { router, setHostCatalog } = data
-  const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
+  const { router, setHostCatalog, bots, allClients } = data
+  const sessionsTab = useHomeSessionsSegment(useCallback(() => selectTab('agents'), [selectTab]))
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-
   const openHost = useCallback(
     (host: HostCatalogEntry) => {
       if (host.credentialStatus === 'missing') {
@@ -198,7 +200,6 @@ export function MobileHomeScreen() {
             : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
     [openBotHome, router, t]
   )
-  const { bots, allClients } = data
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),
@@ -220,6 +221,10 @@ export function MobileHomeScreen() {
     automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
+  if (atStart) {
+    return <AccountStartScreen />
+  }
+
   return (
     // Agent rows swipe; no gesture root sits above Home.
     <GestureHandlerRootView style={styles.fill}>
@@ -234,7 +239,7 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
-                    onSeeAllAgents={seeAllAgents}
+                    onSeeAllAgents={sessionsTab.seeAllAgents}
                     onOpenBot={openBot}
                     onSeeAllBots={seeAllBots}
                     onOpenHost={openHost}
@@ -255,6 +260,9 @@ export function MobileHomeScreen() {
                     bottomInset={spacing.xl}
                     active={id === tab}
                     onBarHeightChange={setBotsBarHeight}
+                    onPairDesktop={pairDesktop}
+                    onReconnect={forceReconnectHost}
+                    onOpenFeed={() => selectTab('feed')}
                     onNewBot={canCreateBot ? openNewBot : undefined}
                     onOpenBot={openBot}
                   />
@@ -265,11 +273,13 @@ export function MobileHomeScreen() {
                     active={id === tab}
                     onBarHeightChange={setAgentsBarHeight}
                     onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    segment={sessionsTab.segment}
+                    onSegmentChange={sessionsTab.setSegment}
                   />
                 ) : id === 'usage' ? (
                   <MobileHomeUsageTab
                     active={id === tab}
-                    hosts={data.sortedHosts}
+                    hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
                     hostCatalogLoaded={data.hostCatalogLoaded}
@@ -290,7 +300,7 @@ export function MobileHomeScreen() {
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
-                    hosts={data.sortedHosts}
+                    hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}
                     hostCatalogLoaded={data.hostCatalogLoaded}
@@ -315,21 +325,15 @@ export function MobileHomeScreen() {
         </View>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
-            <MobileHomeTabBar
-              tabs={HOME_BAR_TABS}
+            <MobileHomeNavigation
+              focused={focused}
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
               botsBadge={data.bots.needsYou}
+              activityBadge={data.activityNeedsYou}
+              connectedHosts={data.connectedHosts}
               onSelect={selectTab}
-              trailing={
-                <MobileHomeMoreTab
-                  active={tab}
-                  activityBadge={data.activityNeedsYou}
-                  connectedHosts={data.connectedHosts}
-                  onSelect={selectTab}
-                />
-              }
             />
           </HomeTabBarUnderKeyboard>
         </View>

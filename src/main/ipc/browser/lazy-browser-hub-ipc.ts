@@ -17,7 +17,7 @@ import {
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
 // The invoke channels registerBrowserHandlers registers; the hub reports drift when it loads.
-const BROWSER_HUB_IPC_CHANNELS = [
+export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:registerGuest',
   'browser:getGuestMetadata',
   'browser:prepareSshWorkspacePartition',
@@ -62,11 +62,13 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browser:extractHoverPayload',
   'browser:navigateGrabSelection',
   'browser:session:listProfiles',
+  'browser:session:getDefaultProfile',
   'browser:session:createProfile',
   'browser:session:ensureManagedProfile',
   'browser:identity:get',
   'browser:identity:set',
   'browser:session:deleteProfile',
+  'browser:session:setDefaultProfile',
   'browser:session:importCookies',
   'browser:session:resolvePartition',
   'browser:sitePermissions:list',
@@ -129,7 +131,8 @@ const ANSWERS_BEFORE_HUB_LOAD = new Map<string, (event: IpcMainInvokeEvent) => u
   [
     'browser:session:listProfiles',
     (event) => (isTrustedBrowserRenderer(event.sender) ? browserSessionProfilesBeforeHubLoad() : [])
-  ]
+  ],
+  ['browser:session:getDefaultProfile', () => null]
 ])
 
 // Electron keeps the same shims throughout. Publish only a complete table, so failures can retry.

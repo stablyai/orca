@@ -77,6 +77,7 @@ export async function setupMainOwnedWorkspace(
     awaitLocalPtyProviderStartup?: () => Promise<void>
   } = {}
 ) {
+  let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
   let current = session(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
@@ -91,6 +92,7 @@ export async function setupMainOwnedWorkspace(
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local'],
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
         written.add(listener)
         return () => written.delete(listener)
@@ -138,7 +140,12 @@ export async function setupMainOwnedWorkspace(
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
+      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
+        if (updates.mobileAutoRestoreFitMs !== undefined) {
+          mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
+        }
+      },
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
@@ -188,6 +195,7 @@ export async function setupMainOwnedWorkspace(
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
     session: () => current,
+    setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
     bindPane: (tabId: string, leafId: string, ptyId: string) => {
       const layout = current.terminalLayoutsByTabId[tabId]!

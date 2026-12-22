@@ -164,6 +164,8 @@ export function journalSqlReads(
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
+    executionOutputMatches: async (probe, signal) =>
+      (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
     contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
     cursor: async () => (await metadata()).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
