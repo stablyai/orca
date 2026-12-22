@@ -394,14 +394,22 @@ describe('what a bot export may read', () => {
     expect(await readFile(join(home, '.agents/skills/client-roster/SKILL.md'), 'utf8')).toBe(
       skill('client-roster')
     )
-    const shareable = await readBotShareable({ bot, home, automations: [] })
-    const candidates = new BotShareCandidates(join(root, 'candidates'))
-    const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
-    expect((await candidates.prepare(input)).files.map((file) => file.path)).toEqual([
-      'SOUL.md',
-      'dev.orca.bot-sharing/bot.json',
-      'skills/triage/SKILL.md'
-    ])
+    const sharedPaths = async (): Promise<string[]> => {
+      const shareable = await readBotShareable({ bot, home, automations: [] })
+      const candidates = new BotShareCandidates(join(root, 'candidates'))
+      const input = { bot, shareable, selection: {}, packageId: 'pkg-1' }
+      return (await candidates.prepare(input)).files.map((file) => file.path)
+    }
+    const triageOnly = ['SOUL.md', 'dev.orca.bot-sharing/bot.json', 'skills/triage/SKILL.md']
+    expect(await sharedPaths()).toEqual(triageOnly)
+
+    // A link can lead to a folder Orca may enter but not list; the bot's other skills still go out.
+    await chmod(outside, 0o311)
+    try {
+      expect(await sharedPaths()).toEqual(triageOnly)
+    } finally {
+      await chmod(outside, 0o755)
+    }
   })
 
   // File links need the Windows symlink privilege, which stock hosts lack.

@@ -60,16 +60,29 @@ const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
   ['agents', BOT_AGENT_SKILLS_FOLDERS.agents]
 ]
 
-/** skills/'s own skills: folders right under it, or off Windows links there to one, holding a SKILL.md. */
+/** skills/'s own skills: folders right under it, or off Windows links there to one, holding a SKILL.md.
+ *  Null when skills/ links to a folder Orca may not list, such as a protected one on macOS. */
 async function ownSkillEntries(
   skillsDir: OwnSkillsDir,
   platform: NodeJS.Platform = process.platform,
   onUnreadable?: () => void
-): Promise<BotOwnSkills['skills']> {
+): Promise<BotOwnSkills['skills'] | null> {
   if (skillsDir.state !== 'found') {
     return []
   }
-  const dirs = (await readdir(skillsDir.folder, { withFileTypes: true })).filter(
+  const { folder: skillsFolder, linked } = skillsDir
+  const entries = await readdir(skillsFolder, { withFileTypes: true }).catch((error: unknown) => {
+    if (!linked) {
+      throw error
+    }
+    console.warn('[bots] the folder skills/ links to could not be listed', error)
+    onUnreadable?.()
+    return null
+  })
+  if (!entries) {
+    return null
+  }
+  const dirs = entries.filter(
     (entry) =>
       (entry.isDirectory() || (platform !== 'win32' && entry.isSymbolicLink())) &&
       !entry.name.startsWith('.')
@@ -78,7 +91,7 @@ async function ownSkillEntries(
   for (let i = 0; i < dirs.length; i += 8) {
     const batch = await Promise.all(
       dirs.slice(i, i + 8).map(async (entry) => {
-        const path = join(skillsDir.folder, entry.name)
+        const path = join(skillsFolder, entry.name)
         const folder = entry.isDirectory() ? path : await resolveSkillFolder(path, onUnreadable)
         const skill =
           folder &&
@@ -97,7 +110,7 @@ export async function botOwnSkillFolders(home: string): Promise<string[]> {
   const skills = await ownSkillEntries(
     await readOwnSkillsDir(await realpath(home), process.platform)
   )
-  return skills.map((skill) => skill.folder)
+  return (skills ?? []).map((skill) => skill.folder)
 }
 
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
@@ -108,7 +121,7 @@ export async function readBotOwnSkills(
   platform: NodeJS.Platform = process.platform
 ): Promise<BotOwnSkills> {
   const realHome = await realpath(home)
-  const skills = await ownSkillEntries(await readOwnSkillsDir(realHome, platform), platform)
+  const skills = (await ownSkillEntries(await readOwnSkillsDir(realHome, platform), platform)) ?? []
   const agentFound: BotOwnSkills['agentFound'] = []
   for (const [found, folder] of AGENT_FOLDERS) {
     const scanned = await scanSkillsFolder(join(home, folder), signal)
@@ -218,6 +231,9 @@ export async function linkBotOwnSkills(
       return
     }
     const skills = await ownSkillEntries(skillsDir, platform, notifyIncomplete)
+    if (!skills) {
+      return
+    }
     if (skillsDir.state === 'missing' && req.createMissingSkillsDir) {
       await mkdir(join(realHome, BOT_OWN_SKILLS_FOLDER)).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'EEXIST') {

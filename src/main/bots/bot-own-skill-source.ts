@@ -25,7 +25,7 @@ export async function resolveSkillFolder(
 
 /** skills/ in a bot's home: the real folder it is or links to, or why it has none. */
 export type OwnSkillsDir =
-  | { state: 'found'; folder: string }
+  | { state: 'found'; folder: string; linked: boolean }
   | { state: 'missing' | 'other' | 'unreadable' }
 
 export async function readOwnSkillsDir(
@@ -37,12 +37,13 @@ export async function readOwnSkillsDir(
   if (entry.state !== 'present') {
     return { state: entry.state }
   }
-  if (platform === 'win32' && entry.stat.isSymbolicLink()) {
+  const linked = entry.stat.isSymbolicLink()
+  if (platform === 'win32' && linked) {
     return { state: 'other' }
   }
   let state: 'other' | 'unreadable' = 'other'
   const folder = await resolveSkillFolder(path, () => {
     state = 'unreadable'
   })
-  return folder ? { state: 'found', folder } : { state }
+  return folder ? { state: 'found', folder, linked } : { state }
 }
