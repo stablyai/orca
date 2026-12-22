@@ -96,4 +96,39 @@ describe('parseMobileMarkdownTree document images', () => {
       }
     ])
   })
+
+  it('reads links in a header’s indented HTML as links, never as code', () => {
+    const header = `<div align="center">
+  <p>
+    Fast terminal emulator.
+    <br />
+    <a href="https://example.com/docs">Docs</a>
+    ·
+    <a href="https://example.com/issues">
+      Report<br />
+      <br />
+      a bug
+    </a>
+  </p>
+</div>`
+    expect(parseMobileMarkdownTree(header, false).children).toEqual([
+      { type: 'paragraph', children: [{ type: 'text', value: 'Fast terminal emulator.' }] },
+      {
+        type: 'paragraph',
+        children: [
+          {
+            type: 'link',
+            url: 'https://example.com/docs',
+            children: [{ type: 'text', value: 'Docs' }]
+          },
+          { type: 'text', value: '\n·\n' },
+          {
+            type: 'link',
+            url: 'https://example.com/issues',
+            children: [{ type: 'text', value: 'Report\na bug' }]
+          }
+        ]
+      }
+    ])
+  })
 })

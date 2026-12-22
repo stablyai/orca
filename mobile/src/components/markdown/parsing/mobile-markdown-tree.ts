@@ -23,10 +23,12 @@ import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-ht
 import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 
 // Match desktop CommonMark/GFM tables, strikethrough, autolinks, footnotes and CJK emphasis using phone-efficient parser.
-const markdown = new MarkdownIt({ html: true, linkify: true })
-  .use(footnote)
-  .use(cjkFriendly)
-  .use(mobileMarkdownMath)
+const parser = (): MarkdownIt =>
+  new MarkdownIt({ html: true, linkify: true })
+    .use(footnote)
+    .use(cjkFriendly)
+    .use(mobileMarkdownMath)
+const markdown = parser()
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
@@ -35,6 +37,9 @@ endLinkifyUrlsAtProsePunctuation(markdown.linkify)
 const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
 markdown.linkify.match = (text) =>
   (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
+// Reads what an HTML block became: its indentation was the HTML's, never code.
+const { validateLink, linkify } = markdown
+const htmlMarkdown = Object.assign(parser().disable('code'), { validateLink, linkify })
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
@@ -275,7 +280,9 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
       if (nested) {
         return [{ type: 'paragraph', children: [{ type: 'text', value: text }] }]
       }
-      const blocks = toTree(markdown.parse(text, env), text, env)
+      // A `<pre>` keeps its indented code.
+      const reader = /<pre\b/i.test(piece) ? markdown : htmlMarkdown
+      const blocks = toTree(reader.parse(text, env), text, env)
       withoutHtml(blocks, true, env, images)
       return blocks.children
     })

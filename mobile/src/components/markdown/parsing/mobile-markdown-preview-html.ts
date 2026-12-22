@@ -204,7 +204,8 @@ function normalizeAnchorTags(value: string): string {
       continue
     }
 
-    const text = stripTags(value.slice(end + 1, closingStart))
+    // A blank line would end the paragraph inside the link's brackets.
+    const text = stripTags(value.slice(end + 1, closingStart)).replaceAll('\n\n', '\n')
     output += value.slice(copyCursor, start)
     output += href && text ? `[${text}](${href})` : text
     copyCursor = closingStart + 4
