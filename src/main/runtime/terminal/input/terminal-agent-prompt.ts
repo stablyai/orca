@@ -27,19 +27,14 @@ import {
   settleAcceptedAgentPromptDelivery,
   verifyAgentPromptSubmission
 } from './agent-prompt-submission-verification'
-import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
-import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
+import { OrcaRuntimeWithContinuationGuard } from './terminal-continuation-guard'
 import {
   prepareWindowsAntigravityPromptWrite,
   type ResolvedTerminalAgentPromptWrite
 } from './windows-antigravity-prompt-file'
 import { isShellInFront } from './terminal-command-paint-record'
 
-export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithAgentPromptWriteGuards {
-  protected abstract createAgentPromptRenderGate(
-    ...args: Parameters<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
-  ): ReturnType<OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']>
-
+export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntimeWithContinuationGuard {
   protected async writeTerminalAgentPrompt(
     handle: string,
     ptyId: string,
@@ -89,9 +84,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
-    let renderGate: ReturnType<
-      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
-    > = null
+    let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
     const ensurePermissionSafe = (): Promise<void> | null => {
       assertWritable(admissionSignal)
       const catchUp = permission.checkSafe()
@@ -105,11 +98,11 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     }
     const createArmedRenderGate = () => {
       renderGate?.dispose()
-      const next = options.composerReady
+      renderGate = options.composerReady
         ? null
         : this.createAgentPromptRenderGate(ptyId, activeWrite.pasteIngestMs, activeWrite.prompt)
-      next?.arm()
-      return next
+      renderGate?.arm()
+      return renderGate
     }
     try {
       await beforeWrite(admissionSignal)
@@ -132,6 +125,13 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       const pasteSafe = ensurePermissionSafe()
       if (pasteSafe) {
         await pasteSafe
+      }
+      if (options.manualContinuation) {
+        const screen = await this.readCurrentTerminalWaitScreen(ptyId)
+        assertWritable(admissionSignal)
+        options.manualContinuation()
+        this.assertContinuationInputClear(ptyId, screen)
+        permission.assertSafe()
       }
       // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
@@ -194,10 +194,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
                 current,
                 screen
               ),
-            rearmRenderGate: () => {
-              renderGate = createArmedRenderGate()
-              return renderGate
-            },
+            rearmRenderGate: createArmedRenderGate,
             writePaste: () => {
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
               return Boolean(
@@ -222,10 +219,10 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     // Why: the joined write follows the foreground agent but the retry the launch agent, so OMP run in another agent's pane keeps one Enter.
     const submits = withheldFor
       ? 0
-      : submitWithPaste && agent !== 'omp'
+      : (options.manualContinuation && agent !== 'codex') || (submitWithPaste && agent !== 'omp')
         ? 1
         : 1 +
-          (await this.resubmitHeldAgentPromptForSend(
+          (await this.retryContinuationOrPrompt(
             ptyId,
             generation,
             {
