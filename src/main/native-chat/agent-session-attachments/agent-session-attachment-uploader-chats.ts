@@ -15,13 +15,14 @@ type Uploader = {
   }
 }
 
-const PASTE_REPLAY_MS = 60_000
 // Uploads whose chat is remembered until a message claims them; the oldest go first past this.
 const UPLOADED_FOR_KEPT = 256
 
 /** The chat each upload this launch was made for, newest kept. */
 export class AttachmentUploaderChats {
   private readonly byUpload = new Map<string, Uploader>()
+
+  constructor(private readonly replayMs: number) {}
 
   remember(
     uploadId: string,
@@ -35,7 +36,7 @@ export class AttachmentUploaderChats {
     this.byUpload.set(uploadId, {
       sessionId,
       paste: pasteId
-        ? { callerKey, pasteId, expiresAt: Date.now() + PASTE_REPLAY_MS, committed }
+        ? { callerKey, pasteId, expiresAt: Date.now() + this.replayMs, committed }
         : undefined
     })
     for (const oldest of this.byUpload.keys()) {

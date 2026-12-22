@@ -10,7 +10,6 @@ import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
 import { attachmentContentUploadId } from './agent-session-attachment-content-id'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
-import { randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -22,6 +21,7 @@ import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runt
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
   createUploadFolder,
+  writeNewAttachment,
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
@@ -57,7 +57,7 @@ export class AgentSessionAttachmentStore {
   private readonly pendingContent = new Set<string>()
   // The chat each upload this launch was made for: it reads its file back before any message claims it
   // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
-  private readonly uploadedFor = new AttachmentUploaderChats()
+  private readonly uploadedFor = new AttachmentUploaderChats(UPLOAD_IDLE_TTL_MS)
 
   constructor(
     readonly rootDir: string,
@@ -220,22 +220,12 @@ export class AgentSessionAttachmentStore {
 
   /** One committed upload whose hidden part file `write` fills, renamed into place; returns its
    *  path. Not in flight meanwhile: the sweep leaves a folder this new alone for an hour. */
-  async storeWith(name: string, write: (partPath: string) => Promise<void>): Promise<string> {
-    const upload = { uploadDir: join(this.rootDir, randomUUID()), owned: false, part: false }
-    const finalPath = join(upload.uploadDir, sanitizeAgentSessionAttachmentName(name))
-    try {
-      await createUploadFolder(this.rootDir, upload.uploadDir)
-      upload.owned = true
-      upload.part = true
-      const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-      await write(partPath)
-      // Rename is the commit: nothing fallible may follow it.
-      await renameFileWithWindowsRetryAsync(partPath, finalPath)
-    } catch (error) {
-      await removeOwnedUpload(upload)
-      throw error
-    }
-    return finalPath
+  storeWith(
+    name: string,
+    write: (partPath: string) => Promise<void>,
+    signal?: AbortSignal
+  ): Promise<string> {
+    return writeNewAttachment(this.rootDir, sanitizeAgentSessionAttachmentName(name), write, signal)
   }
 
   /** Same bytes, same path (see `attachmentContentUploadId`), so a re-sent image keeps one file. The

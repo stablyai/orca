@@ -68,11 +68,18 @@ export async function storeLocalChatImage(
       const name = /^\.+[^.]+$/.test(leaf) ? `image${leaf}` : leaf
       const source = { sourcePath: path, name, handle, snapshot, size: snapshot.size }
       signal.throwIfAborted()
-      return await attachments.storeWith(name, (part) =>
-        streamCheckedDragTempSource(source, part, signal)
+      return await attachments.storeWith(
+        name,
+        async (part) => {
+          await streamCheckedDragTempSource(source, part, signal)
+          await handle.close()
+        },
+        signal
       )
     } finally {
-      await handle.close()
+      if (handle.fd !== -1) {
+        await handle.close()
+      }
     }
   }).finally(() => {
     // Even if the caller times out, count the copy until its handle closes.
