@@ -1,11 +1,7 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it, onTestFinished, vi } from 'vitest'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import { expect, it, onTestFinished } from 'vitest'
 import { resolveHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
-import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import {
   agentModelCatalogFingerprint,
   agentModelCatalogScopeFingerprint
@@ -14,40 +10,17 @@ import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-pe
 import { createAgentModelCatalogService } from './agent-model-catalog-service'
 import { AgentModelCatalogUnavailableError } from './agent-model-catalog-unavailable'
 import {
+  createHarness,
+  createTempStateDir,
+  models,
+  openTestPersistence,
+  HOME
+} from './agent-model-catalog-persistence-test-support'
+import {
   AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS,
   AgentModelCatalogStore,
-  type AgentModelCatalogProbe,
-  type AgentModelCatalogSuccess
+  type AgentModelCatalogProbe
 } from './agent-model-catalog-store'
-
-const HOME = { variable: 'CODEX_HOME', path: '/account' }
-
-const models = (ids: readonly string[], withEfforts = false): AgentModelCatalogSuccess['models'] =>
-  ids.map((id, index) => ({
-    id,
-    label: id,
-    isDefault: index === 0,
-    efforts: withEfforts
-      ? [
-          { value: 'low', label: 'Low' },
-          { value: 'high', label: 'High' }
-        ]
-      : []
-  }))
-
-function createTempStateDir(): Promise<string> {
-  return mkdtemp(join(tmpdir(), 'orca-catalog-ttl-')).then((dir) => {
-    onTestFinished(() => rm(dir, { recursive: true, force: true }))
-    return dir
-  })
-}
-
-// Registered after its directory, so it closes first: Windows cannot remove an open database.
-function openTestPersistence(dir: string) {
-  const persistence = createAgentModelCatalogFilePersistence(dir)
-  onTestFinished(() => persistence.close())
-  return persistence
-}
 
 it('rechecks a catalog after a probe dies before settlement or reports an unavailable account', async () => {
   const dir = await createTempStateDir()
@@ -108,78 +81,12 @@ it('rechecks a catalog after a probe dies before settlement or reports an unavai
   expect((await restart()).probeDue(fingerprint)).toBe(true)
 })
 
-function createHarness(options: {
-  agent: 'claude' | 'codex' | 'antigravity'
-  now: () => number
-  persistenceTtlMs?: number
-  inputStamp?: () => string | undefined
-  complete?: () => boolean | undefined
-  listedModels?: readonly string[]
-  withEfforts?: boolean
-  configured?: AgentModelCatalogSuccess['configured']
-  unavailable?: () => AgentModelCatalogSuccess['unavailable']
-}) {
-  const { agent, now, persistenceTtlMs } = options
-  const store = new AgentModelCatalogStore({ now, persistenceTtlMs })
-  const listed = options.listedModels ?? ['model-a', 'model-b']
-  const independent = agent === 'claude' || agent === 'codex'
-  const runs: string[] = []
-  const buildSuccess = (): AgentModelCatalogSuccess => {
-    const unavailable = options.unavailable?.()
-    const complete = options.complete ? options.complete() : independent ? true : undefined
-    return {
-      origin: 'probe',
-      models: models(listed, options.withEfforts),
-      ...(complete !== undefined ? { complete } : {}),
-      ...(options.configured ? { configured: options.configured } : {}),
-      ...(unavailable ? { unavailable } : {})
-    }
-  }
-  const resolve = vi.fn<NonNullable<AgentModelCatalogProbe['resolve']>>(async (_home, cwd) => ({
-    identity: { command: agent, cwd },
-    ...(options.inputStamp ? { inputStamp: options.inputStamp() } : {}),
-    run: async () => {
-      runs.push(cwd)
-      return buildSuccess()
-    }
-  }))
-  const probe: AgentModelCatalogProbe = Object.assign(async () => buildSuccess(), { resolve })
-  const record = agentSessionRecordFixture({
-    sessionId: 'chat-1',
-    provider: agent,
-    accountHome: HOME,
-    location: {
-      executionHostId: 'local',
-      wslDistro: null,
-      workspaceId: 'ws-1',
-      workspaceKind: 'folder'
-    }
-  })
-  const service = createAgentModelCatalogService({
-    store,
-    getConversation: () => agentSessionConversationView(record),
-    getRecord: (id): AgentSessionRecord | undefined => (id === 'chat-1' ? record : undefined),
-    drivesRecord: () => true,
-    resolveAccountHome: async () => HOME,
-    workspaceMayOverrideDefaultModel: async () => false,
-    hasChatRecords: (candidate) => candidate === agent,
-    probes: { [agent]: probe }
-  })
-  onTestFinished(() => service.stop())
-  const base = agentModelCatalogFingerprint({ agent, accountHome: HOME, wslDistro: null })
-  const listIn = resolveHiddenProbeCwd()
-  const fingerprint = independent
-    ? agentModelCatalogScopeFingerprint(base, listIn, { command: agent, cwd: listIn })
-    : base
-  return { store, service, runs, resolve, base, fingerprint }
-}
-
 it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm discovery probes', async () => {
   const dir = await createTempStateDir()
   const clock = { now: 1_000_000 }
 
   const first = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -190,7 +97,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
 
   clock.now += AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS - 1
   const second = createHarness({
-    agent: 'claude',
+    agent: 'antigravity',
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -205,7 +112,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   await second.service.prewarm()
   expect(second.runs).toHaveLength(0)
 
-  const read = await second.service.read({ agent: 'claude', waitForListing: true })
+  const read = await second.service.read({ agent: 'antigravity', waitForListing: true })
   expect(read.origin).toBe('probe')
   expect(read.origin !== 'unknown' ? read.models.map((m) => m.id) : []).toEqual([
     'model-a',
@@ -213,7 +120,7 @@ it('fresh persisted entry with matching inputStamp skips dueEntries and prewarm 
   ])
   expect(second.runs).toHaveLength(0)
 
-  const unobserved = createHarness({ agent: 'claude', now: () => clock.now })
+  const unobserved = createHarness({ agent: 'antigravity', now: () => clock.now })
   await unobserved.store.attachPersistence(openTestPersistence(dir))
   await unobserved.service.prewarm()
   expect(unobserved.runs).toHaveLength(1)
@@ -458,9 +365,10 @@ it('preserves configured model, effort, and declaredDefaultEffort for Claude and
 it('renews persisted verification after half the TTL despite frequent unchanged discovery', async () => {
   const dir = await createTempStateDir()
   const clock = { now: 1_000_000 }
+  const agent = 'antigravity'
 
   const first = createHarness({
-    agent: 'claude',
+    agent,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -470,14 +378,10 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
   await first.store.flushPersistence()
 
   const hour = AGENT_MODEL_CATALOG_PERSISTENCE_TTL_MS / 6
-  const success = {
-    origin: 'probe',
-    models: models(['model-a', 'model-b']),
-    complete: true
-  } as const
+  const success = { origin: 'probe', models: models(['model-a', 'model-b']) } as const
   for (let elapsed = 1; elapsed <= 3; elapsed += 1) {
     clock.now += hour
-    await first.store.refresh(first.fingerprint, 'claude', async (_targets, _owner, publish) => {
+    await first.store.refresh(first.fingerprint, agent, async (_targets, _owner, publish) => {
       publish?.(success, true)
       await first.store.flushPersistence()
       return success
@@ -492,7 +396,7 @@ it('renews persisted verification after half the TTL despite frequent unchanged 
 
   clock.now += 4 * hour
   const third = createHarness({
-    agent: 'claude',
+    agent,
     now: () => clock.now,
     inputStamp: () => 'stamp-v1'
   })
@@ -726,7 +630,7 @@ it('preserves an inputStamp observed before hydration finishes and marks mismatc
   expect(second.store.get(second.fingerprint)?.inputStamp).toBe('stamp-2')
 })
 
-it.each(['opencode', 'opencode2', 'codex', 'pi'])(
+it.each(['opencode', 'opencode2', 'codex', 'pi', 'claude'])(
   'renews an expired %s listing across restart even when its models and config match',
   async (agent) => {
     const dir = await createTempStateDir()

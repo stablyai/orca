@@ -146,8 +146,8 @@ export class AgentModelCatalogStore {
   }
 
   /** Live saves must not delay account-level discovery. */
-  isStale(entry: AgentModelCatalogEntry): boolean {
-    return agentModelCatalogEntryIsStale(entry, this.dueEntries.has(entry.fingerprint), this.now())
+  isStale(entry: AgentModelCatalogEntry, includeAge = true): boolean {
+    return agentModelCatalogEntryIsStale(entry, this.dueEntries, this.now(), includeAge)
   }
 
   failureDetail = (fingerprint: string): string | null => this.failures.detail(fingerprint)
@@ -305,9 +305,9 @@ export class AgentModelCatalogStore {
     this.partialAttempts.clear()
   }
 
-  verified(entry: AgentModelCatalogEntry): boolean {
+  verified(entry: AgentModelCatalogEntry, includeAge = true): boolean {
     return (
-      !this.isStale(entry) &&
+      !this.isStale(entry, includeAge) &&
       !entry.unavailable &&
       (!independentAgentModelCatalog(entry.agent) || entry.discovered?.complete === true) &&
       !this.hasActiveFailure(entry.fingerprint) &&

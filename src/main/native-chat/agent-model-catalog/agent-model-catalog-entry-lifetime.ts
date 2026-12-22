@@ -31,14 +31,15 @@ function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): b
 
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
-  due: boolean,
-  now: number
+  dueEntries: ReadonlySet<string>,
+  now: number,
+  includeAge: boolean
 ): boolean {
   return (
-    due ||
+    dueEntries.has(entry.fingerprint) ||
     !entry.discovered ||
     now >= (entry.seen?.relistAfter ?? Infinity) ||
-    agentModelListingExpired(entry, now)
+    (includeAge && agentModelListingExpired(entry, now))
   )
 }
 
