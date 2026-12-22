@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
@@ -17,6 +17,12 @@ import { antigravityHookService } from '../../../antigravity/hook-service'
 import { claudeHookService } from '../../../claude/hook-service'
 import { commandCodeHookService } from '../../../command-code/hook-service'
 import { copilotHookService } from '../../../copilot/hook-service'
+import { runCodexHookPassRequest } from '../../../codex/hooks/installation/codex-hook-pass-worker'
+import { codexHookService } from '../../../codex/hooks/installation/hook-service'
+import { getOrcaManagedCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
+import { cursorHookService } from '../../../cursor/hook-service'
+import { kimiHookService } from '../../../kimi/hook-service'
+import { qoderCnHookService } from '../../../qoder/hook-service'
 import { devinHookService } from '../../../devin/hook-service'
 import { droidHookService } from '../../../droid/hook-service'
 import { geminiHookService } from '../../../gemini/hook-service'
@@ -27,6 +33,11 @@ import { readDevinHooksSource } from '../../../devin/hook-config-json'
 import { readMuseSettingsSource } from '../../../muse/hook-config-json'
 import { readZCodeConfigSource } from '../../../zcode/hook-config-json'
 import { parseHooksJsonText, readHooksJsonWithRaw } from './hooks-json-read'
+
+vi.mock('../../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
+  runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) =>
+    runCodexHookPassRequest(request)
+}))
 
 type Installer = {
   getStatus: () => AgentHookInstallStatus
@@ -70,6 +81,7 @@ setAppEnvironment({
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'orca-blank-hook-installers-'))
   homedirMock.mockReturnValue(home)
+  vi.stubEnv('XDG_CONFIG_HOME', join(home, '.config'))
   vi.stubEnv('APPDATA', join(home, 'AppData', 'Roaming'))
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
   vi.stubEnv('FACTORY_HOME_OVERRIDE', '')
@@ -78,6 +90,62 @@ afterEach(() => {
   vi.unstubAllEnvs()
   rmSync(home, { recursive: true, force: true })
 })
+
+const localServices: [string, Installer][] = [
+  ['Antigravity', antigravityHookService],
+  ['Claude', claudeHookService],
+  [
+    'Codex',
+    {
+      getStatus: () => codexHookService.getStatus(getOrcaManagedCodexHomePath()),
+      install: () => codexHookService.install(),
+      remove: () => codexHookService.remove()
+    }
+  ],
+  ['Command Code', commandCodeHookService],
+  ['Copilot', copilotHookService],
+  ['Cursor', cursorHookService],
+  ['Droid', droidHookService],
+  ['Gemini', geminiHookService],
+  ['Grok', grokHookService],
+  ['Kimi', kimiHookService],
+  ['Qoder China', qoderCnHookService]
+]
+
+it.each(localServices)(
+  '%s identifies only syntax errors and preserves the file',
+  async (name, service) => {
+    vi.stubEnv('CODEX_HOME', join(home, '.codex'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(home, 'userData'))
+    for (const key of [
+      'COPILOT_HOME',
+      'GROK_HOME',
+      'KIMI_CODE_HOME',
+      'QODERCN_CONFIG_DIR',
+      'QODERCN_CLI_HOME'
+    ]) {
+      vi.stubEnv(key, '')
+    }
+    const { configPath } = service.getStatus()
+    expect(configPath.startsWith(home + sep)).toBe(true)
+    mkdirSync(dirname(configPath), { recursive: true })
+    const malformed = name === 'Kimi' ? 'values = [' : '{"hooks":'
+    for (const text of name === 'Kimi' ? [malformed] : [malformed, '[]']) {
+      writeFileSync(configPath, text)
+      const actions: (keyof Installer)[] = ['getStatus', 'install', 'remove']
+      for (const action of actions) {
+        const status = await service[action]()
+        if (text === malformed) {
+          expect(status).toMatchObject({ state: 'error', failureKind: 'parse' })
+        } else {
+          expect(status.state).toBe('error')
+          expect(status.failureKind).toBeUndefined()
+        }
+        expect(readFileSync(configPath, 'utf8')).toBe(text)
+      }
+    }
+  }
+)
 
 /** Installs over the user's settings, so the rolling .bak holds them together with Orca's hooks. */
 async function installedBackup(installer: Installer): Promise<string> {

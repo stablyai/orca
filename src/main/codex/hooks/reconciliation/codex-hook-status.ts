@@ -4,7 +4,11 @@ import type {
   AgentHookInstallStatus
 } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  readHooksJson,
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import {
   assertLoadableHookTrustConfig,
   isCodexConfigTomlRefusedError,
@@ -99,9 +103,9 @@ function readHomeStatus(
     managedHooksPresent: boolean,
     detail: string | null
   ): AgentHookInstallStatus => ({ agent: 'codex', state, configPath, managedHooksPresent, detail })
-  const config = readHooksJson(configPath)
+  const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
-    return status('error', false, 'Could not parse Codex hooks.json')
+    return hooksJsonErrorStatus('codex', configPath, 'Could not parse Codex hooks.json', unparsable)
   }
   const slots = findOrcaEntrySlots(config.hooks, command)
   // Distinguish unreadable config from absence, which reads as an empty map.

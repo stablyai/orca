@@ -8,6 +8,7 @@ import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/co
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
   isPlainObject,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { isCrashBlankedFileContent } from '../../shared/file-content/blank-file-content'
@@ -112,9 +113,14 @@ type DroidConfigFiles = {
 
 function readDroidConfigFiles(): DroidConfigFiles | AgentHookInstallStatus {
   const settingsPath = join(droidFactoryDir(), 'settings.json')
-  const { raw: settingsRaw, config: settings } = readHooksJsonWithRaw(settingsPath)
+  const { raw: settingsRaw, config: settings, unparsable } = readHooksJsonWithRaw(settingsPath)
   if (!settings) {
-    return droidHookError(settingsPath, 'Could not parse Factory settings.json')
+    return hooksJsonErrorStatus(
+      'droid',
+      settingsPath,
+      'Could not parse Factory settings.json',
+      unparsable
+    )
   }
   return { hooksFile: readDroidHooksFile(droidFactoryDir()), settingsPath, settings, settingsRaw }
 }
