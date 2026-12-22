@@ -4,6 +4,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
+import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { assertRemovableSubmodules } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
@@ -14,7 +15,7 @@ async function pathExists(file: string): Promise<boolean> {
     await lstat(file)
     return true
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+    if (getErrorCode(error) === 'ENOENT') {
       return false
     }
     throw error
