@@ -59,10 +59,9 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
       this.antigravityRowPublishedSeq = readSeq ?? ++this.antigravityRowReadSeq
     }
     const next = this.displayNames.reconcile(accounts, targetKey, nameGen)
-    if (push && readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)) {
+    if (!this.publishAntigravityRows(next, push)) {
       return
     }
-    this.antigravityAccounts = next
     this.recordAntigravityReadings(next, readGen)
     if (push) {
       this.pushToRenderer()

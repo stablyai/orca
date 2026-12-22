@@ -1,5 +1,8 @@
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
+import * as readingFetch from './antigravity-reading-fetch'
 import type {
   AntigravityChatBilledMethod,
+  AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitState
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -17,6 +20,33 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
 
   setAccountUsageDeltasEnabled(read: () => boolean): void {
     this.accountUsageDeltasEnabled = read
+  }
+
+  private savedAntigravityGeneration = 0
+  private savedAntigravity: ProviderRateLimits | null = null
+
+  protected publishAntigravityRows(next: AntigravityAccountUsage[], push: boolean): boolean {
+    if (
+      push &&
+      this.savedAntigravityGeneration === this.antigravitySnapshotGeneration &&
+      readingFetch.sameAntigravityAccountList(this.antigravityAccounts, next)
+    ) {
+      return false
+    }
+    this.antigravityAccounts = next
+    this.savedAntigravityGeneration = this.antigravitySnapshotGeneration
+    const target = this.antigravityFetchTarget
+    const active =
+      target.runtime === 'host' && agyProfileRoutingEnabled()
+        ? next.find((row) => row.active && row.selected)
+        : undefined
+    this.savedAntigravity = active?.rateLimits
+      ? readingFetch.stampAttributedAntigravityReading(active.rateLimits, target, {
+          id: active.accountId,
+          email: active.email
+        })
+      : null
+    return true
   }
 
   private antigravityChatBilledMethod: () => AntigravityChatBilledMethod | undefined = () =>
@@ -47,10 +77,16 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
    *  and carries no plan windows, which chats don't spend. One object per reading, so
    *  republishing re-renders nothing. */
   protected publishedAntigravity(): ProviderRateLimits | null {
-    const source = this.state.antigravity
+    if (!this.isProviderUsageEnabled('antigravity')) {
+      return this.state.antigravity
+    }
+    const source =
+      this.state.antigravity ??
+      (this.savedAntigravityGeneration === this.antigravitySnapshotGeneration
+        ? this.savedAntigravity
+        : null)
     const method = this.antigravityChatBilledMethod()
-    // A provider whose usage is turned off stays off.
-    if (!source || !method || !this.isProviderUsageEnabled('antigravity')) {
+    if (!source || !method) {
       return source
     }
     const kept = this.billedAntigravity
