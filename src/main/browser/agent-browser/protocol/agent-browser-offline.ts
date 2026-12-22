@@ -79,7 +79,8 @@ export async function unconfirmedOfflineWrite(
 // Read the helper's acknowledgement. navigator.onLine also reflects host connectivity.
 export async function agentBrowserOfflineChange(
   args: readonly string[],
-  result: unknown
+  result: unknown,
+  firstCurrentStep = 0
 ): Promise<AgentBrowserOfflineState | undefined> {
   if (args[0] === 'set' && args[1] === 'offline') {
     return isRecord(result) && typeof result.offline === 'boolean' ? result.offline : undefined
@@ -90,7 +91,7 @@ export async function agentBrowserOfflineChange(
   // Only lost replies after the last acknowledged write can make its result uncertain.
   let acknowledged: boolean | undefined
   let uncertain: Set<number> | undefined
-  for (let i = result.length - 1; i >= 0; i--) {
+  for (let i = result.length - 1; i >= firstCurrentStep; i--) {
     if ((result.length - i) % 1024 === 0) {
       await setImmediate()
     }

@@ -7,6 +7,7 @@ import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-tex
 import { BrowserError } from '../../../browser/browser-error'
 import {
   AGENT_BROWSER_BATCH_ARGS,
+  type AgentBrowserRunOptions,
   agentBrowserBatchInput,
   isAgentBrowserStaleRefError,
   UnreadableAgentBrowserReply,
@@ -24,10 +25,7 @@ import type { ExternalChromiumCommandBudgetOptions } from './external-chromium-c
 import { resolveExternalChromiumProfilePath } from './external-chromium-profile-path'
 import { externalChromiumAgentBrowserEnvironment } from './external-chromium-agent-browser-environment'
 
-type RunOptions = ExternalChromiumCommandBudgetOptions & {
-  cliArgv?: boolean
-  onDispatch?: () => void
-}
+type RunOptions = ExternalChromiumCommandBudgetOptions & AgentBrowserRunOptions
 
 const MAX_OUTPUT_BYTES = 50 * 1024 * 1024
 const CLOSE_TIMEOUT_MS = 5_000
@@ -272,9 +270,10 @@ export class ExternalChromiumBrowserSession {
   private async execute<T>(
     command: readonly string[],
     input: string | undefined,
-    { timeoutMs = COMMAND_TIMEOUT_MS, signal, cliArgv, onDispatch }: RunOptions,
+    options: RunOptions,
     read: (reply: unknown) => T
   ): Promise<{ envelope: T; stderr: string }> {
+    const { timeoutMs = COMMAND_TIMEOUT_MS, signal, onDispatch } = options
     signal?.throwIfAborted()
     const profilePath = await this.profilePath()
     signal?.throwIfAborted()
@@ -312,7 +311,7 @@ export class ExternalChromiumBrowserSession {
       throw new UnreadableAgentBrowserReply('Browser command output exceeded the capture limit.')
     }
     try {
-      const reply = parseAgentBrowserJsonOutput(result.stdout, { cliArgv }, this.onLaunch)
+      const reply = parseAgentBrowserJsonOutput(result.stdout, options, this.onLaunch)
       return { envelope: read(reply), stderr: result.stderr }
     } catch {
       const detail = sliceAtCodeUnitLimit(result.stderr.trim() || `exit ${result.code}`, 1000)

@@ -3,8 +3,12 @@ import { BrowserError } from '../../browser-error'
 
 // A dispatched command may have succeeded even if its reply is incomplete.
 export class UnreadableAgentBrowserReply extends BrowserError {
-  constructor(message: string) {
-    super('browser_error', message)
+  constructor(error: string | BrowserError) {
+    if (typeof error === 'string') {
+      super('browser_error', error)
+    } else {
+      super(error.code, error.message, error.data)
+    }
   }
 }
 
@@ -19,6 +23,12 @@ export function agentBrowserBatchInput(...commands: readonly (readonly string[])
 
 export type AgentBrowserEnvelope = { success?: boolean; data?: unknown; error?: string }
 
+export type AgentBrowserRunOptions = {
+  cliArgv?: boolean
+  onDispatch?: () => void
+  onFreshLaunch?: (step: number) => void
+}
+
 type OnBrowserLaunch = (relaunched: boolean) => void
 
 type AgentBrowserBatchEntry = { result?: unknown }
@@ -26,7 +36,7 @@ type AgentBrowserBatchEntry = { result?: unknown }
 /** Parses --json output; Orca's own one-command batch reply becomes the single-command envelope. */
 export function parseAgentBrowserJsonOutput(
   stdout: string,
-  { cliArgv = false }: { cliArgv?: boolean } = {},
+  { cliArgv = false, onFreshLaunch }: AgentBrowserRunOptions = {},
   onBrowserLaunch?: OnBrowserLaunch
 ): AgentBrowserEnvelope {
   const parsed = JSON.parse(stdout)
@@ -37,9 +47,9 @@ export function parseAgentBrowserJsonOutput(
   if (cliArgv) {
     return {
       success: true,
-      data: parsed.map((entry: AgentBrowserBatchEntry) => ({
+      data: parsed.map((entry: AgentBrowserBatchEntry, index: number) => ({
         ...entry,
-        result: withoutLifecycle(entry?.result, onBrowserLaunch)
+        result: withoutLifecycle(entry?.result, onBrowserLaunch, onFreshLaunch, index)
       }))
     }
   }
@@ -63,13 +73,22 @@ function withoutDaemonLifecycle(
 }
 
 // agent-browser 0.31+ adds its daemon's launch bookkeeping to every reply; it is not page data.
-function withoutLifecycle(data: unknown, onBrowserLaunch?: OnBrowserLaunch): unknown {
+function withoutLifecycle(
+  data: unknown,
+  onBrowserLaunch?: OnBrowserLaunch,
+  onFreshLaunch?: (step: number) => void,
+  step?: number
+): unknown {
   if (!data || typeof data !== 'object' || Array.isArray(data) || !('lifecycle' in data)) {
     return data
   }
   const { lifecycle, ...rest } = data
-  if (onBrowserLaunch && isRecord(lifecycle) && lifecycle.launched === true) {
-    onBrowserLaunch(lifecycle.relaunchedBrowser === true)
+  if (isRecord(lifecycle) && lifecycle.launched === true) {
+    const relaunched = lifecycle.relaunchedBrowser === true
+    onBrowserLaunch?.(relaunched)
+    if (!relaunched && step !== undefined) {
+      onFreshLaunch?.(step)
+    }
   }
   return rest
 }

@@ -99,7 +99,18 @@ export abstract class AgentBrowserBridgeRawProcess extends AgentBrowserBridgeEle
             }
             const message = stderr || error.message
             const code = classifyErrorCode(message)
-            reject(this.createCommandError(sessionName, message, code, session?.webContentsId))
+            const failure = this.createCommandError(
+              sessionName,
+              message,
+              code,
+              session?.webContentsId
+            )
+            // Spawn errors never ran the command. An abnormal exit can lose an applied write.
+            reject(
+              typeof error.code === 'number' || error.signal
+                ? new UnreadableAgentBrowserReply(failure)
+                : failure
+            )
             return
           }
 
