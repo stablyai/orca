@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { TooltipProvider } from '../../ui/tooltip'
+import { useAppStore } from '@/store'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { sortUsageRosterProviders } from './usage-headline-sections'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -168,4 +169,57 @@ it('keeps Antigravity in the popover with -- when signed out or switching', () =
   expect(screen.getByText('Antigravity')).toBeTruthy()
   expect(document.querySelector('[data-usage-placeholder]')?.textContent).toBe('--')
   expect(document.querySelector('[data-switcher="antigravity"]')).not.toBeNull()
+})
+
+it('lists the rows in the chosen usage order and re-sorts when it changes', () => {
+  const originalUsageOrder = useAppStore.getState().usageOrder
+  const reading = (provider: ProviderRateLimits['provider'], usedPercent: number) =>
+    ({
+      provider,
+      status: 'ok',
+      session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null },
+      weekly: null,
+      updatedAt: 1,
+      error: null
+    }) satisfies ProviderRateLimits
+  // Gemini has used the most and Codex the least; Fixed keeps this given order.
+  const providers = [reading('claude', 50), reading('codex', 10), reading('gemini', 80)]
+  const rowOrder = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-order-row]')).map(
+      (row) => row.dataset.orderRow
+    )
+  useAppStore.setState({ usageOrder: 'least-left' })
+  try {
+    render(
+      <TooltipProvider>
+        <DropdownMenu open>
+          <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <UsageRosterPanel
+              providers={providers}
+              display="used"
+              statusBarUsageMode="verbose"
+              isRefreshing={false}
+              onRefresh={() => {}}
+              onOpenProvider={() => {}}
+              onSignIn={() => {}}
+              canSignIn={() => false}
+              onManageAccounts={() => {}}
+              onUsageDetails={() => {}}
+              renderRow={(p, row) => <div data-order-row={p.provider}>{row}</div>}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </TooltipProvider>
+    )
+    expect(rowOrder()).toEqual(['gemini', 'claude', 'codex'])
+
+    act(() => useAppStore.setState({ usageOrder: 'most-left' }))
+    expect(rowOrder()).toEqual(['codex', 'claude', 'gemini'])
+
+    act(() => useAppStore.setState({ usageOrder: 'fixed' }))
+    expect(rowOrder()).toEqual(['claude', 'codex', 'gemini'])
+  } finally {
+    useAppStore.setState({ usageOrder: originalUsageOrder })
+  }
 })
