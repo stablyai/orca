@@ -36056,5 +36056,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL-Distribution '{{distro}}' läuft nicht.",
     "startAndRetry": "Starten und erneut versuchen"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "CLI-Hooks für {{agent}} konnten nicht entfernt werden",
+    "removeFailedTitleCount": "CLI-Hooks für {{n}} Agenten konnten nicht entfernt werden",
+    "tryAgain": "Erneut versuchen",
+    "copyPath": "Pfad kopieren",
+    "copyPaths": "Pfade kopieren",
+    "liveStatusFailedTitle": "Live-Status für {{agent}} konnte nicht aktiviert werden",
+    "liveStatusFailedTitleCount": "Live-Status für {{n}} Agenten konnte nicht aktiviert werden",
+    "liveStatusFailedBody": "Behebe den Syntaxfehler in der <file>{{agent}}-Einstellungsdatei</file> und versuche es erneut.",
+    "liveStatusFailedBodyMany": "Behebe die Syntaxfehler in ihren <file>Einstellungsdateien</file> und versuche es erneut.",
+    "failedPermission": "Orca hat keine Berechtigung, die <file>{{agent}}-Einstellungsdatei</file> zu ändern.",
+    "failedPermissionMany": "Orca hat keine Berechtigung, ihre <file>Einstellungsdateien</file> zu ändern.",
+    "failedRead": "Orca konnte die <file>{{agent}}-Einstellungsdatei</file> nicht lesen.",
+    "failedReadMany": "Orca konnte ihre <file>Einstellungsdateien</file> nicht lesen.",
+    "failedDiskFull": "Dein Datenträger ist voll.",
+    "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
+    "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
+    "failedSave": "Orca konnte deine Einstellungen nicht speichern."
   }
 }

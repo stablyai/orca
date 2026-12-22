@@ -36730,5 +36730,24 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
     "startAndRetry": "Iniciar e tentar novamente"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Não foi possível remover os hooks de CLI para {{agent}}",
+    "removeFailedTitleCount": "Não foi possível remover os hooks de CLI para {{n}} agentes",
+    "tryAgain": "Tentar novamente",
+    "copyPath": "Copiar caminho",
+    "copyPaths": "Copiar caminhos",
+    "liveStatusFailedTitle": "Não foi possível ativar o status ao vivo para {{agent}}",
+    "liveStatusFailedTitleCount": "Não foi possível ativar o status ao vivo para {{n}} agentes",
+    "liveStatusFailedBody": "Corrija o erro de sintaxe no <file>arquivo de configurações do {{agent}}</file> e tente novamente.",
+    "liveStatusFailedBodyMany": "Corrija os erros de sintaxe nos <file>arquivos de configurações</file> deles e tente novamente.",
+    "failedPermission": "O Orca não tem permissão para alterar o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedPermissionMany": "O Orca não tem permissão para alterar os <file>arquivos de configurações</file> deles.",
+    "failedRead": "O Orca não conseguiu ler o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedReadMany": "O Orca não conseguiu ler os <file>arquivos de configurações</file> deles.",
+    "failedDiskFull": "Seu disco está cheio.",
+    "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
+    "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
+    "failedSave": "O Orca não conseguiu salvar suas configurações."
   }
 }
