@@ -4,10 +4,16 @@ import {
 } from '../../../shared/notifications/notification-burst-cooldown'
 import {
   NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS,
+  NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
   type NotificationPushCoverageRequest
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import type { PushCoverageWindow } from './push-gateway-client'
-import type { PushDispatcherRegistry, PushTarget } from './push-target-registry'
+import {
+  livePushTargets,
+  type PushDispatcherRegistry,
+  type PushTarget
+} from './push-target-registry'
+import { allowsMobilePushDelivery } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationDispatchEvent } from './notifications/runtime-mobile-notification-controller'
 
 // Keyed news is announced once by its producer, so only its own repeat may collapse it.
@@ -64,10 +70,53 @@ export type ExecutionHostPushCoverage = {
   ) => Promise<ReadonlySet<string>>
 }
 
+export type MirrorCoverage = { digests: ReadonlySet<string>; silentTokenDigests: string[] }
+
+/** Only a mirrored session needs its execution host's verdict. Other sends stay synchronous. */
+export function mirrorCoverage(
+  registry: Pick<PushDispatcherRegistry, 'listDevices'>,
+  event: MobileNotificationDispatchEvent,
+  coverage: ExecutionHostPushCoverage
+): Promise<MirrorCoverage | undefined> | undefined {
+  if (!event.executionHost) {
+    return
+  }
+  const tokenDigests: string[] = []
+  const silentTokenDigests: string[] = []
+  for (const { registration } of livePushTargets(registry.listDevices(), Date.now())) {
+    if (!registration.tokenDigest || !allowsMobilePushDelivery(registration.filter, event)) {
+      continue
+    }
+    tokenDigests.push(registration.tokenDigest)
+    if (registration.filter.sound === false) {
+      silentTokenDigests.push(registration.tokenDigest)
+    }
+    if (tokenDigests.length === NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS) {
+      break
+    }
+  }
+  if (!tokenDigests.length) {
+    return
+  }
+  return coverage
+    .ask(event.executionHost, {
+      tokenDigests,
+      ...(silentTokenDigests.length ? { silentTokenDigests } : {}),
+      subject: pushBurstSubject(event),
+      alertId: pushAlertId(event)
+    })
+    .then((digests) => ({ digests, silentTokenDigests }))
+    .catch((error: unknown) => {
+      console.warn('[push] Could not ask the execution host which phones it pushes:', error)
+      return undefined
+    })
+}
+
 type PushReceipt = PushCoverageWindow & {
   digest: string | undefined
   registrationId: string
   version?: symbol
+  silent?: boolean
 }
 
 /** One push per phone and subject per cooldown, whichever host's push the gateway took first. */
@@ -117,13 +166,16 @@ export class PushBurstSlots {
 
   isCovered(
     { deviceId, registration }: PushTarget,
-    covered: ReadonlySet<string>,
+    covered: MirrorCoverage | undefined,
     versions: ReadonlyMap<string, symbol | null | undefined>
   ): boolean {
     const digest = registration.tokenDigest
     return (
+      covered !== undefined &&
       digest !== undefined &&
-      covered.has(digest) &&
+      covered.digests.has(digest) &&
+      // A phone can turn sound back on while its mirror waits for the host's reply.
+      (registration.filter.sound === false || !covered.silentTokenDigests.includes(digest)) &&
       versions.get(registration.registrationId) !== null &&
       this.matchesRecipient(deviceId, digest)
     )
@@ -216,6 +268,9 @@ export class PushBurstSlots {
         }
         const held = receipt.held && isNotificationCooldownActive(receipt.at, answeredAt)
         if (!held && (!receipt.sameAlert || answeredAt < askedAt || answeredAt < receipt.at)) {
+          return []
+        }
+        if (!held && receipt.silent && !request.silentTokenDigests?.includes(receipt.digest)) {
           return []
         }
         // Only the digest travels back. Leave enough lifetime for the reply to reach the mirror.
