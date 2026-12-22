@@ -287,7 +287,7 @@ export class PRWatchService {
       if (this.stopped) {
         return
       }
-      this.reviews.accept(prKey, active, outcome)
+      void this.reviews.accept(prKey, active, outcome)
     })
   }
 

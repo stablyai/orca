@@ -13,15 +13,17 @@ import { orderPRWatchOutcome } from './pr-watch-outcome-order'
 import { parsePRKey, prWatchCandidate, type PRWatchServiceDeps } from './pr-watch-types'
 
 const REVIEW_INTERVAL_MS = 120_000
+const FINAL_RETRY_DELAYS_MS: readonly number[] = [120_000, 300_000, 600_000]
 
 export type ChatWatch = {
   candidate: GitHubPRRefreshCandidate
   lastActionAt: number
   lastReviewReadAt?: number
+  finalReviewRetry?: { attempts: number; dueAt: number }
 }
 
 type Found = Extract<PRRefreshOutcome, { kind: 'found' }>
-type ScanDeps = Pick<PRWatchServiceDeps, 'database' | 'logger' | 'chatWorkspace' | 'chatExists'>
+type ScanDeps = Pick<PRWatchServiceDeps, 'database' | 'logger' | 'chatWorkspace'>
 type Scan = { watch: ChatWatch; settled: boolean }
 
 export class PRBotReviewScan {
@@ -40,10 +42,11 @@ export class PRBotReviewScan {
     }
   ) {}
 
-  accept(prKey: string, watch: ChatWatch, outcome: Found): void {
+  accept(prKey: string, watch: ChatWatch, outcome: Found): Promise<void> | undefined {
     const settled = prWatchSettled(outcome.pr)
     const existing = this.newest.get(prKey)
     if (!settled) {
+      watch.finalReviewRetry = undefined
       const plan = prWatchReadPlan(outcome)
       const dueAt = plan && prWatchPlanDueAt(plan)
       if (plan && dueAt !== null) {
@@ -56,10 +59,15 @@ export class PRBotReviewScan {
     if (existing?.watch === watch && existing.settled === settled) {
       return
     }
+    const retry = watch.finalReviewRetry
+    if (settled && retry && this.host.now() < retry.dueAt) {
+      schedulePRWatchRead({ prKey }, watch.candidate, retry.dueAt)
+      return
+    }
     const scan = { watch, settled }
     this.newest.set(prKey, scan)
     const isLatest = () => this.newest.get(prKey) === scan
-    void orderPRWatchOutcome(this.scans, prKey, async () => {
+    return orderPRWatchOutcome(this.scans, prKey, async () => {
       try {
         if (!isLatest() || this.host.current(prKey) !== watch) {
           return
@@ -70,11 +78,15 @@ export class PRBotReviewScan {
             if (!isLatest() || this.host.current(prKey) !== watch) {
               return
             }
-            if (complete || !this.host.active(watch)) {
+            const attempts = retry?.attempts ?? 0
+            const delay = FINAL_RETRY_DELAYS_MS[attempts]
+            if (complete || !this.host.active(watch) || delay === undefined) {
               await this.host.end(prKey, watch)
-            } else {
-              schedulePRWatchRead({ prKey }, watch.candidate, this.host.now() + REVIEW_INTERVAL_MS)
+              return
             }
+            const dueAt = this.host.now() + delay
+            watch.finalReviewRetry = { attempts: attempts + 1, dueAt }
+            schedulePRWatchRead({ prKey }, watch.candidate, dueAt)
           })
         }
       } finally {
@@ -97,15 +109,12 @@ export class PRBotReviewScan {
       return true
     }
     watch.lastReviewReadAt = now
-    const { database, chatWorkspace, chatExists } = this.deps
+    const { database, chatWorkspace } = this.deps
     try {
       let complete = true
       const scopes = new Map<string, { candidate: GitHubPRRefreshCandidate; chatIds: string[] }>()
       for (const chatId of await database.read({ kind: 'review-owners', prKey })) {
         const workspace = await chatWorkspace(chatId)
-        if (!workspace && chatExists(chatId)) {
-          complete = false
-        }
         if (!workspace || workspace === 'not-git' || workspace.connectionId) {
           continue
         }
