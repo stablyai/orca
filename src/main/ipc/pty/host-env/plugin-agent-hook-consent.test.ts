@@ -14,6 +14,7 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import {
   readdirSync,
   renameSync,
+  symlinkSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -349,11 +350,12 @@ describe('local plugin selection', () => {
       const seed = (agent: string) =>
         writeFixture(
           join(userData, `${agent}-hooks`, 'shared', 'plugins', `orca-${agent}-status.js`),
-          'old'
+          '// old ORCA_AGENT_HOOK_PORT'
         )
       const first = seed('opencode')
       const second = seed('opencode2')
-      const files = () => [first, second].map((file) => readFileSync(file, 'utf8') !== 'old')
+      const files = () =>
+        [first, second].map((file) => readFileSync(file, 'utf8') !== '// old ORCA_AGENT_HOOK_PORT')
       const waiting: GlobalSettings = {
         ...selected(),
         agentStatusHooksEnabled: false,
@@ -493,6 +495,24 @@ describe('local plugin selection', () => {
     }
   })
 
+  it('keeps a linked default folder out of the custom source', async () => {
+    const source = join(root, 'custom')
+    const config = resolveOpenCodeConfigDirectory()
+    mkdirSync(source)
+    mkdirSync(dirname(config), { recursive: true })
+    symlinkSync(source, config, 'junction')
+    const install = () =>
+      installManagedAgentHooks(selected('opencode'), { agents: ['opencode'], skipCliCheck: true })
+    vi.stubEnv('OPENCODE_CONFIG_DIR', source)
+    await install()
+    expect(readdirSync(source)).toEqual([])
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
+    const dir = assertInsideRoot(shell(waitingSettings()).ORCA_OPENCODE_CONFIG_DIR)
+    await install()
+    expect(existsSync(plugin(dir))).toBe(true)
+    expect(readdirSync(source)).toEqual([])
+  })
+
   it('preserves user files at every plugin destination and reports each conflict', async () => {
     const config = resolveOpenCodeConfigDirectory()
     const files = [
@@ -506,6 +526,10 @@ describe('local plugin selection', () => {
     }
     const settings = selected(...pluginAgents)
     const options = { agents: pluginAgents, skipCliCheck: true }
+    refreshInstalledOpenCodeStatusPlugins(settings)
+    for (const agent of ['opencode', 'opencode2'] as const) {
+      launch(settings, { launchAgent: agent })
+    }
     const result = await installManagedAgentHooks(
       { ...settings, agentCmdOverrides: waitingSettings().agentCmdOverrides },
       options
@@ -544,7 +568,7 @@ describe('local plugin selection', () => {
     expect(JSON.parse(readFileSync(join(overlay, name), 'utf8')).topLevelEntries).toEqual([])
   })
 
-  it('selects only OpenCode 2 with both commands installed and keeps the undecided shell usable', async () => {
+  it('selects one reporter while waiting and honors OpenCode 2 when selected', async () => {
     const opts = { agentsOnPath: new Set(['opencode', 'opencode2'] as const) }
     const waiting = launch(waitingSettings(), opts)
     const chosen = selected('opencode2')
@@ -554,7 +578,7 @@ describe('local plugin selection', () => {
     )
     expect(existsSync(plugin(resolveOpenCodeConfigDirectory(), 'opencode2'))).toBe(true)
     expect(launch(chosen, opts).ORCA_OPENCODE_AGENT).toBe('opencode2')
-    expect(waiting.ORCA_OPENCODE_AGENT).toBeUndefined()
+    expect(waiting.ORCA_OPENCODE_AGENT).toBe('opencode')
     expect(launch(selected('opencode', 'opencode2'), opts).ORCA_OPENCODE_AGENT).toBe('opencode')
   })
 

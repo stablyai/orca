@@ -41,7 +41,7 @@ let cachedTuiSource: {
   isDerived: boolean
 } | null = null
 
-export function resolveOpenCodeTuiSource(source: string, directoryName: string) {
+function resolveOpenCodeTuiSource(source: string, directoryName: string) {
   if (
     cachedTuiSource &&
     cachedTuiSource.source === source &&
