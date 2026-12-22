@@ -64,6 +64,7 @@ export const WorkspaceCleanupEvidenceRowSchema = lazyZodSchema(
                 closedReview: review.optional(),
                 headInDefaultBranch: z.boolean(),
                 aheadOfDefault: count,
+                trackedDefaultHead: z.object({ branch: text, head: text }).optional(),
                 headInCoordinatorBranch: z.boolean().optional()
               })
               .optional(),

@@ -23,6 +23,8 @@ import {
   type BotOrchestrationSnapshot
 } from './workspace-cleanup-bot-orchestration'
 import type { WorkspaceCleanupWorkspace } from './workspace-cleanup-run-evidence'
+import { cleanupHeadKey } from '../../runtime/workspaces/catalog/runtime-worktree-selection'
+import { CleanupHeadMismatch } from '../removal/worktree-removal-head-guard'
 import type { BotAutomationIndex } from './workspace-cleanup-bot-holds'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import type { VerifiedMergedBranchHead } from '../../git/worktrees/worktree-operation-options'
@@ -115,6 +117,8 @@ export async function deleteCheckedWorkspace(args: {
   const selector = `id:${worktreeId}`
   // Cleanup only collects checkouts owned by this execution host.
   const hostId = executionHostId ?? LOCAL_EXECUTION_HOST_ID
+  const expectedCleanupHead =
+    recheck.action === 'delete' ? workspace.input.git.merge?.trackedDefaultHead : undefined
   const run = async (): Promise<RemovalOutcome> => {
     assertCleanupRunning(signal)
     const readOrchestration = () =>
@@ -209,6 +213,7 @@ export async function deleteCheckedWorkspace(args: {
       waitForBackgroundRemoval: true,
       beforePtyStop,
       ...(workspace.input.git.missingCheckout ? { requireMissingCheckout: true } : {}),
+      ...(expectedCleanupHead ? { expectedCleanupHead } : {}),
       ...(verifiedMergedBranch ? { verifiedMergedBranch } : {})
     })
     if (result.replacementCheckoutAtPath) {
@@ -226,6 +231,9 @@ export async function deleteCheckedWorkspace(args: {
   }
   try {
     assertCleanupRunning(signal)
+    const suffix = workspace.input.git.missingCheckout
+      ? ':missing'
+      : cleanupHeadKey(expectedCleanupHead)
     return await runWorkspaceLifecycleCommand(
       runtime.workspaceLifecycle,
       workspaceLifecycleKey(hostId, worktreeId),
@@ -236,7 +244,7 @@ export async function deleteCheckedWorkspace(args: {
         observe: observeTerminals(runtime, selector),
         // A manual removal must not join a cleanup that can be vetoed.
         delete: {
-          key: `cleanup:${recheck.action}${workspace.input.git.missingCheckout ? ':missing' : ''}`,
+          key: `cleanup:${recheck.action}${suffix}`,
           force: false,
           label: worktreeId
         }
@@ -244,6 +252,9 @@ export async function deleteCheckedWorkspace(args: {
     )
   } catch (error) {
     // A veto must reject the queued command so it does not settle as a completed deletion.
+    if (error instanceof CleanupHeadMismatch) {
+      return { outcome: 'kept', keepCause: 'git-unknown', keptOnRecheck: true }
+    }
     if (error instanceof WorkspaceCleanupHold) {
       return { outcome: 'kept', keepCause: error.keepCause, keptOnRecheck: true }
     }

@@ -2,6 +2,7 @@ import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-re
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import { guardCleanupHead } from '../../../workspaces/removal/worktree-removal-head-guard'
 import { clearFailedWorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-table'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
 import type {
@@ -83,6 +84,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   allowUnverifiedPtyStop: boolean
   deleteBranch: boolean
   backgroundBranchProof?: boolean
+  expectedCleanupHead?: Pick<GitWorktreeInfo, 'branch' | 'head'>
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** This removal archives the workspace rather than deleting it. */
   isArchive: boolean
@@ -213,7 +215,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.publish()
     return withArchiveFields(result, acceptedFields)
   }
-  const { refreshed, guard, removeLinkedPaths } = prepared
+  const { refreshed, guard: marker, removeLinkedPaths } = prepared
+  const guard = guardCleanupHead(marker, refreshed, args.expectedCleanupHead, localOptions)
   if (args.isArchive && guard.markerOptions.forbidAnyMarker) {
     throw new Error('Only a linked Git worktree that is still on disk can be archived.')
   }
@@ -223,11 +226,17 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     const gate = await args.acquireWatcherRemoval(canonicalPath)
     let accepted = false
     try {
+      if (args.expectedCleanupHead) {
+        await guard.verify()
+      }
       await args.stopPtys(acceptedFields)
       if (args.beforeCheckoutDelete) {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
+      if (args.expectedCleanupHead && linkedPaths.length > 0) {
+        await guard.verify()
+      }
       await removeLinkedPaths()
       accepted = true
     } finally {

@@ -2,7 +2,7 @@ import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostedReviewProvider } from '../source-control/hosted-review/hosted-review-contracts'
 import { getWorkspaceCleanupCandidateHostId } from './workspace-cleanup-host-identity'
 import type { WorktreeAtRiskLocalFiles } from '../worktree/removal/at-risk-local-files'
-import type { AutomationWorkspaceProvenance } from '../worktree/types'
+import type { AutomationWorkspaceProvenance, GitWorktreeInfo } from '../worktree/types'
 import {
   isFinalAutomationRunStatus,
   type AutomationRun
@@ -40,6 +40,8 @@ export type WorkspaceCleanupMergeEvidence = {
   headInDefaultBranch: boolean
   /** Commits on HEAD the base ref cannot reach. */
   aheadOfDefault: number
+  /** The checkout whose tip was verified against a tracked default instead of the local base. */
+  trackedDefaultHead?: Pick<GitWorktreeInfo, 'branch' | 'head'>
   /** Set only for a released orchestration worker's workspace: every change on HEAD is in its coordinator's branch. */
   headInCoordinatorBranch?: boolean
 }
