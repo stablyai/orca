@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
 import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
@@ -80,28 +81,42 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
     store: () => RuntimeStore,
     wire: typeof botStructuredSessionWiring
   ) {
+    const botDeps = wire({
+      store,
+      botsAtInstall: this.store?.getBots?.() ?? [],
+      bots: this.bots,
+      rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
+      chats: botChatJournal(),
+      work: this.botWork,
+      lookAround: this.lookAround,
+      requestTurnEnded: (sessionId, turnId, ended) =>
+        this.botSessions.turnEnded(sessionId, turnId, ended),
+      turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
+      recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
+      unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
+      botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
+      pairedBotRosters: this.pairedBotRosters.read,
+      clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
+      scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
+      imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
+    })
     return {
       owedItemAttachmentUploads: (stateDirectory: string, root: string) =>
         this.botItems.owedCommentAttachmentUploads(stateDirectory, root),
-      ...wire({
-        store,
-        botsAtInstall: this.store?.getBots?.() ?? [],
-        bots: this.bots,
-        rootOfSession: (sessionId) => createChatOrcaSessionIdResolver()(sessionId),
-        chats: botChatJournal(),
-        work: this.botWork,
-        lookAround: this.lookAround,
-        requestTurnEnded: (sessionId, turnId, ended) =>
-          this.botSessions.turnEnded(sessionId, turnId, ended),
-        turnReplied: (sessionId, turnId) => this.botSessions.turnReplied(sessionId, turnId),
-        recentChats: (botId, sessionId) => this.botSessions.recentChats(botId, sessionId),
-        unansweredQuestionNote: (...args) => this.botSessions.unansweredQuestionNote(...args),
-        botChats: (bot, sessionId) => this.botSessions.chatsOf(bot, sessionId),
-        pairedBotRosters: this.pairedBotRosters.read,
-        clientName: (installationId) => listeningClients(this, installationId)[0]?.name ?? null,
-        scrubToolSecrets: (bot, agent) => this.scrubBotToolSecrets(bot, agent),
-        imessageBotId: () => this.imessageHost?.connectedBotId() ?? null
-      }),
+      ...botDeps,
+      resolveSessionEnv: async (record: AgentSessionRecord) => {
+        if (
+          botDeps.isBotHome(record.location.workspaceId) ||
+          botDeps.readOnlySession(record.sessionId)
+        ) {
+          return botDeps.resolveSessionEnv(record)
+        }
+        const { resolveChatProjectEnv } =
+          await import('./agent-session/environment/chat-project-env')
+        return resolveChatProjectEnv(record, store(), this.botGroupHomeIds, () =>
+          this.getExistingOrchestrationDbForReceipts()
+        )
+      },
       assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
         this.assertStructuredQueuedMessageAllowed(sessionId, messageId),
       onMessageAdmitted: (message: AdmittedMessage) => this.onChatMessageAdmitted(message),
@@ -129,14 +144,15 @@ export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots 
 
   abstract isWorkspaceNotificationMuted(workspaceId: string): boolean
 
+  private readonly botGroupHomeIds = () =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
+    loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
+
   readBotWorkspacePlace(
     workspaceId: string,
     executionHostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID
   ): BotWorkspacePlace {
-    return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this abstract base is only ever instantiated as OrcaRuntimeService.
-      loadedBotGroupHomeFolderIds(this as unknown as OrcaRuntimeService)
-    )
+    return readHostBotWorkspacePlace(this.store, workspaceId, executionHostId, this.botGroupHomeIds)
   }
 
   /** A chat's phone attention: muted by its workspace's filters or its bot's switches, with its group room. */
