@@ -1,9 +1,5 @@
-import {
-  claudePermission65,
-  claudeIdle65,
-  codexIdle65
-} from '../input/terminal-move-screen.test-fixture'
-import { setupMove } from './manual-pane-move.test-fixture'
+import { claudePermission65 } from '../input/terminal-move-screen.test-fixture'
+import { setupMove, emptyComposer } from './manual-pane-move.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -197,9 +193,7 @@ it.each([
           sequence: runtime.getPtyOutputSequence(id),
           lines: (id === PTY_ID ? initial === 'needs-you' : scenario === 'dialog')
             ? claudePermission65
-            : agent === 'codex'
-              ? codexIdle65
-              : claudeIdle65,
+            : emptyComposer(agent),
           draft:
             id === PTY_ID
               ? scenario === 'draft'

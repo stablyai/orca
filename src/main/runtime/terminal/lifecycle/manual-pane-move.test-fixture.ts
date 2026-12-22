@@ -95,11 +95,11 @@ export async function setupMove(
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  runtime.onPtyData(
-    PTY_ID,
-    `\x1b[2J\x1b[H\x1b[?25l${(agent === 'codex' ? codexIdle65 : claudeIdle65).join('\r\n')}`,
-    1
-  )
+  runtime.onPtyData(PTY_ID, `\x1b[2J\x1b[H\x1b[?25l${emptyComposer(agent).join('\r\n')}`, 1)
   await runtime['readCurrentTerminalWaitScreen'](PTY_ID)
   return { agent, runtime, store, pane, busy, id, launchConfig, terminal }
+}
+
+export function emptyComposer(agent: MoveFixture['agent']) {
+  return agent === 'codex' ? codexIdle65 : claudeIdle65
 }
