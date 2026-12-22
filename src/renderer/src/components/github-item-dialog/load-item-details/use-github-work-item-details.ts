@@ -32,7 +32,7 @@ import {
   resolveWorkItemDetailsError
 } from './work-item-details-fetch-settle'
 import { useTranslate } from '@/i18n/use-translate'
-import { syncPRFileViewedState } from './pr-file-viewed-change'
+import { syncPRFilesViewedState } from './pr-file-viewed-change'
 import { useWorkItemDetailsReread } from './use-work-item-details-reread'
 
 export function useGitHubWorkItemDetails({
@@ -269,8 +269,8 @@ export function useGitHubWorkItemDetails({
   })
 
   const handlePRFileViewedChange = useCallback(
-    async (path: string, viewed: boolean): Promise<boolean> => {
-      return syncPRFileViewedState({
+    async (paths: readonly string[], viewed: boolean): Promise<boolean> => {
+      return syncPRFilesViewedState({
         canUseDetailsRepoContext,
         pullRequestId: details?.pullRequestId,
         workItem: displayWorkItem,
@@ -281,7 +281,7 @@ export function useGitHubWorkItemDetails({
         projectOrigin,
         expectedGhAccount,
         target: operationTarget,
-        path,
+        paths,
         viewed
       })
     },

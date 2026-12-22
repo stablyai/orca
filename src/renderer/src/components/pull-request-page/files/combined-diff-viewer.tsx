@@ -326,10 +326,6 @@ export function PRFilesCombinedDiffViewer({
     [headSha, onCommentAdded, prNumber, prRepo, repoId, repoPath, sourceContext]
   )
 
-  const openOnGitHubTitle = t(
-    'auto.components.PullRequestPage.openFileOnGitHub',
-    'Open file on GitHub'
-  )
   const addCommentLabel = t('auto.components.GitHubItemDialog.bf43425540', 'Comment')
   const addCommentPlaceholder = t(
     'auto.components.GitHubItemDialog.86d84a17ca',
@@ -362,6 +358,7 @@ export function PRFilesCombinedDiffViewer({
             sectionIndexByKey={sectionIndexByKey}
             activeSectionKey={visibleActiveTreeSectionKey}
             viewedSectionKeys={viewedSectionKeys}
+            viewedCheckboxes={{ pendingPaths: pendingViewedPaths, onChange: onViewedChange }}
             collapsed={fileTreeCollapsed}
             onCollapsedChange={treeToggle.toggle}
             onNavigate={handleTreeNavigate}
@@ -400,7 +397,10 @@ export function PRFilesCombinedDiffViewer({
                     retrySection={retrySection}
                     toggleSection={toggleSection}
                     openSection={openFileOnGitHub}
-                    openSectionTitle={openOnGitHubTitle}
+                    openSectionTitle={t(
+                      'auto.components.PullRequestPage.openFileOnGitHub',
+                      'Open file on GitHub'
+                    )}
                     renderHeaderTrailingContent={renderViewedCheckbox}
                     imageUploadAddress={imageUploadAddress}
                     onAddLineComment={handleAddLineComment}

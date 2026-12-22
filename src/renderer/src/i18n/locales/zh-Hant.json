@@ -30123,7 +30123,11 @@
   "github": {
     "viewed": {
       "markFile": "將 {{path}} 標記為「已檢視」",
-      "unmarkFile": "取消 {{path}} 的「已檢視」標記"
+      "unmarkFile": "取消 {{path}} 的「已檢視」標記",
+      "markFolder": "將 {{path}} 中的檔案標記為「已檢視」",
+      "unmarkFolder": "取消 {{path}} 中檔案的「已檢視」標記",
+      "syncFailed_one": "無法與 GitHub 同步 {{count}} 個檔案的已檢視狀態。",
+      "syncFailed_other": "無法與 GitHub 同步 {{count}} 個檔案的已檢視狀態。"
     },
     "pasteImageFile": "請將圖片以檔案形式貼上，才能附加到 GitHub。",
     "imageUploadFailed": "無法附加圖片：{{message}}",

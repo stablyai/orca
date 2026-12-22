@@ -318,7 +318,7 @@ function PRFilesCombinedDiffSections({
           filePath={file.path}
           onToggle={() => {
             if (!pending) {
-              void onViewedChange(file.path, !viewed)
+              void onViewedChange([file.path], !viewed)
             }
           }}
         />
@@ -349,6 +349,7 @@ function PRFilesCombinedDiffSections({
       sectionIndexByKey={sectionIndexByKey}
       activeTreeSectionKey={activeTreeSectionKey}
       viewedSectionKeys={viewedSectionKeys}
+      viewedCheckboxes={{ pendingPaths: pendingViewedPaths, onChange: onViewedChange }}
       handleTreeNavigate={handleTreeNavigate}
       scrollContainerRef={scrollContainerRef}
       virtualizer={virtualizer}

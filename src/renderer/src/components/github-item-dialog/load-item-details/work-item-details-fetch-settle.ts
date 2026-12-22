@@ -21,6 +21,7 @@ import type {
 import type { GitHubTaskRecordCache } from '@/store/github/task-records/task-record-cache'
 import type { TaskBinding } from '@/store/github/task-records/task-record-model'
 import { lookupGitHubWorkItemDetailsForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
+import { keepPRViewedWrites } from './pr-viewed-writes'
 import {
   type WorkItemDetailsCacheEntry,
   WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE,
@@ -154,7 +155,7 @@ export async function settleWorkItemDetailsFetch(
     })
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
-  const details = keepLoadedDescription(result, prev.details)
+  const details = keepPRViewedWrites(keepLoadedDescription(result, prev.details), prev.viewed)
   touchWorkItemDetailsCache(detailsCacheKey, {
     ...prev,
     details,
@@ -202,6 +203,7 @@ export function startWorkItemDetailsFetch(
     markUserActionWorkItemDetailsRead(inflight)
   }
   const previous = workItemDetailsCache.get(key)
+  previous?.viewed?.landed.clear()
   touchWorkItemDetailsCache(key, {
     details: previous?.details ?? null,
     fetchedAt: previous?.fetchedAt ?? 0,

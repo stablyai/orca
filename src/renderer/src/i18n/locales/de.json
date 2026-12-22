@@ -30319,7 +30319,11 @@
   "github": {
     "viewed": {
       "markFile": "{{path}} als angesehen markieren",
-      "unmarkFile": "Markierung „Angesehen“ für {{path}} aufheben"
+      "unmarkFile": "Markierung „Angesehen“ für {{path}} aufheben",
+      "markFolder": "Dateien in {{path}} als angesehen markieren",
+      "unmarkFolder": "Markierung „Angesehen“ für Dateien in {{path}} aufheben",
+      "syncFailed_one": "Der Status „Angesehen“ von {{count}} Datei konnte nicht mit GitHub synchronisiert werden.",
+      "syncFailed_other": "Der Status „Angesehen“ von {{count}} Dateien konnte nicht mit GitHub synchronisiert werden."
     },
     "pasteImageFile": "Füge das Bild als Datei ein, um es an GitHub anzuhängen.",
     "imageUploadFailed": "Bild konnte nicht angehängt werden: {{message}}",

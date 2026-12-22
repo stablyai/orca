@@ -9,6 +9,7 @@ import {
   COMBINED_DIFF_TREE_ROW_HEIGHT_PX
 } from './combined-diff-file-tree-row'
 import type { CombinedDiffTreeNode } from './combined-diff-file-tree-model'
+import type { CombinedDiffViewedMark } from './use-combined-diff-viewed-marks'
 
 const getTreeRowKey = (node: CombinedDiffTreeNode): string => node.key
 
@@ -22,8 +23,10 @@ export function CombinedDiffFileTreeRows({
   sectionIndexByKey,
   collapsedDirectoryKeys,
   visibleFileCounts,
+  viewedMarks,
   scrollElement,
   onToggleDirectory,
+  onMarkViewed,
   onNavigate
 }: {
   rows: readonly CombinedDiffTreeNode[]
@@ -34,8 +37,10 @@ export function CombinedDiffFileTreeRows({
   sectionIndexByKey: ReadonlyMap<string, number>
   collapsedDirectoryKeys: ReadonlySet<string>
   visibleFileCounts: ReadonlyMap<string, number> | undefined
+  viewedMarks: ReadonlyMap<string, CombinedDiffViewedMark> | undefined
   scrollElement: HTMLDivElement | null
   onToggleDirectory: (key: string) => void
+  onMarkViewed: (node: CombinedDiffTreeNode, viewed: boolean) => void
   onNavigate: (entry: CombinedDiffFileTreeEntry) => void
 }): React.JSX.Element {
   return (
@@ -56,7 +61,10 @@ export function CombinedDiffFileTreeRows({
           sectionIndexByKey={sectionIndexByKey}
           isCollapsed={collapsedDirectoryKeys.has(node.key)}
           visibleFileCount={visibleFileCounts?.get(node.key)}
+          viewed={viewedMarks?.get(node.key)?.checked}
+          viewedPending={viewedMarks?.get(node.key)?.pending}
           onToggleDirectory={onToggleDirectory}
+          onMarkViewed={onMarkViewed}
           onNavigate={onNavigate}
         />
       )}

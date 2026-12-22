@@ -30536,7 +30536,12 @@
   "github": {
     "viewed": {
       "markFile": "Marcar {{path}} como visualizado",
-      "unmarkFile": "Desmarcar {{path}} como visualizado"
+      "unmarkFile": "Desmarcar {{path}} como visualizado",
+      "markFolder": "Marcar os arquivos em {{path}} como visualizados",
+      "unmarkFolder": "Desmarcar os arquivos em {{path}} como visualizados",
+      "syncFailed_one": "Falha ao sincronizar o estado visualizado de {{count}} arquivo com o GitHub.",
+      "syncFailed_other": "Falha ao sincronizar o estado visualizado de {{count}} arquivos com o GitHub.",
+      "syncFailed_many": "Falha ao sincronizar o estado visualizado de {{count}} arquivos com o GitHub."
     },
     "pasteImageFile": "Cole a imagem como arquivo para anexá-la no GitHub.",
     "imageUploadFailed": "Não foi possível anexar a imagem: {{message}}",

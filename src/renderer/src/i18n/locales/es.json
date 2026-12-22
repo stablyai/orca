@@ -30620,7 +30620,12 @@
   "github": {
     "viewed": {
       "markFile": "Marcar {{path}} como visto",
-      "unmarkFile": "Desmarcar {{path}} como visto"
+      "unmarkFile": "Desmarcar {{path}} como visto",
+      "markFolder": "Marcar los archivos de {{path}} como vistos",
+      "unmarkFolder": "Desmarcar los archivos de {{path}} como vistos",
+      "syncFailed_one": "No se pudo sincronizar con GitHub el estado visto de {{count}} archivo.",
+      "syncFailed_other": "No se pudo sincronizar con GitHub el estado visto de {{count}} archivos.",
+      "syncFailed_many": "No se pudo sincronizar con GitHub el estado visto de {{count}} archivos."
     },
     "pasteImageFile": "Pega la imagen como archivo para adjuntarla en GitHub.",
     "imageUploadFailed": "No se pudo adjuntar la imagen: {{message}}",

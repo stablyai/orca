@@ -26,6 +26,10 @@ import {
   type CombinedDiffTreeNode
 } from './combined-diff-file-tree-model'
 import { useCombinedDiffTreeViews } from './use-combined-diff-tree-views'
+import {
+  useCombinedDiffViewedMarks,
+  type CombinedDiffViewedCheckboxes
+} from './use-combined-diff-viewed-marks'
 
 const EMPTY_UNCOMMITTED_TREE_GROUPS: CombinedDiffTreeGroup[] = []
 const EMPTY_TREE_ROOTS: CombinedDiffTreeNode[] = []
@@ -38,6 +42,8 @@ type CombinedDiffFileTreeProps = {
   sectionIndexByKey: ReadonlyMap<string, number>
   activeSectionKey: string | null
   viewedSectionKeys: ReadonlySet<string>
+  /** Puts a Viewed checkbox on every row; a folder's covers the files the tree shows under it. */
+  viewedCheckboxes?: CombinedDiffViewedCheckboxes
   collapsed: boolean
   onCollapsedChange: (collapsed: boolean) => void
   onNavigate: (entry: CombinedDiffFileTreeEntry) => void
@@ -73,6 +79,7 @@ function CombinedDiffFileTreePanel({
   sectionIndexByKey,
   activeSectionKey,
   viewedSectionKeys,
+  viewedCheckboxes,
   onCollapsedChange,
   onNavigate,
   treeState,
@@ -165,6 +172,12 @@ function CombinedDiffFileTreePanel({
     mode,
     viewedSectionKeys
   })
+  const { viewedMarks, markViewed } = useCombinedDiffViewedMarks({
+    rows: branchView.rows,
+    mode,
+    viewedSectionKeys,
+    checkboxes: viewedCheckboxes
+  })
   const visibleEntryCount = includeViewed
     ? structurallyFilteredEntries.length
     : branchView.count +
@@ -177,8 +190,10 @@ function CombinedDiffFileTreePanel({
     activeSectionKey,
     sectionIndexByKey,
     collapsedDirectoryKeys,
+    viewedMarks,
     scrollElement: listScrollElement,
     onToggleDirectory: toggleDirectory,
+    onMarkViewed: markViewed,
     onNavigate
   }
 

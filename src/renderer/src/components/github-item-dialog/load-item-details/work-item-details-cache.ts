@@ -25,8 +25,18 @@ export type WorkItemDetailsCacheEntry = {
   errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
-  viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
+  viewed?: PRViewedWrites
 }
+
+/** `viewed` is the state last asked for, `known` the one GitHub holds. */
+export type PRViewedRequest = { viewed: boolean; known: GitHubPRFileViewedState; sent: boolean }
+export type PRViewedWrites = {
+  requests: Map<string, PRViewedRequest>
+  /** Marks GitHub took since the last details read started, which that read can miss. */
+  landed: Map<string, GitHubPRFileViewedState>
+  paths: ReadonlySet<string>
+}
+
 export const optimisticWorkItemComments = new Map<string, PRComment[]>()
 export const workItemDetailsCache = new Map<string, WorkItemDetailsCacheEntry>()
 
@@ -148,36 +158,6 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
   if (removed) {
     notifyWorkItemDetailsCache()
   }
-}
-
-export function patchCachedPRFileViewedState(
-  cacheKey: string,
-  path: string,
-  viewerViewedState: GitHubPRFileViewedState
-): GitHubPRFileViewedState | undefined {
-  const prev = workItemDetailsCache.get(cacheKey)
-  const files = prev?.details?.files
-  if (!prev?.details || !files) {
-    return undefined
-  }
-  let previousState: GitHubPRFileViewedState | undefined
-  const nextFiles = files.map((file) => {
-    if (file.path !== path) {
-      return file
-    }
-    previousState = file.viewerViewedState ?? 'UNVIEWED'
-    return { ...file, viewerViewedState }
-  })
-  if (previousState === undefined || previousState === viewerViewedState) {
-    return previousState
-  }
-  touchWorkItemDetailsCache(cacheKey, {
-    ...prev,
-    details: { ...prev.details, files: nextFiles },
-    error: undefined,
-    errorCode: undefined
-  })
-  return previousState
 }
 
 export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): void {

@@ -20,7 +20,7 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
   ipc.handle(
     'gh:setPRFileViewed',
     async (
-      event,
+      _event,
       args: {
         repoPath: string
         repoId?: string
@@ -44,7 +44,8 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         return false
       }
       const expectedGhAccount = OptionalGhAccountExpectation.parse(args.expectedGhAccount)
-      const ok = await setPRFileViewed({
+      // The renderer tells the other windows itself, once per click instead of once per file.
+      return setPRFileViewed({
         repoPath: repo.path,
         connectionId: getGitHubRepoConnectionId(repo),
         localGitOptions: getGitHubLocalGitOptionArgs(store, repo)[0],
@@ -54,13 +55,6 @@ export function registerGitHubPRReviewHandlers(store: Store, ipc: IpcHandleRegis
         viewed: Boolean(args.viewed),
         ...(expectedGhAccount !== undefined ? { expectedGhAccount } : {})
       })
-      if (ok) {
-        broadcastGitHubWorkItemMutation(
-          { repoPath: repo.path, repoId: repo.id, type: 'pr', number: args.prNumber },
-          event.sender.id
-        )
-      }
-      return ok
     }
   )
 

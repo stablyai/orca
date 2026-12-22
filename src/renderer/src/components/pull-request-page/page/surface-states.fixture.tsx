@@ -63,6 +63,35 @@ const sampleFiles: GitHubPRFile[] = [
   }
 ]
 
+// One folder in each Viewed state: docs all viewed, src/sidebar some (one changed since), src/shared none.
+const viewedFolderFiles: GitHubPRFile[] = [
+  ...sampleFiles.slice(0, 3),
+  {
+    path: 'src/sidebar/card-menu.tsx',
+    status: 'modified',
+    additions: 9,
+    deletions: 2,
+    isBinary: false,
+    viewerViewedState: 'DISMISSED'
+  },
+  {
+    path: 'docs/chips.md',
+    status: 'added',
+    additions: 14,
+    deletions: 0,
+    isBinary: false,
+    viewerViewedState: 'VIEWED'
+  },
+  {
+    path: 'docs/sidebar.md',
+    status: 'modified',
+    additions: 5,
+    deletions: 1,
+    isBinary: false,
+    viewerViewedState: 'VIEWED'
+  }
+]
+
 const FAILING_VIEWED_PATH = 'src/sidebar/card-status.tsx'
 
 const check = (name: string, conclusion: PRCheckDetail['conclusion']): PRCheckDetail => ({
@@ -196,6 +225,7 @@ const scenarios = {
       isBinary: false
     }))
   },
+  viewedFolders: { files: viewedFolderFiles },
   loadFailure: { files: [], filesUnavailable: true },
   empty: { files: [] }
 } satisfies Record<string, Scenario>
@@ -220,6 +250,7 @@ export const noLocalRepoWide = at(900, scenarios.open, 'files', null)
 export const mergedWide = at(900, scenarios.merged)
 export const closedWide = at(900, scenarios.closed)
 export const hugeWide = at(900, scenarios.huge)
+export const viewedFoldersWide = at(900, scenarios.viewedFolders)
 export const loadFailureWide = at(900, scenarios.loadFailure)
 export const emptyNarrow = at(420, scenarios.empty)
 export const conversationWide = at(900, scenarios.open, 'conversation')
