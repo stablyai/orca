@@ -14,7 +14,7 @@ import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../
 import { buildAgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { claimCreatedWorkspaceInCurrentWindow } from '@/lib/workspace/ownership/claim-created-in-window'
-import { isWorkspaceWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
   resolveFolderWorkspaceName,
@@ -217,7 +217,7 @@ export async function submitFolderWorkspaceCreate({
     return false
   }
   const workspace = result.folderWorkspace
-  if (isWorkspaceWindow()) {
+  if (isSecondarySidebarWindow()) {
     await claimCreatedWorkspaceInCurrentWindow({
       hostId: getRepoExecutionHostId(projectGroup),
       workspaceKey: folderWorkspaceKey(workspace.id)

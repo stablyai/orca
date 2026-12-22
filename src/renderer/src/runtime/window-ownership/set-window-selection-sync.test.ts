@@ -7,6 +7,7 @@ import {
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   workspaceIdentityOf,
+  type WindowClaim,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
 import {
@@ -380,6 +381,82 @@ describe('window selection preservation across local workspace migration', () =>
 
     expect(useAppStore.getState().activeWorktreeId).toBe(NEW_WORKTREE_KEY)
     expect(useAppStore.getState().activeWorkspaceKey).toBe(worktreeWorkspaceKey(NEW_WORKTREE_KEY))
+  })
+
+  it('releases only the missing remote bot claim in a mixed window and falls back to the surviving workspace', () => {
+    const winKey = 'win-mixed'
+    const runtimeCall = vi.fn().mockResolvedValue({ ok: true, data: { ok: true } })
+    stubWindowIdentity(winKey, 'bot', runtimeCall)
+
+    const remoteBotHomeKey = folderWorkspaceKey('22222222-3333-4444-8555-666666666666')
+    const missingBotClaim = {
+      kind: 'bot' as const,
+      hostId: REMOTE_HOST,
+      homeWorkspaceKey: remoteBotHomeKey,
+      botId: 'remote-bot-gone'
+    }
+    const localWorkspace = makeWorktree(SIBLING_WORKTREE_KEY, 'repo-sibling')
+    const workspaceClaim = {
+      kind: 'workspace' as const,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceKey: SIBLING_WORKTREE_KEY
+    } satisfies WindowClaim
+
+    setBotHostListing({
+      hosts: [
+        { hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' },
+        { hostId: REMOTE_HOST, state: 'live' }
+      ],
+      updateNeeded: []
+    })
+    publishBots([], { threadReplies: false, webhooks: undefined }, REMOTE_HOST)
+    publishBotGroups([], REMOTE_HOST)
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: null,
+      activeWorkspaceKey: null,
+      activeWorkspaceExecutionHostId: null,
+      folderWorkspaces: [],
+      worktreesByRepo: { 'repo-sibling': [localWorkspace] }
+    })
+    setWindowOwnershipSnapshot(
+      {
+        claims: [{ windowKey: winKey, claims: [missingBotClaim, workspaceClaim] }],
+        ownerByWorkspace: {
+          [workspaceIdentityOf(REMOTE_HOST, remoteBotHomeKey)]: winKey,
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, SIBLING_WORKTREE_KEY)]: winKey
+        }
+      },
+      { hydrated: true }
+    )
+
+    try {
+      installSetWindowSelectionSync(unsubs)
+
+      // Must release only the missing remote bot claim, never the whole mixed window.
+      const releaseCalls = runtimeCall.mock.calls.filter((call) => {
+        const req: unknown = call[0]
+        return (
+          typeof req === 'object' &&
+          req !== null &&
+          'method' in req &&
+          req.method === 'window.release'
+        )
+      })
+      expect(releaseCalls).toHaveLength(1)
+      expect(releaseCalls[0]?.[0]).toEqual({
+        method: 'window.release',
+        params: { windowKey: winKey, item: missingBotClaim }
+      })
+      // Active selection falls back to the surviving workspace claim.
+      expect(useAppStore.getState().activeWorktreeId).toBe(SIBLING_WORKTREE_KEY)
+    } finally {
+      setBotHostListing({
+        hosts: [{ hostId: LOCAL_EXECUTION_HOST_ID, state: 'live' }],
+        updateNeeded: []
+      })
+    }
   })
 
   it('keeps a paired group claim alive when the host bot list is live, and retries release after a failed missing-bot release', async () => {

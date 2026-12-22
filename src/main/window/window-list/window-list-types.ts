@@ -55,7 +55,11 @@ export type PlannedPrimaryRestoreWindow = PlannedRestoreWindow<'main'>
 export type PlannedSecondaryRestoreWindow = PlannedRestoreWindow<SecondaryAppWindowKind>
 
 export type WindowRestoreFilterResult =
-  | { readonly restorable: true; readonly payload?: unknown }
+  | {
+      readonly restorable: true
+      readonly payload?: unknown
+      readonly kind?: SecondaryAppWindowKind
+    }
   | { readonly restorable: false }
 
 export type WindowRestoreFilter = (record: PersistedWindowRecord) => WindowRestoreFilterResult

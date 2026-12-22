@@ -66,6 +66,8 @@ export function SidebarBotsSectionContent({
   onOpenBot,
   reorderable = false,
   windowScoped = false,
+  mixedSidebar = false,
+  flushTop,
   tabScoped = false,
   scopedClaims
 }: SidebarBotsSectionProps & {
@@ -129,7 +131,8 @@ export function SidebarBotsSectionContent({
     activeWorkspaceId: botWorkspaceId,
     activeGroupId
   })
-  const onShortcutWorkersChange = useBotWindowShortcutTargetsSync(windowScoped, entries, collapsed)
+  const fillsWindow = windowScoped && !mixedSidebar
+  const onShortcutWorkersChange = useBotWindowShortcutTargetsSync(fillsWindow, entries, collapsed)
   // The + menu unmounts with the folded header's controls; a fold it didn't see must not reopen it on unfold.
   if (collapsed && newMenuOpen) {
     setNewMenuOpen(false)
@@ -211,9 +214,9 @@ export function SidebarBotsSectionContent({
         className={cn(
           'flex min-h-0 flex-col',
           // Keep the section's live region between the header and the scrolling rows.
-          !windowScoped &&
+          !fillsWindow &&
             '[[role=status]+&]:contents [&>[data-sidebar-section-header]]:order-first',
-          windowScoped && 'flex-1',
+          fillsWindow && 'flex-1',
           tabScoped && 'pt-1',
           searchOpen && 'grow'
         )}
@@ -222,6 +225,7 @@ export function SidebarBotsSectionContent({
         {!tabScoped ? (
           <BotSidebarSectionHeader
             windowScoped={windowScoped}
+            flushTop={flushTop ?? windowScoped}
             reorderable={reorderable}
             collapsed={collapsed}
             collapseLabel={collapseLabel}
@@ -248,7 +252,7 @@ export function SidebarBotsSectionContent({
         {!collapsed && offlineStripDown ? <BotWindowOfflineStrip down={offlineStripDown} /> : null}
         <BotSidebarSearchHost
           search={search}
-          fillHeight={windowScoped}
+          fillHeight={fillsWindow}
           panel={{
             entries: arranged,
             allEntries: savedEntries,
@@ -264,7 +268,7 @@ export function SidebarBotsSectionContent({
               data-bot-window-chat-list={windowScoped ? '' : undefined}
               className={cn(
                 'bot-sidebar-scrollbar relative flex min-h-0 flex-col overflow-y-auto overscroll-y-contain [overflow-anchor:none]',
-                windowScoped && 'flex-1',
+                fillsWindow && 'flex-1',
                 (rows.length > 0 || hasRequests || unresolvedClaims.length > 0) && 'pb-1 px-1',
                 collapsed && 'hidden'
               )}

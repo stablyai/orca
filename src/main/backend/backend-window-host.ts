@@ -5,6 +5,7 @@ import {
   BackendWindowOpenResultSchema,
   BackendWindowReleaseResultSchema,
   BackendWindowVisibilityStateSchema,
+  buildWindowPayloadAction,
   type BackendWindowHostAction,
   type BackendWindowRestoreResult,
   type BackendWindowTableRow
@@ -159,10 +160,8 @@ export function installBackendWindowHost(deps: BackendWindowHostDeps): BackendWi
     onBotMovesCommitted: (moves) => moves.length > 0 && send({ type: 'botMoves', moves })
   }
   const persistence: WindowOwnershipPersistencePort = {
-    setWindowPayload: (windowKey, payload, opts) => {
-      const parentWindowKey = opts?.parentWindowKey
-      send({ type: 'payload', windowKey, payload, ...(parentWindowKey ? { parentWindowKey } : {}) })
-    },
+    setWindowPayload: (windowKey, payload, opts) =>
+      send(buildWindowPayloadAction(windowKey, payload, opts)),
     clearWindowPayload: (windowKey) => send({ type: 'payload', windowKey })
   }
   own.setPorts({ windows, persistence })

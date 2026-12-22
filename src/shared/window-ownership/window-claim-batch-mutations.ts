@@ -11,6 +11,7 @@ import {
   filterWindowClaims,
   hasBotClaimOnWorkspace,
   promoteNonFloatingPrimary,
+  upsertWindowClaims,
   type WindowClaimMutationResult
 } from './window-claim-mutations'
 import {
@@ -149,6 +150,11 @@ export function assignWindowClaims(
   }
 
   const targetEntry = windows.find((entry) => entry.windowKey === targetWindowKey)
+  const incomingBotHomes = new Set(
+    normalized
+      .filter((c) => c.kind === 'bot')
+      .map((c) => workspaceIdentityOf(c.hostId, c.homeWorkspaceKey))
+  )
   const simulatedTarget: WindowClaim[] = [...(targetEntry?.claims ?? [])]
   for (const claim of normalized) {
     if (!admitsClaim(simulatedTarget, claim)) {
@@ -156,7 +162,8 @@ export function assignWindowClaims(
     }
     if (
       claim.kind === 'workspace' &&
-      hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey)
+      (incomingBotHomes.has(workspaceIdentityOf(claim.hostId, claim.workspaceKey)) ||
+        hasBotClaimOnWorkspace(windows, claim.hostId, claim.workspaceKey))
     ) {
       return { windows, windowsToClose: [], affectedWindowKeys: [] }
     }
@@ -185,17 +192,10 @@ export function assignWindowClaims(
   for (const entry of windows) {
     if (entry.windowKey === targetWindowKey) {
       targetExists = true
-      const nextClaims = [...entry.claims]
-      for (const claim of normalized) {
-        const itemId = claimItemIdentity(claim)
-        const existingIndex = nextClaims.findIndex((c) => claimItemIdentity(c) === itemId)
-        if (existingIndex === -1) {
-          nextClaims.push(claim)
-        } else {
-          nextClaims[existingIndex] = claim
-        }
-      }
-      nextWindows.push({ windowKey: entry.windowKey, claims: nextClaims })
+      nextWindows.push({
+        windowKey: entry.windowKey,
+        claims: upsertWindowClaims(entry.claims, normalized)
+      })
       affected.add(entry.windowKey)
       continue
     }
@@ -250,8 +250,11 @@ export function sharedParentWindowKeyOfClaims(
 ): string | undefined {
   let shared: string | undefined
   for (const claim of claims) {
-    if (claim.kind !== 'workspace' || isFloatingTerminalWindowClaim(claim)) {
+    if (isFloatingTerminalWindowClaim(claim)) {
       continue
+    }
+    if (claim.kind !== 'workspace') {
+      return undefined
     }
     const parent = parentWindowKeyOfClaim(claim, windowClaims, membershipRoots, selfWindowKey)
     if (!parent) {

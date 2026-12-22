@@ -8,7 +8,7 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isProjectWindow,
   isSecondaryAppWindow,
-  isWorkspaceWindow
+  isSecondarySidebarWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -44,7 +44,7 @@ export function selectSidebarProjectsShown(
 ): boolean {
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
-    !(isProjectWindow() || isWorkspaceWindow() || selectSidebarBotsShown(state))
+    !(isProjectWindow() || isSecondarySidebarWindow() || selectSidebarBotsShown(state))
   )
 }
 
