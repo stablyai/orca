@@ -22,6 +22,7 @@ import {
 } from '../app-window-registry'
 import { throwLikeDestroyed } from './destroyed-window.test-fixture'
 import { createWindowDropHighlightCoordinator } from './window-drop-highlight'
+import { parseWindowDropHighlightRequest } from './window-drop-highlight-request'
 
 vi.mock('electron', () => ({ BrowserWindow: { getFocusedWindow: () => null } }))
 
@@ -385,6 +386,55 @@ describe('window-drop-highlight', () => {
     shown = false
     onShownChanged()
     expect(target.payloads.at(-1)).toEqual({ state: 'allowed' })
+    coordinator.dispose()
+  })
+
+  it('outlines a tab only where it can go, and refuses only where letting go does nothing', () => {
+    const at = (windowKey: string, kind: AppWindowKind, column: number) =>
+      addWindow({ windowKey, kind, bounds: { x: column * 800, y: 0, width: 800, height: 600 } })
+    const main = at(MAIN_WINDOW_KEY, 'main', 0)
+    const own = at('win-own', 'workspace', 1)
+    const tabs = at('win-tabs', 'tab', 2)
+    const other = at('win-other', 'workspace', 3)
+    const closing = new Set<string>()
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({
+          claims: [
+            { windowKey: 'win-own', claims: [WS_A] },
+            { windowKey: 'win-tabs', claims: [{ ...WS_A, kind: 'group', groupId: 'g1' }] },
+            { windowKey: 'win-other', claims: [WS_B] }
+          ],
+          ownerByWorkspace: {
+            [workspaceIdentityOf(HOST, WS_A.workspaceKey)]: 'win-own',
+            [workspaceIdentityOf(HOST, WS_B.workspaceKey)]: 'win-other'
+          }
+        }),
+        isWindowClosing: (key) => closing.has(key)
+      }
+    })
+    const label = { kind: 'name', name: 'Terminal 1' } as const
+    const over = (source: typeof main, column: number, canMoveToNewWindow: boolean) => {
+      const items = { hostId: HOST, workspaceKey: WS_A.workspaceKey, canMoveToNewWindow }
+      const request = parseWindowDropHighlightRequest({
+        x: column * 800 + 100,
+        y: 200,
+        items,
+        label
+      })
+      if (request) {
+        coordinator.update(source.entry, request)
+      }
+      return [main, own, tabs, other].map((window) => window.sent.at(-1) ?? null)
+    }
+    expect(over(own, 2, true)).toEqual([null, null, 'allowed', null])
+    expect(over(tabs, 1, false)).toEqual([null, 'allowed', null, null])
+    expect(over(own, 3, true)).toEqual([null, null, null, null])
+    expect(over(own, 0, true)).toEqual([null, null, null, null])
+    expect(over(tabs, 3, false)).toEqual([null, null, null, 'refused'])
+    closing.add('win-own')
+    expect(over(tabs, 1, true)).toEqual([null, 'refused', null, null])
+    expect([own, tabs, other, main].map(({ labels }) => labels)).toEqual([[label], [label], [], []])
     coordinator.dispose()
   })
 

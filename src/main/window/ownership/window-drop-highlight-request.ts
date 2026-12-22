@@ -1,9 +1,11 @@
+import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
 import { parseWindowClaim } from '../../../shared/window-ownership/window-claims'
 import {
   WINDOW_DROP_LABEL_MAX_CHARS,
   type WindowDropHighlightItem,
   type WindowDropHighlightRequest,
   type WindowDropLabel,
+  type WindowDropTab,
   type WindowMovePlanAvailability
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
@@ -30,6 +32,16 @@ function parseWindowDropLabel(raw: unknown): WindowDropLabel | null {
     : null
 }
 
+function parseWindowDropTab(raw: unknown): WindowDropTab | null {
+  if (!isRecord(raw) || typeof raw.workspaceKey !== 'string') {
+    return null
+  }
+  const hostId = parseExactHostId(raw.hostId)
+  return hostId && typeof raw.canMoveToNewWindow === 'boolean'
+    ? { hostId, workspaceKey: raw.workspaceKey, canMoveToNewWindow: raw.canMoveToNewWindow }
+    : null
+}
+
 export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlightRequest | null {
   if (
     !isRecord(raw) ||
@@ -43,8 +55,11 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
   if (raw.items === undefined) {
     return { x: raw.x, y: raw.y }
   }
+  const label = parseWindowDropLabel(raw.label)
+  const named = label ? { label } : {}
   if (!Array.isArray(raw.items)) {
-    return null
+    const tab = parseWindowDropTab(raw.items)
+    return tab && { x: raw.x, y: raw.y, items: tab, ...named }
   }
   const items: WindowDropHighlightItem[] = []
   for (const entry of raw.items) {
@@ -75,6 +90,5 @@ export function parseWindowDropHighlightRequest(raw: unknown): WindowDropHighlig
     }
     items.push(availability ? { claim, availability } : { claim })
   }
-  const label = parseWindowDropLabel(raw.label)
-  return { x: raw.x, y: raw.y, items, ...(label ? { label } : {}) }
+  return { x: raw.x, y: raw.y, items, ...named }
 }

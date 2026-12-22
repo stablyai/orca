@@ -64,7 +64,15 @@ function startDrag(options: { answerLate?: boolean } = {}) {
       }
     }
   }
-  const lifted = { preview, offsetX: 120, offsetY: 20, left: 8, width: 240, height: 40 }
+  const lifted = {
+    preview,
+    offsetX: 120,
+    offsetY: 20,
+    left: 8,
+    width: 240,
+    height: 40,
+    scale: 1.015
+  }
   const at = (x: number) => ({
     pointerType: 'mouse',
     clientX: x,
@@ -178,7 +186,15 @@ describe('floating drag row', () => {
   it('reads no layout to decide that a row stays in its list', () => {
     const preview = document.createElement('div')
     const read = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
-    const lifted = { preview, offsetX: 120, offsetY: 20, left: 8, width: 240, height: 40 }
+    const lifted = {
+      preview,
+      offsetX: 120,
+      offsetY: 20,
+      left: 8,
+      width: 240,
+      height: 40,
+      scale: 1.015
+    }
     const at = (clientX: number) => ({
       pointerType: 'mouse',
       clientX,

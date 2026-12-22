@@ -1,29 +1,63 @@
 import { buildTabWindowMenuModel } from '@/components/tab-bar/pane-actions/tab-window-menu-model'
 import { moveTabToNewWindow, moveTabsToWindow } from '@/lib/workspace/ownership/tab-window-moves'
-import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
-import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { isTabDragData } from './tab-drag-data'
+import {
+  dropOutsideWindow,
+  windowDropLabel,
+  type WindowDropHighlightSource
+} from '@/lib/workspace/ownership/window-drop'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store/index'
+import { planTabDrop } from '../../../../../shared/window-ownership/tab-window-destinations'
+import type { WindowDropTab } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import { isTabDragData, type TabDragItemData } from './tab-drag-data'
+
+/** Null for a tab no window can take: a bot's Home, or one closed while it was dragged. */
+function describeDraggedTab(data: TabDragItemData): WindowDropTab | null {
+  const { worktreeId, groupId, unifiedTabId: tabId } = data
+  const tabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId]
+  if (!tabs?.some((tab) => tab.id === tabId)) {
+    return null
+  }
+  const model = buildTabWindowMenuModel(getWindowOwnershipSnapshot(), {
+    scope: 'tab',
+    worktreeId,
+    groupId,
+    tabId
+  })
+  return model && { ...model.workspace, canMoveToNewWindow: model.canMoveToNewWindow }
+}
+
+/** Main draws the outline from this with the same plan the drop uses. */
+export function tabDropHighlightSource(data: TabDragItemData): WindowDropHighlightSource {
+  const { groupsByWorktree, unifiedTabsByWorktree } = useAppStore.getState()
+  return {
+    deps: [data, groupsByWorktree[data.worktreeId], unifiedTabsByWorktree[data.worktreeId]],
+    build: () => ({
+      items: describeDraggedTab(data) ?? [],
+      label: windowDropLabel(1, 'items', data.label)
+    })
+  }
+}
 
 export function dropTabOutsideWindow(event: PointerEvent, data: unknown): boolean {
   if (!isTabDragData(data)) {
     return false
   }
   return dropOutsideWindow(event, (target, point) => {
-    const model = buildTabWindowMenuModel(getWindowOwnershipSnapshot(), {
-      scope: 'tab',
-      worktreeId: data.worktreeId,
-      groupId: data.groupId,
-      tabId: data.unifiedTabId
-    })
-    if (model?.scope !== 'tab') {
+    const tab = describeDraggedTab(data)
+    if (!tab) {
       return
     }
-    if (target !== null && model.destinations.some(({ windowKey }) => windowKey === target)) {
-      return moveTabsToWindow(model.workspace, [model.tabId], target)
+    const workspace = { hostId: tab.hostId, workspaceKey: tab.workspaceKey }
+    const plan = planTabDrop(getWindowOwnershipSnapshot(), tab, currentWindowKey(), target)
+    if (plan === 'move' && target !== null) {
+      return moveTabsToWindow(workspace, [data.unifiedTabId], target)
     }
-    // A window that cannot take this tab falls back to opening a new tab window at the drop point.
-    return model.canMoveToNewWindow
-      ? moveTabToNewWindow(model.workspace, model.tabId, point)
+    return plan === 'new-window'
+      ? moveTabToNewWindow(workspace, data.unifiedTabId, point)
       : undefined
   })
 }

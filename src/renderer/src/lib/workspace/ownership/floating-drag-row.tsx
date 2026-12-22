@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { WindowDropPill } from '@/app-shell/chrome/WindowDropHighlightOverlay'
 import { translate } from '@/i18n/i18n'
 import {
-  SIDEBAR_DRAG_PREVIEW_SCALE,
   sidebarDragPreviewGrab,
   type SidebarDragPreview
 } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
@@ -102,10 +101,15 @@ function fillRowCopy(copyWindow: Window, lifted: SidebarDragPreview): RowCopy {
     }
   }
   Object.assign(element.style, {
+    position: 'fixed',
+    left: '0',
+    top: '0',
+    width: `${lifted.width}px`,
+    height: `${lifted.height}px`,
     visibility: '',
     // A promoted layer keeps the scale it first painted at and blurs on another monitor.
     willChange: 'auto',
-    transform: `translate(${EDGE_ROOM_PX}px, ${EDGE_ROOM_PX}px) scale(${SIDEBAR_DRAG_PREVIEW_SCALE})`
+    transform: `translate(${EDGE_ROOM_PX}px, ${EDGE_ROOM_PX}px) scale(${lifted.scale})`
   })
   const pill = target.createElement('div')
   Object.assign(pill.style, {
@@ -236,9 +240,9 @@ export function openFloatingDragRow(
     const rise = badge && badge.style.display !== 'none' ? BADGE_RISE_PX : 0
     return (
       left < 0 ||
-      top - rise * SIDEBAR_DRAG_PREVIEW_SCALE < 0 ||
-      left + lifted.width * SIDEBAR_DRAG_PREVIEW_SCALE > window.innerWidth ||
-      top + lifted.height * SIDEBAR_DRAG_PREVIEW_SCALE > window.innerHeight
+      top - rise * lifted.scale < 0 ||
+      left + lifted.width * lifted.scale > window.innerWidth ||
+      top + lifted.height * lifted.scale > window.innerHeight
     )
   }
 

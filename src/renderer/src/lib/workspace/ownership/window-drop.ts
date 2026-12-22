@@ -5,6 +5,7 @@ import {
   WINDOW_DROP_LABEL_MAX_CHARS,
   type ClaimResult,
   type WindowDropHighlightItem,
+  type WindowDropHighlightRequest,
   type WindowDropLabel,
   type WindowDropPoint,
   type WindowMoveAction
@@ -68,7 +69,7 @@ type HighlightPointerEvent = Pick<
 
 export type WindowDropHighlightSource = {
   readonly deps: readonly unknown[]
-  readonly build: () => WindowDropPayload | null
+  readonly build: () => Pick<WindowDropHighlightRequest, 'items' | 'label'> | null
 }
 
 export type WindowDropPayload = {

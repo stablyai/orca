@@ -15,7 +15,7 @@ import {
   tabWindowDestinations,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '@/lib/workspace/ownership/tab-window-moves'
+} from '../../../../../shared/window-ownership/tab-window-destinations'
 
 type TabWindowMenuModelBase = {
   readonly workspace: TabWindowWorkspace

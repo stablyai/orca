@@ -1,6 +1,7 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
 import type { WindowOwnershipSnapshot } from '../../../shared/window-ownership/window-claims'
 import { shareIdOfSharedHostId } from '../../../shared/workspace/identity/shared-folder-workspace-id'
+import { planTabDrop } from '../../../shared/window-ownership/tab-window-destinations'
 import { planWindowMoveAction } from '../../../shared/window-ownership/window-move-planner'
 import {
   OWNERSHIP_DROP_HIGHLIGHT_CHANGED_CHANNEL,
@@ -8,7 +9,8 @@ import {
   type WindowDropHighlight,
   type WindowDropHighlightItem,
   type WindowDropHighlightRequest,
-  type WindowDropLabel
+  type WindowDropLabel,
+  type WindowDropTab
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   appWindowByKey,
@@ -38,17 +40,25 @@ type ActiveHighlight = {
 
 type DragSession = {
   readonly sourceWebContentsId: number
-  readonly items: readonly WindowDropHighlightItem[]
+  readonly items: readonly WindowDropHighlightItem[] | WindowDropTab
   readonly label?: WindowDropLabel
 }
 
+/** Null draws nothing: a tab let go there opens a window of its own instead. */
 function evaluateTargetHighlight(args: {
   readonly sourceWindowKey: string
   readonly targetWindowKey: string
-  readonly items: readonly WindowDropHighlightItem[]
+  readonly items: readonly WindowDropHighlightItem[] | WindowDropTab
   readonly snapshot: WindowOwnershipSnapshot
   readonly isWindowLive: (windowKey: string) => boolean
-}): WindowDropHighlight['state'] {
+}): WindowDropHighlight['state'] | null {
+  if ('workspaceKey' in args.items) {
+    const plan = planTabDrop(args.snapshot, args.items, args.sourceWindowKey, args.targetWindowKey)
+    if (plan === 'new-window') {
+      return null
+    }
+    return plan === 'move' && args.isWindowLive(args.targetWindowKey) ? 'allowed' : 'refused'
+  }
   if (args.items.length === 0) {
     return 'refused'
   }
@@ -208,6 +218,10 @@ export function createWindowDropHighlightCoordinator(deps: {
         snapshot,
         isWindowLive
       })
+      if (!state) {
+        clearActive(true)
+        return
+      }
       const nameWithheld = holdsSharedBot(target, snapshot)
       if (
         active?.sourceWebContentsId === source.webContentsId &&

@@ -27,6 +27,7 @@ import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
 import { dropTabOutsideWindow } from './tab-window-drop'
+import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
 
 // Allow click jitter because tab activation waits until pointerup.
@@ -77,6 +78,7 @@ export function useTabDragSplit({
   onDragStart: (event: DragStartEvent) => void
   sensors: ReturnType<typeof useSensors>
   setDragRootNode: (node: HTMLDivElement | null) => void
+  tabPreviewRef: RefObject<HTMLDivElement | null>
 } {
   const dropUnifiedTab = appStoreActions.dropUnifiedTab
   const [activeDrag, setActiveDrag] = useState<TabDragItemData | null>(null)
@@ -88,6 +90,7 @@ export function useTabDragSplit({
     [worktreeId]
   )
   const clearDragStateRef = useRef<() => void>(() => {})
+  const { tabPreviewRef, followTab, endTabFollow } = useTabWindowDrag()
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
@@ -130,16 +133,18 @@ export function useTabDragSplit({
   const pointerSensorOptions = useMemo<TabDragPointerSensorOptions>(
     () => ({
       onWindowDrop: dropTabOutsideWindow,
+      onPointerMove: followTab,
       activationConstraint: { distance: activationDistance },
       ...(holdDragEnd ? { onHoldEnd: holdDragEnd } : {})
     }),
-    [activationDistance, holdDragEnd]
+    [activationDistance, followTab, holdDragEnd]
   )
   const pointerSensor = useSensor(TabDragPointerSensor, pointerSensorOptions)
   const sensors = useSensors(pointerSensor)
 
   const clearDragState = useCallback(() => {
     tabDragActiveRef.current = false
+    endTabFollow()
     releaseWebviewDragPassthrough()
     releaseMissedEndFallback()
     setActiveDrag(null)
@@ -149,6 +154,7 @@ export function useTabDragSplit({
     dragGeometryRef.current = null
   }, [
     clearHoveredDropTarget,
+    endTabFollow,
     releaseMissedEndFallback,
     releaseWebviewDragPassthrough,
     tabInsertion
@@ -271,6 +277,7 @@ export function useTabDragSplit({
     onDragOver,
     onDragStart,
     sensors,
-    setDragRootNode
+    setDragRootNode,
+    tabPreviewRef
   }
 }
