@@ -1,9 +1,19 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { botMentionText } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
+import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
-import { promptLinesIn } from './mobile-bot-prompt-document.web'
+import {
+  IMAGE_REFERENCE_NODE,
+  imageMarker,
+  imageMarkersAt,
+  promptLinesIn,
+  type ImageMarkerSpan
+} from './mobile-bot-prompt-lines'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
+
+const EMPTY_MARKERS: readonly ImageMarkerSpan[] = []
 
 export const FIELD_TEXT_STYLE: CSSProperties = {
   boxSizing: 'border-box',
@@ -27,6 +37,7 @@ export function DictationCopy(props: {
 }) {
   const { preview, skillToken, bots, imageCount, maxHeight } = props
   const colors = useMobileColors()
+  const t = useMobileTranslation()
   const frame = useRef<HTMLDivElement>(null)
   const heard = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -39,20 +50,47 @@ export function DictationCopy(props: {
   const skill = skillToken && preview.before.startsWith(skillToken) ? skillToken : ''
   const full = preview.before + preview.text + preview.after
   const heardEnd = preview.before.length + preview.text.length
-  const draft = (from: number, to: number): ReactNode[] =>
-    promptLinesIn(full, imageCount, from, to)
-      .flatMap((parts, line) => (line ? [{ type: 'text', text: '\n' }, ...parts] : parts))
-      .map((part, at) =>
-        part.type === 'text' ? (
-          part.text
-        ) : (
-          <MobilePromptPill
-            key={at}
-            pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
-            bots={bots}
-          />
-        )
-      )
+  const hasDraftRanges = skill.length < preview.before.length || heardEnd < full.length
+  const markers =
+    imageCount > 0 && hasDraftRanges ? imageMarkersAt(full, imageCount) : EMPTY_MARKERS
+  const draft = (from: number, to: number): ReactNode[] => {
+    if (from >= to) {
+      return []
+    }
+    const nodes: ReactNode[] = []
+    const lines = promptLinesIn(full, imageCount, from, to, markers)
+    let cursor = from
+    for (let line = 0; line < lines.length; line++) {
+      if (line > 0) {
+        nodes.push('\n')
+        cursor += 1
+      }
+      const parts = lines[line]
+      for (const part of parts) {
+        if (part.type === 'text') {
+          const text = part.text ?? ''
+          nodes.push(text)
+          cursor += text.length
+        } else {
+          const start = cursor
+          cursor +=
+            part.type === IMAGE_REFERENCE_NODE
+              ? imageMarker(part.attrs?.number).length
+              : botMentionText(part.attrs).length
+          nodes.push(
+            <MobilePromptPill
+              key={start}
+              pill={{ kind: part.type ?? '', attrs: part.attrs ?? {}, selected: false }}
+              bots={part.type === IMAGE_REFERENCE_NODE ? undefined : bots}
+              colors={colors}
+              t={t}
+            />
+          )
+        }
+      }
+    }
+    return nodes
+  }
   return (
     <div
       ref={frame}

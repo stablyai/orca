@@ -13,11 +13,11 @@ import {
 } from './lark-attachments'
 import { replyLarkNote } from './lark-bridge-delivery'
 import { LarkApiError } from './lark-http-transport'
-import { extractLarkMessageText } from './lark-message-text'
+import { extractLarkCardText, extractLarkMessageText } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
-import { clipTopicText, extractCardTitle } from './lark-topic-history'
+import { clipTopicText } from './lark-topic-history'
 
 export const MAX_FORWARD_CHILDREN = 50
 export const MAX_FORWARD_MESSAGE_CHARS = 2_000
@@ -51,7 +51,7 @@ function formatChildBody(item: LarkListedMessage): string {
   }
   const content = item.bodyContent ?? ''
   if (item.msgType === 'interactive') {
-    return clipTopicText(extractCardTitle(content), MAX_FORWARD_MESSAGE_CHARS)
+    return clipTopicText(extractLarkCardText(content), MAX_FORWARD_MESSAGE_CHARS)
   }
   const text =
     item.msgType === 'text' || item.msgType === 'post'
