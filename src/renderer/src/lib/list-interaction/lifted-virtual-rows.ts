@@ -98,16 +98,17 @@ export function useLiftedRowsScroll<TItem extends Element>(args: {
     content.dataset.rowsLifting = ''
     forceLayoutReflow(content)
     delete content.dataset.rowsLifting
+    // Even in place: an older target still waiting would move the list once its height changes.
+    onScroll?.(scroller, scrollTop)
     if (Math.abs(scroller.scrollTop - scrollTop) >= 1) {
-      onScroll?.(scroller, scrollTop)
       scroller.scrollTop = scrollTop
       const short = scrollTop - scroller.scrollTop
       if (short >= 1) {
         content.style.minHeight = `${content.offsetHeight + short}px`
         scroller.scrollTop = scrollTop
       }
-      onScrolled?.(scroller)
     }
+    onScrolled?.(scroller)
     last.current = {
       scrollTop: scroller.scrollTop,
       whole: lifted.size > 0 ? whole : scroller.scrollTop

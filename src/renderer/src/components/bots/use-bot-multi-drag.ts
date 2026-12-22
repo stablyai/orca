@@ -121,10 +121,12 @@ export function useBotMultiDrag(args: {
   const held = useRef<{ x: number; y: number; scrollTop: number; target: Hover['target'] }>(null)
   useLayoutEffect(() => {
     latest.current = { folderDrag, lifted, outside }
+  }, [folderDrag, lifted, outside])
+  useLayoutEffect(() => {
     if (held.current && listRef.current) {
       held.current.scrollTop = listRef.current.scrollTop
     }
-  }, [folderDrag, lifted, listRef, outside])
+  }, [lifted, listRef])
 
   /** The drop target under the pointer. The drag draws it and the release saves it. */
   function targetAt({ clientX: x, clientY: y }: DragPoint): BotDropTarget | null {
