@@ -1,6 +1,7 @@
 import { normalizeForgeWebHost } from '../../../../shared/git/remotes/git-remote-host-alias'
 import { getPublicForgeProviderForHost } from '../../../../shared/git/remotes/public-forge-host'
 import {
+  getGlabHostSubfolder,
   isCachedGlabHost,
   type LocalGitExecOptions
 } from '../../../gitlab/projects/gitlab-known-host-probe'
@@ -51,7 +52,20 @@ export function buildComparePrUrl(
     host.includes('gitlab') ||
     (!getPublicForgeProviderForHost(host) && isCachedGlabHost(host, gitOptions))
   ) {
-    candidate = `${protocol}//${host}/${repoPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
+    // SSH clone paths start at the namespace. HTTP paths already include the installation root.
+    const mount = /^https?:/i.test(trimmed)
+      ? undefined
+      : getGlabHostSubfolder(host, undefined, gitOptions)
+    if (
+      mount &&
+      mount
+        .split('/')
+        .some((part) => !/^[a-z0-9._~-]+$/i.test(part) || part === '.' || part === '..')
+    ) {
+      return null
+    }
+    const projectPath = mount ? `${mount}/${repoPath}` : repoPath
+    candidate = `${protocol}//${host}/${projectPath}/-/merge_requests/new?merge_request[source_branch]=${encodedBranch}`
   } else if (host.includes('bitbucket')) {
     candidate = `${protocol}//${host}/${repoPath}/pull-requests/new?source=${encodedBranch}`
   } else {
