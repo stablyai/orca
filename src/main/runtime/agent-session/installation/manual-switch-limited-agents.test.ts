@@ -5,6 +5,7 @@ import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fix
 import type { OwnedMobileTerminalCreateOptions } from '../../terminal/launch/mobile-terminal-create'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
+import { readWorkingTurnAfterSequence } from '../../orchestration/db/worker-presence/worker-presence-store'
 import {
   createRuntime,
   PANE_KEY,
@@ -286,21 +287,37 @@ it('never offers a stopped terminal sharing a session with a working pane', asyn
   expect(result.agents.filter((a) => a.eligible).map((a) => a.id)).toEqual(['two'])
 })
 
-it('waits for a refreshed successful reading before offering a stale destination', async () => {
-  const { runtime, usage } = setup(false)
-  const read = usage.cachedAccountUsage('codex', true)
-  const entry = [...read.values()][0]
-  entry.updatedAt = NOW - STALE_THRESHOLD_MS - 1
-  let revision = 0
-  vi.spyOn(usage, 'cachedUsageRevision').mockImplementation(() => revision)
-  const subscribed = vi.spyOn(usage, 'onUsageRevision')
-  const offer = usageLimitedAgents(runtime, query)
-  expect(subscribed.mock.calls).toHaveLength(1)
-  entry.updatedAt = NOW
-  revision++
-  subscribed.mock.calls[0][0]()
-  expect((await offer).action).toBe('offer')
-})
+it.each(['old reading', 'recent reading from before reset'] as const)(
+  'continues the picked terminal after the destination refreshes its %s',
+  async (scenario) => {
+    const { runtime, usage, sent } = setup(false)
+    const read = usage.cachedAccountUsage('codex', true)
+    const entry = [...read.values()][0]
+    entry.updatedAt = scenario === 'old reading' ? NOW - STALE_THRESHOLD_MS - 1 : NOW - 2000
+    if (scenario === 'recent reading from before reset') {
+      entry.session = { ...window, usedPercent: 100, resetsAt: NOW - 1000 }
+    }
+    let revision = 0
+    vi.spyOn(usage, 'cachedUsageRevision').mockImplementation(() => revision)
+    const subscribed = Promise.withResolvers<void>()
+    let notify = () => {}
+    vi.spyOn(usage, 'onUsageRevision').mockImplementation((listener) => {
+      notify = listener
+      subscribed.resolve()
+      return () => {}
+    })
+    const pending = usageLimitedAgents(runtime, query)
+    await Promise.race([pending, subscribed.promise])
+    entry.updatedAt = NOW
+    entry.session = window
+    revision++
+    notify()
+    const offer = await pending
+    const cutIds = offer.agents.filter((a) => a.id === 'two' && a.eligible).map((a) => a.cutId)
+    await usageLimitedAgents(runtime, query, { switchedAt: offer.switchedAt, cutIds })
+    expect(sent).toEqual(['two/two/Continue'])
+  }
+)
 
 it.each(['claude', 'codex', 'antigravity'] as const)(
   'runs recovery only on committed %s host picks with silent store writes',
@@ -497,6 +514,7 @@ const dispatchScenarios = [
   'auto-refused',
   'waiting-refused',
   'waiting-accepted',
+  'stopped-accepted',
   'closed-refused',
   'spawn-failed',
   'fallback',
@@ -673,11 +691,54 @@ it.each(dispatchScenarios)(
       expect(resume['held'].size).toBe(unrelated)
       const subjects = () => db.db.prepare('SELECT subject FROM messages ORDER BY sequence').all()
       const limit = 'Worker hit its usage limit'
+      const priorSubjects =
+        scenario === 'stopped-accepted' ? [{ subject: 'Progress before stop' }] : []
+      if (scenario === 'stopped-accepted') {
+        const runId = db.getDispatchContextById(dispatchId)!.run_id
+        const readRow = vi.mocked(runtime.agentTransitions.latestRow)
+        const readLimitedRow = readRow.getMockImplementation()!
+        const stops = runtime.terminalWorkerTurnStops
+        const change = {
+          paneKey: PANE_KEY,
+          workspace: { worktreeId: WORKTREE_ID, sshHostId: null }
+        }
+        const row = { agentType: 'codex' as const, paneKey: PANE_KEY, mainAgent: undefined }
+        readRow.mockReturnValue(makeRow({ ...row, state: 'working' }))
+        stops.observe({ ...change, kind: 'seeded', phase: 'working', at: 70 })
+        db.insertMessage({
+          from: TERMINAL_HANDLE,
+          to: `run:${runId}`,
+          subject: 'Progress before stop',
+          type: 'status',
+          runId
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(0)
+        readRow.mockReturnValue(makeRow({ ...row, state: 'done', interrupted: true }))
+        stops.observe({
+          ...change,
+          kind: 'moved',
+          from: 'working',
+          to: 'rest',
+          at: 80,
+          transition: null
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(1)
+        readRow.mockImplementation(readLimitedRow)
+        stops.observe({
+          ...change,
+          kind: 'moved',
+          from: 'rest',
+          to: 'working',
+          at: 90,
+          transition: 'prompt-submitted'
+        })
+        expect(readWorkingTurnAfterSequence(db, dispatchId)).toBe(1)
+      }
       if (waiting) {
         void runtime['messageWaiters'].wait(`dispatch:${dispatchId}`, { signal: wait.signal })
       }
       await runtime.terminalWorkerTurnStops.reportRestingPane(PANE_KEY, true)
-      expect(subjects()).toEqual(waiting ? [] : [{ subject: limit }])
+      expect(subjects()).toEqual(waiting ? [] : [...priorSubjects, { subject: limit }])
       const offer = await usageLimitedAgents(runtime, query)
       if (scenario === 'reassigned') {
         db.completeDispatch(dispatchId)
@@ -700,10 +761,13 @@ it.each(dispatchScenarios)(
           : refused && !waiting
             ? [limit]
             : []
-      expect(subjects()).toEqual([limit, ...extra].map((subject) => ({ subject })))
+      expect(subjects()).toEqual([
+        ...priorSubjects,
+        ...[limit, ...extra].map((subject) => ({ subject }))
+      ])
       expect(offer.agents).toHaveLength(auto || ['direct', 'missing'].includes(scenario) ? 0 : 1)
       expect(visits).toBe(0)
-      const accepted = scenario === 'held' || scenario === 'waiting-accepted'
+      const accepted = ['held', 'waiting-accepted', 'stopped-accepted'].includes(scenario)
       expect(prompts.map((p) => p.split(' ')[0])).toEqual(accepted ? ['Continue'] : [])
       if (accepted || refused) {
         expect(db.getDispatchContextById(dispatchId)?.status).toBe('dispatched')

@@ -3,6 +3,7 @@
 import { access, rm } from 'node:fs/promises'
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { BotToolServer } from '../../shared/bot-tools'
+import { assertBotHomePresent } from './bot-home'
 import { claudeUnmirrorArgs } from './bot-tools-claude'
 import { changeBotToolServers, readBotToolServers } from './bot-tools-file'
 import { isRequestedBotTool } from './bot-tools-path'
@@ -66,6 +67,8 @@ export async function removeBotTool(
   name: string,
   id?: string
 ): Promise<string | null> {
+  // Before the sign-out, which a refused removal could not undo.
+  await assertBotHomePresent(cli.folder)
   // By id, the tool a sign-in just renamed, and never another that took its old name since.
   const target = (server: BotToolServer): boolean =>
     isRequestedBotTool({ name: server.name, credential: credentialOf(server) }, name, id)
