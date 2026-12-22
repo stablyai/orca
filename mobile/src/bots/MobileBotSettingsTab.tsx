@@ -76,7 +76,7 @@ export function MobileBotSettingsTab(props: {
   const status = props.client ? readConnectionStatusProbe(props.client) : undefined
   const takesColor = useRouteCapability(BOTS_AVATAR_COLOR_RUNTIME_CAPABILITY)
   const takesOutfit = useRouteCapability(BOTS_AVATAR_OUTFIT_RUNTIME_CAPABILITY)
-  const accessBot = { ...bot, accessHost: phoneAccessHost(status) }
+  const accessBot = { ...bot, accessHost: phoneAccessHost(status, props.hostName) }
   const [saving, setSaving] = useState(false)
   const locked = saving || !props.online
   const offlineBanner = <MobileBotSettingsOffline hostName={props.hostName} client={props.client} />

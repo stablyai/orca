@@ -8632,7 +8632,16 @@
       "controlBriefIfAdded": "Toute personne que vous ajoutez peut agir en votre nom ici.",
       "controlBriefOnHost": "Ces personnes peuvent agir en votre nom sur {{computer}}.",
       "controlBriefIfAddedOnHost": "Toute personne que vous ajoutez peut agir en votre nom sur {{computer}}.",
-      "yourComputer": "votre ordinateur"
+      "yourComputer": "votre ordinateur",
+      "reachDiscord": "Publier sur Discord en tant que {{name}}",
+      "reachTelegram": "Publier sur Telegram en tant que {{name}}",
+      "reachLark": "Publier sur Feishu / Lark en tant que {{name}}",
+      "titleManyGroups": "Donner à {{count}} groupes l’accès à {{name}} ?",
+      "titleManyRoles": "Donner à {{count}} rôles l’accès à {{name}} ?",
+      "titleMixed": "Donner accès à {{name}} ?",
+      "confirmRoleScope": "Toute personne ayant l’un des rôles suivants sur {{server}} peut solliciter {{name}}, même si elle est ajoutée plus tard : {{roles}}.",
+      "confirmGroupScopeOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe, mais pas par message privé.",
+      "confirmGroupScopeMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes, mais pas par message privé."
     },
     "accessDecide": {
       "expired": "Cette demande a déjà reçu une réponse ou a expiré.",
@@ -9582,7 +9591,9 @@
       "needsSlack": "Ajoutez d’abord {{name}} à Slack pour choisir des personnes de votre espace de travail.",
       "noMatchDetail": "Les membres, les invités et les personnes d’autres organisations présents dans le Slack de {{workspace}} peuvent être ajoutés. Toute autre personne reçoit une note privée pour vous en faire la demande.",
       "add": "Ajouter",
-      "allAdded": "Ces personnes peuvent déjà demander"
+      "allAdded": "Ces personnes peuvent déjà demander",
+      "noneYet": "Personne d’autre à ajouter pour l’instant",
+      "needsUpdate": "Pour ajouter des personnes depuis {{services}}"
     },
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
@@ -9783,7 +9794,8 @@
       "backShort": "Retour",
       "addGitHubAccess": "Ajouter des dépôts ou des organisations",
       "addBack": "Rajouter",
-      "addBackNamed": "Rajouter {{name}}"
+      "addBackNamed": "Rajouter {{name}}",
+      "manageOn": "Gérer sur {{host}}"
     },
     "connector": {
       "titleSeparator": " · ",
@@ -10163,6 +10175,32 @@
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
       "unshared": "Cet agent n'est plus partagé.",
       "notSent": "Non envoyé ; réessayez."
+    },
+    "discord": {
+      "whoCanAsk": {
+        "search": "Rechercher des rôles ou des personnes",
+        "emptyHint": "Demandez-leur d’abord de mentionner @Orca dans {{server}}.",
+        "rolesHeading": "Rôles Discord",
+        "peopleIn": "Vus sur {{server}}",
+        "noMatch": "Aucun rôle ni aucune personne ne correspond à « {{query}} »"
+      }
+    },
+    "telegram": {
+      "whoCanAsk": {
+        "emptyHint": "Demandez-leur d’abord d’écrire à {{handle}}.",
+        "search": "Rechercher des personnes sur Telegram",
+        "heading": "Personnes sur Telegram",
+        "noMatch": "Aucune personne ne correspond à « {{query}} »"
+      }
+    },
+    "lark": {
+      "whoCanAsk": {
+        "emptyHint": "Ajoutez {{name}} à un groupe {{service}} ou demandez-leur d’abord de lui écrire.",
+        "searchInWithGroups": "Rechercher des groupes ou des personnes dans {{org}}",
+        "groupsHeading": "Groupes de {{service}}",
+        "peopleIn": "Personnes dans {{org}}",
+        "noMatchWithGroups": "Aucun groupe ni aucune personne ne correspond à « {{query}} »"
+      }
     }
   },
   "hostMutation": {

@@ -26,7 +26,14 @@ import { connectorPageDepth, connectorPageLevel, type ConnectorPage } from './co
 import type { SettingsFeature } from '../MobileBotSettingsRoot'
 import { MobileBotConnectorAccountPage } from './MobileBotConnectorAccountPages'
 import { usePhoneGoogleStatus } from './phone-google-accounts'
-import { usePhoneGitHubAccount, usePhoneLinearAccount } from './use-phone-connector-account'
+import {
+  usePhoneGitHubAccount,
+  usePhoneIMessage,
+  usePhoneLinearAccount
+} from './use-phone-connector-account'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import { MobileBotWhoCanAskPage } from '../MobileBotWhoCanAskPage'
 import { connectorNames, connectorRows } from './connector-entry-rows'
 import { MobileBotSlackPage } from './MobileBotSlackPage'
 import { MobileBotSlackSetup } from './MobileBotSlackSetup'
@@ -38,7 +45,7 @@ import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 
 type ConnectorsContext = {
   client: RpcClient | null
-  routeBot: { reads: number; bot: PhoneBot; hostKey: string }
+  routeBot: { reads: number; bot: PhoneBot; hostKey: string; applyBot: (bot: PhoneBot) => void }
   showToast: (message: string, durationMs?: number) => void
   online: boolean
   hostName: string
@@ -104,11 +111,14 @@ function ConnectorsPage(
   const t = useMobileTranslation()
   const { bot, reads, hostKey } = props.routeBot
   const [page, setPage] = useState<Page>(props.initialPage ?? { kind: 'list' })
+  const [saving, setSaving] = useState(false)
+  const chatApps = useRouteCapability(BOTS_CHAT_APP_PEOPLE_RUNTIME_CAPABILITY)
+  const iMessage = usePhoneIMessage(props.client, hostKey, chatApps, reads)
   const list = () => setPage({ kind: 'list' })
   useBackClaim(
-    page.kind === 'list'
+    page.kind === 'list' || page.kind === 'people'
       ? () => {
-          props.onBack()
+          ;(page.kind === 'list' ? props.onBack : list)()
           return true
         }
       : null
@@ -207,6 +217,25 @@ function ConnectorsPage(
         />
       )
     }
+    if (page.kind === 'people') {
+      return (
+        <MobileBotWhoCanAskPage
+          bot={{ ...bot, ...props.accessBot }}
+          client={props.client}
+          access={props.accessRequests}
+          online={props.online}
+          locked={saving || !props.online}
+          banner={props.banner}
+          hostName={props.hostName}
+          only={page.key}
+          routeBot={props.routeBot}
+          onBack={{ label: t('settings.bots.connectors', 'Connectors'), onPress: list }}
+          save={props.save}
+          setSaving={setSaving}
+          showToast={props.showToast}
+        />
+      )
+    }
     if (page.kind !== 'list' && page.kind !== 'add') {
       return (
         <MobileBotConnectorAccountPage
@@ -250,6 +279,7 @@ function ConnectorsPage(
       )
     }
 
+    const iMessageCard = iMessage.view.status === 'ready' ? iMessage.view.value : null
     const rows = connectorRows({
       bot,
       slack: slack.view,
@@ -257,6 +287,7 @@ function ConnectorsPage(
       githubState,
       googleEmails: (google.status?.accounts ?? []).map((account) => account.email),
       composio,
+      iMessage: iMessageCard?.botId === bot.id ? iMessageCard : null,
       tools: tools.tools ? { own: tools.tools.own, problems: tools.problems } : null,
       webhooksRow: props.webhooksRow,
       rereadComposio: () => rereadMobileComposio(hostKey, bot.id),
