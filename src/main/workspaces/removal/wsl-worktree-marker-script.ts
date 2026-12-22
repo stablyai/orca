@@ -139,13 +139,18 @@ export function wslAdminIdentityScript(target: string, gitdir: string): string {
   ].join(' && ')
 }
 
-export function wslUnlockedWorktreeScript(repo: string, checkout: string, gitdir: string): string {
+export function wslUnlockedWorktreeScript(
+  repo: string,
+  checkout: string,
+  gitdir: string,
+  common?: string
+): string {
   return [
-    `orca_worktrees=${repo}/.git/worktrees;`,
+    `orca_worktrees=${common ?? `${repo}/.git`}/worktrees;`,
     // Resolve bare, linked and separate Git directories inside the same WSL invocation.
     'if [ ! -d "$orca_worktrees" ]; then',
     `CDPATH= cd -P -- ${repo} &&`,
-    'orca_common=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE; git rev-parse --git-common-dir) &&',
+    'orca_common=$(unset GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE; git rev-parse --git-common-dir) || { printf resolve-common; exit 0; };',
     '[ -n "$orca_common" ] &&',
     'orca_worktrees=$(CDPATH= cd -P -- "$orca_common/worktrees" && pwd -P) || exit 1; fi;',
     `orca_git=${checkout}/.git &&`,

@@ -6,8 +6,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimeWorktreeRemovalTarget } from './runtime-worktree-selection'
-import { assertPreflightUnlocked } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
-import { refreshRemovalRegistration } from '../../../workspaces/removal/worktree-removal-lock'
+import {
+  assertPreflightUnlocked,
+  verifyStaleRemoval
+} from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
 import {
   isMissingPrunableWorktreeRegistration,
@@ -85,12 +87,13 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
   let removalResult: RemoveWorktreeResult
   try {
     if (!args.requireMissingCheckout) {
-      const current = await refreshRemovalRegistration(
+      await verifyStaleRemoval(
         args.repo,
         args.registeredWorktree.path,
-        args.localWorktreeGitOptions
+        args.localWorktreeGitOptions,
+        args.force,
+        true
       )
-      assertPreflightUnlocked(current, args.force, true)
       await args.stopPtys(undefined, undefined, archiveSkipped)
     }
     await assertRuntimeWorktreeRemovalTargetUnchanged(args.store, args.removalTarget)

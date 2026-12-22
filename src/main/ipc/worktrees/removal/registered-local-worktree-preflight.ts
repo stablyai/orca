@@ -1,5 +1,6 @@
 import {
   canReuseUnlockedListing,
+  checkRegistrationBeforeTeardown,
   probeWorktreeLock,
   refreshRemovalRegistration
 } from '../../../workspaces/removal/worktree-removal-lock'
@@ -45,6 +46,7 @@ import {
   formatWorktreeRemovalError,
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
+import { staleExistingWorktreeGuidance } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
 export function assertPreflightUnlocked(
@@ -56,6 +58,19 @@ export function assertPreflightUnlocked(
     const error = createLockedWorktreeRemovalError(row.lockReason)
     const message = formatWorktreeRemovalError(error, row.path, force)
     throw canSkip ? new PreflightWorktreeLockError(message) : new Error(message)
+  }
+}
+
+export async function verifyStaleRemoval(
+  repo: Repo,
+  path: string,
+  options: LocalProjectWorktreeGitOptions,
+  force: boolean,
+  canSkip = false
+): Promise<void> {
+  assertPreflightUnlocked(await refreshRemovalRegistration(repo, path, options), force, canSkip)
+  if (!(await isAlreadyRemovedWorktreePath(path, options))) {
+    throw new Error(staleExistingWorktreeGuidance(path))
   }
 }
 
@@ -95,7 +110,6 @@ export async function runRegisteredArchiveHook(args: {
           throw unconfirmedCheckoutAtPathError(path)
         }
       }
-      // Git can't atomically rule out a new lock. Don't run a hook in a checkout swapped during the lock check.
       if (!(await isAcceptedMarkerStillPresent(path, guard.gitdir, markerOptions))) {
         throw differentCheckoutAtPathError(path)
       }
@@ -121,10 +135,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   linkedPaths: readonly string[]
   canSkipLocked?: boolean
   beforeUnlockCheck?: (refreshed: GitWorktreeInfo) => void
-  /**
-   * Rows just listed by this removal when zero async I/O, Git mutations, or queue waits occurred
-   * since listing; omit whenever any hook, unlock, stat, companion check, or wait ran in between.
-   */
+  /** Only directly after listing, before any hook, filesystem access or wait. */
   prelistedWorktrees?: readonly GitWorktreeInfo[]
 }): Promise<{
   refreshed: GitWorktreeInfo
@@ -192,17 +203,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     guard,
     markerMissing,
     verifyUnlocked: async () => {
-      // Git status and the watcher gate can outlive the lock state we first accepted.
-      const lock = await probeWorktreeLock(repo, refreshed, guard.gitdir, localOptions)
-      if (lock === 'unlocked') {
-        return
-      }
-      const current = await refreshRemovalRegistration(repo, canonicalWorktreePath, localOptions)
-      if (lock === 'locked' || current.locked) {
-        const error = createLockedWorktreeRemovalError(current.lockReason)
-        const message = formatWorktreeRemovalError(error, canonicalWorktreePath, force)
-        throw args.canSkipLocked ? new PreflightWorktreeLockError(message) : new Error(message)
-      }
+      const current = await checkRegistrationBeforeTeardown(repo, refreshed, guard, localOptions)
+      assertPreflightUnlocked(current, force, args.canSkipLocked)
     },
     removeLinkedPaths: () =>
       removeVerifiedWorktreeLinkedPaths(

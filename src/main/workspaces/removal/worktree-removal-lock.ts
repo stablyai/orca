@@ -1,5 +1,13 @@
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
+import {
+  differentCheckoutAtPathError,
+  unconfirmedCheckoutAtPathError
+} from '../../../shared/worktree/removal/removal'
+import {
+  isAcceptedMarkerStillPresent,
+  type AcceptedCheckoutGuard
+} from './worktree-removal-gitdir-identity'
 import { getRegisteredDeletableWorktree } from './worktree-removal-safety'
 import { readRepoCommonDirFromGit } from '../../git/worktrees/catalog/worktree-list-reader'
 import { lstat, realpath } from 'node:fs/promises'
@@ -23,6 +31,36 @@ export async function refreshRemovalRegistration(
 ): Promise<GitWorktreeInfo> {
   const rows = await listWorktreesStrict(repo.path, options)
   return getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
+}
+
+/** Status and watcher acquisition can outlive the lock or even the accepted checkout. */
+export async function checkRegistrationBeforeTeardown(
+  repo: Repo,
+  checkout: GitWorktreeInfo,
+  guard: AcceptedCheckoutGuard,
+  options: LocalWorktreeFilesystemOptions
+): Promise<GitWorktreeInfo> {
+  const lock = await probeWorktreeLock(repo, checkout, guard.gitdir, options)
+  if (lock === 'locked') {
+    // The extra listing supplies the reason. Its failure cannot undo a confirmed lock.
+    const current = await refreshRemovalRegistration(repo, checkout.path, options).catch(
+      () => checkout
+    )
+    return { ...current, locked: true }
+  }
+  if (lock === 'unknown') {
+    const current = await refreshRemovalRegistration(repo, checkout.path, options)
+    if (current.locked) {
+      return current
+    }
+    if (guard.gitdir !== undefined) {
+      throw unconfirmedCheckoutAtPathError(checkout.path)
+    }
+    await guard.verify()
+  } else if (!(await isAcceptedMarkerStillPresent(checkout.path, guard.gitdir, options))) {
+    throw differentCheckoutAtPathError(checkout.path)
+  }
+  return checkout
 }
 
 // The initial listing can outlive a lock change. Check just this checkout on the common path.
@@ -56,9 +94,19 @@ export async function probeWorktreeLock(
   }
   try {
     if (distro) {
-      const status = await queryWslWorktreeAdmin(distro, [repo.path, checkout.path], (root, path) =>
-        wslUnlockedWorktreeScript(root, path, gitdir)
-      )
+      const probe = (paths: string[]) =>
+        queryWslWorktreeAdmin(distro, paths, (root, path, common) =>
+          wslUnlockedWorktreeScript(root, path, gitdir, common)
+        )
+      let status = await probe([repo.path, checkout.path])
+      if (status === 'resolve-common') {
+        // A distro can expose Git only through the login environment used by the listing.
+        const common = await readRepoCommonDirFromGit(repo.path, { wslDistro: distro })
+        if (!common) {
+          return 'unknown'
+        }
+        status = await probe([repo.path, checkout.path, common])
+      }
       return status === 'unlocked' || status === 'locked' ? status : 'unknown'
     }
     const markerPath = resolve(checkout.path, gitdir)

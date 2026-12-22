@@ -6,7 +6,6 @@ import {
   assertWorktreeRemovalOnline
 } from './local-worktree-removal-admission'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { refreshRemovalRegistration } from '../../../workspaces/removal/worktree-removal-lock'
 import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
@@ -55,6 +54,7 @@ import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
 import {
   assertPreflightUnlocked,
+  verifyStaleRemoval,
   runRegisteredArchiveHook
 } from './registered-local-worktree-preflight'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
@@ -182,12 +182,12 @@ export async function executeWorktreeRemoval(
       })
     try {
       if (!args.requireMissingCheckout) {
-        const current = await refreshRemovalRegistration(
+        await verifyStaleRemoval(
           repo,
           canonicalWorktreePath,
-          localWorktreeGitOptions
+          localWorktreeGitOptions,
+          args.force ?? false
         )
-        assertPreflightUnlocked(current, args.force ?? false)
         await stopSessions()
       }
       removalResult = await removeStaleLocalWorktreeRegistration({
