@@ -7,7 +7,7 @@ import {
 import type { AgentHookSource } from '../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { SFTPWrapper } from 'ssh2'
 import type {
-  AgentHookInstallState,
+  AgentHookTarget,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
@@ -70,7 +70,7 @@ import {
 } from './hooks/claude-managed-hook-events'
 
 type ClaudeHookServiceOptions = {
-  agent: AgentHookInstallStatus['agent']
+  agent: AgentHookTarget
   displayName: string
   settings: ClaudeCompatibleHookSettings
   source?: AgentHookSource
@@ -148,7 +148,7 @@ export class ClaudeHookService {
       getInstalledManagedEventHookForms(eventName, scriptPath, this.options.settings, exePath)
     )
     const presentCount = matchedForms.length
-    const state: AgentHookInstallState =
+    const state: AgentHookInstallStatus['state'] =
       missing.length === 0 ? 'installed' : presentCount === 0 ? 'not_installed' : 'partial'
     const detail =
       state === 'partial' ? `Managed hook missing for events: ${missing.join(', ')}` : null

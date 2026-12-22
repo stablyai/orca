@@ -1,4 +1,5 @@
 // What every `bots.lark.*` method shares: the Feishu/Lark host to run on and its result shapes.
+import { botLarkApps, type BotLarkLink } from '../../../../shared/bot-types'
 import {
   BOT_LARK_OFF,
   type ConnectorLarkResult
@@ -14,6 +15,13 @@ import type { RpcContext } from '../core'
 
 export const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 export const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
+
+/** Every app linked to the bot that holds `appId`; none when no bot links it. */
+export const larkAppsLinkedWith = (ctx: RpcContext, appId: string): BotLarkLink[] =>
+  ctx.runtime.bots
+    .list()
+    .map(botLarkApps)
+    .find((apps) => apps.some((app) => app.appId === appId)) ?? []
 
 export const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>(
   {

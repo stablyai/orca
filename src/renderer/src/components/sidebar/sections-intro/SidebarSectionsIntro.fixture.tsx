@@ -17,6 +17,7 @@ const rows = [
     id: 'threads',
     icon: MessagesSquare,
     label: 'Threads',
+    badge: 'Experimental',
     checked: false
   }
 ]
@@ -82,51 +83,28 @@ function saveSettingsInMemory(): void {
 
 const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 350))
 
-async function press(frame: HTMLElement, label: string): Promise<void> {
-  Array.from(frame.querySelectorAll('button'))
-    .find((button) => button.textContent?.includes(label))
-    ?.click()
-  await settle()
-}
+/** Presses a button by its text, or a section switch by its position. */
+const hostAfter = (...presses: (string | number)[]) =>
+  defineFixture({
+    width: 420,
+    store: hostStore,
+    setup: saveSettingsInMemory,
+    render: () => <HostShot />,
+    interact: async (frame) => {
+      await settle()
+      for (const press of presses) {
+        const target =
+          typeof press === 'number'
+            ? frame.querySelectorAll<HTMLElement>('[role=switch]')[press]
+            : Array.from(frame.querySelectorAll('button')).find((button) =>
+                button.textContent?.includes(press)
+              )
+        target?.click()
+        await settle()
+      }
+    }
+  })
 
-async function flip(frame: HTMLElement, index: number): Promise<void> {
-  frame.querySelectorAll<HTMLElement>('[role=switch]')[index]?.click()
-  await settle()
-}
-
-const host = {
-  width: 420,
-  store: hostStore,
-  setup: saveSettingsInMemory,
-  render: () => <HostShot />
-}
-
-export const hostPreviewThreadsOn = defineFixture({
-  ...host,
-  interact: async (frame) => {
-    await settle()
-    await press(frame, 'Try it')
-    await flip(frame, 2)
-    await flip(frame, 1)
-  }
-})
-
-export const hostWentBack = defineFixture({
-  ...host,
-  interact: async (frame) => {
-    await settle()
-    await press(frame, 'Try it')
-    await flip(frame, 2)
-    await press(frame, 'Go back')
-  }
-})
-
-export const hostKept = defineFixture({
-  ...host,
-  interact: async (frame) => {
-    await settle()
-    await press(frame, 'Try it')
-    await flip(frame, 2)
-    await press(frame, 'Keep it')
-  }
-})
+export const hostPreviewThreadsOn = hostAfter('Try it', 2, 1)
+export const hostWentBack = hostAfter('Try it', 2, 'Go back')
+export const hostKept = hostAfter('Try it', 2, 'Keep it')

@@ -12,7 +12,7 @@ export abstract class OrcaRuntimeWithBotTeamShare extends OrcaRuntimeWithLinearC
   /** The RPC server's teammate devices of shared bots, set as it is made; null without one. */
   botShareDevices: BotShareDevices | null = null
   /** Phones opened by sign-in; null on a host without Orca Cloud. */
-  phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones'> | null = null
+  phoneAccess: Pick<PhoneAccountAccess, 'renew' | 'phones' | 'teammates'> | null = null
 
   private readonly shareHostKeyListeners = new Set<() => void>()
 

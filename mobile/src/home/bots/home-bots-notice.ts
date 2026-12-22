@@ -98,14 +98,29 @@ export function homeBotsNotice(
   if (empty && failures.length === reasons.length) {
     return { kind: 'failed', failures }
   }
-  const lines = reasons
-    .filter(
-      (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
-    )
+  const quiet = reasons.filter(
+    (entry): entry is QuietReason => entry.reason === 'off' || entry.reason === 'unreachable'
+  )
+  // Several out of reach say so once: Feed lists which.
+  const isAway = (entry: QuietReason) =>
+    entry.reason === 'unreachable' && !onDemandHosts.has(entry.key)
+  const away = distinct(quiet.filter(isAway))
+  const lines = quiet
+    .filter((entry) => away.length < 2 || !isAway(entry))
     .map((entry) => ({
       key: `${entry.reason}:${entry.key}`,
       text: endLine(entry, t, onDemandHosts.get(entry.key))
     }))
+  if (away.length > 1) {
+    lines.push({
+      key: 'unreachable',
+      text: t(
+        'home.bots.cantReachMany',
+        'Can’t reach {{count}} computers. Their bots show when they’re back.',
+        { count: away.length }
+      )
+    })
+  }
   const updates = distinct(reasons.filter((entry) => entry.reason === 'update'))
   return { kind: 'lines', lines, failures, updates }
 }
