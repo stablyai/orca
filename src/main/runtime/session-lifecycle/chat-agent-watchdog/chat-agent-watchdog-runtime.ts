@@ -122,17 +122,15 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     return pane && watchdog && (await watchdog.confirmGone(pane)) ? 'agent-exited' : undefined
   }
 
-  /** The user chose an action on the exit notice: no automatic resume may race it. */
-  cancelChatAgentAutoRestart(handle: string): void {
-    const ptyId = this.resolveLiveLeafForHandle(handle)?.ptyId
-    const pane = ptyId ? this.chatAgentPaneForPty(ptyId) : null
-    if (pane) {
-      this.chatAgentWatchdogInstance?.cancelRestart(pane.paneKey)
-    }
-  }
-
-  cancelChatAgentAutoRestartForPaneKey(paneKey: string): void {
-    this.chatAgentWatchdogInstance?.cancelRestart(paneKey)
+  /** The user chose an action on the exit notice: no automatic resume may race it, including one the last run's
+   *  records would schedule once loaded. */
+  async cancelChatAgentAutoRestart(target: { terminal?: string; paneKey?: string }): Promise<void> {
+    const watchdog = this.startChatAgentWatchdog()
+    await this.chatAgentWatchdogLoaded
+    const paneKey = target.terminal
+      ? this.chatAgentPaneKeyForHandle(target.terminal)
+      : target.paneKey
+    watchdog?.cancelRestart(paneKey)
   }
 
   private startChatAgentWatchdog(): ChatAgentWatchdog | null {
@@ -168,8 +166,10 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     })
     this.chatAgentWatchdogInstance = watchdog
     this.chatAgentWatchdogLoaded = loadChatAgentWatchdogRecords(userDataPath).then((saved) => {
-      watchdog.restore(saved)
-      history.markRecordsRestored()
+      if (saved) {
+        watchdog.restore(saved)
+        history.markRecordsRestored()
+      }
       this.kickChatAgentHeartbeat()
     })
     return watchdog

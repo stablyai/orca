@@ -50,9 +50,8 @@ export abstract class OrcaRuntimeWithPaneAgentRestartForClient extends OrcaRunti
         return { ok: false, reason: 'no_resume' }
       }
     }
-    // A fresh terminal (after an Orca restart) holds no recipe: the saved one keeps the model and flags.
-    const launchConfig =
-      request.mode === 'resume' && !pty.launchConfig ? request.launchConfig : undefined
+    // The recipe saved with the selected session wins over the pane's, which may be another session's launch.
+    const launchConfig = request.mode === 'resume' ? request.launchConfig : undefined
     const result = await this.restartAgentPaneInPlace(pty.ptyId, {
       agent,
       providerSession,

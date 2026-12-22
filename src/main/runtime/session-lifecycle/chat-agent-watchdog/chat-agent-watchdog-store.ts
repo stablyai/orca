@@ -25,12 +25,19 @@ function isRecord(value: unknown): value is ChatAgentWatchdogRecord {
   )
 }
 
-/** Each chat pane's watchdog record, kept across Orca restarts so a pending resume or an exit is not lost. */
+/** Each chat pane's watchdog record, kept across Orca restarts so a pending resume or an exit is not lost. Null
+ *  when the file exists but could not be read: which chats are closed is then unknown. */
 export async function loadChatAgentWatchdogRecords(
   userDataPath: string
-): Promise<[string, ChatAgentWatchdogRecord][]> {
+): Promise<[string, ChatAgentWatchdogRecord][] | null> {
+  let raw: string
   try {
-    const parsed: unknown = JSON.parse(await readFile(join(userDataPath, STORE_FILE), 'utf8'))
+    raw = await readFile(join(userDataPath, STORE_FILE), 'utf8')
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? [] : null
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw)
     if (
       !parsed ||
       typeof parsed !== 'object' ||

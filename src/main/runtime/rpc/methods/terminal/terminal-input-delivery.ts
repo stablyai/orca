@@ -203,10 +203,28 @@ export async function commitMobileInputFloorClaim(
   }
 }
 
+/** A chat send's check again at each write: the agent can leave while the send waits for focus or between chunks. */
+export function chatAgentPresenceGuard(
+  runtime: Pick<OrcaRuntimeService, 'chatSendRefusal'>,
+  params: { terminal: string; chatInput?: true }
+): (() => Promise<void>) | undefined {
+  if (params.chatInput !== true) {
+    return undefined
+  }
+  return async () => {
+    if (await runtime.chatSendRefusal(params.terminal, true)) {
+      throw new Error('terminal_guard_agent_exited')
+    }
+  }
+}
+
 export function getTerminalSendGuardRefusedReason(
   error: unknown
-): 'no-agent' | 'permission' | 'approval-unseen' | undefined {
+): 'no-agent' | 'permission' | 'approval-unseen' | 'agent-exited' | undefined {
   const message = error instanceof Error ? error.message : String(error)
+  if (message.includes('terminal_guard_agent_exited')) {
+    return 'agent-exited'
+  }
   if (message.includes('terminal_guard_permission')) {
     return 'permission'
   }

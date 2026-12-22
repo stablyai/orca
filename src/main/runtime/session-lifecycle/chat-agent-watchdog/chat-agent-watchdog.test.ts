@@ -56,3 +56,52 @@ describe('ChatAgentWatchdog after Orca and its terminals restarted', () => {
     expect(restarts).toEqual([{ sessionId: 'session-1', agentArgs: '--model opus' }])
   })
 })
+
+describe('ChatAgentWatchdog Stop retrying', () => {
+  it('keeps a stop made while a resume is in flight: its failure schedules no further resume', async () => {
+    const timers: (() => void)[] = []
+    let failRestart: () => void = () => {}
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => 'shell',
+      readOomKill: async () => false,
+      restart: () =>
+        new Promise((resolve) => {
+          failRestart = () => resolve({ ok: false, reason: 'failed' })
+        }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: pane.ptyId,
+          state: { phase: 'restarting', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    await watchdog.tick()
+    timers.splice(0).forEach((run) => run())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    watchdog.cancelRestart(pane.paneKey)
+    failRestart()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('gave-up')
+    expect(timers).toEqual([])
+  })
+})

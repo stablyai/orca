@@ -10,7 +10,8 @@ const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60_000
  *  whether a restart can carry it once that file is gone. */
 export class ChatAgentHistoryKeeper {
   private readonly store: ChatAgentHistoryStore
-  /** `${paneKey}\0${sessionId}` already saved in this run. */
+  /** Each pane's latest stop, `${sessionId}\0${exitAt}`; only its read may save, and only once. */
+  private readonly latestStop = new Map<string, string>()
   private readonly saved = new Set<string>()
   /** Until the watchdog's records are restored, every chat Orca lost with them would look closed. */
   private recordsRestored = false
@@ -25,15 +26,24 @@ export class ChatAgentHistoryKeeper {
     if (state.phase === 'running' || !sessionId || !transcriptPath || !isTuiAgent(agent)) {
       return
     }
-    // One save per stop: a resumed session that stops again saves its newer turns.
-    const key = `${paneKey}\0${sessionId}\0${state.exit?.at ?? ''}`
-    if (this.saved.has(key)) {
+    // One save per stop: a resumed session that stops again saves its newer turns. A read that found nothing is
+    // retried on the stop's next verdict; a slower read of an earlier stop never replaces a later one's.
+    const stop = `${sessionId}\0${state.exit?.at ?? ''}`
+    const savedKey = `${paneKey}\0${stop}`
+    if (this.saved.has(savedKey) || this.latestStop.get(paneKey) === stop) {
       return
     }
-    this.saved.add(key)
-    void readChatAgentHistoryExcerpt(agent, sessionId, transcriptPath).then((text) =>
-      text ? this.store.put(paneKey, { sessionId, text, savedAt: Date.now() }) : undefined
-    )
+    this.latestStop.set(paneKey, stop)
+    void readChatAgentHistoryExcerpt(agent, sessionId, transcriptPath).then(async (text) => {
+      if (this.latestStop.get(paneKey) !== stop) {
+        return
+      }
+      this.latestStop.delete(paneKey)
+      if (text) {
+        this.saved.add(savedKey)
+        await this.store.put(paneKey, { sessionId, text, savedAt: Date.now() })
+      }
+    })
   }
 
   /** The verdict a client reads: whether the session file is gone, and whether Orca kept that session's history. */

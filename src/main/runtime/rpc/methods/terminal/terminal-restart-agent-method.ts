@@ -21,11 +21,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     params: TerminalChatAgentState,
     handler: async (params, { runtime }) => {
       if (params.cancelRestart) {
-        if (params.terminal) {
-          runtime.cancelChatAgentAutoRestart(params.terminal)
-        } else if (params.paneKey) {
-          runtime.cancelChatAgentAutoRestartForPaneKey(params.paneKey)
-        }
+        await runtime.cancelChatAgentAutoRestart(params)
       }
       const chatAgent = params.terminal
         ? await runtime.chatAgentStateForHandle(params.terminal)
@@ -43,7 +39,7 @@ export const TERMINAL_RESTART_AGENT_METHODS = [
     handler: async (params, { runtime }): Promise<{ restart: PaneAgentRestartResult }> => {
       const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
       // The user's own Resume or Start new replaces any automatic resume still waiting to run.
-      runtime.cancelChatAgentAutoRestart(params.terminal)
+      await runtime.cancelChatAgentAutoRestart({ terminal: params.terminal })
       if (!paneKey) {
         return { restart: { ok: false, reason: 'pane_unavailable' } }
       }

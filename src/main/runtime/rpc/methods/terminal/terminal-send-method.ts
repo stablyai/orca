@@ -12,6 +12,7 @@ import {
   assertTerminalSendExactPtyBinding,
   canonicalMobileViewportClient,
   commitMobileInputFloorClaim,
+  chatAgentPresenceGuard,
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
@@ -184,14 +185,17 @@ export const TERMINAL_SEND_METHODS = [
             : undefined
         const mobileFloorClientId = resolveMobileFloorClientId(driver, canonicalClient)
         const mobileFloorClaim: MobileInputFloorClaimHolder = { current: null }
+        const assertChatAgentPresent = chatAgentPresenceGuard(runtime, params)
         const beforeWrite =
           assertSequenceBinding ||
           assertSendPreconditions ||
+          assertChatAgentPresent ||
           assertStartupDialogCurrent ||
           (orchestrationMutation && params.agentPrompt === true)
             ? async (ptyId?: string): Promise<void> => {
                 assertSequenceBinding?.(ptyId)
                 await assertSendPreconditions?.(ptyId)
+                await assertChatAgentPresent?.()
                 assertSequenceBinding?.(ptyId)
                 assertStartupDialogCurrent?.(ptyId)
                 if (orchestrationMutation && params.agentPrompt === true) {

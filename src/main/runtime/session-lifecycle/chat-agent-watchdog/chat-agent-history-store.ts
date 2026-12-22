@@ -14,11 +14,14 @@ export class ChatAgentHistoryStore {
   constructor(private readonly userDataPath: string) {}
 
   async get(paneKey: string): Promise<SavedHistory | null> {
-    return (await this.load()).get(paneKey) ?? null
+    return (await this.load().catch(() => null))?.get(paneKey) ?? null
   }
 
   async put(paneKey: string, history: SavedHistory): Promise<void> {
-    const entries = await this.load()
+    const entries = await this.load().catch(() => null)
+    if (!entries) {
+      return
+    }
     entries.delete(paneKey)
     entries.set(paneKey, history)
     for (const key of entries.keys()) {
@@ -32,7 +35,10 @@ export class ChatAgentHistoryStore {
 
   /** Keeps only the open chats' entries saved since `savedSince`; writes only when one goes. */
   async retain(open: ReadonlySet<string>, savedSince: number): Promise<void> {
-    const entries = await this.load()
+    const entries = await this.load().catch(() => null)
+    if (!entries) {
+      return
+    }
     let removed = false
     for (const [paneKey, history] of entries) {
       if (!open.has(paneKey) || history.savedAt < savedSince) {
@@ -74,7 +80,14 @@ export class ChatAgentHistoryStore {
         }
         return entries
       })
-      .catch(() => new Map<string, SavedHistory>())
+      .catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT' || error instanceof SyntaxError) {
+          return new Map<string, SavedHistory>()
+        }
+        // An unreadable file is retried next time: saving over it would drop every other chat's excerpt.
+        this.entries = null
+        throw error
+      })
     return this.entries
   }
 }

@@ -25,6 +25,15 @@ describe('a pane restart keeps the launch model', () => {
     expect(withLaunchModelArgs(recipe)?.agentCommand).toContain("'-m' 'gpt-5.5'")
   })
 
+  it('reads model options, not text inside another option value', () => {
+    const recipe = {
+      agentArgs: `-c 'developer_instructions="Prefer --model aliases"'`,
+      agentEnv: {},
+      launchModelArgs: "'-m' 'gpt-5.5'"
+    }
+    expect(withLaunchModelArgs(recipe)?.agentArgs).toContain("'-m' 'gpt-5.5'")
+  })
+
   it('never names a model twice', () => {
     const once = withLaunchModelArgs(launchedWithModel())
     expect(withLaunchModelArgs(once)).toBe(once)
