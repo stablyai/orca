@@ -138,17 +138,18 @@ async function checkDir(
         )
       } else if (probe.kind === 'agents' && /\.json(?:\.bak)?$/i.test(entry.name)) {
         agentPaths.add(entryPath)
-        if (/\.json$/i.test(entry.name)) {
-          const backup = `${entryPath}.bak`
-          agentPaths.delete(backup) // Move an already listed backup behind its primary.
-          agentPaths.add(backup)
-        }
       } else if (probe.kind === 'fish' && entry.name.endsWith(FISH_SNIPPET_SUFFIX)) {
         probes.push({ path: entryPath, presenceOnly: false })
       }
     }
     for (const path of agentPaths) {
+      if (path.endsWith('.bak') && agentPaths.has(path.slice(0, -4))) {
+        continue // Paired backups are checked after their primary.
+      }
       probes.push({ path, presenceOnly: false })
+      if (/\.json$/i.test(path) && (!overflow || agentPaths.has(`${path}.bak`))) {
+        probes.push({ path: `${path}.bak`, presenceOnly: false })
+      }
     }
   } catch (error) {
     return !opened && errorCode(error) === 'ENOENT' ? 'absent' : 'unknown'
