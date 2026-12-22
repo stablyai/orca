@@ -7,6 +7,10 @@ import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routin
 import { readClaudeAuthSources } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
 import { readClaudeStructuredSessionSettings } from './claude-structured-session-acquisition-options'
 import {
+  claudeInitializationAuthError,
+  claudeNoLoginStartFailure
+} from '../startup/claude-structured-init-proof'
+import {
   claudeAccountAuthOverridden,
   claudeStartupAccountOverridden
 } from '../startup/claude-external-auth'
@@ -71,6 +75,10 @@ export async function verifyClaudeTargetAuth(
   timeoutMs: number | undefined
 ): Promise<void> {
   const initialization = await connection.initializationResult()
+  const authError = claudeInitializationAuthError(initialization, 'managed')
+  if (authError) {
+    throw claudeNoLoginStartFailure(authError)
+  }
   const settings = await readClaudeStructuredSessionSettings(connection, timeoutMs)
   if (claudeStartupAccountOverridden(initialization, settings, proof.seen())) {
     throw new AgentSessionAcquisitionRefusal(

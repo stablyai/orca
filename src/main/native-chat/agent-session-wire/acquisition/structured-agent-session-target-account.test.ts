@@ -246,6 +246,11 @@ it('requires first-party startup evidence before accepting the account', async (
     )
   const firstParty = { apiProvider: 'firstParty', tokenSource: 'claude.ai' }
   await expect(check(firstParty, {})).resolves.toBeUndefined()
+  await expect(check({ tokenSource: 'none', apiKeySource: 'none' }, null)).rejects.toMatchObject({
+    retry: 'safe',
+    replayOnce: 'claude-no-login',
+    fact: { kind: 'notSignedIn' }
+  })
   const refusal = { reason: 'managedAccountEnvOverride' }
   await expect(
     check({ tokenSource: 'none', apiKeySource: '/login managed key' }, {})
