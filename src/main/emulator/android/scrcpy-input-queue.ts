@@ -71,7 +71,7 @@ class ScrcpyInputQueue {
           item.done(true)
           continue
         }
-        // A pasted newline is text; INJECT_TEXT would press Enter and could submit the field.
+        // A pasted newline or tab is text; INJECT_TEXT would press Enter or Tab.
         if (!needsClipboard(item.text, item.paste)) {
           item.done(runSafely(() => this.inject(item.text)))
           continue
@@ -125,9 +125,9 @@ class ScrcpyInputQueue {
   }
 }
 
-/** US text is INJECT_TEXT; a pasted newline is text (INJECT_TEXT would press Enter), so it and non-US text use the clipboard. */
+/** US text is INJECT_TEXT; a pasted newline or tab is text (INJECT_TEXT would press Enter or Tab), so it and non-US text use the clipboard. */
 function needsClipboard(text: string, paste: boolean): boolean {
-  return !isUSKeyboardText(text) || (paste && /[\r\n]/.test(text))
+  return !isUSKeyboardText(text) || (paste && /[\r\n\t]/.test(text))
 }
 
 function isTypedText(item: Queued | undefined): item is Queued & { kind: 'text' } {
