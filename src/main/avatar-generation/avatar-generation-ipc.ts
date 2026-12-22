@@ -114,6 +114,7 @@ export function registerAvatarGenerationHandlers(
       runs.get(requestId)?.abort()
       const controller = new AbortController()
       runs.set(requestId, controller)
+      const signedOutBefore = signedOutRuns
       const releaseOwner = abortWhenOwnerDocumentEnds(event.sender, controller)
       // The picker offers only agents the probe found; a stale pick is refused, not swapped.
       const found = (await capability().catch(() => null))?.agents.find(
@@ -140,13 +141,12 @@ export function registerAvatarGenerationHandlers(
           return { ok: false, error: 'failed', agent }
         }
         if (agent === 'antigravity') {
-          const earlier = signedOutRuns
           const signIn = await antigravitySignIn(env)
           if (controller.signal.aborted) {
             return { ok: false, error: 'canceled', agent }
           }
-          // A run that ended signed out meanwhile knows better than this check.
-          if (signIn === 'signed-out' || signedOutRuns !== earlier) {
+          // A run that ended signed out since this was asked knows better than the check.
+          if (signIn === 'signed-out' || signedOutRuns !== signedOutBefore) {
             return { ok: false, error: 'signed-out', agent }
           }
         }
