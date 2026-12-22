@@ -30,5 +30,7 @@ export async function toggleCodexDaybreak(
   }
   const next = program.kind.currentValue === 'daybreakBlue' ? 'standard' : 'daybreakBlue'
   const accepted = await controller.setOption(program.id, next, options)
-  return { handled: true, accepted, error: null }
+  return accepted
+    ? { handled: true, accepted: true, error: null }
+    : { handled: true, accepted: false, ...structuredComposerFailure('daybreakApplyFailed') }
 }

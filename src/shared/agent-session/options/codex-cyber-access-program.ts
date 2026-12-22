@@ -33,19 +33,22 @@ export function codexDaybreakDescriptor(
     !state.catalogSignedOut &&
     state.catalog?.models.some((row) => row.id === model && row.supportsDaybreakBlue === true)
   )
+  // A saved opt-in still needs an exit when the account loses access. Never offer a new one.
+  const selected = codexCyberAccessProgram(tracked?.value)
+  const clearOnly = !eligible && selected === 'daybreakBlue'
   return {
     id: 'cyberAccessProgram',
     label: 'Daybreak Blue',
     category: 'mode',
     transport: 'agent-session',
-    settable: eligible,
-    valueSource: eligible && tracked ? tracked.source : 'default',
+    settable: eligible || clearOnly,
+    valueSource: clearOnly ? 'unknown' : eligible && tracked ? tracked.source : 'default',
     kind: {
       type: 'select',
-      currentValue: eligible ? codexCyberAccessProgram(tracked?.value) : 'standard',
+      currentValue: selected,
       choices: [
         { value: 'standard', label: 'Off' },
-        { value: 'daybreakBlue', label: 'Daybreak Blue' }
+        ...(eligible ? [{ value: 'daybreakBlue', label: 'Daybreak Blue' }] : [])
       ]
     }
   }

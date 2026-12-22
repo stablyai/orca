@@ -193,6 +193,24 @@ export function usePickedAgentModel(
   )
 }
 
+/** Only a completed host listing can attest to the model displayed on the bot trigger. */
+export function agentLaunchDaybreakActive(
+  entry?: AgentPickerEntry,
+  draft?: AgentPickerDraft
+): boolean {
+  return Boolean(
+    entry?.keptSetup &&
+    entry.agent === 'codex' &&
+    draft?.choices.options?.cyberAccessProgram === 'daybreakBlue' &&
+    entry.catalog.origin !== 'unknown' &&
+    !entry.catalog.unavailable &&
+    !entry.catalog.listingInProgress &&
+    entry.catalog.models.some(
+      (model) => model.id === draft.choices.model && model.supportsDaybreakBlue
+    )
+  )
+}
+
 /** The model, level and speed a launch with this draft uses. */
 export function agentLaunchSetupSummary(
   entry: AgentPickerEntry,

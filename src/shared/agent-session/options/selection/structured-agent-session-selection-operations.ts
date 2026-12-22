@@ -51,6 +51,7 @@ export function createStructuredSessionSelectionController(
   // Local untransmitted choices can be replaced; only live requests hold admission.
   const pendingCounts = new Map<string, number>()
   let pendingTail: SelectionOperation | undefined
+  const current = (key: string) => operations.get(latest.get(key) ?? -1)
   const currentOperations = () => [...latest.values()].flatMap((id) => operations.get(id) ?? [])
   const listeners = new Set<() => void>()
   const notify = () => {
@@ -88,6 +89,17 @@ export function createStructuredSessionSelectionController(
     if (outcome.kind === 'accepted') {
       const model =
         operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
+      // A model reply can reset Blue before the read that retires the previous pick.
+      const program = current('cyberAccessProgram')
+      const reset = outcome.options.cyberAccessProgram === 'standard'
+      if (
+        operation.key === 'model' &&
+        program &&
+        program.identity < operation.identity &&
+        (reset || (program.model && program.model !== model))
+      ) {
+        latest.delete(program.key)
+      }
       const value = decodeStructuredAgentSessionOptionValue(
         operation.key,
         outcome.options[operation.key] ?? operation.value
@@ -209,14 +221,21 @@ export function createStructuredSessionSelectionController(
       return operation
     },
     overlay(): Record<string, string> {
-      return Object.fromEntries(
+      const picks = Object.fromEntries(
         currentOperations().map((op) => [
           op.key,
           op.outcome?.kind === 'accepted' ? (op.outcome.options[op.key] ?? op.value) : op.value
         ])
       )
+      // A quick switch back can match the pre-switch snapshot. Hold the host's reset
+      // until the read retires it, unless a newer explicit pick has already replaced it.
+      const answer = current('model')?.outcome
+      if (answer?.kind === 'accepted' && answer.options.cyberAccessProgram === 'standard') {
+        picks.cyberAccessProgram ??= 'standard'
+      }
+      return picks
     },
-    current: (key: string) => operations.get(latest.get(key) ?? -1),
+    current,
     transmit,
     pending(): SelectionOperation[] {
       return [...operations.values()].filter((op) => !op.outcome)

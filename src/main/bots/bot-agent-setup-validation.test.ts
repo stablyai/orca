@@ -99,6 +99,27 @@ function makeHarness(args: {
 afterEach(() => vi.restoreAllMocks())
 
 describe('bot-agent-setup-validation', () => {
+  it('requires a fresh Blue opt-in after switching between eligible Codex bot models', async () => {
+    const models = ['first', 'second'].map((id) =>
+      row(id, id, { supportsDaybreakBlue: true, efforts: LMH })
+    )
+    const options = { effort: 'high', cyberAccessProgram: 'daybreakBlue' }
+    const { ok } = makeHarness({
+      bot: botOf('codex', { model: 'first', options }),
+      catalogs: { codex: liveCatalog(models) }
+    })
+    const switched = { launch: { model: 'second', options: { effort: 'high' } } }
+    await ok({ setupEdit: { model: 'second' } }, switched)
+    await ok({ launch: { model: 'second', options } }, switched)
+    await ok({ setupEdit: { model: 'first' } }, null)
+    const fresh = makeHarness({
+      bot: botOf('codex', { model: 'first' }),
+      catalogs: { codex: liveCatalog(models) }
+    })
+    const explicit = { launch: { model: 'second', options } }
+    await fresh.ok(explicit, explicit)
+  })
+
   it('enforces the setupEdit wire contract on BotUpdate', () => {
     const ok = (updates: unknown) => BotUpdate.safeParse({ botId: 'b1', updates }).success
     expect(ok({ setupEdit: {} })).toBe(false)

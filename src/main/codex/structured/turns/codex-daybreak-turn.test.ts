@@ -87,3 +87,31 @@ it('does not steer a message across a change in access program', () => {
     )
   ).toBe(true)
 })
+
+it('refuses Blue if a standard turn opens while the model listing is in flight', async () => {
+  const running = new Set<string>()
+  const host: CodexTurnHost = {
+    threadId: 'thread',
+    options: new Map([
+      ['model', 'mainline'],
+      ['cyberAccessProgram', 'daybreakBlue']
+    ]),
+    activeTurnIds: running,
+    dispatchEchoes: createCodexDispatchEchoes(),
+    turnOpenWaits: createCodexTurnOpenWaits(),
+    connection: {
+      async request(method) {
+        if (method === 'model/list') {
+          running.add('standard')
+          return {
+            data: [{ id: 'mainline', availableAccessPrograms: { cyber: ['daybreakBlue'] } }]
+          }
+        }
+        throw new Error(`Unexpected dispatch: ${method}`)
+      }
+    }
+  }
+  await expect(startCodexTurn(host, { body, clientMessageId: 'blue' })).rejects.toBeInstanceOf(
+    StructuredAgentSessionInputNotAdmitted
+  )
+})

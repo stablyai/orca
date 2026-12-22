@@ -27,3 +27,14 @@ export function structuredAgentSessionRememberedPickModel(
     structuredAgentSessionDescribedModel(state, controlsModelId)?.id ?? controlsModelId
   return existingChat ? { modelId, adoptModelAsLaunchDefault: false } : { modelId }
 }
+
+/** A new model needs its own opt-in. Re-picking the displayed CLI default is not a switch. */
+export function dropStaleDaybreak(state: StructuredAgentSessionOptionState, value: string): void {
+  if (
+    state.record.agent === 'codex' &&
+    state.record.values.cyberAccessProgram?.value === 'daybreakBlue' &&
+    structuredAgentSessionRememberedPickModel(state, undefined, true)?.modelId !== value
+  ) {
+    delete state.record.values.cyberAccessProgram
+  }
+}

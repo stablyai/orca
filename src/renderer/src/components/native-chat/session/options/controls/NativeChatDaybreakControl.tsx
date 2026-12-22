@@ -24,9 +24,14 @@ export function NativeChatDaybreakControl({
         'components.native-chat.daybreak.unavailable',
         'Daybreak Blue is unavailable for this model or account'
       )
-    : enabled
-      ? t('components.native-chat.daybreak.on', 'Daybreak Blue is on')
-      : t('components.native-chat.daybreak.off', 'Daybreak Blue is off')
+    : enabled && program.valueSource === 'unknown'
+      ? t(
+          'components.native-chat.daybreak.unverified',
+          'Daybreak Blue is unverified. Click to turn it off.'
+        )
+      : enabled
+        ? t('components.native-chat.daybreak.on', 'Daybreak Blue is on')
+        : t('components.native-chat.daybreak.off', 'Daybreak Blue is off')
 
   return (
     <Tooltip>

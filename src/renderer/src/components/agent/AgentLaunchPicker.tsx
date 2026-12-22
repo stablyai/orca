@@ -25,6 +25,7 @@ import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { agentPickerBlankTerminalMatches } from '@/lib/agent-catalog/agent-picker-search'
 import {
   agentLaunchSetupSummary,
+  agentLaunchDaybreakActive,
   rememberPickedAgentModel,
   usePickedAgentModel
 } from './agent-launch-setup-state'
@@ -272,11 +273,7 @@ export const AgentLaunchPicker = memo(
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
     const shownLabel = triggerLabel ?? agentLabel
-    const daybreak =
-      !triggerLabel &&
-      entry?.keptSetup &&
-      agent === 'codex' &&
-      draft?.choices.options?.cyberAccessProgram === 'daybreakBlue'
+    const daybreak = !triggerLabel && surface === 'chat' && agentLaunchDaybreakActive(entry, draft)
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel

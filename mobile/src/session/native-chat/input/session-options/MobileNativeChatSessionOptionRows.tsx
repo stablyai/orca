@@ -243,6 +243,11 @@ export function descriptorRowElements(
       <ListRow
         key={descriptor.id}
         title={label}
+        subtitle={
+          daybreak && descriptor.valueSource === 'unknown'
+            ? t('chat.sessionOptionRows.notReportedMarker', 'Not reported')
+            : undefined
+        }
         value={
           marker === null
             ? undefined

@@ -24645,9 +24645,11 @@
       "daybreak": {
         "on": "Daybreak Blue is on",
         "off": "Daybreak Blue is off",
+        "unverified": "Daybreak Blue is unverified. Click to turn it off.",
         "unavailable": "Daybreak Blue is unavailable for this model or account"
       },
       "composerErrors": {
+        "daybreakApplyFailed": "Could not change Daybreak Blue. Wait for any pending change to finish and try again.",
         "daybreakUnavailable": "Daybreak Blue is unavailable for this model or account. Check the Codex model picker.",
         "goalObjectiveMissing": "Describe the goal after /goal.",
         "commandUnavailable": "/{{name}} is not available in chat sessions. Use the slash menu to see available commands.",

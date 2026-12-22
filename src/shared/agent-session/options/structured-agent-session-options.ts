@@ -22,7 +22,10 @@ import {
   fillUnknownCatalogEfforts,
   enrichStructuredAgentEfforts
 } from './model-catalog/agent-session-model-efforts'
-import { structuredAgentSessionRememberedPickModel } from './selection/structured-agent-session-remembered-pick-model'
+import {
+  dropStaleDaybreak,
+  structuredAgentSessionRememberedPickModel
+} from './selection/structured-agent-session-remembered-pick-model'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import type {
   AgentSessionAcceptedInputSources,
@@ -251,9 +254,9 @@ export function commitStructuredAgentSessionOption(
   origin: 'picked' | 'seeded' = 'picked'
 ): StructuredAgentSessionOptionState {
   if (id === 'model') {
-    state = { ...state, fallbackModel: undefined }
-  }
-  if (id === 'model' || id === 'effort') {
+    dropStaleDaybreak(state, value)
+    state = { ...state, fallbackModel: undefined, reportedEffort: undefined }
+  } else if (id === 'effort') {
     state = { ...state, reportedEffort: undefined }
   }
   if (id === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
@@ -266,7 +269,6 @@ export function commitStructuredAgentSessionOption(
   if (decoded === null) {
     return state
   }
-  // Keep other picks after a model change; the host reconciles independent values.
   state.record.values[id] = { value: decoded, source: 'dispatched' }
   dropStaleReportedFast(state, id)
   return {

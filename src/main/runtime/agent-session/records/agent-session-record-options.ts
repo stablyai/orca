@@ -98,7 +98,7 @@ export type AgentSessionOptionPick = {
 
 export function pickAgentSessionOption(
   record: AgentSessionRecord,
-  { key, value, models: _models, ...at }: AgentSessionOptionPick
+  { key, value, models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
   const options = { ...record.options, [key]: value }
   // Bot setup already drops model-specific choices on a switch. Clear Blue in the same
@@ -106,8 +106,8 @@ export function pickAgentSessionOption(
   if (
     record.provider === 'codex' &&
     key === 'model' &&
-    record.options?.model !== value &&
-    options.cyberAccessProgram === 'daybreakBlue'
+    options.cyberAccessProgram === 'daybreakBlue' &&
+    (record.options?.model ?? models?.find((row) => row.isDefault)?.id) !== value
   ) {
     options.cyberAccessProgram = 'standard'
   }

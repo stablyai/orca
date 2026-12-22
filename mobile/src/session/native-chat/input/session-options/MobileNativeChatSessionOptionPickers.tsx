@@ -206,7 +206,8 @@ function PickersBody(
     permissionDeferred,
     permissionReported,
     say,
-    t
+    t,
+    pendingId === 'model'
   )
 
   const closePicker = (): void => onNavigate(null)
@@ -224,7 +225,7 @@ function PickersBody(
     if (
       descriptor !== permission &&
       descriptor.valueSource !== 'unknown' &&
-      descriptor.valueSource !== 'default' &&
+      (descriptor.valueSource !== 'default' || (descriptor.id === 'model' && pill.daybreak)) &&
       descriptor.kind.type === 'select' &&
       (descriptor.fallbackModel ?? descriptor.kind.currentValue) === value
     ) {

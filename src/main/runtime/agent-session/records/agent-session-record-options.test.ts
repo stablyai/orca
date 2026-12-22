@@ -15,10 +15,13 @@ it('keeps a resting Codex chat opted out after switching away and back to the sa
       fence: saved.lease.runtimeFence,
       key: 'model',
       value,
-      models: undefined,
+      models: [{ id: 'alpha', label: 'Alpha', isDefault: true, efforts: [] }],
       now: record.updatedAt + 1
     })
 
+  const implicit = { ...saved, options: { cyberAccessProgram: 'daybreakBlue' } }
+  expect(pick(implicit, 'alpha').options?.cyberAccessProgram).toBe('daybreakBlue')
+  expect(pick(implicit, 'beta').options?.cyberAccessProgram).toBe('standard')
   const same = pick(saved, 'alpha')
   const returned = pick(pick(same, 'beta'), 'alpha')
   expect(same.options?.cyberAccessProgram).toBe('daybreakBlue')

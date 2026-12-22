@@ -257,7 +257,9 @@ export function structuredAgentSessionMessageSelection(
     ) {
       continue
     }
+    // A masked Daybreak control must not silently downgrade accepted input before host verification.
     const raw =
+      id === 'cyberAccessProgram' ||
       (id === 'effort' && view.acceptedInputSources !== undefined) ||
       (view.record.agent === 'pi' && (id === 'model' || id === 'effort'))
         ? view.record.values[id]?.value

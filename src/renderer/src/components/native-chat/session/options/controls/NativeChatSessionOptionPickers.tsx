@@ -128,7 +128,11 @@ function SessionOptionPopover(props: {
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
   const program = options.find((row) => row.id === 'cyberAccessProgram')
-  const blue = !pendingSwitch && program?.kind.currentValue === 'daybreakBlue'
+  const blue =
+    !pendingSwitch &&
+    !pendingIds.has(model.id) &&
+    program?.valueSource !== 'unknown' &&
+    program?.kind.currentValue === 'daybreakBlue'
   const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)

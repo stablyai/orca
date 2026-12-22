@@ -176,7 +176,7 @@ function optionRefusal(
 export function reconcileCarriedOptions(
   agent: BotAgent,
   modelId: string,
-  carried: Readonly<Record<string, string>>,
+  { cyberAccessProgram: _program, ...carried }: Readonly<Record<string, string>>,
   ctx: CatalogContext
 ): Record<string, string> {
   if (isAntigravityLeveledModel(agent, modelId)) {

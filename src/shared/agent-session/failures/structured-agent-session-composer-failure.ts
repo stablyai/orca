@@ -1,5 +1,7 @@
 // One English table for composer command refusals: `error` stays English, desktop translates by code.
 export const STRUCTURED_COMPOSER_FAILURE_COPY = {
+  daybreakApplyFailed:
+    'Could not change Daybreak Blue. Wait for any pending change to finish and try again.',
   daybreakUnavailable:
     'Daybreak Blue is unavailable for this model or account. Check the Codex model picker.',
   goalObjectiveMissing: 'Describe the goal after /goal.',

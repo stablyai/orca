@@ -4,8 +4,11 @@ import {
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import { refuseLiveInput } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
+import { codexCyberAccessProgram } from '../../../../shared/agent-session/options/codex-cyber-access-program'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import type { CodexOpenedThread } from '../threads/codex-structured-thread-open'
+import { codexStopTarget } from './codex-structured-turn-open-wait'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
@@ -40,6 +43,15 @@ export function codexDaybreakRecorder(
         // A timeout leaves the stored choice unknown. Reconcile on the next admitted turn.
         last = undefined
       })
+  }
+}
+
+/** Neither steer nor a turn/start that may implicitly steer may change the running program. */
+export function checkCodexTurnProgram(host: CodexTurnHost, requested: string | undefined): void {
+  const running =
+    host.appliedTurnOptions?.cyberAccessProgram ?? host.appliedTurnInputOptions?.cyberAccessProgram
+  if (codexCyberAccessProgram(running) !== codexCyberAccessProgram(requested)) {
+    refuseLiveInput()
   }
 }
 
@@ -87,6 +99,9 @@ export function checkedDaybreakModel(
   choices: Readonly<Record<string, string>>,
   verified: string | undefined
 ): string | undefined {
+  if (codexStopTarget(host) !== null) {
+    checkCodexTurnProgram(host, choices.cyberAccessProgram)
+  }
   if (choices.cyberAccessProgram !== 'daybreakBlue') {
     return undefined
   }
