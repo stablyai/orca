@@ -15,6 +15,7 @@ import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import * as preflightGuard from './daemon-preflight-guard'
+import { waitForUnattributedObservedExit } from './daemon-guard-liveness'
 import * as staleReplacement from './daemon-stale-replacement'
 export const reclaimPreviousBootDaemonPid = staleReplacement.reclaimPreviousBootDaemonPid
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
@@ -141,27 +142,11 @@ export async function prepareDaemonReplacement(
     options.releaseAdoptionClient()
     return reprobeOwner()
   }
-  const canRecoverDead = (
-    owners: readonly (incarnation.DaemonPidOwner | null | undefined)[],
-    checkPidPath?: string
-  ) =>
-    preflightGuard.canRecoverProvenDeadObserved(
-      mayReplace(),
-      options.attributedReason,
-      incumbent,
-      owners,
-      socketPath,
-      checkPidPath
-    )
+  const canRecoverIntentionalDead = () =>
+    preflightGuard.canRecoverProvenDeadObserved(mayReplace(), options.attributedReason, socketPath)
   const observed = adoptionIdentity ?? pidRecord
   if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
-    if (
-      incumbent ||
-      !adoptionIdentity ||
-      pidRecord ||
-      options.attributedReason === null ||
-      !(await canRecoverDead([adoptionIdentity]))
-    ) {
+    if (incumbent || !adoptionIdentity || pidRecord || !(await canRecoverIntentionalDead())) {
       return reprobeOwner()
     }
     options.onIncumbentReplaced?.(adoptionIdentity, { unprovenLiveOwner: true })
@@ -270,11 +255,25 @@ export async function prepareDaemonReplacement(
   }
   const observedOwners = [adoptionIdentity, ...observedProbeOwners]
   const hasObserved = observedOwners.some(Boolean)
-  const waitOnlyObserved = options.attributedReason === null && hasObserved
-  if (
-    health === 'pty-spawn-unhealthy' ||
-    (hasObserved && !(await canRecoverDead(observedOwners, pidPath)))
-  ) {
+  if (health === 'pty-spawn-unhealthy') {
+    return reprobeOwner()
+  }
+  if (hasObserved && options.attributedReason === null) {
+    const exited = await waitForUnattributedObservedExit(
+      incumbent,
+      observedOwners,
+      { pidPath, socketPath, tokenPath },
+      mayReplace,
+      isAborted
+    )
+    if (!exited || !incumbent) {
+      return reprobeOwner()
+    }
+    options.onIncumbentReplaced?.(incumbent, { confirmedAbsentOnly: true })
+    options.releaseAdoptionClient()
+    return null
+  }
+  if (hasObserved && !(await canRecoverIntentionalDead())) {
     return reprobeOwner()
   }
   preflightGuard.markObservedOwnersUnproven(observedOwners, options.onIncumbentReplaced)
@@ -295,7 +294,7 @@ export async function prepareDaemonReplacement(
     killStale: (expectedOwner, maySignal, onOwnerConfirmedAbsent) =>
       killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
         isCanceled: isAborted,
-        maySignal: waitOnlyObserved ? () => false : maySignal,
+        maySignal,
         expectedOwner,
         requiredLaunchNonce: preflightGuard.resolvePreflightRequiredNonce(
           options.restartOwner,
