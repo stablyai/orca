@@ -92,6 +92,14 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (!isCurrentPtyExit(payload)) {
         return
       }
+      // A resize or write that beat a start to the daemon: that start's own reply says if it lives.
+      if (
+        payload.hostLost &&
+        !payload.incarnationId &&
+        session.runtime?.isPtyRegistrationPending(payload.id)
+      ) {
+        return
+      }
       // Its distro's hook relay may idle out once no bridge terminal remains.
       const wasWslBridgePty = wslLocalPtyPresence.noteExited(payload.id)
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
