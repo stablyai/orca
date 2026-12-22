@@ -43,7 +43,9 @@ export function AgentCommandOverrideInput({
     if (disabled || pending) {
       return
     }
-    if (draftIsDefault) {
+    if ((draftIsDefault ? '' : trimmedDraft) === (cmdOverride ?? '')) {
+      setCmdDraft(draftSeed)
+    } else if (draftIsDefault) {
       resetCmd()
     } else {
       write(trimmedDraft, () => onSaveOverride(trimmedDraft))
@@ -69,7 +71,7 @@ export function AgentCommandOverrideInput({
               return
             }
             if (event.key === 'Enter') {
-              commitCmd()
+              // Blur commits.
               event.currentTarget.blur()
             }
             if (event.key === 'Escape') {

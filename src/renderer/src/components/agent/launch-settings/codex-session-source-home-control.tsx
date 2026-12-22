@@ -38,7 +38,10 @@ export function AgentSessionSourceHomeInput({
   const [draft, setDraft] = useState(value)
 
   const commit = (): void => {
-    onSave(draft.trim())
+    const next = draft.trim()
+    if (next !== value.trim()) {
+      onSave(next)
+    }
   }
   const showReset = draft.trim() !== ''
   const label = t(
@@ -79,7 +82,7 @@ export function AgentSessionSourceHomeInput({
           onBlur={commit}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
-              commit()
+              // Blur commits.
               e.currentTarget.blur()
             }
             if (e.key === 'Escape') {
