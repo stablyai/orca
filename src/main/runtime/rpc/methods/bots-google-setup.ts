@@ -313,7 +313,12 @@ export const GOOGLE_SETUP_METHODS = [
         return savedGoogleSetup({ run: googleSetupRuns().get(botId) ?? existing }, botId)
       }
       // The person clicks until the owner answers the path card, in the Home of whoever pressed it.
-      const { run } = applied(botId, actor, { action: 'start', mode: 'unchosen', newApp, home })
+      const { run } = applied(botId, actor, {
+        action: 'start',
+        mode: 'unchosen',
+        newApp,
+        home
+      })
       const line = googleSetupStartLine(from, newApp)
       await tellSetupHome(context.runtime, 'google', botId, line, run.id)
       const latest = googleSetupRuns().get(botId)

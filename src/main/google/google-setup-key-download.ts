@@ -76,16 +76,16 @@ export type GoogleSetupKeyDownloadStart = {
   documentUrl: string
 }
 
-/** The one run a key download starting on this page belongs to; null when none, or more than one
- *  run names the page (a stale page pick), or the page isn't in that agent's workspace. */
+type ClaimingRun = { first: GoogleSetupRun; ids: string[] }
+
+// Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
   start: GoogleSetupKeyDownloadStart
-): GoogleSetupRun | null {
+): ClaimingRun | null {
   if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
     return null
   }
-  // Either page may still own this download. Keep it private until the binding is saved.
   const onPage = deps
     .runs('with-pending')
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
@@ -94,7 +94,7 @@ function claimingRun(
   }
   const [run] = onPage
   return start.workspaceId !== null && deps.botWorkspace(run.botId) === start.workspaceId
-    ? run
+    ? { first: run, ids: onPage.map(({ id }) => id) }
     : null
 }
 
@@ -190,10 +190,11 @@ async function readKey(
  *  removed whatever happens, and a failed removal is reported, never hidden. */
 async function takeKey(
   deps: GoogleSetupKeyDownloadDeps,
-  armed: GoogleSetupRun,
+  claim: ClaimingRun,
   download: KeyFile | { reason: string; file: KeyFile }
 ): Promise<void> {
   const file = 'file' in download ? download.file : download
+  let armed = claim.first
   let projectId = armed.projectId
   const live = (): boolean =>
     deps
@@ -208,11 +209,12 @@ async function takeKey(
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
     const saved = await deps.saved(armed.botId)
-    if (saved?.id !== armed.id || saved.browserPageId !== armed.browserPageId) {
+    if (!saved || saved.browserPageId !== armed.browserPageId || !claim.ids.includes(saved.id)) {
       return
     }
-    const key = 'reason' in download ? download : await readKey(saved, file)
-    projectId = saved.projectId ?? ('reason' in key ? undefined : key.projectId)
+    armed = saved
+    const key = 'reason' in download ? download : await readKey(armed, file)
+    projectId = armed.projectId ?? ('reason' in key ? undefined : key.projectId)
     if (!live()) {
       return
     }
