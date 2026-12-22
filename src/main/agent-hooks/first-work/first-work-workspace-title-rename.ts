@@ -84,6 +84,12 @@ export async function runFolderWorkspaceTitleAutoRename(
   if (changed()) {
     return stop('already-named', 'folder workspace changed during preparation', true)
   }
+  if (!deps.getSettings().autoRenameBranchFromWork) {
+    return {
+      ...stop('setting-off', 'auto-rename was turned off during preparation'),
+      settles: false
+    }
+  }
   const generated = await generateBranchNameFromContext(
     resolved.context,
     resolvedParams.params,

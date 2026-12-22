@@ -150,6 +150,7 @@ async function lookupContext(
   deadlineAt: number,
   deps: FirstWorkRetryDeps
 ): Promise<FirstWorkContextResolution> {
+  const prompt = folderRetryPrompt(incarnation)
   const createdAt = deps.getWorkspaceCreatedAt(worktreeId)
   if (createdAt !== undefined) {
     const native = await leaseNativeFirstMessageRead(
@@ -157,15 +158,14 @@ async function lookupContext(
       () => attempt.isCurrent(),
       (stillWanted) => readNativeFirstMessage(deps.nativeReads(worktreeId), createdAt, stillWanted)
     )
-    if (native.kind === 'unreadable') {
+    if (native.kind === 'unreadable' && !prompt) {
       return unreadable
     }
     if (native.kind === 'found') {
       return { kind: 'context', context: { firstPrompt: native.prompt } }
     }
   }
-  // An empty or bounded scan can fall back to the failed prompt for folders, or Git changes elsewhere.
-  const prompt = folderRetryPrompt(incarnation)
+  // Prefer saved history, but a busy journal must not block a known folder prompt.
   if (prompt) {
     return { kind: 'context', context: { firstPrompt: prompt } }
   }

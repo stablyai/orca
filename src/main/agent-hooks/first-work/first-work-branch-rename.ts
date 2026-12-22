@@ -31,6 +31,7 @@ import { runFolderWorkspaceTitleAutoRename } from './first-work-workspace-title-
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isFirstWorkGenerationBackingOff } from './first-work-generation-backoff'
 import {
+  folderRetryPrompt,
   isFirstWorkRenameSettled,
   rememberFolderRetryPrompt,
   runningFirstWorkAttempt,
@@ -87,9 +88,12 @@ export async function maybeAutoRenameBranchOnFirstWork(
   if (!prompt) {
     return
   }
+  const previous = folderRetryPrompt(incarnation)
   const source: FirstWorkContextSource = async () => ({
     kind: 'context',
-    context: { firstPrompt: prompt, assistantMessage: event.assistantMessage }
+    context: previous
+      ? { firstPrompt: previous }
+      : { firstPrompt: prompt, assistantMessage: event.assistantMessage }
   })
   const { outcome } = await startFirstWorkAttempt(
     worktreeId,
@@ -103,7 +107,7 @@ export async function maybeAutoRenameBranchOnFirstWork(
     deps.isPendingFirstAgentMessageRename?.(worktreeId) &&
     deps.readIncarnation(worktreeId) === incarnation
   ) {
-    rememberFolderRetryPrompt(incarnation, prompt)
+    rememberFolderRetryPrompt(incarnation, previous ?? prompt)
   }
 }
 
