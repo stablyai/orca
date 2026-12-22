@@ -29,6 +29,7 @@ import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
 import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
 import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
+import { forgetDesktopBrowserBridgeDevice } from '../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
@@ -37,7 +38,9 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   protected readonly accountPhones = new AccountPhoneSessions({
     phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
     closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
-    access: () => this.runtime.phoneAccess
+    access: () => this.runtime.phoneAccess,
+    devices: () => this.deviceRegistry?.listDevices() ?? [],
+    revoke: (device) => this.revokeDevicesNow([device])
   })
 
   protected listPairingDevices(): PairingListDevicesResult {
@@ -51,22 +54,21 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
             (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
         )
         .sort((a, b) => b.pairedAt - a.pairedAt)
-        .map(({ deviceId, name, scope, pairedAt, lastSeenAt }) => ({
+        .map(({ deviceId, name, scope, pairedAt, lastSeenAt, accountPhone }) => ({
           deviceId,
           name,
           scope,
           pairedAt,
-          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null
+          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
+          ...(accountPhone ? { signedIn: true } : {})
         }))
     }
   }
 
   protected revokePairingDevice(deviceId: string): PairingRevokeDeviceResult {
     const device = this.readPairingDevices().find((d) => d.deviceId === deviceId)
-    if (!device) {
-      return { status: 'not_found' }
-    }
-    return { status: this.revokeDevicesNow([device]) ? 'revoked' : 'cleanup_failed' }
+    const revoked = device && this.accountPhones.remove(device).revoked
+    return { status: revoked ? 'revoked' : device ? 'cleanup_failed' : 'not_found' }
   }
 
   protected readPairingDevices(): readonly DeviceEntry[] {
@@ -77,13 +79,14 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return registry.listDevices({ fresh: true })
   }
 
-  protected revokeDeviceEntry(device: DeviceEntry): boolean {
-    return this.revokeDevicesNow([device])
-  }
-
-  async revokeMobileDevice(deviceId: string): Promise<boolean> {
+  /** `stillSignedIn`: gone from this computer, but Orca has yet to sign the phone out. */
+  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean; stillSignedIn?: true }> {
     const device = this.deviceRegistry?.getDevice(deviceId)
-    return device?.scope === 'mobile' && this.revokeDevicesNow([device])
+    if (device?.scope !== 'mobile') {
+      return { revoked: false }
+    }
+    const { revoked, signedOut } = this.accountPhones.remove(device)
+    return { revoked, ...((await signedOut) === false ? { stillSignedIn: true } : {}) }
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
@@ -110,7 +113,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return device?.scope === 'runtime' && this.revokeDevicesNow([device])
   }
 
-  private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
+  protected revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
     const registry = this.deviceRegistry
     if (!registry || roots.length === 0) {
       return registry !== null
@@ -191,6 +194,7 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
         forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
+        forgetDesktopBrowserBridgeDevice(this.runtime, deviceId)
       }
     }
     return true

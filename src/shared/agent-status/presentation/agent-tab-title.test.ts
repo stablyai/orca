@@ -53,6 +53,32 @@ describe('deriveGeneratedTabTitle', () => {
     expect(deriveGeneratedTabTitle('https://example.com')).toBeNull()
   })
 
+  it.each([
+    ["Don't crash on startup", "Don't crash on startup"],
+    ["fix O'Brien lookup", "Fix O'Brien lookup"],
+    ["corrige l'app qui plante", "Corrige l'app qui plante"],
+    ['Can\u2019t reproduce the login bug', 'Can\u2019t reproduce the login bug'],
+    ['fix cafe\u0301\u2019s menu', 'Fix cafe\u0301\u2019s menu'],
+    ['let\u2019s fix login', 'Fix login']
+  ])('keeps the apostrophe inside a word of %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it.each([
+    ["fix 'quoted' text", 'Fix quoted text'],
+    ["fix the users' data", 'Fix the users data'],
+    ['\u2018로그인\u2019을 수정', '로그인 을 수정'],
+    ["ユーザー'admin'を削除", 'ユーザー admin を削除'],
+    ["คลิก 'บันทึก'แล้ว", 'คลิก บันทึก แล้ว'],
+    ["לחץ על ה'כפתור'", 'לחץ על ה כפתור']
+  ])('drops the quote marks around a word of %s', (prompt, title) => {
+    expect(deriveGeneratedTabTitle(prompt)).toBe(title)
+  })
+
+  it('does not end a cut title with an apostrophe', () => {
+    expect(deriveGeneratedTabTitle(`${'a'.repeat(39)}'bc`)).toBe(`A${'a'.repeat(38)}`)
+  })
+
   it('keeps a hyphenated leading word that starts like a ticket prefix', () => {
     expect(deriveGeneratedTabTitle('[feature-flags] cleanup stale flags')).toBe(
       'Feature flags cleanup stale flags'
