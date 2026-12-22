@@ -7,7 +7,7 @@ if (!upstream) {
   console.error('Name the last synced upstream commit; see docs/quibo/UPSTREAM-SYNC.md.')
   process.exit(2)
 }
-const scope = folders.length > 0 ? folders : ['src/cli', 'src/shared', 'src/main']
+const scope = folders.length > 0 ? folders : ['src/cli', 'src/shared', 'src/main', 'mobile']
 // Existing installs hold these: they are written to disk and later matched word for word.
 const KEPT = new Set([
   'src/main/amp/agent-status-plugin-source.ts: AMP_PLUGIN_MARKER',

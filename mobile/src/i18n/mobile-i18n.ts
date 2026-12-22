@@ -6,6 +6,7 @@ import {
 import { installKoreanParticles } from '../../../src/shared/i18n/korean-particles'
 import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
 import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import { brandLocaleCatalog } from '../../../src/shared/quibo/brand-locale-catalog'
 import { brandName } from '../../../src/shared/quibo/branding'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
@@ -21,7 +22,7 @@ void mobileI18n.init({
   load: 'currentOnly',
   initAsync: false,
   // Inline fallbacks carry English; the runtime subset keeps plural families and non-literal defaults.
-  resources: { en: { translation: enRuntimeRequired } },
+  resources: { en: { translation: brandLocaleCatalog(enRuntimeRequired) } },
   partialBundledLanguages: true,
   returnEmptyString: false,
   interpolation: { escapeValue: false }
@@ -96,7 +97,7 @@ export async function activateMobileUiLocale(locale: SupportedUiLocale): Promise
   requestedLocale = locale
   try {
     if (locale !== 'en' && !mobileI18n.hasResourceBundle(locale, 'translation')) {
-      const catalog = await importLocaleCatalog(locale)
+      const catalog = brandLocaleCatalog(await importLocaleCatalog(locale))
       if (!mobileI18n.hasResourceBundle(locale, 'translation')) {
         mobileI18n.addResourceBundle(locale, 'translation', catalog, false, true, {
           skipCopy: true
@@ -126,7 +127,9 @@ export async function activateMobileUiLocale(locale: SupportedUiLocale): Promise
 // Install it even when another language is up now, so switching back shows the newer copy.
 onLocaleCatalogArrival((locale, catalog) => {
   mobileI18n.removeResourceBundle(locale, 'translation')
-  mobileI18n.addResourceBundle(locale, 'translation', catalog, false, true, { skipCopy: true })
+  mobileI18n.addResourceBundle(locale, 'translation', brandLocaleCatalog(catalog), false, true, {
+    skipCopy: true
+  })
   if (locale === requestedLocale) {
     void activateMobileUiLocale(locale)
   }

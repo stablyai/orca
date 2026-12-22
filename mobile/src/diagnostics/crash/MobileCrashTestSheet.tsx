@@ -9,7 +9,7 @@ export const CRASH_TEST_TAPS = 7
 const testRun = (): string => Math.random().toString(36).slice(2, 6)
 
 function BrokenScreen({ run }: { run: string }): never {
-  throw new Error(`Quibo crash test: screen render ${run}`)
+  throw new Error(`Orca crash test: screen render ${run}`)
 }
 
 /** Forces each kind of crash on a release build; opened by tapping About's version seven times. */
@@ -60,7 +60,7 @@ export function MobileCrashTestSheet({
           onPress: () => {
             // Outside React, so no boundary catches it and React Native ends the process.
             setTimeout(() => {
-              throw new Error(`Quibo crash test: fatal JS error ${testRun()}`)
+              throw new Error(`Orca crash test: fatal JS error ${testRun()}`)
             }, 0)
           }
         }

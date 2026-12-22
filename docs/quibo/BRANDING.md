@@ -1,11 +1,12 @@
 # Branding
 
-Users see "Quibo", but Orca-owned files keep upstream's text, "Orca" included, so upstream changes merge without rename conflicts. Nothing rewrites source at build time. The Quibo name is added in six places.
+Users see "Quibo", but Orca-owned files keep upstream's text, "Orca" included, so upstream changes merge without rename conflicts. Nothing rewrites source at build time. The Quibo name is added in seven places.
 
 | What users see                      | Where the name comes from                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | App name, window title, About, menu | `APP_NAME` in [`src/shared/quibo/branding.ts`](../../src/shared/quibo/branding.ts), and `productName` and `appId` in `config/electron-builder.config.cjs` |
 | Desktop UI text, in every language  | [`src/renderer/src/i18n/quibo/`](../../src/renderer/src/i18n/quibo), merged over Orca's `locales/` when a language loads                                  |
+| Phone UI text, in every language    | [`brand-locale-catalog.ts`](../../src/shared/quibo/brand-locale-catalog.ts), applied by `mobile-i18n.ts` when a language loads                            |
 | CLI help                            | `brandName` and `quiboCliCommand` in `branding.ts`, applied when help is printed                                                                          |
 | Main's own text (menus, dialogs)    | `translateMain` in `src/main/i18n/main-i18n.ts`, which brands its English defaults and reads the overlay                                                  |
 | Main's messages shown as is         | [`brand-window-messages.ts`](../../src/main/quibo/brand-window-messages.ts), applied as they leave main for a window                                      |
@@ -21,7 +22,7 @@ Four lines in `src/main` keep "Quibo" where upstream says "Orca", because instal
 - `pnpm sync:localization-catalog` and `pnpm sync:localization-runtime-catalog` read the merged catalogs and write only the overlay. The localization checks read the merged result too.
 - An inline default may say "Orca" where the catalog says "Quibo"; the checks accept a difference in name only.
 - New upstream text that says "Orca" shows as "Orca" until the overlay has an entry for it.
-- The phone app has its own catalogs in `mobile/src/i18n`. They still hold Quibo's text directly.
+- The phone app has its own catalogs in `mobile/src/i18n`, with Orca's text. `mobile-i18n.ts` puts Quibo's name in every string when a language loads (`brandLocaleCatalog`), so new upstream text needs no entry and the phone web bundle gets no extra file. Text only Quibo has, such as Notion's, goes in `mobile/src/i18n/locales`.
 
 ## Untranslated messages
 
@@ -48,4 +49,4 @@ Help says Quibo. It names the `quibo` command only when run from the packaged Ma
 node config/quibo-branding/verify-upstream-text.mjs <last synced upstream commit> [folder or file…]
 ```
 
-It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared` and `src/main` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (Q-443) is `4fe3b356d0d`.
+It fails on any line that differs from upstream only by name, in `src/cli`, `src/shared`, `src/main` and `mobile` by default. Tests that expect a hook's output are listed in `HOOK_TESTS`. The last sync (Q-443) is `4fe3b356d0d`.

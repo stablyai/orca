@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { brandName } from '../../shared/quibo/branding'
 import {
   BOT_FAILURE_COPY,
   BotFailureError,
@@ -25,13 +24,13 @@ const english = (_key: string, fallback: string, values?: Record<string, unknown
 
 describe('bot failure codes', () => {
   it('ships every code in the desktop and phone English catalogs, word for word', () => {
-    const failures = (catalog: string) =>
-      JSON.parse(readFileSync(join(ROOT, catalog), 'utf8')).bots.failures
-    expect(failures('src/renderer/src/i18n/locales/en.json')).toEqual(BOT_FAILURE_COPY)
-    // The phone's catalogs hold Quibo's name directly.
-    expect(failures('mobile/src/i18n/locales/en.json')).toEqual(
-      JSON.parse(brandName(JSON.stringify(BOT_FAILURE_COPY)))
-    )
+    for (const catalog of [
+      'src/renderer/src/i18n/locales/en.json',
+      'mobile/src/i18n/locales/en.json'
+    ]) {
+      const en = JSON.parse(readFileSync(join(ROOT, catalog), 'utf8'))
+      expect(en.bots.failures).toEqual(BOT_FAILURE_COPY)
+    }
   })
 
   it('keeps the English main sent before codes', () => {

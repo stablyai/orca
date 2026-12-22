@@ -194,13 +194,13 @@ function certificateFailureDescription(t: Translate, code: number, host: string)
   if (reason === 'authority-invalid') {
     return t(
       'browser.loadFailure.certificateAuthorityInvalid',
-      "Quibo doesn't trust the authority that issued the certificate for {{value0}}.",
+      "Orca doesn't trust the authority that issued the certificate for {{value0}}.",
       { value0: host }
     )
   }
   return t(
     'browser.loadFailure.certificateVerificationFailed',
-    "Quibo couldn't verify the certificate for {{value0}}.",
+    "Orca couldn't verify the certificate for {{value0}}.",
     { value0: host }
   )
 }
@@ -225,7 +225,7 @@ function certificateProceedFailureText(
   if (kind === 'request-failed') {
     return t(
       'browser.loadFailure.certificateProceedFailed',
-      'Quibo could not approve this certificate request. Retry the page and try again.'
+      'Orca could not approve this certificate request. Retry the page and try again.'
     )
   }
   return t(
