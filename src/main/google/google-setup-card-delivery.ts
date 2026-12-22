@@ -58,22 +58,8 @@ export function confirmGoogleSetupCards(
   if (!changed) {
     return null
   }
-  return {
-    ...run,
-    cardWrites,
-    cardCopies,
-    cardChats,
-    revision: run.revision + (replaced ? 1 : 0)
-  }
-}
-
-export function isCardReservationCurrent(
-  run: GoogleSetupRun | null,
-  chat: string,
-  card: GoogleSetupCardRef
-): boolean {
-  const write = run?.id === card.runId ? run.cardWrites?.[googleSetupCardKey(card)] : undefined
-  return write?.chat === chat && write.copy === (card.copy ?? 0)
+  const revision = run.revision + (replaced ? 1 : 0)
+  return { ...run, cardWrites, cardCopies, cardChats, revision }
 }
 
 export function writeReservedSetupCards(
@@ -82,9 +68,10 @@ export function writeReservedSetupCards(
   chat: string,
   queued: readonly { card: GoogleSetupCardRef; key: string }[],
   release: (key: string, card: GoogleSetupCardRef) => void
-): Promise<{ card: GoogleSetupCardRef; key: string; written: boolean }[]> {
+): Promise<{ card: GoogleSetupCardRef; written: boolean }[]> {
   const active = queued.filter(({ card, key }) => {
-    const stillCurrent = isCardReservationCurrent(run, chat, card)
+    const write = run?.id === card.runId ? run.cardWrites?.[googleSetupCardKey(card)] : undefined
+    const stillCurrent = write?.chat === chat && write.copy === (card.copy ?? 0)
     if (!stillCurrent) {
       release(key, card)
     }
@@ -98,7 +85,7 @@ export function writeReservedSetupCards(
       if (!written) {
         release(key, card)
       }
-      return { card, key, written }
+      return { card, written }
     })
   )
 }

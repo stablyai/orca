@@ -1,7 +1,6 @@
 // What a Google setup run needs from the host that runs its agent, desktop or server: the key taken
 // as its download lands and client-page text withheld, wherever the page's browser runs. Each host
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
-import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
@@ -42,27 +41,22 @@ export function installGoogleSetupHostWatch(
     return bot ? folderWorkspaceKey(bot.folderWorkspaceId) : null
   }
   const deps: GoogleSetupKeyDownloadDeps = {
-    runs: () => googleSetupRuns().list(),
-    botWorkspace,
-    canClaim: (run) => {
-      const current = googleSetupRuns().get(run.botId)
-      return (
-        current?.id === run.id &&
-        current.browserPageId === run.browserPageId &&
-        current.projectId === run.projectId &&
-        googleSetupAwaitsKey(current)
-      )
+    runs: (view) => googleSetupRuns().list(view),
+    saved: async (id) => {
+      const runs = googleSetupRuns()
+      await runs.load(id).catch(() => undefined)
+      return runs.get(id, 'saved')
     },
+    botWorkspace,
+    canClaimLocally: (run) => googleSetupRuns().canAcceptKey(run),
     importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {
         throw new Error("Google isn't available on this computer.")
       }
       // A failed Stop rolls back before this wait rejects. Recheck both views before importing.
-      const runs = googleSetupRuns()
-      await runs.load(run.botId).catch(() => undefined)
-      const current = runs.get(run.botId)
-      if (!live() || current?.id !== run.id || !googleSetupAwaitsKey(current)) {
+      const saved = await deps.saved(run.botId)
+      if (!saved || !live() || !googleSetupRuns().canAcceptKey(saved)) {
         return false
       }
       await connect.importClient(text)

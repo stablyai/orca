@@ -5,12 +5,13 @@ import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type {
-  GoogleSetupCard,
-  GoogleSetupRunMode,
-  GoogleSetupRun,
-  GoogleSetupStep,
-  GoogleSetupStepStatus
+import {
+  googleSetupAwaitsKey,
+  type GoogleSetupCard,
+  type GoogleSetupRunMode,
+  type GoogleSetupRun,
+  type GoogleSetupStep,
+  type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
 import { reserveGoogleSetupCards, confirmGoogleSetupCards } from './google-setup-card-delivery'
@@ -70,8 +71,10 @@ export type GoogleSetupChange =
 export class GoogleSetupRuns {
   private readonly file = new GoogleSetupRunFile(
     () => this.path(),
-    () => readFileSync(this.path(), 'utf-8')
+    () => readFileSync(this.path(), 'utf-8'),
+    (run) => this.listeners.forEach((listener) => listener(run))
   )
+  private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
@@ -98,7 +101,17 @@ export class GoogleSetupRuns {
     return (view && current ? this.file.all(view)[botId] : current) ?? null
   }
 
-  // Only saved runs can claim downloads. Redact both pages until a page change commits.
+  canAcceptKey(run: GoogleSetupRun): boolean {
+    const current = this.get(run.botId)
+    return (
+      current?.id === run.id &&
+      current.browserPageId === run.browserPageId &&
+      current.projectId === run.projectId &&
+      googleSetupAwaitsKey(current)
+    )
+  }
+
+  // Keep both pages private until a page change commits. Only saved runs can import keys.
   list(view: 'saved' | 'with-pending' = 'saved'): GoogleSetupRun[] {
     const current = this.file.all()
     const saved = this.file.all('saved')
@@ -146,7 +159,8 @@ export class GoogleSetupRuns {
 
   /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
-    return this.file.onChange(listener)
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
   }
 
   /** Called after a deleted bot's run is dropped. */

@@ -66,7 +66,6 @@ export class GoogleSetupRunFile {
   private runs: Runs | null = null
   private loading: Promise<void> | null = null
   private readFailed = false
-  private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
   private readonly removals = new Set<string>()
   private readonly changed = new Set<string>()
   private readonly deliveries = new Set<Promise<void>>()
@@ -78,7 +77,8 @@ export class GoogleSetupRunFile {
 
   constructor(
     private readonly path: () => string,
-    private readonly readSync: () => string
+    private readonly readSync: () => string,
+    private readonly notify: (run: GoogleSetupRun) => void
   ) {}
 
   private handleReadError(error: unknown): void {
@@ -191,11 +191,6 @@ export class GoogleSetupRunFile {
     await this.writer.settled()
   }
 
-  onChange(listener: (run: GoogleSetupRun) => void): () => void {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-
   // An owner answer and the next card reservation are one recoverable transition.
   save(runs: Runs, options: { decision?: string; notify?: string } = {}): void {
     if (!this.runs) {
@@ -259,10 +254,14 @@ export class GoogleSetupRunFile {
     }
     for (const id of this.changed) {
       const run = runs[id]
-      if (run && run === this.runs?.[id]) {
-        this.changed.delete(id)
+      const current = this.runs?.[id]
+      // A pending delivery receipt must not hide a saved decision while its own write retries.
+      if (run && current && !this.decisions.has(id) && (run === current || decisions.has(id))) {
+        if (run.revision === current.revision) {
+          this.changed.delete(id)
+        }
         try {
-          this.listeners.forEach((listener) => listener(run))
+          this.notify(run)
         } catch (error) {
           console.warn('[bots] could not announce saved Google setup runs', error)
         }

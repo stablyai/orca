@@ -181,13 +181,8 @@ function postCards(
     try {
       // Replay can only reuse the journal identity after the reservation is durable.
       await runs.requireSaved(run.botId)
-      const results = await writeReservedSetupCards(
-        host,
-        runs.get(run.botId),
-        chat,
-        queued,
-        releasePending
-      )
+      const current = runs.get(run.botId)
+      const results = await writeReservedSetupCards(host, current, chat, queued, releasePending)
       release()
       const confirmed = results.filter((entry) => entry.written).map((entry) => entry.card)
       const last = latest.get(run.botId)

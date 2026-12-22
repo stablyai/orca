@@ -18,8 +18,9 @@ import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
 export type GoogleSetupKeyDownloadDeps = {
-  runs: () => GoogleSetupRun[]
-  canClaim: (run: GoogleSetupRun) => boolean
+  runs: (view?: 'with-pending') => GoogleSetupRun[]
+  saved: (botId: string) => Promise<GoogleSetupRun | null>
+  canClaimLocally: (run: GoogleSetupRun) => boolean
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
@@ -80,15 +81,16 @@ export type GoogleSetupKeyDownloadStart = {
  *  run names the page (a stale page pick), or the page isn't in that agent's workspace. */
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
-  start: GoogleSetupKeyDownloadStart
+  start: GoogleSetupKeyDownloadStart,
+  view?: 'with-pending'
 ): GoogleSetupRun | null {
   if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
     return null
   }
   const onPage = deps
-    .runs()
+    .runs(view)
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
-  if (onPage.length !== 1 || !deps.canClaim(onPage[0])) {
+  if (!onPage.length || onPage.some((other) => other.botId !== onPage[0].botId)) {
     return null
   }
   const [run] = onPage
@@ -117,7 +119,7 @@ export function googleSetupKeyDownloadClaim(
       documentUrl
     }
     const run = claimingRun(deps, start)
-    if (!run) {
+    if (!run || !deps.canClaimLocally(run)) {
       return null
     }
     // Chromium creates the folder when it saves there.
@@ -147,7 +149,8 @@ export function googleSetupClientDownloadClaimant(
   deps: GoogleSetupKeyDownloadDeps
 ): ClientDownloadClaimant {
   return (start) => {
-    const run = claimingRun(deps, start)
+    // Declining a paired download would write it into the workspace before a pending Stop lands.
+    const run = claimingRun(deps, start, 'with-pending')
     if (!run) {
       return null
     }
@@ -206,8 +209,12 @@ async function takeKey(
       )
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
-    const key = 'reason' in download ? download : await readKey(armed, file)
-    projectId ??= 'reason' in key ? undefined : key.projectId
+    const saved = await deps.saved(armed.botId)
+    if (saved?.id !== armed.id || saved.browserPageId !== armed.browserPageId) {
+      return
+    }
+    const key = 'reason' in download ? download : await readKey(saved, file)
+    projectId = saved.projectId ?? ('reason' in key ? undefined : key.projectId)
     if (!live()) {
       return
     }
