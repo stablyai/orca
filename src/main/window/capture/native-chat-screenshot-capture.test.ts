@@ -1,5 +1,9 @@
 import { BrowserWindow } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
+import {
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
+  CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+} from '../../../shared/clipboard/clipboard-image'
 
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: vi.fn() },
@@ -101,6 +105,22 @@ describe('captureNativeChatScreenshot', () => {
     })
     expect(failed.events.at(-2)).toBe('restore')
     expect(failed.events.at(-1)).toBe('cleanup')
+  })
+
+  it('rejects oversized files before decoding or returning image bytes', async () => {
+    let decoded = false
+    const { environment } = captureEnvironment({
+      fileSize: async () => CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1,
+      readPng: async () => {
+        decoded = true
+        return new Uint8Array([1])
+      }
+    })
+    await expect(captureNativeChatScreenshot(environment)).resolves.toEqual({
+      status: 'failed',
+      detail: CLIPBOARD_IMAGE_TOO_LARGE_ERROR
+    })
+    expect(decoded).toBe(false)
   })
 
   it('does not return PNG bytes when its temporary copy cannot be removed', async () => {
