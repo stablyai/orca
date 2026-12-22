@@ -131,6 +131,11 @@ export class AcpChildSessions {
     if (child.rootSessionId !== rootSessionId) {
       return []
     }
+    // Stored facts say nothing about the child's run or calls.
+    if (child.facts) {
+      subagents.describe(child.agentId, child.facts, at)
+      return []
+    }
     const known = subagents.has(child.agentId)
     if (child.started) {
       this.replies.delete(child.agentId)

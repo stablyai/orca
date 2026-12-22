@@ -139,6 +139,7 @@ export type AcpChildSessionReport = {
   label?: string
   state?: NativeChatSubagentState
   tokens?: number
+  facts?: { model?: string; effort?: string; totalTokens?: number }
   /** The child began an execution. */
   started?: true
   /** Why a failed child failed. */

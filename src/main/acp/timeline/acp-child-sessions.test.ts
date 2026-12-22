@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
+import { createAgentChildWorkAdmission } from '../../../shared/agent-status/child-work/agent-status-child-work-admission'
+import { reconcileAgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-reconciliation'
+import { makeStructuredAgentStatusSubject } from '../../../shared/agent-status/contracts/agent-status-subject'
+import { createAgentStatusStore } from '../../../shared/agent-status/store/agent-status-store'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -140,5 +144,73 @@ describe('OpenCode child sessions', () => {
 
     const ended = lane.subagents.drainEvidence().flatMap((e) => (e.type === 'ended' ? [e] : []))
     expect(ended.map(({ lastMessage }) => lastMessage)).toEqual([kept])
+  })
+
+  it('adds facts to live and settled children without changing how they ended', () => {
+    const parent = makeStructuredAgentStatusSubject(
+      {
+        executionHostId: 'local',
+        wslDistro: null,
+        workspaceId: '/folder',
+        workspaceKind: 'folder'
+      },
+      'session-1'
+    )
+    const store = createAgentStatusStore({ epoch: 'child-facts', mode: 'authority' })
+    store.applyMutation({ parent: { subject: parent } })
+    let identity = 0
+    const admission = createAgentChildWorkAdmission(store, {
+      mintChildWorkId: () => `child-${++identity}`
+    })
+    const lane = new AcpTimelineTranslator({ sessionId: 'root', dialect: OPENCODE_ACP_DIALECT })
+    lane.openPrompt('prompt-1', 1)
+    const reconcile = (
+      evidence: Parameters<typeof reconcileAgentChildWorkEvidence>[0]['evidence']
+    ) => reconcileAgentChildWorkEvidence({ store, admission, parent, evidence, provider: 'acp' })
+    const send = (method: string, params: Record<string, unknown>, at: number) => {
+      lane.notification(method, params, at)
+      reconcile(lane.subagents.drainEvidence())
+      return store.getChildren(parent)
+    }
+    const status = (childSessionId: string, state: string, at: number) =>
+      send(
+        'opencode/session/child_update',
+        { ...child, childSessionId, type: 'status', status: state },
+        at
+      )
+    const facts = (childSessionId: string, totalTokens: number, at: number) =>
+      send(
+        'orca/opencode/child_facts',
+        { rootSessionId: 'root', childSessionId, model: 'model-a', effort: 'high', totalTokens },
+        at
+      )
+
+    expect(facts('unknown', 5, 2)).toEqual([])
+    status('child', 'running', 3)
+    expect(facts('child', 10, 4)).toMatchObject([
+      { membership: 'live', model: 'model-a', effort: 'high', totalTokens: 10 }
+    ])
+    const [ended] = status('child', 'completed', 5)
+    const [updated] = facts('child', 100_000, 6)
+    expect(updated).toEqual({ ...ended, totalTokens: 100_000, revision: updated.revision })
+    // Cumulative: a late, lower report never shrinks the total.
+    expect(facts('child', 99_999, 7)[0].totalTokens).toBe(100_000)
+
+    const stopped = status('other', 'running', 8)[1]
+    reconcile([
+      {
+        type: 'stop-acknowledged',
+        observedAt: 9,
+        childWorkId: stopped.childWorkId,
+        handleId: 'other',
+        invocation: stopped.invocation
+      }
+    ])
+    expect(facts('other', 7, 10)[1]).toMatchObject({
+      outcome: 'cancelled',
+      outcomeBasis: 'stop-acknowledged',
+      settledAt: 9,
+      totalTokens: 7
+    })
   })
 })
