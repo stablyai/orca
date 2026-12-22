@@ -18,10 +18,21 @@ const ADE_FLAGS = [
   'relay',
   'grant-desktop-control',
   'rotate',
-  'device-id'
+  'device-id',
+  'shell'
 ]
 
 export const ADE_COMMAND_SPECS: CommandSpec[] = [
+  {
+    path: ['ade', 'env'],
+    summary: 'Print the isolated Persistant ADE provider environment',
+    usage: 'orca ade env [--shell] [--json]',
+    allowedFlags: ADE_FLAGS,
+    notes: [
+      'Use `eval "$(orca ade env --shell)"` on the ADE server before `orca account list` or `orca account add`.',
+      'The exported HOME, Codex, Claude and Orca data roots are all under .persistant-ade.'
+    ]
+  },
   {
     path: ['ade', 'runtime', 'stage'],
     summary: 'Copy an orcad runtime into the isolated Persistant ADE runtime directory',

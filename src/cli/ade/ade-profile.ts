@@ -123,6 +123,20 @@ export function buildAdeEnvironment(
   }
 }
 
+function quotePosix(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`
+}
+
+/** Render a shell snippet that selects only the isolated ADE provider environment. */
+export function renderAdeShellEnvironment(
+  profile: AdeProfile,
+  pathValue = process.env.PATH ?? ''
+): string {
+  return Object.entries(buildAdeEnvironment(profile, pathValue))
+    .map(([key, value]) => `export ${key}=${quotePosix(value)}`)
+    .join('\n')
+}
+
 export function assertAdeEnvironment(
   environment: NodeJS.ProcessEnv,
   officialHomeDir = homedir()

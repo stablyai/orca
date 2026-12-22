@@ -86,6 +86,20 @@ orca ade service uninstall
 
 ADE 不共享完整的 `~/.claude` 或 `~/.codex`。这些目录包含会话记录、SQLite、锁文件和运行状态。后续接入真实 AI 账号时，应把凭据复制到 `provider-home/.claude` 和 `provider-home/.codex`，或者在 ADE 的独立环境中重新登录。复制前需要先确认各工具的凭据文件格式和刷新策略。
 
+### 在 ADE 中登录和管理 AI 账号
+
+不要在未切换环境的服务器 shell 中执行 `orca account add`。先加载 ADE 自己的环境。
+
+```bash
+eval "$(orca ade env --shell)"
+orca account list
+orca account add --agent claude
+orca account add --agent codex
+```
+
+这些命令会把账号写入 `~/.persistant-ade/provider-home` 和 ADE 数据根。官方 Orca 使用的
+`~/.claude`、`~/.codex` 和 `~/.orca` 不会被读取或修改。关闭当前 shell 后环境变量也会消失。
+
 ## 当前边界
 
 - 当前实现先完成独立服务和配置边界，尚未安装到服务器

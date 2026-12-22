@@ -10,7 +10,7 @@ import {
   stageAdeRuntime,
   uninstallAdeService
 } from './ade-service'
-import { buildAdeEnvironment, resolveAdeProfile } from './ade-profile'
+import { buildAdeEnvironment, renderAdeShellEnvironment, resolveAdeProfile } from './ade-profile'
 
 function optionalString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined
@@ -84,6 +84,24 @@ async function delegatePairing(
 }
 
 export const ADE_HANDLERS: Record<string, CommandHandler> = {
+  'ade env': async ({ flags, json }) => {
+    const shell = flags.get('shell')
+    if (json && shell !== undefined) {
+      throw new RuntimeClientError('invalid_argument', 'Use either --json or --shell, not both.')
+    }
+    if (shell !== undefined && shell !== true && shell !== 'posix') {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'ADE shell output currently supports POSIX only.'
+      )
+    }
+    const profile = profileFromFlags(flags)
+    if (shell !== undefined) {
+      console.log(renderAdeShellEnvironment(profile))
+      return
+    }
+    emit({ profile, environment: buildAdeEnvironment(profile) }, json)
+  },
   'ade runtime stage': async ({ flags, json }) => {
     const sourceEntry = optionalString(flags.get('source'))
     if (!sourceEntry) {

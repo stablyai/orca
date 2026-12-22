@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { assertAdeEnvironment, buildAdeEnvironment, resolveAdeProfile } from './ade-profile'
+import {
+  assertAdeEnvironment,
+  buildAdeEnvironment,
+  renderAdeShellEnvironment,
+  resolveAdeProfile
+} from './ade-profile'
 
 describe('Persistant ADE profile isolation', () => {
   it('creates independent data, runtime and provider roots', () => {
@@ -40,5 +45,13 @@ describe('Persistant ADE profile isolation', () => {
         '/home/alice'
       )
     ).toThrow(/official Orca directory/)
+  })
+
+  it('renders a safe shell environment for isolated account management', () => {
+    const profile = resolveAdeProfile({ homeDir: "/home/alice/o'connor" })
+    const shell = renderAdeShellEnvironment(profile, '/usr/bin:/opt/agent tools')
+    expect(shell).toContain("export HOME='/home/alice/o'\\''connor/.persistant-ade/provider-home'")
+    expect(shell).toContain("export ORCA_USER_DATA='/home/alice/o'\\''connor/.persistant-ade/data'")
+    expect(shell).toContain("export PATH='/usr/bin:/opt/agent tools'")
   })
 })
