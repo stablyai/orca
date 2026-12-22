@@ -40,6 +40,9 @@ export type RpcDispatchStreamingOptions = Pick<
   /** In-process callers: runs after admission and feature waits, just before the handler; a throw
    *  refuses the call (a plugin revoked while its call waited). */
   beforeInvoke?: () => void
+  /** In-process callers: awaited once the request's receipt is held, before a unary handler runs. A
+   *  throw leaves no effect and no receipt; a replayed receipt skips it. */
+  beforeEffect?: () => Promise<void>
   /** In-process callers: sees a unary handler's own throw before it becomes an error answer. */
   onHandlerError?: (error: unknown) => void
 }

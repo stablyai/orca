@@ -260,40 +260,45 @@ export class RpcDispatcher {
       context,
       legacyCoordinator,
       (callerFingerprint, mutation) => {
-        const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
-        // With main owning the layout, no reply goes out before the writes its call queued commit.
-        // A layout-write method's reply already waits, and names the frame after its writes.
-        const answer = (call: () => unknown): unknown =>
-          method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
-        return runWithActiveRpcCaller(
-          context.caller,
-          () =>
-            answer(() =>
-              method.handler(effectiveParams, {
-                ...context,
-                authenticatedCallerFingerprint:
-                  mutation?.identity.callerFingerprint ?? callerFingerprint,
-                recordMutationReceipt: mutation?.recordReceipt,
-                markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
-                markMutationEffectPossible: mutation?.markEffectPossible,
-                checkpointMutationReceipt: mutation?.checkpointReceipt,
-                pendingMutationCheckpoint: mutation?.pendingCheckpoint,
-                orchestrationMutation: mutation?.identity,
-                replayedMutationReceipt: mutation?.replayedReceipt,
-                legacyCoordinatorRunId,
-                legacyCoordinatorAuthority: legacyCoordinator?.authority,
-                revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
-                orchestrationCompatibilityCallerAuthority:
-                  compatibility.orchestrationCompatibilityCallerAuthority,
-                orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
-              })
-            ),
-          request.orchestrationCompatibilityEvidence?.agentSessionId,
-          context.deviceSelf?.clientInstanceId(),
-          context.clientKind === 'mobile' &&
-            context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
-            MOBILE_TASK_FILE_METHODS.has(request.method)
-        )
+        const run = (): unknown => {
+          const legacyCoordinatorRunId = legacyCoordinator?.revalidate()
+          // With main owning the layout, no reply goes out before the writes its call queued commit.
+          // A layout-write method's reply already waits, and names the frame after its writes.
+          const answer = (call: () => unknown): unknown =>
+            method.answersLayoutWrite !== true ? afterRequestWrites(async () => call()) : call()
+          return runWithActiveRpcCaller(
+            context.caller,
+            () =>
+              answer(() =>
+                method.handler(effectiveParams, {
+                  ...context,
+                  authenticatedCallerFingerprint:
+                    mutation?.identity.callerFingerprint ?? callerFingerprint,
+                  recordMutationReceipt: mutation?.recordReceipt,
+                  markWorkerDoneMutationEffectFree: mutation?.markWorkerDoneEffectFree,
+                  markMutationEffectPossible: mutation?.markEffectPossible,
+                  checkpointMutationReceipt: mutation?.checkpointReceipt,
+                  pendingMutationCheckpoint: mutation?.pendingCheckpoint,
+                  orchestrationMutation: mutation?.identity,
+                  replayedMutationReceipt: mutation?.replayedReceipt,
+                  legacyCoordinatorRunId,
+                  legacyCoordinatorAuthority: legacyCoordinator?.authority,
+                  revalidateLegacyCoordinator: legacyCoordinator?.revalidate,
+                  orchestrationCompatibilityCallerAuthority:
+                    compatibility.orchestrationCompatibilityCallerAuthority,
+                  orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+                })
+              ),
+            request.orchestrationCompatibilityEvidence?.agentSessionId,
+            context.deviceSelf?.clientInstanceId(),
+            context.clientKind === 'mobile' &&
+              context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
+              MOBILE_TASK_FILE_METHODS.has(request.method)
+          )
+        }
+        return options?.beforeEffect && mutation?.replayedReceipt === undefined
+          ? options.beforeEffect().then(run)
+          : run()
       }
     )
     if (request.method.startsWith('orchestration.')) {

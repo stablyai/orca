@@ -23,6 +23,7 @@ import {
   claudeAtRestDiscovery,
   codexAtRestSkillRoots
 } from './structured-agent-at-rest-discovery'
+import { codexOrchestrationBridge } from '../../../mcp-servers/orchestration-bridge/orchestration-bridge-slot'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
@@ -96,6 +97,7 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
             ? { prepareLaunchAccountHome: deps.prepareLaunchAccountHome }
             : {}),
           ...(deps.resolveCodexCommand ? { resolveCommand: deps.resolveCodexCommand } : {}),
+          orchestrationBridge: codexOrchestrationBridge,
           ...(deps.sharedCodexServers ? { sharedServers: deps.sharedCodexServers } : {}),
           ...optionalBackgroundCompaction(deps.nativeChatBackgroundCompaction)
         })
@@ -129,6 +131,12 @@ function createCodexAdapter(context: StructuredAgentAdapterContext): StructuredA
       queueMicrotask(() => host()?.publishWorkChanged(sessionId)),
     logger: deps.logger,
     onEvent: (event) => {
+      if (event.type === 'ended') {
+        codexOrchestrationBridge()?.revokeSession(
+          event.sessionId,
+          'fence' in event ? event.fence : undefined
+        )
+      }
       // Every exit, expected or not: the host ends that child's record.
       if (event.type === 'options-reported' || (event.type === 'ended' && 'cause' in event)) {
         context.deliverLifecycle(event)

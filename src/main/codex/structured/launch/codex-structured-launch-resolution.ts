@@ -6,6 +6,11 @@ import { pooledRelayRunOf as codexPooledRunOf } from '../../../provider-relay/pr
 import { pinProviderRelayFront } from '../../../provider-relay/provider-relay-front-pins'
 import { agentOwnMcpServerNames } from '../../../mcp-servers/agent-own-mcp-server-names'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
+import {
+  codexBridgeLaunch,
+  codexBridgeThreadConfig
+} from '../../../mcp-servers/orchestration-bridge/codex-bridge-launch'
+import type { CodexOrchestrationBridge } from '../../../mcp-servers/orchestration-bridge/orchestration-bridge-slot'
 import { pathEnvRelativeTo } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import {
@@ -76,6 +81,7 @@ export type CodexStructuredLaunchPartDeps = {
   sharedServers?: () => boolean
   /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
   backgroundCompaction?: () => boolean
+  orchestrationBridge?: () => CodexOrchestrationBridge | null
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -227,15 +233,23 @@ export function codexStructuredLaunchPart(
     // Codex merges a same-named server from Orca into one of its own, so that one runs alone.
     // Its tools may take the daemon's front unless the run is kept on a shared server, which has
     // none; a launch given one runs on its own relayed app-server even with sharing on (opener).
-    const offered = await basis.toolServers(!configuredProgram && !kept && !basis.start?.passive)
-    const tools = await deliverHostMcpServers(record.sessionId, 'Codex', offered, async () => [
+    const bridge = codexBridgeLaunch(deps.orchestrationBridge?.() ?? null, basis, {
+      kept,
+      launchDirectory
+    })
+    const offered = await basis.toolServers(
+      !configuredProgram && !kept && !basis.start?.passive && !bridge.offered
+    )
+    const own = async (): Promise<string[]> => [
       ...(await agentOwnMcpServerNames(
         'codex',
         { ...environment, CODEX_HOME: codexHome, ORCA_CODEX_HOME: undefined },
         launchDirectory
       )),
       ...codexArgsMcpServerNames(args)
-    ])
+    ]
+    const delivered = await deliverHostMcpServers(record.sessionId, 'Codex', offered, own)
+    const tools = await bridge.addTo(delivered, { codexHome, own })
     // A front only the skipped host servers needed isn't this launch's: it may share a server.
     if (offered.front !== null && !tools.usesRelay) {
       pinProviderRelayFront(record.sessionId, null)
@@ -244,12 +258,14 @@ export function codexStructuredLaunchPart(
       ? codexReadOnlyThreadConfig(basis.readOnly)
       : tools.servers.length > 0
         ? await import('../../../bots/bot-tools-codex').then(
-            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) =>
-              codexBotToolsThreadConfig(
+            async ({ codexBotToolsThreadConfig, readCodexStdioToolNames }) => ({
+              ...codexBotToolsThreadConfig(
                 tools,
                 await readCodexStdioToolNames(codexHome),
                 record.sessionId
-              )
+              ),
+              ...codexBridgeThreadConfig(tools)
+            })
           )
         : null
     // Codex saves a thread at its first turn; one that exchanged a turn lost its history, not nothing.

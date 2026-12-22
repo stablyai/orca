@@ -170,6 +170,22 @@ export class SessionMcpTools {
     )
   }
 
+  /** With a server whose token only this launch's own config carries, never its environment. */
+  withAppBoundServer(server: BotToolServer): SessionMcpTools {
+    if (this.front !== null) {
+      throw new Error('A launch on a daemon tool front cannot take a server bound to this app')
+    }
+    return new SessionMcpTools(
+      [...this.servers, server],
+      this.env,
+      this.commandEnv,
+      true,
+      this.hostNames,
+      null,
+      this.botId
+    )
+  }
+
   /**
    * The launch carries a token this run of Orca's tool relay issued (a bot's, or a delivered server
    * addressed through the relay), which ends with this app; one a daemon start holds behind its front

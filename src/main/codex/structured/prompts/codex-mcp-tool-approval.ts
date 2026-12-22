@@ -2,6 +2,7 @@ import {
   readRecord,
   readString as readRecordString
 } from '../../app-server/codex-item-field-readers'
+import { ORCHESTRATION_BRIDGE_SERVER_NAME } from '../../../mcp-servers/orchestration-bridge/orchestration-bridge-name'
 
 /** Same test as Codex's own TUI: an MCP tool-call approval with no form fields to fill. */
 export function isCodexMcpToolApproval(params: unknown): boolean {
@@ -30,6 +31,10 @@ export type CodexMcpToolApprovalDecision = 'accept' | 'acceptForSession' | 'canc
 
 /** Codex's TUI offers Allow and Cancel, plus Allow for this session only when the request allows it. */
 export function codexMcpToolApprovalDecisions(params: unknown): CodexMcpToolApprovalDecision[] {
+  // Every bot message is its own decision.
+  if (readRecordString(readRecord(params), 'serverName') === ORCHESTRATION_BRIDGE_SERVER_NAME) {
+    return ['accept', 'cancel']
+  }
   const persist = readRecord(readRecord(params)._meta).persist
   const persistsSession = Array.isArray(persist)
     ? persist.includes('session')
