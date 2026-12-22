@@ -10,10 +10,7 @@ import {
   hydrateSavedMobileNativeChatInFlightAnnotations,
   readMobileNativeChatInFlightAnnotationsByScope
 } from './mobile-native-chat-in-flight-annotations'
-import {
-  restoreMobileNativeChatDraftAnnotations,
-  restoreSavedMobileNativeChatDraftAnnotations
-} from './mobile-native-chat-draft-annotations'
+import { restoreSavedMobileNativeChatDraftAnnotations } from './mobile-native-chat-draft-annotations'
 import { setMobileNativeChatAnnotationsSource } from './mobile-native-chat-annotations-persistence'
 import {
   buildMobileNativeChatSavedTabAnnotations,
@@ -60,10 +57,10 @@ setMobileNativeChatAnnotationsSource({
     if (saved.inFlight?.length) {
       hydrateSavedMobileNativeChatInFlightAnnotations(scope, saved.inFlight)
     }
-    if (merge) {
-      restoreMobileNativeChatDraftAnnotations(scope, saved.annotations)
-    } else {
-      restoreSavedMobileNativeChatDraftAnnotations(scope, saved.annotations)
-    }
+    restoreSavedMobileNativeChatDraftAnnotations(
+      scope,
+      saved.annotations,
+      merge ? 'annotations' : 'none'
+    )
   }
 })

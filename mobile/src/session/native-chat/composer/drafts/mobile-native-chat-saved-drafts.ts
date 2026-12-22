@@ -21,6 +21,7 @@ export type MobileNativeChatInFlightSend = {
   targetUnavailable?: boolean
   text: string
   omitFromHistory?: boolean
+  legacyText?: string
   composerText?: string
   annotations?: readonly MobileNativeChatDraftAnnotation[]
   skills: readonly AgentJournalSkillRef[]
@@ -107,11 +108,22 @@ function historyPolicy(value: Record<string, unknown>, text: string) {
   return /^> [^\n]*\n(?:>[^\n]*\n)*\n\S/m.test(text) ? { omitFromHistory: true } : {}
 }
 
+function parseBody(value: Record<string, unknown>) {
+  if (typeof value.privateSuffix === 'string') {
+    const prefix = typeof value.text === 'string' ? value.text : ''
+    return { text: prefix + value.privateSuffix, omitFromHistory: true }
+  }
+  return typeof value.text === 'string'
+    ? { text: value.text, ...historyPolicy(value, value.text) }
+    : null
+}
+
 function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightSend | null {
+  const body = parseBody(send)
   if (
     typeof send.id !== 'string' ||
     (send.kind !== 'terminal' && send.kind !== 'structured') ||
-    typeof send.text !== 'string' ||
+    !body ||
     typeof send.normalizedText !== 'string'
   ) {
     return null
@@ -120,8 +132,10 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   return {
     id: send.id,
     kind: send.kind,
-    text: send.text,
-    ...historyPolicy(send, send.text),
+    ...body,
+    ...(typeof send.privateSuffix === 'string' && typeof send.text === 'string'
+      ? { legacyText: send.text }
+      : {}),
     ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
       ? { targetUnavailable: true }
       : {}),
@@ -164,13 +178,13 @@ const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection 
 }
 
 function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueuedSend | null {
-  if (typeof send.text !== 'string') {
+  const body = parseBody(send)
+  if (!body) {
     return null
   }
   const targetSelection = parseTarget(send.targetSelection)
   return {
-    text: send.text,
-    ...historyPolicy(send, send.text),
+    ...body,
     ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
       ? { targetUnavailable: true }
       : {}),
@@ -192,13 +206,16 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     return saved
   }
   for (const [tabId, draft] of Object.entries(value.chatDrafts)) {
-    if (!isRecord(draft) || typeof draft.text !== 'string') {
+    if (!isRecord(draft)) {
+      continue
+    }
+    const body = parseBody(draft)
+    if (!body) {
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
     const parsed: MobileNativeChatSavedDraft = {
-      text: draft.text,
-      ...historyPolicy(draft, draft.text),
+      ...body,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
       images: parseList(draft.images, parseImage),
@@ -240,8 +257,8 @@ export function buildMobileNativeChatSavedDraft(input: {
   const sending = new Set(
     input.inFlight.flatMap((send) => [...send.images, ...send.files]).map((chip) => chip.path)
   )
-  const inFlight = input.inFlight.map(
-    ({ annotations: _annotations, composerText: _composerText, ...send }) => send
+  const inFlight = input.inFlight.map(({ annotations, composerText: _composerText, ...send }) =>
+    annotations?.length ? { ...send, omitFromHistory: true } : send
   )
   const draft: MobileNativeChatSavedDraft = {
     text: input.text,
@@ -259,8 +276,28 @@ export function buildMobileNativeChatSavedDraft(input: {
   return isSavedDraftKept(draft) ? draft : null
 }
 
+// Older clients resubmit 'text' to shared history. Only expose separately captured composer prose.
+function storedDraft(draft: MobileNativeChatSavedDraft) {
+  return {
+    ...draft,
+    ...(draft.omitFromHistory ? { text: '', privateSuffix: draft.text } : {}),
+    inFlight: draft.inFlight.map(({ legacyText, ...send }) => {
+      if (!send.omitFromHistory) {
+        return send
+      }
+      const text = legacyText && send.text.startsWith(legacyText) ? legacyText : undefined
+      return { ...send, text, privateSuffix: send.text.slice(text?.length ?? 0) }
+    }),
+    queued: draft.queued?.map((send) =>
+      send.omitFromHistory ? { ...send, text: undefined, privateSuffix: send.text } : send
+    )
+  }
+}
+
 export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): unknown {
-  return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
+  return drafts.size === 0
+    ? null
+    : { chatDrafts: Object.fromEntries([...drafts].map(([id, draft]) => [id, storedDraft(draft)])) }
 }
 
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.

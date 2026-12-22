@@ -97,6 +97,9 @@ export function beginMobileNativeChatInFlightSend(
       id,
       kind,
       text,
+      ...(carriedAnnotations && !origin.omitFromHistory
+        ? { legacyText: carriedAnnotations.composerText.trim() }
+        : {}),
       skills: queued?.skills ?? inputs.skills,
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),

@@ -23,7 +23,7 @@ import {
   readUnsettledInFlightAnnotationIds
 } from './mobile-native-chat-in-flight-annotations'
 
-const touchedAnnotationScopes = new Set<string>()
+const clearedAnnotationScopes = new Set<string>()
 
 function resolveDestination(
   target: string | MobileNativeChatDraftDestination
@@ -33,7 +33,7 @@ function resolveDestination(
 
 export function retireMobileNativeChatAnnotationTracking(scope: string): void {
   clearAnnotationTombstones(scope)
-  touchedAnnotationScopes.delete(scope)
+  clearedAnnotationScopes.delete(scope)
 }
 
 export function addMobileNativeChatDraftAnnotation(
@@ -48,7 +48,6 @@ export function addMobileNativeChatDraftAnnotation(
   if (!created) {
     return null
   }
-  touchedAnnotationScopes.add(destination.scope)
   updateMobileNativeChatDraftInputs(
     destination,
     (current) => ({
@@ -70,7 +69,6 @@ export function updateMobileNativeChatDraftAnnotationItem(
   if (!destination.active) {
     return
   }
-  touchedAnnotationScopes.add(destination.scope)
   updateMobileNativeChatDraftInputs(
     destination,
     (current) => {
@@ -89,7 +87,6 @@ export function removeMobileNativeChatDraftAnnotationItem(
   if (!destination.active) {
     return
   }
-  touchedAnnotationScopes.add(destination.scope)
   const protectedIds = readUnsettledInFlightAnnotationIds(destination.scope)
   recordDeletedAnnotationIds(destination.scope, [id], protectedIds)
   pruneInFlightSendAnnotations(destination.scope, new Set([id]))
@@ -110,7 +107,7 @@ export function clearMobileNativeChatDraftAnnotations(
   if (!destination.active) {
     return
   }
-  touchedAnnotationScopes.add(destination.scope)
+  clearedAnnotationScopes.add(destination.scope)
   const protectedIds = readUnsettledInFlightAnnotationIds(destination.scope)
   const currentIds = readMobileNativeChatDraftInputs(destination.scope).annotations.map(
     (note) => note.id
@@ -144,10 +141,10 @@ export function consumeMobileNativeChatDraftAnnotations(
   )
 }
 
-/** Restores submitted annotations on rejection or unconfirmed return without duplicating by id or resurrecting deleted notes. */
 export function restoreMobileNativeChatDraftAnnotations(
   target: string | MobileNativeChatDraftDestination,
-  submitted: readonly MobileNativeChatDraftAnnotation[]
+  submitted: readonly MobileNativeChatDraftAnnotation[],
+  persist: 'annotations' | 'none' = 'annotations'
 ): void {
   if (submitted.length === 0) {
     return
@@ -163,28 +160,19 @@ export function restoreMobileNativeChatDraftAnnotations(
       ...current,
       annotations: restoreMobileAnnotations(current.annotations, submitted, deletedIds)
     }),
-    'annotations'
+    persist
   )
 }
 
-/** Restores annotations loaded from persistent storage unless this tab already saw local annotation activity. */
+// Only Clear all discards notes whose ids were still unknown when the user acted.
 export function restoreSavedMobileNativeChatDraftAnnotations(
   scope: string,
-  saved: readonly MobileNativeChatDraftAnnotation[]
+  saved: readonly MobileNativeChatDraftAnnotation[],
+  persist: 'annotations' | 'none' = 'none'
 ): void {
-  if (
-    saved.length === 0 ||
-    touchedAnnotationScopes.has(scope) ||
-    readMobileNativeChatDraftInputs(scope).annotations.length > 0
-  ) {
-    return
+  if (!clearedAnnotationScopes.has(scope)) {
+    restoreMobileNativeChatDraftAnnotations(scope, saved, persist)
   }
-  updateMobileNativeChatDraftInputs(
-    scope,
-    (current) =>
-      current.annotations.length > 0 ? current : { ...current, annotations: [...saved] },
-    'none'
-  )
 }
 
 export function composerDraftTextForSend(
