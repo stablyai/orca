@@ -1,6 +1,7 @@
 // A tool this chat's bot gave itself: a capsule once it's added and needs nothing, a status card while it
-// needs a sign-in or can't be reached. Its details sheet holds the paste-back from the browser and Remove.
+// needs a sign-in or can't be reached. Its details sheet holds when it was added, the paste-back and Remove.
 import { useCallback, useEffect, useState } from 'react'
+import { Text } from 'react-native'
 import { KeyRound, Wrench } from 'lucide-react-native'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { botToolAddedCardView } from '../../../../../../src/shared/bots/bot-tool-added-card-view'
@@ -18,12 +19,15 @@ import { botToolSignInActionLabel, botToolSignInLine } from '../../../../bots/to
 import { useBotToolPhoneSignIn } from '../../../../bots/tools/use-bot-tool-phone-sign-in'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
 import {
   MobileNativeChatDetailsSheet,
   useMobileNativeChatDetailsSheet
 } from '../kit/MobileNativeChatDetailsSheet'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
+import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
+import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { mobileBotToolAddedSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { MobileBotToolAddedSheetBody } from './MobileBotToolAddedSheet'
@@ -53,11 +57,14 @@ function needsYouTitle(face: BotToolSignInFace | null, tool: string, t: Translat
 
 export function MobileBotToolAddedCard({
   added,
+  timestamp,
   fontScale
 }: {
   added: NativeChatBotCardValues['toolAdded']
+  timestamp: number | null
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
   const client = host?.client ?? null
@@ -131,30 +138,53 @@ export function MobileBotToolAddedCard({
   }, [attempting, show])
   const needsYou = view.present ? needsYouTitle(face, title, t) : null
   const shownError = error ?? signIn.error
-  const details = view.present ? (
+  const hasTimestamp = timestamp != null && Number.isFinite(timestamp)
+  const time = useMobileMessageTime(sheet.open && hasTimestamp)
+  const addedTime = hasTimestamp ? time.dayLabel(timestamp) : ''
+  const addedTimeFull = addedTime && hasTimestamp ? time.full(timestamp) : undefined
+  const canOpen = view.present || Boolean(addedTime)
+  const details = canOpen ? (
     <MobileNativeChatDetailsSheet sheet={sheet} title={title} subtitle={subtitle || undefined}>
-      <MobileBotToolAddedSheetBody
-        line={line}
-        signIn={signIn}
-        action={action}
-        address={address}
-        onAddress={setAddress}
-        onRemove={remove}
-        removeLabel={say('remove')}
-        busy={busy}
-        error={shownError}
-        fontScale={fontScale}
-      />
+      {addedTime && !(view.present && attempting) ? (
+        <Text
+          style={[styles.addedAt, chatMetaType(fontScale)]}
+          accessibilityLabel={addedTimeFull ? `${say('added')}, ${addedTimeFull}` : undefined}
+        >
+          {`${say('added')} · ${addedTime}`}
+        </Text>
+      ) : null}
+      {view.present ? (
+        <MobileBotToolAddedSheetBody
+          line={line}
+          signIn={signIn}
+          action={action}
+          address={address}
+          onAddress={setAddress}
+          onRemove={remove}
+          removeLabel={say('remove')}
+          busy={busy}
+          error={shownError}
+          fontScale={fontScale}
+        />
+      ) : null}
     </MobileNativeChatDetailsSheet>
   ) : null
   const testID = `bot-tool-added-card:${tool.name}`
   if (!needsYou) {
+    const capsuleLabel = `${view.lead} ${title}`
     return (
       <>
         <MobileNativeChatCapsules>
           <MobileNativeChatCapsule
-            label={`${view.lead} ${title}`}
-            onPress={view.present ? show : undefined}
+            label={capsuleLabel}
+            accessibilityLabel={
+              addedTimeFull
+                ? [capsuleLabel, own !== null && !live && say('added'), addedTimeFull]
+                    .filter(Boolean)
+                    .join(', ')
+                : undefined
+            }
+            onPress={canOpen ? show : undefined}
             fontScale={fontScale}
             testID={testID}
           />
@@ -187,3 +217,7 @@ export function MobileBotToolAddedCard({
     </>
   )
 }
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  addedAt: { color: colors.textMuted, fontVariant: ['tabular-nums'] }
+}))
