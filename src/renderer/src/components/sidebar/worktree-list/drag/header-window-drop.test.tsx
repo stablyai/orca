@@ -4,6 +4,7 @@ import { useRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -33,6 +34,7 @@ const repo = (id: string, projectGroupId: string | null, more: Partial<Repo> = {
 const worktree = (repoId: string, name: string, more: Partial<Worktree> = {}) =>
   ({ id: `${repoId}::/${name}`, repoId, hostId: 'local', displayName: name, ...more }) as Worktree
 const folder = { id: 'notes', name: 'notes', projectGroupId: 'outer' } as FolderWorkspace
+const browserTab = { id: 'page' } as AppState['browserTabsByWorktree'][string][number]
 // oxlint-enable typescript/consistent-type-assertions
 
 function setOwned(workspaceKeys: readonly string[]): void {
@@ -179,7 +181,7 @@ it.each(['groups', 'hosts'] as const)(
 )
 
 it('opens a new window on a workspace that is awake', async () => {
-  useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [{ id: 'page' }] } } as never)
+  useAppStore.setState({ browserTabsByWorktree: { 'api::/main': [browserTab] } })
   projectGroupWindowDrop.onWindowDrop(released, 'outer')
   await act(async () => {})
 

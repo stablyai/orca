@@ -35,15 +35,18 @@ export function useHeaderDropHighlight() {
           return
         }
         // Made on the first move: scrolling can unmount the header before the pointer leaves.
-        const copy = (copyRef.current ??= createSidebarDragPreview({
-          sourceRow: lifted.handleEl,
-          pointerX: lifted.startX,
-          pointerY: lifted.startY,
-          draggedCount: 1
-        }))
+        const copy =
+          copyRef.current ??
+          createSidebarDragPreview({
+            sourceRow: lifted.handleEl,
+            pointerX: lifted.startX,
+            pointerY: lifted.startY,
+            draggedCount: 1
+          })
+        copyRef.current = copy
         const { clientX: pointerX, clientY: pointerY } = event
         const outside = isOutsideDropWindow(pointerX, pointerY)
-        copy.preview.style.display = outside ? '' : 'none'
+        copy.preview.style.setProperty('display', outside ? '' : 'none')
         updateSidebarDragPreviewPosition({ ...copy, pointerX, pointerY })
         tracker.update(event, source, outside ? copy : undefined)
       },
