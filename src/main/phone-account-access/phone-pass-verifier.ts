@@ -52,7 +52,7 @@ export class PhonePassVerifier {
     }
     const fetched = await this.fetchKeys()
     const found = this.check(token)
-    return fetched || (typeof found !== 'string' && age <= KEEP_MS) ? found : 'try_again'
+    return fetched || (found !== 'bad_pass' && age <= KEEP_MS) ? found : 'try_again'
   }
 
   private check(token: string): PhonePass | 'bad_pass' | 'pass_expired' {

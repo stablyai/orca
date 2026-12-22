@@ -785,7 +785,35 @@ describe('a phone that asks to open this computer', () => {
     auth.beforeAnswer = () => vi.setSystemTime(Date.now() + 2 * MINUTE_MS)
     cloud.asks = [ask({ requestId: 'open-2', phonePass: short })]
     await wakeUp()
-    expect(cloud.answers).toHaveLength(1)
+    expect(cloud.answers.slice(1)).toEqual([
+      { id: 'open-2', answer: { v: 1, state: 'refused', reason: 'pass_expired' } }
+    ])
+    expect(rows()).toHaveLength(1)
+  })
+
+  it('is refused when its pass runs out while its code is being made', async () => {
+    await start()
+    onMint = () => vi.setSystemTime(Date.now() + 10 * MINUTE_MS)
+    cloud.asks = [ask({ phonePass: pass({ exp: Math.floor(Date.now() / 1000) + 60 }) })]
+    await wakeUp()
+    expect(cloud.answers.map(({ answer }) => answer)).toEqual([
+      { v: 1, state: 'refused', reason: 'pass_expired' }
+    ])
+    expect(rows()).toEqual([])
+  })
+
+  it('never gets, or passes on, a code made for another phone under the same request', async () => {
+    cloud.keepsAsks = true
+    await start()
+    cloud.answerStatus = 429
+    cloud.asks = [ask()]
+    await wakeUp()
+    cloud.answerStatus = 204
+    const other = pass({ sid: 'rtf_second', phoneKey: b64(thief.publicKey) })
+    cloud.asks = [ask({ phonePass: other })]
+    await wakeUp()
+    expect(cloud.answers[1].answer).toEqual({ v: 1, state: 'refused', reason: 'bad_pass' })
+    expect(rows()).toEqual([])
   })
 
   it('asks the sign-in service at most once a minute, however many bad passes arrive', async () => {

@@ -243,18 +243,27 @@ export class PhoneAccountAccess {
     if (pass === 'try_again') {
       return ANSWER_RETRY_MS
     }
-    const refusal = () =>
-      typeof pass === 'string'
-        ? pass
-        : phoneOpenRefusal({
-            phone: pass,
-            account: cloud.signedInAccount(),
-            removedSessionIds,
-            kind,
-            relayBlocked: relayBlocked()
-          })
-    let reason = refusal()
     let code = this.codes.get(requestId) ?? null
+    const refusal = () => {
+      if (typeof pass === 'string') {
+        return pass
+      }
+      if (code && code.phoneKey !== pass.phoneKey) {
+        return 'bad_pass'
+      }
+      // Making the code takes time too.
+      if (pass.until <= Date.now()) {
+        return 'pass_expired'
+      }
+      return phoneOpenRefusal({
+        phone: pass,
+        account: cloud.signedInAccount(),
+        removedSessionIds,
+        kind,
+        relayBlocked: relayBlocked()
+      })
+    }
+    let reason = refusal()
     if (!reason && !code && typeof pass !== 'string') {
       code = await makePhoneCode(this.deps, request, pass)
       // Signed out, switched off or ruled out while the code was made.

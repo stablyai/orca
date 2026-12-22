@@ -10,6 +10,8 @@ import type { PhonePass } from './phone-pass-verifier'
 export type MadeCode = {
   answer: ComputerOpenAnswer
   deviceId: string
+  /** The key it is sealed to: no other phone gets it, whatever request Orca Cloud lists it under. */
+  phoneKey: string
   expiresAt: number
   /** Whether the cloud took it; unknown when its reply was lost. */
   taken: boolean | 'unknown'
@@ -35,6 +37,7 @@ export async function makePhoneCode(
     return {
       answer: { v: 1, state: 'opened', sealedCode },
       deviceId,
+      phoneKey: pass.phoneKey,
       expiresAt: request.expiresAt,
       taken: false
     }
