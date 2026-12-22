@@ -11,14 +11,16 @@ import {
 import type { CodexHookAnswer } from '../../trust/hooks/codex-hook-trust-derivation'
 import { reconcileRealHomeCodexHookEntries } from './codex-real-home-hook-install'
 
-type HookResult = AgentHookInstallStatus | void
+type HookStatus = AgentHookInstallStatus | void
+/** Accounts can switch while a repair waits, so a failure names the home it belongs to. */
+type HookResult = { status: AgentHookInstallStatus; home: CodexHookHomeChoice } | undefined
 
 type ReconcileConfig = {
   isEnabled: () => boolean
   onDisabled?: () => void
   isAdmitted?: () => boolean
   resolveAccountHomes?: () => string[]
-  prepareManagedHome?: (home: string) => Promise<HookResult>
+  prepareManagedHome?: (home: string) => Promise<HookStatus>
   /** Next native pane's CODEX_HOME; null for ~/.codex, throws while unknown. */
   resolveLaunchHome: () => string | null
 }
@@ -39,7 +41,7 @@ let rerun = false
 // Retain conversion requests while hooks are off or another home is selected.
 let convertRequested = false
 let prepareManagedRequested = false
-let managedRepair: Promise<HookResult> = Promise.resolve()
+let managedRepair: Promise<HookResult> = Promise.resolve(undefined)
 // Consume launch requests on the next run; their launch proceeds even if reconciliation cannot.
 let realHomeLaunchRequested = false
 // Until its file pass, a run may still settle on a Codex an install or upgrade has since moved.
@@ -141,6 +143,10 @@ function resolveHome(current: ReconcileConfig | null): CodexHookHomeChoice {
   }
 }
 
+function failureIn(home: CodexHookHomeChoice, status: HookStatus): HookResult {
+  return status?.state === 'error' ? { status, home } : undefined
+}
+
 function scheduleAccountRepair(): void {
   const current = config
   if (!prepareManagedRequested || !current?.isAdmitted?.() || !current.isEnabled()) {
@@ -150,10 +156,10 @@ function scheduleAccountRepair(): void {
   if (home.kind === 'managed' && current.prepareManagedHome) {
     prepareManagedRequested = false
     managedRepair = managedRepair
-      .then(() => current.prepareManagedHome?.(home.path))
+      .then(async () => failureIn(home, await current.prepareManagedHome?.(home.path)))
       .catch((error: unknown) => {
         console.warn('[codex-hook-reconcile] Codex account repair failed:', error)
-        return errorStatus('codex', error)
+        return failureIn(home, errorStatus('codex', error))
       })
   }
 }
@@ -163,7 +169,7 @@ async function runUntilSettled(): Promise<HookResult> {
     rerun = false
     const realHomeLaunch = realHomeLaunchRequested
     realHomeLaunchRequested = false
-    let result: HookResult
+    let result: HookStatus
     try {
       result = await reconcileOnce(realHomeLaunch)
     } catch (error) {
@@ -174,12 +180,12 @@ async function runUntilSettled(): Promise<HookResult> {
     if (!rerun) {
       running = null
       scheduleAccountRepair()
-      return result
+      return failureIn({ kind: 'real' }, result)
     }
   }
 }
 
-async function reconcileOnce(realHomeLaunch: boolean): Promise<HookResult> {
+async function reconcileOnce(realHomeLaunch: boolean): Promise<HookStatus> {
   const current = config
   if (!current?.isEnabled()) {
     current?.onDisabled?.()
@@ -228,7 +234,7 @@ export const _internals = {
     rerun = false
     convertRequested = false
     prepareManagedRequested = false
-    managedRepair = Promise.resolve()
+    managedRepair = Promise.resolve(undefined)
     realHomeLaunchRequested = false
     findingCodexAnswer = false
   },
