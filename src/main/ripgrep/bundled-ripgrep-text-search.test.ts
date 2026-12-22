@@ -73,6 +73,14 @@ it('matches look-around, which needs PCRE2, and still matches $ before CRLF', as
   ])
 })
 
+it('does not count the CR of CRLF as a character matched by .', async () => {
+  expect(await matchesByFile('= 2.*')).toEqual([
+    ['unix.txt', [[2, 3, 4]]],
+    ['win.txt', [[2, 3, 4]]]
+  ])
+  expect(await matchesByFile('^.{7}')).toEqual([])
+})
+
 it('keeps an include filter for a folder whose name starts with #', async () => {
   mkdirSync(join(root, '#drafts'))
   writeFileSync(join(root, '#drafts', 'note.txt'), 'a = 1;\n')

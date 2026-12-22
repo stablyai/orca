@@ -1,4 +1,4 @@
-// Why: --crlf lets $ match before CRLF, but the default engine rejects a CR (\r, or \x, \u or \U of 0x0D) and PCRE2's CRLF mode
+// Why: --crlf lets $ match before CRLF and stops . from matching the CR of CRLF, but the default engine rejects a CR (\r, or \x, \u or \U of 0x0D) and PCRE2's CRLF mode
 // never matches $ between CR and LF (\cM, octal \015 or \o{15}, \N{U+000D}); it also changes \z and (?-m) on LF files.
 // An escape follows an odd run of backslashes, and (?x) allows whitespace inside it.
 const CRLF_INCOMPATIBLE_REGEX =
@@ -8,7 +8,7 @@ export function ripgrepPatternModeArgs(query: string, useRegex: boolean | undefi
   if (!useRegex) {
     return ['--fixed-strings']
   }
-  const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
+  const crlf = /[$.]/.test(query) && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
   return ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])]
 }
