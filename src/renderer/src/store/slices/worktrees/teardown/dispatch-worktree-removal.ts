@@ -4,7 +4,13 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
+import type { RuntimeCapabilityProof } from '../../../../runtime/rpc/compatibility/runtime-capability-proof'
+import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import {
+  callRuntimeRpc,
+  callRuntimeRpcResponse
+} from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import type { RemoveWorktreeOptions } from './worktree-removal-options'
@@ -32,6 +38,7 @@ export async function dispatchWorktreeRemoval(args: {
   get: WorktreeSliceGet
   target: RuntimeClientTarget
   options: RemoveWorktreeOptions | undefined
+  proof?: RuntimeCapabilityProof
   /** Re-checks mid-flight ownership immediately before the destructive call. */
   assertCurrent: () => void
 }): Promise<RemoveWorktreeResult> {
@@ -48,9 +55,17 @@ export async function dispatchWorktreeRemoval(args: {
         })
       }
     }
-    // Without valid proof, an RPC runtime_error or any other thrown error still faces lost-reply recovery.
     if (args.options?.mode === 'forget-local' || !isWorktreeRemovalReplyLost(error)) {
       throw error
+    }
+    if (args.proof) {
+      const row = await readConfirmedHostRow(args, args.proof, error)
+      if (!row) {
+        return {}
+      }
+      if (!row.removing) {
+        throw new Error(row.removalError ?? getUnfinishedWorktreeRemovalError())
+      }
     }
     // Why: the host may still be deleting; its listing answers what the lost reply would have.
     await settleLostWorktreeRemovalReply(args.get, {
@@ -58,6 +73,9 @@ export async function dispatchWorktreeRemoval(args: {
       hostId: args.hostId,
       replyError: error
     })
+    if (args.proof && (await readConfirmedHostRow(args, args.proof, error))) {
+      throw error
+    }
     return {}
   }
   // The host answered: decode outside recovery, so no reply text can start it.
@@ -65,6 +83,32 @@ export async function dispatchWorktreeRemoval(args: {
   showNestedWorktreePreservedBranchesToast(result?.nestedPreservedBranches)
   warnIfDetachedCommitsNotSaved(result)
   return result
+}
+
+// A replacement server's empty listing cannot confirm a lost reply.
+async function readConfirmedHostRow(
+  { worktreeId, target }: Parameters<typeof dispatchWorktreeRemoval>[0],
+  proof: RuntimeCapabilityProof,
+  replyError: unknown
+) {
+  const repo = getRepoIdFromWorktreeId(worktreeId)
+  const { result, _meta } = await callRuntimeRpcResponse<DetectedWorktreeListResult>(
+    target,
+    'worktree.detectedList',
+    { repo, acceptRepoCatalogKind: true },
+    {
+      expectedEnvironmentRuntimeId: proof.runtimeId,
+      expectedEnvironmentPairingRevision: proof.pairingRevision,
+      timeoutMs: 15_000
+    }
+  ).catch(() => {
+    // Only the delete itself may authorize forgetting a stale mirror.
+    throw replyError
+  })
+  if (_meta?.runtimeId !== proof.runtimeId || !result.authoritative || result.repoId !== repo) {
+    throw replyError
+  }
+  return result.worktrees.find((row) => row.id === worktreeId)
 }
 
 function readWorktreeRemovalReply(
@@ -87,7 +131,7 @@ function readWorktreeRemovalReply(
 async function requestWorktreeRemoval(
   args: Parameters<typeof dispatchWorktreeRemoval>[0]
 ): Promise<RemoveWorktreeResult | WorktreeRemovalRefusedReply> {
-  const { worktreeId, hostId, force, skipArchive, target, options } = args
+  const { worktreeId, hostId, force, skipArchive, target, options, proof } = args
   const forgetLocalOnly = options?.mode === 'forget-local'
   const snapshotPruneBatch = options?.snapshotPruneBatchId
     ? { snapshotPruneBatchId: options.snapshotPruneBatchId }
@@ -115,13 +159,13 @@ async function requestWorktreeRemoval(
       ...(options?.requireMissingCheckout === true ? { requireMissingCheckout: true } : {})
     })
   }
-  const effectiveHostId =
-    options?.sameIdSurvivingHostId != null ? hostId : qualifyRuntimeCallHost(target, hostId)
+  const selector = toRuntimeWorktreeSelector(worktreeId)
+  const effectiveHostId = proof ? hostId : qualifyRuntimeCallHost(target, hostId)
   return callRuntimeRpc<RemoveWorktreeResult>(
     target,
     'worktree.rm',
     {
-      worktree: toRuntimeWorktreeSelector(worktreeId),
+      worktree: proof ? { selector, runtimeId: proof.runtimeId } : selector,
       ...(effectiveHostId ? { hostId: effectiveHostId } : {}),
       force,
       allowUnverifiedPtyStop: options?.allowUnverifiedPtyStop === true,
@@ -140,6 +184,8 @@ async function requestWorktreeRemoval(
         !skipArchive,
         options?.approvedNestedWorktrees?.length
       ),
+      expectedEnvironmentRuntimeId: proof?.runtimeId,
+      expectedEnvironmentPairingRevision: proof?.pairingRevision,
       beforeSend,
       // Deleting a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
       wake: true

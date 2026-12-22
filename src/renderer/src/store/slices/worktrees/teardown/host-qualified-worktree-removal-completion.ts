@@ -5,10 +5,7 @@ import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  getWorktreeOperationOwnerHostIds,
-  type WorktreeOperationRoute
-} from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { appliedWorktreeCatalogVersionPatch } from '../listing/worktree-catalog-version-state'
 import { translate } from '@/i18n/i18n'
@@ -23,21 +20,12 @@ import { dropConfirmedHostRow } from './host-qualified-worktree-row-removal'
 type PreservedBranchWorktree = Pick<Worktree, 'displayName' | 'isMainWorktree'> | undefined
 type RemoveWorktreeSliceResult = Awaited<ReturnType<WorktreeSlice['removeWorktree']>>
 
-/** Refuse remote collisions: older hosts strip hostId and may delete a different owner; local main ships with this renderer and honors it. TODO(STA-4343): gate worktree.rm host qualification like WORKTREE_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY. */
-export function refuseUnprovableRemoteHostRouting(
-  get: WorktreeSliceGet,
-  worktreeId: string,
-  targetKind: string
-): string | null {
-  if (targetKind === 'local') {
-    return null
-  }
-  if (getWorktreeOperationOwnerHostIds(get(), worktreeId).length <= 1) {
-    return null
-  }
-  return translate(
-    'auto.store.slices.workspace.cleanup.hostCollision',
-    'Error: this workspace exists on multiple hosts at the same path'
+export function remoteHostCollisionError(): Error {
+  return new Error(
+    translate(
+      'auto.store.slices.workspace.cleanup.hostCollision',
+      'Error: this workspace exists on multiple hosts at the same path'
+    )
   )
 }
 

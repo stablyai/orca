@@ -7,11 +7,18 @@ import {
   resolveWorktreeOperationRouteResult,
   resolveWorktreeOperationRouteResultForHost
 } from '@/lib/workspace/ownership/worktree-operation-route'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import {
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { HostQualifiedRemovalStart } from './host-qualified-worktree-removal'
 import {
   completeSameIdHostScopedRemoval,
   findWorktreeOnConfirmedHost,
-  refuseUnprovableRemoteHostRouting
+  remoteHostCollisionError
 } from './host-qualified-worktree-removal-completion'
 import {
   resolveSameIdSurvivingHostId,
@@ -93,12 +100,34 @@ export function createCompleteWorktreeRemoval(
     }
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
-    const unprovableRemoteRouting = policy.forgetLocalOnly
-      ? null
-      : refuseUnprovableRemoteHostRouting(get, worktreeId, target.kind)
-    if (unprovableRemoteRouting) {
-      throw new Error(unprovableRemoteRouting)
+    const paired = target.kind === 'environment' && !policy.forgetLocalOnly
+    const hasTwin = () =>
+      sameIdSurvivingHostId != null ||
+      resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
+    const proof =
+      paired && hasTwin()
+        ? await runtimeEnvironmentCapabilityProof(
+            target.environmentId,
+            WORKTREE_REMOVE_HOST_QUALIFIED_RUNTIME_CAPABILITY,
+            undefined,
+            { wake: true }
+          )
+        : undefined
+    if (
+      proof &&
+      (!requiredExecutionHostId ||
+        !proof.supported ||
+        proof.pairingRevision === undefined ||
+        typeof proof.runtimeId !== 'string' ||
+        !proof.runtimeId.trim())
+    ) {
+      throw remoteHostCollisionError()
     }
+    const samePairing = () =>
+      !paired ||
+      !proof ||
+      getRuntimeEnvironmentRevision(target.environmentId) ===
+        resolveContinuedRuntimeEnvironmentRevision(target.environmentId, proof.pairingRevision)
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
     try {
@@ -110,12 +139,21 @@ export function createCompleteWorktreeRemoval(
         get,
         target,
         options: policy.options,
-        assertCurrent: () => removalGenerationGuard?.assertCurrent()
+        proof,
+        assertCurrent: () => {
+          removalGenerationGuard?.assertCurrent(proof?.runtimeId)
+          if (paired && !proof && hasTwin()) {
+            throw remoteHostCollisionError()
+          }
+        }
       })
     } catch (error) {
       if (
-        !policy.forgetLocalOnly &&
-        target.kind !== 'local' &&
+        paired &&
+        samePairing() &&
+        (!proof ||
+          (error instanceof RuntimeRpcCallError &&
+            error.response._meta?.runtimeId === proof.runtimeId)) &&
         (isRuntimeRepoNotFoundError(error) || isRuntimeSelectorNotFoundError(error))
       ) {
         // Missing means stale mirror; ambiguous or changed ownership must fail closed.
@@ -151,6 +189,12 @@ export function createCompleteWorktreeRemoval(
 
     if (removalResult?.replacementCheckoutAtPath) {
       return keepReplaced(set, deleteStateKey, removalResult)
+    }
+
+    // The confirmed host finished, but these rows now belong to a different pairing.
+    if (!samePairing()) {
+      get().clearWorktreeDeleteState(worktreeId, hostId)
+      return { ok: true }
     }
 
     const targetHostId = requiredExecutionHostId ?? hostId

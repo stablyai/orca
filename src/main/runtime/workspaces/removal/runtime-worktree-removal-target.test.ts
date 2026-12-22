@@ -241,6 +241,49 @@ it('refuses deletion when the project registration changes after target resoluti
   }
 })
 
+it('keeps unsaved work when a paired removal reaches a different runtime', async () => {
+  const { scratch, canonicalPath, repo } = await initReplacementFixture()
+  const recordsDir = join(scratch, 'records')
+  await mkdir(recordsDir)
+  await loadWorktreeRemovalRecords(recordsDir)
+  try {
+    const marker = join(canonicalPath, 'untracked.txt')
+    await writeFile(marker, 'unsaved')
+    const runtime = new OrcaRuntimeService(
+      partialRuntimeStore({
+        getRepos: () => [repo],
+        getRepo: (id) => (id === repo.id ? repo : undefined),
+        removeWorktreeMeta: () => {}
+      })
+    )
+    vi.spyOn(runtime, 'stopPtysForDestructiveWorktreeRemoval').mockResolvedValue(undefined)
+    const rpc = new RpcDispatcher({ runtime, methods: [...WORKTREE_METHODS] })
+    const remove = (runtimeId: string) =>
+      rpc.dispatch({
+        id: runtimeId,
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          hostId: 'runtime:paired',
+          worktree: { selector: `id:${repo.id}::${canonicalPath}`, runtimeId },
+          force: true,
+          allowUnverifiedPtyStop: true,
+          waitForBackgroundRemoval: true
+        }
+      })
+
+    expect(await remove('another-runtime')).toMatchObject({ ok: false })
+    expect(await readFile(marker, 'utf8')).toBe('unsaved')
+    expect(await remove(runtime.getRuntimeId())).toMatchObject({
+      ok: true,
+      result: { removed: true }
+    })
+  } finally {
+    closeWorktreeRemovalRecords()
+    await removeTree(scratch)
+  }
+})
+
 it('reports branchDeleted and branchDeleteOutcome through worktree.rm RPC', async () => {
   const { scratch, repoPath, canonicalPath, repo, git } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')

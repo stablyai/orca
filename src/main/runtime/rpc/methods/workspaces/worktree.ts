@@ -24,7 +24,7 @@ import {
 import {
   WorktreeActivate,
   WorktreeForceDeleteBranch,
-  WorktreeRemove,
+  WorktreeRemoveRequest,
   WorktreePreviewNestedRemoval,
   WorktreeResolveMrBase,
   WorktreeResolvePrBase,
@@ -219,29 +219,30 @@ export const WORKTREE_METHODS = [
   defineMethod({
     name: 'worktree.rm',
     ...notShared('workspace'),
-    params: WorktreeRemove,
-    handler: async (params, context) => {
+    params: WorktreeRemoveRequest,
+    handler: async ({ worktree, ...request }, context) => {
       const { runtime } = context
+      if (typeof worktree !== 'string' && worktree.runtimeId !== runtime.getRuntimeId()) {
+        throw new Error('The workspace host changed before removal. Refresh and try again.')
+      }
+      const selector = typeof worktree === 'string' ? worktree : worktree.selector
+      const params = { ...request, worktree: selector }
       assertCanAnswerCallerFirst(params)
       if (runtime.ownsRecipeWorkspaceRemoval?.(params)) {
         return runtime.removeRecipeWorkspace(params)
       }
       // Translate a paired client's runtime-local host spelling before host-qualified reads.
-      const resolvedHostId = resolvePairedCallerHostId(
-        () => runtime.listRepos(),
-        params.worktree,
-        params.hostId
-      )
+      const hostId = resolvePairedCallerHostId(() => runtime.listRepos(), selector, params.hostId)
       // Parse id: selectors for repo stamping; resolving again scans and rejects ids shared by hosts. Leave other selectors unstamped.
-      const explicitWorktreeId = getExplicitWorktreeIdSelector(params.worktree)
+      const explicitWorktreeId = getExplicitWorktreeIdSelector(selector)
       const repoId = explicitWorktreeId ? splitWorktreeId(explicitWorktreeId)?.repoId : undefined
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         queueWorkspaceDelete(
           runtime,
-          params.worktree,
-          resolvedHostId,
+          selector,
+          hostId,
           params,
-          () => runtime.resolveWorktreeRemovalTarget(params.worktree, resolvedHostId),
+          () => runtime.resolveWorktreeRemovalTarget(selector, hostId),
           (target, removal) => {
             const options = {
               ...removal,
@@ -258,7 +259,7 @@ export const WORKTREE_METHODS = [
               : runtime.removeManagedWorktree(`id:${target.id}`, options)
           }
         )
-      const outcome = await removeAnsweringCallerFirst(params, params.worktree, remove)
+      const outcome = await removeAnsweringCallerFirst(params, selector, remove)
       if (outcome.kind === 'accepted') {
         return { ...outcome.fields, removed: false, removing: true, stopsCaller: true as const }
       }
