@@ -2699,7 +2699,7 @@
                   "dismissRenameError": "自動命名のエラーを閉じるには、リモートランタイムを更新してください",
                   "github": {
                     "pr": {
-                      "suppression": "リモートランタイムを更新して GitHub PR のリンクを解除する"
+                      "suppression": "GitHub PR のリンクを解除するには、リモートランタイムを更新してください"
                     }
                   }
                 }
@@ -2714,7 +2714,7 @@
           "localBaseRefRefreshDisable": "無効化",
           "localBaseRefRefreshDisableTooltip": "{{value0}} のチェックを停止",
           "localBaseRefClose": "閉じる",
-          "localBaseRefRefreshTurnOffTooltip": "Orca の設定 {{value0}} をオフにします。ワークスペースの作成時に Orca はローカルの {{value1}} を更新しなくなり、この警告も表示されなくなります。新しいワークスペースには影響しません。設定 › Git からいつでも再度オンにできます。",
+          "localBaseRefRefreshTurnOffTooltip": "Orca の設定 {{value0}} をオフにします。ワークスペースの作成時に Orca はローカルの {{value1}} を更新しなくなり、この警告も表示されなくなります。新規ワークスペースには影響しません。設定 › Git とレビュー からいつでも再度オンにできます。",
           "localBaseRefUnshallow": "完全な履歴を取得",
           "localBaseRefUnshallowFailed": "このワークスペースのターミナルを開けませんでした",
           "localBaseRefUnshallowFailedDescription": "代わりに、このリポジトリのターミナルで {{value0}} を実行してください。",
@@ -2756,7 +2756,7 @@
           "localBaseRefUndoUnavailable": "元に戻す操作は利用できなくなりました。"
         },
         "repos": {
-          "2975400634": "Orca サーバーを更新して、このランタイムで Git 以外のフォルダーを開くようにします。",
+          "2975400634": "このランタイムで Git 以外のフォルダーを開くには、Orca サーバーを更新してください。",
           "b7e14472ae": "フォルダーの追加に失敗しました",
           "e649269645": "[プロジェクトの追加] から、選択したホスト上のパスを入力します。",
           "c6e022ddfc": "プロジェクトの追加に失敗しました",
@@ -6964,7 +6964,7 @@
           "d7fb787e6b": "入力",
           "a7902d3c1d": "トークン",
           "059945f71d": "日別の入力、出力、キャッシュ読み取り、およびキャッシュ書き込みの合計。",
-          "c9f7cd30e9": "毎日の使用量"
+          "c9f7cd30e9": "日別の使用量"
         },
         "ClaudeUsagePane": {
           "21ea00bfa8": "キャッシュ",
@@ -7016,7 +7016,7 @@
           "99a91d3143": "入力",
           "e4bdcf0071": "トークン",
           "c756cda6a8": "入力、キャッシュされた入力、出力、および推論の日ごとの合計。",
-          "609aa96e8b": "毎日の使用量"
+          "609aa96e8b": "日別の使用量"
         },
         "CodexUsagePane": {
           "e0b988599d": "合計",
@@ -7133,7 +7133,7 @@
         },
         "UsageOverviewPane": {
           "33f7b043d2": "プロバイダー",
-          "70f36452d4": "キャッシュシェア",
+          "70f36452d4": "キャッシュ比率",
           "327603fe8b": "アクティブ日数",
           "0eaf937335": "推定コスト",
           "3887b94ce5": "総トークン数",
@@ -7216,7 +7216,7 @@
               "3de9bf87fc": "まだモデルがありません",
               "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
               "usageUnavailableForDay": "{{day}} の使用状況データは利用できません。",
-              "statusScanning": "走査",
+              "statusScanning": "スキャン中",
               "statusEnabled": "有効",
               "statusOff": "オフ",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
@@ -7549,7 +7549,7 @@
         "SkillBundleInstallOutcome": {
           "01c5a12e01": "インストール済み",
           "01c5a12e02": "更新済み",
-          "01c5a12e03": "変わらない",
+          "01c5a12e03": "変更なし",
           "01c5a12e04": "ローカルに維持",
           "01c5a12e07": "バンドルのインストールには注意が必要です。",
           "01c5a12e08": "スキルがインストールされ、検証されました。",
@@ -7595,7 +7595,7 @@
           "chooseWorkspace": "ワークスペースを選択します。",
           "reconnectBeforeInstalling": "インストールする前に Orca アカウントを再接続してください。",
           "bundleVerificationFailed": "Orca が要求されたバンドルを検証する前にインストールが失敗しました。",
-          "destinationAlreadyFinished": "宛先はすでにこのインストールを完了していました。",
+          "destinationAlreadyFinished": "インストール先ではすでにこのインストールが完了していました。",
           "enterShareLink": "Orca スキル共有リンクを入力します。",
           "shareUnavailable": "この共有は使用できません。リンクが無効、期限切れ、または取り消されている可能性があります。",
           "requestedVersionVerificationFailed": "Orca が要求されたバージョンを確認する前にインストールが失敗しました。",
@@ -7624,7 +7624,7 @@
           "agentAccessWarning": "スキルには、Agent が従うべき指示が含まれています。この共有リンクのソースを信頼できる場合にのみ続行してください。",
           "fileBinary": "バイナリ",
           "fileRunnable": "実行可能",
-          "agentsCountBadge": "{{count}} が選択されました",
+          "agentsCountBadge": "{{count}} 件選択",
           "targetAgentsHeader": "対象 Agent",
           "deselectAll": "すべての選択を解除",
           "selectAll": "すべて選択",
@@ -7632,7 +7632,7 @@
           "canonicalExplanation": "これらの Agent はネイティブで {{root}} を読み取り、Orca はデフォルトでここにインストールします:",
           "additionalAgentsHeader": "追加の Agent ディレクトリ",
           "namesAndMore": "{{names}}、ほか {{count}} 件",
-          "agentCount_other": "{{count}} エージェント",
+          "agentCount_other": "{{count}} 個のエージェント",
           "runnableWarningOfSelected_other": "選択した {{count}} 件のスキルのうち {{affectedCount}} 件にスクリプトまたはバイナリファイルが含まれます: {{affected}}。",
           "agentCount_one": "{{count}} 個のエージェント",
           "runnableWarningOfSelected_one": "選択した {{count}} 個のスキルのうち {{affectedCount}} 個にスクリプトまたはバイナリファイルが含まれています：{{affected}}。"
@@ -7692,16 +7692,16 @@
           "statusPartial": "部分的に削除されました - 一部のファイルは隠し名でディスク上に残っています",
           "statusFailed": "失敗しました - 何も変わりませんでした",
           "statusDeleted": "削除されました",
-          "confirmHost": "{{host}} に。",
+          "confirmHost": "対象ホスト: {{host}}。",
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
           "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
           "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
-          "hostUpdateRequired": "選択したマシンで Orca を更新してスキルを削除します。",
+          "hostUpdateRequired": "スキルを削除するには、選択したマシンの Orca を更新してください。",
           "nothingOne": "そのスキルはここから削除できません。",
-          "placementSummaryParts": "{{roots}} 間の {{parts}} を削除します。",
+          "placementSummaryParts": "{{roots}} にある {{parts}} を削除します。",
           "placementJoin": " と ",
-          "retainedSource": "スキル自体は{{path}}のままです。",
+          "retainedSource": "スキル自体は {{path}} に残ります。",
           "nothing_other": "選択した {{count}} 件のスキルはどれもここから削除できません。",
           "nothing_one": "選択した {{count}} 個のスキルはここから削除できません。"
         },
@@ -18084,7 +18084,7 @@
             "f2034c4930": ">",
             "6e4616d039": "Claude",
             "0f8481e1a7": "Claude に送る",
-            "3d2352f94b": "変化を説明してください…",
+            "3d2352f94b": "変更内容を説明してください…",
             "d8856b604a": "div.pricing-grid > div.card.starter:nth-of-type(1) > a.cta",
             "7da6eed7bf": "localhost:3000",
             "0a2bd01c02": "新規ブラウザタブ",
@@ -18106,8 +18106,8 @@
           "EditorAnimatedVisual": {
             "7a763daf2f": "イタリック",
             "8521536429": "太字 ·",
-            "8341391520": "ブロック用 ·",
-            "3fe42a1da0": "タイプ",
+            "8341391520": "でブロックを挿入 ·",
+            "3fe42a1da0": "入力:",
             "8268b2376b": "コードブロック",
             "37fa4948ce": "箇条書きリスト",
             "f25687c588": "引用",
@@ -18165,14 +18165,14 @@
             "294aaff104": "メモの送信先",
             "ea4e45b71b": "メモを追加",
             "271ea0cbf3": "キャンセル",
-            "a7a89d8f94": "ライン",
+            "a7a89d8f94": "行",
             "5cb213f967": "AIメモ",
             "1eee3a397e": "src/server/migrate.ts (差分)"
           },
           "ReviewPRViewAnimatedVisual": {
-            "7c2808ecff": "マージ前の切り捨て。",
+            "7c2808ecff": "の切り捨てを検証するテストケースを追加してください。",
             "c2062da7ec": "標準エラー",
-            "6f4c2d7cb7": "対象ケースを追加",
+            "6f4c2d7cb7": "マージ前に",
             "71828fba75": "失敗したコマンドを診断ペイロードに含めることはできますか?",
             "fb1a856b6d": "開く",
             "7a8b896e11": "コメント",
@@ -18226,7 +18226,7 @@
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "編集",
             "0d93c298a7": "throw src/auth",
-            "17cfdc3344": "グレップ",
+            "17cfdc3344": "Grep",
             "9923847785": "読む",
             "c0eb94125e": "認証のエッジケースを確認する",
             "431ca9842a": "Claude Code セッションが開始されました",
@@ -18237,7 +18237,7 @@
             "5c5cbd783f": "(1.2秒)",
             "3261c6853b": "› サインインできます",
             "defe550fe2": "login.spec.ts",
-            "0b20782e0f": "4 人のワーカーを使用して 12 個のテストを実行する",
+            "0b20782e0f": "4 つのワーカーを使用して 12 個のテストを実行中",
             "4371cc9931": "pnpm playwright test",
             "16877e038d": "下に分割",
             "a2b114dad0": "右に分割 ·",
@@ -18249,7 +18249,7 @@
               "setup": {
                 "status": {
                   "8eccfcb314": "インストール済み",
-                  "5c9293e51a": "アプリのアクセスを確認する",
+                  "5c9293e51a": "アプリへのアクセスを確認中",
                   "aa8e143a2f": "インストールを確認できませんでした",
                   "9b33e7fb13": "インストールを確認しています",
                   "6d2b0a84e1": "このビルドでは利用できません",
@@ -18338,7 +18338,7 @@
                 "c7b90c140b": "Codex アカウントが追加されました。",
                 "9ddeb558f9": "Claude アカウントが追加されました。",
                 "29d0653961": "サインイン",
-                "945865332e": "サインインする",
+                "945865332e": "サインイン中",
                 "accountStatusUnknown": "アカウントのステータスが不明です",
                 "4e71d72912": "Claude のサインインに失敗しました。"
               },
@@ -18346,9 +18346,9 @@
                 "64265cb295": "29% 使用 5時間",
                 "be5a165875": "切り替え先",
                 "277a9c65a9": "Codex アカウント",
-                "4dce5ca3aa": "4d 3h でリセット",
+                "4dce5ca3aa": "4日 3時間後にリセット",
                 "05ce4ecdd3": "38%使用",
-                "0470aaed99": "毎週",
+                "0470aaed99": "週間",
                 "f421abf962": "セッション",
                 "5e45fb1238": "1分前に更新されました",
                 "6a4b1d3c38": "Codex",
@@ -27218,7 +27218,7 @@
       "groupAnswer": "重なりを修正しました。確認をお願いします:",
       "groupPr": "#1302 新規設定ページ",
       "groupComposer": "{{group}} にメッセージ。@ でボットをメンション",
-      "items": "アイテム",
+      "items": "項目",
       "inProgress": "進行中",
       "needsYou": "対応が必要",
       "itemMeta": "項目 {{number}} · {{bot}} · 今",
