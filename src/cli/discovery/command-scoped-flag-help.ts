@@ -17,6 +17,13 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  'bot tree': {
+    bot: '--bot <name|id>        Show this bot instead of the one whose chat runs the command',
+    all: '--all                  Show every bot on this host',
+    active: '--active               Keep only running or waiting chats and workers',
+    full: '--full                 Show every worker, closed chats and items, paths and ids',
+    orphans: '--orphans              Keep only broken or missing associations'
+  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

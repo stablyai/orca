@@ -322,6 +322,28 @@ orca bot chats open <chat-id> --bot <name> --json
 
 `orca bot set` changes an existing bot's model, reasoning effort, or both. Omit a flag to keep its current value; pass `--model`, `--effort`, or both. On hosts that sync bot settings to open chats, chats using the bot's defaults pick up the change on their next turn.
 
+### See what each chat is working on
+
+```bash
+orca bot tree
+orca bot tree --bot <name> --full --json
+orca bot tree --all --active
+orca bot tree --all --orphans
+```
+
+`orca bot tree` shows a bot's Home and side chats, the workers each chat started, and the items linked to them. It only reads. Run from a bot's chat it shows that bot; elsewhere pass `--bot` or `--all`. It covers the bots on one host, so add `--environment <selector>` for a paired server's bots. Teammates on a shared bot can't run it, and Items are limited to what the caller may already read.
+
+Each worker lists its Dispatch and session ids, agent, model, effort, host, workspace path, branch, items and pull requests where Orca knows them. A follow-up to a finished worker stays on the same row; two workers in one workspace stay separate. The path is the workspace the worker was given. `cwd` is the directory its terminal last reported at a shell prompt, and is `unknown` for chat, remote-server and finished workers.
+
+| Flag        | Shows                                                                          |
+| ----------- | ------------------------------------------------------------------------------ |
+| (none)      | Running workers, each chat's last 2 finished ones and open items               |
+| `--full`    | Every worker, closed chats and items, paths and all ids                        |
+| `--active`  | Only chats and workers that are running or waiting                             |
+| `--orphans` | Only broken associations, such as a deleted chat or a workspace gone from disk |
+
+A worker whose chat was deleted is found only while an item links it.
+
 ## Chats
 
 ```bash

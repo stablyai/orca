@@ -876,6 +876,7 @@
     "bots.tidyUp.get",
     "bots.tidyUp.now",
     "bots.tidyUp.undo",
+    "bots.tree",
     "bots.upNext.seen",
     "bots.upNext.unseen",
     "bots.work.forget",

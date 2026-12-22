@@ -1,0 +1,68 @@
+// The assigned workspace a worker was given, and the directory its terminal last reported.
+import { existsSync } from 'node:fs'
+import type { BotTreeWorker } from '../../shared/bots/bot-tree'
+import { getRepoIdFromWorktreeId, splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
+import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+
+export type BotTreeWorkspace = {
+  path: string | null
+  branch: string | null
+  hostId: string | null
+  linkedPR: number | null
+  missing: boolean
+}
+
+export async function readBotTreeWorkspaces(
+  runtime: OrcaRuntimeService,
+  ids: ReadonlySet<string>
+): Promise<Map<string, BotTreeWorkspace>> {
+  const found = new Map<string, BotTreeWorkspace>()
+  if (ids.size === 0) {
+    return found
+  }
+  const store = runtime.requireStore()
+  const listed = await runtime
+    .listManagedWorktrees(undefined, Number.MAX_SAFE_INTEGER)
+    .then((result) => new Map(result.worktrees.map((worktree) => [worktree.id, worktree])))
+    .catch(() => new Map<string, never>())
+  const folders = runtime.listFolderWorkspaces()
+  const repos = store.getRepos()
+  for (const id of ids) {
+    const scope = parseWorkspaceKey(id)
+    if (scope?.type === 'folder') {
+      const folder = folders.find((entry) => entry.id === scope.folderWorkspaceId)
+      found.set(id, {
+        path: folder?.folderPath ?? null,
+        branch: null,
+        hostId: folder ? (folder.executionHostId ?? 'local') : null,
+        linkedPR: null,
+        missing: !folder
+      })
+      continue
+    }
+    const worktreeId = scope?.type === 'worktree' ? scope.worktreeId : id
+    const worktree = listed.get(worktreeId)
+    const repo = repos.find((entry) => entry.id === getRepoIdFromWorktreeId(worktreeId))
+    const hostId = worktree?.hostId ?? repo?.executionHostId ?? null
+    const local = !repo?.connectionId && (hostId === null || hostId === 'local')
+    const path = worktree?.path ?? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath ?? null
+    found.set(id, {
+      path,
+      branch: worktree?.branch ? worktree.branch.replace(/^refs\/heads\//, '') : null,
+      hostId: repo?.connectionId ? (repo.executionHostId ?? `ssh:${repo.connectionId}`) : hostId,
+      linkedPR: worktree?.linkedPR ?? null,
+      // Only this host's disk can say a workspace is gone; another host out of reach cannot.
+      missing: local && path !== null && !existsSync(path)
+    })
+  }
+  return found
+}
+
+export async function observedCwd(
+  runtime: OrcaRuntimeService,
+  handle: string | null | undefined
+): Promise<BotTreeWorker['observedCwd']> {
+  const path = handle ? await runtime.resolveTerminalCwd(handle).catch(() => null) : null
+  return path ? { state: 'observed', path } : { state: 'unknown' }
+}
