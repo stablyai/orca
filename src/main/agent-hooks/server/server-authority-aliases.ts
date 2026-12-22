@@ -268,7 +268,25 @@ export abstract class AgentHookServerAuthorityAliases extends AgentHookServerAut
       this.promptSentDedupeByPaneKey.set(toPaneKey, promptDedupe)
     }
     this.clearAssistantMessageRetry(previousOwnerPaneKey)
-    this.clearTranscriptPoll(previousOwnerPaneKey)
+    if (previousOwnerPaneKey !== toPaneKey) {
+      if (previousStatus && transferredStatus) {
+        this.replaceTranscriptPollRow(previousStatus, transferredStatus)
+      }
+      this.transcriptPollScheduler.move(previousOwnerPaneKey, toPaneKey)
+      this.claudeHelperKills.move(
+        previousOwnerPaneKey,
+        toPaneKey,
+        previousStatus,
+        transferredStatus
+      )
+      this.claudePermissionDismissals.move(previousOwnerPaneKey, toPaneKey)
+      const replay = this.replayTranscriptPolls.get(previousOwnerPaneKey)
+      this.replayTranscriptPolls.delete(previousOwnerPaneKey)
+      this.replayTranscriptPolls.delete(toPaneKey)
+      if (replay && replay.original === transferredStatus) {
+        this.replayTranscriptPolls.set(toPaneKey, replay)
+      }
+    }
     // Detached processes keep posting the physical key; retain its mapping to the current owner.
     this.legacyPaneKeyAliases.set(physicalPaneKey, {
       stablePaneKey: toPaneKey,

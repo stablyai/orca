@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -33,6 +33,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   server.stop()
+  vi.useRealTimers()
   rmSync(root, { recursive: true, force: true })
 })
 async function report() {
@@ -185,3 +186,61 @@ function signedOut(pending: Pending, paneKey: string) {
     { provider: 'claude', terminal: {} }
   )
 }
+
+async function startCodex(transcript?: string) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  const body = buildBody({
+    hook_event_name: 'UserPromptSubmit',
+    prompt: 'Continue',
+    session_id: session.providerSession.id,
+    turn_id: 'turn-1',
+    transcript_path: transcript
+  })
+  expect((await postHookEvent(server, body, '/hook/codex')).status).toBe(204)
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+}
+
+for (const phase of ['idle', 'reading']) {
+  it(`delivers a transcript-only limit once after moving while the poll is ${phase}`, async () => {
+    const path = join(root, 'rollout.jsonl')
+    writeFileSync(path, '')
+    await startCodex(path)
+    const ends: string[] = []
+    server.subscribeEnrichedStatus((row) => {
+      if (row.payload.state === 'done') {
+        ends.push(row.paneKey)
+      }
+    })
+    const payload = {
+      type: 'task_complete',
+      turn_id: 'turn-1',
+      error: { message: "You've hit your usage limit.", codex_error_info: 'usage_limit_exceeded' }
+    }
+    appendFileSync(path, `${JSON.stringify({ type: 'event_msg', payload })}\n`)
+    // Synchronous clock advances start the real file read without letting it resolve.
+    vi.advanceTimersByTime(phase === 'reading' ? 1000 : 750)
+    server.transferPaneAuthority(PANE, moved, 'pty-1')
+    const destination = `last-tab:${LEAF_1}`
+    server.transferPaneAuthority(moved, destination, 'pty-1')
+    if (phase === 'idle') {
+      vi.advanceTimersByTime(250)
+    }
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(ends).toEqual([destination]))
+    expect(server.getStatusSnapshotForPane(destination)[0]?.mainAgent?.failure?.error).toBe(
+      'usage_limit_exceeded'
+    )
+    expect(server.getStatusSnapshotForPane(PANE)).toEqual([])
+    expect(server.getStatusSnapshotForPane(moved)).toEqual([])
+    expect(server['transcriptPollScheduler'].peek(destination)).toBeUndefined()
+  })
+}
+
+it('does not create a poll when a working pane without a rollout moves and returns', async () => {
+  await startCodex()
+  server.transferPaneAuthority(PANE, moved, 'pty-1')
+  expect(server['transcriptPollScheduler'].peek(moved)).toBeUndefined()
+  server.returnPaneAuthority(PANE, 'pty-1')
+  expect(server['transcriptPollScheduler'].peek(PANE)).toBeUndefined()
+  expect(server.getStatusSnapshotForPane(PANE)[0]?.state).toBe('working')
+})
