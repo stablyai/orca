@@ -58,6 +58,8 @@ export type SummaryIdentity = {
   state: WorkerDockRowView['state']
   kind?: string
   ended?: boolean
+  /** A workflow run's failures, which count whether it still runs or not. */
+  runFailures?: number
 }
 
 /** What the chip's counts and marks stand for: the work still open, or the ended runs when only
@@ -82,12 +84,8 @@ export function workerDockSummary(
   let workflows = 0
   const kinds = new Set<string>()
   const counted = workerDockOpenIdentities(identities)
-  // Ended runs beside open work only add their failures.
-  const endedFailed =
-    counted === identities
-      ? 0
-      : identities.filter((row) => row.ended && row.state === 'failed').length
   const endedOnly = identities.length > 0 && identities.every((row) => row.ended)
+  const runFailures = identities.reduce((sum, row) => sum + (row.runFailures ?? 0), 0)
   for (const row of identities) {
     kinds.add(row.kind ?? rows.get(row.id)?.kind ?? 'worker')
   }
@@ -102,7 +100,9 @@ export function workerDockSummary(
     } else if (workerDockIsAgentKind(kind)) {
       workers++
     }
-    if (row.state === 'failed' || row.state === 'unexpected') {
+    if (row.state === 'failed' && row.runFailures !== undefined) {
+      // Counted in runFailures, and never something that needs the user.
+    } else if (row.state === 'failed' || row.state === 'unexpected') {
       failures++
     } else if (row.state === 'needs-you') {
       needsYou++
@@ -110,6 +110,17 @@ export function workerDockSummary(
       running++
     }
   }
+  // Beside open work, run failures and ended rows' failures follow its label; alone, they are it.
+  if (endedOnly) {
+    failures += runFailures
+  }
+  const endedBeside =
+    counted === identities
+      ? 0
+      : identities.filter(
+          (row) => row.ended && row.state === 'failed' && row.runFailures === undefined
+        ).length
+  const endedFailed = endedOnly ? 0 : endedBeside + runFailures
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = counted.length
   const commands = total - workers - subagents

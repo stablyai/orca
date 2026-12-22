@@ -170,6 +170,15 @@ function currentPhase(
   return { position: at + 1, count: phases.length, index, title, done, total }
 }
 
+/** What a collapsed summary counts for one run, the same on every client: its failed agents, at
+ *  least one when the run itself failed. A stop is not a failure, though the CLI fails what ran. */
+export function workflowRunFailureCount(run: WorkflowRunView): number {
+  if (run.state === 'stopped') {
+    return 0
+  }
+  return run.failed || (run.state === 'failed' ? 1 : 0)
+}
+
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */

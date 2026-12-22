@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { AgentChildWorkView } from '../child-work/agent-status-child-work-view'
 import type { AgentChildWorkWorkflowAgentState } from '../child-work/agent-status-child-work-workflow'
-import { workflowRunView } from './workflow-run-view'
+import { workflowRunFailureCount, workflowRunView } from './workflow-run-view'
 
 function view(
   ending: Pick<AgentChildWorkView, 'membership' | 'state' | 'outcome'>,
@@ -172,4 +172,15 @@ it('names the last phase with an agent running, else the last one dispatched', (
     total: 1
   })
   expect(at([])).toBeUndefined()
+})
+
+it('counts a run failure unless the user stopped it', () => {
+  const count = (
+    ending: Parameters<typeof view>[0],
+    states: AgentChildWorkWorkflowAgentState[]
+  ): number => workflowRunFailureCount(workflowRunView(view(ending, states))!)
+
+  expect(count(live, ['failed', 'failed', 'running'])).toBe(2)
+  expect(count({ ...ended, outcome: 'failed' }, ['done', 'queued'])).toBe(1)
+  expect(count({ ...ended, outcome: 'cancelled' }, ['failed', 'failed'])).toBe(0)
 })

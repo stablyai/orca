@@ -3,6 +3,7 @@ import { commandDetailTupleOf } from '../../../../../../shared/agent-session/bac
 import { workerDockKindLabel } from './dock/worker-dock-labels'
 import { useMemo } from 'react'
 import {
+  workflowRunFailureCount,
   workflowRunView,
   type WorkflowRunView
 } from '../../../../../../shared/agent-status/presentation/workflow-run-view'
@@ -180,7 +181,8 @@ export function NativeChatBackgroundTasksStatus(liveProps: {
           id: `${row.kind}:${row.id}`,
           kind: row.kind,
           state: found ? workflowRowState(row, found.run) : providerRowState(row),
-          ended: found?.ended
+          ended: found?.ended,
+          ...(found ? { runFailures: workflowRunFailureCount(found.run) } : {})
         }
       })
     ]

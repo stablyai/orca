@@ -1,3 +1,4 @@
+import { workflowRunFailureCount } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
 import type { WorkflowRunView } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
 import type { AgentChildRowModel } from '../../../../../../src/shared/agent-status/presentation/agent-child-row-model'
 import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
@@ -129,10 +130,7 @@ export function liveRailPills(work: LiveRailWork): LiveRailPill[] {
         words: 'kind',
         task: shown.length === 1 ? shown[0].task : null,
         startedAt: oldest(running.map((workflow) => workflow.startedAt)),
-        failures: work.workflows.reduce(
-          (sum, { run }) => sum + Math.max(run.failed, run.state === 'failed' ? 1 : 0),
-          0
-        )
+        failures: work.workflows.reduce((sum, { run }) => sum + workflowRunFailureCount(run), 0)
       })
     )
   }
