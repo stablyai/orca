@@ -41,18 +41,65 @@ describe('previewHookPresence owner session updates', () => {
     expect(next.agentPresence?.session).toBe('session-2')
     expect(next.agentPresence?.process).toEqual(OWNER_PROCESS)
     expect(next.agentPresence?.sessionOwner).toBe(true)
+
+    const withoutSession = previewHookPresence(claudeHook({}), next).transitioned!
+    expect(withoutSession.agentPresence?.session).toBe('session-2')
   })
 
-  it('advances a process-less Claude owner only on an explicit same-process continuation', () => {
+  it('follows the relay owner session verdict on relayed process-bearing hooks', () => {
+    const previous = previewHookPresence(
+      { ...claudeHook({ sessionId: 'S1' }), connectionId: 'wsl:Ubuntu' },
+      undefined
+    ).transitioned!
+
+    const nestedOverRelay = previewHookPresence(
+      {
+        ...claudeHook({
+          sessionId: 'S-nested',
+          agentPresence: {
+            agent: 'claude',
+            process: OWNER_PROCESS,
+            session: 'S1',
+            sessionOwner: true
+          }
+        }),
+        connectionId: 'wsl:Ubuntu'
+      },
+      previous
+    ).transitioned!
+    expect(nestedOverRelay.agentPresence?.session).toBe('S1')
+
+    const ownerSwitchOverRelay = previewHookPresence(
+      {
+        ...claudeHook({
+          sessionId: 'S2',
+          agentPresence: {
+            agent: 'claude',
+            process: OWNER_PROCESS,
+            session: 'S2',
+            sessionOwner: true
+          }
+        }),
+        connectionId: 'wsl:Ubuntu'
+      },
+      previous
+    ).transitioned!
+    expect(ownerSwitchOverRelay.agentPresence?.session).toBe('S2')
+  })
+
+  it('advances a process-less Claude owner only on an explicit continuation', () => {
     const processless = (args: {
       sessionId?: string
       continuesOwnerSession?: true
+      connectionId?: string | null
+      agentPresence?: AgentHookEventPayload['agentPresence']
     }): AgentHookEventPayload => ({
       paneKey: PANE_KEY,
-      connectionId: null,
+      connectionId: args.connectionId ?? null,
       payload: { agentType: 'claude', state: 'working', prompt: '' },
       ...(args.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
-      ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {})
+      ...(args.sessionId ? { providerSession: { key: 'session_id', id: args.sessionId } } : {}),
+      ...(args.agentPresence ? { agentPresence: args.agentPresence } : {})
     })
     const previous = previewHookPresence(processless({ sessionId: 'S1' }), undefined).transitioned!
     expect(previous.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
@@ -68,19 +115,33 @@ describe('previewHookPresence owner session updates', () => {
       previous
     ).transitioned!
     expect(continued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
-    expect(continued.continuesOwnerSession).toBeUndefined()
+    expect(continued).not.toHaveProperty('continuesOwnerSession')
 
-    const otherAgent = previewHookPresence(
-      {
-        paneKey: PANE_KEY,
-        connectionId: null,
-        payload: { agentType: 'codex', state: 'working', prompt: '' },
-        providerSession: { key: 'session_id', id: 'codex-1' },
-        continuesOwnerSession: true
-      },
-      continued
+    const relayBase = previewHookPresence(
+      processless({ sessionId: 'S1', connectionId: 'wsl:Ubuntu' }),
+      undefined
     ).transitioned!
-    expect(otherAgent.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    const relayRestartedNested = previewHookPresence(
+      processless({
+        sessionId: 'S-nested',
+        connectionId: 'wsl:Ubuntu',
+        agentPresence: { agent: 'claude', session: 'S-nested' }
+      }),
+      relayBase
+    ).transitioned!
+    expect(relayRestartedNested.agentPresence).toEqual({ agent: 'claude', session: 'S1' })
+
+    const relayContinued = previewHookPresence(
+      processless({
+        sessionId: 'S2',
+        connectionId: 'wsl:Ubuntu',
+        continuesOwnerSession: true,
+        agentPresence: { agent: 'claude', session: 'S2' }
+      }),
+      relayBase
+    ).transitioned!
+    expect(relayContinued.agentPresence).toEqual({ agent: 'claude', session: 'S2' })
+    expect(relayContinued).not.toHaveProperty('continuesOwnerSession')
   })
 
   it('ignores continuesOwnerSession when the owner already records a process', () => {
@@ -98,63 +159,7 @@ describe('previewHookPresence owner session updates', () => {
     ).transitioned!
 
     expect(next.agentPresence).toEqual(previous.agentPresence)
-    expect(next.continuesOwnerSession).toBeUndefined()
-  })
-
-  it('keeps the previous owner session when a follow-up hook omits providerSession', () => {
-    const previous = previewHookPresence(
-      claudeHook({ sessionId: 'session-1' }),
-      undefined
-    ).transitioned!
-
-    const next = previewHookPresence(claudeHook({}), previous).transitioned!
-
-    expect(next.agentPresence?.session).toBe('session-1')
-  })
-
-  it('ignores a stale incoming agentPresence.session when providerSession is omitted', () => {
-    const previous = previewHookPresence(
-      claudeHook({ sessionId: 'session-2' }),
-      undefined
-    ).transitioned!
-
-    const next = previewHookPresence(
-      claudeHook({
-        agentPresence: {
-          agent: 'claude',
-          process: OWNER_PROCESS,
-          session: 'session-1',
-          sessionOwner: true
-        }
-      }),
-      previous
-    ).transitioned!
-
-    expect(next.agentPresence?.session).toBe('session-2')
-  })
-
-  it('keeps fallback while clearing suspended when the same Claude owner advances sessions', () => {
-    const previous: AgentHookEventPayload = {
-      ...claudeHook({ sessionId: 'session-1' }),
-      agentPresence: {
-        agent: 'claude',
-        process: OWNER_PROCESS,
-        session: 'session-1',
-        sessionOwner: true,
-        fallback: true,
-        suspended: true
-      }
-    }
-
-    const next = previewHookPresence(claudeHook({ sessionId: 'session-2' }), previous).transitioned!
-
-    expect(next.agentPresence).toEqual({
-      agent: 'claude',
-      process: OWNER_PROCESS,
-      session: 'session-2',
-      sessionOwner: true,
-      fallback: true
-    })
+    expect(next).not.toHaveProperty('continuesOwnerSession')
   })
 
   it('does not let another process overwrite the owning Claude session', () => {

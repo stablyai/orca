@@ -65,9 +65,10 @@ export function readPaneSessionContext(
             readFirstTranscriptRecord(antigravityTranscriptPath)
           )))
   const continuesOwnerSession =
-    source === 'claude' &&
-    eventName === 'SessionStart' &&
-    (hookPayloadRecord.source === 'clear' || hookPayloadRecord.source === 'compact')
+    source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'clear'
+  const continuesProviderMetadata =
+    continuesOwnerSession ||
+    (source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'compact')
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -76,7 +77,7 @@ export function readPaneSessionContext(
       hookPayloadRecord,
       eventName,
       antigravityTranscriptOrigin,
-      continuesOwnerSession
+      continuesProviderMetadata
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(

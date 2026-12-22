@@ -223,24 +223,30 @@ function transitionHookPresence(
     }
     if (fromOwner) {
       // The owner's own hook keeps how it was recorded: a fallback is never proved by itself.
-      // Scoped-session agents keep their admitted root binding; other agents follow their latest session.
+      // Scoped-session agents keep their admitted root binding; relayed events carry the relay's owner verdict.
       const { suspended: _suspended, session: ownerSession, ...kept } = owner
       const session = hasSeparateHookSessionAdmission(owner.agent)
         ? ownerSession
-        : (incoming.providerSession?.id ?? ownerSession)
+        : incoming.connectionId
+          ? (incoming.agentPresence?.session ?? ownerSession)
+          : owner.agent === incoming.payload.agentType
+            ? (incoming.providerSession?.id ?? ownerSession)
+            : ownerSession
       return {
         ...incoming,
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, only an explicit same-process continuation (e.g. Claude /clear)
+    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
     // advances the owner session; arbitrary same-type hooks with a new session leave it unchanged.
     if (
       !owner.process &&
       continuesOwnerSession &&
+      (!incoming.connectionId || !incoming.agentPresence?.process) &&
       owner.agent === incoming.payload.agentType &&
       !hasSeparateHookSessionAdmission(owner.agent) &&
-      incoming.providerSession?.id
+      incoming.providerSession?.id &&
+      incoming.providerSession.id !== owner.session
     ) {
       return {
         ...incoming,
