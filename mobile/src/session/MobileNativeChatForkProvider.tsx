@@ -37,8 +37,7 @@ import type { MobileSessionController } from './use-mobile-session-controller'
 async function prepareMessageDraft(
   controller: MobileSessionController,
   message: NativeChatMessage,
-  phoneAttachments: boolean,
-  supportsPasteId: boolean
+  phoneAttachments: boolean
 ): Promise<{ draft: MobileCreatedSessionMessageDraft; fallbackText: string } | null> {
   const report = (text: string) => {
     triggerError()
@@ -92,7 +91,6 @@ async function prepareMessageDraft(
           ...block,
           path: await saveMobileChatImage(client, block.url, {
             attachmentSessionId,
-            supportsPasteId,
             connectionId: await connId,
             waitForReconnect: () => {
               reconnectDeadline ??= Date.now() + NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
@@ -168,7 +166,7 @@ export function MobileNativeChatForkProvider({
       return startMobileChatWithMessage(
         c,
         agent,
-        () => prepareMessageDraft(c, msg, phoneAttachments, supportsPasteId),
+        () => prepareMessageDraft(c, msg, phoneAttachments && supportsPasteId),
         onCopy
       )
     },

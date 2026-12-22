@@ -162,7 +162,6 @@ export function MobileNativeChatOverlayContent({
       agent,
       structured: structuredComposer ?? null,
       phoneAttachments: images.phoneAttachments,
-      supportsPasteId: images.supportsPasteId,
       interactionModeSupported: controller.nativeChatSessionOptions?.controller.snapshot.some(
         (entry) => entry.id === 'interactionMode'
       ),
@@ -182,7 +181,6 @@ export function MobileNativeChatOverlayContent({
       agent,
       structuredComposer,
       images.phoneAttachments,
-      images.supportsPasteId,
       controller.nativeChatSessionOptions,
       controller.nativeChatSkills,
       controller.loadNativeChatSkills,

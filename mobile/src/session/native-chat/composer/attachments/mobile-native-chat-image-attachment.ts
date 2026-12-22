@@ -55,7 +55,6 @@ export async function saveMobileChatImage(
   image: string,
   args: {
     attachmentSessionId?: string | null
-    supportsPasteId?: boolean
     connectionId: string | null
     waitForReconnect?: () => Promise<boolean>
   }
@@ -78,7 +77,7 @@ export async function saveMobileChatImage(
     }
     const uploaded = await uploadMobileAgentSessionAttachment(
       client,
-      { sessionId, name, base64, pasteId: args.supportsPasteId ? id : undefined },
+      { sessionId, name, base64, pasteId: id },
       (abort) => {
         retryAbort = abort
       }
@@ -91,7 +90,6 @@ export type UploadNativeChatImagesDeps<S = MobileImageSource> = {
   readonly canContinue?: () => boolean
   readonly client: MobileClipboardImageRpcSender
   readonly attachmentSessionId?: string | null
-  readonly supportsPasteId?: boolean
   readonly getConnectionId: () => Promise<string | null>
   /** Holds an upload a network switch interrupted until the connection is back, so the rest of the pick still lands. */
   readonly waitForReconnect?: () => Promise<boolean>
@@ -128,7 +126,6 @@ export async function uploadMobileNativeChatImages<S>(
   {
     client,
     attachmentSessionId,
-    supportsPasteId,
     canContinue,
     getConnectionId,
     waitForReconnect,
@@ -203,7 +200,6 @@ export async function uploadMobileNativeChatImages<S>(
         }
         const path = await saveMobileChatImage(client, image.base64, {
           attachmentSessionId,
-          supportsPasteId,
           connectionId,
           waitForReconnect
         })

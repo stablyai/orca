@@ -114,8 +114,8 @@ export function useSharedAgentChat(args: {
     beforeTerminalSend: noTerminal,
     nativeChatBaseSend: controller.handleNativeChatSendWithOutcome,
     structuredNativeChat: true,
-    phoneAttachments: hostSupport.phoneAttachments,
-    supportsPasteId:
+    phoneAttachments:
+      hostSupport.phoneAttachments &&
       forwardsPasteId &&
       args.capabilities?.includes(AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY) === true,
     nativeChatSessionId: sessionId,
