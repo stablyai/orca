@@ -104,7 +104,8 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
   if (current.automaticAccountSwitching === true && !enabled) {
     Object.assign(
       updates,
-      dismissAutomaticAccountSwitchCuts(current, AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)
+      dismissAutomaticAccountSwitchCuts(current, AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      { automaticAccountSwitchHandledCuts: {} }
     )
   }
 }

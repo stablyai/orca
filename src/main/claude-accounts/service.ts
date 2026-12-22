@@ -25,6 +25,7 @@ import {
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import { createClaudeProxiedLoginCommand } from './claude-proxied-login-command'
 
 // Sign-in only reads the proxy, so selection and registration never see network fields.
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -35,9 +36,6 @@ export class ClaudeAccountService {
   private readonly mutations: HostAccountMutationQueue
   readonly accountMutationIdle = () => this.mutations.idle()
 
-  private serializeMutation<T>(operation: () => Promise<T>): Promise<T> {
-    return this.mutations.person(operation)
-  }
   private readonly renameListeners = new Set<() => void>()
   private readonly selectionListeners = new Set<(committed: () => boolean) => void>()
   /** Bumped whenever the saved selection settles: taken effect, or failed and restored. */
@@ -78,18 +76,10 @@ export class ClaudeAccountService {
     })
   }
 
-  private readonly runProxiedLoginCommand: typeof runClaudeCommandProcess = (
-    args,
-    config,
-    timeoutMs,
-    options
-  ) => {
-    const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
-    return this.runLoginCommand(args, config, timeoutMs, {
-      ...options,
-      networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
-    })
-  }
+  private readonly runProxiedLoginCommand = createClaudeProxiedLoginCommand(
+    () => this.store.getSettings(),
+    () => this.runLoginCommand
+  )
 
   listAccounts(mode?: 'folders'): ClaudeRateLimitAccountsState {
     return this.selection.list(mode)
@@ -136,7 +126,7 @@ export class ClaudeAccountService {
   private mutateAccounts(
     operation: () => Promise<ClaudeRateLimitAccountsState>
   ): Promise<ClaudeRateLimitAccountsState> {
-    return this.serializeMutation(() => operation().then(this.withSystemDefaultSignInStatus))
+    return this.mutations.person(() => operation().then(this.withSystemDefaultSignInStatus))
   }
 
   /** Adds a host account, or re-authenticates `accountId`, through a code pasted on another device. */
@@ -168,7 +158,7 @@ export class ClaudeAccountService {
   }
 
   beginSignIn(request: ClaudeSignInRequest = {}): Promise<ClaudeAccountSignIn> {
-    return this.serializeMutation(() => this.registration.begin(request))
+    return this.mutations.person(() => this.registration.begin(request))
   }
 
   finishSignIn(
@@ -179,7 +169,7 @@ export class ClaudeAccountService {
 
   /** Preserve saved accounts when cancelling sign-in. */
   cancelSignIn(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
-    return this.serializeMutation(() => this.registration.cancel(signIn))
+    return this.mutations.person(() => this.registration.cancel(signIn))
   }
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
@@ -228,16 +218,25 @@ export class ClaudeAccountService {
     )
   }
 
-  selectHostAccountIfIdle(accountId: string, beforeCommit: (stillIdle: () => boolean) => void) {
-    return this.mutations.automaticSwitchIfIdle((stillIdle) =>
+  selectHostAccountIfIdle(
+    accountId: string | null,
+    beforeCommit: (idle: () => boolean, covered?: boolean) => void,
+    options?: { preserveExistingChats?: boolean }
+  ) {
+    return this.mutations.automaticSwitchIfIdle((idle) =>
       this.trackSelection(() =>
-        this.selection.select(accountId, { runtime: 'host' }, () => beforeCommit(stillIdle))
+        this.selection.select(
+          accountId,
+          { runtime: 'host' },
+          (covered) => beforeCommit(idle, covered),
+          options
+        )
       )
     )
   }
 
   markAccountSignedOut(accountId: string, signedOutAt: number): Promise<void> {
-    return this.serializeMutation(async () => {
+    return this.mutations.person(async () => {
       const next = markManagedAccountSignedOut(
         this.store.getSettings().claudeManagedAccounts,
         accountId,
@@ -284,13 +283,16 @@ export class ClaudeAccountService {
     }
     this.selectionPending = false
     this.selectionRouteUnknown = false
-    if (outcome === 'moved') {
+    if (outcome === 'moved' || outcome === 'preserved') {
       this.selectionRevision += 1
     } else if (!this.selectionRecheckOwed) {
       // Nothing changed and no check stood down: earlier notifications stay committed.
       return
     }
     this.selectionRecheckOwed = false
+    if (outcome === 'preserved') {
+      return
+    }
     const revision = this.selectionRevision
     const committed = () => {
       if (this.selectionPending) {
