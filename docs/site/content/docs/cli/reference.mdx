@@ -265,9 +265,9 @@ at. No Orca window, phone or paired client shows a tab for it, not even after a 
 lists it under **Not in a tab**. `terminal read`, `send`, `wait` and `close` work as usual, and
 `terminal switch` opens it in a tab. It ends when you close it, or when you sleep or remove its
 workspace. One created by an orchestration worker also closes with that worker unless it was created
-with `--keep-open`. Quitting Orca leaves it running, like any other terminal; it keeps its handle
-but not its `--title`. `--background` cannot be combined with `--focus`, and the CLI refuses it for
-a host that is too old to support it.
+with `--keep-open`. Quitting Orca leaves it running, like any other terminal, as long as the terminal
+daemon is available; it keeps its handle but not its `--title`. `--background` cannot be combined
+with `--focus`, and the CLI refuses it for a host that is too old to support it.
 
 <Callout title="Terminal handles">
   `orca terminal create --json` returns the handle in `result.terminal.handle`. Pass that value to

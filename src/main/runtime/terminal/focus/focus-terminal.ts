@@ -71,9 +71,10 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
       if (!pty.pty.connected) {
         throw new Error('terminal_exited')
       }
-      const opened = this.openTablessTerminal(pty.pty)
-      if (opened) {
-        await opened
+      const opening = this.openTablessTerminal(pty.pty)
+      const opened = opening && (await opening)
+      if (opened && !opened.ok) {
+        throw new Error(opened.code)
       }
       if (!navigateHost || !this.notifier?.revealTerminalSession) {
         return {
