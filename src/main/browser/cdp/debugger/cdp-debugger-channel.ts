@@ -20,7 +20,7 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
-  private applyingDevicePreset = false
+  private devicePresetClient: WebSocket | null = null
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
 
@@ -124,11 +124,11 @@ export class CdpDebuggerChannel {
   }
 
   async withDevicePreset<T>(run: () => Promise<T>): Promise<T> {
-    this.applyingDevicePreset = true
+    this.devicePresetClient = this.getClient()
     try {
       return await run()
     } finally {
-      this.applyingDevicePreset = false
+      this.devicePresetClient = null
     }
   }
 
@@ -139,12 +139,13 @@ export class CdpDebuggerChannel {
   ): Promise<unknown> {
     // The typed device command saves the helper's preset for when the viewer leaves.
     if (
-      this.applyingDevicePreset &&
+      this.devicePresetClient &&
+      this.getClient() === this.devicePresetClient &&
       sessionId === undefined &&
       method === 'Emulation.setDeviceMetricsOverride' &&
       viewerOwnsViewport(this.webContents)
     ) {
-      this.applyingDevicePreset = false
+      this.devicePresetClient = null
       return Promise.resolve({})
     }
     return sessionId
@@ -230,6 +231,7 @@ export class CdpDebuggerChannel {
   }
 
   clearClientState(): void {
+    this.devicePresetClient = null
     this.releaseScreencastPaint()
     this.cancelPendingDescribeProbes()
   }

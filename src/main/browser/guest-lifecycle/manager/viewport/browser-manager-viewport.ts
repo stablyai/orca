@@ -23,7 +23,7 @@ import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
 
 export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport {
-  private readonly screencastHostViewportGenByTabId = new Map<string, number>()
+  private readonly screencastHostViewportGen = new WeakMap<Electron.WebContents, number>()
 
   /** Sizes a webview's hosting box to an active screencast viewport so wider clients aren't cropped; null restores desktop sizing. */
   async setScreencastViewportInPane(
@@ -33,8 +33,9 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     options?: { deadlineAt?: number; restorePreset?: boolean }
   ): Promise<boolean> {
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
+    const guest = webContents.fromId(guestWebContentsId)
     if (size === null) {
-      const restoreGen = this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0
+      const restoreGen = guest && this.screencastHostViewportGen.get(guest)
       if (renderer && !renderer.isDestroyed()) {
         try {
           renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size: null })
@@ -42,13 +43,12 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
           // Disposed frames throw; desktop restore continues.
         }
       }
-      if (options?.restorePreset) {
+      if (options?.restorePreset && guest) {
         await this.enqueueViewportOp(browserPageId, () => {
           // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
-          if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
+          if (this.screencastHostViewportGen.get(guest) !== restoreGen) {
             return Promise.resolve(false)
           }
-          this.screencastHostViewportGenByTabId.delete(browserPageId)
           const preset = this.viewportPresetByTabId.get(browserPageId)
           if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
             return Promise.resolve(false)
@@ -66,10 +66,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       }
       return true
     }
-    this.screencastHostViewportGenByTabId.set(
-      browserPageId,
-      (this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) + 1
-    )
+    if (!guest) {
+      return false
+    }
+    this.screencastHostViewportGen.set(guest, (this.screencastHostViewportGen.get(guest) ?? 0) + 1)
     if (!renderer || renderer.isDestroyed()) {
       return false
     }

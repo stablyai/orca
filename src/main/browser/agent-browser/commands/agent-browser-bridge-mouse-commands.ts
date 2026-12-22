@@ -12,7 +12,7 @@ import {
   assertExpectedPageUrlForStep,
   runWithoutExpectedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import { sendGuestCdpCommand, viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../cdp/input/guest-touch-emulation'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { forgetRemoteCliHeldMousePress } from '../../routing/input-ownership/remote-cli-page-admission'
@@ -260,6 +260,10 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
 
   async setDevice(name: string, worktreeId?: string, browserPageId?: string): Promise<unknown> {
     return this.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName, target) => {
+      if (viewerOwnsViewport(this.requireTargetWebContents(target))) {
+        // The helper probes a throwaway socket first. Bind the preset to its live connection.
+        await this.execAgentBrowser(sessionName, ['get', 'url'])
+      }
       const result = await this.execAgentBrowser(sessionName, ['set', 'device', name])
       const wc = this.requireTargetWebContents(target)
       // agent-browser sets only metrics and user agent; without touch the page still reports pointer: fine.
@@ -268,11 +272,8 @@ export abstract class AgentBrowserBridgeMouseCommands extends AgentBrowserBridge
         result !== null &&
         'mobile' in result &&
         result.mobile === true
-      await sendGuestCdpCommand(
-        wc,
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(mobile)
-      )
+      const touch = touchEmulationParams(mobile)
+      await sendGuestCdpCommand(wc, 'Emulation.setTouchEmulationEnabled', touch)
       const device = AgentBrowserDevice.safeParse(result)
       if (device.success) {
         // Held across loads like `viewport`, but the page keeps the device's own user agent.
