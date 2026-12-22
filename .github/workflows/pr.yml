@@ -300,6 +300,27 @@ jobs:
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/smoke-wsl-accounts.mjs
 
+      - name: Start desktop helpers and CLI
+        if: needs.code_paths.outputs.should_run == 'true'
+        id: desktop-helpers
+        background: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          ORCA_BACKGROUND_LAUNCH: '1'
+          ORCA_ELECTRON_VITE_TARGET: main
+        run: |
+          DIFF_BASE="$(node config/scripts/git/pr-diff-base/git-pull-request-diff-base.mjs "$BASE_SHA")"
+          if git diff --name-only --no-renames -z "$DIFF_BASE" HEAD > "$RUNNER_TEMP/desktop-changes" &&
+            scope="$(bun config/scripts/runtime-verification/packaged-main/desktop-helper-scope.mjs "$RUNNER_TEMP/desktop-changes")" && [ "$scope" = skip ]; then
+            echo "Desktop helper inputs are unchanged."
+            exit 0
+          fi
+          node config/scripts/cli-build/build-cli.mjs
+          node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json
+          node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --config config/electron-vite-target.config.cts --ignoreConfigWarning
+          node config/scripts/cli-build/verify-cli-bin.mjs --run-help
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs main
+
       - name: Check process-host imports
         if: '!cancelled()'
         id: process-host-imports
@@ -404,7 +425,7 @@ jobs:
       - uses: ./.github/actions/check-windows-titlebar
         if: needs.code_paths.outputs.windows_titlebar == 'true'
 
-      - wait: process-host-imports
+      - wait: [process-host-imports, desktop-helpers]
 
       - wait: main-sync-spawn-ratchet
 
