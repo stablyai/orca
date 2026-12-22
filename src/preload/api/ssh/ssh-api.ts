@@ -23,6 +23,11 @@ export type SshApi = {
   removeTarget: (args: { id: string }) => Promise<void>
   /** Rejects with the refusal removeTarget would give right now; changes nothing. */
   checkRemoveTarget: (args: { id: string }) => Promise<void>
+  removeTargetWithProjects: (args: {
+    id: string
+    projectIds: string[]
+    worktreeIds: string[]
+  }) => Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }>
   importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>

@@ -28,7 +28,8 @@ import {
   TASKS_TARGET,
   taskHydrationStorage,
   taskJiraStatusStorage,
-  taskListStorage
+  taskListStorage,
+  taskStreamStorage
 } from './task-query-storage'
 
 // What the Tasks screen opens on: settings, resume state and provider availability, read in one batch.
@@ -169,13 +170,20 @@ export const taskListQuery = defineHostQuery<HostQueryParams, TaskListSnapshot>(
   retry: false
 })
 
+export const taskStreamQuery = defineHostQuery<HostQueryParams, TaskListSnapshot>({
+  ...taskStreamStorage,
+  gcTime: 10 * 60_000,
+  retry: false
+})
+
 export function readTaskList(
   queryClient: QueryClient,
   host: { hostId: string; client: RpcClient },
   params: HostQueryParams,
-  read: (signal: AbortSignal) => Promise<TaskListSnapshot>
+  read: (signal: AbortSignal) => Promise<TaskListSnapshot>,
+  query = taskListQuery
 ): Promise<TaskListSnapshot> {
-  return readHostQueryLive(queryClient, taskListQuery, host, TASKS_TARGET, params, {
+  return readHostQueryLive(queryClient, query, host, TASKS_TARGET, params, {
     replace: true,
     read
   })
@@ -186,10 +194,6 @@ type TaskListInput = Pick<
   | 'appliedQuery'
   | 'githubKind'
   | 'githubMode'
-  | 'gitlabFilter'
-  | 'gitlabView'
-  | 'jiraConnection'
-  | 'jiraFilter'
   | 'linearConnected'
   | 'linearFilter'
   | 'linearOrderBy'
@@ -199,44 +203,25 @@ type TaskListInput = Pick<
 >
 
 /**
- * The inputs that pick a list's rows, or null for a list with no read behind it (disconnected, Project mode).
- * `repoKey` is the saved repo filter, not the reconciled one: it is known before the repo list loads.
+ * The inputs that pick GitHub's or the Linear board's rows, or null for a list with no read behind it
+ * (Project mode, Linear disconnected). `repoKey` is the saved repo filter, not the reconciled one: it is
+ * known before the repo list loads.
  */
-export function taskListParams(
-  input: TaskListInput,
-  repoKey: string,
-  todoSourceId: string | null = null
-): HostQueryParams | null {
+export function taskListParams(input: TaskListInput, repoKey: string): HostQueryParams | null {
   const { appliedQuery: query, provider } = input
-  switch (provider) {
-    case 'github':
-      return input.githubMode === 'items'
-        ? { provider, kind: input.githubKind, query, repos: repoKey }
-        : null
-    case 'gitlab':
-      if (input.gitlabView === 'todos') {
-        return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
-      }
-      return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
-    case 'jira':
-      return input.jiraConnection.connected
-        ? {
-            provider,
-            site: input.jiraConnection.selection ?? null,
-            filter: input.jiraFilter,
-            query
-          }
-        : null
-    case 'linear':
-      return input.linearConnected
-        ? {
-            provider,
-            workspace: input.selectedLinearWorkspaceId,
-            teams: [...input.selectedLinearTeamIds].sort().join('\n'),
-            filter: input.linearFilter,
-            order: input.linearOrderBy,
-            query
-          }
-        : null
+  if (provider === 'github') {
+    return input.githubMode === 'items'
+      ? { provider, kind: input.githubKind, query, repos: repoKey }
+      : null
   }
+  return input.linearConnected
+    ? {
+        provider,
+        workspace: input.selectedLinearWorkspaceId,
+        teams: [...input.selectedLinearTeamIds].sort().join('\n'),
+        filter: input.linearFilter,
+        order: input.linearOrderBy,
+        query
+      }
+    : null
 }

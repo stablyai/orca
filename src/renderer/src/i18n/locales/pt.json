@@ -32970,6 +32970,13 @@
         "label": "Buscar itens",
         "placeholder": "Buscar itens…",
         "noMatches": "Nenhum item corresponde a “{{query}}”."
+      },
+      "commentWait": {
+        "working": "Trabalhando nisso…",
+        "busy": "Terminando outra coisa…",
+        "compacting": "Compactando o chat…",
+        "starting": "Iniciando…",
+        "attention": "Aguardando você no chat"
       }
     },
     "hover": {

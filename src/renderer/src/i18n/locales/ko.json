@@ -32652,6 +32652,13 @@
         "label": "항목 검색",
         "placeholder": "항목 검색…",
         "noMatches": "“{{query}}”과(와) 일치하는 항목이 없습니다."
+      },
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
       }
     },
     "search": {

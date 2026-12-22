@@ -28,10 +28,10 @@ import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-pauses'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
 import {
-  queueBatchRevision,
   queuePauseHolding,
   visibleResumableQueuePause
 } from './queued-messages/queued-message-pause'
+import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
   publishedQueuedBodyBytes,
   queuedMessagePublishedBytesRefusal
