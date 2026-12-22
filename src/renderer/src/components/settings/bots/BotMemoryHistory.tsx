@@ -3,7 +3,7 @@ import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'l
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
-import { getIntlLocale, translate } from '@/i18n/i18n'
+import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { cn } from '@/lib/class-names'
@@ -18,15 +18,19 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-function dayLabel(at: number, now: Date): string {
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+function formatHistoryDate(at: number, formatter: Intl.DateTimeFormat): string {
+  const date = new Date(at)
+  return Number.isNaN(date.getTime()) ? date.toString() : formatter.format(date)
+}
+
+function dayLabel(at: number, today: number, dayFormat: Intl.DateTimeFormat): string {
   if (at >= today) {
     return translate('settings.bots.memoryHistory.today', 'Today')
   }
   if (at >= today - DAY_MS) {
     return translate('settings.bots.memoryHistory.yesterday', 'Yesterday')
   }
-  return new Date(at).toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' })
+  return formatHistoryDate(at, dayFormat)
 }
 
 const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
@@ -39,21 +43,18 @@ const ROW_ICONS: Record<BotMemoryHistoryKind, React.JSX.Element> = {
 
 function Row({
   row,
+  time,
   open,
   onToggle,
   onUndo
 }: {
   row: BotMemoryHistoryView
+  time: string
   open: boolean
   onToggle: () => void
   onUndo: () => void
 }): React.JSX.Element {
-  const intlLocale = useIntlLocale()
   const t = useTranslate()
-  const time = new Date(row.at).toLocaleTimeString(intlLocale, {
-    hour: 'numeric',
-    minute: '2-digit'
-  })
   const subtitle = botMemoryHistoryAuthor(translate, row)
   return (
     <div
@@ -133,6 +134,7 @@ export function BotMemoryHistory({
   onChanged: () => Promise<void>
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   // Days are named as of the load.
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -178,9 +180,12 @@ export function BotMemoryHistory({
     )
   }
 
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+  const dayFormat = new Intl.DateTimeFormat(intlLocale, { month: 'short', day: 'numeric' })
+  const timeFormat = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' })
   const groups: { day: string; rows: BotMemoryHistoryView[] }[] = []
   for (const row of rows) {
-    const day = dayLabel(row.at, now)
+    const day = dayLabel(row.at, today, dayFormat)
     const last = groups.at(-1)
     if (last && last.day === day) {
       last.rows.push(row)
@@ -197,6 +202,7 @@ export function BotMemoryHistory({
             <Row
               key={row.id}
               row={row}
+              time={formatHistoryDate(row.at, timeFormat)}
               open={open === row.id}
               onToggle={() => setOpen(open === row.id ? null : row.id)}
               onUndo={() => void undoRow(row.id)}
