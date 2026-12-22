@@ -1,7 +1,13 @@
+import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
+import type { ArchiveProjectStore } from '../../../workspace-hooks/archive-project-env'
+import { runHook } from '../../../workspace-hooks/hooks'
+import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   assertWorktreeUnlockedForRemoval,
   createLockedWorktreeRemovalError,
+  differentCheckoutAtPathError,
   PreflightWorktreeLockError,
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
@@ -35,18 +41,44 @@ import {
 } from '../paths/worktree-logic'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
 
-export async function assertArchiveHookWorktreeUnlocked(
-  repoPath: string,
-  path: string,
-  options: LocalProjectWorktreeGitOptions
-): Promise<void> {
-  const rows = await listWorktreesStrict(repoPath, options)
-  const current = getRegisteredDeletableWorktree(repoPath, path, rows, CLIENT_REMOVAL_HOME)
-  if (current.locked) {
-    throw new PreflightWorktreeLockError(
-      createLockedWorktreeRemovalError(current.lockReason).message
-    )
-  }
+export async function runRegisteredArchiveHook(args: {
+  repo: Repo
+  path: string
+  worktreeId: string
+  localOptions?: LocalProjectWorktreeGitOptions
+  hooks: OrcaHooks
+  projectStore: ArchiveProjectStore
+  allowFailure: boolean
+  checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
+  verifyInstance?: () => void
+}): Promise<ArchiveHookOverride | undefined> {
+  const { repo, path, localOptions } = args
+  const accepted = args.checkoutGuard ?? (await captureAcceptedCheckoutGuard(path, localOptions))
+  const result = await runHook('archive', path, repo, undefined, localOptions, {
+    identity: { worktreeId: args.worktreeId },
+    hooks: args.hooks,
+    projectStore: args.projectStore,
+    verifyCheckout: async () => {
+      const rows = await listWorktreesStrict(repo.path, localOptions)
+      const current = getRegisteredDeletableWorktree(repo.path, path, rows, CLIENT_REMOVAL_HOME)
+      if (current.locked) {
+        throw new PreflightWorktreeLockError(
+          createLockedWorktreeRemovalError(current.lockReason).message
+        )
+      }
+      // A missing marker can be safe for teardown but never for executing a command.
+      const guard = await captureAcceptedCheckoutGuard(path, localOptions, accepted)
+      if (!guard.gitdir) {
+        throw differentCheckoutAtPathError(path)
+      }
+      args.verifyInstance?.()
+    }
+  })
+  return gateWorktreeRemovalOnArchiveHook({
+    worktreePath: path,
+    result,
+    allowFailure: args.allowFailure
+  })
 }
 
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */

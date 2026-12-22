@@ -33,14 +33,13 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../../../runtime/workspaces/task-folder/project-worktree-companion-cleanup'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { getEffectiveHooksAsync, runHook } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { hasEffectiveArchiveScriptAsync } from '../../../workspace-hooks/archive-hook-config-lookup'
 import type {
   ArchiveHookOverride,
   ArchiveHookSkipped
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
-import { gateWorktreeRemovalOnArchiveHook } from '../../../workspaces/removal/worktree-archive-hook-gate'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
@@ -55,6 +54,7 @@ import {
 } from './worktree-removal-ownership'
 import { removeFolderWorkspace } from './remove-folder-workspace'
 import { removeUnregisteredWorktree } from './remove-unregistered-worktree'
+import { runRegisteredArchiveHook } from './registered-local-worktree-preflight'
 import { removeRegisteredLocalWorktree } from './remove-registered-local-worktree'
 import { retryFailedLocalWorktreeRemoval } from './retry-failed-local-worktree-removal'
 import { retryFailedRemovalUnlessRegistered } from '../../../workspaces/removal/worktree-removal-leftover'
@@ -260,17 +260,13 @@ export async function executeWorktreeRemoval(
       archiveHookSkipped = { reason: 'checkout-missing' }
     } else {
       await withWorktreeRemoveStageSpan('archive_hook', 'local', async () => {
-        const result = await runHook(
-          'archive',
-          canonicalWorktreePath,
+        archiveHookOverride = await runRegisteredArchiveHook({
+          path: canonicalWorktreePath,
           repo,
-          undefined,
-          localWorktreeGitOptions,
-          { identity: { worktreeId: args.worktreeId }, hooks, projectStore: store }
-        )
-        archiveHookOverride = gateWorktreeRemovalOnArchiveHook({
-          worktreePath: canonicalWorktreePath,
-          result,
+          localOptions: localWorktreeGitOptions,
+          worktreeId: args.worktreeId,
+          hooks,
+          projectStore: store,
           allowFailure: args.allowFailedArchiveHook === true
         })
         archiveHookRan = !archiveHookOverride
