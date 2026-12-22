@@ -127,7 +127,7 @@ export abstract class OrcaRuntimeWithPaneRestartPreflight extends OrcaRuntimeWit
     return refusal() ?? (busy ? 'busy' : null)
   }
 
-  paneProcessRunning(ptyId: string, incarnation: RuntimePtyWorktreeRecord['incarnationId']) {
+  ptyStillLive(ptyId: string, incarnation: string | null | undefined) {
     const old = this.ptysById.get(ptyId)
     return !!old?.connected && old.incarnationId === incarnation
   }

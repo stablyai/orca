@@ -237,7 +237,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           if (result.reason === 'stop_failed') {
             return {
               stage: 'stop_failed',
-              stillRunning: runtime.paneProcessRunning(ptyId, incarnationId),
+              stillRunning: runtime.ptyStillLive(ptyId, incarnationId),
               prompt: 'none',
               reason: result.reason
             }

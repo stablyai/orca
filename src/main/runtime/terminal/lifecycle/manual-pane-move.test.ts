@@ -183,7 +183,7 @@ it.each([
     Object.assign(runtime, {
       getAgentPromptActivity: (handle: string, id: string) => ({
         ...activity(handle, id),
-        workingSequence: scenario !== 'unconfirmed' && prompts.length >= 2 ? 1 : 0
+        workingSequence: scenario !== 'unconfirmed' && prompts.includes('\r') ? 1 : 0
       }),
       resolveMobileSessionResumeCommand: () => ({
         command: `${agent} --resume ${SESSION_ID}`,

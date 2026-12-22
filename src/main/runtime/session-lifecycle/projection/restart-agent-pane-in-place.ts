@@ -292,7 +292,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         return stopped ? await failedStart() : { ok: false, reason: 'stop_failed' }
       } finally {
         try {
-          if (!stopped && (!manual?.stopBegan || this.paneProcessRunning(ptyId, incarnation))) {
+          if (manual && !stopped && (!manual.stopBegan || this.ptyStillLive(ptyId, incarnation))) {
             await finishSave?.(false)
           }
           worker?.finish(stopped, replacement, session.sameAccount)
