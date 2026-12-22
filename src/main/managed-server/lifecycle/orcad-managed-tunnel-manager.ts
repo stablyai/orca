@@ -298,6 +298,7 @@ export class OrcadManagedTunnelManager {
       throw supersededTunnelError()
     }
     recordActiveOrcadTunnel(this.active, environment.id, forward, {
+      pairingRevision: environment.pairingRevision ?? environment.createdAt,
       connection,
       preferredPort: deployment.remotePort,
       sshTargetGeneration: deployment.sshTargetGeneration,

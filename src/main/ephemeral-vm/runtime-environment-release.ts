@@ -23,11 +23,9 @@ export async function releaseEphemeralVmRuntimeEnvironments(
   )
   for (const environment of environments) {
     const revision = environment.pairingRevision ?? environment.createdAt
-    if (
-      environment.id === runtime.runtimeEnvironmentId &&
-      expectedPairingRevision !== undefined &&
-      revision !== expectedPairingRevision
-    ) {
+    const pinned =
+      environment.id === runtime.runtimeEnvironmentId ? expectedPairingRevision : undefined
+    if (pinned !== undefined && revision !== pinned) {
       continue
     }
     if (!environment.orcadDeployment) {
@@ -37,7 +35,7 @@ export async function releaseEphemeralVmRuntimeEnvironments(
     }
     const { captureOrcadManagedTunnelClose } =
       await import('../managed-server/lifecycle/orcad-managed-tunnel')
-    const close = captureOrcadManagedTunnelClose(environment.id)
+    const close = captureOrcadManagedTunnelClose(environment.id, revision)
     await removeManagedOrcadEnvironment(userDataPath, environment.id, revision)
     if (await close()) {
       retireRemovedEnvironment(environment.id)
