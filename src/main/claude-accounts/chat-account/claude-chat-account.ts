@@ -101,7 +101,8 @@ export async function readClaudeChatAccount(
 
   const runsOn = await accountAt(launchHome)
   const pinned = input.pinned ? { pinned: true as const } : {}
-  const head = activeProviderContext(input.record).head?.handle ?? null
+  const active = activeProviderContext(input.record)
+  const head = active.head?.handle ?? null
   if (!head) {
     return { status: 'ok', runsOn, history: null, mismatch: false, ...pinned }
   }
@@ -109,12 +110,15 @@ export async function readClaudeChatAccount(
   // The launch's own inputs (claude-structured-launch-resolution): a pending rewind starts its fork.
   const fork = pendingAgentSessionRewindFork(input.record.rewind, head.nativeId)
   const providerSessionId = fork ? fork.sessionId : head.nativeId
-  const leafUuid = head.nativeId === providerSessionId ? claudeProviderHandleLeafUuid(head) : null
+  const continuesChain = head.nativeId === providerSessionId
+  const origin = active.handleChain.findLast((link) => link.origin !== 'resumed')?.origin
+  const resumes =
+    continuesChain && (claudeProviderHandleLeafUuid(head) !== null || origin === 'adopted')
   if (await hasTranscript({ providerSessionId, claudeConfigDir: launchHome })) {
     return { status: 'ok', runsOn, history: runsOn, mismatch: false, ...pinned }
   }
-  // The same facts `claudeLaunchResumesTranscript` refuses a send on: a resume leaf whose
-  // transcript is in another folder, or a rewind fork whose source is.
+  // The same facts `claudeLaunchResumesTranscript` refuses a send on: a resume leaf or an adopted
+  // chat whose transcript is in another folder, or a rewind fork whose source is.
   const launchedHome = claudeLastLaunchedHome(input.record)
   const elsewhere = (sessionId: string) =>
     claudeTranscriptHomeElsewhere({
@@ -138,7 +142,7 @@ export async function readClaudeChatAccount(
     status: 'ok',
     runsOn,
     history: historyHome ? await accountAt(historyHome) : null,
-    mismatch: sourceHome !== null || (ownHome !== null && leafUuid !== null),
+    mismatch: sourceHome !== null || (ownHome !== null && resumes),
     ...pinned
   }
 }
