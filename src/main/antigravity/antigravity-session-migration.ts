@@ -133,10 +133,15 @@ async function stageFiles(
     return undefined
   }
   const brainSnaps: { path: string; snap: string }[] = []
+  const profileDest = destination.isProfileDestination(resolve(slotDir))
   const copyBrain = async (id: string) => {
     assertCurrent?.()
     const srcBrain = join(srcDir, 'brain', id)
     const destBrain = join(brainDir, id)
+    const mode = forkChildren ? 'exclusive' : id !== convId && profileDest ? 'preserve' : 'replace'
+    if (mode === 'preserve' && (await statSafe(fs.lstat(destBrain)))) {
+      return false
+    }
     for (let attempt = 0; attempt < 3; attempt++) {
       assertCurrent?.()
       const before = await snapTree(srcBrain, assertCurrent)
@@ -146,11 +151,8 @@ async function stageFiles(
         }
         throw new Error(BUSY_ERR)
       }
-      if (!forkChildren || attempt > 0) {
-        await fs.rm(destBrain, { recursive: true, force: true })
-      }
-      if (forkChildren) {
-        await fs.mkdir(destBrain, { mode: 0o700 })
+      if (!(await destination.prepareBrainDestination(destBrain, mode, attempt))) {
+        return false
       }
       await copyPath(srcBrain, destBrain, {
         recursive: true,
