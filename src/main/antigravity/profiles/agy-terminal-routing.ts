@@ -12,7 +12,7 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { envSelectsAgyAdcAuth, envValue } from '../antigravity-chat-credential'
-import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
+import { pinnedProfile, selectedAgyProfile, selectedAgyAccountId } from './agy-profile-launch'
 import { appAgyLauncher } from './agy-headless-launch'
 import { usableAgyLauncher } from './agy-worker-path'
 
@@ -38,7 +38,7 @@ export async function installAgyLauncher(
   const path = await usableAgyLauncher(launcher === undefined ? appAgyLauncher(data) : launcher)
   if (path) {
     env.ORCA_AGY_LAUNCHER = path
-  } else if (await selectedAgyProfile(data)) {
+  } else if (await selectedAgyAccountId(data)) {
     env.ORCA_AGY_UNAVAILABLE = '1'
   }
   return data

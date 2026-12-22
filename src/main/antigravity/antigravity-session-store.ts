@@ -194,14 +194,18 @@ export async function prepareAntigravitySessionStore(input: {
     if (live) {
       const id = resumeNativeId
       assert(id === undefined || isSafeAntigravityConversationId(id))
-      const source = input.forkSlotReserved
+      let source = input.forkSlotReserved
         ? (input.sourceSlotDir ?? canon)
         : preSlotSource && id && (await canAdoptFromSlot(id)) && preSlotSource
       const committed = hasCommittedAntigravityConversationDb
       if (!id || (!source && !(await committed(slotDir, id)))) {
-        return { slotDir: canon }
+        if (input.isGoogleLogin) {
+          return { slotDir: canon }
+        }
+        // Changing authentication must not persist a method override in the system store.
+        source = id && canon
       }
-      if (source) {
+      if (id && source) {
         assert(await committed(source, id), 'Missing Antigravity conversation database')
         await stageAntigravitySessionMigration(source, slotDir, id, false, plat, assertCurrent)
         assert(await committed(slotDir, id), 'Missing Antigravity conversation database')
