@@ -12,15 +12,6 @@ function isSpaceOrTab(char: string | undefined): boolean {
   return char === ' ' || char === '\t'
 }
 
-function isTrailingWhitespaceOnly(lineText: string, startIndex: number): boolean {
-  for (let index = startIndex; index < lineText.length; index++) {
-    if (!isSpaceOrTab(lineText[index])) {
-      return false
-    }
-  }
-  return true
-}
-
 function readLsColumnEntryEnd(
   lineText: string,
   start: number
@@ -131,7 +122,13 @@ export function createLsListingTokenChecker(
   lineText: string
 ): (range: DetectedTerminalFileLinkRange) => boolean {
   let longListingPrefix:
-    | { end: number; fileType: string; allowsFileMarks: boolean }
+    | {
+        end: number
+        fileType: string
+        allowsFileMarks: boolean
+        arrowIndex: number
+        lineContentEnd: number
+      }
     | null
     | undefined
   let columnUnquotedStarts: Set<number> | null | undefined
@@ -140,13 +137,20 @@ export function createLsListingTokenChecker(
     if (longListingPrefix === undefined) {
       const match = LS_LONG_LISTING_PREFIX.exec(lineText)
       if (match) {
+        const end = match[0].length
         const fileType = match[1]
         const perms = match[2]
+        let lineContentEnd = lineText.length
+        while (lineContentEnd > end && isSpaceOrTab(lineText[lineContentEnd - 1])) {
+          lineContentEnd -= 1
+        }
         longListingPrefix = {
-          end: match[0].length,
+          end,
           fileType,
           allowsFileMarks:
-            fileType === 'l' || ((fileType === '-' || fileType === '.') && /[xst]/.test(perms))
+            fileType === 'l' || ((fileType === '-' || fileType === '.') && /[xst]/.test(perms)),
+          arrowIndex: fileType === 'l' ? lineText.indexOf(' -> ', end) : -1,
+          lineContentEnd
         }
       } else {
         longListingPrefix = null
@@ -172,9 +176,15 @@ export function createLsListingTokenChecker(
       ) {
         return false
       }
-      const atLineEnd = isTrailingWhitespaceOnly(lineText, range.endIndex)
+      const atLineEnd = range.endIndex === prefix.lineContentEnd
       if (prefix.fileType === 'l') {
-        return atLineEnd || lineText.slice(range.endIndex, range.endIndex + 4) === ' -> '
+        if (prefix.arrowIndex === -1) {
+          return atLineEnd
+        }
+        return (
+          range.endIndex === prefix.arrowIndex ||
+          (range.startIndex === prefix.arrowIndex + 4 && atLineEnd)
+        )
       }
       return range.text.endsWith('*') && atLineEnd
     }

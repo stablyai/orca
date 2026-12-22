@@ -90,6 +90,7 @@ describe('bare filename links in `ls -F` output', () => {
     '-rw-r--r-- 1 user staff 10 Dec 21 10:00 run*',
     '-rwxr-xr-x 1 user@ staff 10 Dec 21 10:00 app',
     "-rwxr-xr-x 1 user staff 10 Dec 21 10:00 'my run* script'*",
+    'lrwxrwxrwx 1 user user  9 Dec 21 10:00 deploy -> my run*',
     'ls: cannot access run*: No such file',
     'run  deploy  run를  123*  $50*  echo $HOME*'
   ])('does not link extensionless * or @ outside ls listings: %s', (lineText) => {
