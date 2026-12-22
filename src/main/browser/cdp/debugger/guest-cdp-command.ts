@@ -51,7 +51,7 @@ export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
 }
 
 // A streamed webview restores its latest preset when the last sized viewer leaves.
-function viewerOwnsViewport(guest: WebContents): boolean {
+export function viewerOwnsViewport(guest: WebContents): boolean {
   const owner = guestOwner(guest)
   return (
     !!owner &&
@@ -133,7 +133,9 @@ export function sendGuestCdpCommand(
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
     return readRemoteCliAdmittedPage(guest.id, () => {
       if (sessionId === undefined && viewerOwnsViewport(guest)) {
-        return Promise.resolve({})
+        return Promise.reject(
+          new BrowserError('browser_cdp_error', 'A connected viewer controls the page viewport.')
+        )
       }
       bumpGuestDeviceMetricsEpoch(guest)
       return changeOffscreenPageViewport(guest, () => {
@@ -158,9 +160,6 @@ export function clearGuestViewportMetrics(
   onFirstClear?: () => void
 ): Promise<void> {
   if (!owner) {
-    if (viewerOwnsViewport(guest)) {
-      return Promise.resolve()
-    }
     bumpGuestDeviceMetricsEpoch(guest)
   }
   return changeOffscreenPageViewport(guest, async () => {

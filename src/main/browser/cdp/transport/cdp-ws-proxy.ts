@@ -81,6 +81,10 @@ export class CdpWsProxy {
     this.pointAtNextResolvedNode = enabled
   }
 
+  withDevicePreset<T>(run: () => Promise<T>): Promise<T> {
+    return this.debuggerChannel.withDevicePreset(run)
+  }
+
   async start(): Promise<string> {
     if (this.stopped) {
       throw new Error('CDP proxy has been stopped')

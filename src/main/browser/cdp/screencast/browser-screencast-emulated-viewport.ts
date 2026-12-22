@@ -121,13 +121,15 @@ export function createBrowserScreencastEmulatedViewport(deps: {
       return
     }
     lastHostViewportSize = nextSize
-    if (nextSize === null && restorePreset) {
-      hostViewportTouched = false
-    }
+    const version = requestVersion
     guestViewSize = null
     return options
       .setHostViewport(nextSize, restorePreset ? { restorePreset: true } : undefined)
-      .then(() => undefined)
+      .then((restored) => {
+        if (restorePreset && restored !== false && version === requestVersion) {
+          hostViewportTouched = false
+        }
+      })
       .catch(() => undefined)
   }
 
@@ -226,7 +228,11 @@ export function createBrowserScreencastEmulatedViewport(deps: {
           if (opts?.isCancelled?.() || version !== requestVersion) {
             return false
           }
-          if (nextHostSize === null && lastHostViewportSize !== null) {
+          if (
+            nextHostSize === null &&
+            (lastHostViewportSize !== null ||
+              (hostViewportTouched && appliedViewport.viewportWidth !== undefined))
+          ) {
             syncReleasedOrRolledBackHostViewport(null, true, true)
           }
           rollbackViewport = target

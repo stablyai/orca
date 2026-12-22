@@ -13,7 +13,8 @@ import {
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
   clearGuestViewportMetrics,
-  sendGuestCdpCommand
+  sendGuestCdpCommand,
+  viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
@@ -42,15 +43,15 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
         }
       }
       if (options?.restorePreset) {
-        await this.enqueueViewportOp(browserPageId, () => {
+        return this.enqueueViewportOp(browserPageId, () => {
           // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
           if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
-            return Promise.resolve(false)
+            return Promise.resolve(true)
           }
           this.screencastHostViewportGenByTabId.delete(browserPageId)
           const preset = this.viewportPresetByTabId.get(browserPageId)
           if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
-            return Promise.resolve(false)
+            return Promise.resolve(true)
           }
           this.viewportScrollStateByTabId.delete(browserPageId)
           return this.doSetViewportOverrideImpl(
@@ -188,14 +189,6 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
   }
 
-  ensureViewportDebugger(guest: Electron.WebContents): void {
-    if (!guest.debugger.isAttached()) {
-      guest.debugger.attach('1.3')
-      noteViewportOnlyDebuggerAttach(guest)
-      this.invalidateGuestMemoryProtection(guest)
-    }
-  }
-
   protected override async doSetViewportOverrideImpl(
     browserTabId: string,
     override: BrowserViewportOverride | null,
@@ -215,13 +208,17 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     }
 
     try {
-      if (override === null && !guest.debugger.isAttached()) {
-        this.recordAppliedViewportOverride(browserTabId, webContentsId, null)
-        if (!this.hasTabIdentityOverrideWork(guest, this.resolveTabNavigationUrl(guest))) {
-          return true
+      if (!guest.debugger.isAttached()) {
+        if (override === null) {
+          this.recordAppliedViewportOverride(browserTabId, webContentsId, null)
+          if (!this.hasTabIdentityOverrideWork(guest, this.resolveTabNavigationUrl(guest))) {
+            return true
+          }
         }
+        guest.debugger.attach('1.3')
+        noteViewportOnlyDebuggerAttach(guest)
+        this.invalidateGuestMemoryProtection(guest)
       }
-      this.ensureViewportDebugger(guest)
     } catch (err) {
       console.warn('[browser-manager] setViewportOverride: failed to attach debugger', {
         browserTabId,
@@ -235,16 +232,18 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const dbg = guest.debugger
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
       this.runViewportEmulationStep(browserTabId, name, send, errors)
-    const metricsApplied = await step('device metrics', () =>
-      override
-        ? sendGuestCdpCommand(guest, 'Emulation.setDeviceMetricsOverride', {
-            width: override.width,
-            height: override.height,
-            deviceScaleFactor: override.deviceScaleFactor,
-            mobile: override.mobile
-          })
-        : clearGuestViewportMetrics(guest)
-    )
+    const metricsApplied =
+      viewerOwnsViewport(guest) ||
+      (await step('device metrics', () =>
+        override
+          ? sendGuestCdpCommand(guest, 'Emulation.setDeviceMetricsOverride', {
+              width: override.width,
+              height: override.height,
+              deviceScaleFactor: override.deviceScaleFactor,
+              mobile: override.mobile
+            })
+          : clearGuestViewportMetrics(guest)
+      ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
     if (metricsApplied) {

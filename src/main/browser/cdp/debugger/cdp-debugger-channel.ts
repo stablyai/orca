@@ -3,7 +3,7 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
-import { sendGuestCdpCommand } from './guest-cdp-command'
+import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { isAccessibilityTreeMethod, maskPasswordAxTreeResult } from '../snapshots/password-ax-mask'
@@ -20,6 +20,7 @@ export class CdpDebuggerChannel {
   private debuggerDetachHandler: ((...args: unknown[]) => void) | null = null
   private debuggerLease: ElectronDebuggerLease | null = null
   private attached = false
+  private applyingDevicePreset = false
   private screencastPaintRelease: (() => void) | null = null
   private readonly describeProbeOwner = Symbol('cdp-debugger-channel')
 
@@ -122,11 +123,30 @@ export class CdpDebuggerChannel {
     }
   }
 
+  async withDevicePreset<T>(run: () => Promise<T>): Promise<T> {
+    this.applyingDevicePreset = true
+    try {
+      return await run()
+    } finally {
+      this.applyingDevicePreset = false
+    }
+  }
+
   sendDebuggerCommand(
     method: string,
     params: Record<string, unknown>,
     sessionId?: string
   ): Promise<unknown> {
+    // The typed device command saves the helper's preset for when the viewer leaves.
+    if (
+      this.applyingDevicePreset &&
+      sessionId === undefined &&
+      method === 'Emulation.setDeviceMetricsOverride' &&
+      viewerOwnsViewport(this.webContents)
+    ) {
+      this.applyingDevicePreset = false
+      return Promise.resolve({})
+    }
     return sessionId
       ? sendGuestCdpCommand(this.webContents, method, params, sessionId)
       : sendGuestCdpCommand(this.webContents, method, params)

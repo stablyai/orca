@@ -32,9 +32,8 @@ import {
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from './observation/agent-browser-log-entries'
-import { BrowserWindow } from 'electron'
 import type { ResolvedBrowserCommandTarget } from './session-routing/agent-browser-command-target'
-import { applyAgentViewport } from './commands/agent-browser-viewport'
+import { agentViewportBounds, applyAgentViewport } from './commands/agent-browser-viewport'
 
 export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
   async cookieGet(
@@ -98,8 +97,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       return override
     }
-    // Transient sizes rely on the helper's debugger lease when a viewer disconnects.
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, run, { ensureSession: !hold })
+    // Transient sizes and popups outside the pane rely on the helper's debugger lease.
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, run, {
+      ensureSession: hold ? 'popup' : true
+    })
   }
 
   /** Drops the agent's viewport; the page goes back to the user's preset, or to the pane's size. */
@@ -110,15 +111,12 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
       const wc = this.requireTargetWebContents(target)
       await applyAgentViewport(this.browserManager, wc, target, null, { hold: true })
-      // No pane box resizes an offscreen page back, so undo setViewport's visible size here.
-      const [width, height] = wc.isOffscreen()
-        ? (BrowserWindow.fromWebContents(wc)?.getContentSize() ?? [])
-        : []
+      const { width, height } = agentViewportBounds(wc) ?? {}
       if (width && height) {
         await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       }
     }
-    await this.enqueueTargetedCommand(worktreeId, browserPageId, run, { ensureSession: false })
+    await this.enqueueTargetedCommand(worktreeId, browserPageId, run, { ensureSession: 'popup' })
     return { reset: true }
   }
 

@@ -176,10 +176,14 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
     // A caller's own stdin (eval --stdin) cannot share the pipe with batch input.
     if (!execOptions.cliArgv && execOptions.stdinText === undefined) {
-      return this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
-        ...execOptions,
-        stdinText: agentBrowserBatchInput(commandArgs)
-      })
+      const run = () =>
+        this.runAgentBrowserRaw(sessionName, [...args, ...AGENT_BROWSER_BATCH_ARGS], {
+          ...execOptions,
+          stdinText: agentBrowserBatchInput(commandArgs)
+        })
+      return commandArgs[0] === 'set' && commandArgs[1] === 'device'
+        ? session.proxy.withDevicePreset(run)
+        : run()
     }
     // Spreading large passthrough argv can exceed V8's argument limit.
     for (const commandArg of commandArgs) {
