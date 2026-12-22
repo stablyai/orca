@@ -131,10 +131,10 @@ export function MobileBotWebhookCard({
           tone="neutral"
           title={
             hook
-              ? t('chat.botCards.webhook.liveNamed', 'Webhook “{{name}}” is live', {
+              ? t('chat.botCards.webhook.named', 'Webhook “{{name}}”', {
                   name: hook.automationName
                 })
-              : t('chat.botCards.webhook.live', 'This webhook is live')
+              : say('title')
           }
           meta={
             hook && hookBot

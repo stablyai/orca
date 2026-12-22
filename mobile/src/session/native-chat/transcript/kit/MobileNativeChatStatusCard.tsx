@@ -75,7 +75,7 @@ export function MobileNativeChatStatusCard({
           {title}
         </Text>
         {meta ? (
-          <Text numberOfLines={1} style={[styles.meta, chatMetaType(fontScale)]}>
+          <Text numberOfLines={2} style={[styles.meta, chatMetaType(fontScale)]}>
             {meta}
           </Text>
         ) : null}

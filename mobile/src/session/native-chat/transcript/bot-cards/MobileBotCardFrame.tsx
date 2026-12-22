@@ -4,7 +4,7 @@
 import { Children, Fragment, isValidElement, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
-import { radii, spacing } from '../../../../theme/mobile-theme'
+import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
 import {
@@ -14,6 +14,10 @@ import {
   chatCardEdge
 } from '../kit/mobile-native-chat-card-layout'
 import { MobileNativeChatCapsule, MobileNativeChatCapsules } from '../kit/MobileNativeChatCapsule'
+import {
+  MobileNativeChatDetailsSheet,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 
 /** A logo or a bot's face inside the tile. */
@@ -172,8 +176,8 @@ export function MobileBotCardCapsule({
   )
 }
 
-/** A card this phone can't draw: what it is, and where to finish it. The host's own line is read
- *  out with it. */
+/** A card this phone can't draw: what it is, and where to finish it. The host's own line, which has
+ *  the details, opens on tap. */
 export function MobileBotCardFallback({
   icon,
   title,
@@ -187,16 +191,26 @@ export function MobileBotCardFallback({
   fallback?: string
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesThemedSheet)
+  const sheet = useMobileNativeChatDetailsSheet()
   return (
-    <View accessible accessibilityLabel={[title, meta, fallback].filter(Boolean).join(', ')}>
+    <>
       <MobileNativeChatStatusCard
         icon={icon}
         tone="neutral"
         title={title}
         meta={meta}
+        onPress={fallback ? sheet.show : undefined}
         fontScale={fontScale}
       />
-    </View>
+      {fallback ? (
+        <MobileNativeChatDetailsSheet sheet={sheet} title={title}>
+          <Text selectable style={styles.fallback}>
+            {fallback}
+          </Text>
+        </MobileNativeChatDetailsSheet>
+      ) : null}
+    </>
   )
 }
 
@@ -217,6 +231,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   words: { flex: 1, minWidth: 0 },
   title: { color: colors.textPrimary, fontWeight: '500' },
   why: { color: colors.textSecondary },
+  fallback: { ...type.body, color: colors.chatForegroundStrong },
   meta: { color: colors.textMuted },
   step: {
     paddingHorizontal: spacing.sm,

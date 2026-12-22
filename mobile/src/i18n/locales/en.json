@@ -4934,10 +4934,9 @@
         "copied": "Copied",
         "copyUrl": "Copy URL",
         "copyFailed": "Retry copy",
-        "liveNamed": "Webhook “{{name}}” is live",
-        "live": "This webhook is live",
         "urlOnComputer": "Copy its URL from Orca on a computer",
-        "urlInSettings": "In {{bot}}’s settings, under Webhooks"
+        "urlInSettings": "In {{bot}}’s settings, under Webhooks",
+        "named": "Webhook “{{name}}”"
       },
       "memory": {
         "added": "Added",

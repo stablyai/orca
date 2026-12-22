@@ -76,7 +76,8 @@ export function MobileBotImportPlanCard({
   }
   const meta = chatMetaType(fontScale)
   const body = chatRowType(fontScale)
-  if (sent !== null) {
+  // A request the bot may not have heard keeps the card, which says so.
+  if (sent !== null && !answer.error) {
     return (
       <MobileBotCardCapsule
         label={`${plan.name} · ${
@@ -123,18 +124,19 @@ export function MobileBotImportPlanCard({
                   : t('chat.botCards.importPlan.importMany', 'Import {{count}} items', {
                       count: chosen.length
                     }),
-              disabled: chosen.length === 0 || !answer.ready,
+              disabled: chosen.length === 0 || !answer.ready || sent !== null,
               onPress: () =>
                 answer.send(
                   botImportAnswer(plan, leftOut),
                   chosen.map((item) => String(item.index))
                 )
             },
-            !answer.dismissed && {
-              label: t('chat.botCards.offer.notNow', 'Not now'),
-              disabled: !answer.ready,
-              onPress: answer.dismiss
-            }
+            !answer.dismissed &&
+              sent === null && {
+                label: t('chat.botCards.offer.notNow', 'Not now'),
+                disabled: !answer.ready,
+                onPress: answer.dismiss
+              }
           ]}
           fontScale={fontScale}
         />
