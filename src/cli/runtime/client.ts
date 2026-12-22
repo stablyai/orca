@@ -19,7 +19,7 @@ import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-grap
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
-import { RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
+import { pinnedRuntimeIdOf, RuntimeClientError, RuntimeRpcFailureError } from './connection/types'
 import type { OrchestrationContractProbe, RuntimeCallOptions } from './connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
@@ -43,7 +43,6 @@ import {
 } from '../orchestration/recovery/orchestration-recovery-command'
 import {
   loadOpenLocalOrca,
-  loadRecordRuntimeEnvironmentUsage,
   loadRemoteRuntimeCompatGate,
   loadResolveRemoteConnection,
   loadWebSocketTransport
@@ -169,10 +168,9 @@ export class RuntimeClient {
       compatibilityEnvelope
     )
     if (this.remoteSelected) {
-      const [transport, remoteCompat, recordRuntimeEnvironmentUsage] = await Promise.all([
+      const [transport, remoteCompat] = await Promise.all([
         loadWebSocketTransport(),
-        this.getRemoteCompat(),
-        loadRecordRuntimeEnvironmentUsage()
+        this.getRemoteCompat()
       ])
       let response
       try {
@@ -185,6 +183,7 @@ export class RuntimeClient {
           signal: options?.signal,
           envelope,
           requestSelection: options?.requestSelection,
+          pinnedRuntimeId: pinnedRuntimeIdOf(options),
           relayedStatusProbe: options?.relayedStatusProbe === true
         })
       } catch (error) {
@@ -192,12 +191,6 @@ export class RuntimeClient {
       }
       if (response.ok === false) {
         throw recover(new RuntimeRpcFailureError(response), null)
-      }
-      // A relayed reply names the WSL host's runtime; the gate records its machine's own.
-      if (this.environmentSelector && !this.relayed) {
-        recordRuntimeEnvironmentUsage(this.userDataPath, this.environmentSelector, {
-          runtimeId: response._meta.runtimeId
-        })
       }
       return response
     }
@@ -210,7 +203,7 @@ export class RuntimeClient {
       timeoutMs: effectiveTimeoutMs,
       envelope,
       requestSelection: options?.requestSelection,
-      pinnedRuntimeId: options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId,
+      pinnedRuntimeId: pinnedRuntimeIdOf(options),
       recover
     })
     if (response.ok === false) {

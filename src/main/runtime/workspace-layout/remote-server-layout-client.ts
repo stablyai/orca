@@ -73,7 +73,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
   private detachStatus: (() => void) | null = null
 
   constructor(
-    private readonly shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
+    readonly shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare
   ) {}
 
   attachTransport(transport: RemoteServerLayoutTransport): () => void {
@@ -299,6 +299,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       isActive: () => this.pureClientEnvs.has(envId),
       shareForWindow: this.shareForWindow,
       logFailure: this.logFailure,
+      readOverlay: () => this.partitions.readDesktopOverlay(envId),
       onRefused: (code) => {
         this.refusedByEnv.set(envId, { identity: session.statusIdentity, code })
         this.pureClientEnvs.delete(envId)
@@ -318,9 +319,7 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
     this.detachStatus = null
     this.transport = null
     this.partitions.cancelPendingDowngrades()
-    for (const environmentId of this.sessions.keys()) {
-      this.forgetEnvironment(environmentId)
-    }
+    this.sessions.forEach((_session, id) => this.forgetEnvironment(id))
     this.pureClientEnvs.clear()
     this.refusedByEnv.clear()
   }

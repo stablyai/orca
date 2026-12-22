@@ -78,7 +78,8 @@ export function useAutomationCreateAttempt(
       targets: AutomationTargets,
       capabilities: readonly string[],
       current: () => boolean,
-      prepare?: () => Promise<AutomationDraft | null>
+      prepare?: () => Promise<AutomationDraft | null>,
+      isCurrentSnapshot?: () => boolean
     ) => {
       if (attempt.current?.affirmed) {
         return
@@ -90,6 +91,14 @@ export function useAutomationCreateAttempt(
       const generation = client.getGeneration?.()
       const sameAuthority = () => current() && generation === client.getGeneration?.()
       const prepared = firstSubmission && prepare ? await prepare() : draft
+      if (!sameAuthority()) {
+        assertAutomationCreateRetryScheduleSpreadSupported(
+          attempt.current?.params ?? {},
+          prepared ?? draft,
+          capabilities,
+          false
+        )
+      }
       if (!prepared || !sameAuthority()) {
         return
       }
@@ -100,13 +109,19 @@ export function useAutomationCreateAttempt(
           capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
             ? randomV4Uuid()
             : undefined,
-          capabilities
+          capabilities,
+          isCurrentSnapshot?.() ?? true
         ),
         draft: { ...draft }
       }
       attempt.current = submitted
       // A retry sends these cached params, not the current draft: gate what will actually go out.
-      assertAutomationCreateRetryScheduleSpreadSupported(submitted.params, prepared, capabilities)
+      assertAutomationCreateRetryScheduleSpreadSupported(
+        submitted.params,
+        prepared,
+        capabilities,
+        isCurrentSnapshot?.() ?? true
+      )
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse
       try {

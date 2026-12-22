@@ -15,7 +15,7 @@ export type RuntimeCallOptions = {
   signal?: AbortSignal
   legacyTerminalPrompt?: true
   terminalPromptPreflight?: { runtimeId: string | null }
-  /** The local runtime whose capabilities shaped this request; a restart must not redirect it to another. */
+  /** The runtime whose capabilities shaped this request; a replacement must not receive it instead. */
   preflightRuntimeId?: string | null | undefined
   requestSelection?: RuntimeRequestSelection
   /** Send under the replay-only contract: the runtime may replay or join this request id, never run it anew. */
@@ -23,6 +23,13 @@ export type RuntimeCallOptions = {
   /** `orca status` on a relayed WSL host: a probe that never wakes it (a person's command does). */
   relayedStatusProbe?: true
 } & RuntimeOrchestrationEnvelope
+
+/** The runtime a call is pinned to, whichever preflight pinned it; every transport enforces it the same way. */
+export function pinnedRuntimeIdOf(
+  options: RuntimeCallOptions | undefined
+): string | null | undefined {
+  return options?.preflightRuntimeId ?? options?.terminalPromptPreflight?.runtimeId
+}
 
 export class RuntimeClientError extends Error {
   readonly code: string

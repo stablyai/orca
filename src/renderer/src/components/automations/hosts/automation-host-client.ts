@@ -3,7 +3,10 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { BotReadAuthority } from '@/components/bots/bot-read-authority'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { prepareAutomationLaunchSetup } from './automation-capability-probe'
+import {
+  getConfirmedAutomationRuntimeId,
+  prepareAutomationLaunchSetup
+} from './automation-capability-probe'
 import type {
   Automation,
   AutomationCreateInput,
@@ -188,26 +191,35 @@ export async function listRecentAutomationRunsForTarget(
 }
 
 export async function updateAutomationForTarget(
-  automation: Pick<Automation, 'id' | 'runContext'>,
+  automation: Pick<Automation, 'id' | 'runContext' | 'skipScheduleSpread'>,
   updates: AutomationUpdateInput,
   sourceTarget?: AutomationHostTarget | null
 ): Promise<Automation> {
   const target = getAutomationOwnerTarget(automation, sourceTarget)
-  const prepared = await prepareAutomationLaunchSetup(
+  const authority =
     target.kind === 'environment'
-      ? {
+      ? ({
           kind: 'runtime',
           environmentId: target.environmentId,
           pairingRevision: 0
-        }
-      : { kind: 'desktop' },
-    updates
-  )
+        } as const)
+      : ({ kind: 'desktop' } as const)
+  const prepared = await prepareAutomationLaunchSetup(authority, updates, {
+    currentSkipScheduleSpread: automation.skipScheduleSpread
+  })
+  const pinnedRuntimeId =
+    updates.skipScheduleSpread === true ||
+    (updates.skipScheduleSpread === false && automation.skipScheduleSpread === true)
+      ? getConfirmedAutomationRuntimeId(authority, true)
+      : undefined
   const result = await callRuntimeRpc<{ automation: Automation }>(
     target,
     'automation.update',
     { id: automation.id, updates: toRuntimeAutomationUpdateInput(prepared) },
-    { timeoutMs: 15_000 }
+    {
+      timeoutMs: 15_000,
+      ...(pinnedRuntimeId ? { expectedEnvironmentRuntimeId: pinnedRuntimeId } : {})
+    }
   )
   return result.automation
 }

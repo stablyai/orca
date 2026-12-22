@@ -1,19 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const status = vi.hoisted((): { capabilities: string[]; probes: number; runtimeId: string } => ({
-  capabilities: [],
-  probes: 0,
-  runtimeId: ''
-}))
+const status = vi.hoisted(
+  (): {
+    capabilities: string[]
+    probes: number
+    runtimeId: string
+    queue: { runtimeId: string; capabilities: string[] }[]
+  } => ({
+    capabilities: [],
+    probes: 0,
+    runtimeId: '',
+    queue: []
+  })
+)
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', async () => {
   const { createCompatibleRuntimeStatusResponse } =
     await import('@/runtime/rpc/testing/runtime-compatibility-test-fixture')
   return {
     getRuntimeEnvironmentStatus: vi.fn(async (environmentId: string) => {
       status.probes += 1
+      const next = status.queue.shift()
       return {
-        ...createCompatibleRuntimeStatusResponse(status.runtimeId || environmentId).result,
-        capabilities: status.capabilities
+        ...createCompatibleRuntimeStatusResponse(
+          (next?.runtimeId ?? status.runtimeId) || environmentId
+        ).result,
+        capabilities: next?.capabilities ?? status.capabilities
       }
     })
   }
@@ -22,6 +33,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', async () => {
 import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import {
   AutomationHostScopeUnsupportedError,
+  getConfirmedAutomationRuntimeId,
   prepareAutomationLaunchSetup,
   resetAutomationCapabilityProbes
 } from './automation-capability-probe'
@@ -39,6 +51,7 @@ beforeEach(() => {
   status.capabilities = []
   status.probes = 0
   status.runtimeId = ''
+  status.queue = []
 })
 
 afterEach(() => {
@@ -98,6 +111,54 @@ describe('schedule-spread opt-out host capability', () => {
       prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: true })
     ).rejects.toBeInstanceOf(AutomationHostScopeUnsupportedError)
     expect(status.probes).toBeGreaterThan(probesAfterA)
+  })
+
+  it('re-probes when a shared in-flight probe answers for the predecessor host', async () => {
+    publishStatus('host-b', [])
+    status.queue = [
+      {
+        runtimeId: 'host-a',
+        capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+      },
+      { runtimeId: 'host-b', capabilities: [] }
+    ]
+    await expect(
+      prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: true })
+    ).rejects.toBeInstanceOf(AutomationHostScopeUnsupportedError)
+    expect(status.probes).toBe(2)
+  })
+
+  it('refuses an explicit false clear of a saved opt-out on an unsupported host', async () => {
+    await expect(
+      prepareAutomationLaunchSetup(
+        runtimeAuthority,
+        { skipScheduleSpread: false },
+        { currentSkipScheduleSpread: true }
+      )
+    ).rejects.toBeInstanceOf(AutomationHostScopeUnsupportedError)
+
+    status.capabilities = [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+    await expect(
+      prepareAutomationLaunchSetup(
+        runtimeAuthority,
+        { skipScheduleSpread: false },
+        { currentSkipScheduleSpread: true }
+      )
+    ).resolves.toMatchObject({ skipScheduleSpread: false })
+  })
+
+  it('exposes the confirmed runtime id only while it matches the observed host', async () => {
+    status.runtimeId = 'host-a'
+    status.capabilities = [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
+    publishStatus('host-a', status.capabilities)
+    await prepareAutomationLaunchSetup(runtimeAuthority, { skipScheduleSpread: true })
+    expect(getConfirmedAutomationRuntimeId(runtimeAuthority)).toBe('host-a')
+
+    publishStatus('host-b', [])
+    expect(getConfirmedAutomationRuntimeId(runtimeAuthority)).toBeUndefined()
+    expect(() => getConfirmedAutomationRuntimeId(runtimeAuthority, true)).toThrow(
+      AutomationHostScopeUnsupportedError
+    )
   })
 
   it('always allows the opt-out on this desktop', async () => {

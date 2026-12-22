@@ -15,13 +15,15 @@ export async function saveAutomationEdit(input: {
   original: AutomationDraft
   targets: AutomationTargets
   capabilities: readonly string[]
+  snapshotCurrent?: boolean
 }) {
   const params = automationUpdateParams(
     input.editing.automation.id,
     input.draft,
     input.original,
     input.targets,
-    input.capabilities
+    input.capabilities,
+    input.snapshotCurrent ?? true
   )
   const result = automationUpdateWrite.interpret(
     await automationUpdateWrite.request(

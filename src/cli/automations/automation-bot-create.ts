@@ -128,7 +128,13 @@ function parseRunsIn(raw: string | undefined, fallback: AutomationBotRunsIn): Ru
 }
 
 function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undefined {
-  if (raw === undefined || raw === 'chat' || raw === 'none' || raw === 'thread') {
+  if (
+    raw === undefined ||
+    raw === 'chat' ||
+    raw === 'none' ||
+    raw === 'thread' ||
+    raw === 'owner'
+  ) {
     return raw
   }
   const [kind, ...rest] = raw.split(':')
@@ -142,7 +148,7 @@ function parseResultsTo(raw: string | undefined): AutomationBotResultsTo | undef
   }
   throw new RuntimeClientError(
     'invalid_argument',
-    '--results-to must be chat, thread, none, channel:<channel> or linear:<issue>'
+    '--results-to must be chat, thread, owner, none, channel:<channel> or linear:<issue>'
   )
 }
 
@@ -280,25 +286,29 @@ export async function createBotAutomation(
   }
   const item = await automationItemFlag(client, flags, bot.id)
   const skipScheduleSpread = getSkipScheduleSpreadFlag(flags)
-  await assertAutomationFieldsSupported(client, { skipScheduleSpread })
+  const preflightRuntimeId = await assertAutomationFieldsSupported(client, { skipScheduleSpread })
   const runsInDefault = !flags.has('runs-in') || (once && target.runsIn === 'chat' && !target.chat)
-  const saved = await client.call<{ automation: Automation }>('automation.create', {
-    name: getRequiredStringFlag(flags, 'name'),
-    prompt: getPromptFlag(flags),
-    precheck: getPrecheckFlag(flags),
-    agentId: botAutomationSetup(target, bot).agent,
-    bot: target,
-    workspaceMode: 'existing',
-    ...getTimezoneFlags(flags),
-    skipScheduleSpread,
-    enabled: getEnabledFlag(flags),
-    missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
-    ...schedule,
-    ...(on?.length ? { on } : {}),
-    ...(once ? { once } : {}),
-    ...callerChat(),
-    ...(runsInDefault ? { runsInDefault: true } : {})
-  })
+  const saved = await client.call<{ automation: Automation }>(
+    'automation.create',
+    {
+      name: getRequiredStringFlag(flags, 'name'),
+      prompt: getPromptFlag(flags),
+      precheck: getPrecheckFlag(flags),
+      agentId: botAutomationSetup(target, bot).agent,
+      bot: target,
+      workspaceMode: 'existing',
+      ...getTimezoneFlags(flags),
+      skipScheduleSpread,
+      enabled: getEnabledFlag(flags),
+      missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
+      ...schedule,
+      ...(on?.length ? { on } : {}),
+      ...(once ? { once } : {}),
+      ...callerChat(),
+      ...(runsInDefault ? { runsInDefault: true } : {})
+    },
+    { preflightRuntimeId }
+  )
   if (item !== undefined) {
     await linkAutomationToItem(client, item, saved.result.automation.id)
   }

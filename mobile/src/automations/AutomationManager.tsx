@@ -227,11 +227,18 @@ export function AutomationManager(props: {
             draft: prepared,
             original,
             targets,
-            capabilities: catalog.capabilities
+            capabilities: catalog.capabilities,
+            snapshotCurrent: catalog.isCurrentSnapshot()
           })
         }
-        await createAttempt.submit(client, draft, targets, catalog.capabilities, current, () =>
-          setupConsent.prepare(client, draft, targets, current)
+        await createAttempt.submit(
+          client,
+          draft,
+          targets,
+          catalog.capabilities,
+          current,
+          () => setupConsent.prepare(client, draft, targets, current),
+          catalog.isCurrentSnapshot
         )
         return null
       },

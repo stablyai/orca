@@ -2,11 +2,54 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClient } from '../runtime/client'
 import { AUTOMATION_HANDLERS } from './automations'
 import { EVENT_ONLY_SCHEDULE } from '../../shared/automation-event-triggers'
+import { applyAutomationLaunchSetupPatch } from '../../shared/automations/launch/automation-launch-setup'
+import { AutomationCreate } from '../../shared/rpc-contract/automations/automation-params'
 import { AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 
 afterEach(() => {
   vi.restoreAllMocks()
 })
+
+it.each([[[]], [[['extra-agent-args', '']]], [[['extra-agent-args', '  ']]]] as const)(
+  'creates a Terminal repo automation without real agent args (%j)',
+  async (extraFlags) => {
+    const client = new RuntimeClient('/unused', undefined, null, 'test-host', 'orca')
+    vi.spyOn(client, 'call').mockImplementation(async (method, params) => {
+      const response = { id: 'request', ok: true as const, _meta: { runtimeId: 'host' } }
+      switch (method) {
+        case 'repo.show':
+          return { ...response, result: { repo: { id: 'repo' } } }
+        case 'status.get':
+          return { ...response, result: { capabilities: ['automations.launch-setup.v1'] } }
+        case 'automation.create': {
+          const input = AutomationCreate.parse(params)
+          return { ...response, result: { automation: applyAutomationLaunchSetupPatch(input) } }
+        }
+        default:
+          throw new Error(`Unexpected RPC ${method}`)
+      }
+    })
+    const output = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    await AUTOMATION_HANDLERS['automations create']({
+      flags: new Map([
+        ['name', 'Daily review'],
+        ['prompt', 'Review changes'],
+        ['provider', 'codex'],
+        ['trigger', 'daily'],
+        ['repo', 'id:repo'],
+        ...extraFlags
+      ]),
+      client,
+      cwd: '/unused',
+      json: true
+    })
+
+    expect(JSON.parse(String(output.mock.calls.at(-1)?.[0])).result.automation.surface).toBe(
+      'terminal'
+    )
+  }
+)
 
 describe('automations edit schedule flags', () => {
   it('rejects --trigger none with --schedule before any runtime call, and none alone clears the schedule', async () => {
@@ -38,7 +81,8 @@ describe('automations edit schedule flags', () => {
     await edit()
     expect(call).toHaveBeenCalledWith(
       'automation.update',
-      expect.objectContaining({ updates: expect.objectContaining(EVENT_ONLY_SCHEDULE) })
+      expect.objectContaining({ updates: expect.objectContaining(EVENT_ONLY_SCHEDULE) }),
+      { preflightRuntimeId: undefined }
     )
   })
 })
@@ -64,7 +108,8 @@ describe('automations edit --trigger', () => {
       'automation.update',
       expect.objectContaining({
         updates: expect.objectContaining({ rrule: 'FREQ=WEEKLY;BYDAY=MO,FR;BYHOUR=9;BYMINUTE=0' })
-      })
+      }),
+      { preflightRuntimeId: undefined }
     )
   })
 })
@@ -95,7 +140,8 @@ describe('automations --prompt', () => {
     await create()
     expect(call).toHaveBeenCalledWith(
       'automation.create',
-      expect.objectContaining({ prompt: '  변경 사항 요약\n    다음 단계\n' })
+      expect.objectContaining({ prompt: '  변경 사항 요약\n    다음 단계\n' }),
+      { preflightRuntimeId: undefined }
     )
   })
 
@@ -145,7 +191,7 @@ describe('automations schedule spread flags', () => {
       id: 'request',
       ok: true,
       result: {
-        automation: { id: 'automation', workspaceMode: 'new_per_run' },
+        automation: { id: 'automation', workspaceMode: 'new_per_run', skipScheduleSpread: true },
         owner: null,
         capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY]
       },
@@ -167,6 +213,7 @@ describe('automations schedule spread flags', () => {
     })
     const createCall = call.mock.calls.find(([method]) => method === 'automation.create')
     expect(createCall?.[1]).toMatchObject({ skipScheduleSpread: true })
+    expect(createCall?.[2]).toEqual({ preflightRuntimeId: 'host' })
 
     await AUTOMATION_HANDLERS['automations edit']({
       flags: new Map<string, string | boolean>([
@@ -181,7 +228,8 @@ describe('automations schedule spread flags', () => {
       'automation.update',
       expect.objectContaining({
         updates: expect.objectContaining({ skipScheduleSpread: false })
-      })
+      }),
+      { preflightRuntimeId: 'host' }
     )
   })
 

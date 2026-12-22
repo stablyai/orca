@@ -1,11 +1,8 @@
 import type {
   Automation,
-  AutomationCreateInput,
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
-import type { AutomationDestination } from '../../shared/automations/ownership/automation-owner-precondition'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,
@@ -28,7 +25,11 @@ import {
   getRequiredStringFlag
 } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
-import { resolveAutomationDestination, routeAutomationCreate } from './automation-destination'
+import {
+  createRepoAutomation,
+  resolveAutomationDestination,
+  type AutomationCreateParams
+} from './automation-destination'
 import {
   AUTOMATION_RUNS_PAGE_SIZE,
   automationRunsRpc,
@@ -36,8 +37,7 @@ import {
   readAutomationRunsPage
 } from './automation-runs-paging'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { resolveCurrentWorktreeSelector } from '../workspace-selection/workspace-selector'
-import { getExplicitTarget } from './automation-target-flags'
+import { getExplicitTarget, resolveDefaultTarget } from './automation-target-flags'
 import {
   getBaseBranchFlag,
   getEnabledFlag,
@@ -76,35 +76,9 @@ import { callerChat } from './automation-caller-chat'
 import { getOnceFlags } from './automation-once-flag'
 import { watchPrCreateFlags } from './automation-watch-pr'
 
-type AutomationCreateParams = Omit<AutomationCreateInput, 'projectId' | 'timezone'> & {
-  destination?: AutomationDestination
-  repo?: string
-  timezone?: string
-  workspace?: string
-}
-
 type AutomationUpdateParams = AutomationUpdateInput & {
   repo?: string
   workspace?: string
-}
-
-async function resolveDefaultTarget(
-  flags: Map<string, string | boolean>,
-  cwd: string,
-  client: Parameters<CommandHandler>[0]['client']
-): Promise<{ repo?: string; workspace?: string; runContext?: WorkspaceRunContext }> {
-  const target = await getExplicitTarget(flags, cwd, client)
-  if (target.repo || target.workspace || client.isRemote) {
-    return target
-  }
-  return resolveCurrentWorktreeSelector(cwd, client, 'workspace')
-    .then((workspace) => ({ workspace }))
-    .catch((error) => {
-      if (error instanceof RuntimeClientError && error.code === 'selector_ambiguous') {
-        throw error
-      }
-      return {}
-    })
 }
 
 // Read the authoritative owner for fencing; older hosts omit it and impose no precondition.
@@ -168,14 +142,7 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       missedRunGraceMinutes: getOptionalPositiveIntegerFlag(flags, 'missed-run-grace-minutes'),
       ...schedule
     } satisfies AutomationCreateParams
-    await assertAutomationFieldsSupported(client, create)
-    const { writer, params } = await routeAutomationCreate(client, target, create)
-    await (writer !== client ? assertAutomationFieldsSupported(writer, create) : undefined)
-    // The caller's chat lives on this client's host, so only a local write names it.
-    const result = await writer.call<{ automation: Automation }>('automation.create', {
-      ...params,
-      ...(writer === client ? callerChat() : {})
-    })
+    const result = await createRepoAutomation(client, target, create)
     printAutomationResult(result, json, formatAutomationShow)
   },
   // The same create, with the rules and deadline a pull request watch stands for.
@@ -221,11 +188,14 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
       ...(once ? { once } : {}),
       ...getScheduleFlag(flags, { allowEventOnly: true })
     } satisfies AutomationUpdateParams
-    await assertAutomationFieldsSupported(client, updates)
     const { owner: expectedOwner, automation: current } = await resolveAutomationMutationState(
       client,
       id
     )
+    const preflightRuntimeId = await assertAutomationFieldsSupported(client, {
+      ...updates,
+      currentSkipScheduleSpread: current.skipScheduleSpread
+    })
     const precheck = resolvePrecheck(precheckFlags, current.precheck)
     assertAutomationSetupMode(
       setupDecision,
@@ -237,21 +207,27 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ? await findBot(client, current.bot.botId)
         : undefined
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    const editedUpdates = {
+      ...updates,
+      ...(precheck !== undefined ? { precheck } : {}),
+      ...(bot ? { bot } : {})
+    }
     // Owner fencing covers the source host; moves must fence the destination too.
-    const destination = await resolveAutomationDestination(client, target)
-    const result = await client.call<{ automation: Automation }>('automation.update', {
-      id,
-      ...(expectedOwner ? { expectedOwner } : {}),
-      ...(destination ? { destination } : {}),
-      // A setup choice that relies on the current mode must not land after a switch to existing.
-      ...(setupDecision && !updates.workspaceMode ? { expectedWorkspaceMode: 'new_per_run' } : {}),
-      updates: {
-        ...updates,
-        ...(precheck !== undefined ? { precheck } : {}),
-        ...(bot ? { bot } : {})
+    const result = await client.call<{ automation: Automation }>(
+      'automation.update',
+      {
+        id,
+        ...(expectedOwner ? { expectedOwner } : {}),
+        destination: await resolveAutomationDestination(client, target),
+        // A setup choice that relies on the current mode must not land after a switch to existing.
+        ...(setupDecision && !updates.workspaceMode
+          ? { expectedWorkspaceMode: 'new_per_run' }
+          : {}),
+        updates: editedUpdates,
+        ...callerChat()
       },
-      ...callerChat()
-    })
+      { preflightRuntimeId }
+    )
     printSavedAutomation(result, json, on, current)
     const pinned = result.result.automation.bot?.agentSetup
     // Only a setup taken from the bot's current agent is a pin; another agent was asked for.

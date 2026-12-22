@@ -55,7 +55,40 @@ describe('automations --skip-schedule-spread', () => {
     })
     await expect(
       assertAutomationFieldsSupported(client, { skipScheduleSpread: true })
-    ).resolves.toBeUndefined()
+    ).resolves.toBe('host')
+  })
+
+  it('refuses an explicit false clear of a saved opt-out on an unsupported host', async () => {
+    const client = new RuntimeClient('/unused', undefined, null, null, 'orca')
+    const call = vi.spyOn(client, 'call').mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { capabilities: [] },
+      _meta: { runtimeId: 'host' }
+    })
+
+    await expect(
+      assertAutomationFieldsSupported(client, {
+        skipScheduleSpread: false,
+        currentSkipScheduleSpread: true
+      })
+    ).rejects.toMatchObject({
+      code: 'incompatible_runtime',
+      message: expect.stringContaining('scheduled time')
+    })
+
+    call.mockResolvedValue({
+      id: 'request',
+      ok: true,
+      result: { capabilities: [AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY] },
+      _meta: { runtimeId: 'rt-supported' }
+    })
+    await expect(
+      assertAutomationFieldsSupported(client, {
+        skipScheduleSpread: false,
+        currentSkipScheduleSpread: true
+      })
+    ).resolves.toBe('rt-supported')
   })
 
   it('never probes the host when the opt-out is absent or false', async () => {

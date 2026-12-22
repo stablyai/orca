@@ -189,6 +189,24 @@ export async function moveAutomationToDestination(
   if (!created.ok) {
     return { saved: created, originalRemoved: false }
   }
+  // A retry reuses the creation key and returns the earlier copy without applying this payload:
+  // retire the source only when that copy carries the timing this save asked for.
+  if (created.value.skipScheduleSpread !== (input.skipScheduleSpread ?? false)) {
+    return {
+      saved: {
+        ok: false,
+        notice: {
+          message: translate(
+            'automations.scheduleSpread.moveMismatch',
+            'The destination automation does not match the schedule timing you saved, so the original was kept. Try again.'
+          ),
+          recovery: 'retry',
+          severity: 'owner'
+        }
+      },
+      originalRemoved: false
+    }
+  }
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
 
   const removed = await dispatchAutomationDelete(
@@ -271,7 +289,8 @@ export async function saveExistingAutomation(
       return updateAutomationForTarget(currentAutomation, updates, fallbackTarget)
     },
     'save',
-    destination
+    destination,
+    currentAutomation?.skipScheduleSpread
   )
 }
 

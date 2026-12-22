@@ -15,21 +15,30 @@ import { RuntimeClientError } from '../runtime/connection/types'
 const SETUP_CHOICE_HOST_UPDATE_REQUIRED =
   "This host's Orca is too old for --setup on automations. Update Orca on that host, or run the command without --setup."
 
-// Older runtimes silently strip these fields and would run without the requested arguments or setup choice.
+/**
+ * Refuses fields the receiving host would silently strip, and returns the probed runtime id so
+ * the caller can pin the mutation to that runtime with `preflightRuntimeId`.
+ */
 export async function assertAutomationFieldsSupported(
   client: RuntimeClient,
   fields: {
     extraAgentArgs?: string
     setupDecision?: 'run' | 'skip'
     skipScheduleSpread?: boolean
-  }
-): Promise<void> {
+    /** Stored value being cleared by an explicit false: an older host would strand it. */
+    currentSkipScheduleSpread?: boolean
+  },
+  writerStatus?: { result: RuntimeStatus; _meta: { runtimeId: string } }
+): Promise<string | undefined> {
   const needsExtraAgentArgs = hasExtraAgentArgs(fields.extraAgentArgs)
-  const needsScheduleSpreadOptOut = fields.skipScheduleSpread === true
+  const needsScheduleSpreadOptOut =
+    fields.skipScheduleSpread === true ||
+    (fields.skipScheduleSpread === false && fields.currentSkipScheduleSpread === true)
   if (!needsExtraAgentArgs && fields.setupDecision === undefined && !needsScheduleSpreadOptOut) {
-    return
+    return undefined
   }
-  const capabilities = (await client.call<RuntimeStatus>('status.get')).result.capabilities ?? []
+  const status = writerStatus ?? (await client.call<RuntimeStatus>('status.get'))
+  const capabilities = status.result.capabilities ?? []
   if (
     needsExtraAgentArgs &&
     !capabilities.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)
@@ -51,4 +60,5 @@ export async function assertAutomationFieldsSupported(
       AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
     )
   }
+  return status._meta.runtimeId
 }

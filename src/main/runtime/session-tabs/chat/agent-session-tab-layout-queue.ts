@@ -7,8 +7,10 @@ import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-part
 import {
   chatTabLayoutCommand,
   loadChatTabLayout,
+  resolveVisibleActiveGroupId,
   type ChatTabChange,
-  type ChatTabLayoutCommand
+  type ChatTabLayoutCommand,
+  type OwnerPlacementVisibilityFor
 } from './agent-session-tab-layout'
 
 const MAX_STALE_PLACEMENT_RETRIES = 3
@@ -26,6 +28,7 @@ export function createChatTabLayoutQueue(deps: {
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   /** Owning store for incremental saved-partition caching; released with the store. */
   cacheOwner?: () => SavedPartitionCacheOwner | null
+  ownerPlacementVisibilityFor?: OwnerPlacementVisibilityFor
   apply: (
     command: ChatTabLayoutCommand,
     run?: { admit: (partitions?: readonly WorkspaceSessionState[]) => boolean }
@@ -49,7 +52,12 @@ export function createChatTabLayoutQueue(deps: {
     )
     return chatTabLayoutCommand(
       loaded.layout.workspaces[worktreeId],
-      activeGroupId,
+      resolveVisibleActiveGroupId(
+        activeGroupId,
+        worktreeId,
+        change,
+        deps.ownerPlacementVisibilityFor
+      ),
       worktreeId,
       change
     )

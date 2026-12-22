@@ -13,7 +13,10 @@ import {
   AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/automations/automation-runtime-capabilities'
 import { getRuntimeEnvironmentStatus } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
-import { runtimeCompatibilityChecks } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import {
+  confirmedHostMatchesObserved,
+  probedStatusMatchesObserved
+} from './automation-capability-identity'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
@@ -83,7 +86,7 @@ export async function assertAuthorityCapability(
   capability: RuntimeCapability,
   message: string,
   options: { cacheConfirmation?: boolean } = {}
-): Promise<void> {
+): Promise<RuntimeStatus | undefined> {
   if (authority.kind !== 'runtime') {
     return
   }
@@ -105,30 +108,48 @@ export async function assertAuthorityCapability(
     }
   }
   // Fencing checks never join an in-flight probe: it may predate an in-place runtime replacement.
-  const status = useCache
+  let status = useCache
     ? await sharedCapabilityProbe(authority, key)
     : await startCapabilityProbe(authority)
+  if (useCache && !probedStatusMatchesObserved(authority, status)) {
+    // A replacement published its status while the shared probe was in flight: probe it fresh
+    // instead of admitting the write on the predecessor's answer.
+    status = await startCapabilityProbe(authority)
+    if (!probedStatusMatchesObserved(authority, status)) {
+      throw new AutomationHostScopeUnsupportedError(message)
+    }
+  }
   if (useCache && status.capabilities?.length) {
     rememberAuthorityCapabilities(key, status, Date.now())
   }
   if (!status.capabilities?.includes(capability)) {
     throw new AutomationHostScopeUnsupportedError(message)
   }
+  return status
 }
 
-/** The cached host is still the observed one: same runtime id and protocol as its last status. */
-function confirmedHostMatchesObserved(
-  authority: AutomationAuthorityRef & { kind: 'runtime' },
-  confirmation: ConfirmedAuthorityCapabilities
-): boolean {
-  const observed = runtimeCompatibilityChecks.get(authority.environmentId.trim())?.status
-  return (
-    observed !== undefined &&
-    observed !== null &&
-    confirmation.runtimeId !== undefined &&
-    observed.runtimeId === confirmation.runtimeId &&
-    observed.runtimeProtocolVersion === confirmation.runtimeProtocolVersion
-  )
+export function getConfirmedAutomationRuntimeId(
+  authority: AutomationAuthorityRef,
+  required = false
+): string | undefined {
+  if (authority.kind !== 'runtime') {
+    return undefined
+  }
+  const confirmation = confirmedAuthorityCapabilities.get(capabilityProbeKey(authority))
+  const valid =
+    confirmation &&
+    Date.now() - confirmation.confirmedAt < AUTHORITY_CAPABILITY_CONFIRMATION_TTL_MS &&
+    confirmation.capabilities.has(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY) &&
+    confirmedHostMatchesObserved(authority, confirmation)
+  if (!valid && required) {
+    throw new AutomationHostScopeUnsupportedError(
+      translate(
+        'automations.scheduleSpreadOptOut.hostUpdateRequired',
+        AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
+      )
+    )
+  }
+  return valid ? confirmation.runtimeId : undefined
 }
 
 function startCapabilityProbe(
@@ -162,8 +183,8 @@ function sharedCapabilityProbe(
 
 export async function assertOwnerFencingSupported(
   authority: AutomationAuthorityRef
-): Promise<void> {
-  await assertAuthorityCapability(
+): Promise<RuntimeStatus | undefined> {
+  return await assertAuthorityCapability(
     authority,
     AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY,
     AUTOMATION_OWNER_FENCING_UPDATE_REQUIRED_MESSAGE,
@@ -194,9 +215,16 @@ function extraAgentArgsHostUpdateRequired(): string {
 /** Older hosts strip the field and would run without it, so nonempty extras need the capability. */
 export async function assertExtraAgentArgsSupported(
   authority: AutomationAuthorityRef,
-  extraAgentArgs: string | undefined
+  extraAgentArgs: string | undefined,
+  freshStatus?: RuntimeStatus
 ): Promise<void> {
   if (!hasExtraAgentArgs(extraAgentArgs)) {
+    return
+  }
+  if (freshStatus) {
+    if (!freshStatus.capabilities?.includes(AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY)) {
+      throw new AutomationHostScopeUnsupportedError(extraAgentArgsHostUpdateRequired())
+    }
     return
   }
   await assertAuthorityCapability(
@@ -209,15 +237,20 @@ export async function assertExtraAgentArgsSupported(
 /** Older hosts strip the opt-out and would spread a run asked to start on time, so true needs the capability. */
 export async function assertScheduleSpreadOptOutSupported(
   authority: AutomationAuthorityRef,
-  skipScheduleSpread: boolean | undefined
+  skipScheduleSpread: boolean | undefined,
+  currentSkipScheduleSpread?: boolean
 ): Promise<void> {
-  if (skipScheduleSpread !== true) {
+  // An explicit false clearing a saved true needs support too: an older host would keep the true.
+  if (skipScheduleSpread !== true && !(skipScheduleSpread === false && currentSkipScheduleSpread)) {
     return
   }
   await assertAuthorityCapability(
     authority,
     AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY,
-    AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
+    translate(
+      'automations.scheduleSpreadOptOut.hostUpdateRequired',
+      AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
+    )
   )
 }
 
@@ -240,12 +273,18 @@ export async function prepareAutomationLaunchSetup<
   T extends AutomationCreateInput | AutomationUpdateInput
 >(
   authority: AutomationAuthorityRef,
-  input: T
+  input: T,
+  options: { currentSkipScheduleSpread?: boolean; freshStatus?: RuntimeStatus } = {}
 ): Promise<Omit<T, 'launchSetupPatch'> & Pick<AutomationCreateInput, 'launchSetupPatch'>> {
-  await assertScheduleSpreadOptOutSupported(authority, input.skipScheduleSpread)
+  const { freshStatus } = options
+  await assertScheduleSpreadOptOutSupported(
+    authority,
+    input.skipScheduleSpread,
+    options.currentSkipScheduleSpread
+  )
   const { launchSetupPatch, ...legacy } = input
   if (launchSetupPatch === undefined) {
-    await assertExtraAgentArgsSupported(authority, input.extraAgentArgs)
+    await assertExtraAgentArgsSupported(authority, input.extraAgentArgs, freshStatus)
     return input
   }
   if (input.extraAgentArgs !== undefined) {
@@ -254,7 +293,8 @@ export async function prepareAutomationLaunchSetup<
   if (authority.kind === 'desktop') {
     return input
   }
-  const status = await sharedCapabilityProbe(authority, capabilityProbeKey(authority))
+  const status =
+    freshStatus ?? (await sharedCapabilityProbe(authority, capabilityProbeKey(authority)))
   const modern =
     launchSetupPatch.sources !== undefined ||
     launchSetupPatch.choices !== undefined ||
@@ -281,6 +321,6 @@ export async function prepareAutomationLaunchSetup<
     launchSetupPatch.arguments?.kind === 'legacy-extras'
       ? launchSetupPatch.arguments.value
       : undefined
-  await assertExtraAgentArgsSupported(authority, extraAgentArgs)
+  await assertExtraAgentArgsSupported(authority, extraAgentArgs, freshStatus)
   return { ...legacy, ...(extraAgentArgs !== undefined ? { extraAgentArgs } : {}) }
 }

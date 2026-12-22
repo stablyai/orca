@@ -8,10 +8,13 @@ import {
 } from './automation-draft'
 import {
   assertAutomationCreateRetryScheduleSpreadSupported,
-  assertAutomationDraftScheduleSpreadSupported
+  assertAutomationDraftScheduleSpreadSupported,
+  AutomationScheduleSpreadUpdateRequiredError
 } from './automation-schedule-spread-gate'
 import { automationSchema, type MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
+import { automationErrorMessage } from './automation-error'
+import type { Translate } from '../i18n/mobile-i18n'
 
 const saved: MobileAutomation = {
   id: 'a1',
@@ -110,6 +113,49 @@ describe('mobile schedule spread submission gate', () => {
         supported
       )
     ).not.toThrow()
+  })
+
+  it('refuses a true submit on a stale snapshot even when its capabilities claim support', () => {
+    const original = newAutomationDraft({ ...saved, skipScheduleSpread: false })
+    const restored = { ...original, skipScheduleSpread: true }
+    expect(() =>
+      automationUpdateParams('a1', restored, original, targets, supported, false)
+    ).toThrow(unsupported)
+    expect(() => automationCreateParams(restored, targets, undefined, supported, false)).toThrow(
+      unsupported
+    )
+    expect(() =>
+      assertAutomationCreateRetryScheduleSpreadSupported(
+        { skipScheduleSpread: true },
+        { skipScheduleSpread: false },
+        supported,
+        false
+      )
+    ).toThrow(unsupported)
+  })
+
+  it('refuses an explicit false clear of a saved opt-out without current support', () => {
+    const original = newAutomationDraft(saved)
+    const cleared = { ...original, skipScheduleSpread: false }
+    expect(() => automationUpdateParams('a1', cleared, original, targets, [])).toThrow(unsupported)
+    expect(automationUpdateParams('a1', cleared, original, targets, supported)).toEqual({
+      id: 'a1',
+      updates: { skipScheduleSpread: false }
+    })
+    expect(() =>
+      assertAutomationDraftScheduleSpreadSupported(cleared, supported, {
+        previousSkipScheduleSpread: true,
+        snapshotCurrent: false
+      })
+    ).toThrow(unsupported)
+  })
+
+  it('keeps the update-Orca hint when the refusal is shown', () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this stub matches the Translate call shape used here.
+    const t = ((key: string) => key) as unknown as Translate
+    expect(automationErrorMessage(new AutomationScheduleSpreadUpdateRequiredError(), t)).toBe(
+      'automations.mobile.scheduleSpreadOptOutUpdateRequired'
+    )
   })
 
   it('allows a fresh false submit after capability loss, and refuses the reverse edit', () => {

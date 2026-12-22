@@ -4,16 +4,30 @@ import {
 } from '../../../src/shared/automations/automation-runtime-capabilities'
 import type { AutomationDraft } from './automation-draft'
 
-/** Older hosts strip the opt-out, so a true draft must refuse visibly instead of saving spread. */
+export class AutomationScheduleSpreadUpdateRequiredError extends Error {
+  constructor() {
+    super(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE)
+    this.name = 'AutomationScheduleSpreadUpdateRequiredError'
+  }
+}
+
+/**
+ * Older hosts strip the opt-out, so a true draft (or an explicit false clearing a saved true)
+ * must refuse visibly instead of saving spread. Support is only evidenced by a capability list
+ * from the current connection's snapshot; a stale snapshot's list proves nothing about this host.
+ */
 export function assertAutomationDraftScheduleSpreadSupported(
   draft: { skipScheduleSpread?: boolean },
-  capabilities: readonly string[]
+  capabilities: readonly string[],
+  options: { snapshotCurrent?: boolean; previousSkipScheduleSpread?: boolean } = {}
 ): void {
-  if (
-    draft.skipScheduleSpread &&
-    !capabilities.includes(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY)
-  ) {
-    throw new Error(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE)
+  const supported =
+    (options.snapshotCurrent ?? true) &&
+    capabilities.includes(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY)
+  const clearsSavedOptOut =
+    draft.skipScheduleSpread === false && options.previousSkipScheduleSpread === true
+  if (!supported && (draft.skipScheduleSpread === true || clearsSavedOptOut)) {
+    throw new AutomationScheduleSpreadUpdateRequiredError()
   }
 }
 
@@ -24,8 +38,9 @@ export function assertAutomationDraftScheduleSpreadSupported(
 export function assertAutomationCreateRetryScheduleSpreadSupported(
   cachedParams: { skipScheduleSpread?: boolean },
   currentDraft: Pick<AutomationDraft, 'skipScheduleSpread'>,
-  capabilities: readonly string[]
+  capabilities: readonly string[],
+  snapshotCurrent = true
 ): void {
-  assertAutomationDraftScheduleSpreadSupported(cachedParams, capabilities)
-  assertAutomationDraftScheduleSpreadSupported(currentDraft, capabilities)
+  assertAutomationDraftScheduleSpreadSupported(cachedParams, capabilities, { snapshotCurrent })
+  assertAutomationDraftScheduleSpreadSupported(currentDraft, capabilities, { snapshotCurrent })
 }

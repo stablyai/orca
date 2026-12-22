@@ -26,6 +26,7 @@ import {
   automationUpdateRefusal
 } from './automation-error'
 import type { MobileAutomationRow } from './automation-reply-schema'
+import { AutomationScheduleSpreadUpdateRequiredError } from './automation-schedule-spread-gate'
 
 type AutomationCatalog = {
   rows: MobileAutomationRow[]
@@ -41,6 +42,7 @@ const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
 const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
+  const epoch = hostConnectionEpoch(readViewBase(client))
   const [rows, host] = await Promise.all([
     automationListRead.request(client, {}).then(automationListRead.interpret),
     readHostStatusReply(client).then(hostStatusProbe.interpret)
@@ -48,7 +50,7 @@ async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatal
   return {
     rows,
     capabilities: host.accepted ? (host.value.capabilities ?? []) : [],
-    epoch: hostConnectionEpoch(readViewBase(client))
+    epoch
   }
 }
 
@@ -198,7 +200,11 @@ export function useAutomationCatalog(
         if (current()) {
           triggerError()
         }
-        setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
+        setActionWarning(
+          current() || failure instanceof AutomationScheduleSpreadUpdateRequiredError
+            ? { failure }
+            : OUTCOME_UNKNOWN
+        )
       }
     } finally {
       locked.current = false
@@ -240,10 +246,12 @@ export function useAutomationCatalog(
     revision: catalog.dataUpdatedAt,
     isCurrentSnapshot: () => {
       const port = latestClient.current
+      const current = queryClient.getQueryData<AutomationCatalog>(queryKey)
       return (
         mounted.current &&
         port?.getState() === 'connected' &&
-        queryClient.getQueryData<AutomationCatalog>(queryKey)?.epoch === hostConnectionEpoch(port)
+        current?.capabilities === catalog.data?.capabilities &&
+        current?.epoch === hostConnectionEpoch(port)
       )
     },
     refresh,

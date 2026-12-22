@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { listedModels } from './claude-structured-model-catalog'
+import { CLAUDE_WINDOW_SUFFIX_LISTINGS } from '../../../../shared/agent-session/options/model-catalog/claude-model-list.test-fixture'
 
 describe('listedModels labels', () => {
   it('names aliases and full model ids alike, without the Claude vendor', () => {
@@ -33,6 +34,14 @@ describe('listedModels labels', () => {
       ['custom-route', 'Claude via Gateway'],
       ['opus', 'Opus']
     ])
+  })
+
+  it('lists a window-suffixed pick once, as the default it runs, without taking the plain row name', () => {
+    for (const { models, rows } of CLAUDE_WINDOW_SUFFIX_LISTINGS) {
+      expect(
+        listedModels({ models }).map((row) => [row.id, row.label, row.isDefault === true])
+      ).toEqual(rows)
+    }
   })
 
   it("names an alias from its own id when the CLI gives it a listed row's name", () => {

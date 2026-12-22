@@ -163,12 +163,13 @@ export async function updateOwnedAutomation(
   authority: AutomationAuthorityRef,
   id: string,
   updates: AutomationUpdateInput,
-  destination?: AutomationDestination
+  destination?: AutomationDestination,
+  currentSkipScheduleSpread?: boolean
 ): Promise<AutomationActionResult<Automation>> {
   return await attempt(
     availability,
-    (owner) => updateAutomationForOwner(owner, id, updates, destination),
-    () => updateOrphanAutomation(authority, id, updates, destination)
+    (owner) => updateAutomationForOwner(owner, id, updates, destination, currentSkipScheduleSpread),
+    () => updateOrphanAutomation(authority, id, updates, destination, currentSkipScheduleSpread)
   )
 }
 

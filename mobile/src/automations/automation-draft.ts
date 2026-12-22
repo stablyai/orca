@@ -1,6 +1,7 @@
+import { automationCreateLaunchFields, type UpdateFields } from './automation-draft-launch'
 import { translate } from '../i18n/mobile-i18n'
-import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
 import { isTuiAgent } from '../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { assertAutomationExtraAgentArgs } from '../../../src/shared/automations/launch/automation-extra-agent-args-record'
 import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
 import type { MobileAutomation } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
@@ -249,16 +250,17 @@ export function automationCreateParams(
   draft: AutomationDraft,
   targets: AutomationTargets,
   creationKey: string | undefined,
-  capabilities: readonly string[]
+  capabilities: readonly string[],
+  snapshotCurrent = true
 ): RpcSendParams<'automation.create'> {
-  assertAutomationDraftScheduleSpreadSupported(draft, capabilities)
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities, { snapshotCurrent })
   const target = automationTarget(draft, targets)
   // A new automation's agent picker only offers agents this build knows.
   if (!isTuiAgent(draft.agentId)) {
     throw new AutomationDraftValidationError('project')
   }
   return {
-    ...automationDraftEditableFields(draft),
+    ...automationCreateLaunchFields(draft.surface, automationDraftEditableFields(draft)),
     baseBranch: draft.baseBranch || undefined,
     name: draft.name.trim(),
     prompt: draft.prompt.trim(),
@@ -279,9 +281,13 @@ export function automationUpdateParams(
   draft: AutomationDraft,
   original: AutomationDraft,
   targets: AutomationTargets,
-  capabilities: readonly string[]
+  capabilities: readonly string[],
+  snapshotCurrent = true
 ): Pick<RpcSendParams<'automation.update'>, 'id' | 'updates' | 'destination'> {
-  assertAutomationDraftScheduleSpreadSupported(draft, capabilities)
+  assertAutomationDraftScheduleSpreadSupported(draft, capabilities, {
+    snapshotCurrent,
+    previousSkipScheduleSpread: original.skipScheduleSpread
+  })
   const updates = automationDraftPatch(draft, original)
   if (
     !draft.targetEdited &&
