@@ -25,77 +25,33 @@ import {
 import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostGeneration, onBotHostCameBack } from './bot-host-link-read'
+import {
+  accountsVersion,
+  hostEntryOf,
+  hosts,
+  IDLE,
+  notify,
+  subscribe,
+  type BotHostAccountEntry,
+  type BotHostSignInView
+} from './bot-host-orca-account-entries'
 
-/** The host's sign-in from this window: none, its page waiting on approval, or why it stopped. */
-export type BotHostSignInView =
-  | { phase: 'idle' }
-  | { phase: 'starting' }
-  | { phase: 'waiting'; prompt: OrcaAccountApprovalPrompt }
-  | { phase: 'failed'; error: string }
+export type { BotHostSignInView }
 
-type HostEntry = {
-  status: OrcaAccountServerStatus | null
-  // A read has finished, so a null status means unknown rather than not read yet.
-  settled: boolean
-  readFailed: boolean
-  reading: Promise<boolean> | null
-  signIn: BotHostSignInView
-  // The flow this window started; a newer start or a cancel replaces it.
-  flowId: string | null
-  // Bumped on start/cancel so a start reply arriving after cancel is cancelled instead of followed.
-  startAttempt: number
-}
-
-const IDLE: BotHostSignInView = { phase: 'idle' }
-
-const hosts = new Map<ExecutionHostId, HostEntry>()
-const listeners = new Set<() => void>()
-// Bumped on every change, so a view over several hosts re-reads them together.
-let version = 0
-let stopFollowingHostChanges: (() => void) | null = null
-
-// Keep cached statuses current even while no account card is mounted.
-function followHostChanges(): void {
-  if (stopFollowingHostChanges) {
-    return
+function entryOf(hostId: ExecutionHostId): BotHostAccountEntry {
+  if (hosts.size === 0) {
+    // Keep cached statuses current even while no account card is mounted.
+    onBotsChanged(
+      (changedHostId) => {
+        if (hosts.has(changedHostId)) {
+          void refreshBotHostOrcaAccount(changedHostId)
+        }
+      },
+      undefined,
+      { kinds: ['settings', 'bot'] }
+    )
   }
-  stopFollowingHostChanges = onBotsChanged(
-    (changedHostId) => {
-      if (hosts.has(changedHostId)) {
-        void refreshBotHostOrcaAccount(changedHostId)
-      }
-    },
-    undefined,
-    { kinds: ['settings', 'bot'] }
-  )
-}
-
-function entryOf(hostId: ExecutionHostId): HostEntry {
-  let entry = hosts.get(hostId)
-  if (!entry) {
-    entry = {
-      status: null,
-      settled: false,
-      readFailed: false,
-      reading: null,
-      signIn: IDLE,
-      flowId: null,
-      startAttempt: 0
-    }
-    hosts.set(hostId, entry)
-  }
-  followHostChanges()
-  return entry
-}
-
-function notify(): void {
-  version++
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+  return hostEntryOf(hostId)
 }
 
 /** Reads the host's sign-in again; an older Orca without `orcaAccount.status` reads as unknown. */
@@ -126,7 +82,6 @@ export function refreshBotHostOrcaAccount(
         if (current()) {
           entry.status = status
           entry.settled = true
-          entry.readFailed = false
         }
         return true
       },
@@ -137,7 +92,6 @@ export function refreshBotHostOrcaAccount(
         if (current()) {
           entry.status = null
           entry.settled = true
-          entry.readFailed = true
         }
         return true
       }
@@ -182,7 +136,7 @@ export function useBotHostOrcaAccount(
       return
     }
     const entry = hosts.get(hostId)
-    if (!entry?.settled || entry.readFailed) {
+    if (!entry?.settled || entry.status === null) {
       void refreshBotHostOrcaAccount(hostId)
     }
   }, [hostId, read])
@@ -247,7 +201,7 @@ export async function readSharedBotHostAccount(
 export function useBotHostOrcaAccounts(
   hostIds: readonly ExecutionHostId[]
 ): (OrcaAccountServerStatus | null)[] {
-  const seen = useSyncExternalStore(subscribe, () => version)
+  const seen = useSyncExternalStore(subscribe, accountsVersion)
   return recomputeOn([seen], () => hostIds.map((hostId) => hosts.get(hostId)?.status ?? null))
 }
 

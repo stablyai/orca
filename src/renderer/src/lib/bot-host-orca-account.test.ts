@@ -2,7 +2,10 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcaAccountServerStatus } from '../../../shared/orca-account-server-sign-in'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: mocks.callRuntimeRpc }))
@@ -68,7 +71,7 @@ describe('startBotHostSignIn', () => {
   })
 })
 
-const HOST = 'runtime:env-shared-read' as ExecutionHostId
+const HOST = toRuntimeExecutionHostId('env-shared-read')
 
 const SIGNED_IN: OrcaAccountServerStatus = {
   state: 'signed-in',
@@ -117,7 +120,7 @@ describe('useBotHostOrcaAccount', () => {
   })
 
   it('refreshes a cached host after a bot change while no account card is mounted', async () => {
-    const hostId = 'runtime:env-shared-read-without-card' as ExecutionHostId
+    const hostId = toRuntimeExecutionHostId('env-shared-read-without-card')
     mocks.callRuntimeRpc
       .mockResolvedValueOnce(account('signed-out'))
       .mockResolvedValueOnce(SIGNED_IN)
@@ -136,7 +139,7 @@ describe('useBotHostOrcaAccount', () => {
   })
 
   it('retries a failed account read on a later mount without clearing settled', async () => {
-    const hostId = 'runtime:env-shared-read-after-failure' as ExecutionHostId
+    const hostId = toRuntimeExecutionHostId('env-shared-read-after-failure')
     mocks.callRuntimeRpc
       .mockRejectedValueOnce(new Error('host offline'))
       .mockResolvedValueOnce(SIGNED_IN)
