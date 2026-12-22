@@ -1,7 +1,21 @@
+import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { readEveryKnownCodexHookHashesAsync } from '../../trust/hooks/codex-hook-hash-lookup'
+import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
+import { readFile } from 'node:fs/promises'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import {
+  createManagedCommandMatcher,
+  hookDefinitionHasManagedCommand
+} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import {
+  hooksJsonErrorStatus,
+  parseHooksJson
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { existsSync } from 'node:fs'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { getConfigPath } from '../definitions/codex-hook-definition'
-import { stripCodexManagedHooksFromHome } from './codex-hook-managed-strip'
+import { stripCodexManagedHookEffects } from './codex-hook-managed-strip'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
 import { finishCodexHookPass, runCodexHookPassEffectsOffMain } from './codex-hook-pass-off-main'
 import type { CodexLaunchConfigPreparation } from './codex-hook-launch-preparation'
@@ -26,28 +40,67 @@ export async function removeCodexHooksExclusively(
   codexHashes: readonly CodexHookHashes[],
   getStatus: () => AgentHookInstallStatus
 ): Promise<AgentHookInstallStatus> {
-  const configPath = getConfigPath()
+  const runtimeHomePath = getOrcaManagedCodexHomePath()
+  const configPath = getConfigPath(runtimeHomePath)
   if (existsSync(configPath)) {
     // Rebuild first to move user approvals back from slots shifted by Orca's group.
-    await refreshCodexRuntimeUserHooksExclusively(getOrcaManagedCodexHomePath(), getStatus)
+    await refreshCodexRuntimeUserHooksExclusively(runtimeHomePath, getStatus)
   }
   // Rebuild leaves runtime hooks untouched when system hooks are unreadable, so strip them here too.
-  if (!stripCodexManagedHooksFromHome(getOrcaManagedCodexHomePath(), codexHashes)) {
-    // A malformed runtime file must not strand real-home or legacy hooks after disabling.
-    await removeRealHomeCodexHookForOptOut(codexHashes)
-    await cleanupLegacyManagedHookRepresentations()
-    return {
-      agent: 'codex',
-      state: 'error',
-      configPath,
-      managedHooksPresent: false,
-      detail: 'Could not parse Codex hooks.json'
-    }
-  }
-
-  // Shared real-home hooks may be removed only on explicit opt-out.
+  const stripped = stripCodexManagedHookEffects(runtimeHomePath, codexHashes)
+  // A malformed runtime file must not strand real-home or legacy hooks after disabling.
   await removeRealHomeCodexHookForOptOut(codexHashes)
   await cleanupLegacyManagedHookRepresentations()
+  return stripped.kind === 'status' ? stripped.status : getStatus()
+}
 
-  return getStatus()
+export async function removeCodexAccountHooks(
+  accounts: string[],
+  removeShared: () => Promise<AgentHookInstallStatus>
+): Promise<AgentHookInstallStatus> {
+  const matches = createManagedCommandMatcher(getCodexManagedScriptFileName())
+  let failure: AgentHookInstallStatus | undefined
+  for (const runtimeHomePath of accounts) {
+    const result = await runExclusivelyForRuntimeAndSystemTrustConfig(runtimeHomePath, async () => {
+      const configPath = getConfigPath(runtimeHomePath)
+      const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
+        if (isDefinitiveAbsence(error)) {
+          return null
+        }
+        throw error
+      })
+      if (raw === null) {
+        return
+      }
+      const { config, unparsable } = parseHooksJson(raw)
+      if (!config) {
+        return hooksJsonErrorStatus(
+          'codex',
+          configPath,
+          'Could not parse Codex hooks.json',
+          unparsable
+        )
+      }
+      if (
+        !Object.values(config.hooks ?? {}).some(
+          (group) =>
+            Array.isArray(group) &&
+            group.some((entry) => hookDefinitionHasManagedCommand(entry, matches))
+        )
+      ) {
+        return
+      }
+      const effects = await runCodexHookPassEffectsOffMain({
+        mode: 'strip',
+        runtimeHomePath,
+        codexHashes: await readEveryKnownCodexHookHashesAsync()
+      })
+      return effects.kind === 'status' ? effects.status : undefined
+    }).catch((error: unknown) => errorStatus('codex', error))
+    if (result?.state === 'error') {
+      failure ??= result
+    }
+  }
+  const shared = await removeShared()
+  return failure ?? shared
 }

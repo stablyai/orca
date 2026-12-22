@@ -155,6 +155,7 @@ export function MobileHomeFeedTab(
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
+          hostsRead={data.hostCatalogAuthoritative}
           onScanCode={props.onPairDesktop}
           onPasteCode={props.onPastePairingCode}
         />

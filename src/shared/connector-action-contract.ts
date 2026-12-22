@@ -111,6 +111,8 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       // reply and attach, with stage: a file the CLI uploads itself, straight to the source, to the
       // URL the answer gives. Sent only to a cloud listing `files.direct`.
       upload: ConnectorUpload.optional(),
+      // attach on a local desktop connector: validated file path on the calling host.
+      filePath: z.string().min(1).max(4096).optional(),
       // reply and attach: hold the uploaded file for the post that names its postId in `files`.
       stage: z.literal(true).optional(),
       // reply and attach: the postIds of files staged for it, posted with its text as one post.

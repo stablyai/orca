@@ -42,12 +42,21 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     taskOpenAct: { nonce: 0, source: 'github' },
     consumedTaskOpenActNonce: 0,
     recordTaskOpenAct: (requested) =>
-      set((state) => ({
-        taskOpenAct: {
-          nonce: state.taskOpenAct.nonce + 1,
-          source: taskPageShownSource(state, requested)
+      set((state) => {
+        const source = taskPageShownSource(state, requested)
+        const nonce = state.taskOpenAct.nonce + 1
+        // A re-entry into the source the mounted page already shows runs no list pass, so a later
+        // background pass must not take it as the user's act (E9). An unspent entry is kept for
+        // the pass it still waits for.
+        const runsNoPass =
+          state.activeView === 'tasks' &&
+          state.consumedTaskOpenActNonce >= state.taskOpenAct.nonce &&
+          taskPageShownSource(state, state.taskPageData.taskSource) === source
+        return {
+          taskOpenAct: { nonce, source },
+          ...(runsNoPass ? { consumedTaskOpenActNonce: nonce } : {})
         }
-      })),
+      }),
     consumeTaskOpenAct: (source, shownProviders) => {
       const { taskOpenAct, consumedTaskOpenActNonce } = get()
       // A stale preflight may record a source the page then hides.
@@ -63,6 +72,8 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       set({ consumedTaskOpenActNonce: taskOpenAct.nonce })
       return entered
     },
+    taskRepoPickNonce: 0,
+    recordTaskRepoPick: () => set((state) => ({ taskRepoPickNonce: state.taskRepoPickNonce + 1 })),
     githubTaskDrawerWorkItem: null,
     consumedGitHubOpenAct: 0,
     consumeGitHubOpenAct: (act) => {
@@ -151,6 +162,10 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
       if (detailEntry) {
         get().recordViewVisit(detailEntry)
       }
+      // Recorded before the view changes, so it can tell a re-entry into the mounted page.
+      if (options.inPage !== true) {
+        get().recordTaskOpenAct(data.taskSource)
+      }
       set((state) => ({
         activeView: 'tasks',
         previousViewBeforeTasks:
@@ -158,9 +173,6 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
         taskPageData: data
       }))
       // Warm work-item SWR cache during first render so the page effect joins it (~300–800ms saved).
-      if (options.inPage !== true) {
-        get().recordTaskOpenAct(data.taskSource)
-      }
       const state = get()
       const resolvedSource = taskPageShownSource(state, data.taskSource)
       const resolvedMode = state.taskResumeState?.githubMode ?? 'items'

@@ -125,18 +125,21 @@ describe('CodexRuntimeHomeService', () => {
     writeFileSync(getSystemCodexAuthPath(), auth)
     writeFileSync(join(getSystemCodexHomePath(), 'config.toml'), 'approval_policy = "never"\n')
     const service = new CodexRuntimeHomeService(store)
-    const first = service.prepareForCodexLaunch()
+    const first = await service.prepareForCodexLaunch()
     expect(readFileSync(getRuntimeCodexAuthPath(), 'utf8')).toBe(auth)
     const config = join(getRuntimeCodexHomePath(), 'config.toml')
     writeFileSync(config, 'approval_policy = "on-request"\n')
     const second = join(testState.fakeHomeDir, 'second')
     const env = { CODEX_HOME: second }
-    expect(() => service.prepareForCodexLaunch(undefined, env)).toThrow(/CODEX_HOME/)
+    await expect(service.prepareForCodexLaunch(undefined, env)).rejects.toThrow(/CODEX_HOME/)
     expect(() => service.resolveHostCodexHomePathForLaunchReadOnly(env)).toThrow(/CODEX_HOME/)
+    expect(() => service.resolveHostCodexHomePathForLaunchReadOnlyNonBlocking(env)).toThrow(
+      /CODEX_HOME/
+    )
 
     process.env.CODEX_HOME = second
     mkdirSync(second)
-    const next = new CodexRuntimeHomeService(store).prepareForCodexLaunch()
+    const next = await new CodexRuntimeHomeService(store).prepareForCodexLaunch()
     expect(next).toBe(getRuntimeCodexHomePath())
     expect(next).not.toBe(first)
     expect(existsSync(getRuntimeCodexAuthPath())).toBe(false)
