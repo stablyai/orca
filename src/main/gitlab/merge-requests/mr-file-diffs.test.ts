@@ -142,3 +142,29 @@ it('keeps GitLab binary and too-large flags apart from an empty rename diff', as
     { path: 'new.ts', isBinary: true, binary: undefined, tooLarge: undefined }
   ])
 })
+
+it('keeps the same file flags when GitLab before 15.7 answers on the changes route', async () => {
+  const rows = [
+    { old_path: 'a.png', new_path: 'a.png', diff: '', binary: true },
+    { old_path: 'big.json', new_path: 'big.json', diff: '', too_large: true },
+    { old_path: 'old.ts', new_path: 'new.ts', diff: '', renamed_file: true }
+  ]
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    if (args.some((arg) => arg.includes('/diffs'))) {
+      throw glabFailure('glab: HTTP 404\n', '{"error":"404 Not Found"}')
+    }
+    return { stdout: JSON.stringify({ changes: rows }), stderr: '' }
+  })
+  const files = await fetchMRFiles(
+    '/repo',
+    { host: 'gitlab.old-flags.example', path: 'team/app' },
+    4
+  )
+  expect(
+    files.map(({ path, oldPath, binary, tooLarge }) => ({ path, oldPath, binary, tooLarge }))
+  ).toEqual([
+    { path: 'a.png', oldPath: undefined, binary: true, tooLarge: undefined },
+    { path: 'big.json', oldPath: undefined, binary: undefined, tooLarge: true },
+    { path: 'new.ts', oldPath: 'old.ts', binary: undefined, tooLarge: undefined }
+  ])
+})
