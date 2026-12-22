@@ -36049,6 +36049,14 @@
     "liveStatusFailedTitle": "無法為 {{agent}} 開啟即時狀態",
     "liveStatusFailedTitleCount": "無法為 {{n}} 個代理程式開啟即時狀態",
     "liveStatusFailedBody": "請修正 <file>{{agent}} 設定檔</file>中的語法錯誤，然後再試一次。",
-    "liveStatusFailedBodyMany": "請修正其<file>設定檔</file>中的語法錯誤，然後再試一次。"
+    "liveStatusFailedBodyMany": "請修正其<file>設定檔</file>中的語法錯誤，然後再試一次。",
+    "failedPermission": "Orca 沒有權限變更 <file>{{agent}} 設定檔</file>。",
+    "failedPermissionMany": "Orca 沒有權限變更其<file>設定檔</file>。",
+    "failedRead": "Orca 無法讀取 <file>{{agent}} 設定檔</file>。",
+    "failedReadMany": "Orca 無法讀取其<file>設定檔</file>。",
+    "failedDiskFull": "你的磁碟已滿。",
+    "failedNotFound": "Orca 在這台電腦上找不到 {{agent}}。",
+    "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
+    "failedSave": "Orca 無法儲存你的設定。"
   }
 }

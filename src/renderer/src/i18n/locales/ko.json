@@ -36044,6 +36044,14 @@
     "liveStatusFailedTitle": "{{agent}}의 실시간 상태를 켜지 못했습니다",
     "liveStatusFailedTitleCount": "에이전트 {{n}}개의 실시간 상태를 켜지 못했습니다",
     "liveStatusFailedBody": "<file>{{agent}} 설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
-    "liveStatusFailedBodyMany": "<file>설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요."
+    "liveStatusFailedBodyMany": "<file>설정 파일</file>의 구문 오류를 수정한 다음 다시 시도하세요.",
+    "failedPermission": "Orca에 <file>{{agent}} 설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedPermissionMany": "Orca에 <file>설정 파일</file>을 변경할 권한이 없습니다.",
+    "failedRead": "Orca가 <file>{{agent}} 설정 파일</file>을 읽지 못했습니다.",
+    "failedReadMany": "Orca가 <file>설정 파일</file>을 읽지 못했습니다.",
+    "failedDiskFull": "디스크가 가득 찼습니다.",
+    "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
+    "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
+    "failedSave": "Orca가 설정을 저장하지 못했습니다."
   }
 }

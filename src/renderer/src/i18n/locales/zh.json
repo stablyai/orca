@@ -36063,6 +36063,14 @@
     "liveStatusFailedTitle": "无法为 {{agent}} 开启实时状态",
     "liveStatusFailedTitleCount": "无法为 {{n}} 个智能体开启实时状态",
     "liveStatusFailedBody": "请修复 <file>{{agent}} 设置文件</file>中的语法错误，然后重试。",
-    "liveStatusFailedBodyMany": "请修复其<file>设置文件</file>中的语法错误，然后重试。"
+    "liveStatusFailedBodyMany": "请修复其<file>设置文件</file>中的语法错误，然后重试。",
+    "failedPermission": "Orca 没有权限更改 <file>{{agent}} 设置文件</file>。",
+    "failedPermissionMany": "Orca 没有权限更改其<file>设置文件</file>。",
+    "failedRead": "Orca 无法读取 <file>{{agent}} 设置文件</file>。",
+    "failedReadMany": "Orca 无法读取其<file>设置文件</file>。",
+    "failedDiskFull": "你的磁盘已满。",
+    "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
+    "failedVersion": "此 {{agent}} 版本不支持实时状态。",
+    "failedSave": "Orca 无法保存你的设置。"
   }
 }

@@ -222,37 +222,92 @@ function CopySettingsPaths({
   )
 }
 
-/** Only a confirmed syntax error in every agent's known settings file says what to do. */
-function failureBody(
-  failed: FailedAgentHook[],
-  agent: string,
-  t: Translate
-): React.JSX.Element | null {
-  const paths = failed.flatMap(({ status }) =>
-    status?.failureKind === 'parse' && status.configPath ? [status.configPath] : []
-  )
+type FailureCause = 'parse' | 'read' | 'version' | 'permission' | 'disk_full' | 'not_found' | 'save'
+
+const ERROR_CODE_CAUSES = new Map<string | undefined, FailureCause>([
+  ['EACCES', 'permission'],
+  ['EPERM', 'permission'],
+  ['EROFS', 'permission'],
+  ['ENOSPC', 'disk_full'],
+  ['EDQUOT', 'disk_full']
+])
+
+function failureCause({ status }: FailedAgentHook): FailureCause | undefined {
+  if (!status) {
+    return 'save'
+  }
+  const { failureKind, skipReason, errorCode } = status
+  if (failureKind === 'parse' || failureKind === 'read' || failureKind === 'version') {
+    return failureKind
+  }
+  return skipReason === 'cli_not_found' ? 'not_found' : ERROR_CODE_CAUSES.get(errorCode)
+}
+
+/** One sentence when every agent failed for the same known cause; otherwise the title stands alone. */
+function failureBody(failed: FailedAgentHook[], agent: string, t: Translate): React.ReactNode {
+  const [cause, ...otherCauses] = new Set(failed.map(failureCause))
+  if (otherCauses.length) {
+    return null
+  }
+  const many = failed.length > 1
+  let fileSentence: string
+  switch (cause) {
+    case 'save':
+      return t('agentHooks.failedSave', 'Orca couldn’t save your settings.')
+    case 'disk_full':
+      return t('agentHooks.failedDiskFull', 'Your disk is full.')
+    case 'not_found':
+      return many
+        ? null
+        : t('agentHooks.failedNotFound', 'Orca couldn’t find {{agent}} on this computer.', {
+            agent
+          })
+    case 'version':
+      return many
+        ? null
+        : t('agentHooks.failedVersion', 'This {{agent}} version doesn’t support live status.', {
+            agent
+          })
+    case 'parse':
+      fileSentence = many
+        ? t(
+            'agentHooks.liveStatusFailedBodyMany',
+            'Fix the syntax errors in their <file>settings files</file>, then try again.'
+          )
+        : t(
+            'agentHooks.liveStatusFailedBody',
+            'Fix the syntax error in the <file>{{agent}} settings file</file>, then try again.'
+          )
+      break
+    case 'permission':
+      fileSentence = many
+        ? t(
+            'agentHooks.failedPermissionMany',
+            'Orca doesn’t have permission to change their <file>settings files</file>.'
+          )
+        : t(
+            'agentHooks.failedPermission',
+            'Orca doesn’t have permission to change the <file>{{agent}} settings file</file>.'
+          )
+      break
+    case 'read':
+      fileSentence = many
+        ? t('agentHooks.failedReadMany', 'Orca couldn’t read their <file>settings files</file>.')
+        : t('agentHooks.failedRead', 'Orca couldn’t read the <file>{{agent}} settings file</file>.')
+      break
+    default:
+      return null
+  }
+  const paths = failed.flatMap(({ status }) => status?.configPath || [])
   if (paths.length < failed.length) {
     return null
   }
-  const components = { file: <CopySettingsPaths paths={paths} /> }
-  return failed.length > 1 ? (
+  return (
     <Trans
       i18n={i18n}
-      defaults={t(
-        'agentHooks.liveStatusFailedBodyMany',
-        'Fix the syntax errors in their <file>settings files</file>, then try again.'
-      )}
-      components={components}
-    />
-  ) : (
-    <Trans
-      i18n={i18n}
-      defaults={t(
-        'agentHooks.liveStatusFailedBody',
-        'Fix the syntax error in the <file>{{agent}} settings file</file>, then try again.'
-      )}
+      defaults={fileSentence}
       values={{ agent }}
-      components={components}
+      components={{ file: <CopySettingsPaths paths={paths} /> }}
     />
   )
 }

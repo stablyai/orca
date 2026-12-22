@@ -36049,6 +36049,14 @@
     "liveStatusFailedTitle": "{{agent}} のライブステータスをオンにできませんでした",
     "liveStatusFailedTitleCount": "{{n}} 件のAgentのライブステータスをオンにできませんでした",
     "liveStatusFailedBody": "<file>{{agent}} の設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
-    "liveStatusFailedBodyMany": "<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。"
+    "liveStatusFailedBodyMany": "<file>設定ファイル</file>の構文エラーを修正してから、もう一度お試しください。",
+    "failedPermission": "Orca には <file>{{agent}} の設定ファイル</file>を変更する権限がありません。",
+    "failedPermissionMany": "Orca には<file>設定ファイル</file>を変更する権限がありません。",
+    "failedRead": "Orca は <file>{{agent}} の設定ファイル</file>を読み取れませんでした。",
+    "failedReadMany": "Orca は<file>設定ファイル</file>を読み取れませんでした。",
+    "failedDiskFull": "ディスクがいっぱいです。",
+    "failedNotFound": "このコンピューターで {{agent}} が見つかりませんでした。",
+    "failedVersion": "このバージョンの {{agent}} はライブステータスに対応していません。",
+    "failedSave": "Orca は設定を保存できませんでした。"
   }
 }
