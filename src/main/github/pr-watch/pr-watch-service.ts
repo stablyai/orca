@@ -301,13 +301,15 @@ export class PRWatchService {
     if (!due) {
       return
     }
-    await sweepGonePRChats(
-      this.deps,
-      () => this.stopped,
-      this.chatWatches.keys(),
-      (id) => this.deliveries.forget(id),
-      (key) => this.endChatWatch(key),
-      due
+    await this.updateWatches(() =>
+      sweepGonePRChats(
+        this.deps,
+        () => this.stopped,
+        this.chatWatches.keys(),
+        (id) => this.deliveries.forget(id),
+        (key) => this.endChatWatch(key),
+        due
+      )
     )
   }
   private readonly failed = (error: unknown): void =>

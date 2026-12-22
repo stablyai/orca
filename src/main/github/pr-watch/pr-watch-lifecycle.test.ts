@@ -254,3 +254,28 @@ it('keeps pending CI when the prior watch expires before the settlement reply', 
   expect(watch.scheduled()).toBe('new')
   expect(watch.pendingCI()).toBe(true)
 })
+
+it('keeps a verified watch registered during cleanup of the old owner', async () => {
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const watch = fixture({
+    async afterWrite(op, ownership) {
+      if (op.kind === 'delete-chats' && op.chatIds.length > 0) {
+        entered.resolve()
+        await release.promise
+        return ownership
+      }
+      return undefined
+    }
+  })
+  await watch.service.start()
+  watch.setNow(NEW_TIME + 60_000)
+  const sweeping = watch.service['sweepGoneChats'](true)
+  await entered.promise
+  const settling = watch.settle()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  release.resolve()
+  await Promise.all([sweeping, settling])
+  expect(watch.scheduled()).toBe('new')
+  expect(watch.pendingCI()).toBe(true)
+})
