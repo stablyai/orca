@@ -14,6 +14,20 @@ async function privateRoot(root: string): Promise<string | undefined> {
   const dir = join(namespace, basename(root))
   const dirs = await Promise.all([cache, namespace, dir].map((path) => lstat(path)))
   const uid = process.getuid?.()
+  // A shared parent can replace the cache even if its own permissions are private.
+  for (let parent = dirname(cache); ; parent = dirname(parent)) {
+    const entry = await lstat(parent)
+    if (
+      !entry.isDirectory() ||
+      (entry.uid !== 0 && entry.uid !== uid) ||
+      ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0)
+    ) {
+      return undefined
+    }
+    if (parent === dirname(parent)) {
+      break
+    }
+  }
   // With umask 0002, subdirectories inside our private cache can be group-writable.
   const privateCache = (dirs[0].mode & 0o077) === 0
   for (const entry of dirs) {

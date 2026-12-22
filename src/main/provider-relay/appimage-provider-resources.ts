@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { access, lstat, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { openDirectory } from '../../shared/open-directory'
 import { keepAppImageForProviderSpawn } from '../cli/appimage/appimage-extraction-pruning'
 import { runningAppImageCopy } from '../cli/appimage/appimage-running-copy'
@@ -12,8 +12,26 @@ import {
 
 async function copiedFile(root: string, relative: string): Promise<string> {
   const path = join(root, 'resources', relative)
-  if ((await realpath(path)) !== path || !(await lstat(path)).isFile()) {
+  const [resolved, file, cache] = await Promise.all([
+    realpath(path),
+    lstat(path),
+    lstat(dirname(dirname(root)))
+  ])
+  if (resolved !== path || !file.isFile()) {
     throw new Error('Incomplete AppImage copy')
+  }
+  // A public cache cannot protect a writable resource between verification and launch.
+  if ((cache.mode & 0o077) !== 0) {
+    for (let part = path; part !== root; part = dirname(part)) {
+      const entry = part === path ? file : await lstat(part)
+      if (
+        entry.uid !== process.getuid?.() ||
+        (entry.mode & 0o022) !== 0 ||
+        entry.isSymbolicLink()
+      ) {
+        throw new Error('Untrusted AppImage resource')
+      }
+    }
   }
   return path
 }
