@@ -29,7 +29,7 @@ export function computeSidebarBotsMaxHeight(
   }
   // Rounding up would overflow the sidebar by a pixel.
   return Math.max(
-    SIDEBAR_BOTS_MIN_HEIGHT,
+    Math.round(sectionHeight),
     Math.floor(sectionHeight + Math.max(0, freeHeight + Math.max(0, siblingSpare)))
   )
 }

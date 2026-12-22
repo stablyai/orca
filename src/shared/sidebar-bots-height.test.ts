@@ -22,8 +22,8 @@ describe('computeSidebarBotsMaxHeight', () => {
     expect(computeSidebarBotsMaxHeight(112, -40, 0)).toBe(112)
   })
 
-  it('never drops below the smallest usable section', () => {
-    expect(computeSidebarBotsMaxHeight(48, 0, 0)).toBe(88)
+  it('offers only the space there is to a section squeezed under its minimum', () => {
+    expect(computeSidebarBotsMaxHeight(48, 20, 0)).toBe(68)
   })
 
   it('falls back to the largest saved height when there is no list to measure', () => {
