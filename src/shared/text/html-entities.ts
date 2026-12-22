@@ -2,9 +2,13 @@
 const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map(
   Object.entries({
     amp: '&',
+    AMP: '&',
     lt: '<',
+    LT: '<',
     gt: '>',
+    GT: '>',
     quot: '"',
+    QUOT: '"',
     apos: "'",
     nbsp: '\u00a0',
     ndash: '\u2013',
@@ -23,8 +27,11 @@ const NAMED_ENTITIES: ReadonlyMap<string, string> = new Map(
     middot: '\u00b7',
     bull: '\u2022',
     copy: '\u00a9',
+    COPY: '\u00a9',
     reg: '\u00ae',
+    REG: '\u00ae',
     trade: '\u2122',
+    TRADE: '\u2122',
     times: '\u00d7',
     deg: '\u00b0',
     euro: '\u20ac',
@@ -90,6 +97,6 @@ export function decodeHtmlEntities(text: string): string {
         ? '\ufffd'
         : String.fromCodePoint(NUMERIC_ENTITY_REPLACEMENTS.get(code) ?? code)
     }
-    return NAMED_ENTITIES.get(body) ?? NAMED_ENTITIES.get(body.toLowerCase()) ?? entity
+    return NAMED_ENTITIES.get(body) ?? entity
   })
 }

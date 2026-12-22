@@ -10,3 +10,9 @@ it('decodes the case-distinct entities Larr, Rarr, Lt and Gt exactly', () => {
   expect(decodeHtmlEntities('&Larr; &Rarr;')).toBe('↞ ↠')
   expect(decodeHtmlEntities('&Lt; &Gt;')).toBe('≪ ≫')
 })
+
+it('keeps unknown case variants literal while decoding valid uppercase aliases', () => {
+  expect(decodeHtmlEntities('&Nbsp; &LARR; &Trade; &rArr;')).toBe('&Nbsp; &LARR; &Trade; ⇒')
+  expect(decodeHtmlEntities('&AMP; &LT; &GT; &QUOT; &COPY; &REG; &TRADE;')).toBe('& < > " © ® ™')
+  expect(decodeHtmlEntities('&amp; &nbsp;')).toBe('& \u00a0')
+})
