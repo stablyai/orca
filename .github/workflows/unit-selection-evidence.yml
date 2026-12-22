@@ -4,6 +4,10 @@ name: Unit selection evidence
 on:
   workflow_call:
     inputs:
+      full_shard_count:
+        description: Match the full matrix used by this PR when rebuilding the plan.
+        type: string
+        default: ''
       rebuild_plan:
         description: Use the shadow plan or rebuild it if the current attempt has none.
         default: false
@@ -46,7 +50,7 @@ jobs:
         env:
           ORCA_UNIT_SELECTION_MODE: shadow
           ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ inputs.full_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
       - uses: actions/download-artifact@v8
         with:

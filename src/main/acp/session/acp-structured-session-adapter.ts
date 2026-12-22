@@ -147,7 +147,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
         signal,
         msgOptions.mailModelCommand(command, steersMail, session.turns),
         input.admitFreshInput
-          ? () => this.children.claimStaleModelRecycle(sessionId, input.clientMessageId)
+          ? this.children.staleModels.forSend(input, fallback, this.deps.freshlyListsModel)
           : undefined
       )
       if (!prepared.applied) {
@@ -175,6 +175,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           },
           mail ? 'mail' : input.body.from === undefined ? 'steer' : 'cancel'
         )
+        this.children.staleModels.admitted(sessionId, session.options)
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)
     })
@@ -224,6 +225,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   launchAccountKey = (id: string) =>
     relayWork.acpChildLaunchAccountKey(this.session(id), this.deps.spec.launchAccount)
   launchAuthRetired = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
+  launchAuthSwitched = (id: string) => relayWork.acpChildAuthRetired(this.session(id))
   permissionModeRequiresAcquisition = (id: string, mode: AgentChatPermissionChoice) => {
     const s = this.session(id)
     return childState.isAcpReadySession(s)

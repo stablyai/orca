@@ -454,7 +454,8 @@
       "removeFile": "移除 {{name}}",
       "uploadingImage": "正在上傳圖片",
       "removeImage": "移除圖片",
-      "uploadingFile": "正在上傳 {{name}}"
+      "uploadingFile": "正在上傳 {{name}}",
+      "imageNumber": "圖片 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "等待終端機…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "複製差異",
       "diffGap": "部分行未顯示",
-      "diffTruncated": "差異已截斷"
+      "diffTruncated": "差異已截斷",
+      "linesAdded": "新增行數",
+      "linesRemoved": "刪除行數"
     },
     "hostStatus": {
       "continuedOutside": "已在此聊天外繼續對話。",
@@ -1754,7 +1757,10 @@
       "title": "沒有符合項目",
       "clearSearch": "清除搜尋"
     },
-    "loading": "載入中…"
+    "loading": "載入中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}和{{last}}",
+    "listOr": "{{head}}或{{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6402,6 +6408,7 @@
       "setupSubtitle": "建立此工作區前，請先選擇是否為 {{name}} 執行設定。",
       "setupTitle": "要執行設定指令碼嗎？",
       "skipSetupAndCreate": "略過設定並建立",
+      "loadApprovalsFailed": "無法載入目前的 orca.yaml 核准狀態。",
       "trustFailed": "無法將設定指令碼設為信任。"
     },
     "worktreeCreateRetry": {
@@ -7104,6 +7111,11 @@
               "expired": {
                 "apiKey": "DeepSeek API 金鑰遭拒絕。請在「設定」中替換。"
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "快取的用量"
+              }
             }
           },
           "StatusBar": {
@@ -7201,6 +7213,11 @@
           "copilotNoWslSignIn": "在 WSL（{{distro}}）中找不到 GitHub Copilot CLI 的登入資訊：請在該環境中執行 `copilot login`。",
           "copilotUnexpectedUsageResponse": "GitHub Copilot 用量 API 傳回了非預期的回應。",
           "copilotCreditsNotReadYet": "已找到 Copilot CLI 登入資訊，但目前還無法讀取 AI 額度。請執行任一 Copilot CLI 指令，或使用 `gh auth login` 登入同一個帳戶。",
+          "copilotCachedGhSignedOut": "目前顯示 Copilot CLI 快取的用量。請使用 `gh auth login` 登入以重新整理。",
+          "copilotCachedGhMissing": "目前顯示 Copilot CLI 快取的用量。請安裝 GitHub CLI 並登入以重新整理。",
+          "copilotCachedGhMismatch": "目前顯示 @{{copilotLogin}} 的 Copilot CLI 快取用量。GitHub CLI 目前以 @{{ghLogin}} 身分登入。",
+          "copilotCachedRefreshFailed": "GitHub CLI 無法重新整理 Copilot CLI 快取的用量。",
+          "copilotCachedWslGhSetup": "目前顯示來自 WSL（{{distro}}）的 Copilot CLI 快取用量。請在 Windows 的 GitHub CLI 以 @{{login}} 身分登入以重新整理。",
           "grokRefreshCancelled": "已取消重新整理 Grok 用量。",
           "grokCapabilityCheckFailed": "Grok CLI 功能檢查失敗",
           "grokUsageTimedOut": "Grok 用量請求逾時",
@@ -7306,7 +7323,7 @@
       "offlineSeenJustNow": "離線 · 上次確認：剛剛",
       "seenAgo": "上次確認：{{ago}}前",
       "seenJustNow": "上次確認：剛剛",
-      "clear": "清除",
+      "clearAll": "全部清除",
       "idle": "閒置",
       "results": "結果",
       "needYouCount_one": "{{count}} 個需要你",
@@ -8393,6 +8410,9 @@
       "confirmMaySkipApprovals": "可能不先詢問就執行操作",
       "confirmApproveOne": "{{person}} 可以核准它的權限請求",
       "confirmApproveMany": "他們可以核准它的權限請求",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
       "confirmGoogle": "使用你的 Google 帳戶",
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
@@ -8966,7 +8986,7 @@
         "readyTitle": "你的 Slack 應用程式已就緒",
         "prepare": "請繼續設定此機器人的 Slack 應用程式，然後在 Slack 中核准。",
         "continue": "繼續設定",
-        "readyDetail": "在 Slack 中核准即可完成。如果你的工作區需要管理員核准新應用程式，{{name}} 會在管理員核准後加入。",
+        "readyDetail": "在 Slack 中核准即可完成。Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處再次核准。",
         "approve": "在 Slack 中核准",
         "waiting": "正在等待 Slack…",
         "newLink": "取得新連結",
@@ -9241,8 +9261,9 @@
       "groupAttachFailed": "無法附加檔案。請稍後再傳送。",
       "groupMentionAmbiguous": "請先修正有歧義的機器人提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的機器人提及，再傳送。",
-      "groupReplierNotMember": "請在「聊天室回覆」中選擇一位目前的聊天室成員。",
+      "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
       "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",
@@ -10313,7 +10334,14 @@
     "filteredTitle": "沒有符合這些篩選條件的工作區",
     "clearFilters": "清除篩選",
     "emptyBody": "建立工作區後會顯示在這裡。",
-    "search": "搜尋工作區"
+    "search": "搜尋工作區",
+    "simple": {
+      "children_one": "{{count}} 個子工作區",
+      "children_other": "{{count}} 個子工作區",
+      "more": "還有 {{count}} 個",
+      "pullRequest": "拉取請求 {{state}}",
+      "showFewer": "收合"
+    }
   },
   "crashReport": {
     "sent": "已傳送當機報告。",
@@ -10326,6 +10354,13 @@
     "notSent": "當機報告未傳送。請檢查網路連線，然後重試。",
     "details": "詳情",
     "sendReport": "傳送報告",
-    "dontSend": "不要傳送"
+    "dontSend": "不要傳送",
+    "test": {
+      "title": "當機測試",
+      "message": "用來檢查當機報告。每個選項都會刻意讓應用程式出錯。",
+      "screen": "讓這個畫面出錯",
+      "app": "讓應用程式當機",
+      "native": "讓原生程式碼當機"
+    }
   }
 }

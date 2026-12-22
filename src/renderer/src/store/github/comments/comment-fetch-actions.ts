@@ -78,7 +78,8 @@ export const createCommentFetchActions = (
                   repo: requestContext.target.runtimeRepoId,
                   prNumber,
                   prRepo: options?.prRepo ?? null,
-                  noCache: force
+                  noCache: force,
+                  ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
                 },
                 { timeoutMs: 30_000 }
               )
