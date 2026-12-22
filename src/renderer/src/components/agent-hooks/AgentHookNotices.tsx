@@ -322,6 +322,9 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
   )
 }
 
+// Beside the hook choice itself, these decide whether an agent's hooks are still wanted.
+const ROUTE_KEYS = ['nativeChatProviders', 'agentDefaultSurface', 'disabledTuiAgents'] as const
+
 /** Root-mounted: the failures main reports. */
 export function AgentHookNotices(): null {
   useEffect(() => {
@@ -340,14 +343,16 @@ export function AgentHookNotices(): null {
       const phaseOnly =
         choice === before &&
         readAgentHookAdmission(saved)?.phase !== readAgentHookAdmission(was)?.phase
-      if (!switched && (record === last || phaseOnly)) {
-        return
+      const chosen = switched || (record !== last && !phaseOnly)
+      if (chosen) {
+        pendingEdits.clear()
       }
-      pendingEdits.clear()
       const [shown, now] = [shownFailure, saved]
       if (shown?.retry === 'unsaved') {
-        dismissFailure()
-      } else if (shown && now) {
+        if (chosen) {
+          dismissFailure()
+        }
+      } else if (shown && now && (chosen || ROUTE_KEYS.some((key) => now[key] !== was?.[key]))) {
         // Main can report what this change failed to do before the store shows it, so only unwanted agents go.
         const agents = shown.failed.map(({ agent }) => agent)
         retireFailure(agents.filter((agent) => !isAgentHookEditWanted(now, agent, shown)))

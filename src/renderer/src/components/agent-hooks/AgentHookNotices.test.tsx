@@ -330,4 +330,13 @@ it('drops an agent whose hooks another window turned off from an open failure', 
   await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Codex' })
   await choose(['gemini'])
   await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
+
+  await choose(['claude'])
+  await fail([broken('claude', '/qa/a')])
+  await screen.findByRole('alertdialog')
+  const settings = useAppStore.getState().settings!
+  await act(async () =>
+    useAppStore.setState({ settings: { ...settings, disabledTuiAgents: ['claude'] } })
+  )
+  await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
 })
