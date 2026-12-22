@@ -6,6 +6,7 @@ import {
   type AvatarGenerationCapability,
   type AvatarImageAgent
 } from '../../shared/avatar-generation/avatar-generation-contract'
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { withCliCommandLookupPass } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
 import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
@@ -24,13 +25,15 @@ import { antigravityUserHome } from '../antigravity/antigravity-chat-user-skills
 import { agySignsInWithPersonalGoogle } from '../antigravity/antigravity-host-acp'
 
 const PROBE_TIMEOUT_MS = 10_000
-// A credential store slower than this counts as unknown, so it can't hold up the picker.
+// A sign-in check slower than this counts as unknown, so it can't hold up the picker.
 const AGY_LOGIN_CHECK_TIMEOUT_MS = 3_000
 
 // These move agy's folders or carry a token, so agy may be signed in where Orca doesn't look.
 const AGY_LOGIN_ELSEWHERE = [
   'ANTIGRAVITY_GEMINI_DIR',
   'ANTIGRAVITY_APP_DATA_DIR',
+  'ANTIGRAVITY_CONFIG_REL_DIR',
+  'JETSKI_APP_DATA_DIR',
   'JETSKI_OAUTH_TOKEN'
 ]
 
@@ -138,7 +141,8 @@ async function probeAntigravity(env: NodeJS.ProcessEnv | undefined): Promise<Age
   if ((await quickOutput('agy', ['--version'], env)) === null) {
     return 'unavailable'
   }
-  return (await agySignedOut(env ?? process.env).catch(() => false)) ? 'signed-out' : 'ready'
+  const check = agySignedOut(env ?? process.env)
+  return (await withTimeout(check, AGY_LOGIN_CHECK_TIMEOUT_MS, false)) ? 'signed-out' : 'ready'
 }
 
 const AGENT_PROBES: Record<

@@ -69,6 +69,8 @@ describe.skipIf(process.platform === 'win32')('Antigravity sign-in before a pict
     'GEMINI_API_KEY',
     'ANTIGRAVITY_GEMINI_DIR',
     'ANTIGRAVITY_APP_DATA_DIR',
+    'ANTIGRAVITY_CONFIG_REL_DIR',
+    'JETSKI_APP_DATA_DIR',
     'JETSKI_OAUTH_TOKEN'
   ])('is ready when %s may sign agy in some other way', async (name) => {
     expect(await status({ [name]: 'example' })).toBe('ready')
