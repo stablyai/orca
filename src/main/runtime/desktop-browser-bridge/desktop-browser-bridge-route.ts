@@ -2,6 +2,7 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { BrowserError } from '../../browser/browser-error'
+import { stripWithheldActionEffectsPage } from '../../browser/agent-browser/agent-browser-withheld-page-text'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
@@ -181,7 +182,19 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     },
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }
   )
-  return { handled: true, result }
+  const resultPageId =
+    isRecord(result) && typeof result.browserPageId === 'string' ? result.browserPageId : undefined
+  const paramPageId = typeof params.page === 'string' && params.page ? params.page : undefined
+  const targetPageId = resultPageId ?? paramPageId
+  return {
+    handled: true,
+    result: stripWithheldActionEffectsPage(result, {
+      ...(targetPageId ? { browserPageId: targetPageId } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+      // Caller --page may be a unifiedTabId alias or popup resolved only on the desktop.
+      ...(resultPageId ? {} : { unverifiedPageId: true })
+    })
+  }
 }
 
 // The desktop never sees a path on this host: it reads named files from orcad and streams downloads back.

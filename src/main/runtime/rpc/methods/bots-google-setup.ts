@@ -37,22 +37,18 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { googleSetupKeyRefusedLine } from '../../../google/google-setup-key-download'
 import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
-import { requireSetupPageInAgentWorkspace } from '../../../google/google-setup-page-binding'
 import { reconcileGoogleSetupFinishedOutside } from '../../../google/google-setup-finished-outside'
 import { offerConnectorCard } from './bots-connector-offer'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
 import {
   applied,
+  checkGoogleSetupWrite,
   hostGoogle,
   keyMissing,
   ownerCardOnRefusal,
   OwnerCardRefusedError,
-  refuseClientDoneWithoutKey,
-  refuseUnfinishedDone,
   requireGoogleSetupRun,
-  requireCurrentAnswer,
-  requireUnchangedRun,
-  startedIn
+  requireCurrentAnswer
 } from './bots-google-setup-write-checks'
 
 /** The line the bot reads for an owner's card answer. */
@@ -242,18 +238,7 @@ export const GOOGLE_SETUP_METHODS = [
           return routed
         }
       }
-      if (actor === 'bot') {
-        const checked = googleSetupRuns().get(botId)
-        await ownerCardOnRefusal(context.runtime, botId, async () => {
-          if (params.change.action === 'done') {
-            await refuseUnfinishedDone(checked)
-          }
-          await refuseClientDoneWithoutKey(botId, checked, params.change)
-        })
-        requireUnchangedRun(botId, checked)
-      }
-      requireSetupPageInAgentWorkspace(context.runtime, botId, params.change)
-      const change = await startedIn(context, botId, params)
+      const change = await checkGoogleSetupWrite(context, botId, actor, params)
       const { prev, run } = await ownerCardOnRefusal(
         context.runtime,
         botId,
