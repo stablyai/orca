@@ -23,15 +23,22 @@ export type ChatAgentWatchdogRecord = {
 
 export type ChatAgentRestartOutcome = { ok: true } | { ok: false; reason: string }
 
+/** An automatic restart's checks: `isCurrent` turns false once a user stop, a user restart or a newer fact outdates the
+ *  attempt; `stillCurrent` also reads the terminal again, finding an agent the user started there by hand. No stop or
+ *  launch may follow either turning false. */
+export type ChatAgentRestartGuard = {
+  isCurrent: () => boolean
+  stillCurrent: () => Promise<boolean>
+}
+
 export type ChatAgentWatchdogDeps = {
   listChatPanes: () => ChatAgentWatchdogPane[]
   readForeground: (ptyId: string, agent: TuiAgent) => Promise<'agent' | 'shell' | 'unknown'>
   readOomKill: (sinceMs: number) => Promise<boolean>
-  /** `isCurrent` turns false once a user stop or newer fact outdates this attempt: no launch may follow it. */
   restart: (
     pane: ChatAgentWatchdogPane,
     record: ChatAgentWatchdogRecord,
-    isCurrent: () => boolean
+    guard: ChatAgentRestartGuard
   ) => Promise<ChatAgentRestartOutcome>
   autoRestartEnabled: () => boolean
   save: (records: ReadonlyMap<string, ChatAgentWatchdogRecord>) => void

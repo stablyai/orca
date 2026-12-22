@@ -1,7 +1,7 @@
 import type { ChatAgentWatchdogDeps, ChatAgentWatchdogPane } from './chat-agent-watchdog-types'
 
 /** A counter per pane, bumped by every fact that can outdate a decision (a user stop, a shell finish, an exit or a
- *  running agent recorded): anything decided across a wait acts only if its pane's generation has not moved. */
+ *  running agent recorded, including one the user started by hand): anything decided across a wait acts only if its pane's generation has not moved. */
 export class ChatAgentPaneGenerations {
   private readonly byPane = new Map<string, number>()
 
@@ -17,11 +17,29 @@ export class ChatAgentPaneGenerations {
     return () => this.byPane.get(paneKey) === generation
   }
 
-  /** A foreground read, or null once a newer fact outdated it while it ran. */
-  async readFresh(pane: ChatAgentWatchdogPane): Promise<'agent' | 'shell' | 'unknown' | null> {
-    const isCurrent = this.check(pane.paneKey)
-    const foreground = await this.readForeground(pane.ptyId, pane.agent)
-    return isCurrent() ? foreground : null
+  /** A foreground read with the check its caller repeats right before acting on it, since a finish can land between
+   *  the read and the caller resuming. `isCurrent` defaults to the pane's generation now. */
+  async read(
+    pane: ChatAgentWatchdogPane,
+    isCurrent: () => boolean = this.check(pane.paneKey)
+  ): Promise<{ foreground: 'agent' | 'shell' | 'unknown'; isCurrent: () => boolean }> {
+    return { foreground: await this.readForeground(pane.ptyId, pane.agent), isCurrent }
+  }
+
+  /** A check that also reads the terminal again: an agent found in front is reported to `onAgent`, which records it
+   *  (bumping the generation), and the check fails. */
+  confirmShell(
+    pane: ChatAgentWatchdogPane,
+    isCurrent: () => boolean,
+    onAgent: () => void
+  ): () => Promise<boolean> {
+    return async () => {
+      const { foreground } = await this.read(pane, isCurrent)
+      if (foreground === 'agent' && isCurrent()) {
+        onAgent()
+      }
+      return isCurrent()
+    }
   }
 
   forget(paneKey: string): void {

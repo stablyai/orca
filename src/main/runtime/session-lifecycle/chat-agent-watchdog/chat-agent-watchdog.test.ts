@@ -149,3 +149,115 @@ describe('ChatAgentWatchdog foreground reads across an exit', () => {
     expect(state.exit?.exitCode).toBe(0)
   })
 })
+
+describe('ChatAgentWatchdog generation checks at the point of use', () => {
+  const pane: ChatAgentWatchdogPane = {
+    paneKey: 'tab-1:leaf-1',
+    ptyId: 'pty-1',
+    agent: 'claude',
+    sessionId: 'session-1'
+  }
+  const running: ChatAgentWatchdogRecord = {
+    seenPtyId: pane.ptyId,
+    state: { phase: 'running', agent: 'claude', sessionId: 'session-1', attempts: [] }
+  }
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+  it('drops an agent read that a finish outdated after it resolved but before its caller resumed', async () => {
+    const reads: ((foreground: 'agent' | 'shell') => void)[] = []
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: () => new Promise((resolve) => reads.push(resolve)),
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([[pane.paneKey, running]])
+    const staleRead = watchdog.confirmGone(pane)
+    reads.shift()!('agent')
+    queueMicrotask(() => watchdog.noteCommandFinished(pane.ptyId, 0))
+    await staleRead
+
+    const freshRead = watchdog.confirmGone(pane)
+    reads.shift()!('shell')
+    expect(await freshRead).toBe(true)
+    expect(watchdog.recordOf(pane.paneKey)?.state.exit?.cause).toBe('clean')
+  })
+
+  it('stops an automatic restart in flight when the user starts the agent by hand in the same terminal', async () => {
+    let foreground: 'agent' | 'shell' = 'shell'
+    const timers: (() => void)[] = []
+    let stillCurrent: Promise<boolean> | undefined
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => foreground,
+      readOomKill: async () => false,
+      restart: async (_pane, _record, guard) => {
+        foreground = 'agent'
+        stillCurrent = guard.stillCurrent()
+        return (await stillCurrent) ? { ok: true } : { ok: false, reason: 'busy' }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [pane.paneKey, { ...running, state: { ...running.state, phase: 'restarting' } }]
+    ])
+    await watchdog.tick()
+    timers.splice(0).forEach((run) => run())
+    await settle()
+
+    expect(await stillCurrent).toBe(false)
+    expect(watchdog.recordOf(pane.paneKey)?.state.phase).toBe('running')
+    expect(timers).toEqual([])
+  })
+
+  it('records a relaunched agent the user exits before any heartbeat saw it, rather than relaunching it', async () => {
+    const timers: (() => void)[] = []
+    let foreground: 'agent' | 'shell' = 'shell'
+    const successor = { ...pane, ptyId: 'pty-2' }
+    let panes = [pane]
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => panes,
+      readForeground: async () => foreground,
+      readOomKill: async () => false,
+      restart: async () => {
+        panes = [successor]
+        return { ok: true }
+      },
+      autoRestartEnabled: () => true,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: (run) => {
+        timers.push(run)
+        return () => {}
+      }
+    })
+    watchdog.restore([
+      [pane.paneKey, { ...running, state: { ...running.state, phase: 'restarting' } }]
+    ])
+    await watchdog.tick()
+    timers.splice(0).forEach((run) => run())
+    await settle()
+
+    foreground = 'shell'
+    watchdog.noteCommandFinished(successor.ptyId, 130)
+    timers.splice(0).forEach((run) => run())
+    await settle()
+
+    const { state } = watchdog.recordOf(pane.paneKey)!
+    expect(state.phase).toBe('exited')
+    expect(state.exit?.cause).toBe('interrupted')
+  })
+})

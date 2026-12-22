@@ -77,6 +77,13 @@ export function isDeliberateChatAgentExit(cause: ChatAgentExitCause): boolean {
   return cause === 'clean' || cause === 'interrupted'
 }
 
+/** A finish the user caused: an exit on purpose, or a stop (Ctrl+Z) that still holds the session. */
+export function isDeliberateChatAgentFinish(exitCode: number | null): boolean {
+  return (
+    isChatAgentSuspension(exitCode) || isDeliberateChatAgentExit(classifyChatAgentExit(exitCode))
+  )
+}
+
 /** Whether a suspended agent's stop code: it still holds its session, so the watchdog does nothing. */
 export function isChatAgentSuspension(exitCode: number | null): boolean {
   return isSuspendedAgentExitCode(exitCode)

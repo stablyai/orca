@@ -74,6 +74,12 @@ describe('nextNativeChatAgentPresence', () => {
       nextNativeChatAgentPresence(NATIVE_CHAT_AGENT_PRESENT, { ...suspended, exitCode: 0, now: 30 })
         .exit
     ).toBeNull()
+    // A code-less return with no session then a suspension: nothing came back, so no restart is reported.
+    const unnamed = nextNativeChatAgentPresence(
+      { ...early, exit: { at: 10, exitCode: null, sessionId: null } },
+      { ...suspended, sessionId: null, exitCode: 148, now: 20 }
+    )
+    expect(unnamed).toEqual({ exit: null, restartFrom: null })
   })
 
   it('keeps the exited session as the previous one when a successor is suspended before it is seen running', () => {

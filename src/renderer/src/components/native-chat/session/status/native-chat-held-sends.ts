@@ -7,10 +7,15 @@ import {
   useSyncExternalStore
 } from 'react'
 
-const EMPTY: readonly string[] = []
+/** One held message; its identity, not its text, is what a withdrawal removes. */
+type HeldSend = { readonly text: string }
+
+const EMPTY: readonly HeldSend[] = []
 /** A refused send (a session option still being applied) is tried again this much later, not in a loop. */
 const REFUSED_RETRY_MS = 2_000
-const heldByPane = new Map<string, readonly string[]>()
+const heldByPane = new Map<string, readonly HeldSend[]>()
+/** The restart-with-history prompt each pane holds, kept with the queue so it outlives the chat's remounts. */
+const historyPromptByPane = new Map<string, HeldSend>()
 const listeners = new Set<() => void>()
 
 function notify(): void {
@@ -29,35 +34,42 @@ export function holdNativeChatSend(paneKey: string, text: string): void {
   if (text.trim() === '') {
     return
   }
-  heldByPane.set(paneKey, [...(heldByPane.get(paneKey) ?? EMPTY), text])
+  heldByPane.set(paneKey, [...(heldByPane.get(paneKey) ?? EMPTY), { text }])
   notify()
 }
 
-/** Puts `text` ahead of whatever waits now, leaving the rest of the queue as the user left it. Returns its
- *  withdrawal, a no-op once it was sent. */
-export function holdNativeChatSendFirst(paneKey: string, text: string): () => void {
-  heldByPane.set(paneKey, [text, ...(heldByPane.get(paneKey) ?? EMPTY)])
+/** Puts a restart's history prompt ahead of whatever waits now, leaving the rest of the queue as the user left it;
+ *  it replaces the pane's earlier one if that is still unsent. */
+export function holdNativeChatHistoryPrompt(paneKey: string, text: string): void {
+  withdrawNativeChatHistoryPrompt(paneKey)
+  const prompt = { text }
+  historyPromptByPane.set(paneKey, prompt)
+  heldByPane.set(paneKey, [prompt, ...(heldByPane.get(paneKey) ?? EMPTY)])
   notify()
-  return () => {
-    const held = heldByPane.get(paneKey) ?? EMPTY
-    const index = held.indexOf(text)
-    if (index !== -1) {
-      heldByPane.set(
-        paneKey,
-        held.filter((_, at) => at !== index)
-      )
-      notify()
-    }
+}
+
+/** Removes the pane's history prompt if still unsent; a no-op once it was sent or discarded. */
+export function withdrawNativeChatHistoryPrompt(paneKey: string): void {
+  const prompt = historyPromptByPane.get(paneKey)
+  historyPromptByPane.delete(paneKey)
+  const held = heldByPane.get(paneKey) ?? EMPTY
+  if (prompt && held.includes(prompt)) {
+    heldByPane.set(
+      paneKey,
+      held.filter((send) => send !== prompt)
+    )
+    notify()
   }
 }
 
 export function discardNativeChatHeldSends(paneKey: string): void {
+  historyPromptByPane.delete(paneKey)
   if (heldByPane.delete(paneKey)) {
     notify()
   }
 }
 
-function takeNativeChatHeldSends(paneKey: string): readonly string[] {
+function takeNativeChatHeldSends(paneKey: string): readonly HeldSend[] {
   const held = heldByPane.get(paneKey) ?? EMPTY
   if (held.length > 0) {
     heldByPane.delete(paneKey)
@@ -66,7 +78,7 @@ function takeNativeChatHeldSends(paneKey: string): readonly string[] {
   return held
 }
 
-export function useNativeChatHeldSends(paneKey: string): readonly string[] {
+export function useNativeChatHeldSends(paneKey: string): readonly HeldSend[] {
   const read = useCallback(() => heldByPane.get(paneKey) ?? EMPTY, [paneKey])
   return useSyncExternalStore(subscribe, read, read)
 }
@@ -93,14 +105,14 @@ export function useDeliverNativeChatHeldSends(
       return undefined
     }
     if (!stalled.current) {
-      const texts = takeNativeChatHeldSends(paneKey)
+      const sends = takeNativeChatHeldSends(paneKey)
       // In order: once one is refused, the rest wait behind it.
-      const refused = texts.findIndex((text) => !sendNow({ text }))
+      const refused = sends.findIndex(({ text }) => !sendNow({ text }))
       if (refused === -1) {
         return undefined
       }
       stalled.current = true
-      heldByPane.set(paneKey, [...texts.slice(refused), ...(heldByPane.get(paneKey) ?? EMPTY)])
+      heldByPane.set(paneKey, [...sends.slice(refused), ...(heldByPane.get(paneKey) ?? EMPTY)])
       notify()
     }
     const timer = setTimeout(() => {

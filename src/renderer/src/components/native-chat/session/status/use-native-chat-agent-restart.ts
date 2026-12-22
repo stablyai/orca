@@ -5,6 +5,11 @@ import type {
   PaneAgentRestartRefusal
 } from '../../../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { SleepingAgentLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import {
+  holdNativeChatHistoryPrompt,
+  withdrawNativeChatHistoryPrompt
+} from './native-chat-held-sends'
+import { stopNativeChatHostRestarts } from './native-chat-host-restarts-stop'
 
 // Why: past this the agent never reported back; the notice keeps its buttons for another try.
 const AGENT_RESTART_SETTLE_MS = 60_000
@@ -30,10 +35,10 @@ export type NativeChatAgentRestart = {
 }
 
 /** Restart with history: the prompt is read first, held only for a restart that still runs, and without it nothing
- *  restarts (starting without the history is the separate Start fresh). `hold` returns the prompt's withdrawal. */
+ *  restarts (starting without the history is the separate Start fresh). A refusal or any later choice withdraws the
+ *  held prompt if still unsent. */
 export type NativeChatAgentRestartHistory = {
   read: () => Promise<string | null>
-  hold: (prompt: string) => () => void
 }
 
 /** Resume or start the pane's agent again in place; settles when the chat sees it running. */
@@ -64,8 +69,6 @@ export function useNativeChatAgentRestart(args: {
   } = args
   const [phase, setPhase] = useState<NativeChatAgentRestartPhase>({ kind: 'idle' })
   const operationRef = useRef(0)
-  // The held history prompt belongs to its attempt: a refusal or any later choice withdraws it if still unsent.
-  const withdrawHistoryRef = useRef<(() => void) | null>(null)
   // A new exit starts without the last one's failure; a restart in flight rides through its own stop.
   const [seenExited, setSeenExited] = useState(exited)
   if (seenExited !== exited) {
@@ -99,19 +102,23 @@ export function useNativeChatAgentRestart(args: {
       const target: Partial<NativeChatAgentRestartTarget> =
         retried ?? (mode === 'resume' && sessionId ? { sessionId, transcriptPath } : {})
       const operation = ++operationRef.current
-      withdrawHistoryRef.current?.()
-      withdrawHistoryRef.current = null
+      withdrawNativeChatHistoryPrompt(paneKey)
       // A named resume waits for its own session, exited or not; a fresh start takes any new one.
       setPhase({ kind: 'restarting', mode, ...target })
+      // The host's automatic resume stops first, including one already preparing its own restart.
       const run = (): ReturnType<typeof restartPaneAgent> =>
-        restartPaneAgent({
-          paneKey,
-          mode,
-          agent,
-          sessionId: target.sessionId ?? sessionId,
-          transcriptPath: target.sessionId ? (target.transcriptPath ?? null) : transcriptPath,
-          ...(launchConfig && (target.sessionId ?? sessionId) === sessionId ? { launchConfig } : {})
-        })
+        stopNativeChatHostRestarts(paneKey).then(() =>
+          restartPaneAgent({
+            paneKey,
+            mode,
+            agent,
+            sessionId: target.sessionId ?? sessionId,
+            transcriptPath: target.sessionId ? (target.transcriptPath ?? null) : transcriptPath,
+            ...(launchConfig && (target.sessionId ?? sessionId) === sessionId
+              ? { launchConfig }
+              : {})
+          })
+        )
       const isCurrent = (): boolean => operationRef.current === operation
       void (
         history
@@ -122,15 +129,14 @@ export function useNativeChatAgentRestart(args: {
               if (!prompt) {
                 return { ok: false as const, reason: 'no_history' as const }
               }
-              withdrawHistoryRef.current = history.hold(prompt)
+              holdNativeChatHistoryPrompt(paneKey, prompt)
               return run()
             })
           : run()
       ).then((result) => {
         // Only the newest request may report back.
         if (!result.ok && isCurrent()) {
-          withdrawHistoryRef.current?.()
-          withdrawHistoryRef.current = null
+          withdrawNativeChatHistoryPrompt(paneKey)
           setPhase({ kind: 'failed', mode, reason: result.reason, ...target })
         }
       })

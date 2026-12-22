@@ -10,6 +10,7 @@ import type { ChatAgentWatchdogState } from '../../../../shared/native-chat/agen
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
 import type {
+  ChatAgentRestartGuard,
   ChatAgentRestartOutcome,
   ChatAgentWatchdogPane,
   ChatAgentWatchdogRecord
@@ -20,6 +21,7 @@ import { chatTabPaneKey } from './chat-tab-pane-key'
 import type { PaneAgentRestartResult } from '../../../../shared/native-chat/agent-presence/pane-agent-restart-contract'
 import { requestWindowChatAgentRestart } from './chat-agent-window-restart'
 import {
+  chatAgentWatchdogRecordsSaved,
   loadChatAgentWatchdogRecords,
   saveChatAgentWatchdogRecords
 } from './chat-agent-watchdog-store'
@@ -127,6 +129,8 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       ? this.chatAgentPaneKeyForHandle(target.terminal)
       : target.paneKey
     watchdog?.cancelRestart(paneKey)
+    // Answered once on disk, so a host restart right after cannot reschedule a resume the user stopped.
+    await chatAgentWatchdogRecordsSaved()
   }
 
   private startChatAgentWatchdog(): ChatAgentWatchdog | null {
@@ -146,7 +150,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
       listChatPanes: () => this.listChatAgentPanes(),
       readForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
       readOomKill: readKernelOomKillSince,
-      restart: (pane, record, isCurrent) => this.restartChatAgentPane(pane, record, isCurrent),
+      restart: (pane, record, guard) => this.restartChatAgentPane(pane, record, guard),
       autoRestartEnabled: () => this.store?.getSettings?.()?.nativeChatAgentAutoRestart !== false,
       save: (records) => {
         saveChatAgentWatchdogRecords(userDataPath, records)
@@ -280,7 +284,7 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
   private async restartChatAgentPane(
     pane: ChatAgentWatchdogPane,
     record: ChatAgentWatchdogRecord,
-    isCurrent: () => boolean
+    guard: ChatAgentRestartGuard
   ): Promise<ChatAgentRestartOutcome> {
     const pty = this.ptysById.get(pane.ptyId)
     if (!pty || !isResumableTuiAgent(pane.agent)) {
@@ -309,16 +313,18 @@ export abstract class OrcaRuntimeWithChatAgentWatchdog extends OrcaRuntimeWithWi
     ) {
       return { ok: false, reason: 'no_resume' }
     }
-    // A stop that came while the window was asked or the file checked ends the attempt: nothing launches after it.
-    if (!isCurrent()) {
-      return { ok: false, reason: 'cancelled' }
-    }
-    const result = await this.restartAgentPaneInPlace(pane.ptyId, {
-      agent: pane.agent,
-      providerSession,
-      keepLaunchModel: true,
-      ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
-    })
+    // A user stop or restart, or an agent started by hand, ends the attempt up to the terminal's stop.
+    const result = await this.restartAgentPaneInPlace(
+      pane.ptyId,
+      {
+        agent: pane.agent,
+        providerSession,
+        keepLaunchModel: true,
+        ...(record.launchConfig ? { launchConfig: record.launchConfig } : {})
+      },
+      guard.stillCurrent,
+      guard.isCurrent
+    )
     return result.ok ? { ok: true } : { ok: false, reason: HOST_RESTART_REFUSALS[result.reason] }
   }
 }

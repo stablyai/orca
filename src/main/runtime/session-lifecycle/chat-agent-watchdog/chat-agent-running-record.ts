@@ -30,3 +30,10 @@ export function nextRunningChatAgentRecord(
     record.launchConfig === next.launchConfig
   return unchanged ? null : next
 }
+
+export function withChatAgentState(
+  record: ChatAgentWatchdogRecord,
+  patch: Partial<ChatAgentWatchdogRecord['state']>
+): ChatAgentWatchdogRecord {
+  return { ...record, state: { ...record.state, ...patch } }
+}

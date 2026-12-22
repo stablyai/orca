@@ -77,3 +77,8 @@ export function saveChatAgentWatchdogRecords(
       // A full or read-only disk loses only what an Orca restart would remember.
     })
 }
+
+/** Settles once every save queued so far is written (or failed). */
+export function chatAgentWatchdogRecordsSaved(): Promise<void> {
+  return saving
+}
