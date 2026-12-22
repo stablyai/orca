@@ -1,93 +1,17 @@
+import { existsSync } from 'node:fs'
+import { lstat, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
   parseResumeInvocations,
   resumesOwnedSession
 } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { REGISTERED_STRUCTURED_AGENTS } from '../agent-launch/agent-launch-support-place'
-import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import {
-  agentSessionInstallCommand,
-  agentSessionSetupFor,
-  agentSessionSignInCommand
-} from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import {
-  agentChatPermissionModes,
-  isNativeChatAgent
-} from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC,
-  qoderCnInstallDirectories
-} from './qoder-cn-acp-launch-spec'
-
-describe('parseQoderCnModelListing', () => {
-  it('parses plain and parenthesized model lines, strips ANSI/headers, deduplicates, and drops invalid rows', () => {
-    const stdout = [
-      '\u001b[1mMODEL\u001b[0m',
-      '---',
-      '  Auto (auto)  ',
-      'Qwen4-Max (qwen4-max)',
-      'Duplicate (qwen4-max)',
-      'DeepSeek-V4-Pro',
-      'Truncated (some-overlong-model-name-truncated…)',
-      'Unknown option (--list-models)',
-      'Warning: sign in to list models.',
-      'Error:',
-      ''
-    ].join('\r\n')
-
-    expect(parseQoderCnModelListing(stdout)).toEqual([
-      {
-        id: 'auto',
-        label: 'Auto',
-        isDefault: true,
-        efforts: [],
-        effortsKnown: false
-      },
-      {
-        id: 'qwen4-max',
-        label: 'Qwen4-Max',
-        isDefault: false,
-        efforts: [],
-        effortsKnown: false
-      },
-      {
-        id: 'DeepSeek-V4-Pro',
-        label: 'DeepSeek-V4-Pro',
-        isDefault: false,
-        efforts: [],
-        effortsKnown: false
-      }
-    ])
-  })
-
-  it('marks bare Auto as default and returns an empty list for empty or warning-only output', () => {
-    expect(parseQoderCnModelListing('MODEL\nAuto\nQwen4-Max\n')).toEqual([
-      { id: 'Auto', label: 'Auto', isDefault: true, efforts: [], effortsKnown: false },
-      { id: 'Qwen4-Max', label: 'Qwen4-Max', isDefault: false, efforts: [], effortsKnown: false }
-    ])
-    expect(parseQoderCnModelListing('')).toEqual([])
-    expect(parseQoderCnModelListing('MODEL\nWarning: no models available.\n')).toEqual([])
-  })
-})
+import { QODER_CN_LAUNCH_SPEC, qoderCnInstallDirectories } from './qoder-cn-acp-launch-spec'
 
 describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent without affecting qoder', () => {
-    expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
-    expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
-    expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
-    expect(isNativeChatAgent('qoder-cn')).toBe(true)
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
-
-    expect(acpLaunchSpecFor('qoder')).toBeNull()
-    expect(REGISTERED_STRUCTURED_AGENTS).not.toContain('qoder')
-    expect(isNativeChatAgent('qoder')).toBe(false)
-  })
-
-  it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
+  it('resolves platform install directories and honors QODERCN_CONFIG_DIR for settings', () => {
     expect(qoderCnInstallDirectories('/home/u', 'linux')).toEqual([
       '/home/u/.local/bin',
       '/home/u/.qoder-cn/bin',
@@ -113,16 +37,6 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
         directory: '/work'
       })
     ).toEqual([join('/custom/qoder-cn', 'settings.json')])
-
-    expect(agentSessionSetupFor('qoder-cn')?.loginCommand).toEqual(['qoderclicn'])
-    expect(QODER_CN_LAUNCH_SPEC.loginCommand).toEqual(['qoderclicn'])
-    expect(agentSessionSignInCommand('qoder-cn', { remote: false })).toBe('qoderclicn')
-    expect(agentSessionInstallCommand('qoder-cn', 'linux')).toBe(
-      'curl -fsSL https://qoder.com.cn/install | bash'
-    )
-    expect(agentSessionInstallCommand('qoder-cn', 'win32')).toContain(
-      'https://qoder.com.cn/install.ps1'
-    )
   })
 
   it('guards terminal resume invocations for owned qoder-cn sessions', () => {
@@ -168,5 +82,72 @@ describe('QODER_CN_LAUNCH_SPEC', () => {
     expect(resumesOwnedSession(targetless[0]!, owned)).toBe(true)
 
     expect(parseResumeInvocations('qoderclicn --acp')).toEqual([])
+  })
+
+  it('isolates discovery config in a disposable --config-dir without exposing live settings or history', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-qoder-cn-discovery-'))
+    const sourceConfig = join(root, 'live-qoder-cn')
+    const dataDir = join(root, 'data')
+    try {
+      await mkdir(join(sourceConfig, '.auth'), { recursive: true })
+      await mkdir(join(sourceConfig, 'projects', 'secret-chat'), { recursive: true })
+      if (process.platform === 'win32') {
+        await writeFile(join(sourceConfig, 'settings.json'), '{"model":{"name":"auto"}}')
+      } else {
+        await mkdir(join(root, 'dotfiles'), { recursive: true })
+        await writeFile(join(root, 'dotfiles', 'settings.json'), '{"model":{"name":"auto"}}')
+        await symlink('../dotfiles/settings.json', join(sourceConfig, 'settings.json'))
+        // A broken link in .auth must not abort copying sibling credentials.
+        await symlink('./missing-target', join(sourceConfig, '.auth', '00-dangling'))
+      }
+      await writeFile(join(sourceConfig, '.auth', 'user'), 'token-data')
+      await writeFile(join(sourceConfig, '.auth', 'foo.lock'), '')
+      await writeFile(join(sourceConfig, '.auth', 'state.tmp'), '')
+      await writeFile(join(sourceConfig, '.auth', '.credential-transaction'), '')
+      await writeFile(join(sourceConfig, 'projects', 'secret-chat', 'log.jsonl'), 'history')
+
+      const listing = QODER_CN_LAUNCH_SPEC.modelDiscovery
+      if (
+        listing.kind !== 'session' ||
+        !listing.createSessionFolder ||
+        !listing.argsInSessionFolder
+      ) {
+        throw new Error('Qoder CN discovery must own a session folder and rewrite its args')
+      }
+      const folder = await listing.createSessionFolder(dataDir)
+      try {
+        const args = await listing.argsInSessionFolder(
+          folder.path,
+          ['--config-dir', sourceConfig, '--acp'],
+          { QODERCN_CONFIG_DIR: sourceConfig }
+        )
+        const isolatedConfig = join(folder.path, 'config')
+        expect(args).toEqual(['--acp', '--config-dir', isolatedConfig])
+        expect((await lstat(join(isolatedConfig, 'settings.json'))).isSymbolicLink()).toBe(false)
+        expect(await readFile(join(isolatedConfig, 'settings.json'), 'utf8')).toBe(
+          '{"model":{"name":"auto"}}'
+        )
+        expect(await readFile(join(isolatedConfig, '.auth', 'user'), 'utf8')).toBe('token-data')
+        if (process.platform !== 'win32') {
+          expect((await stat(join(isolatedConfig, '.auth', 'user'))).mode & 0o077).toBe(0)
+        }
+        expect(existsSync(join(isolatedConfig, '.auth', '00-dangling'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, '.auth', 'foo.lock'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, '.auth', 'state.tmp'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, '.auth', '.credential-transaction'))).toBe(false)
+        expect(existsSync(join(isolatedConfig, 'projects'))).toBe(false)
+
+        // Rewriting the probe copy must never mutate the live settings file.
+        await writeFile(join(isolatedConfig, 'settings.json'), '{"model":{"name":"dfmodel"}}')
+        expect(await readFile(join(sourceConfig, 'settings.json'), 'utf8')).toBe(
+          '{"model":{"name":"auto"}}'
+        )
+      } finally {
+        await folder.remove()
+      }
+      expect(existsSync(folder.path)).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

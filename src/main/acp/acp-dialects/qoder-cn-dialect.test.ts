@@ -3,12 +3,9 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
-import {
-  parseQoderCnModelListing,
-  QODER_CN_LAUNCH_SPEC
-} from '../../qoder-cn/qoder-cn-acp-launch-spec'
+import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 
-describe('QODER_CN_ACP_DIALECT model selection', () => {
+describe('Qoder CN model selection', () => {
   type Choice = { value: string; name: string }
   // qoder-cli's ACP model select: values are model keys, names are display names.
   const builtIn: Choice[] = [
@@ -46,11 +43,7 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     return sent
   }
 
-  it('sends a model picked from `--list-models` as the key the chat server lists', async () => {
-    // `--list-models` prints built-in models by display name only.
-    const picks = parseQoderCnModelListing('MODEL\nAuto\nMiniMax-M4\n').map((model) => model.id)
-    expect(picks).toEqual(['Auto', 'MiniMax-M4'])
-
+  it('resolves legacy display names to the model keys listed by ACP', async () => {
     expect(await sendTo('auto', builtIn, 'MiniMax-M4')).toEqual(['model=minimax-m4'])
     expect(await sendTo('minimax-m4', builtIn, 'Auto')).toEqual(['model=auto'])
     expect(await sendTo('auto', builtIn, 'Auto')).toEqual([])
@@ -70,5 +63,26 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
     await expect(sendTo('auto', builtIn, 'gone-model')).rejects.toThrow(
       'Invalid value for config option model: gone-model'
     )
+  })
+
+  it('maps legacy display names to ACP keys for resting chats while keeping keys and ambiguous names unchanged', () => {
+    const listed = [
+      { id: 'auto', label: 'Auto (default)', isDefault: true, efforts: [] },
+      { id: 'minimax-m4', label: 'MiniMax-M4', isDefault: false, efforts: [] }
+    ]
+    const resolve = QODER_CN_LAUNCH_SPEC.dialect.listedSelection!
+
+    expect(resolve({ model: 'MiniMax-M4', effort: 'high' }, listed)).toEqual({
+      model: 'minimax-m4',
+      effort: 'high'
+    })
+    expect(resolve({ model: 'Auto' }, listed)).toEqual({ model: 'auto' })
+    expect(resolve({ model: 'minimax-m4' }, listed)).toBeNull()
+    expect(
+      resolve({ model: 'MiniMax-M4' }, [
+        ...listed,
+        { id: 'byok-minimax', label: 'MiniMax-M4', isDefault: false, efforts: [] }
+      ])
+    ).toBeNull()
   })
 })

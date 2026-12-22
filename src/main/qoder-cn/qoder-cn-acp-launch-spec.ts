@@ -4,9 +4,8 @@ import { QODER_CN_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import { qoderUserConfigDir } from '../qoder/qoder-config-dir'
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import { qoderCnDiscoveryArgs, qoderCnDiscoveryFolder } from './qoder-cn-discovery-config'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { stripAnsiEscapeSequences } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import {
   resumeInvocationFromOptions,
   type StructuredAgentSessionHistory
@@ -23,52 +22,6 @@ const QODER_CN_SESSION_HISTORY: StructuredAgentSessionHistory = {
       targetless: ['-c', '--continue'],
       markers: ['-r', '--resume']
     })
-}
-
-const PARENTHESIZED_MODEL_LINE = /^(.*\S)\s+\(([^()\s]+)\)$/
-const HEADER_RULE = /^-+$/
-const TRAILING_PUNCTUATION = /[:.,;]$/
-
-function parseQoderCnModelLine(rawLine: string): { id: string; label: string } | null {
-  const line = stripAnsiEscapeSequences(rawLine).trim()
-  if (!line || line === 'MODEL' || HEADER_RULE.test(line)) {
-    return null
-  }
-  const match = PARENTHESIZED_MODEL_LINE.exec(line)
-  if (match) {
-    const label = match[1].trim()
-    const id = match[2]
-    return id.startsWith('-') || id.endsWith('…') ? null : { id, label }
-  }
-  if (
-    /\s/.test(line) ||
-    line.startsWith('-') ||
-    line.endsWith('…') ||
-    TRAILING_PUNCTUATION.test(line)
-  ) {
-    return null
-  }
-  return { id: line, label: line }
-}
-
-/** Parses `qoderclicn --list-models` rows (`Display Name (model-id)` or bare `model-id`). */
-export function parseQoderCnModelListing(stdout: string): AgentSessionModelOption[] {
-  const models = new Map<string, AgentSessionModelOption>()
-  for (const rawLine of stdout.split(/\r?\n/)) {
-    const parsed = parseQoderCnModelLine(rawLine)
-    if (!parsed || models.has(parsed.id)) {
-      continue
-    }
-    models.set(parsed.id, {
-      id: parsed.id,
-      label: parsed.label,
-      isDefault: parsed.id.toLowerCase() === 'auto',
-      efforts: [],
-      // `--list-models` omits reasoning effort options; live chats establish them.
-      effortsKnown: false
-    })
-  }
-  return [...models.values()]
 }
 
 export function qoderCnInstallDirectories(
@@ -99,10 +52,12 @@ export const QODER_CN_LAUNCH_SPEC: AcpLaunchSpec = {
   account: directoryAccountBinding('QODERCN_CONFIG_DIR', (homePath) => join(homePath, '.qoder-cn')),
   installDirectories: ({ homePath }) => qoderCnInstallDirectories(homePath),
   modelDiscovery: {
-    kind: 'command',
-    args: ['--list-models'],
-    parse: parseQoderCnModelListing,
-    listingNamesConfiguredModel: false
+    kind: 'session',
+    inPrivateFolder: true,
+    listsOnDemand: true,
+    listingNamesConfiguredModel: false,
+    createSessionFolder: qoderCnDiscoveryFolder,
+    argsInSessionFolder: (folder, args, env) => qoderCnDiscoveryArgs(folder, args, env)
   },
   modelConfigFiles: ({ env, homePath }) => [
     join(qoderUserConfigDir(env, homePath, '.qoder-cn'), 'settings.json')
