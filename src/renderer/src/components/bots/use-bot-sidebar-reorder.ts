@@ -206,16 +206,15 @@ export function useBotSidebarReorder(
     // Capture the batch reference synchronously before awaiting dropTarget; new drags replace the array.
     const draggedIds = draggedIdsFor(id)
     const clearSelection = batchRef.current.clearSelection
-    const drop = dropOutsideWindow(event, (target, dropPoint) => {
-      const payload = buildBotDrop(draggedIds)
-      return payload
-        ? dispatchWindowDropClaims(payload.items, target, dropPoint, { onSuccess: clearSelection })
-        : undefined
+    const drop = dropOutsideWindow(event, (target, dropPoint, deadline) => {
+      const items = buildBotDrop(draggedIds)?.items ?? []
+      const options = { onSuccess: clearSelection, deadline }
+      return dispatchWindowDropClaims(items, target, dropPoint, options)
     })
     if (drop) {
       const held = { state: drag.state, keys: draggedIds }
       setWindowDrop(held)
-      void drop.then(() => setWindowDrop((current) => (current === held ? null : current)))
+      void drop.settled.then(() => setWindowDrop((current) => (current === held ? null : current)))
     }
     return drop
   }

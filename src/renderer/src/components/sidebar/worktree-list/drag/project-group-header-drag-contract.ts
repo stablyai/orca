@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import type { DragPointerSession } from './drag-pointer-match'
 import type { RootProjectHeaderDrag } from './root-project-header-drop'
 import type { PointerEvent, RefObject } from 'react'
@@ -38,8 +39,8 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean
   getLiftedRow?: () => SidebarDragPreview | undefined
-  /** Truthy when it took the drop; a promise while another window is still taking it. */
-  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean | Promise<void>
+  /** Truthy when it took the drop; the drop while another window is still taking it. */
+  onWindowDrop?: (event: globalThis.PointerEvent, groupId: string) => boolean | WindowDrop
   getWindowDropSource?: (groupId: string) => WindowDropHighlightSource | null
   /** Sees every move and frame first; true when it finds the drop itself. */
   placeDrag?: (point: DragPoint) => boolean

@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import { flushSync } from 'react-dom'
@@ -51,7 +52,7 @@ export function useWorktreeDragRuntime(args: {
   const nativeAutoscrollLastFrameTimeRef = useRef<number | null>(null)
   const nativeLatestPointRef = useRef<WorktreeSidebarDragPoint | null>(null)
   const suppressWorktreeClickUntilRef = useRef(0)
-  const windowDropRef = useRef<Promise<void> | null>(null)
+  const windowDropRef = useRef<WindowDrop | null>(null)
 
   const cancelWorktreePointerAutoscroll = useCallback(() => {
     if (pointerAutoscrollFrameIdRef.current !== null) {
@@ -71,7 +72,7 @@ export function useWorktreeDragRuntime(args: {
   }, [])
 
   const cleanupWorktreePointerDrag = useCallback(
-    (windowDrop?: Promise<void>) => {
+    (windowDrop?: WindowDrop) => {
       const drag = worktreePointerDragRef.current
       dropHighlight.clear(windowDrop)
       cancelWorktreePointerAutoscroll()
@@ -107,7 +108,7 @@ export function useWorktreeDragRuntime(args: {
   }, [settleCards])
 
   const clearWorktreeDrag = useCallback(
-    (windowDrop?: Promise<void>) => {
+    (windowDrop?: WindowDrop) => {
       cleanupWorktreePointerDrag(windowDrop)
       cancelWorktreeNativeAutoscroll()
       worktreeDragSessionRef.current = null
@@ -117,7 +118,7 @@ export function useWorktreeDragRuntime(args: {
         return
       }
       windowDropRef.current = windowDrop
-      void windowDrop.then(() => {
+      void windowDrop.settled.then(() => {
         if (windowDropRef.current === windowDrop) {
           settleCards()
         }

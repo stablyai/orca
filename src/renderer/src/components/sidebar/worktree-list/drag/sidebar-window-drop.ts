@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import { readBots, readHostBots } from '@/lib/bot-catalog-snapshot'
 import {
   dispatchWindowDropClaims,
@@ -84,8 +85,8 @@ export function dropProjectOutsideWindow(event: PointerEvent, repo: Repo): boole
 export function dropWorkspacesOutsideWindow(
   event: PointerEvent,
   copies: DraggedWorktreeCopies
-): false | Promise<void> {
-  return dropOutsideWindow(event, (target, point) =>
-    dispatchWindowDropClaims(buildWorkspaceDrop(copies).items, target, point)
+): false | WindowDrop {
+  return dropOutsideWindow(event, (target, point, deadline) =>
+    dispatchWindowDropClaims(buildWorkspaceDrop(copies).items, target, point, { deadline })
   )
 }

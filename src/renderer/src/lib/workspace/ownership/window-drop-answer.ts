@@ -20,28 +20,44 @@ function ownerOf(claim: WindowDropHighlightItem['claim']): string {
 /** Main's reply can overtake the ownership update that takes the moved rows out of this window's list. */
 export function untilOwnedElsewhere(
   claims: readonly WindowDropHighlightItem['claim'][],
-  sourceWindowKey: string
+  sourceWindowKey: string,
+  deadline: AbortSignal
 ): Promise<void> {
   const moved = (): boolean => claims.every((claim) => ownerOf(claim) !== sourceWindowKey)
   return new Promise((resolve) => {
-    if (moved()) {
+    const finish = (): void => {
+      unsubscribe()
       resolve()
-      return
     }
-    const unsubscribe = subscribeWindowOwnershipSnapshot(() => {
-      if (moved()) {
-        unsubscribe()
-        resolve()
-      }
-    })
-    window.setTimeout(unsubscribe, WINDOW_DROP_ANSWER_LIMIT_MS)
+    const unsubscribe = subscribeWindowOwnershipSnapshot(() => moved() && finish())
+    deadline.addEventListener('abort', finish, { once: true })
+    if (deadline.aborted || moved()) {
+      finish()
+    }
   })
 }
 
-/** Settles with `answer`, or without it once it can no longer be coming. */
-export function withinAnswerLimit(answer: Promise<void>): Promise<void> {
-  return new Promise((settle) => {
-    const limit = window.setTimeout(settle, WINDOW_DROP_ANSWER_LIMIT_MS)
-    void answer.then(settle).then(() => window.clearTimeout(limit))
+export type WindowDrop = {
+  /** Resolves once the move is on its way to main; never does when there is none to make. */
+  readonly sent: Promise<void>
+  /** Never rejects: main has moved the items, or they stay, or no answer came in time. */
+  readonly settled: Promise<void>
+}
+
+/** Runs a drop under one deadline; `run` must not reject. */
+export function startWindowDrop(
+  run: (deadline: AbortSignal, onSent: () => void) => Promise<void>
+): WindowDrop {
+  const expiry = new AbortController()
+  const sent = Promise.withResolvers<void>()
+  const settled = Promise.withResolvers<void>()
+  const limit = window.setTimeout(() => {
+    expiry.abort()
+    settled.resolve()
+  }, WINDOW_DROP_ANSWER_LIMIT_MS)
+  void run(expiry.signal, sent.resolve).then(() => {
+    window.clearTimeout(limit)
+    settled.resolve()
   })
+  return { sent: sent.promise, settled: settled.promise }
 }

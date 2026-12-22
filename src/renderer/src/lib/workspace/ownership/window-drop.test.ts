@@ -145,20 +145,22 @@ describe('dropOutsideWindow', () => {
     window.api = { ownership: { dropTarget } } as unknown as typeof window.api
   }
 
-  it('stops waiting for an answer that never comes', async () => {
+  it('stops waiting after one deadline, and then starts no move', async () => {
     vi.useFakeTimers()
     try {
-      installViewportAndDropTarget(async () => null)
+      const lookup = Promise.withResolvers<null>()
+      const move = vi.fn(async () => true)
       const settled = vi.fn()
-      const drop = dropOutsideWindow(
-        makePointerEvent({ clientX: -120, clientY: 300 }),
-        () => new Promise<never>(() => {})
-      )
-      void Promise.resolve(drop).then(settled)
+      installViewportAndDropTarget(() => lookup.promise)
+      const drop = dropOutsideWindow(makePointerEvent({ clientX: -120, clientY: 300 }), move)
+      void (drop && drop.settled.then(settled))
       await vi.advanceTimersByTimeAsync(11_000)
       expect(settled).not.toHaveBeenCalled()
       await vi.advanceTimersByTimeAsync(1_000)
       expect(settled).toHaveBeenCalled()
+      lookup.resolve(null)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(move).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()
     }
@@ -190,7 +192,7 @@ describe('dropOutsideWindow', () => {
         makePointerEvent({ clientX: -1, clientY: 300, screenX: -1, screenY: 300 }),
         move
       )
-    ).toBeInstanceOf(Promise)
+    ).not.toBe(false)
     expect(
       dropOutsideWindow(
         makePointerEvent({
@@ -201,7 +203,7 @@ describe('dropOutsideWindow', () => {
         }),
         move
       )
-    ).toBeInstanceOf(Promise)
+    ).not.toBe(false)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -224,12 +226,12 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBeInstanceOf(Promise)
+    expect(consumed).not.toBe(false)
     await Promise.resolve()
     await Promise.resolve()
 
     expect(dropTarget).toHaveBeenCalledWith(1012, 300)
-    expect(move).toHaveBeenCalledWith('win-b', { x: 1012, y: 300 })
+    expect(move).toHaveBeenCalledWith('win-b', { x: 1012, y: 300 }, expect.any(AbortSignal))
   })
 
   it('cancels a release within the 36 px edge margin when hit-testing returns the current window or coordinates are non-finite', async () => {
@@ -242,13 +244,13 @@ describe('dropOutsideWindow', () => {
         makePointerEvent({ clientX: 1012, clientY: 300, screenX: 1012, screenY: 300 }),
         move
       )
-    ).toBeInstanceOf(Promise)
+    ).not.toBe(false)
     expect(
       dropOutsideWindow(
         makePointerEvent({ clientX: Number.NaN, clientY: 300, screenX: 1012, screenY: 300 }),
         move
       )
-    ).toBeInstanceOf(Promise)
+    ).not.toBe(false)
     await Promise.resolve()
     await Promise.resolve()
 
@@ -270,12 +272,12 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBeInstanceOf(Promise)
+    expect(consumed).not.toBe(false)
     await Promise.resolve()
     await Promise.resolve()
 
     expect(dropTarget).toHaveBeenCalledWith(1400, 320)
-    expect(move).toHaveBeenCalledWith(null, { x: 1400, y: 320 })
+    expect(move).toHaveBeenCalledWith(null, { x: 1400, y: 320 }, expect.any(AbortSignal))
   })
 
   it('skips move when main reports the drop landed back on the current window', async () => {
@@ -292,7 +294,7 @@ describe('dropOutsideWindow', () => {
       }),
       move
     )
-    expect(consumed).toBeInstanceOf(Promise)
+    expect(consumed).not.toBe(false)
     await Promise.resolve()
     await Promise.resolve()
 

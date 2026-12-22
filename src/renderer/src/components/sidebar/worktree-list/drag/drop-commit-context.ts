@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import type { WorktreeReorderDropPoint } from './worktree-lineage-drag-drop'
 import type React from 'react'
 import type {
@@ -69,7 +70,7 @@ export type WorktreeDropCommitContext = {
     dropPoint?: WorktreeReorderDropPoint
   }) => void
   /** With a window drop, the list stays as it was let go until that is answered. */
-  clearWorktreeDrag: (windowDrop?: Promise<void>) => void
+  clearWorktreeDrag: (windowDrop?: WindowDrop) => void
   onMoveWorktreesToStatus: (
     worktreeIds: readonly string[],
     status: WorkspaceStatus,

@@ -8,6 +8,7 @@ import {
   type SidebarDragPreview
 } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 import { floatingDragRowFrameName } from '../../../../../shared/window-ownership/floating-drag-row-contract'
+import type { WindowDrop } from './window-drop-answer'
 import type { WindowOwnershipApi } from '../../../../../preload/api/window-ui/ownership-api'
 
 type RowPointerEvent = Pick<
@@ -176,7 +177,7 @@ export type FloatingDragRow = {
   move: (event: RowPointerEvent) => void
   nestingChanged: () => void
   /** With a drop, the row waits where it was let go until that is answered. */
-  close: (drop?: Promise<void>) => void
+  close: (drop?: WindowDrop) => void
 }
 
 /**
@@ -299,7 +300,8 @@ export function openFloatingDragRow(
       pointer: { x: event.screenX, y: event.screenY },
       grabX: EDGE_ROOM_PX + grab.offsetX,
       grabY: EDGE_ROOM_PX + grab.offsetY,
-      ...size
+      ...size,
+      released
     })
   }
 
@@ -340,7 +342,10 @@ export function openFloatingDragRow(
     close: (drop) => {
       if (drop) {
         released = true
-        void drop.then(close)
+        follow()
+        // Main clears a refusal on every release, so only a move that goes ahead may show the row.
+        void drop.sent.then(() => copy?.setRefused(false))
+        void drop.settled.then(close)
       } else {
         close()
       }

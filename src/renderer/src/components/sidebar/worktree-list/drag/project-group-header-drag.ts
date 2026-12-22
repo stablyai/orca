@@ -1,3 +1,4 @@
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -142,7 +143,7 @@ export function useProjectGroupHeaderDrag({
   }, [])
 
   const endDrag = useCallback(
-    (commit: boolean, windowDrop?: Promise<void>) => {
+    (commit: boolean, windowDrop?: WindowDrop) => {
       dropHighlight.clear(windowDrop)
       cancelAutoscroll()
       const session = dragSessionRef.current
@@ -262,7 +263,7 @@ export function useProjectGroupHeaderDrag({
       onEnd: (commit, event) => {
         const session = dragSessionRef.current
         const moved = commit && session?.promoted && windowDropRef.current?.(event, session.groupId)
-        endDrag(commit && !moved, moved instanceof Promise ? moved : undefined)
+        endDrag(commit && !moved, typeof moved === 'object' ? moved : undefined)
       },
       onCancel: () => endDrag(false)
     })
