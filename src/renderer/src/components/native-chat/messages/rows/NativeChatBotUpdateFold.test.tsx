@@ -8,9 +8,35 @@ import { nativeChatBotUpdateLine } from '../../../../../../shared/native-chat/tr
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { useNativeChatCalmFoldHead } from './use-native-chat-calm-fold-head'
 
-vi.mock('./NativeChatAgentMessageCard', () => ({
-  NativeChatAgentMessageMark: () => <span data-mark="" />
-}))
+vi.mock('./NativeChatAgentMessageCard', async () => {
+  const { useNativeChatDisclosure } = await import('../disclosure/native-chat-disclosure-store')
+  return {
+    NativeChatAgentMessageMark: function MockMark({
+      from,
+      enlargeKey
+    }: {
+      from: { senders: readonly { name: string | null }[] }
+      enlargeKey?: string
+    }) {
+      const name = from.senders[0]?.name ?? ''
+      const { open, setOpen } = useNativeChatDisclosure(
+        enlargeKey ? `bot-avatar:${enlargeKey}:${name}` : undefined,
+        false
+      )
+      if (!enlargeKey) {
+        return <span data-mark={name} />
+      }
+      return (
+        <span>
+          <button type="button" data-avatar={name} onClick={() => setOpen(true)}>
+            {name}
+          </button>
+          {open ? <span data-open-avatar={name} /> : null}
+        </span>
+      )
+    }
+  }
+})
 
 afterEach(cleanup)
 beforeEach(() => vi.useRealTimers())
@@ -335,4 +361,38 @@ it('formats botContext, tidyUp, and agent item status fold previews with matchin
   expect(chevronSlot?.getAttribute('data-reveal-on-hover')).toBe('true')
   expect(chevronSlot?.className).toContain('can-hover:opacity-0')
   expect(chevronSlot?.className).not.toContain('translate-x')
+})
+
+it('keeps an open avatar dialog when a newer sender replaces the fold mark', () => {
+  vi.useFakeTimers()
+  const senderMail = (id: string, name: string): NativeChatMessage => ({
+    ...mail(id, name),
+    from: {
+      kind: 'agent',
+      senders: [
+        {
+          party: {
+            address: `term_${name}`,
+            terminalHandle: null,
+            orcaSessionId: null
+          },
+          name
+        }
+      ],
+      orchestration: null
+    }
+  })
+  const alice1 = senderMail('a1', 'Alice')
+  const alice2 = senderMail('a2', 'Alice')
+  const bob = senderMail('b1', 'Bob')
+  const { container, update } = renderFold([alice1, alice2])
+  // Alice's avatar dialog opens on the lone-row-turned-fold host.
+  fireEvent.click(container.querySelector('[data-avatar="Alice"]')!)
+  expect(container.querySelector('[data-open-avatar="Alice"]')).not.toBeNull()
+
+  // Bob's update replaces Alice as the representative agent mark after the calm deadline.
+  update([alice1, alice2, bob])
+  act(() => vi.advanceTimersByTime(1500))
+  expect(container.querySelector('[data-mark="Bob"]')).not.toBeNull()
+  expect(container.querySelector('[data-open-avatar="Alice"]')).not.toBeNull()
 })

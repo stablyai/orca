@@ -30,6 +30,7 @@ import {
   useNativeChatCalmFoldHead,
   type NativeChatBotFoldMark
 } from './use-native-chat-calm-fold-head'
+import { agentMessagePrimarySender } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 
 type FoldMember = { key: string; message: NativeChatMessage; focusable: true }
 const membersByMessage = new WeakMap<NativeChatMessage, FoldMember>()
@@ -64,19 +65,42 @@ function foldMarks(updates: readonly NativeChatMessage[], t: Translate): NativeC
   return picked.toReversed()
 }
 
+type FoldAvatarHost = { key: string; message: NativeChatMessage }
+
+/** Newest agent message per distinct sender: the closed fold's dialog hosts, kept apart from the
+ *  representative marks so a newer sender replacing a mark cannot orphan an open dialog. */
+function foldAvatarHosts(updates: readonly NativeChatMessage[], t: Translate): FoldAvatarHost[] {
+  const bySender = new Map<string, NativeChatMessage>()
+  for (const message of updates) {
+    if (!message.from || nativeChatBotUpdateLine(message, t).mark !== 'agent') {
+      continue
+    }
+    const sender = agentMessagePrimarySender(message.from)
+    if (!sender) {
+      continue
+    }
+    const key =
+      sender.party.orcaSessionId ||
+      (sender.botId ? `${sender.botHostId ?? ''}:${sender.botId}` : '') ||
+      sender.party.address ||
+      sender.name ||
+      ''
+    if (key) {
+      bySender.set(key, message)
+    }
+  }
+  return [...bySender].map(([key, message]) => ({ key, message }))
+}
+
 function UpdateMark({
   message,
-  kind,
-  enlargeKey
+  kind
 }: {
   message: NativeChatMessage
   kind: NativeChatBotUpdateMark
-  enlargeKey?: string
 }): React.JSX.Element {
   if (kind === 'agent' && message.from) {
-    return (
-      <NativeChatAgentMessageMark message={message} from={message.from} enlargeKey={enlargeKey} />
-    )
+    return <NativeChatAgentMessageMark message={message} from={message.from} />
   }
   switch (kind) {
     case 'automation':
@@ -115,6 +139,7 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const transcriptScroll = useContext(NativeChatTranscriptScrollContext)
   const count = useMemo(() => nativeChatBotFoldCount(updates), [updates])
   const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
+  const avatarHosts = useMemo(() => foldAvatarHosts(updates, t), [updates, t])
   const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
   const revealKey =
@@ -152,15 +177,16 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const previous = head.previous && nativeChatBotUpdateLine(head.previous, t)
   const previousLine =
     previous && (previous.sender ? `${previous.sender}: ${previous.line}` : previous.line)
-  // Closed-fold marks host a dialog opened on the lone row; open-fold members host their own.
+  // Closed-fold hosts (below, outside the inert stack) keep a dialog opened on the lone row;
+  // open-fold members host their own.
   const markEnlargeKey = open ? undefined : (foldKey ?? updates[0]!.id)
   const stackItems = useMemo(
     () =>
       head.marks.map((entry) => ({
         key: entry.kind,
-        icon: <UpdateMark message={entry.message} kind={entry.kind} enlargeKey={markEnlargeKey} />
+        icon: <UpdateMark message={entry.message} kind={entry.kind} />
       })),
-    [head.marks, markEnlargeKey]
+    [head.marks]
   )
   return (
     <div data-native-chat-bot-fold="" className="@container/agent-row w-full">
@@ -220,6 +246,17 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
         </span>
         <NativeChatTimelineRightSlot kind="chevron" open={open} revealOnHover />
       </div>
+      {markEnlargeKey
+        ? avatarHosts.map(({ key, message }) => (
+            <span key={key} hidden>
+              <NativeChatAgentMessageMark
+                message={message}
+                from={message.from!}
+                enlargeKey={markEnlargeKey}
+              />
+            </span>
+          ))
+        : null}
       {open ? (
         <div id={detailsId}>
           <NativeChatToolRunMembers

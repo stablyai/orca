@@ -115,7 +115,8 @@ function BotCustomAvatar({
 }
 
 /** The enlarged picture: a bot row's or chat mark's click opens it. Esc, the backdrop and the close
- *  button all close it (the shared dialog), and closing returns focus to this avatar's button. Its
+ *  button all close it (the shared dialog), and closing returns focus to this avatar's button (or,
+ *  when that trigger is hidden/inert, to the fold toggle around it). Its
  *  open state lives in the chat disclosure store under the caller's slot key plus this bot, so a
  *  row replaced by a bot-update fold (or virtualized away) remounts with the dialog still open. */
 function BotAvatarEnlargeable({
@@ -166,7 +167,16 @@ function BotAvatarEnlargeable({
             className="w-auto max-w-[min(90vw,34rem)]"
             onCloseAutoFocus={(event) => {
               event.preventDefault()
-              triggerRef.current?.focus({ preventScroll: true })
+              const trigger = triggerRef.current
+              // A hidden or inert trigger (a closed fold's dialog host) cannot take focus; its fold toggle can.
+              const operable =
+                trigger && !trigger.closest('[inert]') && !trigger.closest('[hidden]')
+              const target = operable
+                ? trigger
+                : trigger
+                    ?.closest('[data-native-chat-bot-fold]')
+                    ?.querySelector<HTMLElement>('[data-native-chat-bot-fold-toggle]')
+              target?.focus({ preventScroll: true })
             }}
           >
             <DialogTitle className="mr-8">{bot.name}</DialogTitle>
