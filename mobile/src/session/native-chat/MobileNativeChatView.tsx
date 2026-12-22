@@ -275,7 +275,6 @@ export function MobileNativeChatView({
     workerReceipts,
     workerDock,
     fontScale,
-    releaseFollow: tail.releaseFollow,
     keyOf: rowKeys.keyOf,
     itemNavigation
   })

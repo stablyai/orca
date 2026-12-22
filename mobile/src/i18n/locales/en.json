@@ -2026,7 +2026,12 @@
         "ran": "Ran",
         "automationCreated": "Automation created",
         "automationUpdated": "Automation updated",
-        "waitOver": "Wait over"
+        "waitOver": "Wait over",
+        "since": "since {{time}}",
+        "didNotFinish": "{{count}} didn't finish",
+        "runs_one": "{{count}} run",
+        "runs_other": "{{count}} runs",
+        "messages": "{{count}} messages"
       },
       "botRequest": {
         "asked": "Asked",
@@ -2221,6 +2226,17 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "tidiedMemory": "Tidied memory"
+      },
+      "botRuns": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "didNotFinish": "Didn’t finish",
+        "finished": "Finished",
+        "runs": "Runs",
+        "since": "{{count}} runs since {{time}}",
+        "all": "All",
+        "count_one": "{{count}} run",
+        "count_other": "{{count}} runs"
       }
     },
     "hostOfflineBanner": {
