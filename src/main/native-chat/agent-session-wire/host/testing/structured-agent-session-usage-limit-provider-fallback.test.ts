@@ -1,10 +1,15 @@
 import { afterEach, expect, it } from 'vitest'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
-import type { UsageLimitFallbackEntry } from '../../recovery/structured-agent-session-usage-limit-fallback-types'
+import type {
+  UsageLimitFallbackEntry,
+  UsageLimitFallbackFrom
+} from '../../recovery/structured-agent-session-usage-limit-fallback-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -29,10 +34,15 @@ async function limitedChat(
   fallbackAgents: readonly ('codex' | 'gemini' | UsageLimitFallbackEntry)[] = ['codex']
 ) {
   const events: string[] = []
+  const moves: { from?: UsageLimitFallbackFrom; to: UsageLimitFallbackEntry }[] = []
   const usageLimitProviderFallback: StructuredAgentSessionHostDeps['usageLimitProviderFallback'] = {
     candidates: () =>
       fallbackAgents.map((step) => (typeof step === 'string' ? { agent: step } : step)),
-    begin: (id, to) => events.push(`begin ${id} ${to.agent}`),
+    begin: (id, to, _send, from) => {
+      events.push(`begin ${id} ${to.agent}`)
+      moves.push({ from, to })
+    },
+    sent: (record) => events.push(`sent ${record.sessionId}`),
     abort: (id) => events.push(`abort ${id}`)
   }
   rig = await createQueuedMessageTestRig({
@@ -45,6 +55,7 @@ async function limitedChat(
     },
     hostDeps: {
       usageLimitProviderFallback,
+      isProviderSwitchReleased: () => true,
       resolveSwitchAccountHome: async (target) => (target === 'codex' ? CODEX_HOME : CLAUDE_HOME)
     }
   })
@@ -55,7 +66,7 @@ async function limitedChat(
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
   await fail(journal, store.getRecord(SESSION)!.lease.runtimeFence)
-  return { host, store, journal, events }
+  return { host, store, journal, events, moves }
 }
 
 it('continues a usage-limited chat on its next fallback agent before the limit resets', async () => {
@@ -63,7 +74,7 @@ it('continues a usage-limited chat on its next fallback agent before the limit r
     appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
   )
   await host.usageLimitContinue.tick()
-  expect(events).toEqual([`begin ${SESSION} codex`])
+  expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
   await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
   expect(store.getRecord(SESSION)?.sessionId).toBe(SESSION)
   expect((await journal.reads.pendingSubmissions()).map(({ origin }) => origin)).toEqual(['host'])
@@ -81,15 +92,31 @@ it('moves a chat onto its fallback entry’s model and effort', async () => {
   expect(store.getRecord(SESSION)?.options).toMatchObject({ model: 'gpt-5.5', effort: 'high' })
 })
 
-it('moves a chat onto another model of its own agent', async () => {
-  const { host, store, events } = await limitedChat(
-    (journal, fence) => appendUsageLimitedTurn(journal, { fence, resetsAt: RESET }),
+it('moves a chat onto another model of its own agent, telling the move it came from', async () => {
+  const { host, events, moves } = await limitedChat(
+    async (journal, fence) => {
+      await rig!.store.replaceSessionOptions({
+        sessionId: SESSION,
+        fence: rig!.store.getConversation(SESSION)!.currentFence,
+        options: { model: 'opus', effort: 'high' },
+        now: NOW
+      })
+      await appendUsageLimitedTurn(journal, { fence, resetsAt: RESET })
+    },
     [{ agent: 'claude', model: 'sonnet' }]
   )
   await host.usageLimitContinue.tick()
-  expect(events).toEqual([`begin ${SESSION} claude`])
+  expect(events).toEqual([`begin ${SESSION} claude`, `sent ${SESSION}`])
+  expect(moves).toEqual([
+    {
+      from: { agent: 'claude', model: 'opus', effort: 'high' },
+      to: { agent: 'claude', model: 'sonnet' }
+    }
+  ])
   await eventually(() =>
-    expect(store.getRecord(SESSION)?.options).toMatchObject({ model: 'sonnet' })
+    expect(rig!.dispatch.mock.calls.at(-1)?.[0]).toMatchObject({
+      executionOptions: { model: 'sonnet' }
+    })
   )
 })
 
@@ -154,7 +181,7 @@ it('moves a person’s turn whose target only pinned the agent the chat runs', a
   })
   expect(await journal.reads.usageLimitCut()).not.toHaveProperty('explicitPick')
   await host.usageLimitContinue.tick()
-  expect(events).toEqual([`begin ${SESSION} codex`])
+  expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
 })
 
 it('moves a person’s turn that carried only the chat’s own model', async () => {
@@ -163,5 +190,43 @@ it('moves a person’s turn that carried only the chat’s own model', async () 
   })
   expect(await journal.reads.usageLimitCut()).not.toHaveProperty('explicitPick')
   await host.usageLimitContinue.tick()
-  expect(events).toEqual([`begin ${SESSION} codex`])
+  expect(events).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
+})
+
+it('leaves a turn whose queued message picked another agent to wait for its reset', async () => {
+  const chat = await limitedChat(async () => {})
+  const fence = chat.store.getRecord(SESSION)!.lease.runtimeFence
+  const workingTurn = (state: 'running' | 'completed') =>
+    chat.journal.appendItem(
+      { provider: 'codex', threadId: THREAD, turnId: 'working-turn', ordinal: 0 },
+      {
+        kind: 'turn',
+        turnId: 'working-turn',
+        startedAt: NOW,
+        userItemId: 'user-item-1',
+        ...(state === 'running' ? { state } : { state, completedAt: NOW })
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  const working = await rig!.workingSend()
+  await rig!.settleAccepted(working, 'user-item-1')
+  await workingTurn('running')
+  const queued = await rig!.send('continue on Codex', 'queue-if-active', {
+    targetSelection: { agent: 'codex' }
+  }).result
+  if (!queued.ok || !('queued' in queued.value)) {
+    throw new Error(`expected the pick to queue, got ${JSON.stringify(queued)}`)
+  }
+  await workingTurn('completed')
+  await eventually(() => expect(chat.store.getRecord(SESSION)?.provider).toBe('codex'))
+  const handed = await rig!.handoffId(queued.value.queued.messageId)
+  await rig!.settleAccepted(handed, 'user-item-2')
+  await appendUsageLimitedTurn(chat.journal, {
+    fence: chat.store.getRecord(SESSION)!.lease.runtimeFence,
+    resetsAt: RESET,
+    userItemId: (await chat.journal.reads.submission(handed))!.providerItemId!
+  })
+  expect(await chat.journal.reads.usageLimitCut()).toMatchObject({ explicitPick: true })
+  await chat.host.usageLimitContinue.tick()
+  expect(chat.events).toEqual([])
 })
