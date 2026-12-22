@@ -13,27 +13,71 @@ const PROBE_TIMEOUT_MS = 1500
 type CollectionState = 'unlocked' | 'locked' | 'unavailable'
 
 // GLib can use a TCP session bus that our Unix socket client cannot open.
-async function probeWithGdbus(timeoutMs: number): Promise<CollectionState> {
-  const result = await runProcess({
-    program: 'gdbus',
-    args: [
-      'call',
-      '--session',
-      '--dest',
-      SECRET_SERVICE.destination,
-      '--object-path',
-      SECRET_SERVICE.path,
-      '--method',
-      `${SECRET_SERVICE.interface}.Unlock`,
-      `['${DEFAULT_COLLECTION}']`
-    ],
-    timeoutMs,
-    maxOutputBytes: 1024
-  }).catch(() => null)
-  if (result?.code !== 0 || result.timedOut || result.outputTruncated) {
+async function probeTcpBus(
+  deadline: number,
+  program: 'gdbus' | 'dbus-send' = 'gdbus'
+): Promise<CollectionState> {
+  const timeoutMs = deadline - Date.now()
+  if (timeoutMs <= 0) {
+    return 'unavailable'
+  }
+  const method = `${SECRET_SERVICE.interface}.Unlock`
+  const args =
+    program === 'gdbus'
+      ? [
+          'call',
+          '--session',
+          '--dest',
+          SECRET_SERVICE.destination,
+          '--object-path',
+          SECRET_SERVICE.path,
+          '--method',
+          method,
+          `['${DEFAULT_COLLECTION}']`
+        ]
+      : [
+          '--session',
+          '--print-reply',
+          `--reply-timeout=${timeoutMs}`,
+          `--dest=${SECRET_SERVICE.destination}`,
+          SECRET_SERVICE.path,
+          method,
+          `array:objpath:${DEFAULT_COLLECTION}`
+        ]
+  let result
+  try {
+    result = await runProcess({ program, args, timeoutMs, maxOutputBytes: 1024 })
+  } catch (error) {
+    // Portable installs may ship dbus-send without the GLib command line tools.
+    if (
+      program === 'gdbus' &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'ENOENT' || error.code === 'EACCES')
+    ) {
+      return probeTcpBus(deadline, 'dbus-send')
+    }
+    return 'unavailable'
+  }
+  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
     return 'unavailable'
   }
   const reply = result.stdout.trim()
+  if (program === 'dbus-send') {
+    if (!reply.startsWith('method return ')) {
+      return 'unavailable'
+    }
+    const body = reply
+      .slice(reply.indexOf('\n') + 1)
+      .trim()
+      .replace(/\s+/g, ' ')
+    if (/^array \[ object path "(?:\/[a-zA-Z0-9_]+)+" \] object path "\/"$/.test(body)) {
+      return 'unlocked'
+    }
+    return body.startsWith('array [ ] object path "/org/freedesktop/secrets/prompt/')
+      ? 'locked'
+      : 'unavailable'
+  }
   // A service may return the collection's canonical object path instead of its alias.
   if (/^\(\[objectpath '(?:\/[a-zA-Z0-9_]+)+'\], objectpath '\/'\)$/.test(reply)) {
     return 'unlocked'
@@ -49,14 +93,13 @@ export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionSt
   const address = process.env.DBUS_SESSION_BUS_ADDRESS ?? ''
   const tcp = address.search(/(?:^|;)(?:nonce-)?tcp:/)
   if (tcp === 0) {
-    return probeWithGdbus(PROBE_TIMEOUT_MS)
+    return probeTcpBus(deadline)
   }
   // A later Unix entry must not certify a different bus from the first one GLib would open.
-  const env = tcp < 0 ? process.env : { DBUS_SESSION_BUS_ADDRESS: address.slice(0, tcp) }
+  const env = tcp < 0 ? process.env : { DBUS_SESSION_BUS_ADDRESS: address.slice(0, tcp + 1) }
   const connection = await openSessionBus(deadline, env).catch(() => null)
   if (!connection) {
-    const remaining = deadline - Date.now()
-    return tcp > 0 && remaining > 0 ? probeWithGdbus(remaining) : 'unavailable'
+    return tcp > 0 ? probeTcpBus(deadline) : 'unavailable'
   }
   try {
     const [items, prompt] = await connection.call({
