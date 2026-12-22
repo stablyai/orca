@@ -46,10 +46,7 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
-  /**
-   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
-   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
-   */
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
   allowWorkspaceCleanup?: boolean
 }
 
@@ -165,6 +162,7 @@ function HostRemoveDialogBody({
     await runWithFinally(
       async () => {
         try {
+          let cleanupError: string | undefined
           if (target.kind === 'wsl') {
             await removeWslHost(target.environmentId)
             dropOverridesForHost()
@@ -194,9 +192,14 @@ function HostRemoveDialogBody({
               )
               return
             }
+            cleanupError = result.cleanupError
           }
           if (mountedRef.current) {
             onOpenChange(false)
+          }
+          if (cleanupError !== undefined) {
+            toast.error(cleanupError)
+            return
           }
           toast.success(
             t('auto.components.sidebar.HostRemoveDialog.1a2b3c4d5e', 'Removed {{value0}}', {

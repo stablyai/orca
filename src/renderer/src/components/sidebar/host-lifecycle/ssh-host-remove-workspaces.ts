@@ -1,8 +1,5 @@
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
-import {
-  getRepoExecutionHostId,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import type { SshHostRemoveResolution } from './ssh-host-remove-resolution'
@@ -10,51 +7,44 @@ import type { SshHostRemoveResolution } from './ssh-host-remove-resolution'
 export type ClearSshHostWorkspacesResult = {
   /** Failed IDs prevent reporting the SSH target as fully removed. */
   failedIds: string[]
-}
-
-/** Forget children before root repos, collecting failures for the caller. */
-async function clearSshHostWorkspacesImpl(
-  resolution: SshHostRemoveResolution,
-  confirmedDiscards: ConfirmedUnsavedDiscards | undefined
-): Promise<ClearSshHostWorkspacesResult> {
-  const store = useAppStore.getState()
-  const failedIds: string[] = []
-  // Pin removals to this SSH target so a same-path local checkout cannot be deleted.
-  const hostId = toSshExecutionHostId(resolution.targetId)
-  for (const worktreeId of resolution.workspaceWorktreeIds) {
-    const result = await store.removeWorktree({ id: worktreeId, executionHostId: hostId }, false, {
-      mode: 'forget-local',
-      confirmedDiscards
-    })
-    if (!result.ok) {
-      failedIds.push(worktreeId)
-    }
-  }
-
-  // Use the explicit SSH owner so a shared repo ID cannot resolve to a local or focused-host project.
-  for (const repoId of resolution.hostRepoIds) {
-    try {
-      await store.removeProject(repoId, { hostId, confirmedDiscards })
-    } catch {
-      failedIds.push(repoId)
-    }
-    // Project removal may swallow errors; verify that the host-qualified repo row actually disappeared.
-    const stillPresent = useAppStore
-      .getState()
-      .repos.some((repo) => repo.id === repoId && getRepoExecutionHostId(repo) === hostId)
-    if (stillPresent && !failedIds.includes(repoId)) {
-      failedIds.push(repoId)
-    }
-  }
-
-  return { failedIds }
+  cleanupError?: string
 }
 
 export async function clearSshHostWorkspaces(
   resolution: SshHostRemoveResolution,
   confirmedDiscards?: ConfirmedUnsavedDiscards
 ): Promise<ClearSshHostWorkspacesResult> {
-  return runEnclosingWorktreeRemoval({ hostId: toSshExecutionHostId(resolution.targetId) }, () =>
-    clearSshHostWorkspacesImpl(resolution, confirmedDiscards)
-  )
+  const { targetId, hostRepoIds } = resolution
+  const hostId = toSshExecutionHostId(targetId)
+  return runEnclosingWorktreeRemoval({ hostId }, async () => {
+    const { createRemoveProjectBody } = await import('@/store/repos/repo-removal')
+    const result = window.api.ssh.removeTargetWithProjects({
+      id: targetId,
+      projectIds: hostRepoIds,
+      worktreeIds: resolution.workspaceWorktreeIds
+    })
+    const removed = result.then(
+      ({ failedIds }) => {
+        const ids = new Set(hostRepoIds)
+        for (const failed of failedIds) {
+          ids.delete(failed)
+        }
+        return ids
+      },
+      () => new Set<string>()
+    )
+    // Capture tabs and drafts before the host's first catalog update. Main finishes even if this window closes.
+    const { removeProject } = createRemoveProjectBody(
+      useAppStore.setState,
+      useAppStore.getState,
+      removed
+    )
+    const cleanup = hostRepoIds.map((id) => removeProject(id, { hostId, confirmedDiscards }))
+    const response = await result
+    await Promise.all(cleanup)
+    if (response.removeError !== undefined) {
+      throw new Error(response.removeError)
+    }
+    return response
+  })
 }
