@@ -124,7 +124,7 @@ export function MobilePluginPanelsScreen() {
         title={t('plugins.empty', 'No plugin on this computer shows a panel on the phone')}
         message={t(
           'plugins.emptyHint',
-          'A plugin lists its panel here when its manifest sets "mobile": true.'
+          'A plugin with a worker lists its panel here when its manifest sets "mobile": true.'
         )}
       />
     )
