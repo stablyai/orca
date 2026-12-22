@@ -94,7 +94,11 @@ async function readBoundedFileBlob(
   }
 }
 
-async function openFileBlob(path: string, maxBytes: number, mime?: string): Promise<OpenedFileBlob> {
+async function openFileBlob(
+  path: string,
+  maxBytes: number,
+  mime?: string
+): Promise<OpenedFileBlob> {
   const options = mime ? { type: mime } : undefined
   try {
     return { ok: true, blob: await openAsBlob(path, options) }

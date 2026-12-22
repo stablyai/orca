@@ -208,11 +208,7 @@ export async function sendLocalFiles(input: {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail } = await host.bridge.sendFiles(
-    externalId,
-    replyId,
-    prepared
-  )
+  const { sent, failed, failedDetail } = await host.bridge.sendFiles(externalId, replyId, prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
