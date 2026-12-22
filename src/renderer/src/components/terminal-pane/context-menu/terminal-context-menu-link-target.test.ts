@@ -3,6 +3,7 @@ import {
   getTerminalContextMenuLinkCopyText,
   type TerminalContextMenuLinkTarget
 } from './terminal-context-menu-link-target'
+import { writeTerminalPathExistence } from '../links/files/terminal-path-exists-cache'
 
 const linkMocks = vi.hoisted(() => ({
   getPosition: vi.fn(),
@@ -63,7 +64,8 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
           startupCwd: '/repo',
           worktreeId: 'repo::/repo',
           worktreePath: '/repo',
-          sourceOwner
+          sourceOwner,
+          pathExistsCache: new Map()
         }
       )
     ).toEqual({ kind: 'http', url: 'https://example.com', sourceOwner })
@@ -97,7 +99,8 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
           worktreePath: 'C:\\repo',
           runtimeEnvironmentId: null,
           wslDistro: 'Ubuntu',
-          sourceOwner
+          sourceOwner,
+          pathExistsCache: new Map()
         }
       )
     ).toEqual({
@@ -110,5 +113,34 @@ describe('resolveTerminalContextMenuLinkTarget', () => {
       runtimeEnvironmentId: null,
       wslDistro: 'Ubuntu'
     })
+  })
+
+  it('acts on the overlapping reading the host found, not the first or longest one', async () => {
+    linkMocks.getPosition.mockReturnValue({ x: 1, y: 1 })
+    linkMocks.findHttp.mockReturnValue(null)
+    const reading = (pathText: string) => ({ pathText, line: null, column: null })
+    linkMocks.findFiles.mockReturnValue({
+      links: [reading('src/main.ts-next-row'), reading('src/main.ts')],
+      guesses: []
+    })
+    linkMocks.resolveFile.mockImplementation((parsed: { pathText: string }) => ({
+      absolutePath: `/repo/${parsed.pathText}`,
+      line: null,
+      column: null,
+      cacheKey: parsed.pathText,
+      isKnownWorktreeRoot: false
+    }))
+    const { resolveTerminalContextMenuLinkTarget } =
+      await import('./terminal-context-menu-link-target')
+    const pathExistsCache = new Map()
+    writeTerminalPathExistence(pathExistsCache, 'src/main.ts', true)
+
+    expect(
+      resolveTerminalContextMenuLinkTarget(
+        { cols: 80, buffer: { active: {} } } as never,
+        {} as never,
+        { startupCwd: '/repo', worktreeId: 'repo::/repo', worktreePath: '/repo', pathExistsCache }
+      )
+    ).toMatchObject({ absolutePath: '/repo/src/main.ts' })
   })
 })

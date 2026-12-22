@@ -32,6 +32,7 @@ export function useTerminalPaneContextMenu({
   managerRef,
   paneTransportsRef,
   paneCwdRef,
+  pathExistsCacheRef,
   containerRef,
   tabId,
   worktreeId,
@@ -112,13 +113,14 @@ export function useTerminalPaneContextMenu({
             worktreePath: worktreePath || startupCwd,
             runtimeEnvironmentId,
             wslDistro,
-            sourceOwner
+            sourceOwner,
+            pathExistsCache: pathExistsCacheRef.current
           })
         : null
       setLinkTarget(resolved)
       return resolved !== null
     },
-    [fallbackCwd, managerRef, paneCwdRef, paneTransportsRef, worktreeId]
+    [fallbackCwd, managerRef, paneCwdRef, paneTransportsRef, pathExistsCacheRef, worktreeId]
   )
 
   const onOpenLinkTarget = useCallback(

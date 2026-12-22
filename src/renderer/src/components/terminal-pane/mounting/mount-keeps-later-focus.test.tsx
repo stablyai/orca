@@ -81,6 +81,7 @@ function MountedTab(): React.JSX.Element {
     expandedStyleSnapshotRef: ref(new Map()),
     paneTransportsRef: ref(new Map()),
     paneCwdRef: ref(new Map()),
+    pathExistsCacheRef: ref(new Map()),
     paneMode2031Ref: ref(new Map()),
     paneKittyKeyboardModesRef: ref(new Map()),
     paneLastThemeModeRef: ref(new Map()),

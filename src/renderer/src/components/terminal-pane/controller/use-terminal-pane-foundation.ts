@@ -26,6 +26,7 @@ import { useVisibleTerminalTabClaim } from '../viewport/visibility/use-visible-t
 import type { VisiblePtyRecoveryState } from '../pty-transport/remote-runtime/recovery/terminal-remote-runtime-recovery-ui-state'
 import type { PaneProcessExit } from '../process-exit/pane-process-exit'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
+import type { TerminalPathExistsCache } from '../links/files/terminal-path-exists-cache'
 import type { TerminalErrorsByPaneId } from '../errors/terminal-error-accumulation'
 import { selectTerminalPaneHostState } from '../host-state/terminal-pane-host-state'
 
@@ -54,6 +55,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
   )
   const paneTransportsRef = useRef<Map<number, PtyTransport>>(new Map())
   const paneCwdRef = useRef<PaneCwdMap>(new Map())
+  const pathExistsCacheRef = useRef<TerminalPathExistsCache>(new Map())
   const paneMode2031Ref = useRef<Map<number, boolean>>(new Map())
   const paneKittyKeyboardModesRef = useRef<Map<number, TerminalKittyKeyboardModeTracker>>(new Map())
   const paneLastThemeModeRef = useRef<Map<number, 'dark' | 'light'>>(new Map())
@@ -181,6 +183,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     activityIsolationSnapshotRef,
     paneTransportsRef,
     paneCwdRef,
+    pathExistsCacheRef,
     paneMode2031Ref,
     paneKittyKeyboardModesRef,
     paneLastThemeModeRef,

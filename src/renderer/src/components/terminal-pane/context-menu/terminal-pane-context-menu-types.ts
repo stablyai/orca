@@ -2,6 +2,7 @@ import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import type { PaneCwdMap } from '../layout/split/resolve-split-cwd'
+import type { TerminalPathExistsCache } from '../links/files/terminal-path-exists-cache'
 import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import type { PreparedAgentSessionFork } from '../session-fork/terminal-agent-session-fork'
 import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
@@ -12,6 +13,7 @@ export type UseTerminalPaneContextMenuDeps = {
   managerRef: React.RefObject<PaneManager | null>
   paneTransportsRef: React.RefObject<Map<number, PtyTransport>>
   paneCwdRef: React.RefObject<PaneCwdMap>
+  pathExistsCacheRef: React.RefObject<TerminalPathExistsCache>
   containerRef: React.RefObject<HTMLDivElement | null>
   tabId: string
   worktreeId: string

@@ -52,7 +52,8 @@ export type ResolveTerminalContextMenuLinkTargetDeps = {
   runtimeEnvironmentId?: string | null
   sourceOwner?: HttpLinkSourceOwner
   wslDistro?: string | null
-  pathExistsCache?: TerminalPathExistsCache
+  /** What the pane's hover links already checked; it decides between overlapping path readings. */
+  pathExistsCache: TerminalPathExistsCache
 }
 
 type ResolvedFileMatch = {
@@ -126,9 +127,7 @@ function findFilePathLinkAtBufferPosition(
       line: target.line,
       column: target.column,
       pathText: parsed.pathText,
-      cachedExists: deps.pathExistsCache
-        ? readTerminalPathExistence(deps.pathExistsCache, target.cacheKey)
-        : undefined,
+      cachedExists: readTerminalPathExistence(deps.pathExistsCache, target.cacheKey),
       isKnownWorktreeRoot: target.isKnownWorktreeRoot
     })
   }
