@@ -23,6 +23,7 @@ import {
   createClaudeUsageSlice,
   createCodexUsageSlice,
   createMuseUsageSlice,
+  createOmpUsageSlice,
   createOpenCodeUsageSlice
 } from '../slices/usage/usage-provider-slices'
 import { createBrowserSlice } from '../slices/browser/create-browser-slice'
@@ -97,6 +98,7 @@ export function createTestStore(
         ...createCodexUsageSlice(...a),
         ...createOpenCodeUsageSlice(...a),
         ...createMuseUsageSlice(...a),
+        ...createOmpUsageSlice(...a),
         ...createBrowserSlice(...a),
         ...createRateLimitSlice(...a),
         ...createSshSlice(...a),
