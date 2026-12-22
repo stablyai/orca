@@ -16,6 +16,7 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { remarkLiteralPathUnderscores } from '../../../../shared/markdown/remark-literal-path-underscores'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
 import { remarkPlainParagraph } from './remark-plain-paragraph'
@@ -139,7 +140,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   extension?: CommentMarkdownExtension
   /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
   unknownHtmlAsText?: boolean
-  /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
+  /** GitHub's ~single~ strike and `src/__tests__/` bold; agent text turns both off (1~2, paths). */
   singleTildeStrikethrough?: boolean
 }
 
@@ -219,7 +220,7 @@ const CommentMarkdown = React.memo(
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough
         ? htmlPlugins
-        : [...htmlPlugins, doubleTildeStrikethrough]
+        : [...htmlPlugins, doubleTildeStrikethrough, remarkLiteralPathUnderscores]
       const plugins = fileLinkExists
         ? [
             ...basePlugins,
