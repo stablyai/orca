@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { EngineError, type Actor } from '../contracts'
 import {
+  actorToOrcaCaller,
   createInMemoryOrcaTransport,
   createLocalSocketOrcaTransport,
   createOrcaBridgeService,
@@ -59,6 +60,21 @@ describe('resolveOrcadLinkConfig', () => {
       mode: 'active',
       transport: 'local-socket'
     })
+  })
+
+  it('maps machine actors by role (owner -> owner, cloud-runner -> bot-worker)', () => {
+    expect(
+      actorToOrcaCaller(
+        { kind: 'machine', memberId: 'm1', machineId: 'mac1', role: 'owner' },
+        'quibo-personal'
+      )
+    ).toMatchObject({ role: 'owner', source: 'engine', orgId: 'quibo-personal' })
+    expect(
+      actorToOrcaCaller(
+        { kind: 'machine', memberId: null, machineId: 'r1', role: 'cloud-runner' },
+        'quibo-personal'
+      )
+    ).toMatchObject({ role: 'bot-worker', source: 'engine', orgId: 'quibo-personal' })
   })
 
   it('forces lh-prod into watch-only mode even if active is requested', () => {

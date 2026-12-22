@@ -135,6 +135,17 @@ export function actorToOrcaCaller(actor: Actor, orgId: string): OrcaCaller {
   } else if (actor.kind === 'person') {
     source = 'app'
     role = actor.role === 'owner' || actor.role === 'admin' ? 'owner' : 'member'
+  } else if (actor.kind === 'machine') {
+    source = 'engine'
+    if (actor.role === 'owner' || actor.role === 'admin') {
+      role = 'owner'
+    } else if (actor.role === 'cloud-runner') {
+      role = 'bot-worker'
+    } else if (actor.role === 'member') {
+      role = 'member'
+    } else {
+      role = 'viewer'
+    }
   } else if (actor.kind === 'agent') {
     role = 'bot-worker'
     source = 'bot'
