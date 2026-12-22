@@ -5,39 +5,38 @@ import {
   type SessionConfigSelectOption,
   type SessionModelState
 } from '../generated/acp-protocol.generated'
-import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import type { AcpDialect, AcpListedModelChoice } from '../acp-dialects/acp-dialect'
+import type { AgentSessionModelGroup } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { isAgentSessionInteractionMode } from '../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
-type GroupedSelectChoice = SessionConfigSelectOption & { groupName?: string }
+type GroupedSelectChoice = { choice: SessionConfigSelectOption; group?: AgentSessionModelGroup }
 
 function acpGroupedSelectChoices(option: SelectOption): GroupedSelectChoice[] {
   const choices: GroupedSelectChoice[] = []
   for (const entry of option.options) {
-    const group = SessionConfigSelectGroupSchema.safeParse(entry)
-    if (group.success) {
-      choices.push(
-        ...group.data.options.map((choice) => ({ ...choice, groupName: group.data.name }))
-      )
+    const parsedGroup = SessionConfigSelectGroupSchema.safeParse(entry)
+    if (parsedGroup.success) {
+      const { group: id, name: label, options } = parsedGroup.data
+      const group = { id, label }
+      choices.push(...options.map((choice) => ({ choice, group })))
       continue
     }
     const choice = SessionConfigSelectOptionSchema.safeParse(entry)
     if (choice.success) {
-      choices.push(choice.data)
+      choices.push({ choice: choice.data })
     }
   }
   return choices
 }
 
 export function acpSelectChoices(option: SelectOption): SessionConfigSelectOption[] {
-  return acpGroupedSelectChoices(option).map(({ groupName: _groupName, ...choice }) => choice)
+  return acpGroupedSelectChoices(option).map(({ choice }) => choice)
 }
 
-type ListedModelChoice = { id: string; label: string; description?: string }
-
-function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoice[] {
-  const byId = new Map<string, ListedModelChoice>()
+function uniqueListedModels(rows: readonly AcpListedModelChoice[]): AcpListedModelChoice[] {
+  const byId = new Map<string, AcpListedModelChoice>()
   for (const row of rows) {
     const existing = byId.get(row.id)
     if (!existing || (!existing.description && row.description)) {
@@ -49,18 +48,19 @@ function uniqueListedModels(rows: readonly ListedModelChoice[]): ListedModelChoi
 
 function disambiguateGroupedModelLabels(
   choices: readonly GroupedSelectChoice[]
-): ListedModelChoice[] {
+): AcpListedModelChoice[] {
   const nameCounts = new Map<string, number>()
-  for (const choice of choices) {
+  for (const { choice } of choices) {
     nameCounts.set(choice.name, (nameCounts.get(choice.name) ?? 0) + 1)
   }
-  return choices.map((choice) => ({
+  return choices.map(({ choice, group }) => ({
     id: choice.value,
     label:
-      choice.groupName && (nameCounts.get(choice.name) ?? 0) > 1
-        ? `${choice.name} (${choice.groupName})`
+      group?.label && (nameCounts.get(choice.name) ?? 0) > 1
+        ? `${choice.name} (${group.label})`
         : choice.name,
-    ...(choice.description ? { description: choice.description } : {})
+    ...(choice.description ? { description: choice.description } : {}),
+    ...(group ? { group } : {})
   }))
 }
 
@@ -68,7 +68,7 @@ function disambiguateGroupedModelLabels(
 export function acpListedModels(
   modelOption: SelectOption | null,
   models: SessionModelState | null
-): ListedModelChoice[] {
+): AcpListedModelChoice[] {
   return uniqueListedModels(
     modelOption
       ? disambiguateGroupedModelLabels(acpGroupedSelectChoices(modelOption))

@@ -93,12 +93,16 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
+  const group = asRecord(row.group)
   return {
     id,
     label,
     ...(resolvedModel ? { resolvedModel } : {}),
     ...(row.effortsKnown === false ? { effortsKnown: false as const } : {}),
     ...(description ? { description } : {}),
+    ...(typeof group?.id === 'string' && typeof group.label === 'string'
+      ? { group: { id: group.id, label: group.label } }
+      : {}),
     isDefault: row.isDefault === true,
     ...(defaultEffort ? { defaultEffort } : {}),
     efforts: efforts.filter((effort): effort is AgentSessionOptionChoice => effort !== null),

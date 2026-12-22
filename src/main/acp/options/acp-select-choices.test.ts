@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { SessionConfigOption } from '../generated/acp-protocol.generated'
+import { DSH_ACP_DIALECT } from '../acp-dialects/dsh-dialect'
+import {
+  NewSessionResponseSchema,
+  type SessionConfigOption
+} from '../generated/acp-protocol.generated'
+import { buildAcpOptionsMenu } from './acp-model-menu'
 import { acpSelectByCategory } from './acp-select-choices'
 
 const selectOption = (
@@ -33,4 +38,31 @@ describe('acpSelectByCategory', () => {
     const idOnly = selectOption('model')
     expect(acpSelectByCategory([boolOption('model'), idOnly], 'model')).toBe(idOnly)
   })
+})
+
+it('keeps ACP model groups without changing model ids and groups flat DSH tuples by provider', () => {
+  const menu = (options: unknown, dialect = DSH_ACP_DIALECT) => {
+    const response = NewSessionResponseSchema.parse({
+      sessionId: 'session',
+      configOptions: [{ id: 'model', name: 'Model', type: 'select', currentValue: 'm1', options }]
+    })
+    return buildAcpOptionsMenu(dialect, response.configOptions ?? [], null, undefined).models
+  }
+
+  const tuple = '["dsh-route","m1"]'
+  expect(
+    menu([
+      { group: 'native-id', name: 'Native label', options: [{ value: tuple, name: 'Model' }] },
+      { group: 'second-id', name: 'Second label', options: [{ value: 'm1', name: 'Model' }] }
+    ])
+  ).toMatchObject([
+    { id: tuple, label: 'Model (Native label)', group: { id: 'native-id', label: 'Native label' } },
+    { id: 'm1', label: 'Model (Second label)', group: { id: 'second-id', label: 'Second label' } }
+  ])
+
+  const flat = [{ value: tuple, name: 'Model' }]
+  expect(menu(flat)).toMatchObject([
+    { id: tuple, label: 'Model', group: { id: 'dsh-route', label: 'dsh-route' } }
+  ])
+  expect(menu(flat, {})[0]).not.toHaveProperty('group')
 })
