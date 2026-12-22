@@ -148,7 +148,11 @@ export function NativeChatWorkingStatus({
           className,
           'group/timeline-row w-full text-left hover:text-chat-foreground-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )}
-        aria-label={bot ? `${bot.name}, ${label}, ${detailsLabel}` : detailsLabel}
+        aria-label={
+          bot
+            ? `${bot.name}, ${label}${usageLabel}, ${detailsLabel}`
+            : `${label}${usageLabel}, ${detailsLabel}`
+        }
         aria-expanded={expanded}
         onClick={onToggleExpanded}
       >

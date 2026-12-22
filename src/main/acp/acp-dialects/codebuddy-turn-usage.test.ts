@@ -20,3 +20,31 @@ it('returns undefined when no assistant rawUsage is present', () => {
   expect(parseCodebuddyTurnUsage('')).toBeUndefined()
   expect(parseCodebuddyTurnUsage(line({ prompt_tokens: 1 }))).toBeUndefined()
 })
+
+it('ignores an earlier assistant message when the last one has no usage', () => {
+  const text = [
+    line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }),
+    JSON.stringify({ type: 'message', role: 'assistant', content: 'final' })
+  ].join('\n')
+  expect(parseCodebuddyTurnUsage(text)).toBeUndefined()
+})
+
+it('rejects negative token counts and keeps zero counts valid', () => {
+  expect(
+    parseCodebuddyTurnUsage(
+      line({ credit: 1, prompt_tokens: -1, completion_tokens: 2, total_tokens: 1 })
+    )
+  ).toBeUndefined()
+  expect(
+    parseCodebuddyTurnUsage(
+      line({ credit: 1, prompt_tokens: 5, completion_tokens: 2, total_tokens: -1 })
+    )
+  ).toBeUndefined()
+  const zero = line({ credit: 0, prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 })
+  expect(parseCodebuddyTurnUsage(zero)).toEqual({
+    credit: 0,
+    promptTokens: 0,
+    completionTokens: 0,
+    totalTokens: 0
+  })
+})

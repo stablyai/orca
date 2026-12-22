@@ -395,7 +395,10 @@ export type AcpDialect = AcpHiddenCommands & {
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
   /** Per-turn billing the agent records only on disk, read by provider session id at prompt end. */
-  turnUsage?(providerSessionId: string): CodebuddyTurnUsage | undefined
+  turnUsage?(
+    providerSessionId: string,
+    launchEnv?: Readonly<Record<string, string>>
+  ): CodebuddyTurnUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */

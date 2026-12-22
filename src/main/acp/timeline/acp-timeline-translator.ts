@@ -44,6 +44,8 @@ export type AcpTimelineTranslatorOptions = {
   numbersMessages?: boolean
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  /** Environment the provider child was launched with, for per-session on-disk lookups. */
+  launchEnv?: Readonly<Record<string, string>>
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -146,7 +148,7 @@ export class AcpTimelineTranslator {
     nextTurn?: string
   ): ProviderTimelineEvent[] {
     const hookBlock = this.dialect.hookBlock?.(_meta)
-    const turnUsage = this.dialect.turnUsage?.(this.providerSessionId)
+    const turnUsage = this.dialect.turnUsage?.(this.providerSessionId, this.options.launchEnv)
     const end = this.finishPrompt(clientMessageId, { stopReason, at, hookBlock, cancel, nextTurn, ...(turnUsage ? { turnUsage } : {}) })
     return [...end, ...this.context.promptResult(_meta, at, this.dialect, this.providerSessionId)]
   }
