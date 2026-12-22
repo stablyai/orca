@@ -19,6 +19,7 @@ import { PetExperimentalSetting } from './PetExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { SlackQuestionCardsExperimentalSetting } from './SlackQuestionCardsExperimentalSetting'
 import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
+import { ComputerBatchExperimentalSetting } from './ComputerBatchExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -89,6 +90,8 @@ export function ExperimentalPane({
         {showPet ? (
           <PetExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
+
+        <ComputerBatchExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
         {showAgentHibernation ? (
           <AgentHibernationExperimentalSetting

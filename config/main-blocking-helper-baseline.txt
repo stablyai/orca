@@ -359,7 +359,7 @@
 1 src/main/computer/macos-permissions/macos-computer-use-permission-status-gate.ts
 6 src/main/computer/macos-permissions/macos-computer-use-permission-status.ts
 5 src/main/computer/macos-permissions/macos-computer-use-permissions.ts
-7 src/main/computer/sidecar-transport/sidecar-client.ts
+8 src/main/computer/sidecar-transport/sidecar-client.ts # +1 callComputerSidecarRunSteps: same one-shot existsSync as its sibling calls, only when the sidecar process is first started
 2 src/main/connector-cloud/connector-cloud-install.ts
 1 src/main/connector-cloud/connector-cloud.ts
 3 src/main/connector-cloud/connector-host-install.ts
@@ -1388,7 +1388,7 @@
 2 src/main/runtime/rpc/methods/bots-update.ts
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/browser/browser-identity-rpc.ts
-15 src/main/runtime/rpc/methods/computer/computer.ts
+16 src/main/runtime/rpc/methods/computer/computer.ts # +1 computer.runSteps reaches the sidecar like the other computer methods; no new blocking call per request
 1 src/main/runtime/rpc/methods/connector-react.ts
 1 src/main/runtime/rpc/methods/connectors/connector.ts
 1 src/main/runtime/rpc/methods/google-files.ts

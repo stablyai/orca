@@ -2,6 +2,8 @@ import { computerProviderUnavailableMessage } from './computer-provider-unavaila
 import { currentComputerProvider, shutdownComputerProviders } from './computer-provider-lifecycle'
 import { RuntimeClientError } from './runtime-client-error'
 import { ComputerTreeBaselines } from './computer-snapshot-tree-diff'
+import { cancelComputerBatch, runComputerBatch } from './batch/computer-batch-executor'
+import type { ComputerBatchRun } from '../../shared/computer/computer-batch-types'
 import type { ComputerProviderCapabilities } from '../../shared/computer/computer-use-runtime-types'
 import { computerTypeTextTargetUnsupportedMessage } from '../../shared/computer/computer-use-type-text-target'
 import { errorMessage } from '../../shared/errors/error-message'
@@ -46,6 +48,12 @@ async function handleMessage(message: unknown): Promise<void> {
 
 async function dispatch(method: string, params: Record<string, unknown>): Promise<unknown> {
   const provider = currentComputerProvider()
+  if (method === 'cancelRun') {
+    return await cancelComputerBatch(
+      provider,
+      typeof params.runId === 'string' ? params.runId : undefined
+    )
+  }
   if (!provider) {
     throw new RuntimeClientError(
       'unsupported_capability',
@@ -101,6 +109,12 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
     }
     case 'setValue': {
       return treeBaselines.apply(params, await provider.action('setValue', params))
+    }
+    case 'runSteps': {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC layer validated the batch against ComputerRunStepsParams before sending it here.
+      return await runComputerBatch(provider, params as ComputerBatchRun, treeBaselines, (event) =>
+        process.send?.({ computerBatchStep: event })
+      )
     }
     default:
       throw new RuntimeClientError(

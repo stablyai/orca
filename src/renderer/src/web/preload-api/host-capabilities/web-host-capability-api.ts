@@ -148,7 +148,10 @@ export function createComputerUsePermissionsApi(): NonNullable<
         helperUnavailableReason: 'web_client',
         bundleId: null,
         permissions: []
-      })
+      }),
+    // Approvals are answered and kept on the desktop that shows the overlay.
+    listBatchApprovedApps: () => Promise.resolve([]),
+    removeBatchApprovedApp: () => Promise.resolve([])
   }
 }
 

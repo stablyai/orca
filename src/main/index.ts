@@ -1,3 +1,4 @@
+import { installComputerBatchOverlay } from './computer/overlay/computer-batch-overlay'
 import { app, clipboard, dialog, ipcMain } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
@@ -99,6 +100,7 @@ ipcMain.handle('ui:consumePendingOpenMobilePairing', (e) =>
 setMobilePairingUiOpener((envId) =>
   dispatchMobilePairingUiOpen(mainWindow(), envId, focusExistingWindowAction)
 )
+installComputerBatchOverlay()
 
 const requestDesktopHandoff = createDesktopHandoff({
   drainArguments: () => desktopHandoffArguments(state)

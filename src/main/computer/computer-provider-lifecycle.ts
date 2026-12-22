@@ -1,4 +1,5 @@
-import { MacOSNativeProviderClient } from './macos-native/macos-native-provider-client'
+import type { MacOSNativeProviderClient } from './macos-native/macos-native-provider-client'
+import { MacOSNativeBatchProviderClient } from './macos-native/macos-native-batch-provider-client'
 import { shouldUseMacOSNativeProvider } from './macos-native/macos-native-provider-availability'
 import {
   DesktopScriptProviderClient,
@@ -16,7 +17,7 @@ type ComputerProviderLifecycleDeps = {
 
 const defaultDeps: ComputerProviderLifecycleDeps = {
   shouldUseMacOSNativeProvider,
-  createMacOSNativeProvider: () => new MacOSNativeProviderClient(),
+  createMacOSNativeProvider: () => new MacOSNativeBatchProviderClient(),
   shouldUseDesktopScriptProvider,
   createDesktopScriptProvider: () => new DesktopScriptProviderClient()
 }

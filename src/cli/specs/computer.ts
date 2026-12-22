@@ -1,5 +1,6 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { COMPUTER_BATCH_MAX_STEPS } from '../../shared/computer/computer-batch-types'
 import {
   COMPUTER_WAIT_DEFAULT_TIMEOUT_MS,
   COMPUTER_WAIT_MAX_TIMEOUT_MS
@@ -182,5 +183,52 @@ export const COMPUTER_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca computer set-value --app <app> --element-index <n> (--value <text> | --value-stdin) [--window-id <id> | --window-index <n>] [--restore-window] [--no-screenshot] [--full-tree] [--json]',
     allowedFlags: [...COMPUTER_ACTION_FLAGS, 'element-index', 'value', 'value-stdin']
+  },
+  {
+    path: ['computer', 'run'],
+    summary: 'Run several computer-use steps in one request and return the new app state',
+    usage:
+      "orca computer run (--steps '<json>' | --steps - | --steps-file <path>) [--app <app>] [--window-id <id>] [--tree <diff|full|none>] [--image <jpeg|png>] [--screenshot-max-edge <px>] [--settle-max-ms <ms>] [--say <text>] [--worktree <selector> | --session <id>] [--json]",
+    allowedFlags: [
+      ...COMPUTER_FLAGS,
+      'window-id',
+      'steps',
+      'steps-file',
+      'tree',
+      'image',
+      'screenshot-max-edge',
+      'settle-max-ms',
+      'say'
+    ],
+    notes: [
+      'Experimental and macOS only; the user turns it on in Settings > Experimental > Fast computer use.',
+      `Steps are a JSON array of up to ${COMPUTER_BATCH_MAX_STEPS}: {"do":"click","at":{"index":12}}, {"do":"type","text":"milk"}, {"do":"key","combo":"Return"}, also paste, set, scroll, drag, secondary, wait, launch and observe. "at" is {"index":n} from the last state or {"x":n,"y":n} in the window.`,
+      'Steps run in order in the background and stop at the first failure; the exit code is 1 when a step failed or the batch was stopped.',
+      'The result carries the app state after the steps (a tree diff, no screenshot, unless --tree or --image say otherwise), so there is no need to observe again.',
+      'Ctrl-C or `orca computer cancel` stops a running batch before its next step.'
+    ],
+    examples: [
+      'orca computer run --app Notes --steps \'[{"do":"click","at":{"index":14}},{"do":"type","text":"Groceries"},{"do":"key","combo":"Return"}]\''
+    ]
+  },
+  {
+    path: ['computer', 'cancel'],
+    summary: 'Stop the computer-use batch that is running',
+    usage: 'orca computer cancel [--run <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'run'],
+    notes: [
+      'Without --run it stops whichever batch is running. Steps already delivered are not undone.'
+    ]
+  },
+  {
+    path: ['computer', 'mcp'],
+    summary: 'Serve computer use to an agent as an MCP server on stdio',
+    usage: 'orca computer mcp [--session <id>]',
+    allowedFlags: [...GLOBAL_FLAGS, 'session'],
+    notes: [
+      'Tools: computer_observe and computer_batch. One process serves the whole agent session, so actions do not pay for a CLI start each.',
+      'Add it to an agent as a stdio MCP server with the command `orca` and the arguments `computer mcp`.',
+      'Experimental and macOS only; the user turns it on in Settings > Experimental > Fast computer use.'
+    ]
   }
 ]

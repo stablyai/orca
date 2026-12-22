@@ -44,6 +44,19 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ['auto.components.settings.experimental.search.9af7a518db', 'character']
         ])
       },
+      computerBatch: {
+        title: translate('settings.experimental.computerBatch.title', 'Fast computer use'),
+        description: translate(
+          'settings.experimental.computerBatch.description',
+          'Agents send several computer-use steps in one request, shown on screen with a Stop button. Do not leave it running unattended.'
+        ),
+        keywords: searchKeywords([
+          ['auto.components.settings.experimental.search.0d24759f14', 'experimental'],
+          ['settings.experimental.computerBatch.keyword.computer', 'computer use'],
+          ['settings.experimental.computerBatch.keyword.batch', 'batch'],
+          ['settings.experimental.computerBatch.keyword.mcp', 'mcp']
+        ])
+      },
       agentDashboard: {
         title: translate(
           'auto.components.settings.experimental.search.agentDashboard.eaf17a7214',
@@ -187,6 +200,8 @@ const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
       ([key]) =>
         (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
         (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable()) &&
+        // The row is hidden in the web client, where the switch would only change the browser's copy.
+        (key !== 'computerBatch' || !isWebClientLocation()) &&
         (key !== 'macTerminalHostIdentity' || macTerminalHostIdentitySettingAvailable())
     )
 )

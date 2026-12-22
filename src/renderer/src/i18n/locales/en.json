@@ -3514,6 +3514,37 @@
           "noRoute": "no route to host",
           "terminal": "terminal"
         }
+      },
+      "computerBatch": {
+        "overlay": {
+          "status": {
+            "done": "Done",
+            "stopped": "Stopped",
+            "failed": "Stopped at a step that failed",
+            "asking": "Waiting for your answer",
+            "workingInApp": "An agent is working in {{app}}",
+            "working": "An agent is working"
+          },
+          "approval": {
+            "title": "Let agents control {{app}} with fast computer use?",
+            "body": "They can click and type in it without asking again. You can remove it in Settings, under Experimental.",
+            "deny": "Don't allow",
+            "allow": "Allow"
+          },
+          "stop": "Stop",
+          "stopKey": "Esc Esc"
+        },
+        "copyWithOverlay": "Agents send several computer-use steps in one request, through `orca computer run` or the `orca computer mcp` server. Steps run faster than you can follow. A bar at the bottom of the screen shows what the agent is doing and has a Stop button; pressing Esc twice also stops it, and so does `orca computer cancel`. Orca asks you before an agent controls an app for the first time. This is new and not yet proven on real apps, so stay at the computer and do not leave it running unattended. macOS only. Experimental.",
+        "toggleLabel": "Toggle fast computer use",
+        "approvedApps": "Apps you allowed agents to control this way:",
+        "removeApp": "Remove",
+        "title": "Fast computer use",
+        "description": "Agents send several computer-use steps in one request, shown on screen with a Stop button. Do not leave it running unattended.",
+        "keyword": {
+          "computer": "computer use",
+          "batch": "batch",
+          "mcp": "mcp"
+        }
       }
     },
     "recoverServer": {

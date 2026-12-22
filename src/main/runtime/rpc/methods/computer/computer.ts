@@ -1,12 +1,20 @@
 import {
   callComputerSidecarAction,
+  callComputerSidecarCancelRun,
   callComputerSidecarCapabilities,
   callComputerSidecarLaunchApp,
   callComputerSidecarListApps,
   callComputerSidecarListWindows,
+  callComputerSidecarRunSteps,
   callComputerSidecarSnapshot
 } from '../../../../computer/sidecar-transport/sidecar-client'
 import { assertTeamAllowsComputerUse } from '../../../../computer/computer-team-policy'
+import { RuntimeClientError } from '../../../../computer/runtime-client-error'
+import { isComputerBatchEnabled } from '../../../../computer/batch/computer-batch-setting'
+import {
+  stopComputerBatchRun,
+  runOverseenComputerBatch
+} from '../../../../computer/batch/computer-batch-oversight'
 import { defineMethod } from '../../core'
 import {
   Click,
@@ -28,6 +36,10 @@ import {
   ComputerCapabilitiesParams,
   ComputerPermissionsStatusParams
 } from '../../../../../shared/rpc-contract/computer/computer-params'
+import {
+  ComputerCancelRunParams,
+  ComputerRunStepsParams
+} from '../../../../../shared/rpc-contract/computer/computer-batch-params'
 
 export const COMPUTER_METHODS = [
   defineMethod({
@@ -177,6 +189,36 @@ export const COMPUTER_METHODS = [
     params: SetValue,
     handler: async (params) => {
       return await callComputerSidecarAction('setValue', params)
+    }
+  }),
+  defineMethod({
+    name: 'computer.runSteps',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    params: ComputerRunStepsParams,
+    handler: async (params, { runtime }) => {
+      if (!isComputerBatchEnabled(runtime.requireStore().getSettings())) {
+        throw new RuntimeClientError(
+          'computer_batch_disabled',
+          'Step batches are off. The user can turn on "Fast computer use" in Settings > Experimental; until then use the single orca computer commands.'
+        )
+      }
+      return await runOverseenComputerBatch(params, callComputerSidecarRunSteps)
+    }
+  }),
+  // Not behind the setting: stopping must keep working after the setting is turned off mid-batch.
+  defineMethod({
+    name: 'computer.cancelRun',
+    permission: 'desktop-control',
+    share: 'not-shared',
+    params: ComputerCancelRunParams,
+    handler: async (params) => {
+      // Why not the helper alone: a batch that is queued or waiting for the user's approval is not in it.
+      const cancelled = await stopComputerBatchRun(
+        params.runId,
+        async (runId) => (await callComputerSidecarCancelRun(runId ? { runId } : {})).cancelled
+      )
+      return { cancelled }
     }
   })
 ]
