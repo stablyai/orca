@@ -81,14 +81,16 @@ export async function listIssueWorkItemPage(args: {
           throw new Error('GitHub issue search response missing association completeness')
         }
         if (node.labels.pageInfo.hasNextPage || node.assignees.pageInfo.hasNextPage) {
-          const complete = await fetchIssueWorkItem(
-            args.repoPath,
-            args.ownerRepo,
-            node.number,
-            args.connectionId,
-            args.localGitOptions,
-            options.env
-          )
+          const fetchComplete = () =>
+            fetchIssueWorkItem(
+              args.repoPath,
+              args.ownerRepo,
+              node.number,
+              args.connectionId,
+              args.localGitOptions,
+              options.env
+            )
+          const complete = await (args.runRest ? args.runRest(fetchComplete) : fetchComplete())
           if (!complete) {
             throw new Error('GitHub issue detail response missing issue')
           }

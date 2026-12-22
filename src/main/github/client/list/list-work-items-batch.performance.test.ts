@@ -171,12 +171,17 @@ function isGraphqlSearchCall(call: GhCall): boolean {
   )
 }
 
-async function runWithFlushedTimers<T>(promise: Promise<T>): Promise<T> {
+async function runWithFlushedTimers<T>(promise: Promise<T>, pending?: (() => void)[]): Promise<T> {
   let settled = false
   const tracked = promise.finally(() => {
     settled = true
   })
   for (let step = 0; step < 200 && !settled; step += 1) {
+    if (pending && pending.length > 0) {
+      for (const release of pending.splice(0)) {
+        release()
+      }
+    }
     await vi.advanceTimersByTimeAsync(1)
   }
   return tracked
@@ -372,10 +377,13 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     setupRepoResolvers('github.corp.example')
     let restInFlight = 0
     let peakRestInFlight = 0
+    const pendingRest: (() => void)[] = []
     ghExecFileAsyncMock.mockImplementation(async (args: string[]) => {
       restInFlight += 1
       peakRestInFlight = Math.max(peakRestInFlight, restInFlight)
-      await new Promise((resolve) => setTimeout(resolve, 10))
+      await new Promise<void>((resolve) => {
+        pendingRest.push(resolve)
+      })
       restInFlight -= 1
       if (args[0] === 'pr' && args[1] === 'list') {
         return { stdout: '[]', stderr: '' }
@@ -387,7 +395,8 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
     })
 
     const ghesResult = await runWithFlushedTimers(
-      listWorkItemQueries('/repos/ghes-repo', FOR_YOU_QUERIES, 24, 1)
+      listWorkItemQueries('/repos/ghes-repo', FOR_YOU_QUERIES, 24, 1),
+      pendingRest
     )
     expect(peakRestInFlight).toBe(1)
     expect(ghesResult.results).toHaveLength(3)
@@ -405,14 +414,17 @@ describe('listWorkItemQueries single GraphQL batch performance contract (STA-328
         }
         restInFlight += 1
         peakRestInFlight = Math.max(peakRestInFlight, restInFlight)
-        await new Promise((resolve) => setTimeout(resolve, 10))
+        await new Promise<void>((resolve) => {
+          pendingRest.push(resolve)
+        })
         restInFlight -= 1
         return { stdout: '[]', stderr: '' }
       }
     )
 
     const fallbackResult = await runWithFlushedTimers(
-      listWorkItemQueries('/repos/fallback-repo', FOR_YOU_QUERIES, 24, 1)
+      listWorkItemQueries('/repos/fallback-repo', FOR_YOU_QUERIES, 24, 1),
+      pendingRest
     )
     expect(graphqlAttempts).toBe(1)
     expect(peakRestInFlight).toBe(1)
