@@ -1,5 +1,13 @@
+import { mkdtempSync } from 'node:fs'
+import { createConnection, type Socket } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { eraseRpcMethods, type RpcContext } from '../../core'
+import { RpcDispatcher } from '../../dispatcher'
+import { OrcaRuntimeService } from '../../../orca-runtime'
+import { OrcaRuntimeRpcServer } from '../../server/runtime-rpc'
+import { readRuntimeMetadata } from '../../server/runtime-metadata'
 import { credential, harness } from '../../../../antigravity/native-account-test-fixtures'
 import {
   antigravityHostAccountHome,
@@ -772,34 +780,46 @@ it('refuses to add an account whose agy login would land in another slot than th
   }
 })
 
-it('starts no sign-in for a client that left while agy’s current login was being saved', async () => {
+it('starts no sign-in for a CLI that left the socket while agy’s current login was being saved', async () => {
   const host = await accounts()
   agy.set('host', host.service)
-  const start = eraseRpcMethods(ANTIGRAVITY_ACCOUNT_METHODS).find(
-    (method) => method.name === 'accounts.antigravityChatSignInStart'
-  )!
-  if ('stream' in start) {
-    throw new Error('sign-in start streams')
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sign-in host reads only settings from the runtime store before agy would start.
-  const runtime = {
-    requireStore: () => ({ getSettings: () => ({}) })
-  } as unknown as RpcContext['runtime']
-  const left = new AbortController()
-  const save = host.service.addCurrentAccount.bind(host.service)
-  vi.spyOn(host.service, 'addCurrentAccount').mockImplementation((options) => {
-    left.abort()
-    return save(options)
-  })
   await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
   antigravityChatSignIn.set({ auth: 'unknown', flow: null })
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-agy-sign-in-start-'))
+  const server = new OrcaRuntimeRpcServer({
+    runtime: new OrcaRuntimeService(),
+    methods: ANTIGRAVITY_ACCOUNT_METHODS,
+    userDataPath
+  })
+  await server.start()
+  const dispatch = vi.spyOn(RpcDispatcher.prototype, 'dispatch')
+  let cli: Socket | undefined
+  const save = host.service.addCurrentAccount.bind(host.service)
+  vi.spyOn(host.service, 'addCurrentAccount').mockImplementation(async (options) => {
+    // Ctrl+C: the save ends only after the host has seen the CLI's socket close.
+    cli?.destroy()
+    const hostSawClose = dispatch.mock.calls[0]![1]!.connectionSignal!
+    await vi.waitFor(() => expect(hostSawClose.aborted).toBe(true))
+    return save(options)
+  })
   try {
-    await expect(
-      start.handler({ intent: 'changeAccount' }, { ...context, runtime, signal: left.signal })
-    ).rejects.toThrow()
+    const { authToken, transports } = readRuntimeMetadata(userDataPath)!
+    const request = {
+      id: 'start',
+      authToken,
+      method: 'accounts.antigravityChatSignInStart',
+      params: { intent: 'changeAccount' }
+    }
+    cli = createConnection(transports[0]!.endpoint, () => {
+      cli?.write(`${JSON.stringify(request)}\n`)
+    })
+    await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce())
+    await dispatch.mock.results[0]!.value
     expect(antigravityChatSignIn.get().value.flow).toBeNull()
     expect(antigravitySignInHoldsNativeLogin()).toBe(false)
   } finally {
+    dispatch.mockRestore()
+    await server.stop()
     await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
     antigravityChatSignIn.set({ auth: 'unknown', flow: null })
   }
