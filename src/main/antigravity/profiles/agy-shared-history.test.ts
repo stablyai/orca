@@ -75,6 +75,7 @@ it.each(['oauth-personal', 'oauth-business'] as const)(
     const launch: AcpStructuredLaunch = {
       spec: bound,
       command: '/fixture/agy',
+      prefixArgs: [],
       cwd: data,
       env,
       envToDelete: [],

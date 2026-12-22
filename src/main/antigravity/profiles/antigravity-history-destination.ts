@@ -95,11 +95,11 @@ export async function withHistoryDestination<T>(
     ? await realpath(dirname(target)).catch(() => dirname(target))
     : dirname(target)
   check(await has(parent))
-  const folders = []
+  const folders: { name: string; folder: string; linked: boolean }[] = []
   for (const name of roots) {
     const path = join(target, name)
     const entry = await has(path)
-    const linked = shared && name && entry?.isSymbolicLink()
+    const linked = Boolean(shared && name && entry?.isSymbolicLink())
     const folder = linked ? await realpath(path) : path
     check(linked ? await has(folder) : entry)
     folders.push({ name, folder, linked })
