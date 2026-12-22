@@ -609,6 +609,42 @@ describe('backend window-graph lifecycle, runtime status IPC, and profileSaveDel
     expect(runtime.getMobileDisplayMode('pty-a')).toBe('auto')
   })
 
+  it('restores the agent list after a cancelled navigation even if the surviving document synced', async () => {
+    vi.useFakeTimers()
+    const runtime = createRealRuntime()
+    publishHeadlessRuntimeGraph(runtime, { permanentHeadless: false })
+    const h = createHarness(runtime)
+    const main = makeFakeWindow(93, 'main', MAIN_WINDOW_KEY)
+    const publication = { publishedAt: 1, verdicts: {} }
+    const url = 'http://localhost:5173/index.html?reload=1'
+    try {
+      expect(runtime.getStatus()).toMatchObject({
+        authoritativeWindowId: 93,
+        graphStatus: 'reloading'
+      })
+      vi.advanceTimersByTime(15_000)
+      expect(runtime.getStatus()).toMatchObject({ authoritativeWindowId: 0, graphStatus: 'ready' })
+      runtime.setAgentListPublication(publication)
+
+      main.webContents.emit('did-start-navigation', {}, url, false, true)
+      expect(runtime.readAgentListPublication()).toBeNull()
+      await expect(
+        h.invoke('runtime:syncWindowGraph', main.event, {
+          tabs: [],
+          leaves: [],
+          rendererGeneration: 'gen-surviving-main'
+        })
+      ).resolves.toMatchObject({ authoritativeWindowId: 93, graphStatus: 'ready' })
+
+      main.webContents.emit('will-navigate', { defaultPrevented: true }, url, false, true)
+      await Promise.resolve()
+      expect(runtime.readAgentListPublication()).toEqual(publication)
+    } finally {
+      h.dispose()
+      vi.useRealTimers()
+    }
+  })
+
   it.each([
     ['timeout', 91],
     ['timeout', 92],

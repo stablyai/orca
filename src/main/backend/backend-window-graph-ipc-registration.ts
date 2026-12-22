@@ -130,11 +130,15 @@ export function registerBackendWindowGraphIpcHandlers({
       runtime.releaseEndedHeadlessPromotion()
       windows.set(windowId, 'attached')
       runtime.attachWindow(windowId)
+      const activeReload = activeReloadFences.get(windowId)
       const result = await runtime.syncWindowGraph(windowId, graph)
       if (windows.get(windowId) === 'closed' || event.sender.isDestroyed()) {
         throw new Error('Runtime graph sender changed during publication')
       }
-      activeReloadFences.delete(windowId)
+      if (activeReload) {
+        // A matching cancellation still has to restore the agent list.
+        activeReload.fence = null
+      }
       if (
         windowId === result.authoritativeWindowId &&
         graph.projectSectionCatalog &&
