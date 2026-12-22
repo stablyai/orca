@@ -37,6 +37,8 @@ export type OrcadBrowserProvider = {
   createEngineSessionTabsReader?(): (
     worktreeId: string
   ) => readonly RuntimeMobileSessionBrowserTab[]
+  /** Owning workspace of a live tab registered in this browser provider. */
+  getWorktreeIdForTab?(browserPageId: string): string | undefined
   identity?(): RuntimeBrowserIdentity | null
   stop(): Promise<void>
 }
@@ -160,6 +162,7 @@ async function startProvider(
   return {
     kind: launch.provider,
     factory: (host) => processHandle.createCommands(host),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     isAvailable: () => processHandle.isAvailable(),
     stop: () => processHandle.stop()
   }
@@ -209,6 +212,7 @@ async function startElectronServeProvider(
     getEngineDefaultProfileId: () => processHandle.getEngineDefaultProfileId(),
     listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
     createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
+    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
     identity: () => electronSidecarIdentity(processHandle),
     factory: (host) => processHandle.createCommands(host),
     isAvailable: () => processHandle.isAvailable(),
