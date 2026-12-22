@@ -55,9 +55,16 @@ export class TerminalUsageLimit {
       (change.kind === 'moved' && change.to === 'working') ||
       (change.kind === 'seeded' && change.fromTitle && change.phase === 'working')
     const previousStop = beganWorking ? this.outcomeByPane.get(change.paneKey) : undefined
-    if (previousStop && (!previousStop.resolvedAccount || !this.deps.readHookRow(change.paneKey))) {
-      previousStop.superseded = true
-      previousStop.unhydrated = undefined
+    if (previousStop) {
+      const row = this.deps.readHookRow(change.paneKey)
+      if (
+        !row ||
+        (!previousStop.resolvedAccount &&
+          outcomes.terminalRowTurnEndedAt(row) !== previousStop.turnEndedAt)
+      ) {
+        previousStop.superseded = true
+        previousStop.unhydrated = undefined
+      }
     }
     const { isTurnEnd, isRestored } = observeTerminalLimitGate(change, isAgentPaneIdlePhase)
     const switchingEnabled = this.deps.isSwitchingEnabled()

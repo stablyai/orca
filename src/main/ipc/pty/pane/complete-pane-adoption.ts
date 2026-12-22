@@ -234,6 +234,9 @@ export async function completePaneAdoption(
     if (pending) {
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
+    if (!args.connectionId && !result.wslDistro) {
+      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+    }
     return {
       result: response,
       outcome: { kind: 'adopted' as const, result: response },
