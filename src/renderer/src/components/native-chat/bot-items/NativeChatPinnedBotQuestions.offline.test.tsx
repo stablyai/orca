@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { Bot } from '../../../../../shared/bot-types'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import type { BotItemEvent } from '../../../../../shared/bots/bot-items'
 import { botItemQuestionShape, type BotItemAsk } from '../../../../../shared/bots/bot-item-ask'
@@ -29,9 +29,9 @@ const events: BotItemEvent[] = [
     at: 0
   }
 ]
-const bot = { id: 'pip', hostId: 'local', chatSessionId: 'pip-home' } as Bot
+const bot = makeTestBot({ id: 'pip', chatSessionId: 'pip-home' })
 
-const host = vi.hoisted(() => ({ down: true, sent: [] as string[] }))
+const host = vi.hoisted((): { down: boolean; sent: string[] } => ({ down: true, sent: [] }))
 
 vi.mock('@/components/bots/items/use-bot-items', () => ({
   useBotItems: () => ({ read: { items: [item] } })
