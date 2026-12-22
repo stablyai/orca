@@ -202,7 +202,8 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     createBoundRun(db, 'helper')
     insertDispatchReply(db, parent.id, parent.run_id)
     const taken = await check(runtime, { dispatch: parent.id })
-    const deliveryId = taken.ok ? (taken.result as { deliveryId: string }).deliveryId : ''
+    expect(taken).toMatchObject({ ok: true, result: { deliveryId: expect.any(String) } })
+    const deliveryId = taken.ok ? Reflect.get(Object(taken.result), 'deliveryId') : undefined
     const next = insertDispatchReply(db, parent.id, parent.run_id)
 
     expect(await check(runtime, { dispatch: parent.id, ack: deliveryId })).toMatchObject({
