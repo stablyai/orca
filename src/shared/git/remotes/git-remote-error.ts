@@ -127,8 +127,6 @@ const REMOTE_READ_FAILURE_NOISE_LINE_PATTERN =
 // Why: bound work and output against hostile multi-MB stderr.
 const DIAGNOSTIC_STDERR_TAIL_MAX_CHARS = 64 * 1024
 const DIAGNOSTIC_LINE_MAX_CHARS = 500
-// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
-const CONFLICT_LINE_PATTERN = /^CONFLICT \(.*/m
 
 function extractDiagnosticLine(message: string): string {
   // Why: one line only; the full blob risks leaking local paths/env to the UI.
@@ -145,9 +143,10 @@ function limitDiagnosticLine(line: string): string {
     : line
 }
 
+// Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
 function extractPullConflict(error: Error, stderr: string): string | null {
   const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
-  const conflict = CONFLICT_LINE_PATTERN.exec(stdout)?.[0]
+  const conflict = /^CONFLICT \(.*/m.exec(stdout)?.[0]
   if (!conflict) {
     return null
   }

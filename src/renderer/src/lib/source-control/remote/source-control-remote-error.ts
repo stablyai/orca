@@ -174,8 +174,7 @@ function unconcludedMergeMessage(operation: PullLikeOperation): string {
 }
 
 // Share merge-error patterns so unconcluded/fresh-conflict wording stays consistent.
-const UNCONCLUDED_MERGE_ERROR_PATTERN =
-  /unmerged files|needs merge|you have not concluded your merge/i
+const UNCONCLUDED_MERGE_ERROR_PATTERN = /unmerged files|needs merge|not concluded your merge/i
 const FRESH_MERGE_CONFLICT_ERROR_PATTERN = /automatic merge failed|CONFLICT \(|fix conflicts/i
 // Why: Git's rebase stop lines (merge and apply backends); a rebase has no merge to commit.
 const REBASE_STOP_PATTERN = /could not apply|Failed to merge in the changes/i
