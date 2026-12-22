@@ -1,3 +1,8 @@
+import type { IPty } from 'node-pty'
+import * as localRuntime from '../../../providers/local-pty/local-pty-runtime-spawn'
+import * as localSession from '../../../providers/local-pty/local-pty-session-activation'
+import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
+import { piTitlebarExtensionService } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { createRuntimePtySpawnState } from '../runtime/spawn-state'
 import { runPtySpawn } from '../spawn/spawn-operation'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -7,7 +12,7 @@ import type { LocalPtyProviderOptions } from '../../../providers/local-pty/local
 import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
 import { configureLocalPtyProvider } from '../provider/local-configure'
 import { resolvePtySpawnHostEnv } from './spawn-host-env'
-import { existsSync, mkdirSync, mkdtempDisposableSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempDisposableSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { it, expect, vi, beforeEach, afterEach } from 'vitest'
@@ -71,6 +76,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   waitingPlugins.clear()
   vi.unstubAllEnvs()
   fixture.remove()
@@ -280,3 +286,92 @@ it('places files at the waiting daemon and in-process terminal paths after Termi
     setLocalPtyProvider(previous)
   }
 })
+
+it.each(
+  ['local', 'daemon'].flatMap((host) =>
+    ['before', 'during', 'after'].map((timing) => ({ host, timing }))
+  )
+)('honors a choice $timing $host startup', async ({ host, timing }) => {
+  const config = join(root, host)
+  let settings = waitingSettings()
+  const getSettings = () => settings
+  const choose = async () => {
+    settings = selected('opencode')
+    await installManagedAgentHooks(settings, { agents: ['opencode'] })
+  }
+  const prepare = async (id: string) => {
+    const allowed = ptyHookSettings(getSettings, false).options().allowLocalHook
+    openCodeHookService.buildPtyEnv(
+      id,
+      undefined,
+      config,
+      allowed?.('opencode') ? 'managed' : 'waiting'
+    )
+    if (timing === 'during') {
+      await choose()
+      expect(existsSync(plugin(config))).toBe(false)
+    }
+  }
+  if (timing === 'before') {
+    await choose()
+  }
+  const args = { cols: 80, rows: 24, cwd: root, prevalidatedCwd: root }
+  if (host === 'local') {
+    const provider = new LocalPtyProvider()
+    provider.configure({
+      buildSpawnEnv: async (id, env) => {
+        await prepare(id)
+        return env
+      }
+    })
+    vi.spyOn(localRuntime, 'loadLocalPtyRuntimeSpawn').mockResolvedValue(({ shellPath }) => ({
+      shellPath,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: activation is stubbed, only the pid is read.
+      process: { pid: 0 } as IPty
+    }))
+    vi.spyOn(localSession, 'activateLocalPtySession').mockImplementation(({ id }) => ({ id }))
+    await provider.spawn(args)
+  } else {
+    const state = createRuntimePtySpawnState(
+      { ...makeRuntimePtySpawnTestDeps(), getSettings },
+      args
+    )
+    vi.spyOn(state.provider, 'spawn').mockResolvedValue({ id: host })
+    await runPtySpawn({
+      state,
+      prepare: () => prepare(host),
+      facts: () => ({ sessionId: host, paneKey: null }),
+      commit: async () => ({ kind: 'committed', result: state.result })
+    })
+  }
+  if (timing === 'after') {
+    await choose()
+  }
+  await vi.waitFor(() => expect(existsSync(plugin(config))).toBe(true))
+})
+
+it.each(['opencode', 'pi'] as const)(
+  'keeps an unavailable %s folder for the next switch-on',
+  async (agent) => {
+    const dir = join(root, 'source')
+    mkdirSync(dir)
+    if (agent === 'opencode') {
+      openCodeHookService.buildPtyEnv('pane', dir, undefined, 'waiting')
+    } else {
+      piTitlebarExtensionService.buildPtyEnv('pane', dir, 'pi', { waiting: true, cliOnPath: true })
+    }
+    const target = waitingPlugins.get('pane')![agent]!.path
+    const file =
+      agent === 'pi' ? join(target, 'extensions', 'orca-agent-status.ts') : plugin(target)
+    const install = () => installManagedAgentHooks(selected(agent), { agents: [agent] })
+    const offline = join(root, 'offline')
+    renameSync(dir, offline)
+    expect(await install()).toEqual([])
+    expect(existsSync(dir)).toBe(false)
+    expect(existsSync(file)).toBe(false)
+    renameSync(offline, dir)
+    expect(await install()).toMatchObject([{ agent, state: 'installed' }])
+    expect(existsSync(file)).toBe(true)
+    expect(waitingPlugins.has('pane')).toBe(false)
+  }
+)

@@ -253,9 +253,11 @@ export class PiTitlebarExtensionService {
         })
       } else if (home) {
         rememberPlugin(ptyId, kind, sourceAgentDir, (report) => {
-          if (this.pathExists(sourceAgentDir)) {
-            this.installManagedExtensions(sourceAgentDir, kind, { report })
+          if (!this.pathExists(sourceAgentDir)) {
+            return 'missing'
           }
+          this.installManagedExtensions(sourceAgentDir, kind, { report })
+          return undefined
         })
       }
       if (kind === 'pi') {

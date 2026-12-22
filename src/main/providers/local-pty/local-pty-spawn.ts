@@ -106,8 +106,8 @@ export async function spawnLocalPty(
       }
       throwIfCanceled()
     }
-    const files: hooks.PluginFiles = {}
-    const envResult = hooks.preparingPlugins.run(files, buildLocalPtySpawnEnvironment, {
+    const plugins: hooks.PluginPreparation = { files: {} }
+    const envResult = hooks.preparingPlugins.run(plugins, buildLocalPtySpawnEnvironment, {
       id,
       spawn: args,
       getOptions,
@@ -205,9 +205,7 @@ export async function spawnLocalPty(
         reportsChildExitStatus: spawnResult.reportsChildExitStatus !== false,
         spawnedWslDistro
       })
-      if (Object.keys(files).length) {
-        hooks.waitingPlugins.set(id, files)
-      }
+      plugins.publish?.(id)
       return { ...session, releaseUsersRecorded: true }
     })
   })

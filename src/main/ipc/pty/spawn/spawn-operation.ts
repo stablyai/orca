@@ -68,10 +68,10 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
     ctx.paneSpawnReservation = await reserveIdlePaneSpawn(replacementKey)
     ctx.paneSpawnReservationKey = replacementKey
   }
-  let files: hooks.PluginFiles = {}
+  let plugins: hooks.PluginPreparation
   const prepare = () => {
-    files = {}
-    return hooks.preparingPlugins.run(files, () => adapter.prepare())
+    plugins = { files: {} }
+    return hooks.preparingPlugins.run(plugins, () => adapter.prepare())
   }
   let prepared = false
   const finish = (outcome: PtySpawnOutcome) => {
@@ -168,8 +168,8 @@ export async function runPtySpawn<State extends PtySpawnOperationState>(
       )
     }
     finish(outcome)
-    if (outcome.kind === 'committed' && !ctx.result.isReattach && Object.keys(files).length) {
-      hooks.waitingPlugins.set(ctx.result.id, files)
+    if (outcome.kind === 'committed' && !ctx.result.isReattach) {
+      plugins.publish?.(ctx.result.id)
     }
     // Runtime hidden P2 follows the awaited prompt-intent wrapper and never an exited result.
     if (outcome.kind !== 'registration-exited') {

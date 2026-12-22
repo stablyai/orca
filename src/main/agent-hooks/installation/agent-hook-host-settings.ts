@@ -1,3 +1,4 @@
+import * as hooks from './managed-agent-hook-status-report'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
 import type { HookServerStartOptions } from '../server/server-types'
@@ -70,6 +71,30 @@ export type PtyHookSelection = {
   wslClaudePreparation?: Pick<GlobalSettings, 'disabledTuiAgents'>
 }
 
+let pluginInstallPending = false
+
+export async function catchUpPlugins(
+  files: hooks.PluginFiles | undefined,
+  getSettings: () => GlobalSettings | undefined
+) {
+  const current = () => localAgentHookFilter(getSettings())
+  if (pluginInstallPending || !hooks.pluginAgents.some((a) => files?.[a] && current()?.(a))) {
+    return
+  }
+  pluginInstallPending = true
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  // A terminal published after this pass reads the map needs its own pass.
+  pluginInstallPending = false
+  const agents = hooks.pluginAgents.filter((a) => current()?.(a))
+  if (agents.length) {
+    const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
+    await installManagedAgentHooks(getSettings(), {
+      agents,
+      shouldContinue: (a) => current()?.(a) === true
+    })
+  }
+}
+
 export function ptyHookSettings(
   getSettings: (() => GlobalSettings | undefined) | undefined,
   isWsl: boolean
@@ -86,6 +111,16 @@ export function ptyHookSettings(
         (record.phase === 'waiting' ||
           record.autoOff === true ||
           (initial?.agentStatusHooksEnabled !== false && record.selectedHookIds !== undefined))))
+  const preparation = hooks.preparingPlugins.getStore()
+  if (preparation && awaitingHookDecision && getSettings) {
+    preparation.publish = (id) => {
+      const { files } = preparation
+      if (Object.keys(files).length) {
+        hooks.waitingPlugins.set(id, files)
+        void catchUpPlugins(files, getSettings).catch(() => {})
+      }
+    }
+  }
   const enabled = isAgentStatusHooksEnabled(settings)
   const claudeEnabled = isAgentStatusHooksEnabledForAgent(settings, 'claude')
   return {

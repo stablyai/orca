@@ -1,0 +1,117 @@
+import { existsSync, mkdtempDisposableSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import * as controls from '../../../agent-hooks/installation/managed-agent-hook-controls'
+import {
+  managedAgentHookEvents,
+  waitingPlugins
+} from '../../../agent-hooks/installation/managed-agent-hook-status-report'
+import { createNodeServiceEnvironment } from '../../../backend/node-service-environment'
+import type { Store } from '../../../persistence/loading-store/store'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import { completePaneAdoption } from './complete-pane-adoption'
+
+afterEach(() => {
+  waitingPlugins.clear()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  vi.useRealTimers()
+})
+
+// #76864 restored panes each scanned all the disabled destinations left by their siblings.
+it.each([30, 300])(
+  'shares the install across %i adoptions and catches a late pane',
+  async (count) => {
+    using root = mkdtempDisposableSync(join(tmpdir(), 'orca-restore-'))
+    const home = root.path
+    vi.stubEnv('HOME', home).stubEnv('USERPROFILE', home).stubEnv('SHELL', '/bin/sh')
+    vi.stubEnv('XDG_CONFIG_HOME', home).stubEnv('OPENCODE_CONFIG_DIR', undefined)
+    setAppEnvironment(
+      createNodeServiceEnvironment({
+        getPath: () => home,
+        getAppPath: () => home,
+        getVersion: () => '0',
+        isPackaged: () => false
+      }).environment
+    )
+    const settings = getDefaultSettings(home)
+    settings.agentStatusHooksEnabled = true
+    settings.agentHookAdmission = { version: 3, phase: 'settled', selectedHookIds: ['opencode'] }
+    settings.agentCmdOverrides = { opencode: process.execPath }
+    await detectBareShellPluginAgentsOnPath(settings)
+    const provider = new LocalPtyProvider()
+    vi.spyOn(provider, 'spawn').mockImplementation(async ({ sessionId }) => ({
+      id: sessionId!,
+      isReattach: true,
+      wslDistro: null
+    }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only settings and binding persistence are needed for adoption.
+    const store = {
+      getSettings: () => settings,
+      persistPtyBinding: async () => true
+    } as unknown as Store
+    const adopt = (id: string) =>
+      completePaneAdoption({
+        runtime: undefined,
+        store,
+        provider,
+        worktreeId: 'folder:f-1',
+        owner: {
+          tabId: id,
+          leafId: '11111111-1111-4111-8111-111111111111',
+          ptyId: id,
+          hasPersistedBinding: true
+        },
+        spawnOptions: { cols: 80, rows: 24 }
+      })
+    const release = Promise.withResolvers<void>()
+    const install = controls.installManagedAgentHooks
+    const passes = vi
+      .spyOn(controls, 'installManagedAgentHooks')
+      .mockImplementationOnce(async (...args) => {
+        const result = await install(...args)
+        await release.promise
+        return result
+      })
+    const entries = waitingPlugins.entries.bind(waitingPlugins)
+    let visits = 0
+    vi.spyOn(waitingPlugins, Symbol.iterator).mockImplementation(function* () {
+      for (const entry of entries()) {
+        visits++
+        yield entry
+      }
+      return undefined
+    })
+    const changed = vi.fn()
+    managedAgentHookEvents.on('changed', changed)
+    vi.useFakeTimers({ toFake: ['setImmediate'] })
+    try {
+      const panes = await Promise.all(Array.from({ length: count }, (_, i) => adopt(String(i))))
+      await vi.runAllTimersAsync()
+      expect(panes.every((p) => p?.outcome.kind === 'adopted')).toBe(true)
+      expect([passes.mock.calls.length, changed.mock.calls.length, visits]).toEqual([1, 1, count])
+      expect([...waitingPlugins.values()].some((files) => files.opencode)).toBe(false)
+      const plugin = (base: string) => join(base, 'opencode', 'plugins', 'orca-opencode-status.js')
+      expect(existsSync(plugin(home))).toBe(true)
+      const late = join(home, 'late')
+      vi.stubEnv('XDG_CONFIG_HOME', late)
+      await adopt('late')
+      await vi.runAllTimersAsync()
+      release.resolve()
+      await vi.runAllTimersAsync()
+      expect(existsSync(plugin(late))).toBe(true)
+      expect([passes.mock.calls.length, changed.mock.calls.length, visits]).toEqual([
+        2,
+        2,
+        2 * count + 1
+      ])
+    } finally {
+      release.resolve()
+      managedAgentHookEvents.off('changed', changed)
+    }
+  }
+)
