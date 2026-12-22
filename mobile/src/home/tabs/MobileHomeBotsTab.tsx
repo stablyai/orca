@@ -42,6 +42,7 @@ import { homeBotFolders } from '../bots/home-bot-folders'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
+import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 const LOADING_ROWS = Array.from({ length: 7 }, () => 62)
@@ -162,6 +163,9 @@ export function MobileHomeBotsTab(props: {
   const { rows } = data.bots
   const listedRows = useWhileActive(rows, props.active)
   const folderSource = useWhileActive(data.bots.folderSource, props.active)
+  const activeAsks = useWhileActive(data.needsYou.asks, props.active)
+  const askingBotIds = useWhileActive(data.needsYou.askingBotIds, props.active)
+  const activeNow = useWhileActive(data.agentList.now, props.active)
   const folders = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const shown = useMemo(
     () => filterHomeBotRows(listedRows, query, folders),
@@ -169,9 +173,9 @@ export function MobileHomeBotsTab(props: {
   )
   const { onOpenBot } = props
   const { askLines, askCount } = useHomeBotAskLines({
-    needsYou: data.needsYou,
-    rows,
-    now: data.agentList.now,
+    asks: activeAsks,
+    rows: listedRows,
+    now: activeNow,
     onOpenBot
   })
   const searchable = props.active && rows.length > 0
@@ -289,7 +293,7 @@ export function MobileHomeBotsTab(props: {
       </>
     )
   }
-  const narrowed = rows.length > 0 && query.trim() !== ''
+  const narrowed = listedRows.length > 0 && query.trim() !== ''
   const listStyle = [
     { paddingBottom: searchable ? barHeight + spacing.sm : props.bottomInset },
     isWideLayout && {
@@ -345,7 +349,7 @@ export function MobileHomeBotsTab(props: {
             narrowed={narrowed}
             asks={askLines}
             askCount={askCount}
-            askingBotIds={data.needsYou.askingBotIds}
+            askingBotIds={askingBotIds}
             underInvites={requests.length > 0}
             onOpen={onOpenBot}
           />
@@ -355,7 +359,7 @@ export function MobileHomeBotsTab(props: {
                 {notice.lines.length > 0 ? (
                   <MobileBotsListEnd
                     lines={notice.lines}
-                    underRows={rows.length > 0}
+                    underRows={listedRows.length > 0}
                     onManageHosts={offlineHosts.open}
                   />
                 ) : null}
@@ -375,15 +379,6 @@ export function MobileHomeBotsTab(props: {
       {chrome}
     </>
   )
-}
-
-/** `value` while `active`; hidden, the last shown one, so a hidden tab's search and grouping stay idle. */
-function useWhileActive<T>(value: T, active: boolean): T {
-  const [kept, setKept] = useState(value)
-  if (active && kept !== value) {
-    setKept(value)
-  }
-  return active ? value : kept
 }
 
 const stylesSheet = themedStyleSheet(() => ({

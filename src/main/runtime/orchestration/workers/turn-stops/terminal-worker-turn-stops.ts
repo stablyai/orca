@@ -32,6 +32,7 @@ import {
 import { WorkerBackgroundWaits } from './worker-background-waits'
 import {
   hasRelayedWorkerReport,
+  readWorkerPresence,
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
@@ -90,6 +91,7 @@ export class TerminalWorkerTurnStops {
         }
       },
       deliver: (stop, row) => void this.report(stop, row),
+      stopped: ({ paneKey }) => this.endStoppedTurn(paneKey),
       setTimer: deps.setTimer,
       // A lead waiting on its own children is not stopped; their all-clear is.
       allClearOnly: true
@@ -115,6 +117,18 @@ export class TerminalWorkerTurnStops {
       if (resolved) {
         observeWorker(resolved.db, resolved.target, { presence: 'working' }, this.deps)
       }
+    }
+  }
+
+  /** A user's stop records no rest, so a turn still stored as working gets the next watermark here. */
+  private endStoppedTurn(paneKey: string): void {
+    const resolved = this.resolve(paneKey)
+    if (!resolved) {
+      return
+    }
+    const { db, target } = resolved
+    if (readWorkerPresence(db, workerTurnStopDispatchId(target))?.presence === 'working') {
+      observeWorker(db, target, { presence: 'working', newTurn: true }, this.deps)
     }
   }
 

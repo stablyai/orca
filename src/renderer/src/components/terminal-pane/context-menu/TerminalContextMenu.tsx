@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import { RestorePaneDraftMenuItem } from './RestorePaneDraftMenuItem'
 import {
   Clipboard,
   Copy,
@@ -72,6 +73,7 @@ type TerminalContextMenuProps = {
   /** True when this pane may switch between the terminal and native chat views.
    *  Structured sessions are excluded — they have no terminal underneath. */
   canToggleNativeChat: boolean
+  draftPaneKey: string | null
   isNativeChatView: boolean
   onToggleNativeChat: () => void
   /** Agents that cannot toggle in place may still continue their conversation in a new chat. */
@@ -179,6 +181,7 @@ function TerminalContextMenuItems({
   onContinueAgentSessionInNewSession,
   onForkAgentSession,
   canToggleNativeChat,
+  draftPaneKey,
   isNativeChatView,
   onToggleNativeChat,
   canResumeInNewNativeChat,
@@ -265,6 +268,7 @@ function TerminalContextMenuItems({
         {t('auto.components.terminal.pane.TerminalContextMenu.8a7ddb8b8a', 'Fork Agent Session…')}
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
+      {draftPaneKey && <RestorePaneDraftMenuItem paneKey={draftPaneKey} />}
       {canToggleNativeChat ? (
         <DropdownMenuItem onSelect={onToggleNativeChat}>
           {isNativeChatView ? <SquareTerminal /> : <MessageSquare />}

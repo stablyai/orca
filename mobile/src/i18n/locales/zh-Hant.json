@@ -472,6 +472,7 @@
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
       "continuedInNewHome": "已在新的主聊天中繼續對話。",
       "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
+      "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，Orca 會自動核准在沙箱外執行的請求。若不想使用沙箱，請開始新的聊天。",
       "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
@@ -708,7 +709,9 @@
       "waitingFor": "{{host}} 恢復連線後傳送",
       "waiting": "電腦恢復連線後傳送",
       "behind": "等待中 — 前面的訊息需要處理",
-      "closed": "Orca 關閉前未傳送"
+      "closed": "Orca 關閉前未傳送",
+      "member": "請在群組聊天中傳送此訊息。",
+      "unsent": "未傳送"
     },
     "receipt": {
       "cancelled": "已取消",
@@ -1075,6 +1078,22 @@
       "checks_one": "{{count}} 次檢查",
       "checks_other": "{{count}} 次檢查",
       "last-check": "最近一次目標檢查"
+    },
+    "piGoal": {
+      "label": "目標",
+      "statusLabel": "狀態",
+      "objectiveLabel": "目標",
+      "usageLabel": "用量",
+      "tokenUsage": "{{used}} / {{budget}} token",
+      "status": {
+        "active": "進行中",
+        "continuation": "繼續進行中",
+        "paused": "已暫停",
+        "resumed": "已恢復",
+        "cleared": "已清除",
+        "budgetLimited": "已達 token 上限",
+        "complete": "已達成"
+      }
     },
     "rewind": {
       "title": "回溯到此處？",
@@ -2827,6 +2846,7 @@
       "emptyState": "找不到檔案",
       "loading": "正在載入檔案…",
       "searching": "正在搜尋…",
+      "contentSearchIncomplete": "檔案內容的搜尋結果可能不完整。",
       "searchPlaceholder": "搜尋檔案",
       "inFiles": "檔案內容",
       "loadFailed": "無法載入檔案",
@@ -4844,7 +4864,8 @@
     },
     "nativeChatView": {
       "loading": "正在載入對話…",
-      "linkedMessageMissing": "找不到該訊息。"
+      "linkedMessageMissing": "找不到該訊息。",
+      "sendInRoom": "請在群組聊天中傳送訊息。"
     },
     "contentState": {
       "connectingTo": "正在連線至 {{host}}…",
@@ -4948,7 +4969,8 @@
       "tryAgain": "請再試一次。",
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
-      "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
+      "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。",
+      "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。"
     },
     "textSizeSheet": {
       "chatTitle": "聊天文字",
@@ -6695,6 +6717,10 @@
       "reopenDetail": "此頁面尚不支援這台主機列出工作區的方式。",
       "loading": "正在載入工作區…"
     },
+    "serverHostHealth": {
+      "startOnComputer": "請在電腦上啟動",
+      "openOnComputer": "請在電腦上開啟"
+    },
     "workspaceListSections": {
       "all": "全部",
       "closed": "已關閉",
@@ -7124,6 +7150,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 金鑰遭拒絕。請在「設定」中替換。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "執行 Vibe 以重新整理",
+                "message": "請在執行 Orca 的電腦上開啟終端機，執行 vibe 並等待它啟動，然後重新整理用量。"
               }
             },
             "copilot": {
@@ -10640,6 +10672,63 @@
       "screen": "讓這個畫面出錯",
       "app": "讓應用程式當機",
       "native": "讓原生程式碼當機"
+    }
+  },
+  "account": {
+    "title": "帳戶",
+    "signIn": {
+      "title": "登入 Orca",
+      "apple": "使用 Apple 帳戶繼續",
+      "google": "使用 Google 帳戶繼續",
+      "github": "使用 GitHub 帳戶繼續",
+      "email": "使用電子郵件繼續",
+      "company": "使用公司 SSO 登入",
+      "companyRequired": "你的公司只允許使用 SSO 登入。",
+      "unreachable": "無法連線到 Orca。請檢查網路連線。",
+      "failed": "無法登入。請再試一次。"
+    },
+    "delete": {
+      "confirmEmail": "輸入你的電子郵件地址以確認",
+      "title": "要刪除你的 Orca 帳戶嗎？",
+      "message": "這會永久刪除 {{email}} 這個帳戶及其雲端資料。你電腦上的專案和檔案會保留。",
+      "action": "刪除帳戶",
+      "manualTitle": "我們無法自動刪除此帳戶",
+      "manualMessage": "請寄信至 help@stably.ai，我們會為你刪除。",
+      "unnamedTeam": "某個團隊",
+      "ownerTitle": "你是 {{name}} 的擁有者",
+      "ownerMessage": "請將其他人設為擁有者，並請對方將你從團隊中移除；或者刪除該團隊。",
+      "memberTitle": "你是 {{name}} 的成員",
+      "memberMessage": "請團隊管理員將你從團隊中移除，之後再刪除你的帳戶。",
+      "startedTitle": "刪除已開始，但發生問題",
+      "startedMessage": "如需協助，請寄信至 help@stably.ai。",
+      "unsureTitle": "無法確認是否已刪除",
+      "unsureMessage": "再試一次之前，請先寄信至 help@stably.ai。",
+      "failedTitle": "無法刪除你的帳戶",
+      "failedMessage": "未進行任何變更。請再試一次，或寄信至 help@stably.ai。",
+      "failed": "無法刪除你的帳戶。未進行任何變更。請再試一次，或寄信至 help@stably.ai。"
+    },
+    "noComputer": {
+      "message": "在電腦上以 {{email}} 登入後，那台電腦就會顯示在這裡。",
+      "title": "在電腦上\n開啟 Orca",
+      "scan": "改為掃描 QR Code",
+      "waiting": "正在等待你的電腦"
+    },
+    "signOut": {
+      "title": "要登出 Orca 嗎？",
+      "message": "透過 QR Code 配對的電腦會保留在這支手機上。",
+      "action": "登出"
+    },
+    "signedInAs": "目前登入帳戶",
+    "start": {
+      "scan": "掃描 QR Code",
+      "or": "或",
+      "title": "你的代理程式，\n就在你的手機上",
+      "message": "掃描電腦上 Orca 顯示的 QR Code，或直接登入。"
+    },
+    "workEmail": {
+      "placeholder": "電子郵件",
+      "title": "輸入你的公司電子郵件",
+      "unknownCompany": "此電子郵件尚未設定公司 SSO 登入。"
     }
   }
 }
