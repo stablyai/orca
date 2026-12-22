@@ -52,7 +52,6 @@ import {
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
 export { isAgentSessionOptions }
-export type { AgentSessionProviderConversationTitle }
 
 export const AGENT_SESSION_RECORD_SCHEMA_VERSION = 2 as const
 
@@ -145,6 +144,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   launchDirectory?: string
   /** Provider options the user chose, replayed whenever a new owner starts the session. */
   options?: Record<string, string>
+  /** Options picked in this chat; one still in `options` is a pick, not what a default ran. */
+  pickedOptions?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }

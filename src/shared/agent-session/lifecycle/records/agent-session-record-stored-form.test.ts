@@ -388,3 +388,11 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     expect(bad.normalized).toBe(true)
   }
 })
+
+it('keeps the picks a restarted chat holds over its bot, and drops malformed ones', () => {
+  const picked = { ...agentSessionRecordFixture(), pickedOptions: { model: 'opus' } }
+  const stored = JSON.parse(JSON.stringify(encodeAgentSessionRecord(picked)))
+  expect(decodePersistedAgentSessionRecord(stored)).toEqual({ record: picked, normalized: false })
+  const bad = decodePersistedAgentSessionRecord({ ...stored, pickedOptions: { model: 7 } })
+  expect([bad.record.pickedOptions, bad.normalized]).toEqual([undefined, true])
+})

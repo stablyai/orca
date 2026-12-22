@@ -3,9 +3,9 @@ import {
   reconcileAccountMove,
   type AccountMoveCommand
 } from './agent-session-account-move'
+import type { AgentSessionProviderConversationTitle } from '../../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type {
   AgentSessionBotContextKeys,
-  AgentSessionProviderConversationTitle,
   AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'

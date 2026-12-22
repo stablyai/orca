@@ -100,11 +100,12 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
-  return replaceAgentSessionRecordOptions(record, {
+  const next = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...record.options, [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  return { ...next, pickedOptions: { ...record.pickedOptions, [key]: value } }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */
