@@ -6,6 +6,7 @@ import { isStructuredAgentSessionCommandEntry } from './structured-agent-session
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { splitBotMentions } from '../../bots/bot-mention-context'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { orcaDispatchTaskBodyOffset } from '../../orchestration/workers/orca-dispatch-status-prompt'
 
 export const STRUCTURED_CHAT_NAME_PROMPT_LIMIT = 4000
 
@@ -43,9 +44,18 @@ export function firstStructuredAgentSessionPrompt(
         if (prompt) {
           prompt += '\n'
         }
+        // A recognized worker dispatch names from its task body: its preamble alone can
+        // fill the whole cap, leaving no task text (#77493). Detection runs on the
+        // original text so cleanup wrappers cannot defeat it.
+        const taskOffset = orcaDispatchTaskBodyOffset(block.text)
         // A title names what was asked; `[Image #N]` only says where an image sat.
         prompt += sliceAtCodeUnitLimit(
-          splitBotMentions(stripSentImagePromptMarkers(block.text, imageCount))
+          splitBotMentions(
+            stripSentImagePromptMarkers(
+              taskOffset === undefined ? block.text : block.text.slice(taskOffset),
+              imageCount
+            )
+          )
             .map((part) => (typeof part === 'string' ? part : `@${part.name}`))
             .join(''),
           STRUCTURED_CHAT_NAME_PROMPT_LIMIT - prompt.length
