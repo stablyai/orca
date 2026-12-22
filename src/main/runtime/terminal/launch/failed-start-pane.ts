@@ -115,7 +115,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
           const record = this.getWorkspaceSessionForWorktree(command.workspace)
             ?.sleepingAgentSessionsByPaneKey?.[paneKey]
           return (
-            this.isPtyStopRequested(ptyId) ||
+            (this.isPtyStopRequested(ptyId) &&
+              !this.paneStarter().replacement(command.workspace, paneKey)) ||
             (pty?.connected === true &&
               pty.connectionId === null &&
               !isRemoteRuntimePtyId(ptyId) &&
@@ -289,12 +290,10 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
   }> {
     const found = await this.settledPaneStart(pane)
     const paneKey = `${pane.tabId}:${pane.leafId}`
+    const session = this.getWorkspaceSessionForWorktree(pane.worktreeId)
     return {
       ...found,
-      resumable: storedPaneResumeRecordIn(
-        this.getWorkspaceSessionForWorktree(pane.worktreeId),
-        pane
-      ),
+      resumable: storedPaneResumeRecordIn(session, pane),
       start: this.paneStartStatuses.peekBoundTo(paneKey, found.ptyId ?? undefined)
     }
   }

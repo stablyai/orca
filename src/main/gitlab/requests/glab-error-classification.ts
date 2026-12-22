@@ -29,13 +29,19 @@ export function classifyGlabError(stderr: string): ClassifiedError {
   return classified('unknown', 'issueUpdateFailed', trimmed)
 }
 
-type ListedItems = 'issues' | 'merge requests'
+type ListedItems = 'issues' | 'merge requests' | 'todos'
 
 // A bare "401" would also match a port or host in the request URL of a network failure.
 const REJECTED_TOKEN = /http 401\b|\b401 unauthorized\b|invalid_token|token is expired/
 
 export function isRejectedGlabToken(message: string): boolean {
   return REJECTED_TOKEN.test(message.toLowerCase())
+}
+
+/** glab has no usable sign-in here: a rejected token, or none at all. */
+export function isGlabSignedOutFailure(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err)
+  return isRejectedGlabToken(message) || /not logged|not authenticated|no token/i.test(message)
 }
 
 const REJECTED_TOKEN_MESSAGE =

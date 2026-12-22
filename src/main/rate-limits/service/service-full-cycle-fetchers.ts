@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import type { ActiveClaudeOutcomeHooks } from './service-inactive-claude-fetch'
 import type { GrokAuthReadResult } from '../providers/grok/grok-auth'
 import type { OpenCodeGoApiKeyResolution } from '../providers/opencode-go/opencode-go-api-key-source'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
@@ -89,6 +90,8 @@ function makeZcodePlanCredentialError(message: string): ProviderRateLimits {
 
 export type StartFullCycleProviderFetchesArgs = {
   force?: boolean
+  explicit?: boolean
+  requestedAt?: number
   previousState: InternalRateLimitState
   cycleSignal: AbortSignal
   providerSignals: Record<GatedUsageProvider, AbortSignal>
@@ -99,6 +102,7 @@ export type StartFullCycleProviderFetchesArgs = {
   claudeAuthPreparation: ClaudeRuntimeAuthPreparation | undefined
   allowClaudePtyFallback: boolean
   allowClaudeUsagePanelSupplement: boolean
+  bindClaudeOutcome?: () => ActiveClaudeOutcomeHooks
   codexDisabled: boolean
   codexFetchGated: boolean
   codexHomePath: string | null
@@ -155,7 +159,7 @@ export function startFullCycleProviderFetches(
           ({ fetchMistralVibeRateLimits }) =>
             vibeSignal.aborted
               ? providerDisabledUsageSnapshot('mistral-vibe')
-              : fetchMistralVibeRateLimits({ signal: vibeSignal })
+              : fetchMistralVibeRateLimits({ signal: vibeSignal, force: args.force === true })
         )
       )
   const cursorResultPromise = settleSiblingProviderFetch(
@@ -237,6 +241,10 @@ export function startFullCycleProviderFetches(
                   allowPtyFallback: args.allowClaudePtyFallback,
                   allowUsagePanelSupplement: args.allowClaudeUsagePanelSupplement,
                   networkProxySettings: args.networkProxySettings,
+                  explicit: args.explicit === true,
+                  requestedAt: args.requestedAt,
+                  previousReading: previousState.claude,
+                  ...args.bindClaudeOutcome?.(),
                   signal: args.claudeFetchSignal
                 })
         ),

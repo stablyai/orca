@@ -1,6 +1,10 @@
 import type { RuntimeTerminalSend } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
-import { assertLegacyAiVaultResumeCommandAllowed } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+import {
+  assertLegacyAiVaultResumeCommandAllowed,
+  type ResumeCommandScope
+} from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import {
   PluginHookDeniedError,
   pluginHookWanted
@@ -40,7 +44,7 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
         options.inputKind === 'query-reply' || options.bypassPluginHooks
           ? Promise.resolve(value)
           : runTerminalSendPluginHook(handle, value, options.inputKind, (text) =>
-              this.assertRewrittenTerminalTextAllowed(text)
+              this.assertRewrittenTerminalTextAllowed(text, this.resolvePtyIdForResumeCheck(handle))
             ),
       (final) => this.sendTerminalAfterPluginHooks(handle, final, options)
     )
@@ -65,7 +69,8 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
             inputKind: options.inputKind,
             agent: pty?.foregroundAgent ?? pty?.launchAgent ?? null
           },
-          (text) => this.assertRewrittenTerminalTextAllowed(text)
+          (text) =>
+            this.assertRewrittenTerminalTextAllowed(text, this.resolvePtyIdForResumeCheck(handle))
         )
       },
       // Why outside the order: a delivery may wait on a permission answer (`onPermission: 'wait'`).
@@ -93,7 +98,7 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
         action,
         (value) =>
           runTerminalSendPluginHook(handle, value, inputKind, (rewritten) =>
-            this.assertRewrittenTerminalTextAllowed(rewritten)
+            this.assertRewrittenTerminalTextAllowed(rewritten, ptyId)
           ),
         async (final) => ({
           allowed: true as const,
@@ -109,10 +114,50 @@ export abstract class OrcaRuntimeWithPluginHookedTerminalInput extends OrcaRunti
     }
   }
 
+  /** Execution scope for resume ownership checks on an existing terminal handle (sync, no OSC7 probe). */
+  resolveTerminalResumeScopeForHandle(handle: string): ResumeCommandScope | undefined {
+    const ptyId = this.resolvePtyIdForResumeCheck(handle)
+    return ptyId ? this.resolveTerminalResumeScopeByPtyId(ptyId) : undefined
+  }
+
+  /** Execution host/distro scope for resume checks; cwd is accepted only when bound to the caller's own spawn. */
+  resolveTerminalResumeScopeByPtyId(
+    ptyId: string,
+    trustedCwd?: string | null
+  ): ResumeCommandScope | undefined {
+    if (getPtyExecutionHost(ptyId)) {
+      return { remote: true }
+    }
+    const pty = this.ptysById.get(ptyId)
+    if (!pty) {
+      return undefined
+    }
+    if (pty.connectionId) {
+      return { remote: true }
+    }
+    const wslDistro = this.wslDistroByPtyId.get(ptyId) ?? pty.wslDistro ?? null
+    if (wslDistro) {
+      return { wslDistro }
+    }
+    const distroScope =
+      process.platform !== 'win32' || pty.isWsl === false ? { wslDistro: null } : {}
+    const cwd = trustedCwd?.trim()
+    return cwd ? { cwd, ...distroScope } : distroScope
+  }
+
+  private resolvePtyIdForResumeCheck(handle: string): string | null {
+    return this.getLivePtyForHandle(handle)?.pty.ptyId ?? this.handles.get(handle)?.ptyId ?? null
+  }
+
   /** The checks callers ran on the original text, run again on what a plugin wrote. */
-  protected async assertRewrittenTerminalTextAllowed(text: string): Promise<void> {
-    await assertLegacyAiVaultResumeCommandAllowed(text, () =>
-      this.ensureStructuredAgentSessionHost()
+  protected async assertRewrittenTerminalTextAllowed(
+    text: string,
+    ptyId?: string | null
+  ): Promise<void> {
+    await assertLegacyAiVaultResumeCommandAllowed(
+      text,
+      () => this.ensureStructuredAgentSessionHost(),
+      ptyId ? () => this.resolveTerminalResumeScopeByPtyId(ptyId) : undefined
     )
   }
 }
