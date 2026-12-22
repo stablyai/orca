@@ -10,6 +10,7 @@ import type { WorktreeCardPrDisplay } from '../review/worktree-card-pr-display'
 import type { WorktreeCardLinearIssueDisplay } from '../metadata/worktree-card-meta-types'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { WorktreeCardLineActivity } from './worktree-card-line-activity'
+import { lineIdentityNotes } from '../identity/worktree-card-title-display'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { createIndicatorHoverHandlers } from '../identity/worktree-card-header-items'
 
@@ -350,6 +351,8 @@ export function WorktreeCardIdentityHover({
       autoNameFailure={card.autoNameFailure}
       branchName={branchName}
       workspaceTitle={workspaceTitle}
+      identityNotes={card.compactLine ? lineIdentityNotes(card) : undefined}
+      renameFrom={card.lineTask ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (

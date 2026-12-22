@@ -25,6 +25,7 @@ import {
   extraTargetChatId,
   finishedRefOrder
 } from './bot-workspace-chats'
+import { botWorkspaceTasks } from './bot-worker-title'
 export { botChatTreeCursor, mergeShownFinished } from './bot-workspace-chats'
 
 /** A chat's own facts, before its workers are placed. */
@@ -281,6 +282,8 @@ export function buildBotChatTree(input: {
   homeWorkspaceIds?: readonly string[]
   /** Workspaces created directly from a bot chat without a Dispatch, mapped to that chat's root id. */
   workspaceOriginChats?: Readonly<Record<string, string>>
+  /** Whether a workspace on this host still exists; a removed one lists nowhere, so its task is left out. */
+  workspaceExists?: (worktreeId: string) => boolean
   page?: BotChatTreePage
 }): BotChatHostTree {
   const home = ownerHomeRowId(input.chats)
@@ -341,6 +344,7 @@ export function buildBotChatTree(input: {
       input.workers,
       extras,
       input.workspaceOriginChats
-    )
+    ),
+    workspaceTasks: botWorkspaceTasks(workspacePlaced, input.workers, input.workspaceExists)
   }
 }
