@@ -14,8 +14,10 @@ import {
   isCodexForegroundProcess,
   isCodexRestartEligiblePane
 } from './codex-pane-restart-eligibility'
-import { isClientOnlyUnverifiableInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import {
+  isClientOnlyUnverifiableInspection,
+  type TerminalProcessInspection as RuntimeTerminalProcessInspection
+} from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   getCodexAccountSwitchLaneMatcher,
   isForeignMachineCodexPtyId,
@@ -27,6 +29,9 @@ import type { CodexAccountSelectionTarget } from '../../../../../../shared/agent
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
+import { mapWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+
+const CODEX_PANE_INSPECTION_CONCURRENCY = 8
 
 export type CodexPaneScanResult = {
   ptyId: string
@@ -67,73 +72,61 @@ async function isConfirmedCodexForegroundDespiteShellReading(
   if (
     launchAgent !== 'codex' ||
     isClientOnlyUnverifiableInspection(inspection) ||
-    inspection.foregroundProcess === null ||
+    !inspection.foregroundProcess ||
     !isShellProcess(inspection.foregroundProcess)
   ) {
     return false
   }
-  const confirmed = await confirmRuntimeTerminalForegroundProcess(ptyId)
-  return isCodexForegroundProcess(confirmed)
+  return isCodexForegroundProcess(await confirmRuntimeTerminalForegroundProcess(ptyId))
+}
+
+function collectScopedPanes(state: AppState, ptyIdFilter: ReadonlySet<string> | null) {
+  return ownWorkspaceValues(state.tabsByWorktree)
+    .flat()
+    .flatMap((tab) =>
+      (state.ptyIdsByTabId[tab.id] ?? [])
+        .filter((ptyId) => ptyIdFilter === null || ptyIdFilter.has(ptyId))
+        .map((ptyId) => ({ tab, ptyId }))
+    )
 }
 
 /** Filter lanes before process inspection: remote reads cost up to 15s and cannot justify a local-switch notice that swallows their input. */
 async function scanCodexPanes(
   state: AppState,
-  args: {
-    ptyIdFilter: ReadonlySet<string> | null
-    isLaneInScope: (laneKey: string) => boolean
-  }
+  args: { ptyIdFilter: ReadonlySet<string> | null; isLaneInScope: (laneKey: string) => boolean }
 ): Promise<CodexPaneScanResult[]> {
-  const panes = ownWorkspaceValues(state.tabsByWorktree)
-    .flat()
-    .flatMap((tab) =>
-      (state.ptyIdsByTabId[tab.id] ?? [])
-        .filter((ptyId) => args.ptyIdFilter === null || args.ptyIdFilter.has(ptyId))
-        .map((ptyId) => ({ tab, ptyId }))
-    )
+  const panes = collectScopedPanes(state, args.ptyIdFilter)
   const recordedLanes = await readRecordedCodexPaneLanes(panes.map((pane) => pane.ptyId))
 
   // Labels can remain fallback names; use live process evidence plus recorded launchAgent to find Codex.
-  return Promise.all(
-    panes.map(async ({ tab, ptyId }) => {
-      const lane = resolveCodexPaneSelectionLane({
-        state,
-        tab,
-        ptyId,
-        recordedLaneKey: recordedLanes[ptyId]
-      })
-      if (!args.isLaneInScope(lane.laneKey)) {
-        // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
-        return {
-          ptyId,
-          eligible: false,
-          inconclusive: false,
-          launchedCodex: false,
-          notified: false,
-          laneKey: lane.laneKey,
-          laneSource: lane.source
-        }
-      }
-      const inspection = await inspectRuntimeTerminalProcess(ptyId).then(
-        (result) => result,
-        // Why: one stale remote pane must not hide restart notices for other confirmed Codex panes.
-        () => null
-      )
-      const eligible =
-        inspection !== null &&
-        (isCodexRestartEligiblePane({ inspection, launchAgent: tab.launchAgent }) ||
-          (await isConfirmedCodexForegroundDespiteShellReading(ptyId, tab.launchAgent, inspection)))
-      return {
-        ptyId,
-        eligible,
-        inconclusive: inspection === null || isClientOnlyUnverifiableInspection(inspection),
-        launchedCodex: tab.launchAgent === 'codex',
-        notified: false,
-        laneKey: lane.laneKey,
-        laneSource: lane.source
-      }
+  return mapWithConcurrency(panes, CODEX_PANE_INSPECTION_CONCURRENCY, async ({ tab, ptyId }) => {
+    const lane = resolveCodexPaneSelectionLane({
+      state,
+      tab,
+      ptyId,
+      recordedLaneKey: recordedLanes[ptyId]
     })
-  )
+    const base = { ptyId, notified: false, laneKey: lane.laneKey, laneSource: lane.source }
+    if (!args.isLaneInScope(lane.laneKey)) {
+      // Spawn lane is immutable; an out-of-lane answer is final and must not consume another retry.
+      return { ...base, eligible: false, inconclusive: false, launchedCodex: false }
+    }
+    const inspection = await inspectRuntimeTerminalProcess(ptyId).then(
+      (result) => result,
+      // Why: one stale remote pane must not hide restart notices for other confirmed Codex panes.
+      () => null
+    )
+    const eligible =
+      inspection !== null &&
+      (isCodexRestartEligiblePane({ inspection, launchAgent: tab.launchAgent }) ||
+        (await isConfirmedCodexForegroundDespiteShellReading(ptyId, tab.launchAgent, inspection)))
+    return {
+      ...base,
+      eligible,
+      inconclusive: inspection === null || isClientOnlyUnverifiableInspection(inspection),
+      launchedCodex: tab.launchAgent === 'codex'
+    }
+  })
 }
 
 type ActiveAccountSwitchPass = { seq: number; isLaneInScope: (laneKey: string) => boolean }
@@ -189,13 +182,8 @@ async function publishLiveCodexSessionRestartNotices(
   isLaneInScope: (laneKey: string) => boolean,
   passSeq: number
 ): Promise<void> {
-  const state = useAppStore.getState()
-  const scans = await scanCodexPanes(state, {
-    ptyIdFilter: null,
-    isLaneInScope
-  })
-  const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
-  if (liveCodexSessionPtyIds.length === 0) {
+  const scans = await scanCodexPanes(useAppStore.getState(), { ptyIdFilter: null, isLaneInScope })
+  if (!scans.some((scan) => scan.eligible)) {
     return
   }
 
@@ -210,14 +198,12 @@ async function publishLiveCodexSessionRestartNotices(
   const authoritativeStaleByPtyId = authoritativeStalePanes
     ? new Map(authoritativeStalePanes.map((pane) => [pane.ptyId, pane]))
     : null
-  if (authoritativeStaleByPtyId) {
-    for (const scan of recordedLiveScans) {
-      if (
-        !authoritativeStaleByPtyId.has(scan.ptyId) &&
-        !isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)
-      ) {
-        useAppStore.getState().clearCodexRestartNotice(scan.ptyId)
-      }
+  for (const scan of authoritativeStaleByPtyId ? recordedLiveScans : []) {
+    if (
+      !authoritativeStaleByPtyId?.has(scan.ptyId) &&
+      !isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)
+    ) {
+      useAppStore.getState().clearCodexRestartNotice(scan.ptyId)
     }
   }
 
@@ -226,32 +212,31 @@ async function publishLiveCodexSessionRestartNotices(
       if (!scan.eligible || isAccountSwitchPassSupersededForLane(passSeq, scan.laneKey)) {
         return []
       }
+      const base = {
+        ptyId: scan.ptyId,
+        previousAccountLabel: args.previousAccountLabel,
+        nextAccountLabel: args.nextAccountLabel,
+        laneKey: scan.laneKey
+      }
       if (authoritativeStaleByPtyId && scan.laneSource === 'recorded') {
         const stalePane = authoritativeStaleByPtyId.get(scan.ptyId)
-        if (!stalePane) {
-          return []
-        }
-        return [
-          {
-            ptyId: scan.ptyId,
-            previousAccountLabel: args.previousAccountLabel,
-            nextAccountLabel: args.nextAccountLabel,
-            previousAccountId: stalePane.launchAccountId,
-            nextAccountId: stalePane.activeAccountId,
-            laneKey: scan.laneKey
-          }
-        ]
+        return stalePane
+          ? [
+              {
+                ...base,
+                previousAccountId: stalePane.launchAccountId,
+                nextAccountId: stalePane.activeAccountId
+              }
+            ]
+          : []
       }
       return [
         {
-          ptyId: scan.ptyId,
-          previousAccountLabel: args.previousAccountLabel,
-          nextAccountLabel: args.nextAccountLabel,
-          ...(args.previousAccountId === undefined
-            ? {}
-            : { previousAccountId: args.previousAccountId }),
-          ...(args.nextAccountId === undefined ? {} : { nextAccountId: args.nextAccountId }),
-          laneKey: scan.laneKey
+          ...base,
+          ...(args.previousAccountId !== undefined && {
+            previousAccountId: args.previousAccountId
+          }),
+          ...(args.nextAccountId !== undefined && { nextAccountId: args.nextAccountId })
         }
       ]
     })
@@ -262,15 +247,33 @@ async function publishLiveCodexSessionRestartNotices(
 export async function markRestoredStaleCodexSessionsForRestart(args?: {
   ptyIds?: readonly string[]
 }): Promise<CodexPaneScanResult[]> {
-  const state = useAppStore.getState()
-  const scans = await scanCodexPanes(state, {
-    ptyIdFilter: args?.ptyIds ? new Set(args.ptyIds) : null,
+  const candidatePtyIds = [
+    ...new Set(
+      collectScopedPanes(
+        useAppStore.getState(),
+        args?.ptyIds ? new Set(args.ptyIds) : null
+      ).flatMap(({ ptyId }) => (isForeignMachineCodexPtyId(ptyId) ? [] : [ptyId]))
+    )
+  ]
+  if (candidatePtyIds.length === 0) {
+    return []
+  }
+  // Ask main first so non-stale restored terminals skip process inspection; returning no scan keeps sweep retries catching switches during startup.
+  const candidateStalePanes = await window.api.codexAccounts.listStalePanes({
+    ptyIds: candidatePtyIds
+  })
+  if (candidateStalePanes.length === 0) {
+    return []
+  }
+  const scans = await scanCodexPanes(useAppStore.getState(), {
+    ptyIdFilter: new Set(candidateStalePanes.map((pane) => pane.ptyId)),
     isLaneInScope: isLocalCodexSelectionLaneKey
   })
   const liveCodexSessionPtyIds = scans.filter((scan) => scan.eligible).map((scan) => scan.ptyId)
   if (liveCodexSessionPtyIds.length === 0) {
     return scans
   }
+  // Re-verify after inspection so switching back to the launch account mid-scan suppresses the notice.
   const stalePanes = await window.api.codexAccounts.listStalePanes({
     ptyIds: liveCodexSessionPtyIds
   })
@@ -281,18 +284,15 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
   const laneByPtyId = new Map(scans.map((scan) => [scan.ptyId, scan.laneKey]))
   const resolveAccountLabel = await createCodexAccountLabelResolver()
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
-    stalePanes.map((pane) => {
-      const laneKey = laneByPtyId.get(pane.ptyId)
-      return {
-        ptyId: pane.ptyId,
-        previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
-        nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
-        // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
-        previousAccountId: pane.launchAccountId,
-        nextAccountId: pane.activeAccountId,
-        ...(laneKey ? { laneKey } : {})
-      }
-    })
+    stalePanes.map((pane) => ({
+      ptyId: pane.ptyId,
+      previousAccountLabel: resolveAccountLabel(pane.launchAccountId),
+      nextAccountLabel: resolveAccountLabel(pane.activeAccountId),
+      // Main decides staleness by ID; colliding labels cannot answer the store’s identity checks.
+      previousAccountId: pane.launchAccountId,
+      nextAccountId: pane.activeAccountId,
+      ...(laneByPtyId.get(pane.ptyId) ? { laneKey: laneByPtyId.get(pane.ptyId) } : {})
+    }))
   )
   // Claim notified only if the store retained the notice; bind sweeps suppress claimed panes for the rest of the session.
   const notifiedPtyIds = new Set(noticedPtyIds)
