@@ -48,6 +48,7 @@ export type RemoteAgentStatusEnvelope = {
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
   opensTurn?: unknown
+  continuesOwnerSession?: unknown
   compactTrigger?: unknown
   toolUseId?: string
   claudeSettledRequests?: unknown
@@ -77,6 +78,7 @@ export type RemoteEnvelopeFields = {
   providerPromptId?: string
   grokPromptBoundary?: true
   opensTurn?: true
+  continuesOwnerSession?: true
   /** The execution host's turn-end facts, validated. */
   hostTurnEnd: HostTurnEndFacts
   compactTrigger?: 'manual' | 'auto'
@@ -145,6 +147,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   providerPromptId?: unknown
   grokPromptBoundary?: unknown
   opensTurn?: unknown
+  continuesOwnerSession?: unknown
   turnEndedAt?: unknown
   turnEndDisposition?: unknown
   compactTrigger?: unknown
@@ -162,11 +165,12 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
+  const hookEventName =
+    typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
+      ? envelope.hookEventName.trim()
+      : undefined
   return {
-    hookEventName:
-      typeof envelope.hookEventName === 'string' && envelope.hookEventName.trim().length > 0
-        ? envelope.hookEventName.trim()
-        : undefined,
+    hookEventName,
     source,
     providerPromptId:
       source === 'claude'
@@ -178,6 +182,13 @@ export function normalizeRemoteEnvelopeFields(envelope: {
       source === 'grok' && envelope.grokPromptBoundary === true ? true : undefined,
     opensTurn:
       source === 'claude' && envelope.opensTurn === true && envelope.isReplay !== true
+        ? true
+        : undefined,
+    continuesOwnerSession:
+      source === 'claude' &&
+      hookEventName === 'SessionStart' &&
+      envelope.continuesOwnerSession === true &&
+      envelope.isReplay !== true
         ? true
         : undefined,
     hostTurnEnd: {
