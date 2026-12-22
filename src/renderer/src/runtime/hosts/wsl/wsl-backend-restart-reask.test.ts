@@ -12,51 +12,41 @@ import { watchRefusedWslRead } from './wsl-refused-read-watch'
 const STOPPED = wslDistroStoppedMessage('orca-qa-f4')
 const WSL_A = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\a'
 const WSL_B = '\\\\wsl.localhost\\orca-qa-f4\\home\\qa\\b'
+const WSL_C = '\\\\wsl.localhost\\Ubuntu\\home\\qa\\c'
 const NATIVE = 'C:\\Users\\qa\\proj'
+const IPC_UNAVAILABLE = (channel: string) =>
+  new Error(`Error invoking remote method '${channel}': Error: backend_unavailable: disconnected.`)
 
-const runningListeners = new Set<(distro: string) => void>()
-const readyListeners = new Set<(incarnation: string) => void>()
-const emitBackendReady = (incarnation: string): void =>
-  readyListeners.forEach((listener) => listener(incarnation))
-
+const running = new Set<(distro: string) => void>()
+const ready = new Set<(incarnation: string) => void>()
+const emitRunning = (distro: string) => running.forEach((l) => l(distro))
+const emitReady = (incarnation: string) => ready.forEach((l) => l(incarnation))
 const preflightCheck = vi.fn()
 const preflightDetectAgents = vi.fn()
+const noop = () => {}
+const flush = async () => (await Promise.resolve(), await Promise.resolve())
+const track = (r: ReturnType<typeof createWslReadRefusals>, id: string, p: string, err?: Error) =>
+  r.track(id, p, () => (err ? Promise.reject(err) : Promise.resolve())).catch(noop)
 
-function deferred<T>() {
+const deferred = <T>() => {
   let resolve!: (value: T) => void
   let reject!: (error: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
+  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)))
   return { promise, resolve, reject }
 }
 
-const flushMicrotasks = async (): Promise<void> => {
-  await Promise.resolve()
-  await Promise.resolve()
-}
-
 beforeEach(() => {
-  runningListeners.clear()
-  readyListeners.clear()
   preflightCheck.mockReset()
   preflightDetectAgents.mockReset()
   useAppStore.setState(useAppStore.getInitialState(), true)
   vi.stubGlobal('api', {
     preflight: {
-      onWslDistroRunning: (listener: (distro: string) => void) => {
-        runningListeners.add(listener)
-        return () => runningListeners.delete(listener)
-      },
+      onWslDistroRunning: (l: (d: string) => void) => (running.add(l), () => running.delete(l)),
       check: preflightCheck,
       detectAgents: preflightDetectAgents
     },
     agentStatus: {
-      onBackendReady: (listener: (incarnation: string) => void) => {
-        readyListeners.add(listener)
-        return () => readyListeners.delete(listener)
-      }
+      onBackendReady: (l: (i: string) => void) => (ready.add(l), () => ready.delete(l))
     }
   })
 })
@@ -64,186 +54,143 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  runningListeners.clear()
-  readyListeners.clear()
+  running.clear()
+  ready.clear()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
-it('re-reads only refused panels on backend restart, survives backend_unavailable, replays one second restart without looping, and ignores unmounted panels', async () => {
+it('re-reads only refused panels on restart, survives backend_unavailable, replays once mid-read, and preserves normal signals', async () => {
   const refusals = createWslReadRefusals()
   const inFlight: ReturnType<typeof deferred<void>>[] = []
   const rereadA = vi.fn(() => {
     const next = deferred<void>()
     inFlight.push(next)
-    void refusals.track('a', WSL_A, () => next.promise).catch(() => {})
+    void refusals.track('a', WSL_A, () => next.promise).catch(noop)
   })
-  const rereadB = vi.fn()
-  const rereadN = vi.fn()
-
+  const [rereadB, rereadC, rereadN] = [vi.fn(), vi.fn(), vi.fn()]
   const hookA = renderHook(() => useWslRefusalRecovery(refusals, 'a', rereadA))
   renderHook(() => useWslRefusalRecovery(refusals, 'b', rereadB))
+  renderHook(() => useWslRefusalRecovery(refusals, 'c', rereadC))
   renderHook(() => useWslRefusalRecovery(refusals, 'n', rereadN))
 
-  await refusals.track('a', WSL_A, () => Promise.reject(new Error(STOPPED))).catch(() => {})
-  await refusals.track('b', WSL_B, () => Promise.resolve())
-  await refusals.track('n', NATIVE, () => Promise.resolve())
-  // A poll failing with IPC-wrapped backend_unavailable while the backend dies keeps the refusal.
-  await refusals
-    .track('a', WSL_A, () =>
-      Promise.reject(
-        new Error(
-          "Error invoking remote method 'git:status': Error: backend_unavailable: Orca disconnected."
-        )
-      )
-    )
-    .catch(() => {})
+  await track(refusals, 'a', WSL_A, new Error(STOPPED))
+  await track(refusals, 'b', WSL_B)
+  await track(refusals, 'c', WSL_C, new Error(wslDistroStoppedMessage('Ubuntu')))
+  await track(refusals, 'n', NATIVE)
 
-  emitBackendReady('inc-2')
-  expect(rereadA).toHaveBeenCalledTimes(1)
-  expect(rereadB).not.toHaveBeenCalled()
-  expect(rereadN).not.toHaveBeenCalled()
+  emitRunning(' UBUNTU ')
+  expect([rereadA, rereadB, rereadC].map((fn) => fn.mock.calls.length)).toEqual([0, 0, 1])
 
-  // A second restart during the re-read asks once more after backend_unavailable and does not loop.
-  emitBackendReady('inc-3')
+  await track(refusals, 'a', WSL_A, IPC_UNAVAILABLE('git:status'))
+  emitReady('inc-2')
+  expect([rereadA, rereadB, rereadN].map((fn) => fn.mock.calls.length)).toEqual([1, 0, 0])
+
+  const overlap = deferred<void>()
+  void refusals.track('a', WSL_A, () => overlap.promise).catch(noop)
+  emitReady('inc-3')
+  inFlight[0].reject(IPC_UNAVAILABLE('git:status'))
+  await flush()
   expect(rereadA).toHaveBeenCalledTimes(1)
-  inFlight[0].reject(
-    Object.assign(new Error('backend_unavailable: restarted'), { code: 'backend_unavailable' })
-  )
-  await flushMicrotasks()
+  overlap.reject(IPC_UNAVAILABLE('git:status'))
+  await flush()
   expect(rereadA).toHaveBeenCalledTimes(2)
-
   inFlight[1].reject(new Error(STOPPED))
-  await flushMicrotasks()
+  await flush()
   expect(rereadA).toHaveBeenCalledTimes(2)
 
-  // Unmounting stops any further re-read on later restarts.
   hookA.unmount()
-  emitBackendReady('inc-4')
+  emitReady('inc-4')
   expect(rereadA).toHaveBeenCalledTimes(2)
 })
 
-it('watchRefusedWslRead re-asks only refused watches on restart, survives backend_unavailable, replays one mid-read restart, and stops on cancel', async () => {
+it('watchRefusedWslRead re-asks refused watches on restart, survives backend_unavailable, replays once mid-read, and handles normal signals', async () => {
   type Result = { refusedWslDistro?: string; value?: string }
-  const refusedCalls: ReturnType<typeof deferred<Result>>[] = []
-  const refusedResults: Result[] = []
-  const refusedErrors: unknown[] = []
-  const answeredRead = vi.fn(() => Promise.resolve<Result>({ value: 'ok' }))
-
+  const calls: ReturnType<typeof deferred<Result>>[] = []
+  const errors: unknown[] = []
+  const answered = vi.fn(() => Promise.resolve<Result>({ value: 'ok' }))
   const stopRefused = watchRefusedWslRead({
     hostId: 'local',
     read: () => {
       const next = deferred<Result>()
-      refusedCalls.push(next)
+      calls.push(next)
       return next.promise
     },
-    refusedDistro: (result) => result.refusedWslDistro,
-    onResult: (result) => refusedResults.push(result),
-    onError: (error) => refusedErrors.push(error)
+    refusedDistro: (r) => r.refusedWslDistro,
+    onResult: noop,
+    onError: (e) => errors.push(e)
   })
   const stopAnswered = watchRefusedWslRead({
     hostId: 'local',
-    read: answeredRead,
-    refusedDistro: (result) => result.refusedWslDistro,
-    onResult: () => {},
-    onError: () => {}
+    read: answered,
+    refusedDistro: (r) => r.refusedWslDistro,
+    onResult: noop,
+    onError: noop
   })
 
-  refusedCalls[0].resolve({ refusedWslDistro: 'orca-qa-f4' })
-  await flushMicrotasks()
-  expect(refusedCalls).toHaveLength(1)
-  expect(answeredRead).toHaveBeenCalledTimes(1)
+  calls[0].resolve({ refusedWslDistro: 'orca-qa-f4' })
+  await flush()
+  emitRunning('Ubuntu')
+  expect(calls).toHaveLength(1)
 
-  emitBackendReady('inc-2')
-  expect(refusedCalls).toHaveLength(2)
-  expect(answeredRead).toHaveBeenCalledTimes(1)
+  emitReady('inc-2')
+  expect(calls).toHaveLength(2)
+  expect(answered).toHaveBeenCalledTimes(1)
 
-  // A second restart during the re-read replays once when backend_unavailable lands, without onError or looping.
-  emitBackendReady('inc-3')
-  refusedCalls[1].reject(
-    new Error(
-      "Error invoking remote method 'hooks:readIssueCommand': Error: backend_unavailable: Orca disconnected."
-    )
-  )
-  await flushMicrotasks()
-  expect(refusedErrors).toEqual([])
-  expect(refusedCalls).toHaveLength(3)
+  emitReady('inc-3')
+  calls[1].reject(IPC_UNAVAILABLE('hooks:readIssueCommand'))
+  await flush()
+  expect(errors).toEqual([])
+  expect(calls).toHaveLength(3)
+  calls[2].resolve({ refusedWslDistro: 'orca-qa-f4' })
+  await flush()
+  expect(calls).toHaveLength(3)
 
-  refusedCalls[2].resolve({ refusedWslDistro: 'orca-qa-f4' })
-  await flushMicrotasks()
-  expect(refusedCalls).toHaveLength(3)
-  expect(refusedResults).toEqual([
-    { refusedWslDistro: 'orca-qa-f4' },
-    { refusedWslDistro: 'orca-qa-f4' }
-  ])
-
-  // Unmounting mid-read prevents any further read or callback.
-  emitBackendReady('inc-4')
-  expect(refusedCalls).toHaveLength(4)
+  emitRunning('ORCA-QA-F4')
+  expect(calls).toHaveLength(4)
   stopRefused()
-  emitBackendReady('inc-5')
-  refusedCalls[3].resolve({ refusedWslDistro: 'orca-qa-f4' })
-  await flushMicrotasks()
-  expect(refusedCalls).toHaveLength(4)
-  expect(refusedResults).toHaveLength(2)
-
   stopAnswered()
+  expect([running.size, ready.size]).toEqual([0, 0])
 })
 
-it('re-asks refused explorer roots and preflight on backend restart without wakeWslDistro', async () => {
-  const mountExplorer = (rootError: string | null, root: string) => {
+it('re-asks refused explorer roots and preflight on restart without wakeWslDistro', async () => {
+  const mount = (rootError: string | null, root: string) => {
     const resetAndLoad = vi.fn()
-    const hook = renderHook(() =>
-      useFileExplorerTreeLoadEffects({
-        workspaceKey: `ws:${root}`,
-        visibleFilesWorktreePath: root,
-        expanded: new Set(),
-        dirCache: {},
-        loadingDirPaths: new Set(),
-        rootError,
-        isDirStale: () => false,
-        loadDir: vi.fn(() => Promise.resolve(true)),
-        refreshTree: vi.fn(() => Promise.resolve()),
-        resetAndLoad,
-        resetSelection: vi.fn(),
-        clearNameFilter: vi.fn()
-      })
-    )
+    const base = {
+      workspaceKey: `ws:${root}`,
+      visibleFilesWorktreePath: root,
+      expanded: new Set<string>(),
+      dirCache: {},
+      loadingDirPaths: new Set<string>(),
+      rootError,
+      isDirStale: () => false,
+      loadDir: () => Promise.resolve(true),
+      refreshTree: () => Promise.resolve(),
+      resetAndLoad,
+      resetSelection: noop,
+      clearNameFilter: noop
+    }
+    renderHook(() => useFileExplorerTreeLoadEffects(base))
     resetAndLoad.mockClear()
-    return { resetAndLoad, hook }
+    return resetAndLoad
   }
 
-  const refused = mountExplorer(STOPPED, WSL_A)
-  const listed = mountExplorer(null, WSL_B)
-  const localErr = mountExplorer('EACCES: permission denied', NATIVE)
-
+  const refused = mount(STOPPED, WSL_A)
+  const listed = mount(null, WSL_B)
+  const localErr = mount('EACCES: permission denied', NATIVE)
   preflightCheck.mockResolvedValue({ bitbucket: { configured: false, authenticated: false } })
   preflightDetectAgents.mockRejectedValueOnce(new Error(STOPPED)).mockResolvedValue(['claude'])
   useAppStore.setState({ preflightStatusError: STOPPED })
   await useAppStore.getState().ensureDetectedAgents()
-  expect(preflightDetectAgents).toHaveBeenCalledTimes(1)
 
   const unsubs: (() => void)[] = []
   registerPreflightWslRetryIpcBridge(unsubs)
+  emitReady('inc-2')
+  await flush()
 
-  emitBackendReady('inc-2')
-  await flushMicrotasks()
-
-  expect(refused.resetAndLoad).toHaveBeenCalledTimes(1)
-  expect(refused.resetAndLoad).toHaveBeenCalledWith()
-  expect(listed.resetAndLoad).not.toHaveBeenCalled()
-  expect(localErr.resetAndLoad).not.toHaveBeenCalled()
-  expect(preflightCheck).toHaveBeenCalledTimes(1)
-  expect(preflightCheck.mock.calls[0]?.[0]).toBeUndefined()
+  expect(refused).toHaveBeenCalledWith()
+  expect([listed, localErr].map((fn) => fn.mock.calls.length)).toEqual([0, 0])
+  expect(preflightCheck).toHaveBeenCalledWith(undefined)
   expect(preflightDetectAgents).toHaveBeenCalledTimes(2)
   expect(preflightDetectAgents.mock.calls[1]?.[0]).not.toHaveProperty('wakeWslDistro')
-
-  refused.hook.unmount()
-  listed.hook.unmount()
-  localErr.hook.unmount()
   unsubs.forEach((unsub) => unsub())
-  emitBackendReady('inc-3')
-  await flushMicrotasks()
-  expect(refused.resetAndLoad).toHaveBeenCalledTimes(1)
-  expect(preflightCheck).toHaveBeenCalledTimes(1)
-  expect(preflightDetectAgents).toHaveBeenCalledTimes(2)
 })

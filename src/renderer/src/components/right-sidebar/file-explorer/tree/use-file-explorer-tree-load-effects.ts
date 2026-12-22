@@ -252,8 +252,7 @@ export function useFileExplorerTreeLoadEffects({
 /** Only the distro that refused this root, or that it lives on, may reset its error (STA-25107). */
 function explorerWaitsOnDistro(root: string, rootError: string, distro: string | null): boolean {
   const refused = wslNotRunningRefusalDistro(rootError)
-  if (distro === null) {
-    return refused !== null
-  }
-  return refused === distro || parseWslUncPath(root)?.distro.toLowerCase() === distro
+  return distro === null
+    ? refused !== null
+    : refused === distro || parseWslUncPath(root)?.distro.toLowerCase() === distro
 }

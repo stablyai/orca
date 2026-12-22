@@ -2,10 +2,7 @@ import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runt
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
-import {
-  currentWslRunningSignalId,
-  isBackendUnavailableError
-} from '@/runtime/hosts/wsl/wsl-distro-running-signal'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 
 // Per worktree, the stopped WSL distro that refused its last read of one kind (STA-25107).
 type WorktreeReads = {
@@ -13,8 +10,6 @@ type WorktreeReads = {
   pathDistro: string | null
   reads: number
   refused: string | null
-  // Signal wave that started the active read, so sibling observers of the same root do not re-trigger it.
-  startedInSignalId: number
   // Signals that landed while main was still answering, which a refusal of that distro replays.
   ranDuringRead: Set<string | null>
   // A signal for this worktree's own distro landed mid-read: replay it unless the read answers.
@@ -48,13 +43,13 @@ export function createWslReadRefusals(): WslReadRefusals {
       entry.refused = wslNotRunningRefusalDistro(error)
     }
     const replay =
+      entry.reads === 0 &&
       error !== null &&
       (entry.replayUnlessAnswered ||
         (entry.refused !== null &&
           (entry.ranDuringRead.has(entry.refused) || entry.ranDuringRead.has(null))))
     const listeners = ranListeners.get(worktreeId)
     if (entry.reads === 0) {
-      entry.startedInSignalId = 0
       entry.ranDuringRead = new Set()
       entry.replayUnlessAnswered = false
       // Only refused worktrees an observer still watches stay tracked; nothing else re-reads.
@@ -62,15 +57,8 @@ export function createWslReadRefusals(): WslReadRefusals {
         worktrees.delete(worktreeId)
       }
     }
-    if (replay && listeners) {
-      for (const listener of Array.from(listeners)) {
-        if (entry.reads > 0) {
-          break
-        }
-        if (listeners.has(listener)) {
-          listener()
-        }
-      }
+    if (replay) {
+      listeners?.forEach((listener) => listener())
     }
   }
 
@@ -80,13 +68,11 @@ export function createWslReadRefusals(): WslReadRefusals {
         pathDistro: null,
         reads: 0,
         refused: null,
-        startedInSignalId: 0,
         ranDuringRead: new Set(),
         replayUnlessAnswered: false
       }
       entry.pathDistro = parseWslUncPath(worktreePath)?.distro.toLowerCase() ?? null
       entry.reads += 1
-      entry.startedInSignalId = currentWslRunningSignalId()
       worktrees.set(worktreeId, entry)
       try {
         const result = await read()
@@ -99,21 +85,14 @@ export function createWslReadRefusals(): WslReadRefusals {
     },
     hear: (worktreeId, distro) => {
       const entry = worktrees.get(worktreeId)
-      if (!entry) {
-        return false
-      }
-      if (entry.reads > 0) {
-        const signalId = currentWslRunningSignalId()
-        if (signalId !== 0 && entry.startedInSignalId === signalId) {
-          return false
-        }
+      if (entry && entry.reads > 0) {
         entry.ranDuringRead.add(distro)
         if (distro !== null) {
           entry.replayUnlessAnswered ||= distro === entry.pathDistro || distro === entry.refused
         }
         return false
       }
-      return entry.refused !== null && (distro === null || entry.refused === distro)
+      return !!entry?.refused && (distro === null || entry.refused === distro)
     },
     watch: (worktreeId, listener) => {
       const listeners = ranListeners.get(worktreeId) ?? new Set()
