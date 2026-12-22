@@ -107,7 +107,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     saveState: (patch: AccountSwitchStatePatch) => void
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     skipHome?: (homePath: string) => Promise<boolean>
-    hasRecoveredAfter?: (key: string, since: number, now?: number) => boolean
+    hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
 ): Promise<T> {
   const handled = readAutomaticAccountSwitchHandledCuts(deps.settings(), provider)

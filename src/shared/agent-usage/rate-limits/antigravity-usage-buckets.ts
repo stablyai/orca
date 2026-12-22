@@ -3,7 +3,7 @@ import type { RateLimitBucket, RateLimitWindow } from './rate-limit-types'
 const GEMINI_BUCKET_ID_RE = /^gemini(?:-|$)/i
 const GEMINI_GROUP_NAME_RE = /^gemini\b/i
 
-export function isAntigravityPrimaryBucket(bucket: Pick<RateLimitBucket, 'id' | 'group'>): boolean {
+function isAntigravityPrimaryBucket(bucket: Pick<RateLimitBucket, 'id' | 'group'>): boolean {
   return bucket.id
     ? GEMINI_BUCKET_ID_RE.test(bucket.id)
     : GEMINI_GROUP_NAME_RE.test(bucket.group ?? '')

@@ -71,7 +71,7 @@ export function provenManagedSwitchCooldown(
   sourcePayer: () => codec.CooldownPayer | undefined,
   recovery?: {
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
-    hasRecoveredAfter?: (key: string, since: number, now?: number) => boolean
+    hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
 ): { explicit: Record<string, number>; guessed: Record<string, number>; resetAt: number } {
   if (onward) {

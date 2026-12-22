@@ -114,6 +114,8 @@ export function accountHoldVerdict({
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
     } else if (
+      currentReading &&
+      !demandEval.hasOnlyElapsedDemandWindows(reading, currentReading, demand) &&
       fresh(cut.resetsAt) &&
       reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
     ) {

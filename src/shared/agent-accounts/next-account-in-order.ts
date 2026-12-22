@@ -111,6 +111,16 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
     ? (r.buckets ?? []).filter((b) => agyHit(b, d.scope))
     : [r.session, r.weekly, r.monthly, fw]
 }
+// Preserve windowless replies, but don't let expiry alone turn a reading into a release.
+export const hasOnlyElapsedDemandWindows = (
+  raw: ProviderRateLimits,
+  current: ProviderRateLimits,
+  d?: Demand
+) =>
+  raw !== current &&
+  !rlW.overageCarriesTurns(raw.extraUsage) &&
+  !demandWins(current, d).some(Boolean) &&
+  demandWins(raw, d).some(Boolean)
 const hasRoom = (r: ProviderRateLimits, d?: Demand) =>
   d?.provider === 'antigravity'
     ? demandWins(r, d).some((b) => b != null && b.usedPercent < 100)

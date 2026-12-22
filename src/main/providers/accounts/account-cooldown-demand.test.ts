@@ -146,7 +146,7 @@ describe('account cooldown codec and demand evaluator', () => {
     fbCd.clearFallbackCooldownsAfterReadings(cxF, CX, mkO({ updatedAt: NOW }, CX), NOW, onX)
     let cxSt: Partial<GS> = {}
     const setC = (p: object) => (cxSt = { ...cxSt, ...p })
-    const hasC = (k: string, s: number) => hRec.hasRecoveredAfter(CX, k, s)
+    const hasC = (k: string, s: number, now: number) => hRec.hasRecoveredAfter(CX, k, s, now)
     const cxRec = offRec(() => ({ getSettings: () => cxSt, updateSettings: setC }), CX, hasC)
     cxRec('a1', t1, NOW, U, { blockers: [bC] }, AT)
     const a5 = Object.keys(cxSt.accountCooldowns?.codex ?? {})
@@ -155,5 +155,74 @@ describe('account cooldown codec and demand evaluator', () => {
     cD.noteTurnSucceeded({ provider: CX, launchedAccount: la, location: loc }, NOW)
     cxRec('a1', t1, NOW, U, { blockers: [bC] }, AT)
     eq([a5, cxSt.accountCooldowns], [['v1:m:a1:x.credits'], U])
+  })
+})
+
+describe.each([CL, CX])('%s recovery across a reset', (provider) => {
+  const demand = dOf({ provider })
+  const observations = (percent: number, weekly: R['weekly']) =>
+    idxObs(null, [row('a', rdg(provider, { session: w(percent, NOW), weekly }))])
+
+  it('keeps an unknown hold on elapsed evidence and releases on a current partial reading even for unknown scope', () => {
+    const hold = { cut: 'c' }
+    const verdict = (reading: R) =>
+      holdV({
+        hold,
+        demand: { provider, scope: 'unknown' },
+        now: NOW + 15000,
+        cut: { turnItemId: 'c', resetsAt: NOW - 60000, turnEndedAt: NOW - 90000 },
+        movedCut: false,
+        awaitingRoom: false,
+        relaunched: false,
+        roomAt: () => undefined,
+        scope: { scope: 's', account: { key: 'a', read: () => reading, refresh: () => false } }
+      })
+    expect(
+      verdict(rdg(provider, { updatedAt: AT - 1, session: null, weekly: w(100, null) }))
+        .unknownReset
+    ).toBe(true)
+    expect(verdict(rdg(provider, { session: w(100, NOW), weekly: null })).unknownReset).toBe(true)
+    expect(verdict(rdg(provider, { session: null, weekly: w(35, t1) })).unknownReset).toBe(false)
+  })
+
+  it('records an off-host cut decided just before the session reset', () => {
+    const obs = observations(100, w(35, t1))
+    let state: Parameters<typeof fbCd.activeCooldownKeys>[0] = {}
+    const record = offRec(
+      () => ({
+        getSettings: () => state,
+        updateSettings: (patch) => {
+          state = patch
+        }
+      }),
+      provider,
+      (key, since, now) => fbCd.roomReadingAt(obs, provider, key, since, now) !== undefined
+    )
+    record('a', t4, NOW, undefined, {}, NOW - H)
+    expect(state.accountCooldowns).toBeUndefined()
+    record('a', t4, NOW - 1, undefined, {}, NOW - H)
+    expect(state.accountCooldowns?.[provider]).toEqual({ 'v1:m:a:all': t4 })
+  })
+
+  it('rechecks cached fallback holds when the same observation crosses a reset', () => {
+    const cd = { [provider]: { 'v1:m:a:all': t4 } }
+    const settings = { accountCooldowns: cd, accountFallbackCooldowns: cd }
+    const service = {
+      cachedAccountUsage: () => observations(100, w(35, t1)),
+      cachedUsageRevision: () => 1,
+      cachedAntigravityAccounts: () => []
+    }
+    const target = switchTargetHold(
+      provider,
+      () => settings,
+      () => service
+    )
+    expect(target('a', demand, NOW - 1)).toBe(t4)
+    expect(target('a', demand, NOW)).toBeUndefined()
+    expect(target('a', demand, t1)).toBe(t4)
+    service.cachedAccountUsage = () => observations(20, null)
+    service.cachedUsageRevision = () => 2
+    expect(target('a', demand, NOW - 1)).toBeUndefined()
+    expect(target('a', demand, NOW)).toBe(t4)
   })
 })

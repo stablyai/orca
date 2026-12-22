@@ -60,7 +60,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     provider: OrderedAccountProvider,
     key: string,
     since: number,
-    now?: number
+    now: number
   ) => boolean
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
@@ -109,8 +109,8 @@ export function createHostAutomaticSwitchAdapters(
   })
   const rec = (p: OrderedAccountProvider) =>
     deps.hasRecoveredAfter
-      ? (k: string, s: number, now?: number) => deps.hasRecoveredAfter!(p, k, s, now)
-      : (k: string, s: number, now = Date.now()) =>
+      ? (k: string, s: number, now: number) => deps.hasRecoveredAfter!(p, k, s, now)
+      : (k: string, s: number, now: number) =>
           roomReadingAt(deps.usageRateLimits()?.cachedAccountUsage(p, true), p, k, s, now) !==
           undefined
   const claudeTerminal = createClaudeAutomaticTerminalAdapter(
@@ -191,7 +191,7 @@ export function createHostAutomaticSwitchAdapters(
               },
               rateLimits: deps.usageRateLimits(),
               hasRecoveredAfter: deps.hasRecoveredAfter
-                ? (k: string, s: number, now?: number) =>
+                ? (k: string, s: number, now: number) =>
                     deps.hasRecoveredAfter!(provider, k, s, now)
                 : undefined,
               markSignedOut: (id, signedOutAt) => selection.markAccountSignedOut(id, signedOutAt),

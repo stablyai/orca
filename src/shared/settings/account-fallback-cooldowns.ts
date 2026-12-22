@@ -56,7 +56,7 @@ export const recoveryTrackerLookupKeys = (p: P, raw: string, d = decodeKey(p, ra
   return isModelB(b) || b === 'c.credits' || b === 'x.credits' || ex === all ? [ex] : [ex, all]
 }
 export const createProviderRecoveryCheck =
-  (p: MP, obs: UsageObs, now: number, tr?: (key: string, since: number, now?: number) => boolean) =>
+  (p: MP, obs: UsageObs, now: number, tr?: (key: string, since: number, now: number) => boolean) =>
   (raw: string, s: number, d = decodeKey(p, raw)) =>
     Boolean(
       tr?.(rKey(p, raw), s, now) || (d?.bucket === 'all' && tr?.(hostKey(p, raw, d), s, now))
@@ -77,14 +77,26 @@ export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
   )
 type ObsArg = UsageObs | ((provider: MP) => UsageObs)
-export const effectiveProviderCooldowns = (s: CS, p: P, obsArg: ObsArg, now: number) => {
+export const effectiveProviderCooldowns = (
+  s: CS,
+  p: P,
+  obsArg: ObsArg,
+  now: number,
+  onFallbackReading?: (reading: ProviderRateLimits, until: number) => void
+) => {
   const raw = s.accountCooldowns?.[p]
   if (!raw || (p !== 'claude' && p !== 'codex') || !hasActiveFallbackCooldown(s, p, now)) {
     return raw
   }
   const obs = typeof obsArg === 'function' ? obsArg(p) : obsArg
   return Object.fromEntries(
-    Object.entries(raw).filter(([k]) => cooldownHolds(s, p, k, hostReading(obs, p, k), now))
+    Object.entries(raw).filter(([k, until]) => {
+      const reading = hostReading(obs, p, k)
+      if (reading && until > now && s.accountFallbackCooldowns?.[p]?.[k] === until) {
+        onFallbackReading?.(reading, until)
+      }
+      return cooldownHolds(s, p, k, reading, now)
+    })
   )
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>

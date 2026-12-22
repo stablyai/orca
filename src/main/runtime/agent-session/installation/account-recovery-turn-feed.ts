@@ -47,7 +47,7 @@ export function createHostAccountRecovery(
     }
   }
   return {
-    hasRecoveredAfter: (p: MP, key: string, since: number, now = Date.now()) => {
+    hasRecoveredAfter: (p: MP, key: string, since: number, now: number) => {
       const keys = recoveryTrackerLookupKeys(p, key)
       if (keys.some((k) => (recoveredAt.get(`${p}:${k}`) ?? -Infinity) > since)) {
         return true
@@ -57,9 +57,9 @@ export function createHostAccountRecovery(
     },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
       activeCooldownKeys(settings(), p, obs, now),
-    readCooldowns: (p: string) =>
+    readCooldowns: (p: string, now: number) =>
       p === 'claude' || p === 'codex'
-        ? effectiveProviderCooldowns(settings(), p, obs, Date.now())
+        ? effectiveProviderCooldowns(settings(), p, obs, now)
         : p === 'antigravity' || p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,
