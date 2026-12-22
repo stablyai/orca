@@ -73,6 +73,7 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
+  readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
   /** Drops the files a send carried once the host took it. */
@@ -88,6 +89,7 @@ type Args = {
 }
 
 export type MobileNativeChatImageAttachments = {
+  readonly phoneAttachments: boolean
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
@@ -119,6 +121,7 @@ export function useMobileNativeChatImageAttachments({
   onSendError,
   baseSend,
   structuredNativeChat,
+  attachmentSessionId,
   files = NO_FILES,
   onFilesSent,
   readSeededLaunchDraft,
@@ -137,6 +140,7 @@ export function useMobileNativeChatImageAttachments({
     connState,
     scopeKey,
     structuredNativeChat,
+    attachmentSessionId,
     showToast,
     onImagesUploaded: addMobileNativeChatDraftImages,
     onUploadStart,
@@ -334,6 +338,7 @@ export function useMobileNativeChatImageAttachments({
   )
 
   return {
+    phoneAttachments: Boolean(attachmentSessionId),
     attachments,
     isAttaching: isAttaching || (pending ?? 0) > 0,
     attachImage,

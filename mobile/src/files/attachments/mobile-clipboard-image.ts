@@ -45,22 +45,28 @@ export async function saveMobileClipboardImageAsTempFile(
 ): Promise<string> {
   const contentBase64 = normalizeMobileClipboardImageBase64(imageData)
   const connectionId = args?.connectionId ?? null
+  return withMobileImageUploadRetry(
+    () =>
+      uploadMobileClipboardImageTransaction(client, contentBase64, connectionId, args?.fileName),
+    args?.waitForReconnect
+  )
+}
+
+export async function withMobileImageUploadRetry(
+  upload: () => Promise<string>,
+  waitForReconnect?: () => Promise<boolean>
+): Promise<string> {
   for (let retry = 0; ; retry += 1) {
     try {
-      return await uploadMobileClipboardImageTransaction(
-        client,
-        contentBase64,
-        connectionId,
-        args?.fileName
-      )
+      return await upload()
     } catch (error) {
       if (
         retry >= MOBILE_CLIPBOARD_IMAGE_UPLOAD_RECONNECT_MAX_RETRIES ||
-        !(await canRetryUploadAfter(error, args?.waitForReconnect))
+        !(await canRetryUploadAfter(error, waitForReconnect))
       ) {
         throw error
       }
-      // Why: upload replay can create only temp state; terminal input is sent after this returns.
+      // Replay only the upload. No message or terminal input has been sent yet.
     }
   }
 }

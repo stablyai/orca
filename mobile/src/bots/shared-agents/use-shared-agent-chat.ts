@@ -111,6 +111,7 @@ export function useSharedAgentChat(args: {
     beforeTerminalSend: noTerminal,
     nativeChatBaseSend: controller.handleNativeChatSendWithOutcome,
     structuredNativeChat: true,
+    phoneAttachments: hostSupport.phoneAttachments,
     nativeChatSessionId: sessionId,
     readSeededLaunchDraft: controller.readSeededLaunchDraft,
     showToast,

@@ -1,5 +1,7 @@
 import { useCallback, useEffect } from 'react'
 import { AppState, type AppStateStatus } from 'react-native'
+import { AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
 import { resolveMobileImageAttachmentAgent } from './mobile-image-paste-agent'
@@ -101,6 +103,9 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     [flushPendingLiveInputBeforeAttachmentSend, terminalRefs]
   )
 
+  const phoneAttachments = useOptionalRouteCapability(
+    AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY
+  )
   const structuredNativeChat = activeSessionTab?.type === 'agent-session'
   const nativeChatSessionId = resolveMobileNativeChatSessionId(activeSessionTab)
   // Terminal attachments paste immediately; native chat defers composer chips until submit.
@@ -128,6 +133,7 @@ export function useMobileSessionAttachments(scope: MobileSessionAccessorySelecti
     beforeTerminalSend: beforeTerminalAttachmentSend,
     nativeChatBaseSend: nativeChatController.handleNativeChatSendWithOutcome,
     structuredNativeChat,
+    phoneAttachments,
     nativeChatSessionId,
     readSeededLaunchDraft: nativeChatController.readSeededLaunchDraft,
     showToast,

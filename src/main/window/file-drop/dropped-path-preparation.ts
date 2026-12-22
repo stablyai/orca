@@ -22,7 +22,7 @@ import {
 } from './checked-drag-temp-source'
 import { mayNeedDragTempCopy } from './drag-temp-path'
 
-const DRAG_TEMP_COPY_TIMEOUT_MS = 2 * 60 * 1000
+export const DRAG_TEMP_COPY_TIMEOUT_MS = 2 * 60 * 1000
 export const MAX_PENDING_DRAG_TEMP_COPIES = 8
 
 export type RendererDropLifetime = { signal: AbortSignal; dispose: () => void }

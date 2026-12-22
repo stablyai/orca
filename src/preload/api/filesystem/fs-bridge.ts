@@ -190,6 +190,7 @@ export const fsApi = {
     access?: LocalFileAccess
     wakeWslDistro?: boolean
   }): Promise<PathStat> => ipcRenderer.invoke('fs:stat', args),
+  storeLocalChatImage: (filePath) => ipcRenderer.invoke('fs:storeLocalChatImage', filePath),
   saveConvertedImage: (args: {
     name: string
     bytes: Uint8Array
