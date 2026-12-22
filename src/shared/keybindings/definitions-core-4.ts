@@ -57,6 +57,18 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.focusComposer',
+    title: 'Focus chat input',
+    group: 'Chat',
+    // Why: fired from outside the chat (sidebar, terminal, transcript) to move focus into it (#56586).
+    scope: 'global',
+    searchKeywords: ['shortcut', 'chat', 'focus', 'input', 'composer', 'message'],
+    defaultBindings: platformBindings(['Mod+Shift+L']),
+    // Why: the chord must reach the chat from sidebar filters, find bars and rename inputs too.
+    allowInTextField: 'non-default-chords',
+    runsInChatPrompt: true
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',
