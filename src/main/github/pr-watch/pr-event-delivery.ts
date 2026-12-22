@@ -80,10 +80,8 @@ type DeliveryInput = {
   openLogger?: PRWatchServiceDeps['logger']
 }
 
-const draining = new Map<
-  string,
-  { again: boolean; checksReady: Promise<void>; done: Promise<void> }
->()
+type PendingDelivery = { again: boolean; checksWaiters: Set<() => void>; done: Promise<void> }
+const draining = new Map<string, PendingDelivery>()
 
 /**
  * Appends a chat's pending PR notices, each in the transaction that marks it delivered.
@@ -98,13 +96,16 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
     running.again = true
     return waitForDelivery(running, input)
   }
-  const checks = Promise.withResolvers<void>()
-  const state = { again: false, checksReady: checks.promise, done: Promise.resolve() }
+  const state: PendingDelivery = { again: false, checksWaiters: new Set(), done: Promise.resolve() }
+  const checksReady = () => {
+    state.checksWaiters.forEach((ready) => ready())
+    state.checksWaiters.clear()
+  }
   state.done = (async () => {
     try {
       do {
         state.again = false
-        await drain(input, checks.resolve)
+        await drain(input, checksReady)
       } while (state.again)
     } finally {
       draining.delete(input.sessionId)
@@ -115,13 +116,15 @@ export function deliverPendingPullRequestEvents(input: DeliveryInput): Promise<v
 }
 
 function waitForDelivery(
-  state: { checksReady: Promise<void>; done: Promise<void> },
+  state: PendingDelivery,
   { openLogger, sessionId }: DeliveryInput
 ): Promise<void> {
   if (!openLogger) {
     return state.done
   }
-  void state.checksReady.then(() =>
+  const checks = Promise.withResolvers<void>()
+  state.checksWaiters.add(checks.resolve)
+  void checks.promise.then(() =>
     state.done.catch((error: unknown) =>
       openLogger.warn('appending bot review notices on open failed', {
         scope: 'open-pr-events',
@@ -130,7 +133,9 @@ function waitForDelivery(
       })
     )
   )
-  return Promise.race([state.checksReady, state.done])
+  return Promise.race([checks.promise, state.done]).finally(() => {
+    state.checksWaiters.delete(checks.resolve)
+  })
 }
 
 async function drain(input: DeliveryInput, checksReady: () => void): Promise<void> {

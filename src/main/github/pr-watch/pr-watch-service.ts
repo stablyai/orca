@@ -1,4 +1,8 @@
-import { createPRWatchUpdateQueue, orderPRWatchOutcome } from './pr-watch-outcome-order'
+import {
+  createPRWatchUpdateQueue,
+  orderPRWatchOutcome,
+  PRReviewScanQueue
+} from './pr-watch-outcome-order'
 import { PRChatSweepCadence, sweepGonePRChats } from './pr-watch-chat-retirement'
 // Verified PR actions start watches that deliver CI and bot review notices to owning chats.
 
@@ -11,11 +15,7 @@ import { observedPRCheckRollup } from '../client/lookup/pr-refresh-outcome-assem
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
 import { prWatchSettled, type PRWatchJob } from '../pull-requests/refresh/pr-refresh-watch-jobs'
 import { PREarlierHeadJobs } from './pr-earlier-head-jobs'
-import {
-  PRReviewScanQueue,
-  PR_REVIEW_READ_INTERVAL_MS,
-  type PRReviewWatch
-} from './pr-review-observations'
+import { PR_REVIEW_READ_INTERVAL_MS, type PRReviewWatch } from './pr-review-observations'
 import { PREventDeliveryTrigger } from './pr-event-delivery'
 import { isCommitInPRHead, resolvePRCommitSha } from './pr-head-check-read'
 import { PRPendingActionResume } from './pr-pending-action-resume'
@@ -272,12 +272,12 @@ export class PRWatchService {
         watch,
         settled,
         () => this.activeWatch(prKey),
-        (complete) =>
+        (complete, isLatest) =>
           this.updateWatches(async () => {
-            if (this.activeWatch(prKey) !== watch) {
+            if (!isLatest() || this.stopped || this.chatWatches.get(prKey) !== watch) {
               return
             }
-            if (complete) {
+            if (complete || !this.activeWatch(prKey)) {
               return this.endChatWatch(prKey)
             }
             refresh.schedulePRWatchRead(
@@ -289,8 +289,8 @@ export class PRWatchService {
       )
       .catch(this.failed)
     return this.updateWatches(async () => {
-      if (!settled && this.activeWatch(prKey) === watch) {
-        await this.earlierHeads.afterUnsettledRead(prKey, watch.candidate, outcome)
+      if (this.activeWatch(prKey) === watch) {
+        await this.earlierHeads.afterCurrentRead(prKey, watch.candidate, outcome)
       }
     })
   }

@@ -276,8 +276,8 @@ async function withSettledWatch(
   afterSettlement?: () => Promise<void>
 ): Promise<void> {
   const queue = new PRRefreshQueue(() => {})
-  vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, dueAt) => {
-    schedulePRWatchEntry(queue, job, candidate, dueAt, false)
+  vi.mocked(refresh.schedulePRWatchRead).mockImplementation((job, candidate, dueAt, options) => {
+    schedulePRWatchEntry(queue, job, candidate, dueAt, options?.defer ?? false, options?.plan)
   })
   vi.mocked(refresh.cancelPRWatchRead).mockImplementation((job) =>
     queue.delete(prWatchQueueKey(job))
@@ -463,6 +463,72 @@ it('keeps a newly verified watch and its pending CI work when an older final sca
     await followUp.promise
     await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
   }, seedReplacementAction)
+})
+
+it('retains the queued read when a settled PR reopens during its scan', async () => {
+  const started = Promise.withResolvers<void>()
+  const scan = Promise.withResolvers<typeof emptyScan>()
+  vi.mocked(ghExecFileAsync).mockImplementationOnce(() => {
+    started.resolve()
+    return scan.promise
+  })
+
+  await withSettledWatch(
+    async ({ database, db, queue, queueKey, prKey, reads, outcome, setNow }) => {
+      const candidate = queue.get(queueKey)?.candidate
+      if (!candidate) {
+        throw new Error('Expected the original candidate')
+      }
+      queue.delete(queueKey)
+      reads(outcome)
+      await started.promise
+
+      try {
+        setNow(postTime + 1)
+        schedulePRWatchEntry(queue, { prKey }, candidate, postTime + 1, false)
+        reads({ ...outcome, fetchedAt: postTime + 1, pr: { ...outcome.pr, state: 'open' } })
+        await vi.waitFor(() => expect(queue.get(queueKey)?.dueAt).toBeGreaterThan(postTime + 1))
+        scan.resolve({
+          ...emptyScan,
+          stdout: JSON.stringify({
+            data: {
+              repository: {
+                pullRequest: {
+                  comments: page([post('late-page')]),
+                  reviews: page([]),
+                  reviewThreads: page([])
+                }
+              }
+            }
+          })
+        })
+        await vi.waitFor(async () =>
+          expect(await database.read({ kind: 'owed-chats' })).toContain('owner-chat')
+        )
+        expect(queue.get(queueKey)).toBeDefined()
+        expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toHaveLength(1)
+      } finally {
+        scan.resolve(emptyScan)
+      }
+    }
+  )
+})
+
+it('retires an expired watch when its detached terminal scan returns', async () => {
+  const started = Promise.withResolvers<void>()
+  const scan = Promise.withResolvers<typeof emptyScan>()
+  vi.mocked(ghExecFileAsync).mockImplementationOnce(() => {
+    started.resolve()
+    return scan.promise
+  })
+  await withSettledWatch(async ({ db, queue, queueKey, prKey, reads, outcome, setNow }) => {
+    queue.delete(queueKey)
+    reads(outcome)
+    await started.promise
+    setNow(postTime + 14 * 24 * 60 * 60_000)
+    scan.resolve(emptyScan)
+    await vi.waitFor(() => expect(readPRWatchStorage(db, { kind: 'heads', prKey })).toEqual([]))
+  })
 })
 
 it('keeps pending CI work when the previous watch expires during action settlement', async () => {

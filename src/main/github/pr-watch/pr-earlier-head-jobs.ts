@@ -40,7 +40,7 @@ export class PREarlierHeadJobs {
     this.jobs.clear()
   }
 
-  async afterUnsettledRead(
+  async afterCurrentRead(
     prKey: string,
     candidate: GitHubPRRefreshCandidate,
     outcome: Extract<PRRefreshOutcome, { kind: 'found' }>
