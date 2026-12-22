@@ -57,10 +57,9 @@ export function nativeChatPlainCommandInput(input: unknown): string | null {
 export function nativeChatCommandDescription(input: unknown): string | null {
   const collapse = (text: string | null): string => (text ?? '').replace(/\s+/g, ' ').trim()
   const description = collapse(nativeChatToolInputText(input, 'description'))
+  const words = description.replace(/^`+|`+$/g, '').trim()
   const written = nativeChatToolInputText(input, 'command') || nativeChatToolInputText(input, 'cmd')
-  return description &&
-    description !== collapse(written) &&
-    description !== collapse(nativeChatFullCommand(input))
+  return words && words !== collapse(written) && words !== collapse(nativeChatFullCommand(input))
     ? description
     : null
 }

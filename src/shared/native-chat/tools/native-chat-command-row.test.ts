@@ -21,7 +21,7 @@ describe('nativeChatCommandRow', () => {
 
   it('drops only a description that is empty, not text, or the command again', () => {
     const command = 'cd /repo && make'
-    for (const description of ['', '  ', 7, null, 'cd /repo  && make']) {
+    for (const description of ['', '  ', 7, null, 'cd /repo  && make', '`cd /repo && make`']) {
       expect(words({ command, description })).toBe('make')
     }
     for (const description of ['Install deps; build', 'Run `pnpm test`', '.env check']) {
