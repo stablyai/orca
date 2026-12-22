@@ -98,23 +98,29 @@ export async function loadBundledMobileWebBundle(): Promise<BundledMobileWebBund
   return load
 }
 
-/** Ensure capability cache is populated asynchronously before sync getStatus() reads it. */
-export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
+function needsBundleCheck(): boolean {
   if (!hasAppEnvironment()) {
-    return
+    return false
   }
   const appPath = getAppEnvironment().getAppPath()
-  if (validatedRoot?.appPath === appPath) {
-    return
+  return (
+    validatedRoot?.appPath !== appPath &&
+    (missingBundleCheck?.appPath !== appPath ||
+      Date.now() - missingBundleCheck.checkedAt >= MISSING_BUNDLE_REPROBE_MS)
+  )
+}
+
+// A dev bundle can appear after startup. Refresh for the next graph without delaying this one.
+export function warmBundledMobileWebBundle(): void {
+  if (!inFlightLoad && needsBundleCheck()) {
+    void loadBundledMobileWebBundle().catch(() => {})
   }
-  const now = Date.now()
-  if (
-    missingBundleCheck?.appPath === appPath &&
-    now - missingBundleCheck.checkedAt < MISSING_BUNDLE_REPROBE_MS
-  ) {
-    return
+}
+
+export async function ensureBundledMobileWebBundleCheckedAsync(): Promise<void> {
+  if (needsBundleCheck()) {
+    await loadBundledMobileWebBundle()
   }
-  await loadBundledMobileWebBundle()
 }
 
 // A miss may expire while status waits on other providers. Only the async check may reprobe.
