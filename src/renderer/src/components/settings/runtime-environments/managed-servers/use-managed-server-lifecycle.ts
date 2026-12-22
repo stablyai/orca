@@ -141,15 +141,20 @@ export function useManagedServerLifecycle({
     // Never replace an active action's busy; only claim it when the row is idle.
     setBusy((current) => current ?? 'status')
     try {
-      const published = await readStatus()
-      // A superseding read discarded this result; keep the foreground busy until the newest read settles.
-      if (!published) {
+      let published = await readStatus()
+      // A superseding read discarded this result; wait for the newest read, then repeat the full read so a
+      // passive reconnect cannot leave the foreground census stale.
+      while (!published && mountedRef.current) {
         let latest = latestStatusRead.current
         await latest
         while (mountedRef.current && latestStatusRead.current !== latest) {
           latest = latestStatusRead.current
           await latest
         }
+        if (!mountedRef.current) {
+          break
+        }
+        published = await readStatus()
       }
     } finally {
       if (mountedRef.current) {
