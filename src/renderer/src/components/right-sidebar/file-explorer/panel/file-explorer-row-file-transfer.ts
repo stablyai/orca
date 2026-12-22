@@ -11,7 +11,10 @@ import { downloadRuntimeFile } from '@/runtime/files/reads/runtime-file-read-cli
 import { showDownloadedFileToast } from '@/lib/files/download/downloaded-file-toast'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { TreeNode } from '../tree/file-explorer-types'
-import { shouldShowCopyFileAction } from './file-explorer-row-action-visibility'
+import {
+  shouldShowCopyFileAction,
+  shouldShowCopyRemoteUrlAction
+} from './file-explorer-row-action-visibility'
 
 export async function downloadRemoteFile(
   node: TreeNode,
@@ -74,6 +77,9 @@ export async function copyFileToOsClipboard(
 let latestRemoteUrlCopy = 0
 
 export async function copyRemoteFileUrl(node: TreeNode, worktreeId: string): Promise<void> {
+  if (!shouldShowCopyRemoteUrlAction(node, 1)) {
+    return
+  }
   const request = ++latestRemoteUrlCopy
   try {
     const guard = captureFileExplorerOperationGuard(worktreeId, node.operationOwner)

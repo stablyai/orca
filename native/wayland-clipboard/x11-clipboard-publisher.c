@@ -1,11 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
 #include "x11-clipboard-publisher.h"
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/wait.h>
 #include <unistd.h>
 
 typedef void GtkClipboard;
@@ -69,9 +71,32 @@ static int load_gtk(void) {
 int publish_x11_clipboard(const unsigned char *text, size_t length) {
     const char *display = getenv("DISPLAY");
     if (!display || !display[0]) return 78;
-    int ready = start_clipboard_owner();
+    int ready[2];
+    if (pipe(ready) < 0) return 71;
+    pid_t pid = fork();
+    if (pid < 0) { close(ready[0]); close(ready[1]); return 71; }
+    if (pid > 0) {
+        close(ready[1]);
+        char ack = 0;
+        ssize_t count;
+        do { count = read(ready[0], &ack, 1); } while (count < 0 && errno == EINTR);
+        close(ready[0]);
+        if (count == 1 && ack == 1) return 0;
+        // The owner died before acknowledging; report how, since it has no other diagnostics channel.
+        int status;
+        if (waitpid(pid, &status, 0) == pid) {
+            if (WIFEXITED(status))
+                fprintf(stderr, "X11 clipboard owner exited with status %d\n", WEXITSTATUS(status));
+            else if (WIFSIGNALED(status))
+                fprintf(stderr, "X11 clipboard owner was killed by signal %d\n", WTERMSIG(status));
+        }
+        return 71;
+    }
+    close(ready[0]);
     signal(SIGHUP, SIG_IGN);
-    // Initialize GTK only in the forked owner: its threads cannot safely survive fork.
+    // Initialize GTK only in the detached owner: its threads cannot safely survive fork.
+    alarm(2);
+    if (setsid() < 0) _exit(71);
     int devnull = open("/dev/null", O_RDWR);
     if (devnull < 0) _exit(71);
     // Keep stderr until the acknowledgement so a failed GTK start still reaches the caller.
@@ -96,12 +121,13 @@ int publish_x11_clipboard(const unsigned char *text, size_t length) {
     contents = text;
     contents_length = length;
     owned = true;
-    if (!clipboard || write(ready, "P", 1) != 1) _exit(71);
-    if (!gtk.set_data(clipboard, targets, 3, get_data, clear_data, NULL)) _exit(70);
+    if (!clipboard || !gtk.set_data(clipboard, targets, 3, get_data, clear_data, NULL)) _exit(70);
     gtk.sync(gtk.display());
     if (dup2(devnull, 2) < 0) _exit(71);
     if (devnull > 2) close(devnull);
-    acknowledge_clipboard_owner(ready);
+    if (write(ready[1], "\1", 1) != 1) _exit(71);
+    close(ready[1]);
+    alarm(0);
     if (owned) gtk.main();
     _exit(0);
 }

@@ -1,3 +1,4 @@
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { TreeNode } from '../tree/file-explorer-types'
 
@@ -48,12 +49,14 @@ export function shouldShowCopyFileAction(
 }
 
 export function shouldShowCopyRemoteUrlAction(node: TreeNode, selectionSize: number): boolean {
-  // A bare SSH target has no Git provider here. Managed servers own their runtime route.
+  // Git cannot route through a second SSH hop inside a runtime.
+  const owner = node.operationOwner
   return (
     selectionSize === 1 &&
     !node.isDirectory &&
     !node.outsideProject &&
-    (node.operationOwner?.kind === 'local' || node.operationOwner?.kind === 'runtime') &&
+    (owner?.kind === 'local' ||
+      (owner?.kind === 'runtime' && parseExecutionHostId(owner.executionHostId)?.kind !== 'ssh')) &&
     (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ !== true
   )
 }

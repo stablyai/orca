@@ -2,7 +2,6 @@ import array
 import fcntl
 import os
 import select
-import signal
 import socket
 import struct
 import subprocess
@@ -31,7 +30,6 @@ class DataControlServer:
         self.socket.listen(1)
         self.socket.settimeout(5)
         self.objects = {1: "display"}
-        self.offers = []
         self.source = None
         self.registry = None
         self.device = None
@@ -106,8 +104,6 @@ class DataControlServer:
             if self.protocol:
                 self.send(registry, 0, number(20) + string(self.protocol + "_manager_v1") + number(1))
         elif kind == "display" and opcode == 0:
-            if self.selection_event == "stall" and self.selected.is_set():
-                return
             callback = struct.unpack("=I", body)[0]
             self.send(callback, 0, number(123))
             self.send(1, 1, number(callback))
@@ -132,8 +128,6 @@ class DataControlServer:
                 self.send(self.device, 2)
             elif self.selection_event == "seat removal":
                 self.send(self.registry, 1, number(10))
-        elif kind == "source" and opcode == 0:
-            self.offers.append(body[4:].rstrip(b"\0").decode())
         elif kind != "source":
             raise RuntimeError(f"Unexpected request {kind}/{opcode}")
 
@@ -144,19 +138,19 @@ class DataControlServer:
             raise RuntimeError("Helper exited without publishing a source")
         return result
 
-    def request_paste(self, pipe_size=None, mime="text/plain;charset=utf-8"):
+    def request_paste(self, pipe_size=None):
         reader, writer = os.pipe()
         try:
             if pipe_size:
                 # Python 3.8 omits this Linux UAPI constant.
                 fcntl.fcntl(writer, getattr(fcntl, "F_SETPIPE_SZ", 1031), pipe_size)
-            self.send(self.source, 0, string(mime) + number(0), writer)
+            self.send(self.source, 0, string("text/plain;charset=utf-8") + number(0), writer)
         finally:
             os.close(writer)
         return reader
 
-    def paste(self, mime="text/plain;charset=utf-8"):
-        reader = self.request_paste(mime=mime)
+    def paste(self):
+        reader = self.request_paste()
         result = bytearray()
         deadline = time.monotonic() + 3
         try:
@@ -171,57 +165,19 @@ class DataControlServer:
 
 
 class ClipboardProtocolTests(unittest.TestCase):
-    def test_secret_owner_expires_without_reclaiming_selection(self):
-        with tempfile.TemporaryDirectory() as directory, DataControlServer("ext_data_control") as server:
-            # Accelerate only the one-minute owner alarm, leaving startup deadlines intact.
-            library = os.path.join(directory, "expiry.so")
-            source = os.path.join(directory, "expiry.c")
-            with open(source, "w") as file:
-                file.write("""#define _GNU_SOURCE
-#include <dlfcn.h>
-unsigned alarm(unsigned seconds) {
-    unsigned (*actual)(unsigned) = dlsym(RTLD_NEXT, "alarm");
-    return actual(seconds == 60 ? 1 : seconds);
-}
-""")
-            subprocess.run(["cc", "-shared", "-fPIC", source, "-ldl", "-o", library], check=True, timeout=10)
-            result = subprocess.run([BINARY, "--secret"], input=b"synthetic",
-                                    env={**server.environment(), "LD_PRELOAD": library}, timeout=5)
-            self.assertEqual(result.returncode, 0)
-            self.assertIn("x-kde-passwordManagerHint", server.offers)
-            self.assertEqual(server.paste("x-kde-passwordManagerHint"), b"secret")
-            self.assertEqual(server.paste(), b"synthetic")
-            self.assertTrue(server.disconnected.wait(3))
-
     def test_preserves_bytes_and_serves_repeated_pastes(self):
         text = ("遥か\r\nline two\n" * 20000).encode()
         with DataControlServer("ext_data_control") as server:
             self.assertEqual(server.copy(text).returncode, 0)
-            self.assertNotIn("x-kde-passwordManagerHint", server.offers)
             self.assertEqual(server.paste(), text)
             self.assertEqual(server.paste(), text)
             server.send(server.source, 1)
 
 
     def test_replacement_during_ack_is_success_but_device_loss_is_failure(self):
-        for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70), ("stall", 70)):
+        for event, status in (("cancelled", 0), ("finished", 70), ("seat removal", 70)):
             with self.subTest(event=event), DataControlServer("ext_data_control", event) as server:
                 self.assertEqual(server.copy(b"copy").returncode, status)
-                self.assertTrue(server.disconnected.wait(1))
-
-    def test_stopped_supervisor_group_includes_unsynchronized_owner(self):
-        with DataControlServer("ext_data_control", "stall") as server:
-            with subprocess.Popen([BINARY], env=server.environment(), stdin=subprocess.PIPE,
-                                  start_new_session=True) as supervisor:
-                supervisor.stdin.write(b"synthetic")
-                supervisor.stdin.close()
-                try:
-                    self.assertTrue(server.selected.wait(2))
-                    supervisor.send_signal(signal.SIGSTOP)
-                    _, status = os.waitpid(supervisor.pid, os.WUNTRACED)
-                    self.assertTrue(os.WIFSTOPPED(status))
-                finally:
-                    os.killpg(supervisor.pid, signal.SIGKILL)
                 self.assertTrue(server.disconnected.wait(1))
 
     def test_owner_startup_failure_reaches_the_parent(self):
@@ -232,43 +188,17 @@ unsigned alarm(unsigned seconds) {
                 file.write('''#define _GNU_SOURCE
 #include <dlfcn.h>
 #include <unistd.h>
-#include <stdlib.h>
-#include <stdio.h>
 pid_t fork(void) {
     pid_t (*actual)(void) = dlsym(RTLD_NEXT, "fork");
     pid_t pid = actual();
-    if (pid == 0) {
-        if (!getenv("STALL_OWNER")) _exit(71);
-        FILE *file = fopen(getenv("STALL_OWNER"), "w");
-        fprintf(file, "%d", (int)getpid());
-        fclose(file);
-        sleep(3);
-    }
+    if (pid == 0) _exit(71);
     return pid;
 }
 ''')
             subprocess.run(["cc", "-shared", "-fPIC", source, "-ldl", "-o", library], check=True, timeout=10)
-            for protocol in ("ext_data_control", "zwlr_data_control"):
-                with self.subTest(protocol=protocol), DataControlServer(protocol) as server:
-                    self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 72)
-                    self.assertTrue(server.disconnected.wait(1))
-                    self.assertFalse(server.selected.is_set())
-
-            pid_file = os.path.join(directory, "owner.pid")
-            for protocol in ("ext_data_control", None):
-                with self.subTest(stall=protocol), DataControlServer(protocol) as server:
-                    result = server.copy(b"old", {"LD_PRELOAD": library, "STALL_OWNER": pid_file,
-                                                  "DISPLAY": ":65534"})
-                    self.assertEqual(result.returncode, 72)
-                    with open(pid_file) as owner, self.assertRaises(ProcessLookupError):
-                        os.kill(int(owner.read()), 0)
-                    os.unlink(pid_file)
-                    self.assertFalse(server.selected.is_set())
-
-    def test_no_data_control_and_no_x11_display_preserves_selection(self):
-        with DataControlServer(None) as server:
-            self.assertEqual(server.copy(b"copy", {"DISPLAY": ""}).returncode, 78)
-            self.assertFalse(server.selected.is_set())
+            with DataControlServer("ext_data_control") as server:
+                self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 71)
+                self.assertTrue(server.disconnected.wait(1))
 
 
     def test_stalled_receiver_does_not_block_cancellation(self):

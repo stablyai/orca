@@ -260,15 +260,9 @@ export function registerClipboardHandlers(
   })
   ipc.handle('clipboard:writeSecretText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)
-    // A persistence manager can retain a native selection after its owner exits.
-    let clearsLater = false
-    await publishClipboardText(text, {
-      scheduleClear: (value) => {
-        clearSecretFromClipboard(value)
-        clearsLater = true
-      }
-    })
-    return { clearsLater }
+    await publishClipboardText(text, 'ordinary')
+    clearSecretFromClipboard(text)
+    return { clearsLater: true }
   })
   ipc.handle('clipboard:writeTerminalText', async (event, text: string) => {
     assertTrustedClipboardTextSender(event)

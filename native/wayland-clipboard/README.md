@@ -43,8 +43,7 @@ existing paths; this helper accepts text for the regular clipboard only.
 
 The helper accepts up to 16 MiB of UTF-8 on stdin, publishes, and detaches after
 an owner-startup acknowledgement. The owner serves subsequent paste requests and
-exits when replaced or disconnected. With `--secret`, both native backends also
-exit after one minute without claiming the selection again. Data-control transfers are bounded to eight
+exits when replaced or disconnected. Data-control transfers are bounded to eight
 readers and expire after two seconds without progress. AppImage launches stage a
 private, content-addressed executable outside its install directory so AppImage
 unmounts and updates cannot invalidate the owner's executable. Its environment
@@ -78,17 +77,9 @@ runtime test on their target architecture. The X server and clipboard tools in
 the build image are test dependencies only.
 
 Exit codes: 64 invalid arguments, 65 oversized/input failure, 69 unavailable
-library/display, 70 uncertain publication, 72 failure before claiming the selection, and
+library/display, 70 publication/protocol failure, 71 owner startup failure, and
 78 unsupported compositor. `--probe` checks data-control support only and writes
-nothing. It does not probe the GTK fallback.
-
-The helper supervises both backends under a two-second startup deadline. After
-fork, the parent enforces it. The child signals before attempting a claim
-and again after synchronization. On failure the parent kills and reaps the
-child before reporting the outcome. If the parent stalls, the caller stops the
-process group after three seconds and waits for it to become quiescent. The owner
-leaves this group only after synchronization. Secret expiry cannot remove copies
-retained by a clipboard manager, so the UI also prompts for manual clearing.
+nothing; it does not probe the GTK fallback.
 
 OSC 52 received from local, folder or SSH terminals uses the publisher on the
 **desktop client**, never on the terminal's execution host. This does not fix
