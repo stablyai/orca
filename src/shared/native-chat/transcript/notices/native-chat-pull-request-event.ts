@@ -3,11 +3,11 @@ import {
   revisedInPlace
 } from '../../../agent-session/view/revised-in-place-lists'
 import { parseAgentJournalItemKey } from '../../../agent-session/journal/agent-session-journal-item-key'
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from './native-chat-pull-request-bot-post-presentation'
 import type { NativeChatMessage } from '../../native-chat-types'
 
 /** A host status line about a finished CI result on a pull request a chat opened or pushed to. */
 export const PULL_REQUEST_EVENT_PRESENTATION = 'pull-request-event'
-export const PULL_REQUEST_BOT_POST_PRESENTATION = 'pull-request-bot-post'
 
 export function isPullRequestNoticePresentation(presentation: string | undefined): boolean {
   return (

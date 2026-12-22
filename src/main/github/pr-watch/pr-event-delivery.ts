@@ -1,7 +1,7 @@
+import { PULL_REQUEST_BOT_POST_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-bot-post-presentation'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   PULL_REQUEST_EVENT_PRESENTATION,
-  PULL_REQUEST_BOT_POST_PRESENTATION,
   pullRequestEventClientMessageId,
   pullRequestEventText
 } from '../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
