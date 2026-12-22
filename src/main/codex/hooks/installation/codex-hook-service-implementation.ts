@@ -220,15 +220,14 @@ export class CodexHookService {
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    const failed = await reconcileCodexHooks({ convertOlderForms: true })
     let scriptFailure: AgentHookInstallStatus | undefined
     try {
-      // The repair writes the script before new entries; this replaces a stale one it did not touch.
       writeManagedScript(getManagedScriptPath(), getManagedScript())
     } catch (error) {
       scriptFailure = errorStatus('codex', error)
       console.warn('[codex-hook-service] could not write the Codex hook script:', error)
     }
+    const failed = await reconcileCodexHooks({ convertOlderForms: true })
     await cleanupLegacyManagedHookRepresentations()
     const status = this.getStatus(undefined, failed?.home)
     // Without entries nothing runs the script, so the ordinary status says it all.
