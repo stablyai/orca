@@ -3452,9 +3452,6 @@
     "openIn": {
       "labelRequired": "Gib eine Menübeschriftung ein, um diese App zu speichern.",
       "commandRequired": "Gib einen Terminalbefehl ein, um diese App zu speichern."
-    },
-    "sidebarSections": {
-      "projects": "Projekte und Arbeitsbereiche"
     }
   },
   "menu": {

@@ -3443,9 +3443,6 @@
     "openIn": {
       "labelRequired": "請輸入選單標籤以儲存此應用程式。",
       "commandRequired": "請輸入終端機命令以儲存此應用程式。"
-    },
-    "sidebarSections": {
-      "projects": "專案和工作區"
     }
   },
   "menu": {

@@ -2374,9 +2374,6 @@
     "openIn": {
       "labelRequired": "이 앱을 저장하려면 메뉴 레이블을 입력하세요.",
       "commandRequired": "이 앱을 저장하려면 터미널 명령을 입력하세요."
-    },
-    "sidebarSections": {
-      "projects": "프로젝트 및 워크스페이스"
     }
   },
   "menu": {
