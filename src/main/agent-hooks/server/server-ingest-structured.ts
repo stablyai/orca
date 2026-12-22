@@ -79,22 +79,13 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       throw new Error('Structured status does not match its trusted owner subject')
     }
     const previous = this.canonicalStatusStore.getParent(parsed)
-    if (!summary.status) {
-      if (!previous || previous.status) {
-        this.canonicalStatusStore.applyMutation({
-          parent: { subject: parsed, firstObservedAt: previous?.firstObservedAt ?? Date.now() }
-        })
-        if (previous?.status) {
-          this.dropStructuredStatusRow(parsed, previous.status, notify)
-        }
-      }
-      return
-    }
     const priorStatus = previous?.status
     // Read canonical children; the summary's task list loses information.
     const childWork = this.canonicalStatusStore.getChildren(parsed)
+    // Before its first request a chat reads as a TUI after SessionStart: an idle session boundary, not a finished turn.
+    const opened = !summary.status
     const agentStatus = structuredAgentSessionAgentStatus({
-      status: summary.status,
+      status: summary.status ?? 'idle',
       childWork,
       turnOutcome: summary.turnOutcome,
       ...(summary.stopping ? { stopping: summary.stopping } : {}),
@@ -104,9 +95,14 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
         : {})
     })
     const { state, workingMode } = agentStatus
+    const sessionBoundary = opened && state === 'done'
     // Journal dates preserve main-agent continuity across republishing after restart.
+    const previousMainAgent =
+      priorStatus && Boolean(priorStatus.sessionBoundary) === sessionBoundary
+        ? priorStatus.mainAgent
+        : undefined
     const mainAgent = continueMainAgentStatus(
-      priorStatus?.mainAgent,
+      previousMainAgent,
       structuredAgentSessionDatedMainAgent(agentStatus.mainAgent, summary),
       summary.updatedAt
     )
@@ -132,6 +128,7 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       mainAgent,
       // Older readers use interrupted instead of mainAgent.
       interrupted: mainAgentTurnInterrupted(mainAgent),
+      ...(sessionBoundary ? { sessionBoundary: true as const } : {}),
       prompt: summary.latestPrompt,
       agentType: summary.agent,
       ...(summary.model ? { model: summary.model } : {}),
@@ -148,7 +145,9 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       // Monitoring becoming a real turn must restart the clock even if state remains working.
       stateStartedAt:
         structuredAgentSessionRowStateStartedAt({ state, mainAgent }, summary) ??
-        (priorStatus?.state === state && priorStatus.workingMode === workingMode
+        (priorStatus?.state === state &&
+        priorStatus.workingMode === workingMode &&
+        Boolean(priorStatus.sessionBoundary) === sessionBoundary
           ? priorStatus.stateStartedAt
           : summary.updatedAt),
       observation: {
