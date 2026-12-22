@@ -70,6 +70,8 @@ export async function verifyProfileIdentity(token: string, signal: AbortSignal) 
     : (res.body?.cancel().then(() => null) ?? null)
 }
 
+export const SIGN_IN_AGAIN = 'Sign in again to use this Antigravity account.'
+
 export async function readManagedLogin(
   state: ProfileAccounts,
   id: string,
@@ -77,7 +79,7 @@ export async function readManagedLogin(
   data = getProfileUserDataPath()
 ) {
   const saved = state.byId.get(id)
-  ensure(saved && !saved.needsReauth, 'Sign in again to use this Antigravity account.')
+  ensure(saved && !saved.needsReauth, SIGN_IN_AGAIN)
   const dir = await paths.requireAntigravityProfile(data, id, home)
   await paths.assertCommitted(dir)
   const cred = await profileCredential(dir)

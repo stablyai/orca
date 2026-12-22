@@ -223,7 +223,8 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
         app,
         user,
         isGoogle(auth.method),
-        resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env)
+        resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env),
+        role === 'chat'
       )
       if (copied === 'pending') {
         const error = new Error('Antigravity is switching accounts; try again in a moment.')
