@@ -473,7 +473,7 @@ describe('TUI native chat model catalog enrichment', () => {
     unsubscribeRemounted()
   })
 
-  it('replaces the settled Claude listing on explicit demand after a configuration switch', async () => {
+  it('waits on a cold Claude listing, then re-reads it after expiry', async () => {
     const context = localContext()
     mockCallStructuredAgentSession
       .mockResolvedValueOnce({
@@ -505,16 +505,20 @@ describe('TUI native chat model catalog enrichment', () => {
       readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
     ).toEqual(['claude-sonnet-4-6'])
 
+    // After 15m expiry, Claude re-reads like Codex and picks up newly offered models.
     mockCallStructuredAgentSession.mockResolvedValueOnce({
       origin: 'probe',
       fetchedAt: Date.now(),
-      models: [modelRow('gateway/custom', 'Custom', true)]
+      models: [
+        modelRow('claude-sonnet-4-6', 'Sonnet 4.6', true),
+        modelRow('claude-opus-5-6', 'Opus 5.6')
+      ]
     } satisfies AgentSessionModelCatalogResult)
+    vi.advanceTimersByTime(EXPIRING_AGENT_MODEL_LISTING_TTL_MS)
     ensureNativeChatModelEnrichment({
       agent: 'claude',
       hostKey: LOCAL_COMMIT_MESSAGE_HOST_KEY,
       usesHostCatalog: true,
-      refreshOnDemand: true,
       discover: (callbacks) =>
         startNativeChatCatalogModelDiscovery(
           'claude',
@@ -524,16 +528,23 @@ describe('TUI native chat model catalog enrichment', () => {
         )
     })
     await flushMicrotasks()
+    expect(mockCallStructuredAgentSession).toHaveBeenCalledTimes(3)
     expect(
       readNativeChatEnrichedModels('claude', LOCAL_COMMIT_MESSAGE_HOST_KEY)?.map((m) => m.id)
-    ).toEqual(['gateway/custom'])
+    ).toEqual(['claude-sonnet-4-6', 'claude-opus-5-6'])
   })
 
-  it('keeps remote discovery on its owning host when refreshing', async () => {
+  it('never re-probes SSH, WSL, paired remote, or custom-command hosts on picker open or expiry', async () => {
+    const customCmdContext = localContext({
+      agentCmdOverrides: { codex: '/custom/codex' }
+    })
+
+    // Codex on SSH/WSL/paired/custom-command makes zero probes.
     for (const [hostKey, ctx] of [
       ['ssh:conn-1', localContext()],
       ['wsl:Ubuntu', localContext()],
-      ['runtime:env-1', localContext()]
+      ['runtime:env-1', localContext()],
+      [LOCAL_COMMIT_MESSAGE_HOST_KEY, customCmdContext]
     ] as const) {
       ensureNativeChatModelEnrichment({
         agent: 'codex',
@@ -548,7 +559,7 @@ describe('TUI native chat model catalog enrichment', () => {
     expect(mockCallStructuredAgentSession).not.toHaveBeenCalled()
     expect(mockDiscoverRuntimeCommitMessageModels).not.toHaveBeenCalled()
 
-    // A WSL listing must not be replaced by the local Claude catalog.
+    // Claude on WSL (listModels enabled, non-host-catalog) probes at most once and never re-probes.
     mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({
       success: true,
       catalogOrigin: 'probe',
@@ -565,11 +576,7 @@ describe('TUI native chat model catalog enrichment', () => {
     await flushMicrotasks()
     expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
 
-    mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({
-      success: true,
-      catalogOrigin: 'probe',
-      models: [{ id: 'gateway/wsl', label: 'WSL' }]
-    })
+    vi.advanceTimersByTime(EXPIRING_AGENT_MODEL_LISTING_TTL_MS * 2)
     ensureNativeChatModelEnrichment({
       agent: 'claude',
       hostKey: 'wsl:Ubuntu',
@@ -579,8 +586,6 @@ describe('TUI native chat model catalog enrichment', () => {
         startNativeChatCatalogModelDiscovery('claude', wslCtx, 'wsl:Ubuntu', callbacks)
     })
     await flushMicrotasks()
-    expect(readNativeChatEnrichedModels('claude', 'wsl:Ubuntu')?.map((m) => m.id)).toEqual([
-      'gateway/wsl'
-    ])
+    expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
   })
 })

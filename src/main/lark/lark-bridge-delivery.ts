@@ -12,7 +12,8 @@ import {
   type LarkCard2
 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
-import { LarkApiError } from './lark-http-transport'
+import { isLarkTransientError, LarkApiError } from './lark-http-transport'
+import { larkMentionNote } from './lark-mentions'
 import {
   larkConversationExternalId,
   parseLarkConversationExternalId,
@@ -72,16 +73,20 @@ export function buildConnectorAsker(
   options?: { context?: ConnectorContextItem[]; senderName?: string; note?: string }
 ): ConnectorAsker {
   const name = options?.senderName ?? routed.senderName
+  const tagged = larkMentionNote(routed.event, routed.app.botOpenId)
+  const note = [tagged, options?.note].filter(Boolean).join('\n')
   return {
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
     role: routed.role,
+    ...(routed.via ? { via: routed.via } : {}),
+    ...(routed.event.senderType === 'user' ? {} : { app: true as const }),
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
     context:
       options?.context ??
       routed.teammateContext.map((line) => localConnectorContextItem(line, null)),
-    ...(options?.note ? { note: options.note } : {})
+    ...(note ? { note } : {})
   }
 }
 
@@ -89,13 +94,13 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
+  !isLarkTransientError(error) &&
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
-  error.httpStatus !== 429 &&
   error.httpStatus !== 401
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
-async function replyPreferringThread<T>(
+export async function replyPreferringThread<T>(
   reply: (inThread: boolean) => Promise<T>,
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
@@ -219,8 +224,7 @@ export async function deliverLarkCard(
 export async function deliverLarkAnswer(
   client: LarkRestClient,
   target: LarkDeliveryTarget,
-  markdown: string,
-  footerText: string,
+  answer: Parameters<typeof prepareAnswerDelivery>[0],
   options: {
     replyInThreadDisabled: Set<string>
     uuid?: string
@@ -228,7 +232,7 @@ export async function deliverLarkAnswer(
     statusCardMessageId?: string
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({ markdown, footerText })
+  const delivery = prepareAnswerDelivery(answer)
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }

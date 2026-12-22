@@ -84,7 +84,18 @@ it('refuses a queued combined save without applying the theme or blocking later 
     .mockReturnValueOnce('member')
     .mockReturnValue('off')
   await expect(
-    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
+    handleSettingsSet(
+      store,
+      undefined,
+      event,
+      { agentCliUpdateMode: 'auto', theme: 'dark' },
+      undefined,
+      {
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        }
+      }
+    )
   ).rejects.toThrow('managed')
   expect(nativeTheme.themeSource).toBe(previous)
   policy.mockReturnValue('member')
@@ -94,11 +105,23 @@ it('refuses a queued combined save without applying the theme or blocking later 
 
 it('keeps a newer theme when an older combined save finishes', async () => {
   const store = createStore()
+  const themeEffects = {
+    onThemeChanged: (theme: typeof nativeTheme.themeSource) => {
+      nativeTheme.themeSource = theme
+    }
+  }
   vi.spyOn(store, 'updateSettingsAndFlush').mockImplementationOnce(async (updates) => {
     const saved = store.updateSettings(updates)
-    await handleSettingsSet(store, undefined, event, { theme: 'light' })
+    await handleSettingsSet(store, undefined, event, { theme: 'light' }, undefined, themeEffects)
     return saved
   })
-  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
+  await handleSettingsSet(
+    store,
+    undefined,
+    event,
+    { agentCliUpdateMode: 'remind', theme: 'dark' },
+    undefined,
+    themeEffects
+  )
   expect(nativeTheme.themeSource).toBe('light')
 })

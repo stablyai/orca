@@ -454,7 +454,8 @@
       "removeFile": "{{name}} entfernen",
       "uploadingImage": "Bild wird hochgeladen",
       "removeImage": "Bild entfernen",
-      "uploadingFile": "{{name}} wird hochgeladen"
+      "uploadingFile": "{{name}} wird hochgeladen",
+      "imageNumber": "Bild #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Warten auf Terminal…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff kopieren",
       "diffGap": "Nicht angezeigte Zeilen",
-      "diffTruncated": "Diff gekürzt"
+      "diffTruncated": "Diff gekürzt",
+      "linesAdded": "Hinzugefügte Zeilen",
+      "linesRemoved": "Entfernte Zeilen"
     },
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
@@ -1758,7 +1761,10 @@
     "unknown": "Unbekannt",
     "waitingForHost": "Warten auf Host…",
     "connectingToHost": "Verbindung zum Host wird hergestellt…",
-    "loading": "Wird geladen…"
+    "loading": "Wird geladen…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} und {{last}}",
+    "listOr": "{{head}} oder {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6406,6 +6412,7 @@
       "setupSubtitle": "Für {{name}} muss vor dem Erstellen dieses Arbeitsbereichs eine Einrichtungsoption gewählt werden.",
       "setupTitle": "Einrichtungsskript ausführen?",
       "skipSetupAndCreate": "Ohne Einrichtung erstellen",
+      "loadApprovalsFailed": "Die aktuellen Genehmigungen für orca.yaml konnten nicht geladen werden.",
       "trustFailed": "Das Einrichtungsskript konnte nicht als vertrauenswürdig markiert werden."
     },
     "worktreeCreateRetry": {
@@ -7310,7 +7317,7 @@
       "offlineSeenJustNow": "Offline · gerade eben gesehen",
       "seenAgo": "Zuletzt vor {{ago}} gesehen",
       "seenJustNow": "Gerade eben gesehen",
-      "clear": "Leeren",
+      "clearAll": "Alle leeren",
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} benötigt dich",
@@ -9053,8 +9060,9 @@
       "groupAttachFailed": "Die Dateien konnten nicht angehängt werden. Sende gleich noch einmal.",
       "groupMentionAmbiguous": "Korrigiere die mehrdeutige Bot-Erwähnung vor dem Senden.",
       "groupMentionUnavailable": "Korrigiere die nicht verfügbare oder mehrdeutige Bot-Erwähnung vor dem Senden.",
-      "groupReplierNotMember": "Wähle unter Antworten im Raum ein aktuelles Raummitglied.",
+      "groupReplierNotMember": "Wähle zuerst unter „Antworten:“ ein Raummitglied aus.",
       "groupMailNeverStarted": "Diese Nachricht hat nie einen Durchgang gestartet.",
+      "groupRemoteCompact": "{{name}} läuft auf {{host}} und kann deshalb von hier aus nicht komprimiert werden.",
       "groupRemoteUnreachable": "{{host}} war nicht erreichbar. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} war nicht erreichbar. {{detail}} Poste erneut, um es noch einmal zu versuchen.",
       "composioKeyCantCreateSessions": "Dieser Composio-Schlüssel kann keine Sitzungen erstellen. Er benötigt {{permission}}.",
@@ -10317,7 +10325,14 @@
     "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstellen Sie einen Arbeitsbereich, dann erscheint er hier.",
-    "search": "Arbeitsbereiche suchen"
+    "search": "Arbeitsbereiche suchen",
+    "simple": {
+      "children_one": "{{count}} untergeordneter Workspace",
+      "children_other": "{{count}} untergeordnete Workspaces",
+      "more": "{{count}} weitere",
+      "pullRequest": "Pull Request {{state}}",
+      "showFewer": "Weniger anzeigen"
+    }
   },
   "crashReport": {
     "sent": "Absturzbericht gesendet.",

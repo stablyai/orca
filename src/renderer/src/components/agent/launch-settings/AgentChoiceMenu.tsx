@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, ChevronRight, Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem } from '../../ui/select'
 import {
@@ -28,7 +28,6 @@ export function AgentChoiceMenu({
   hint,
   value,
   choices,
-  refreshing,
   disabled,
   row,
   onChange,
@@ -39,7 +38,6 @@ export function AgentChoiceMenu({
   value: string
   /** Legacy choices fold under one row that expands them in place. */
   choices: readonly AgentChoice[]
-  refreshing?: boolean
   disabled?: boolean
   row: boolean
   onChange: (value: string) => void
@@ -90,10 +88,7 @@ export function AgentChoiceMenu({
     )
     return (
       <div className="flex min-h-7 min-w-0 items-center justify-between gap-3">
-        <span className="text-xs text-muted-foreground">
-          {label}
-          {hint ? <span className="block">{hint}</span> : null}
-        </span>
+        <span className="text-xs text-muted-foreground">{label}</span>
         <DropdownMenu
           onOpenChange={(open) => {
             if (open) {
@@ -108,15 +103,10 @@ export function AgentChoiceMenu({
               variant="outline"
               size="xs"
               aria-label={`${label}: ${current}`}
-              aria-busy={refreshing}
               className="min-w-0 max-w-full"
             >
               <span className="truncate text-xs">{current}</span>
-              {refreshing ? (
-                <Loader2 className="size-3 shrink-0 animate-spin" />
-              ) : (
-                <ChevronDown className="size-3 shrink-0" />
-              )}
+              <ChevronDown className="size-3 shrink-0" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" collisionPadding={8} className="w-80">

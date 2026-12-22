@@ -2,6 +2,7 @@ import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getAgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/agent-session-option-catalog'
+import { expiresAgentModelListing } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   takeNativeChatStatusReport,
   type NativeChatStatusReportMemory
@@ -74,8 +75,7 @@ export function useNativeChatSessionOptions(args: {
             agent,
             discoveryContext.runtime,
             discoveryContext.hostKey,
-            callbacks,
-            refreshOnDemand
+            callbacks
           )
       })
     },
@@ -91,7 +91,7 @@ export function useNativeChatSessionOptions(args: {
       ? readNativeChatEnrichedModels(agent, discoveryContext.hostKey)
       : null
     const demandModelCatalog =
-      discoveryContext && (usesHostCatalog || getAgentSessionOptionCatalog(agent)?.listModels)
+      discoveryContext && usesHostCatalog && expiresAgentModelListing(agent)
         ? () => requestEnrichment(true)
         : undefined
     return createNativeChatPtySessionOptions({

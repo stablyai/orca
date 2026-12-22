@@ -146,10 +146,9 @@ export async function resolveAgentModelCatalogScope(
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
   const recovering =
     !savedOnly() &&
-    (params.relistRequested() ||
-      (resolved
-        ? deps.store.probeDue(scopeKey(resolved))
-        : !deps.store.hasActiveFailure(refusedKey)))
+    (resolved
+      ? deps.store.probeDue(scopeKey(resolved))
+      : params.relistRequested() || !deps.store.hasActiveFailure(refusedKey))
   if (recovering) {
     params.onRecover()
     resolved = await resolve('recover')

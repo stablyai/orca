@@ -454,7 +454,8 @@
       "removeFile": "「{{name}}」を削除",
       "uploadingImage": "画像をアップロード中",
       "removeImage": "画像を削除",
-      "uploadingFile": "「{{name}}」をアップロード中"
+      "uploadingFile": "「{{name}}」をアップロード中",
+      "imageNumber": "画像 #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "ターミナルを待っています…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "差分をコピー",
       "diffGap": "行を省略",
-      "diffTruncated": "差分切り捨て"
+      "diffTruncated": "差分切り捨て",
+      "linesAdded": "追加行数",
+      "linesRemoved": "削除行数"
     },
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
@@ -1754,7 +1757,10 @@
     "unknown": "不明",
     "waitingForHost": "ホストの接続待ち…",
     "connectingToHost": "ホストに接続中…",
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "listSeparator": "、",
+    "listAnd": "{{head}}と{{last}}",
+    "listOr": "{{head}}または{{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6402,6 +6408,7 @@
       "setupSubtitle": "{{name}} でこのワークスペースを作成する前に、セットアップの実行有無を選択してください。",
       "setupTitle": "セットアップスクリプトを実行しますか?",
       "skipSetupAndCreate": "セットアップなしで作成",
+      "loadApprovalsFailed": "現在の orca.yaml の承認状態を読み込めませんでした。",
       "trustFailed": "セットアップスクリプトの信頼設定に失敗しました。"
     },
     "worktreeCreateRetry": {
@@ -7306,7 +7313,7 @@
       "offlineSeenJustNow": "オフライン · 最終確認 たった今",
       "seenAgo": "最終確認 {{ago}}前",
       "seenJustNow": "最終確認 たった今",
-      "clear": "クリア",
+      "clearAll": "すべてクリア",
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",
@@ -9049,8 +9056,9 @@
       "groupAttachFailed": "ファイルを添付できませんでした。少ししてからもう一度送信してください。",
       "groupMentionAmbiguous": "送信する前に、あいまいなボットのメンションを修正してください。",
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
-      "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
+      "groupReplierNotMember": "先に「返信:」でルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
+      "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
@@ -10313,7 +10321,14 @@
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",
-    "search": "ワークスペースを検索"
+    "search": "ワークスペースを検索",
+    "simple": {
+      "children_one": "子ワークスペース {{count}} 件",
+      "children_other": "子ワークスペース {{count}} 件",
+      "more": "ほか {{count}} 件",
+      "pullRequest": "プルリクエスト {{state}}",
+      "showFewer": "表示を減らす"
+    }
   },
   "crashReport": {
     "sent": "クラッシュレポートが送信されました。",

@@ -30,6 +30,24 @@ describe('decodeOmpTranscriptLine', () => {
     ])
   })
 
+  it('keeps the first indent of saved OMP text and thinking blocks while dropping edge blank lines', () => {
+    const line = JSON.stringify({
+      type: 'message',
+      id: 'm-indent',
+      message: {
+        role: 'assistant',
+        content: [
+          { type: 'thinking', thinking: '\n\n  plan step\n' },
+          { type: 'text', text: '    indented()\n\n' }
+        ]
+      }
+    })
+    expect(decodeOmpTranscriptLine(line, 'fallback')?.blocks).toEqual([
+      { type: 'text', text: '  plan step' },
+      { type: 'text', text: '    indented()' }
+    ])
+  })
+
   it('preserves callId on toolCall and toolResult blocks for pairing in imported history', () => {
     const callLine = JSON.stringify({
       type: 'message',

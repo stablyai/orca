@@ -17,10 +17,7 @@ import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-cha
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { usesModelSpecificAcpEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import {
-  demandAgentPickerModelEfforts,
-  retryAgentPickerCatalog
-} from './agent-launch-picker-acquisition'
+import { demandAgentPickerModelEfforts } from './agent-launch-picker-acquisition'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   agentPickerEntryOptions,
@@ -50,21 +47,6 @@ export function useAgentLaunchSetupState(
     () => ({ language, state: agentLaunchSetupState(entry, draft, disabled, effortDefault) }),
     [language, entry, draft, disabled, effortDefault]
   ).state
-}
-
-export function useRefreshSetupModels({ ownerKey, agent }: AgentPickerEntry): void {
-  useEffect(() => {
-    // The parent subscribes to the shared picker after the pane mounts.
-    let closed = false
-    queueMicrotask(() => {
-      if (!closed && ownerKey) {
-        retryAgentPickerCatalog(ownerKey, agent, true)
-      }
-    })
-    return () => {
-      closed = true
-    }
-  }, [ownerKey, agent])
 }
 
 /** Demands per-model effort discovery when a picker selects a model whose efforts are unknown. */

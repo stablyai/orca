@@ -47,14 +47,11 @@ function shouldRefreshSettledEntry(
   entry: CatalogEnrichmentEntry,
   now: number
 ): boolean {
-  if (args.refreshOnDemand) {
-    return true
-  }
-  // Passive mounts still honor the host's expiry policy.
+  // Only expiring local host-catalog agents re-read after settling; SSH/WSL and non-expiring agents stay settled.
   if (args.usesHostCatalog !== true || !expiresAgentModelListing(args.agent)) {
     return false
   }
-  if (entry.settledAt === null) {
+  if (args.refreshOnDemand === true || entry.settledAt === null) {
     return true
   }
   const age = now - entry.settledAt

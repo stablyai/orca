@@ -1,8 +1,6 @@
 import type { AgentSessionModelCatalogResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '../requests/structured-agent-session-call'
-import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
-import { AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { modelMenuRequestContext, subscribeModelMenuInvalidation } from './model-menu-invalidation'
 
 export type ModelMenuReadScope = {
@@ -19,16 +17,6 @@ type Request = {
   completion: Promise<AgentSessionModelCatalogResult>
 }
 const pending = new Map<string, Request>()
-
-/** Older hosts reject both parameters. A refresh must wait for the listing it starts. */
-export async function modelMenuRefreshParams(target: RuntimeClientTarget) {
-  return (await structuredAgentSessionHostSupports(
-    target,
-    AGENT_SESSION_MODEL_CATALOG_RELIST_RUNTIME_CAPABILITY
-  ))
-    ? { relist: true as const, waitForListing: true as const }
-    : {}
-}
 
 /** Shares only identical outstanding transport, never completed rows or opposite phases. */
 export async function readModelMenuCatalog(

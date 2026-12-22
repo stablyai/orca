@@ -454,7 +454,8 @@
       "removeFile": "{{name}} dosyasını kaldır",
       "removeImage": "Görseli kaldır",
       "uploadingFile": "{{name}} yükleniyor",
-      "uploadingImage": "Görsel yükleniyor"
+      "uploadingImage": "Görsel yükleniyor",
+      "imageNumber": "Görsel #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Terminal bekleniyor…"
@@ -462,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff'i kopyala",
       "diffGap": "Gösterilmeyen satırlar",
-      "diffTruncated": "Diff kısaltıldı"
+      "diffTruncated": "Diff kısaltıldı",
+      "linesAdded": "Eklenen satır sayısı",
+      "linesRemoved": "Silinen satır sayısı"
     },
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
@@ -1758,7 +1761,10 @@
       "title": "Eşleşme yok",
       "clearSearch": "Aramayı temizle"
     },
-    "loading": "Yükleniyor…"
+    "loading": "Yükleniyor…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} ve {{last}}",
+    "listOr": "{{head}} veya {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -6322,6 +6328,7 @@
       "setupSubtitle": "Bu çalışma alanını oluşturmadan önce {{name}} için bir kurulum seçeneği belirlemeniz gerekiyor.",
       "setupTitle": "Kurulum Betiği Çalıştırılsın mı?",
       "skipSetupAndCreate": "Kurulum yapmadan oluştur",
+      "loadApprovalsFailed": "Geçerli orca.yaml onayları yüklenemedi.",
       "trustFailed": "Kurulum betiği güvenilir olarak işaretlenemedi."
     },
     "worktreeCreateRetry": {
@@ -9437,8 +9444,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
@@ -9939,7 +9947,7 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle",
+      "clearAll": "Tümünü temizle",
       "idle": "Boşta",
       "results": "Sonuçlar",
       "needYouCount_one": "{{count}} sizi bekliyor",
@@ -10261,7 +10269,14 @@
     "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
-    "search": "Çalışma alanlarında ara"
+    "search": "Çalışma alanlarında ara",
+    "simple": {
+      "children_one": "{{count}} alt çalışma alanı",
+      "children_other": "{{count}} alt çalışma alanı",
+      "more": "{{count}} tane daha",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Daha az göster"
+    }
   },
   "workspaceRepos": {
     "defaults": "Proje varsayılanları",

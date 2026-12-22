@@ -20,7 +20,6 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { modelMenuRefreshParams } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { recordHostModelCatalogSnapshot } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import {
   readAntigravityChatCatalogVersion,
@@ -132,11 +131,6 @@ export function useHostModelCatalogUpgrade(args: {
       : null
   const [rereads, setRereads] = useState(0)
   const recheck = useCallback(() => setRereads((count) => count + 1), [])
-  const refreshRequested = useRef(false)
-  const demandModelCatalog = useCallback(() => {
-    refreshRequested.current = true
-    recheck()
-  }, [recheck])
   // Rechecking a refused Command spawns a login shell, so focus and turn edges leave it to picker opens.
   const said = unavailable !== null && unavailable.reason !== 'agentCommandNotRunnable'
   const turnWhileSaid = said ? (args.turnId ?? null) : null
@@ -172,16 +166,12 @@ export function useHostModelCatalogUpgrade(args: {
       ...(selectedModel ? { selectedModel } : {}),
       ...(newLaunch && worktree ? { worktree } : {})
     }
-    const refresh = refreshRequested.current
-    refreshRequested.current = false
-    const read = async (waitForListing: boolean): Promise<AgentSessionModelCatalogResult> => {
-      const extra = !waitForListing && refresh ? await modelMenuRefreshParams(target) : {}
-      return callStructuredAgentSession<AgentSessionModelCatalogResult>(
+    const read = (waitForListing: boolean): Promise<AgentSessionModelCatalogResult> =>
+      callStructuredAgentSession<AgentSessionModelCatalogResult>(
         target,
         'agentSession.modelCatalog',
-        waitForListing ? { ...params, waitForListing } : { ...params, ...extra }
+        waitForListing ? { ...params, waitForListing } : params
       )
-    }
     const apply = (
       catalog: AgentSessionModelCatalogResult | null,
       settled = false,
@@ -289,5 +279,5 @@ export function useHostModelCatalogUpgrade(args: {
     waitKey,
     worktree
   ])
-  return { unavailable, demandModelCatalog }
+  return { unavailable, demandModelCatalog: recheck }
 }

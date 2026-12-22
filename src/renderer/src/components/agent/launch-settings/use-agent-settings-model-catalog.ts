@@ -7,7 +7,7 @@ import {
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   withoutUnprovenNewLaunchDefault
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../../shared/agent-session/options/agent-session-option-catalog'
+import { sourceControlActionAgentPicksModel } from '../../../../../shared/source-control/ai/recipes/source-control-action-options'
 import {
   hostModelCatalogGeneration,
   readHostModelCatalogSnapshot,
@@ -21,7 +21,6 @@ import {
   useStructuredAgentSessionHostCapabilityState
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { modelMenuRefreshParams } from '@/runtime/native-chat/model-catalogs/model-menu-catalog-read'
 import { usesModelSpecificAcpEfforts } from '../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
@@ -51,12 +50,7 @@ export function useAgentSettingsModelCatalog(
   agent: TuiAgent,
   target: RuntimeClientTarget | null,
   selectedModel?: string
-): {
-  catalog: AgentSessionModelCatalogResult | undefined
-  usesSeedModels: boolean
-  refreshing: boolean
-  refreshModels: () => void
-} {
+): { catalog: AgentSessionModelCatalogResult | undefined; usesSeedModels: boolean } {
   const key = target ? `${structuredAgentSessionHostKey(target)}\u0000${agent}` : null
   // Same array until one changes: a new account or command lists different models.
   const accountSettings = useAppStoreFields(
@@ -68,7 +62,6 @@ export function useAgentSettingsModelCatalog(
   const generation = useSyncExternalStore(subscribeHostModelCatalogForgotten, readGeneration)
   // A paired host's command and environment live in its own settings; re-read, keeping the shown list meanwhile.
   const [hostRevision, setHostRevision] = useState(0)
-  const refreshModels = () => setHostRevision((revision) => revision + 1)
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
   const isLocal = target?.kind === 'local'
   useEffect(
@@ -110,13 +103,7 @@ export function useAgentSettingsModelCatalog(
       : isLocal
         ? { kind: 'local' }
         : null
-    const launchCatalog = getAgentSessionOptionLaunchCatalog(agent)
-    if (
-      !readTarget ||
-      !key ||
-      !launchCatalog ||
-      (!launchCatalog.modelApply.launchArgs && !hostRevision)
-    ) {
+    if (!readTarget || !key || !sourceControlActionAgentPicksModel(agent)) {
       return
     }
     let stale = false
@@ -130,25 +117,19 @@ export function useAgentSettingsModelCatalog(
         ? resolveWorktreeModelDiscoveryRuntime(useAppStore.getState(), null)
         : null
     // Not recorded in the new-chat snapshot: an account answer there would drop newer workspace answers.
-    const fetchCatalog = async (wait: boolean): Promise<AgentSessionModelCatalogResult> => {
-      if (cliRuntime) {
-        return readAgentPickerCliModelCatalog(agent, cliRuntime)
-      }
-      // Only the opening read starts a new listing. Later waits join it, even after a timeout.
-      const refresh = !wait && hostRevision > 0 ? await modelMenuRefreshParams(readTarget) : {}
-      if (stale) {
-        return { origin: 'unknown' }
-      }
-      return callStructuredAgentSession<AgentSessionModelCatalogResult>(
-        readTarget,
-        'agentSession.modelCatalog',
-        {
-          agent,
-          ...(initialModel ? { selectedModel: initialModel } : {}),
-          ...(wait ? { waitForListing: true } : refresh)
-        }
-      )
-    }
+    // Old hosts refuse waitForListing, so wait only once the host says a listing is running.
+    const fetchCatalog = (wait: boolean): Promise<AgentSessionModelCatalogResult> =>
+      cliRuntime
+        ? readAgentPickerCliModelCatalog(agent, cliRuntime)
+        : callStructuredAgentSession<AgentSessionModelCatalogResult>(
+            readTarget,
+            'agentSession.modelCatalog',
+            {
+              agent,
+              ...(initialModel ? { selectedModel: initialModel } : {}),
+              ...(wait ? { waitForListing: true } : {})
+            }
+          )
     const read = (wait: boolean): void => {
       void fetchCatalog(wait)
         .then((catalog) => {
@@ -208,6 +189,7 @@ export function useAgentSettingsModelCatalog(
       !key ||
       !demandedModel ||
       !settledCatalog ||
+      !sourceControlActionAgentPicksModel(agent) ||
       (isLocal && agentPickerListsCliModels({ agent }))
     ) {
       return
@@ -269,18 +251,5 @@ export function useAgentSettingsModelCatalog(
       ? readHostModelCatalogSnapshot(target, agent, SETTINGS_LAUNCH)
       : undefined
   const listed = catalog && catalog.origin !== 'unknown' && catalog.models.length > 0
-  const refreshing = Boolean(
-    target &&
-    hostRevision &&
-    (!settled ||
-      settled.hostRevision !== hostRevision ||
-      settled.catalog?.listingInProgress ||
-      settled.catalog?.waitExpired)
-  )
-  return {
-    catalog,
-    usesSeedModels: !listed && (!target || settled !== null) && !refreshing,
-    refreshing,
-    refreshModels
-  }
+  return { catalog, usesSeedModels: !listed && (!target || settled !== null) }
 }
