@@ -2765,7 +2765,6 @@
   },
   "files": {
     "fileExplorerPanel": {
-      "incompleteSearch": "Content search incomplete",
       "loadFailed": "Unable to load files",
       "closeFiles": "Close files",
       "backToSession": "Back to session",
@@ -2774,6 +2773,7 @@
       "emptyState": "No files found",
       "loading": "Loading files…",
       "searching": "Searching…",
+      "contentSearchIncomplete": "Some matches inside files may be missing.",
       "searchPlaceholder": "Search files",
       "inFiles": "In files",
       "newEntry": "New",
@@ -4418,6 +4418,7 @@
       "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
       "continuedInNewHome": "Continued in a new Home Chat.",
       "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
+      "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
       "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
     "orcaStop": {
@@ -7948,6 +7949,9 @@
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmApproveMany": "They can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
       "confirmGoogle": "Use your Google account",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmLinear": "Update Linear issues as you",
@@ -9292,8 +9296,9 @@
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
       "groupMentionAmbiguous": "Correct the ambiguous bot mention before sending.",
       "groupMentionUnavailable": "Correct the unavailable or ambiguous bot mention before sending.",
-      "groupReplierNotMember": "Choose a current room member in Room replies.",
+      "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupMailNeverStarted": "This mail never started a turn.",
+      "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",

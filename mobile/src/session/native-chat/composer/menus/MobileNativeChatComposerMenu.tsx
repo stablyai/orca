@@ -113,13 +113,23 @@ export function MobileNativeChatComposerSuggestions({
   )
 }
 
-type MenuListItem = { row: ComposerMenuRow; heading?: string }
+const keyOfMenuRow = (row: ComposerMenuRow): string => row.id
 
-const keyOfMenuListItem = (item: MenuListItem): string => item.row.id
+function headingForRow(
+  list: readonly ComposerMenuRow[],
+  row: ComposerMenuRow,
+  index: number,
+  t: ReturnType<typeof useMobileTranslation>
+): string | undefined {
+  const group = headingGroupOf(row)
+  return group !== null && headingGroupOf(list[index - 1]) !== group
+    ? headingLabel(group, t)
+    : undefined
+}
 
-function boundNestedMenuItems(items: readonly MenuListItem[]): MenuListItem[] {
+function boundNestedMenuRows(rows: readonly ComposerMenuRow[]): ComposerMenuRow[] {
   let bots = 0
-  return items.filter(({ row }) => {
+  return rows.filter((row) => {
     if (row.kind !== 'bot' || row.section !== 'bots') {
       return true
     }
@@ -141,50 +151,41 @@ export function MobileNativeChatComposerMenu({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const items = useMemo<MenuListItem[]>(
-    () =>
-      rows.map((row, index) => {
-        const group = headingGroupOf(row)
-        const heading =
-          group !== null && headingGroupOf(rows[index - 1]) !== group
-            ? headingLabel(group, t)
-            : undefined
-        return { row, heading }
-      }),
-    [rows, t]
+  const nestedRows = useMemo(
+    () => (nestedScrollEnabled ? boundNestedMenuRows(rows) : null),
+    [nestedScrollEnabled, rows]
   )
-  const renderMenuItem = useCallback(
-    (item: MenuListItem) => (
-      <View key={item.row.id}>
-        {item.heading ? <Text style={styles.heading}>{item.heading}</Text> : null}
-        {isMentionBotRow(item.row) ? (
-          <MobileNativeChatComposerBotRow
-            row={item.row}
-            onPick={onPick}
-            onOpenChats={onOpenBotChats}
-          />
+  const renderMenuRow = useCallback(
+    (row: ComposerMenuRow, heading: string | undefined) => (
+      <View key={row.id}>
+        {heading ? <Text style={styles.heading}>{heading}</Text> : null}
+        {isMentionBotRow(row) ? (
+          <MobileNativeChatComposerBotRow row={row} onPick={onPick} onOpenChats={onOpenBotChats} />
         ) : (
-          <MenuRow row={item.row} onPick={onPick} />
+          <MenuRow row={row} onPick={onPick} />
         )}
       </View>
     ),
     [onOpenBotChats, onPick, styles.heading]
   )
   const renderItem = useCallback(
-    ({ item }: { item: MenuListItem }) => renderMenuItem(item),
-    [renderMenuItem]
+    ({ item, index }: { item: ComposerMenuRow; index: number }) =>
+      renderMenuRow(item, headingForRow(rows, item, index, t)),
+    [renderMenuRow, rows, t]
   )
   return (
     <View testID="native-chat-composer-menu-card" style={styles.card}>
-      {nestedScrollEnabled ? (
+      {nestedRows ? (
         // Inside a vertical ScrollView (queued-message editor), keep a bounded plain ScrollView so RN never nests a VirtualizedList.
         <ScrollView keyboardShouldPersistTaps="always" nestedScrollEnabled style={styles.scroll}>
-          {boundNestedMenuItems(items).map(renderMenuItem)}
+          {nestedRows.map((row, index) =>
+            renderMenuRow(row, headingForRow(nestedRows, row, index, t))
+          )}
         </ScrollView>
       ) : (
         <FlatList
-          data={items}
-          keyExtractor={keyOfMenuListItem}
+          data={rows}
+          keyExtractor={keyOfMenuRow}
           renderItem={renderItem}
           keyboardShouldPersistTaps="always"
           style={styles.scroll}

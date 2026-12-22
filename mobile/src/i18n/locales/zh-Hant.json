@@ -2822,7 +2822,6 @@
   },
   "files": {
     "fileExplorerPanel": {
-      "incompleteSearch": "檔案內容搜尋未完成",
       "backToSession": "返回工作階段",
       "closeFiles": "關閉檔案",
       "emptyState": "找不到檔案",
@@ -8401,6 +8400,9 @@
       "confirmMaySkipApprovals": "可能不先詢問就執行操作",
       "confirmApproveOne": "{{person}} 可以核准它的權限請求",
       "confirmApproveMany": "他們可以核准它的權限請求",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
       "confirmGoogle": "使用你的 Google 帳戶",
       "confirmGitHub": "以你的身分在 GitHub 上留言和推送",
       "confirmLinear": "以你的身分更新 Linear 議題",
@@ -9249,8 +9251,9 @@
       "groupAttachFailed": "無法附加檔案。請稍後再傳送。",
       "groupMentionAmbiguous": "請先修正有歧義的機器人提及，再傳送。",
       "groupMentionUnavailable": "請先修正無法使用或有歧義的機器人提及，再傳送。",
-      "groupReplierNotMember": "請在「聊天室回覆」中選擇一位目前的聊天室成員。",
+      "groupReplierNotMember": "請先在「回覆：」中選擇一位聊天室成員。",
       "groupMailNeverStarted": "這封郵件從未開始一輪對話。",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上執行，無法從這裡壓縮。",
       "groupRemoteUnreachable": "無法連線到 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "無法連線到 {{host}}。{{detail}} 重新發布即可重試。",
       "composioKeyCantCreateSessions": "此 Composio 金鑰無法建立工作階段。它需要 {{permission}}。",

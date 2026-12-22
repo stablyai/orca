@@ -150,6 +150,7 @@ export function SidebarBotsSectionContent({
     listRef,
     canReorder,
     list.manual,
+    list.showOrder,
     grouped
       ? { layout, savedEntries, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined

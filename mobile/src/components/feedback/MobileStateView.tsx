@@ -241,13 +241,11 @@ export function MobileOfflineState({
 
 /** A search or filter that matched nothing, with the way back out. */
 export function MobileNoMatchState({
-  title,
   message,
   onClear,
   clearLabel,
   bottomInset
 }: {
-  title?: string
   message?: string
   onClear?: (() => void) | null
   clearLabel?: string
@@ -257,7 +255,7 @@ export function MobileNoMatchState({
   return (
     <MobileStateView
       icon={SearchX}
-      title={title ?? t('common.noMatch.title', 'No matches')}
+      title={t('common.noMatch.title', 'No matches')}
       message={message}
       action={
         onClear

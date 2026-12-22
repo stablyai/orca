@@ -141,7 +141,7 @@ export function useMobileFileContentSearch(args: {
   return {
     result: shown,
     pending: request !== null && result?.request !== request,
-    incomplete: wanted && (!request || (result?.request === request && result.incomplete))
+    incomplete: wanted && (!request || shown?.incomplete === true)
   }
 }
 

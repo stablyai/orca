@@ -7,6 +7,7 @@ import {
   type SetStateAction
 } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileFileContentSearch } from './use-mobile-file-content-search'
 import {
   normalizeFileSearchQuery,
@@ -57,6 +58,7 @@ export function useMobileFileExplorerRows({
   /** A search that failed while offline asks again once connected. */
   connected: boolean
 }) {
+  const t = useMobileTranslation()
   const compactFolders = useFileExplorerCompactFolders() && !legacyListTruncated
   // Held with the scope it was typed in, so a new worktree starts unfiltered without an effect.
   // This workspace's uploads show inside the folders they go to.
@@ -178,7 +180,13 @@ export function useMobileFileExplorerRows({
     filtering,
     rows,
     searchPending,
-    content,
+    contentPending: content.pending,
+    incompleteNotice: content.incomplete
+      ? t(
+          'files.fileExplorerPanel.contentSearchIncomplete',
+          'Some matches inside files may be missing.'
+        )
+      : undefined,
     onToggleDirectory: filtering ? revealDirectory : toggleDirectory
   }
 }
