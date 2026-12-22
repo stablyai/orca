@@ -472,6 +472,7 @@
       "continuedOutsideRewound": "已在此聊天外繼續對話。上方較早的回覆已不在此對話的歷史記錄中。",
       "continuedInNewHome": "已在新的主聊天中繼續對話。",
       "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
+      "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，Orca 會自動核准在沙箱外執行的請求。若不想使用沙箱，請開始新的聊天。",
       "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
       "historyItemTooLarge": "聊天的這一部分過大，無法顯示。",
       "historyRepaired": "此聊天的部分歷史記錄無法載入。"
@@ -708,7 +709,9 @@
       "waitingFor": "{{host}} 恢復連線後傳送",
       "waiting": "電腦恢復連線後傳送",
       "behind": "等待中 — 前面的訊息需要處理",
-      "closed": "Orca 關閉前未傳送"
+      "closed": "Orca 關閉前未傳送",
+      "member": "請在群組聊天中傳送此訊息。",
+      "unsent": "未傳送"
     },
     "receipt": {
       "cancelled": "已取消",
@@ -789,8 +792,8 @@
       "settingsLocked": "本回合結束後即可變更模型設定。",
       "workingAnnouncement": "代理程式正在執行。本回合結束後即可變更模型設定。",
       "title": "聊天選項",
-      "agent": "代理",
-      "agentLabel": "代理，{{value}}"
+      "agent": "代理程式",
+      "agentLabel": "代理程式，{{value}}"
     },
     "sessionOptionRows": {
       "defaultMarker": "預設",
@@ -1075,6 +1078,22 @@
       "checks_one": "{{count}} 次檢查",
       "checks_other": "{{count}} 次檢查",
       "last-check": "最近一次目標檢查"
+    },
+    "piGoal": {
+      "label": "目標",
+      "statusLabel": "狀態",
+      "objectiveLabel": "目標",
+      "usageLabel": "用量",
+      "tokenUsage": "{{used}} / {{budget}} token",
+      "status": {
+        "active": "進行中",
+        "continuation": "繼續進行中",
+        "paused": "已暫停",
+        "resumed": "已恢復",
+        "cleared": "已清除",
+        "budgetLimited": "已達 token 上限",
+        "complete": "已達成"
+      }
     },
     "rewind": {
       "title": "回溯到此處？",
@@ -1645,7 +1664,7 @@
       "hostUnsupported": "{{host}} 目前尚無法切換代理程式",
       "serverUnsupported": "此伺服器目前尚無法切換代理程式",
       "hostUnreachable": "無法連線至 {{host}}",
-      "loadFailed": "無法載入代理"
+      "loadFailed": "無法載入代理程式"
     },
     "turnSummary": {
       "fileEdited": "已編輯 1 個檔案",
@@ -1984,12 +2003,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "再次檢查",
       "connectHint": "在 Orca 桌面版的「設定 → 整合」中新增 Jira 網站，然後再次檢查。",
-      "connectOnDesktop": "在電腦上連線至 Jira",
-      "credentialUnreadable": "Jira 憑證已儲存，但無法讀取：{{credentialError}}",
-      "connectTitle": "連線你的 Jira 帳戶",
-      "connectMessage": "直接在「任務」中瀏覽指派給你的 Jira 議題並開始工作。",
-      "connect": "連線 Jira",
-      "needsNewerOrca": "Jira 需要較新版本的 Orca。"
+      "credentialUnreadable": "Jira 憑證已儲存，但無法讀取：{{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "複製程式碼",
@@ -2827,6 +2841,7 @@
       "emptyState": "找不到檔案",
       "loading": "正在載入檔案…",
       "searching": "正在搜尋…",
+      "contentSearchIncomplete": "檔案內容的搜尋結果可能不完整。",
       "searchPlaceholder": "搜尋檔案",
       "inFiles": "檔案內容",
       "loadFailed": "無法載入檔案",
@@ -4201,7 +4216,7 @@
       "launchFolderMissing": "此聊天執行所在的資料夾已不存在。請恢復該資料夾以繼續此聊天。",
       "launchPreparationFailed": "Orca 無法在執行此聊天的電腦上準備啟動 {{agent}}。",
       "managedAccountEnvOverride": "此次 Claude 啟動設定了自己的 Anthropic 登入變數。請移除這些變數以使用受管理的 Claude 帳戶。",
-      "managedAccountUnsupported": "雖然已在 WSL 中新增 Claude 帳戶，Claude 聊天仍需要 Windows Claude 帳戶。",
+      "managedAccountUnsupported": "只要 WSL 中有新增 Claude 帳戶，Claude 聊天就需要使用 Windows Claude 帳戶。",
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
       "modelUnavailableUpdate": "{{agent}} 無法使用 {{detail}}。請將 {{agent}} 更新到 {{minimumVersion}} 或更新版本，以便重新啟動後繼續使用；或選擇其他模型並重新傳送。",
       "modelNotSelected": "{{agent}} 沒有選擇模型。請檢查模型選擇和 {{agent}} 登入狀態，然後重新傳送。",
@@ -4841,7 +4856,8 @@
     },
     "nativeChatView": {
       "loading": "正在載入對話…",
-      "linkedMessageMissing": "找不到該訊息。"
+      "linkedMessageMissing": "找不到該訊息。",
+      "sendInRoom": "請在群組聊天中傳送訊息。"
     },
     "contentState": {
       "connectingTo": "正在連線至 {{host}}…",
@@ -4945,7 +4961,8 @@
       "tryAgain": "請再試一次。",
       "unavailable": "此電腦上無法使用 {{agent}} 聊天。",
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
-      "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。"
+      "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。",
+      "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。"
     },
     "textSizeSheet": {
       "chatTitle": "聊天文字",
@@ -5857,7 +5874,6 @@
       "view": "檢視",
       "showOnRows": "在列上顯示",
       "workspace": "工作區",
-      "layout": "版面配置",
       "groupBy": "分組依據",
       "orderBy": "排序依據",
       "title": "篩選與顯示",
@@ -5871,11 +5887,17 @@
       "backToFilter": "返回篩選",
       "which": "範圍",
       "show": "顯示",
-      "whichAfterSearch": "範圍（清除搜尋後即可變更）",
       "gitlabInbox": "收件匣來源",
-      "gitlabInboxDefault": "預設簽出",
+      "gitlabInboxDefault": "預設檢出",
       "gitlabInboxScope": "所選帳戶的所有待辦事項",
-      "gitlabInboxUnavailable": "無法使用"
+      "gitlabInboxUnavailable": "無法使用",
+      "boards": "看板",
+      "connect": "連接來源",
+      "connectSources": "連接 {{sources}}",
+      "jiraSite": "Jira 網站",
+      "linearTeams": "Linear 團隊",
+      "linearWorkspace": "Linear 工作區",
+      "sources": "來源"
     },
     "itemComments": {
       "noComments": "尚無留言",
@@ -5914,11 +5936,14 @@
       "pullRequestsPlaceholder": "搜尋 PR",
       "issuesPlaceholder": "搜尋議題",
       "sourcePlaceholder": "搜尋 {{provider}}",
-      "filter": "篩選"
+      "filter": "篩選",
+      "yourTasksPlaceholder": "搜尋你的任務"
     },
     "row": {
       "draft": "草稿",
-      "approved": "已核准"
+      "approved": "已核准",
+      "needsYou": "需要你處理",
+      "workingIn": "正在 {{project}} 中工作"
     },
     "providerItemList": {
       "results": "結果",
@@ -5927,7 +5952,9 @@
       "yourPullRequests": "你的 PR",
       "needsYourReview": "待你審查",
       "openIssues": "尚未關閉的議題",
-      "todos": "待辦事項"
+      "closedIssues": "已關閉的議題",
+      "closedPullRequests": "已關閉的拉取請求",
+      "mergedPullRequests": "已合併的拉取請求"
     },
     "itemDetailPage": {
       "checkPassed": "通過",
@@ -6043,7 +6070,8 @@
       "updateGitLabItemFailed": "更新 GitLab 項目失敗",
       "updateLinearIssueFailed": "更新 Linear 議題失敗",
       "updateReviewThreadFailed": "更新審查討論串失敗",
-      "updateViewedStateFailed": "更新已檢視狀態失敗"
+      "updateViewedStateFailed": "更新已檢視狀態失敗",
+      "openWorkspace": "開啟工作區"
     },
     "itemDetailContent": {
       "checks": "檢查項目",
@@ -6114,65 +6142,33 @@
       "changeStatusFrom": "變更狀態（目前為 {{status}}）"
     },
     "listSurface": {
-      "connectLinearButton": "連線 Linear",
       "needsNewerOrca": "「任務」需要較新版本的 Orca。",
-      "connectLinearMessage": "直接從「任務」瀏覽並開始處理指派給你的 Linear 議題。",
-      "connectLinearTitle": "連線你的 Linear 帳戶",
       "jiraStatusFailed": "無法讀取 Jira 狀態"
     },
     "options": {
       "all": "全部",
-      "assignedToMe": "指派給我",
       "assignee": "負責人",
-      "board": "看板",
-      "boardDescription": "依群組分欄",
       "closedState": "已關閉",
       "completedState": "已完成",
       "createdState": "由我建立",
-      "githubAssignedIssuesDescription": "尚未關閉且指派給你的議題",
-      "githubDescription": "議題與 PR",
-      "githubIssuesDescription": "GitHub 議題",
-      "githubOpenIssuesDescription": "尚未關閉的 GitHub 議題",
-      "githubProjectsDescription": "GitHub Projects 檢視",
-      "githubPullRequestsDescription": "GitHub PR",
-      "gitlabAllDescription": "所有 GitLab 狀態",
-      "gitlabClosedDescription": "已關閉的議題與合併請求",
-      "gitlabDescription": "議題與合併請求",
-      "gitlabMergedDescription": "已合併的合併請求",
-      "gitlabOpenDescription": "開放的議題與合併請求",
       "identifier": "識別符號",
       "issues": "議題",
-      "jiraDescription": "已指派及已回報的議題",
       "labels": "標籤",
       "linearAllDescription": "已連線工作區中的開放議題",
       "linearAssignedDescription": "指派給你的議題",
       "linearCompletedDescription": "最近完成的議題",
       "linearCreatedDescription": "由你建立的議題",
-      "linearDescription": "已指派的議題與團隊議題",
-      "list": "清單",
-      "listDescription": "精簡的議題列",
       "mergedState": "已合併",
-      "mine": "我的",
       "myIssues": "我的議題",
-      "myPullRequestsDescription": "你建立的 PR",
-      "myTodos": "我的待辦事項",
-      "myTodosDescription": "待處理的 GitLab 待辦事項",
-      "needsReview": "待審查",
       "noGrouping": "沒有分組",
-      "openPullRequestsDescription": "尚未關閉的 PR",
       "openState": "開放",
       "priority": "優先等級",
-      "projectMergeRequests": "專案 MR",
-      "projectMergeRequestsDescription": "依存放庫顯示合併請求與議題",
-      "projects": "專案",
       "repository": "存放庫",
-      "repositorySortDescription": "依存放庫分組，再依活動時間由新到舊排序",
-      "pullRequestsKind": "PR",
-      "reviewRequestsDescription": "指派給你的審查請求",
       "status": "狀態",
       "team": "團隊",
       "updated": "更新時間",
-      "updatedSortDescription": "最新活動優先"
+      "newest": "最新",
+      "pullRequests": "拉取請求"
     },
     "pickerProjection": {
       "allRepos": "所有存放庫",
@@ -6188,7 +6184,6 @@
       "sources_one": "{{count}} 來源",
       "sources_other": "{{count}} 來源",
       "unsupportedLayout": "行動版不支援此版面配置",
-      "updatedSort": "更新時間",
       "usesFieldAscending": "依 {{field}} 遞增排序",
       "usesFieldDescending": "依 {{field}} 遞減排序",
       "usesGitHubRankOrder": "依 GitHub 中的項目順序排列",
@@ -6293,15 +6288,10 @@
       "originSource": "origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "全部",
       "allSites": "所有網站",
       "allTeams": "所有團隊",
       "allWorkspaces": "所有工作區",
       "chooseProject": "選擇專案",
-      "default": "預設",
-      "issues": "議題",
-      "openState": "開放",
-      "projects": "專案",
       "pullRequests": "PR",
       "teams_one": "{{count}} 個團隊",
       "teams_other": "{{count}} 個團隊",
@@ -6312,9 +6302,6 @@
       "unassigned": "未指派"
     },
     "screenChrome": {
-      "newGitHubIssue": "新增 GitHub 議題",
-      "newLinearIssue": "新增 Linear 議題",
-      "more": "更多",
       "title": "任務"
     },
     "smartSourceModes": {
@@ -6331,14 +6318,13 @@
       "repoRelativeDirectoriesRequired": "使用相對於存放庫的目錄，而不是根目錄、絕對路徑或上層目錄路徑片段。"
     },
     "taskViewOptions": {
-      "allSubtitle": "所選網站中的未解決議題",
-      "assignedSubtitle": "指派給你的未解決議題",
-      "doneSubtitle": "指派給你且最近已解決的議題",
-      "noGitHubTasks": "沒有 GitHub 任務",
-      "noGitLabTasks": "沒有 GitLab 任務",
-      "noJiraTasks": "沒有 Jira 任務",
       "noLinearTasks": "沒有 Linear 任務",
-      "reportedSubtitle": "你回報的未解決議題"
+      "noClosedIssues": "沒有已關閉的議題",
+      "noClosedPullRequests": "沒有已關閉的拉取請求",
+      "noMergedPullRequests": "沒有已合併的拉取請求",
+      "noOpenIssues": "沒有開啟的議題",
+      "noOpenPullRequests": "沒有開啟的拉取請求",
+      "nothingForYou": "沒有指派給你的項目"
     },
     "tasksCreateDrawers": {
       "connect": "連線",
@@ -6356,7 +6342,8 @@
       "newIssue": "新增議題",
       "create": "建立",
       "fileInRow": "提交至",
-      "connectLinear": "連線 Linear"
+      "connectLinear": "連線 Linear",
+      "source": "建立於"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "空白終端機"
@@ -6464,8 +6451,7 @@
       "loadLinearContextFailed": "載入 Linear 資訊失敗",
       "loadMoreGitHubTasksFailed": "載入更多 GitHub 任務失敗",
       "loadTasksFailed": "載入任務失敗",
-      "updateIssueSourceFailed": "更新議題來源失敗",
-      "gitlabInboxSourceUnavailable": "所選的收件匣來源無法使用。"
+      "updateIssueSourceFailed": "更新議題來源失敗"
     },
     "projectBoard": {
       "addProjectFailed": "新增專案失敗。",
@@ -6516,9 +6502,6 @@
       "reopenIssueTitle": "重新開啟議題",
       "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
     },
-    "jiraFilters": {
-      "reported": "已回報"
-    },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
       "count_other": "{{count}} 個存放庫",
@@ -6549,6 +6532,15 @@
         "okToMerge": "可以合併",
         "memberAccessRequested": "要求成員權限"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。"
+    },
+    "tabs": {
+      "forYou": "與你相關"
     }
   },
   "terminal": {
@@ -6691,6 +6683,10 @@
       "reopen": "重新開啟以更新",
       "reopenDetail": "此頁面尚不支援這台主機列出工作區的方式。",
       "loading": "正在載入工作區…"
+    },
+    "serverHostHealth": {
+      "startOnComputer": "請在電腦上啟動",
+      "openOnComputer": "請在電腦上開啟"
     },
     "workspaceListSections": {
       "all": "全部",
@@ -7121,6 +7117,12 @@
             "deepseek": {
               "expired": {
                 "apiKey": "DeepSeek API 金鑰遭拒絕。請在「設定」中替換。"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "執行 Vibe 以重新整理",
+                "message": "請在執行 Orca 的電腦上開啟終端機，執行 vibe 並等待它啟動，然後重新整理用量。"
               }
             },
             "copilot": {
@@ -8688,7 +8690,7 @@
         "waitingDetail": "因每小時執行次數限制",
         "started": "開始",
         "folded": "已合併",
-        "foldedDetail": "已計數，未展示給執行",
+        "foldedDetail": "已計入此次執行，但未傳入呼叫內容",
         "refusedOne": "已拒絕",
         "missed": "已略過",
         "missedDetail": "超過了自動化的錯過執行寬限期",
@@ -9220,7 +9222,7 @@
       "toolValuesUnmoved": "有個工具仍保存著它的值。請重新開啟機器人的工具以移轉這些值。",
       "googleAccountsChanged": "自你開啟後，它的 Google 帳戶已變更。請檢查後再儲存一次。",
       "toolCodexCheckFailed": "Codex 無法檢查或連線這些工具。請檢查它的設定後重試。",
-      "toolCodexNoThread": "Codex 沒有啟動用於檢查工具的執行緒。",
+      "toolCodexNoThread": "Codex 沒有啟動用於檢查工具的討論串。",
       "toolSignInFolderFailed": "無法準備登入資料夾：{{detail}}",
       "toolClaudePrepareFailed": "無法在 Claude Code 中準備 {{name}}。請檢查工具設定。",
       "toolNameTaken": "這個機器人已經有名為 {{name}} 的工具。",
@@ -10350,7 +10352,7 @@
       "children_one": "{{count}} 個子工作區",
       "children_other": "{{count}} 個子工作區",
       "more": "還有 {{count}} 個",
-      "pullRequest": "拉取請求 {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "收合"
     }
   },
@@ -10372,6 +10374,63 @@
       "screen": "讓這個畫面出錯",
       "app": "讓應用程式當機",
       "native": "讓原生程式碼當機"
+    }
+  },
+  "account": {
+    "title": "帳戶",
+    "signIn": {
+      "title": "登入 Orca",
+      "apple": "使用 Apple 帳戶繼續",
+      "google": "使用 Google 帳戶繼續",
+      "github": "使用 GitHub 帳戶繼續",
+      "email": "使用電子郵件繼續",
+      "company": "使用公司 SSO 登入",
+      "companyRequired": "你的公司只允許使用 SSO 登入。",
+      "unreachable": "無法連線到 Orca。請檢查網路連線。",
+      "failed": "無法登入。請再試一次。"
+    },
+    "delete": {
+      "confirmEmail": "輸入你的電子郵件地址以確認",
+      "title": "要刪除你的 Orca 帳戶嗎？",
+      "message": "這會永久刪除 {{email}} 這個帳戶及其雲端資料。你電腦上的專案和檔案會保留。",
+      "action": "刪除帳戶",
+      "manualTitle": "我們無法自動刪除此帳戶",
+      "manualMessage": "請寄信至 help@stably.ai，我們會為你刪除。",
+      "unnamedTeam": "某個團隊",
+      "ownerTitle": "你是 {{name}} 的擁有者",
+      "ownerMessage": "請將其他人設為擁有者，並請對方將你從團隊中移除；或者刪除該團隊。",
+      "memberTitle": "你是 {{name}} 的成員",
+      "memberMessage": "請團隊管理員將你從團隊中移除，之後再刪除你的帳戶。",
+      "startedTitle": "刪除已開始，但發生問題",
+      "startedMessage": "如需協助，請寄信至 help@stably.ai。",
+      "unsureTitle": "無法確認是否已刪除",
+      "unsureMessage": "再試一次之前，請先寄信至 help@stably.ai。",
+      "failedTitle": "無法刪除你的帳戶",
+      "failedMessage": "未進行任何變更。請再試一次，或寄信至 help@stably.ai。",
+      "failed": "無法刪除你的帳戶。未進行任何變更。請再試一次，或寄信至 help@stably.ai。"
+    },
+    "noComputer": {
+      "message": "在電腦上以 {{email}} 登入後，那台電腦就會顯示在這裡。",
+      "title": "在電腦上\n開啟 Orca",
+      "scan": "改為掃描 QR Code",
+      "waiting": "正在等待你的電腦"
+    },
+    "signOut": {
+      "title": "要登出 Orca 嗎？",
+      "message": "透過 QR Code 配對的電腦會保留在這支手機上。",
+      "action": "登出"
+    },
+    "signedInAs": "目前登入帳戶",
+    "start": {
+      "scan": "掃描 QR Code",
+      "or": "或",
+      "title": "你的代理程式，\n就在你的手機上",
+      "message": "掃描電腦上 Orca 顯示的 QR Code，或直接登入。"
+    },
+    "workEmail": {
+      "placeholder": "電子郵件",
+      "title": "輸入你的公司電子郵件",
+      "unknownCompany": "此電子郵件尚未設定公司 SSO 登入。"
     }
   }
 }

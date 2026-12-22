@@ -66,7 +66,7 @@ const homeQueryOptions = <TData>(
 
 const EMPTY_HOST_CATALOG: HostCatalogEntry[] = []
 
-export function useMobileHomeData() {
+export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const router = useRouter()
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
@@ -286,11 +286,12 @@ export function useMobileHomeData() {
     bots: bots.rows,
     clients: allClients,
     active: homeFocused,
-    now
+    now,
+    ...(options?.readAllBotAsks ? { maxItemBots: null } : {})
   })
   const botAsks = useMemo(
-    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)),
-    [needsYou.asks, bots.rows]
+    () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
+    [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )
   const activityNeedsYou =
     agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
