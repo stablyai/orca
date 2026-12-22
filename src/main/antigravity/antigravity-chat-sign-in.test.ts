@@ -284,3 +284,42 @@ it('ends failed, not signedIn, when the account it signed in is not saved', asyn
     error: expect.stringContaining('The account vault could not be written.')
   })
 })
+
+it('answers a sign-in still saving its account as verifying, however long the save takes', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  vi.useFakeTimers()
+  try {
+    const owner = 'cli-owner'
+    const saved = Promise.withResolvers<void>()
+    const proc = fakeAgy()
+    agy.queue = [proc]
+    agy.args = []
+    const { flowId } = startAntigravityChatSignIn(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => saved.promise },
+      owner,
+      'changeAccount'
+    )
+    await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+    proc.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+    await vi.waitFor(() =>
+      expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('waiting')
+    )
+    await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
+    const saving = waitAntigravityChatSignIn(
+      owner,
+      flowId,
+      readAntigravityChatSignInStatus(owner).revision
+    )
+    proc.emit('close', 0, null)
+    // The CLI gives each wait 60 s.
+    await vi.advanceTimersByTimeAsync(60_000)
+    const answer = await saving
+    expect(answer.flow?.phase).toBe('verifying')
+
+    saved.resolve()
+    const done = await waitAntigravityChatSignIn(owner, flowId, answer.revision)
+    expect(done.flow?.phase).toBe('signedIn')
+  } finally {
+    vi.useRealTimers()
+  }
+})

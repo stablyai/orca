@@ -5,8 +5,8 @@ import { antigravitySignInReleased, settled } from './antigravity-chat-sign-in'
 // Keep long polls inside typical RPC deadlines.
 const WAIT_MS = 20_000
 
-/** The host's status once it moves past `afterRevision`, or after a while. An ended flow answers
- *  once its run lets go of agy's login, so the account it added is saved. */
+/** The host's status once it moves past `afterRevision`, or after a while. An ended flow reads as
+ *  verifying until its run lets go of agy's login, so the account it added is saved first. */
 export async function waitAntigravityChatSignIn(
   owner: string,
   flowId: string,
@@ -43,7 +43,11 @@ export async function waitAntigravityChatSignIn(
     // The shown flow is the running one: a new flow can't start until this one's run ends.
     const run = antigravitySignInReleased()
     if (run && settled(read().flow.phase)) {
-      await Promise.race([run, bounded])
+      const released = await Promise.race([run.then(() => true), bounded.then(() => false)])
+      if (!released) {
+        const status = read()
+        return { ...status, flow: { ...status.flow, phase: 'verifying' } }
+      }
     }
     return read()
   } finally {
