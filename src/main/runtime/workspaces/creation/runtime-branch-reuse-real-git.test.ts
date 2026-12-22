@@ -538,15 +538,7 @@ describe('derived branch namespace conflicts with real Git', () => {
 })
 
 describe('bare base name with real Git', () => {
-  it('starts the requested branch from origin even when only a fork has been fetched', async () => {
-    const f = await fixture()
-    const upstream = await fixture()
-    const name = 'develop'
-    await git(upstream.repoPath, 'branch', name)
-    await git(f.repoPath, 'remote', 'set-url', 'origin', upstream.repoPath)
-    await git(f.repoPath, 'remote', 'add', 'fork', f.repoPath)
-    await git(f.repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'main only')
-    await git(f.repoPath, 'update-ref', 'refs/remotes/fork/develop', 'HEAD')
+  async function createFromBareBase(f: Awaited<ReturnType<typeof fixture>>, name: string) {
     const fetches = new RuntimeRemoteFetchController()
     const { baseBranch, remoteTrackingBase, verifiedBase } =
       await resolveRuntimeLocalWorktreeCreateBase({
@@ -566,10 +558,35 @@ describe('bare base name with real Git', () => {
       ...(remoteTrackingBase ? { remoteTrackingBase } : {}),
       ...(verifiedBase ? { verifiedBase } : {})
     })
-    expect(await git(worktreePath, 'symbolic-ref', 'HEAD')).toBe('refs/heads/me/fix')
+    return worktreePath
+  }
+
+  // Git 2.55 and older check out the remote's branch itself and ignore `-b`.
+  it.each(['develop', 'feature/nested'])(
+    'starts the requested branch from remote-only %s',
+    async (name) => {
+      const f = await fixture()
+      await git(f.repoPath, 'update-ref', `refs/remotes/origin/${name}`, f.initialTip)
+      await git(f.repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'main only')
+      const worktreePath = await createFromBareBase(f, name)
+      expect(await git(worktreePath, 'symbolic-ref', 'HEAD')).toBe('refs/heads/me/fix')
+      expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(f.initialTip)
+      expect(await git(f.repoPath, 'config', 'branch.me/fix.base')).toBe(
+        `refs/remotes/origin/${name}`
+      )
+    }
+  )
+
+  it('keeps a newly fetched tag ahead of a same-name tracking branch', async () => {
+    const f = await fixture()
+    const upstream = await fixture()
+    await git(upstream.repoPath, 'tag', 'develop')
+    await git(upstream.repoPath, 'commit', '--quiet', '--allow-empty', '-m', 'branch tip')
+    await git(upstream.repoPath, 'branch', 'develop')
+    await git(f.repoPath, 'remote', 'set-url', 'origin', upstream.repoPath)
+    await git(f.repoPath, 'fetch', '--no-tags', 'origin')
+
+    const worktreePath = await createFromBareBase(f, 'develop')
     expect(await git(worktreePath, 'rev-parse', 'HEAD')).toBe(upstream.initialTip)
-    expect(await git(f.repoPath, 'config', 'branch.me/fix.base')).toBe(
-      'refs/remotes/origin/develop'
-    )
   })
 })

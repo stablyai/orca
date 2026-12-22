@@ -2,6 +2,7 @@ import { isShowRefNoMatchError } from '../../../shared/git/refs/git-show-ref-no-
 import { isSafeGitRefName } from '../../../shared/git/status/git-status-upstream-ref'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
+import { canQueryRemoteBranchName } from '../../git/refs/resolution/branch-conflict-ref-probes'
 import { isFullGitObjectId } from '../../git/refs/resolution/commit-object-ref'
 import {
   gitExecOptions,
@@ -11,10 +12,7 @@ import {
   readSignedCachedRemoteNames,
   rememberSignedRemoteNames
 } from '../../git/remotes/remote-name-listing'
-import {
-  mayNameRemoteBranch,
-  probeLocalExactCommitRef
-} from '../../git/worktrees/creation/worktree-base-ref-probe'
+import { probeLocalExactCommitRef } from '../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult, RemoteTrackingBase } from './runtime-remote-fetch-controller'
 
 function trackingBaseOn(remote: string, branch: string): RemoteTrackingBase {
@@ -96,7 +94,11 @@ export async function resolveRemoteOnlyBase(
   refresh: (base: RemoteTrackingBase) => Promise<RemoteFetchResult>,
   fetchOrigin: () => Promise<void>
 ): Promise<RemoteTrackingBase | null> {
-  if (branch.startsWith('refs/') || isFullGitObjectId(branch) || !mayNameRemoteBranch(branch)) {
+  if (
+    branch.startsWith('refs/') ||
+    isFullGitObjectId(branch) ||
+    !canQueryRemoteBranchName(branch)
+  ) {
     return null
   }
   // Preserve Git's precedence even for non-commit tags and objects only brought in by fetch.

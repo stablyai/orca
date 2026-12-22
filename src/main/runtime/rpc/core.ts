@@ -64,7 +64,6 @@ import type {
 export type DeviceSelfRpcContext = {
   registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
   exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
-  renewPhonePass(phonePass: string): Promise<RenewPhonePassResult>
   /** A paired desktop's claimed Orca account; ignored for any other device. */
   declareOrcaAccount(
     account: DeclareOrcaAccountParams['account'],
@@ -219,6 +218,8 @@ export type RpcContext = {
   pairingDirectEndpoints?: () => Promise<string[]>
   pairingAdmin?: PairingAdminRpcContext
   deviceSelf?: DeviceSelfRpcContext
+  /** Only for a phone opened by sign-in, or paired to this computer. */
+  renewPhonePass?: (phonePass: string) => Promise<RenewPhonePassResult>
   // Available only on a desktop relay for its configured servers.
   mobileRelayHosts?: {
     list(

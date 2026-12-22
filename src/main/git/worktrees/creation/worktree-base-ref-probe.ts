@@ -1,6 +1,7 @@
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { canQueryRemoteBranchName } from '../../refs/resolution/branch-conflict-ref-probes'
 import {
   hasCommitObjectViaGitExec,
   isFullGitObjectId
@@ -178,18 +179,13 @@ export async function resolveEffectiveWorktreeBase(
   return { effectiveBase, effectiveBaseOid }
 }
 
-/** Whether `git worktree add` could mistake an unresolved start point for a remote's branch. */
-export function mayNameRemoteBranch(startPoint: string): boolean {
-  return !startPoint.startsWith('-') && isSafeGitRefName(`refs/heads/${startPoint}`)
-}
-
 /** Peel with ^{commit} so an OID-named tag or a remote's branch cannot hijack `worktree add`. */
 export function formatWorktreeStartPoint(effectiveBase: string, effectiveBaseOid?: string): string {
   if (effectiveBaseOid) {
     return `${effectiveBaseOid}^{commit}`
   }
   const trimmed = effectiveBase.trim()
-  return mayNameRemoteBranch(trimmed) ? `${trimmed}^{commit}` : effectiveBase
+  return canQueryRemoteBranchName(trimmed) ? `${trimmed}^{commit}` : effectiveBase
 }
 
 export async function hasWorktreeBaseCommitRef(
