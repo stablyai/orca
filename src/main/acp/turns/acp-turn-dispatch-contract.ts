@@ -52,6 +52,7 @@ export type AcpStructuredTurnsDeps = {
   compactSession?: (signal: AbortSignal) => Promise<void>
   now: () => number
   /** The last prompt ended and nothing waits behind it. */
+  onReply?: (requestedAt: number) => void
   onPromptsDone?: () => void
   settle: (settlement: AcpDispatchSettlement) => void
   /** Replace the child so the next send reopens the session. */

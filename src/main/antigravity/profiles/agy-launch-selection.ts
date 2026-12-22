@@ -50,10 +50,12 @@ function launchAccounts(data: string, retry: boolean) {
   return hasSecretStore() ? profileAccounts(data).read(retry) : awaitPublication(data)
 }
 
+let authRevision = 0
+export const advanceProfileAuth = () => ++authRevision
 type Answer = 'signedIn' | 'signedOut' | 'unknown' | null
 const checks = new InFlightPromiseDedupe<Answer>(0)
 export const loginRevision = () =>
-  agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() : null
+  agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.selectionRevision() + authRevision : null
 
 // The background probe and detection can resolve the same launch home at different times.
 export function signInSnapshot() {
@@ -94,10 +96,16 @@ async function readSignIn(data: string, home: string): Promise<Answer> {
   if (row.retiring) {
     return 'unknown'
   }
+  const { rejectedProfiles } =
+    await import('../../rate-limits/providers/antigravity/antigravity-profile-usage')
+  if ((await rejectedProfiles())(row)) {
+    return 'signedOut'
+  }
+  const { isAgyCredentialSignedIn } = await import('../agy-quota-group')
   const login = row.pending
-    ? await pendingLogins(data, state)(row.id)
-    : await readManagedLogin(state, row.id, home, data, false)
-  return login ? 'signedIn' : 'unknown'
+    ? await pendingLogins(data, state, true)(row.id)
+    : (await readManagedLogin(state, row.id, home, data, false)).login
+  return !login ? 'unknown' : isAgyCredentialSignedIn(login, Date.now()) ? 'signedIn' : 'signedOut'
 }
 
 async function launch(data: string, home: string, retry: boolean) {

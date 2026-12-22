@@ -162,20 +162,29 @@ export async function fillProfile(data: string, id: string, load: Load, tx: Comm
   })
 }
 
-export function pendingLogins(data: string, state: State) {
+export function pendingLogins(data: string, state: State, single = false) {
+  let index: Map<string, string> | undefined
   let snapshot: ReturnType<typeof readPending> | undefined
   return async (id: string) => {
-    snapshot ??= readPending(data, state).catch(() => new Map<string, ReturnType<typeof parse>>())
-    return (await snapshot).get(id)
+    snapshot ??= readPending(data, state)
+    try {
+      const accounts = (await snapshot)?.accounts ?? []
+      if (!single) {
+        index ??= new Map(accounts.map((a) => [a.id, a.credentials]))
+      }
+      const value = index ? index.get(id) : accounts.find((a) => a.id === id)?.credentials
+      return value ? parse(value) : undefined
+    } catch {
+      return undefined
+    }
   }
 }
 async function readPending(data: string, state: State) {
   const version = await vaultVersion(data)
   if (!version || version !== state.vaultVersion) {
-    return new Map<string, ReturnType<typeof parse>>()
+    return undefined
   }
-  const vault = await readVault(data, version)
-  return new Map(vault.accounts.map((a) => [a.id, parse(a.credentials)]))
+  return readVault(data, version)
 }
 
 async function readVault(data: string, key: string | undefined) {
