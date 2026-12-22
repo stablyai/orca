@@ -1,3 +1,7 @@
+import {
+  PublicationPending,
+  interactive
+} from '../../main/antigravity/profiles/agy-launch-selection'
 import { isAbsolute } from 'node:path'
 import { resolveAgyProfileLaunch } from '../../main/antigravity/profiles/agy-profile-launch'
 import { spawnProcess } from '@orca/process-host'
@@ -9,7 +13,22 @@ export async function execAgyProfile([pin, ...args]: string[]) {
     if (!data || !isAbsolute(data) || !pin) {
       throw new Error('Missing agy account routing information.')
     }
-    const launch = await resolveAgyProfileLaunch(data, pin, args, process.env)
+    const launch = await resolveAgyProfileLaunch(data, pin, args, process.env).catch(
+      async (error: unknown) => {
+        if (
+          !(error instanceof PublicationPending) ||
+          pin !== 'current' ||
+          process.env.ORCA_AGY_PIN ||
+          !interactive(args)
+        ) {
+          throw error
+        }
+        console.warn(
+          'Your saved Antigravity account is unavailable. Using System default for this run.'
+        )
+        return resolveAgyProfileLaunch(data, 'default', args, process.env)
+      }
+    )
     if (process.platform !== 'win32' && process.execve) {
       process.execve(launch.program, [launch.program, ...launch.args], launch.env)
     }

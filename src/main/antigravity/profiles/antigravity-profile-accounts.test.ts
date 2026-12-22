@@ -248,14 +248,14 @@ it('preserves unreadable legacy data and rejects dangling vault links', async ()
   })
   const [dir, file] = [legacyDir(), join(legacyDir(), 'vault')]
   await mkdir(dir).then(() => writeFile(file, 'unreadable', { mode: 0o600 }))
-  await msgErr(profileAccounts().read(), 'could not be read')
+  await msgErr(profileAccounts().read(), 'Choose System default')
   expect(await text(file)).toBe('unreadable')
   if (process.platform !== 'win32') {
     await fs.rm(dir, { recursive: true }).then(() => fs.symlink(join(data, 'missing'), dir))
-    await msgErr(profileAccounts().read(), 'could not be read')
+    await msgErr(profileAccounts().read(), 'Choose System default')
     await fs.rm(dir).then(() => mkdir(dir))
     await fs.symlink(join(data, 'missing'), file)
-    await msgErr(profileAccounts().read(), 'could not be read')
+    await msgErr(profileAccounts().read(), 'Choose System default')
     await codeErr(lstat(metadata()), 'ENOENT')
   }
 })

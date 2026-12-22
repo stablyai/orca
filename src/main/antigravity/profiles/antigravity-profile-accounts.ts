@@ -23,7 +23,7 @@ import * as auth from './antigravity-profile-login'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 
-const { grant, startingState, needsImport, fillProfile, DamagedVault } = migration
+const { grant, startingState, needsImport, fillProfile, recover } = migration
 export class ProfileWriteError extends Error {}
 const URL = 'https://openidconnect.googleapis.com/v1/userinfo'
 export type { ProfileAccounts } from './antigravity-profile-metadata'
@@ -186,12 +186,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
     return base && { ...base, needsReauth: a.needsReauth || !!a.pending, updatedAt: a.updatedAt }
   }
   async function login(id?: string): Promise<auth.ProfileLogin> {
-    let start = await read(true).catch((e) => {
-      if (id || !(e instanceof DamagedVault)) {
-        throw e
-      }
-      return metadata.parse({ revision: randomUUID(), accounts: [], selectedAccountId: null })
-    })
+    let start = await (id ? read(true) : read(true).catch(recover))
     if (id && start.byId.get(id)?.pending) {
       await fill(id, true).catch(() => {})
       start = (await load()) ?? start
@@ -250,6 +245,7 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       checkCap(login.unified)
       return withGrant(s, id!, grant(login.refreshToken))
     }
+    const initial = !id && !halt() ? await read(true).catch(recover) : undefined
     const run = async () => {
       // A read-only repeat avoids invalidating the root listing with a transient lock file.
       const k = id ?? ''
@@ -265,12 +261,16 @@ export function profileAccounts(data = getProfileUserDataPath()) {
       }
       return halt()
         ? read()
-        : tx(async (s, ledger) => {
-            s = halt() ? s : await check(s, false)
-            await (!halt() && before?.(s, ledger))
-            changed = !halt() && id !== s.selectedAccountId
-            return changed ? { ...s, selectedAccountId: id, revision: randomUUID() } : s
-          })
+        : tx(
+            async (s, ledger) => {
+              s = halt() ? s : await check(s, false)
+              await (!halt() && before?.(s, ledger))
+              changed = !halt() && id !== s.selectedAccountId
+              return changed ? { ...s, selectedAccountId: id, revision: randomUUID() } : s
+            },
+            false,
+            initial
+          )
     }
     await (id && !halt() && (await read(true)).byId.get(id)?.pending && fill(id, true))
     const dir = id && !halt() ? await paths.requireAntigravityProfile(data, id, homedir()) : null

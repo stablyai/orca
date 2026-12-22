@@ -35,9 +35,10 @@ export const legacyStore = (data: string) =>
   legacy.createEncryptedAntigravityAccountStore(vaultFile(data), parse)
 
 export class DamagedVault extends Error {
-  constructor(selected = false) {
-    const action = selected ? ' Choose System default or sign in again.' : ''
-    super(`Your saved Antigravity accounts could not be read.${action} The original file was kept.`)
+  constructor() {
+    super(
+      'Your saved Antigravity accounts could not be read. Choose System default or sign in again. The original file was kept.'
+    )
   }
 }
 export { waiting }
@@ -266,4 +267,11 @@ function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'
     needsReauth: false,
     pending: true as const
   }
+}
+
+export const recover = (e: unknown) => {
+  if (!(e instanceof DamagedVault || e instanceof VaultLockedError)) {
+    throw e
+  }
+  return metadata.parse({ revision: randomUUID(), accounts: [], selectedAccountId: null })
 }
