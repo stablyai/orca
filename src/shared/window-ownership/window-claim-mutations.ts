@@ -6,6 +6,7 @@ import { splitWorktreeId } from '../worktree/id'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
+  claimedWorkspaceClaimsOf,
   isFloatingTerminalWindowClaim,
   isNonFloatingWindowClaim,
   isSidebarWindowClaims,
@@ -17,6 +18,7 @@ import {
   type WindowClaims,
   type WorkspaceIdentity
 } from './window-claims'
+import { claimConflictsWith, hasBotClaimOnWorkspace } from './window-claim-conflicts'
 
 export type WindowClaimMutationResult = {
   readonly windows: readonly WindowClaims[]
@@ -25,7 +27,12 @@ export type WindowClaimMutationResult = {
 }
 
 export type ItemGoneEvent =
-  | { readonly kind: 'workspace'; readonly hostId: ExecutionHostId; readonly workspaceKey: string }
+  | {
+      readonly kind: 'workspace'
+      readonly hostId: ExecutionHostId
+      readonly workspaceKey: string
+      readonly instanceId?: string
+    }
   | { readonly kind: 'project'; readonly hostId: ExecutionHostId; readonly repoId: string }
   | { readonly kind: 'bot'; readonly hostId: ExecutionHostId; readonly homeWorkspaceKey: string }
 
@@ -132,33 +139,6 @@ export function admitsClaim(claims: readonly WindowClaim[], claim: WindowClaim):
 
 /** True when `existing` in another window conflicts with assigning `incoming` (same item, or a bot claim
  * evicting a workspace claim on the bot's home so a bot can never split across two windows — K1). */
-export function claimConflictsWith(existing: WindowClaim, incoming: WindowClaim): boolean {
-  if (claimItemIdentity(existing) === claimItemIdentity(incoming)) {
-    return true
-  }
-  return (
-    incoming.kind === 'bot' &&
-    existing.kind === 'workspace' &&
-    workspaceIdentityOf(existing.hostId, existing.workspaceKey) ===
-      workspaceIdentityOf(incoming.hostId, incoming.homeWorkspaceKey)
-  )
-}
-
-export function hasBotClaimOnWorkspace(
-  windows: readonly WindowClaims[],
-  hostId: ExecutionHostId,
-  workspaceKey: string
-): boolean {
-  const targetHome = workspaceIdentityOf(hostId, workspaceKey)
-  return windows.some((entry) =>
-    entry.claims.some(
-      (claim) =>
-        claim.kind === 'bot' &&
-        workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey) === targetHome
-    )
-  )
-}
-
 /** Insert or replace `incoming` claims on one window, evicting conflicting claims and keeping a non-floating primary. */
 export function upsertWindowClaims(
   existing: readonly WindowClaim[],
@@ -268,6 +248,10 @@ export function dropClaimsForItemGone(
 ): WindowClaimMutationResult {
   if (event.kind === 'workspace') {
     const goneId = workspaceIdentityOf(event.hostId, event.workspaceKey)
+    const liveInstanceId = claimedWorkspaceClaimsOf(windows).get(goneId)?.instanceId
+    if (event.instanceId && liveInstanceId && liveInstanceId !== event.instanceId) {
+      return { windows, windowsToClose: [], affectedWindowKeys: [] }
+    }
     return filterWindowClaims(
       windows,
       (claim) =>

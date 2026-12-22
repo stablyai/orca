@@ -71,7 +71,12 @@ export function BotItemsSection({
   /** The teammate whose items the list shows, by name. */
   teammate?: string | null
   /** Active search state when filtering loaded items by title or number. */
-  search?: { query: string; result: BotItemsSearchResult | null; onClear: () => void } | null
+  search?: {
+    query: string
+    result: BotItemsSearchResult | null
+    enterTargetUid?: string | null
+    onClear: () => void
+  } | null
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
@@ -181,6 +186,7 @@ export function BotItemsSection({
         scroller={scroller}
         personMark={personMark}
         searchMatches={searchResult?.matches ?? null}
+        enterTargetUid={search?.enterTargetUid ?? null}
         numberItems={shown}
       />
       {itemsNote()}

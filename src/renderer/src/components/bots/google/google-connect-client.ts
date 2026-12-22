@@ -157,15 +157,14 @@ export function useBotGoogleReach(bot: Pick<Bot, 'google'> & BotOnHost): {
 
 export async function importGoogleApp(
   target: RuntimeClientTarget,
-  file: string
+  file: string,
+  run?: { id: string; botId: string }
 ): Promise<GoogleClientView> {
-  const { client } = await callRuntimeRpc<{ client: GoogleClientView }>(
-    target,
-    'google.client.import',
-    { file }
-  )
+  const params = { file, setup: run && { botId: run.botId, runId: run.id } }
+  type Imported = { client: GoogleClientView }
+  const reply = await callRuntimeRpc<Imported>(target, 'google.client.import', params)
   await refreshGoogle(target)
-  return client
+  return reply.client
 }
 
 export const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>

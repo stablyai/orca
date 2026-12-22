@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MAIN_WINDOW_KEY,
   decodeWindowOwnershipPayload,
@@ -295,5 +295,41 @@ describe('mixed sidebar windows', () => {
     expect(res).toEqual({ ok: true, windowKey: botWin.windowKey })
     expect(service.ownerOf(workspaceIdentityOf(HOST, WS_1))).toBe(botWin.windowKey)
     expect(selected).toEqual([])
+  })
+
+  it('drops only the deleted workspace from its window and closes the window only when nothing is left', async () => {
+    const { service, closedWindows, persisted } = makeMixedHarness()
+    const open = async (...claims: WindowClaim[]): Promise<string> => {
+      const win = await service.claim(claims[0], 'new-window', { cause: 'user' })
+      if (!win.ok) {
+        throw new Error(win.code)
+      }
+      for (const claim of claims.slice(1)) {
+        await service.claim(claim, { windowKey: win.windowKey }, { cause: 'user' })
+      }
+      return win.windowKey
+    }
+    const deleted = (workspaceKey: string): void =>
+      service.itemGone({ kind: 'workspace', hostId: HOST, workspaceKey })
+    const claimsOf = (windowKey: string) =>
+      service
+        .claimsSnapshot()
+        .claims.find((entry) => entry.windowKey === windowKey)
+        ?.claims.map((claim) => (claim.kind === 'workspace' ? claim.workspaceKey : claim.kind))
+
+    const mixed = await open(wsClaim(WS_1), botClaim('bot-1', BOT_1_HOME), wsClaim(WS_2))
+    const alone = await open(wsClaim(WS_3), wsClaim(FLOATING_TERMINAL_WORKTREE_ID))
+
+    deleted(WS_1)
+    await vi.waitFor(() => expect(claimsOf(mixed)).toEqual(['bot', WS_2]))
+    deleted(WS_2)
+    await vi.waitFor(() => expect(claimsOf(mixed)).toEqual(['bot']))
+    expect(persisted.get(mixed)?.claims).toEqual([botClaim('bot-1', BOT_1_HOME)])
+    expect(persisted.get(mixed)?.mixedClaims).toBeUndefined()
+    expect(closedWindows).toEqual([])
+
+    deleted(WS_3)
+    await vi.waitFor(() => expect(closedWindows).toEqual([alone]))
+    expect(claimsOf(alone)).toBeUndefined()
   })
 })

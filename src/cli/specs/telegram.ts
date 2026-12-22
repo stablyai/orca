@@ -23,6 +23,17 @@ export const TELEGRAM_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
         'Pass --workspace with a ref from `orca bot connectors` when the bot has more than one Telegram bot.'
       ]
     },
+    read: {
+      summary: 'Download a file from a Telegram message Orca listed',
+      usage: 'orca telegram read <message> --download <file id> [--out <path>] [--json]',
+      extraFlags: ['download', 'out'],
+      notes: [
+        AS_BOT,
+        'Pass a Telegram message ref from a file line in the request or earlier context (telegram:<botId>:<chatId>[:<threadId>]:<messageId>).',
+        'Telegram has no chat history API; `read` only supports `--download <file id>` for listed files still in memory.',
+        'Saves one file (up to 20 MB) to --out, or under its own name here (numbered when taken).'
+      ]
+    },
     post: {
       summary: 'Post a message in Telegram to the owner or an allowed person or group as this bot',
       usage: 'orca telegram post <place|owner|@person> (<text> | --text-file <path|->) [--json]',
