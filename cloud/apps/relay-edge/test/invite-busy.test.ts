@@ -136,6 +136,15 @@ describe('an invite after a failed try', () => {
     expect((await edge.dial()).code).toBe(4401)
   })
 
+  it('refuses with 4401 once it expires while a try still holds it', async () => {
+    const { dial, invite } = await ownerOnEdge()
+    expect((await dial()).code).toBe('admitted')
+    expect((await dial()).code).toBe(4429)
+    elapse(10 * 60 * SECOND)
+    expect(invite()).toMatchObject({ state: 'reserved', attempt_count: 1 })
+    expect((await dial()).code).toBe(4401)
+  })
+
   it('answers a wrong secret 4401 whatever the real invite is doing', async () => {
     const { h, inviteToken, dial } = await ownerOnEdge()
     const wrong = [`${inviteToken.slice(0, -1)}${inviteToken.endsWith('A') ? 'B' : 'A'}`, hashCredential(inviteToken)]
