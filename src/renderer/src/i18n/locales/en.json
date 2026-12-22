@@ -31608,6 +31608,8 @@
         "drop": "Drop to use"
       },
       "generate": {
+        "accountLocked": "Unlock your keychain or keyring, then try again.",
+        "accountUnreadable": "Your saved Antigravity accounts could not be read. Choose System default or sign in again. The original file was kept.",
         "placeholder": "Describe a look…",
         "describe": "Picture description",
         "button": "Generate",
