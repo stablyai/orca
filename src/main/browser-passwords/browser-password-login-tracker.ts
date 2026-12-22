@@ -23,6 +23,7 @@ type Attempt = {
   // in-page route change alone doesn't, as in Chromium); navigating: a cross-document load
   // started; loaded: the next document is ready and we wait to see if the form comes back.
   stage: 'submitted' | 'navigating' | 'loaded'
+  startedAt: number
   cancelTimer: (() => void) | null
 }
 
@@ -84,6 +85,14 @@ export class BrowserPasswordLoginTracker {
   }
 
   navigationStarted(rendererInitiated: boolean): void {
+    // A newer credential takes precedence on navigation. The grace period is only for guest replies.
+    if (
+      this.attempt?.stage === 'submitted' &&
+      (this.pendingCapture ||
+        this.options.now() - this.attempt.startedAt >= SAME_DOCUMENT_SETTLE_MS)
+    ) {
+      this.dropAttempt()
+    }
     if (this.attempt && (this.attempt.stage === 'submitted' || rendererInitiated)) {
       this.attempt.stage = 'navigating'
       this.cancelTimer()
@@ -154,7 +163,7 @@ export class BrowserPasswordLoginTracker {
   ): void {
     this.cancelTimer()
     this.pendingCapture = null
-    this.attempt = { origin, capture, stage, cancelTimer: null }
+    this.attempt = { origin, capture, stage, startedAt: this.options.now(), cancelTimer: null }
   }
 
   private awaitSettle(): void {
@@ -174,9 +183,7 @@ export class BrowserPasswordLoginTracker {
     if (!attempt) {
       return
     }
-    this.cancelTimer()
-    this.attempt = null
-    this.pendingCapture = null
+    this.dropAttempt()
     const username = attempt.capture.username || this.takeUsername(attempt.origin)
     this.options.onLoginSucceeded({ origin: attempt.origin, capture: attempt.capture, username })
   }
@@ -187,7 +194,13 @@ export class BrowserPasswordLoginTracker {
 
   private dropAttempt(): void {
     this.cancelTimer()
-    this.pendingCapture = null
+    // A different form can have its own provisional capture while the submission settles.
+    if (
+      this.attempt?.stage !== 'submitted' ||
+      this.pendingCapture?.capture.formSignature === this.attempt.capture.formSignature
+    ) {
+      this.pendingCapture = null
+    }
     this.attempt = null
   }
 

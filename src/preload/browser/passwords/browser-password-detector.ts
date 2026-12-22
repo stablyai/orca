@@ -81,7 +81,7 @@ function startDetector(port: BrowserPasswordGuestPort, reportsPageForms: boolean
     const input = typedInput
     typedInput = null
     const form = input?.isConnected ? scanner.scanFormOf(input) : null
-    if (input && form && fieldRoleOf(form, input)) {
+    if (input && form && fieldRoleOf(form, input) && !submits.isPinStep(form)) {
       port.send(PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS.typed, captureOf(form))
     }
   }

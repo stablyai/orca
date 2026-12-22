@@ -115,11 +115,25 @@ function labelTextOf(input: HTMLInputElement): string {
     .slice(0, 200)
 }
 
-function fieldNameOf(field: DomPasswordField | null): string | null {
-  if (!field) {
-    return null
+export function passwordFormSummary(
+  form: ScannedPasswordForm,
+  mode: 'capture' | 'comparison'
+): BrowserPasswordFormSummary {
+  // A framework can regenerate input IDs when it renders the same login again.
+  const name = (field: DomPasswordField | null): string | null =>
+    field?.name || (mode === 'capture' && field?.id) || null
+  const { parsed } = form
+  const password = parsed.password ?? parsed.newPassword
+  const pin =
+    mode === 'comparison' &&
+    /^(?:pin|(?:pin|pass)[_-]?code)$/i.test(password?.name || password?.id || '')
+  return {
+    formSignature: form.signature,
+    kind: parsed.kind,
+    usernameFieldName: name(parsed.username),
+    passwordFieldName: pin ? 'pin' : name(password),
+    action: actionOf(form.root)
   }
-  return field.name || field.id || null
 }
 
 function actionOf(root: BrowserPasswordFormRoot): string | null {
@@ -295,25 +309,11 @@ export function createBrowserPasswordFormScanner(
             parsed?.newPassword?.visible ||
             parsed?.confirmPassword?.visible)
         ) {
-          // A framework can regenerate input IDs when it renders the same login again.
-          summaries.push({
-            ...this.summaryOf(form),
-            usernameFieldName: form.parsed.username?.name || null,
-            passwordFieldName: (form.parsed.password ?? form.parsed.newPassword)?.name || null
-          })
+          summaries.push(passwordFormSummary(form, 'comparison'))
         }
       }
       return summaries
     },
-    summaryOf(form) {
-      const { parsed } = form
-      return {
-        formSignature: form.signature,
-        kind: parsed.kind,
-        usernameFieldName: fieldNameOf(parsed.username),
-        passwordFieldName: fieldNameOf(parsed.password ?? parsed.newPassword),
-        action: actionOf(form.root)
-      }
-    }
+    summaryOf: (form) => passwordFormSummary(form, 'capture')
   }
 }

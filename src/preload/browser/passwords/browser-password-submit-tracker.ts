@@ -19,6 +19,7 @@ import {
   fieldRoleOf,
   inputFromEvent,
   isRenderedElement,
+  passwordFormSummary,
   type BrowserPasswordFormScanner,
   type ScannedPasswordForm
 } from './browser-password-form-scan'
@@ -28,6 +29,7 @@ export type BrowserPasswordSubmitTracker = {
   onKeyDown: (event: KeyboardEvent) => void
   onClick: (event: Event) => void
   checkFormGone: () => void
+  isPinStep: (form: ScannedPasswordForm) => boolean
 }
 
 type SubmitTrackerContext = {
@@ -45,11 +47,30 @@ const SUBMIT_WORDS_PATTERN =
 // Why: a click on a submit button also fires `submit`, and Enter fires the default button's click.
 const SAME_GESTURE_MS = 1000
 
+// A masked PIN can be a second factor. A PIN used as the original password still counts.
+function followsWithPin(
+  form: BrowserPasswordFormSummary,
+  submitted: BrowserPasswordFormSummary
+): boolean {
+  return (
+    form.passwordFieldName === 'pin' &&
+    submitted.passwordFieldName !== 'pin' &&
+    (!form.usernameFieldName || form.formSignature === submitted.formSignature)
+  )
+}
+
 function sameLogin(
   form: BrowserPasswordFormSummary,
   submitted: BrowserPasswordFormSummary
 ): boolean {
-  if ((form.kind === 'login') !== (submitted.kind === 'login')) {
+  // A second password box can turn a login into a change form, but a signup is distinct.
+  if (
+    (form.kind === 'login' && submitted.kind === 'signup') ||
+    (form.kind === 'signup' && submitted.kind === 'login')
+  ) {
+    return false
+  }
+  if (followsWithPin(form, submitted)) {
     return false
   }
   if (isSameBrowserPasswordForm(form, submitted)) {
@@ -107,17 +128,26 @@ export function createBrowserPasswordSubmitTracker(
     }
     const { submitted, fields, siblings, gone } = watched
     const visible = fields.some((field) => field.isConnected && isRenderedElement(field))
-    if (visible && !gone) {
+    const candidates =
+      (!visible || siblings.size > 0) && context.scanner.hasAnyInput()
+        ? context.scanner.visiblePasswordForms()
+        : []
+    if (siblings.size > 0) {
+      const present = new Set(candidates.map((candidate) => candidate.formSignature))
+      for (const signature of siblings) {
+        if (!present.has(signature)) {
+          siblings.delete(signature)
+        }
+      }
+    }
+    if (visible && !gone && !settled) {
       return
     }
     const returned =
       visible ||
-      (context.scanner.hasAnyInput() &&
-        context.scanner
-          .visiblePasswordForms()
-          .some(
-            (candidate) => !siblings.has(candidate.formSignature) && sameLogin(candidate, submitted)
-          ))
+      candidates.some(
+        (candidate) => !siblings.has(candidate.formSignature) && sameLogin(candidate, submitted)
+      )
     if (!returned && !settled) {
       watched.gone = true
       return
@@ -133,7 +163,7 @@ export function createBrowserPasswordSubmitTracker(
     const forms = context.scanner.visiblePasswordForms()
     const submitted =
       forms.find((candidate) => candidate.formSignature === form.signature) ??
-      context.scanner.summaryOf(form)
+      passwordFormSummary(form, 'comparison')
     const { parsed } = form
     const fields = [parsed.username, parsed.password, parsed.newPassword, parsed.confirmPassword]
       .filter((field) => field !== null)
@@ -145,14 +175,17 @@ export function createBrowserPasswordSubmitTracker(
     )
     watched = { submitted, fields, siblings, gone: false }
     clearTimeout(stopTimer)
-    stopTimer = setTimeout(() => {
-      checkFormGone(true)
-      watched = null
-    }, SAME_DOCUMENT_SETTLE_MS)
+    stopTimer = setTimeout(() => checkFormGone(true), SAME_DOCUMENT_SETTLE_MS)
   }
+
+  const isPinStep = (form: ScannedPasswordForm): boolean =>
+    watched !== null && followsWithPin(passwordFormSummary(form, 'comparison'), watched.submitted)
 
   const report = (form: ScannedPasswordForm, source: BrowserPasswordSubmitSource): void => {
     context.flushTyped()
+    if (isPinStep(form)) {
+      return
+    }
     const capture = context.captureOf(form)
     if (!hasTypedValue(capture)) {
       return
@@ -201,6 +234,7 @@ export function createBrowserPasswordSubmitTracker(
         report(form, 'button')
       }
     },
+    isPinStep,
     checkFormGone: () => checkFormGone()
   }
 }
