@@ -14,9 +14,10 @@ import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/gu
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { BrowserClientFileChannelTransport } from './browser-client-file-channel-transport'
-import type {
-  BrowserClientDownloadRouteInput,
-  BrowserClientDownloadRouteOutcome
+import {
+  BrowserClientDownloadCommitUnconfirmed,
+  type BrowserClientDownloadRouteInput,
+  type BrowserClientDownloadRouteOutcome
 } from './browser-client-download-routing'
 
 export const BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD = 'browser.clientHost.fileChannel.write'
@@ -203,12 +204,29 @@ export class BrowserClientDownloadRelay {
       final: boolean
     }
   ): Promise<string | null> {
-    const parsed = BrowserClientFileChannelWriteResult.safeParse(
-      await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
+    let response: unknown
+    try {
+      response = await this.options.transport.request(BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD, {
         ...authority,
         ...chunk
       })
-    )
+    } catch (error) {
+      // An abort can arrive after the host has already accepted the final write.
+      if (
+        chunk.final &&
+        (hasRuntimeRpcErrorCode(error, 'runtime_timeout') ||
+          hasRuntimeRpcErrorCode(error, 'remote_runtime_unavailable'))
+      ) {
+        throw new BrowserClientDownloadCommitUnconfirmed(
+          'Remote save unconfirmed. Check before retrying.',
+          {
+            cause: error
+          }
+        )
+      }
+      throw error
+    }
+    const parsed = BrowserClientFileChannelWriteResult.safeParse(response)
     if (!parsed.success) {
       throw new Error('browser_client_download_chunk_rejected')
     }

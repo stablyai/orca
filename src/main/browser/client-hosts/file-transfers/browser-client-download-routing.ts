@@ -1,5 +1,7 @@
 import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 
+export class BrowserClientDownloadCommitUnconfirmed extends Error {}
+
 export type BrowserClientDownloadRoute = {
   transferId: string
   browserPageId: string

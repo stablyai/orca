@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { BrowserClientDownloadCommitUnconfirmed } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { browserDownloadDestinationReservations } from '../../../downloads/browser-download-destination'
 import type {
   BrowserDownloadFinishedEvent,
@@ -178,12 +179,12 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
         // Cancellation already reported this outcome.
         return
       }
-      console.error('[browser-download] Failed to save download to the remote workspace:', error)
-      this.finishDownloadInternal(
-        download.downloadId,
-        'failed',
-        'Could not save the download to the remote workspace.'
-      )
+      const message =
+        error instanceof BrowserClientDownloadCommitUnconfirmed
+          ? error.message
+          : 'Could not save the download to the remote workspace.'
+      console.error('[browser-download]', message, error)
+      this.finishDownloadInternal(download.downloadId, 'failed', message)
     }
   }
 
