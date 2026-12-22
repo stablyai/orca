@@ -102,7 +102,7 @@ export function MobileNativeChatComposer({
   stop = null,
   sendFollowUp = null,
   steerHead
-}: MobileNativeChatComposerProps): React.JSX.Element {
+}: Props): React.JSX.Element {
   const inputStyles = useThemedStyles(inputStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
