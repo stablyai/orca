@@ -143,17 +143,8 @@ export const ADE_HANDLERS: Record<string, CommandHandler> = {
         'Usage: orca ade runtime stage --source <orcad.js>'
       )
     }
-    emit(
-      await stageAdeRuntime({
-        homeDir: homedir(),
-        rootDir: optionalString(flags.get('root')),
-        dataDir: optionalString(flags.get('data-root')),
-        runtimeDir: optionalString(flags.get('runtime-root')),
-        providerHomeDir: optionalString(flags.get('provider-home')),
-        sourceEntry
-      }),
-      json
-    )
+    const profile = profileFromFlags(flags)
+    emit(await stageAdeRuntime({ ...profile, sourceEntry }), json)
   },
   'ade pair': async (ctx) => delegatePairing('pair', ctx),
   'ade pair devices': async (ctx) => delegatePairing('pair devices', ctx),
