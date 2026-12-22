@@ -4666,7 +4666,9 @@
         "task": "Task from",
         "update": "Update from",
         "message": "Message from",
-        "notSentYet": "not sent yet"
+        "notSentYet": "not sent yet",
+        "notTakenYet": "Not taken yet",
+        "namesAndMore": "{{names}} and {{count}} more"
       },
       "unnamedRecipient": "an agent",
       "recipientName": "{{name}}",
@@ -4864,7 +4866,9 @@
         "pairedComputer": "Paired computer",
         "notConnected": "Wasn’t connected",
         "declined": "Declined",
-        "waitingOn": "Waiting for approval on {{computer}}"
+        "waitingOn": "Waiting for approval on {{computer}}",
+        "couldNotReach": "Couldn’t reach {{name}}",
+        "waiting": "Waiting for an answer"
       },
       "offer": {
         "unknownAgent": "{{bot}} runs an agent this app doesn’t know. Edit to pick one.",
@@ -5180,6 +5184,15 @@
         "sampleNote": "Starts a real run",
         "send": "Send",
         "copiedReceipt": "✓ URL copied"
+      },
+      "tool": {
+        "needsSignIn": "{{tool}} needs sign-in",
+        "signInAgain": "Sign in to {{tool}} again",
+        "finishInBrowser": "Finish signing in to {{tool}}",
+        "finishing": "Finishing {{tool}} sign-in…",
+        "cantReach": "Can’t reach {{tool}}",
+        "unsupported": "{{tool}} isn’t supported yet",
+        "updateNeeded": "{{tool}} needs a newer Orca"
       }
     },
     "eventRow": {
@@ -5376,6 +5389,13 @@
       "waitingOnCommands_other": "Waiting on {{count}} commands",
       "waitingOnTasks_one": "Waiting on {{count}} background task",
       "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "automation": {
+      "waitingUntil": "Waiting until {{time}}",
+      "updated": "Updated",
+      "created": "Created",
+      "ran": "Ran",
+      "didNotStart": "{{name}} didn’t start"
     },
     "botContext": {
       "memory": "Memory edited outside this chat",
