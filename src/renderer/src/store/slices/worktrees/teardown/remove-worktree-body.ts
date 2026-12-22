@@ -97,7 +97,7 @@ export function createCompleteWorktreeRemoval(
     const ignoreScan = options?.ignoreWorkspaceCleanupScanSurvivors === true
     const hasTwin = () =>
       sameIdSurvivingHostId != null ||
-      resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null, ignoreScan) !== null
+      resolveSameIdSurvivingHostId(get(), worktreeId, hostId ?? null) !== null
     const original =
       paired && hasTwin()
         ? await capturePairedRemoval(target, requiredExecutionHostId, worktreeId)

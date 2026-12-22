@@ -159,9 +159,13 @@ export function managedTunnelRelease(
   managerGeneration: () => number,
   remove: (forwardId: string) => Promise<unknown>
 ) {
-  const generation = (id: string) => generations.get(id) ?? 0
+  const replacements = new Map<string, symbol>()
+  function replace(id: string): Promise<void> {
+    replacements.set(id, Symbol())
+    return close(id)
+  }
   async function close(id: string): Promise<void> {
-    generations.set(id, generation(id) + 1)
+    generations.set(id, (generations.get(id) ?? 0) + 1)
     const tunnel = active.get(id)
     if (tunnel) {
       active.delete(id)
@@ -172,20 +176,17 @@ export function managedTunnelRelease(
   // Removing a stored pairing may race a rebuild or a new tunnel under the same ID.
   function captureClose(id: string): () => Promise<boolean> {
     const manager = managerGeneration()
-    const owner = generation(id)
+    const owner = replacements.get(id)
+    const current = () => managerGeneration() === manager && replacements.get(id) === owner
     const tunnel = active.get(id)
     return async () => {
       const live = active.get(id)
-      if (
-        managerGeneration() !== manager ||
-        generation(id) !== owner ||
-        (live !== undefined && live !== tunnel)
-      ) {
+      if (!current() || (live && live !== tunnel)) {
         return false
       }
       await close(id).catch(() => undefined)
-      return managerGeneration() === manager && generation(id) === owner + 1 && !active.has(id)
+      return current() && !active.has(id)
     }
   }
-  return { close, captureClose }
+  return { close, replace, captureClose, dispose: () => replacements.clear() }
 }

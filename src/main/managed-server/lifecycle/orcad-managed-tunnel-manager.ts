@@ -146,7 +146,7 @@ export class OrcadManagedTunnelManager {
       this.managerGeneration === managerGeneration &&
       this.ownershipGenerations.get(environmentId) === ownershipGeneration &&
       connection.getConnectGeneration() === transportGeneration
-    await this.close(environmentId)
+    await this.release.replace(environmentId)
     if (!stillCurrent()) {
       throw supersededTunnelError()
     }
@@ -208,6 +208,7 @@ export class OrcadManagedTunnelManager {
     this.active.clear()
     this.inFlight.clear()
     this.ownershipGenerations.clear()
+    this.release.dispose()
     this.buildTargets.clear()
     this.resumeRecovery.dispose()
     this.forwards.dispose()
