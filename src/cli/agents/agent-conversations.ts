@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../dispatch/dispatch'
+import { closeAgentChats } from './agent-chat-close'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { printResult } from '../output/command-result-output'
@@ -30,6 +31,7 @@ import {
 } from '../../shared/agent-session/failures/structured-agent-session-read-refusal'
 
 export const AGENT_CONVERSATION_HANDLERS: Record<string, CommandHandler> = {
+  'agent close': closeAgentChats,
   'agent list': async ({ flags, client, cwd, json }) => {
     const state = getOptionalStringFlag(flags, 'state')
     if (state !== undefined && !AGENT_STATUS_STATES.some((known) => known === state)) {

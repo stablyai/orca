@@ -97,6 +97,7 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     tokenHash: isPairingTokenHash(device.tokenHash) ? device.tokenHash : undefined,
     pairedAt: device.pairedAt,
     lastSeenAt: device.lastSeenAt,
+    recordsExposure: device.recordsExposure === true ? true : undefined,
     lastSourceClass: NETWORK_SOURCE_CLASSES.find((value) => value === device.lastSourceClass),
     // Legacy registries held phones only; missing scope must not grant CLI powers.
     scope: device.scope === 'runtime' ? 'runtime' : 'mobile',

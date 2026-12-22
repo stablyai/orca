@@ -100,14 +100,17 @@ export function parseMobileSelections(value: unknown): PersistedMobileClientTabS
       ) {
         throw new Error('orcad_migration_dormant_mobile_selection_tabs_invalid')
       }
-      if (!activeTabId && !activeGroupId && Object.keys(tabs).length === 0) {
+      // An exposure carries no pick but still guards the device's drafts after the move.
+      const exposedOnly = rawSelection.exposedOnly === true
+      if (!exposedOnly && !activeTabId && !activeGroupId && Object.keys(tabs).length === 0) {
         continue
       }
       entries[worktreeId] = {
         activeTabId,
         activeGroupId,
         activeTabIdByGroupId: tabs,
-        ...(recentTabIds ? { recentTabIds } : {})
+        ...(recentTabIds ? { recentTabIds } : {}),
+        ...(exposedOnly ? { exposedOnly: true as const } : {})
       }
       count += 1
       if (count > MAX_ORCAD_MIGRATION_CLIENT_SELECTIONS) {

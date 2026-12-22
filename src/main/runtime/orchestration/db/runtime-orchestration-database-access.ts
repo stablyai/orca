@@ -92,10 +92,9 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 
   /** Receipt-only access when the database already exists; starts no maintenance timers. */
   getExistingOrchestrationDbForReceipts(): OrchestrationDb | null {
-    if (this.orchestrationDbClosedForQuit) {
-      return null
-    }
-    return this.hasExistingOrchestrationDb() ? this.getOrchestrationDbForReceipts() : null
+    return !this.orchestrationDbClosedForQuit && this.hasExistingOrchestrationDb()
+      ? this.getOrchestrationDbForReceipts()
+      : null
   }
 
   getOrchestrationDb(): OrchestrationDb {
@@ -139,10 +138,7 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
 
   /** The database, opened only if it already exists; a receipt-only DB stays unpromoted until orchestration data exists. */
   getExistingOrchestrationDb(): OrchestrationDb | null {
-    if (this.orchestrationDbClosedForQuit) {
-      return null
-    }
-    if (!this.hasExistingOrchestrationDb()) {
+    if (this.orchestrationDbClosedForQuit || !this.hasExistingOrchestrationDb()) {
       return null
     }
     const db = this.openOrchestrationDbHandle()
@@ -153,8 +149,15 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private hasExistingOrchestrationDb(): boolean {
-    const file = this.orchestrationDbPath()
-    return Boolean(this._orchestrationDb || (existsSync(file) && orchestrationDbClassLoaded()))
+    if (this._orchestrationDb) {
+      return true
+    }
+    return orchestrationDbClassLoaded() && existsSync(this.orchestrationDbPath())
+  }
+
+  /** Closing a tab must never initialize mail recovery or wake an agent. */
+  getLoadedOrchestrationDb(): OrchestrationDb | null {
+    return this.orchestrationDbClosedForQuit ? null : this._orchestrationDb
   }
 
   /** Offers restored mail a few mailboxes at a time; stops on DB close or host shutdown. */

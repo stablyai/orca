@@ -49,6 +49,7 @@ export {
 }
 import { refuseUndeliverableSessionRecipientWith } from './orchestration/messaging/session-recipient'
 import { namedOrCallerBot } from './bots-caller-bot'
+import { BOT_CHATS_CLOSE_METHOD } from './bots-chats-close'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -157,7 +158,8 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_METHOD,
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
-  BOT_CHATS_OPEN_METHOD
+  BOT_CHATS_OPEN_METHOD,
+  BOT_CHATS_CLOSE_METHOD
 ]
 
 /** A bot's chats on this host once the chat host is open; with `all`, its closed ones too. */

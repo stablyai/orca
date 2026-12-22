@@ -1,6 +1,6 @@
 import { usesLegacyE2EE, withDeviceSighting, type DeviceSightingFraming } from './device-sighting'
 import { DeviceRegistryStore } from './device-registry-store'
-import type { DeviceEntry } from './device-entry'
+import { hasUnrecordedExposure, type DeviceEntry } from './device-entry'
 import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { expiredPairingOffers, pendingPairingOffers } from './pairing-offer-expiry'
 import type { NetworkSourceClass } from '../../transports/websocket/source-admission/network-source-class'
@@ -38,6 +38,12 @@ export class DeviceRegistrySightings extends DeviceRegistryStore {
 
   listExpiredPairingOffers(scope: DeviceScope): DeviceEntry[] {
     return expiredPairingOffers(this.devices, this.seenDeviceIds).filter((d) => d.scope === scope)
+  }
+
+  /** True while a paired client may hold a draft for a workspace this host never recorded showing it. */
+  hasPairedClientWithUnrecordedExposure(): boolean {
+    this.adoptExternalEdits()
+    return !this.isReadable() || this.registryDoubtful || this.devices.some(hasUnrecordedExposure)
   }
 
   updateLastSeen(

@@ -1,4 +1,5 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { chatDraftProbeUiApi } from './ui-chat-draft-probe-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
@@ -87,6 +88,7 @@ export const uiClipboardAndWindowControlsApi = {
   },
   ...sleepingMailUiApi,
   ...historySwipeUiApi,
+  ...chatDraftProbeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)

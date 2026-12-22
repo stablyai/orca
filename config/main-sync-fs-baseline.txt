@@ -296,6 +296,7 @@
 2 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 1 src/main/orcad/serve-startup/orcad-command-arguments.ts
 5 src/main/persistence/atomic-snapshot-writer.ts
+1 src/main/persistence/loading-store/profile-preferences/mobile-exposure-marker.ts # one read at startup, before any exposure can be shown
 5 src/main/persistence/loading-store/user-data-path.ts
 4 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-installers.ts
 3 src/main/persistence/migrating-orcad-catalog/blob-transfer/orcad-migration-blob-staging.ts

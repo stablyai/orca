@@ -4,7 +4,7 @@ import type {
 } from '../../../../shared/orca-profiles/persisted-state-types'
 import { isTeammateViewDevice } from '../../../bots/team-share/teammate-view-caller'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
-import type { ClientSessionTabSelection } from './client-session-tab-selection-projection'
+import { emptyClientSessionTabSelection } from './client-session-tab-selection-projection'
 
 function normalizeClientSessionTabSelection(
   raw: unknown
@@ -27,7 +27,13 @@ function normalizeClientSessionTabSelection(
       }
     }
   }
-  if (!activeTabId && !activeGroupId && Object.keys(activeTabIdByGroupId).length === 0) {
+  const exposedOnly = candidate.exposedOnly === true
+  if (
+    !exposedOnly &&
+    !activeTabId &&
+    !activeGroupId &&
+    Object.keys(activeTabIdByGroupId).length === 0
+  ) {
     return null
   }
   const recentTabIds = Array.isArray(candidate.recentTabIds)
@@ -37,7 +43,8 @@ function normalizeClientSessionTabSelection(
     activeTabId,
     activeGroupId,
     activeTabIdByGroupId,
-    ...(recentTabIds.length > 0 ? { recentTabIds } : {})
+    ...(recentTabIds.length > 0 ? { recentTabIds } : {}),
+    ...(exposedOnly ? { exposedOnly: true as const } : {})
   }
 }
 
@@ -80,11 +87,12 @@ export function serializeClientSessionTabSelections(
     if (isTeammateViewDevice(clientNavigationId)) {
       continue
     }
-    const entries: Record<string, ClientSessionTabSelection> = {}
+    const entries: Record<string, PersistedMobileClientTabSelection> = {}
     for (const [worktreeId, state] of statesByWorktree) {
-      if (state.shouldPersist) {
-        entries[worktreeId] = state.selection
-      }
+      // An exposure is kept too: the phone may hold a draft for this workspace across a host restart.
+      entries[worktreeId] = state.shouldPersist
+        ? state.selection
+        : { ...emptyClientSessionTabSelection(), exposedOnly: true }
     }
     if (Object.keys(entries).length > 0) {
       persisted[clientNavigationId] = entries
@@ -103,10 +111,11 @@ export function hydrateClientSessionTabSelections(
   )) {
     const statesByWorktree = getStatesByWorktree(clientNavigationId)
     for (const [worktreeId, selection] of Object.entries(selectionsByWorktree)) {
+      const { exposedOnly, ...picked } = selection
       statesByWorktree.set(worktreeId, {
-        selection,
+        selection: exposedOnly ? emptyClientSessionTabSelection() : picked,
         revision: 0,
-        shouldPersist: true,
+        shouldPersist: !exposedOnly,
         closedTabIds: new Set()
       })
       onHydratedWorktree(clientNavigationId, worktreeId)
@@ -168,7 +177,7 @@ export function migrateClientSessionTabWorktree(
     statesByWorktree.set(newWorktreeId, next)
     statesByWorktree.delete(oldWorktreeId)
     onMigrated(clientNavigationId, next)
-    changed = state.shouldPersist || changed
+    changed = true
   }
   return changed
 }
@@ -185,7 +194,7 @@ export function forgetClientSessionTabWorktree(
       continue
     }
     const state = statesByWorktree.get(worktreeId)
-    changed = Boolean(state?.shouldPersist) || changed
+    changed = Boolean(state) || changed
     statesByWorktree.delete(worktreeId)
     onForgotten(clientNavigationId)
     if (statesByWorktree.size === 0) {
@@ -199,7 +208,6 @@ export function forgetClientSessionTabClient(
   statesByClient: Map<string, Map<string, StoredClientSessionTabSelection>>,
   clientNavigationId: string
 ): boolean {
-  const statesByWorktree = statesByClient.get(clientNavigationId)
-  const hadPersisted = [...(statesByWorktree?.values() ?? [])].some((s) => s.shouldPersist)
-  return statesByClient.delete(clientNavigationId) && hadPersisted
+  // Every stored state is persisted, exposures included.
+  return statesByClient.delete(clientNavigationId)
 }

@@ -1,3 +1,4 @@
+import { revokeChatCloseFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -62,6 +63,8 @@ export class SessionSnapshotOperations {
     hostId?: string | null,
     written?: WrittenWorkspaceScope
   ): void {
+    // A window save can carry a focus, pin or tab pick; a chat close pending at the journal must lose to it.
+    revokeChatCloseFences()
     const resolved = resolveHostId(hostId)
     const { runtime } = this[sessionSnapshotOperationsContext]
     if (runtime.durableMutationPhase === 'rollback') {
@@ -112,6 +115,7 @@ export class SessionSnapshotOperations {
     hostId?: string | null,
     written?: WrittenWorkspaceScope
   ): void {
+    revokeChatCloseFences()
     const resolved = resolveHostId(hostId)
     const previous = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
     // Scalar patches skip topology work; membership patches retain stale-binding protections.

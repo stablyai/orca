@@ -18,6 +18,7 @@ import type {
   DurableProfileStateMutation,
   StoreRuntimeState
 } from '../loading-store/store-runtime-state'
+import { revokeChatCloseFences } from '../../runtime/agent-session/agent-session-publication-fence'
 import {
   applyLayout,
   applyEditorFileRenamesInPartitions,
@@ -131,11 +132,19 @@ export class LayoutCommandPersistence {
         onApplied: run.onApplied
       })
     )
-    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> =>
-      run.admit &&
-      !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
-        ? { value: { ok: false, code: 'tab_not_found' }, persist: false }
-        : commit()
+    const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> => {
+      if (
+        run.admit &&
+        !run.admit(resolved.map((hostId) => context.sessions.getWorkspaceSession(hostId)))
+      ) {
+        return { value: { ok: false, code: 'tab_not_found' }, persist: false }
+      }
+      // A pin lands here, not in a window save; a chat close pending at the journal must lose to it.
+      if ('isPinned' in command && command.isPinned !== undefined) {
+        revokeChatCloseFences()
+      }
+      return commit()
+    }
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
     const batchable = !run.onApplied && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)

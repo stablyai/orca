@@ -15,13 +15,12 @@ import {
   syncClosedClientWorktreeIndex,
   unpickedClientSessionTabState
 } from './client-session-tab-closed-selection'
-import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
+import { ClientSessionTabSelectionStates } from './client-session-tab-selection-states'
 import {
   forgetClientSessionTabClient,
   forgetClientSessionTabWorktree,
   hydrateClientSessionTabSelections,
-  migrateClientSessionTabWorktree,
-  serializeClientSessionTabSelections
+  migrateClientSessionTabWorktree
 } from './client-session-tab-selection-persistence'
 import {
   isTeammateTabList,
@@ -32,8 +31,7 @@ import {
   deriveClientSessionTabSelection,
   emptyClientSessionTabSelection,
   projectClientSessionTabSelection,
-  activateClientSessionTabSelection,
-  topLevelTabId
+  activateClientSessionTabSelection
 } from './client-session-tab-selection-projection'
 
 /** A workspace's tab list: the host's (everyone's but teammates' in their own Home), or one teammate's. */
@@ -43,10 +41,8 @@ export function sessionTabListName(owner: TabOwner): SessionTabListName {
   return isTeammateTabList(owner) ? owner : 'host'
 }
 
-export class ClientSessionTabSelectionStore {
-  private statesByClient = new Map<string, Map<string, StoredClientSessionTabSelection>>()
+export class ClientSessionTabSelectionStore extends ClientSessionTabSelectionStates {
   private closedIndex = createClosedClientWorktreeIndex()
-  private persistListener: ((state: PersistedMobileClientTabSelections) => void) | null = null
   // Whose list each client sees in a workspace (`tabOwnerOf`); a list's change touches only its clients.
   // null: not known yet (an agent's Home before the share devices load), so no bulk change touches it.
   private listOf: (clientNavigationId: string, worktreeId: string) => TabOwner | null = () =>
@@ -93,27 +89,6 @@ export class ClientSessionTabSelectionStore {
     )
   }
 
-  setPersistListener(listener: (state: PersistedMobileClientTabSelections) => void): void {
-    this.persistListener = listener
-  }
-
-  serialize(): PersistedMobileClientTabSelections {
-    return serializeClientSessionTabSelections(this.statesByClient)
-  }
-
-  private persistNow = (): void => this.persistListener?.(this.serialize())
-
-  private getStatesByWorktree(
-    clientNavigationId: string
-  ): Map<string, StoredClientSessionTabSelection> {
-    let statesByWorktree = this.statesByClient.get(clientNavigationId)
-    if (!statesByWorktree) {
-      statesByWorktree = new Map()
-      this.statesByClient.set(clientNavigationId, statesByWorktree)
-    }
-    return statesByWorktree
-  }
-
   project(
     snapshot: RuntimeMobileSessionTabsResult,
     clientNavigationId?: string
@@ -125,6 +100,11 @@ export class ClientSessionTabSelectionStore {
     const existingState = statesByWorktree.get(snapshot.worktree)
     const state = existingState ?? unpickedClientSessionTabState()
     const closed = projectWithoutClosedClientSessionTabs(snapshot, state.closedTabIds)
+    const exposes = !existingState && closed.snapshot.tabs.length > 0
+    if (exposes) {
+      // A first projection exposes the workspace to this device's composer, so it guards like a pick.
+      this.recordWrite()
+    }
     if (closed.snapshot.tabs.length === 0) {
       if (existingState) {
         statesByWorktree.set(snapshot.worktree, {
@@ -169,23 +149,15 @@ export class ClientSessionTabSelectionStore {
     if (state.closedTabIds.size > 0 && closed.retainedClosedTabIds.size === 0) {
       this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
     }
+    if (exposes) {
+      // Written now, not after the debounce: after a crash the guard must still know it was shown.
+      this.persistNow(true, () => statesByWorktree.delete(snapshot.worktree))
+    }
     return {
       ...projected.snapshot,
       publicationEpoch: `${snapshot.publicationEpoch}${CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX}`,
       snapshotVersion: snapshot.snapshotVersion + state.revision
     }
-  }
-
-  /** The top-level tab this client shows in the snapshot's workspace, read without changing its selection. */
-  shownTopLevelTabId(
-    snapshot: RuntimeMobileSessionTabsResult,
-    clientNavigationId: string
-  ): string | null {
-    const state = this.statesByClient.get(clientNavigationId)?.get(snapshot.worktree)
-    // A device that never picked a tab follows the host's selection.
-    const activeTabId = state?.shouldPersist ? state.selection.activeTabId : snapshot.activeTabId
-    const tab = snapshot.tabs.find((candidate) => candidate.id === activeTabId)
-    return tab ? topLevelTabId(tab) : null
   }
 
   activate(
@@ -194,9 +166,11 @@ export class ClientSessionTabSelectionStore {
     activeTabId: string
   ): RuntimeMobileSessionTabsResult {
     const statesByWorktree = this.getStatesByWorktree(clientNavigationId)
-    const state = statesByWorktree.get(snapshot.worktree) ?? unpickedClientSessionTabState()
+    const existing = statesByWorktree.get(snapshot.worktree)
+    const state = existing ?? unpickedClientSessionTabState()
     const nextSelection = activateClientSessionTabSelection(snapshot, state.selection, activeTabId)
     const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, activeTabId)
+    this.recordWrite()
     statesByWorktree.set(snapshot.worktree, {
       ...state,
       selection: nextSelection,
@@ -207,7 +181,8 @@ export class ClientSessionTabSelectionStore {
     if (state.closedTabIds.size > 0 && closedTabIds.size === 0) {
       this.syncClosedWorktree(clientNavigationId, snapshot.worktree, false)
     }
-    this.persistNow()
+    // A first pick exposes the workspace just like a first projection.
+    this.persistNow(!existing, () => !existing && statesByWorktree.delete(snapshot.worktree))
     return this.project(snapshot, clientNavigationId)
   }
 
@@ -222,6 +197,7 @@ export class ClientSessionTabSelectionStore {
     const state = states.get(snapshot.worktree)
     if (state) {
       const closedTabIds = reopenedClientSessionTabIds(snapshot, state.closedTabIds, tabId)
+      this.recordWrite()
       states.set(snapshot.worktree, {
         ...state,
         revision: state.revision + 1,
@@ -237,7 +213,11 @@ export class ClientSessionTabSelectionStore {
   /** The host published this tab again (a chat keeps its id), so no client may keep hiding it. */
   reopenForAllClients(worktreeId: string, tabId: string, list: SessionTabListName = 'host'): void {
     const sees = this.seesList(worktreeId, list)
-    reopenClosedTabForAllClients(this.statesByClient, this.closedIndex, worktreeId, tabId, sees)
+    if (
+      reopenClosedTabForAllClients(this.statesByClient, this.closedIndex, worktreeId, tabId, sees)
+    ) {
+      this.recordWrite()
+    }
   }
 
   /** Batch variant for startup/crash recovery: indexes recovered worktrees once and skips empty hidden sets. */
@@ -246,7 +226,16 @@ export class ClientSessionTabSelectionStore {
     list: SessionTabListName = 'host'
   ): void {
     const sees = (key: string, client: string): boolean => this.seesList(key, list)(client)
-    reopenManyClosedTabsForAllClients(this.statesByClient, this.closedIndex, tabIdsByWorktree, sees)
+    if (
+      reopenManyClosedTabsForAllClients(
+        this.statesByClient,
+        this.closedIndex,
+        tabIdsByWorktree,
+        sees
+      )
+    ) {
+      this.recordWrite()
+    }
   }
 
   forgetTabs(

@@ -43,6 +43,8 @@ export function createWebUiNativeWindowApi() {
     requestClose: () => {},
     popupMenu: () => {},
     openSettings: () => {},
+    onProbeChatDraft: () => noopUnsubscribe,
+    replyChatDraftProbe: () => {},
     onWindowCloseRequested: () => noopUnsubscribe,
     confirmWindowClose: () => {},
     cancelWindowClose: () => {},

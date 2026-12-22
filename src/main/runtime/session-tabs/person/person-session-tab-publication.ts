@@ -136,7 +136,9 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
       heldPageOf(this.heldPageStarts, this.store, pageId)
     )
     const bots = () => this.store?.getBots?.() ?? []
-    this.clientSessionTabSelections.setPersistListener(() => this.persistSessionTabLists())
+    this.clientSessionTabSelections.setPersistListener((state, options) =>
+      this.store?.setMobileClientTabSelections?.(state, options)
+    )
     // Until the share devices load, a device in an agent's Home may be a teammate's: left alone.
     this.clientSessionTabSelections.setTabOwnerResolver((client, worktreeId) =>
       this.botShareDevices || tabOwnerOf(worktreeId, null, bots()) === 'shared'
@@ -150,10 +152,6 @@ export abstract class OrcaRuntimeWithPersonSessionTabs extends OrcaRuntimeWithRu
         (!this.botShareDevices?.teammateOfDevice(client) ||
           isTeammateTabList(this.tabOwnerOfClient(client, worktreeId)))
     )
-  }
-
-  private persistSessionTabLists(): void {
-    this.store?.setMobileClientTabSelections?.(this.clientSessionTabSelections.serialize())
   }
 
   protected sessionTabListDeliverySource(list: SessionTabListName, worktreeId: string): unknown {

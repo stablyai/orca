@@ -160,6 +160,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
   }
 
   protected initializePairingIdentity(): PairingIdentityInitialization {
+    // An unreadable registry cannot rule out a phone paired before exposure was recorded.
+    this.runtime.setUnrecordedPhoneExposureSource(
+      () => this.deviceRegistry?.hasPairedClientWithUnrecordedExposure() ?? true
+    )
     try {
       logHostIdentityOutcome(ensureHostInstanceIdentity(this.userDataPath))
     } catch (error) {

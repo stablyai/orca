@@ -7,7 +7,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-table'
+import type { AgentSessionTabVisibilityOptions } from '../../../runtime/agent-session/records/agent-session-tab-visibility'
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
 
 /** Retire durable tabs/restart offers together; advisory recovery bookkeeping must never block chat close. */
@@ -212,11 +212,8 @@ export function createStructuredAgentSessionTabSurface(
       visible: boolean,
       tabId?: string,
       /** Defer hidden notices while a failed close could restore visibility. */
-      options?: {
+      options?: Omit<AgentSessionTabVisibilityOptions, 'background'> & {
         deferHiddenNotice?: boolean
-        check?: () => void
-        writerFence?: Int32Array
-        capture?: (tabId: string | null) => void
         /** Hide the tab but keep the chat open: it works on with no tab. */
         background?: boolean
       }
@@ -224,6 +221,7 @@ export function createStructuredAgentSessionTabSurface(
       let actualId: string | null = null
       await setStructuredAgentSessionTabVisibility(host, sessionId, visible, tabId, {
         check: options?.check,
+        expected: options?.expected,
         writerFence: options?.writerFence,
         capture: (id) => {
           actualId = id

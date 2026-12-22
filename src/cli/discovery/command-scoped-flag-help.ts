@@ -1,4 +1,5 @@
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
+import { AGENT_CHAT_CLOSE_FLAG_HELP } from '../specs/bot-chats-close'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 
 // File focus differs from terminal create's shared --focus help.
@@ -36,6 +37,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'agent list': {
     state: '--state <state>        Only agents in this state: working, blocked, waiting or done'
   },
+  ...AGENT_CHAT_CLOSE_FLAG_HELP,
   'agent show': { id: AGENT_ID_FLAG_HELP },
   'agent read': {
     id: AGENT_ID_FLAG_HELP,

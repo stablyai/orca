@@ -43,7 +43,8 @@ const HOST = [
   'restartOffersChanged',
   'sleepingMailChanged',
   'accountSelectedElsewhere',
-  'applyAgentPaneActivity'
+  'applyAgentPaneActivity',
+  'probeChatDraft'
 ]
 const NOTICES: Record<string, Census> = {
   agentHookNotice: { fields: ['pty'], args: (n) => [n.pty, { kind: 'on' }] },
