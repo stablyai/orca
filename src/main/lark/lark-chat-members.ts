@@ -20,7 +20,8 @@ type CachedNames = { at: number; failed?: boolean; names: Promise<LarkChatNames>
 const chatMembers = new Map<string, CachedNames>()
 
 type Page = {
-  items: { openId: string; name: string }[]
+  /** `appId`: a bot, by the app it belongs to. */
+  items: { openId: string; name: string; appId?: string }[]
   hasMore: boolean
   pageToken?: string
 }
@@ -29,10 +30,17 @@ const actorsOf = (list: unknown): Page['items'] =>
   (Array.isArray(list) ? list : []).flatMap((raw: unknown) => {
     const rec = asLarkRecord(raw)
     const openId = asLarkString(rec?.member_id)
-    return openId ? [{ openId, name: asLarkString(rec?.name) ?? '' }] : []
+    const appId = asLarkString(rec?.app_id)
+    return openId
+      ? [{ openId, name: asLarkString(rec?.name) ?? '', ...(appId ? { appId } : {}) }]
+      : []
   })
 
-async function listPage(client: LarkChatClient, chatId: string, pageToken?: string): Promise<Page> {
+export async function listLarkChatMemberPage(
+  client: Omit<LarkChatClient, 'appId'>,
+  chatId: string,
+  pageToken?: string
+): Promise<Page> {
   const query = new URLSearchParams({
     member_id_type: 'open_id',
     page_size: '100',
@@ -71,7 +79,7 @@ export function loadLarkChatMembers(
     try {
       let page: Page | undefined
       for (let count = 0; count < MAX_MEMBER_PAGES; count += 1) {
-        page = await listPage(client, chatId, page?.pageToken)
+        page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
         page.items.forEach((m) => names.set(m.openId, m.name === m.openId ? '' : m.name))
         if (!page.hasMore || !page.pageToken) {
           break
