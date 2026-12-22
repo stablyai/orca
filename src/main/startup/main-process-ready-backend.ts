@@ -16,7 +16,7 @@ import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-rendere
 import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-sync-handler'
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import {
-  installBackendWslFocusRecheck,
+  forwardWslSignalsToBackend,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
@@ -157,11 +157,7 @@ export async function initializeBackendOwnedMainProcessReady(
     getIncarnation: () => backend.getConnectionState().incarnation
   })
   installPreviewProtocolHandlers(jiraImages.read)
-  const forwarder = createBackendRuntimeForwarder(
-    backend,
-    jiraImages.recordGrants,
-    () => state.isQuitting
-  )
+  const forwarder = createBackendRuntimeForwarder(backend, jiraImages.recordGrants)
   const coreIpcForwarder = createBackendCoreIpcForwarder(backend, {
     trackSender: (sender) => forwarder.trackSender(sender),
     getBackendIncarnation: () => backend.getConnectionState().incarnation,
@@ -246,7 +242,7 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
-  const disposeWslFocusRecheck = installBackendWslFocusRecheck(() => state.isQuitting, backend)
+  const disposeWslSignals = forwardWslSignalsToBackend(backend, () => state.isQuitting)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
@@ -255,7 +251,7 @@ export async function initializeBackendOwnedMainProcessReady(
     })
     ipcMain.removeHandler('app:restart')
     setDesktopSettingsSnapshotHandler(null)
-    disposeWslFocusRecheck()
+    disposeWslSignals()
     disposeUiChromeBridge()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()

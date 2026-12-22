@@ -7,7 +7,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type { Store } from '../../../persistence/loading-store/store'
-import { setAllWindowBroadcaster } from '../../../host/full-window-broadcast-port'
+import {
+  setAllWindowBroadcaster,
+  setShownVisibleWindowChecker
+} from '../../../host/full-window-broadcast-port'
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { createSenderScopedRequestCancellations } from '../../renderer-requests/sender-scoped-request-cancellation'
 import { createFilesystemHandlerContext } from '../filesystem-handler-context'
 
@@ -39,10 +43,13 @@ const { noteWslDistrosRunning } = await import('../../../wsl/discovery/wsl-backg
 const { disposeWslDeferredRunningRecheck } =
   await import('../../../wsl/discovery/wsl-deferred-running-recheck')
 
+installRealWorkerThreadChildProcesses()
+
 let tempDir: string | null = null
 
 afterEach(() => {
   setAllWindowBroadcaster(null)
+  setShownVisibleWindowChecker(null)
   resetRendererReasksForTests()
   disposeWslDeferredRunningRecheck()
   if (tempDir) {
@@ -171,9 +178,10 @@ it('loads all 16 git handler modules without Electron and runs status, stage, di
   }
 })
 
-it('uses the injected broadcast port in wsl-renderer-reask-deferrals without Electron', async () => {
+it('uses the injected broadcast and visibility ports in wsl-renderer-reask-deferrals without Electron', async () => {
   const sent: unknown[][] = []
   setAllWindowBroadcaster((channel, ...args) => sent.push([channel, ...args]))
+  setShownVisibleWindowChecker(() => false)
 
   broadcastWhenWslDistroRunning('Ubuntu', 'git-status')
   expect(sent).toEqual([])

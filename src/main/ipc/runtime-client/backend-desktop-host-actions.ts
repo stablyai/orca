@@ -1,7 +1,8 @@
 import { app, BrowserWindow, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
-  BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL
+  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
@@ -13,20 +14,10 @@ import type { BackendWindowHostAction } from '../../../shared/backend/backend-wi
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
+import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
-import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
-import {
-  broadcastWhenRegisteredWslDistroRuns,
-  pruneUnwantedReasks,
-  setWslDistroRunningBeforeBroadcast,
-  withoutWslDistroRunningBeforeBroadcast
-} from '../preflight/wsl-renderer-reask-deferrals'
-import { disposeWslDeferredRunningRecheck } from '../../wsl/discovery/wsl-deferred-running-recheck'
-import {
-  hasWslDistroWorkDeferred,
-  noteWslDistrosRunning
-} from '../../wsl/discovery/wsl-distro-deferred-work'
+import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
@@ -69,93 +60,51 @@ export function setDesktopUiStateChangedHandler(
   uiStateChangedHandler = handler
 }
 
-export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: string): void {
-  if (
-    typeof result === 'object' &&
-    result !== null &&
-    'refusedWslDistro' in result &&
-    typeof result.refusedWslDistro === 'string' &&
-    typeof arg === 'object' &&
-    arg !== null &&
-    'repoId' in arg &&
-    typeof arg.repoId === 'string' &&
-    arg.repoId
-  ) {
-    broadcastWhenWslDistroRunning(result.refusedWslDistro, `${key}:${arg.repoId}`)
-  }
-}
-
-/** Re-checks stopped WSL distros on focus and relays drained waits to the backend before broadcasts. */
-export function installBackendWslFocusRecheck(
-  isQuitting: () => boolean,
-  backend?: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>
+/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
+export function forwardWslSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
 ): () => void {
-  if (backend) {
-    setWslDistroRunningBeforeBroadcast((distro) => {
-      if (isQuitting()) {
-        return
-      }
-      void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-          channel: BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL,
-          senderId: 0,
-          args: [distro]
-        })
-        .catch(() => {})
-    })
+  if (process.platform !== 'win32') {
+    return () => {}
   }
-  let focusRecheck: (() => Promise<void>) | undefined
-  let loading: Promise<() => Promise<void>> | undefined
-  const onFocus = (): void => {
-    if (isQuitting() || !hasWslDistroWorkDeferred(['renderer-reask:'])) {
+  const notify = (
+    channel:
+      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+    args: unknown[]
+  ): void => {
+    if (isQuitting()) {
       return
     }
-    if (focusRecheck) {
-      void focusRecheck().catch(() => {})
-      return
-    }
-    loading ??= import('../../wsl/host-lifecycle/wsl-stopped-distro-recheck')
-      .then(({ createWslFocusRecheck, recheckStoppedWslDistros }) => {
-        focusRecheck = createWslFocusRecheck(recheckStoppedWslDistros, {
-          pruneReadWaits: pruneUnwantedReasks
-        })
-        return focusRecheck
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args
       })
-      .finally(() => {
-        loading = undefined
-      })
-    void loading.then((run) => (!isQuitting() ? run() : undefined)).catch(() => {})
+      .catch(() => {})
   }
+  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
   app.on('browser-window-focus', onFocus)
+  const stopLaunch = onWslDistroLaunchSignal((distro) =>
+    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  )
   return () => {
-    if (backend) {
-      setWslDistroRunningBeforeBroadcast(null)
-    }
     app.off('browser-window-focus', onFocus)
-    disposeWslDeferredRunningRecheck()
+    stopLaunch()
   }
 }
 
 export async function handleDesktopHostAction(
   parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
-  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
-  isQuitting?: () => boolean
+  onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void
 ): Promise<unknown> {
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action) : null
   }
-  if (parsed.op === 'wslDistroReask') {
-    if (isQuitting?.()) {
-      return null
-    }
-    await broadcastWhenRegisteredWslDistroRuns(parsed.distro, parsed.key)
-    return null
-  }
-  if (parsed.op === 'wslDistroWoken') {
-    if (!isQuitting?.()) {
-      withoutWslDistroRunningBeforeBroadcast(() => noteWslDistrosRunning([parsed.distro]))
-    }
-    return null
+  if (parsed.op === 'shownVisibleWindow') {
+    return Boolean(await hasShownVisibleWindow())
   }
   if (parsed.op === 'trash') {
     await shell.trashItem(parsed.path)

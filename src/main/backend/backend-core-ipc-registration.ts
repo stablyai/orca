@@ -188,13 +188,13 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   })
   const hookChannels = channelsByPrefix('hooks:').filter((channel) => channel !== 'hooks:check')
   registerLazyBackendIpcGroup(registrar, hookChannels, async (ipc) => {
-    const [inspect, files] = await Promise.all([
+    const [inspect, files, { broadcastWhenWslDistroRunning }] = await Promise.all([
       import('../ipc/hooks/register-worktree-hook-inspection-handler'),
-      import('../ipc/hooks/register-worktree-hook-file-handlers')
+      import('../ipc/hooks/register-worktree-hook-file-handlers'),
+      import('../ipc/preflight/preflight-wsl-refusal-retry')
     ])
     inspect.registerWorktreeHookInspectionHandler({ store }, ipc)
-    // Main owns the WSL distro retry watcher so backend restarts never drop a pending retry.
-    files.registerWorktreeHookFileHandlers({ store }, ipc)
+    files.registerWorktreeHookFileHandlers({ store }, ipc, broadcastWhenWslDistroRunning)
   })
   const getFolderWorkspacePathsById = () =>
     folderWorkspacePathsFromList(store.getFolderWorkspaces())

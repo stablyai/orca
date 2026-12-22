@@ -22,35 +22,6 @@ export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
 /** Lower-cased distros something could still show a re-read for; null when that is unknown. */
 export type WslDistrosInUse = () => ReadonlySet<string> | null
 
-export type WslRendererReaskDelegate = (distro: string, key: string) => void | Promise<void>
-export type WslDistroRunningListener = (distro: string) => void
-
-let reaskDelegate: WslRendererReaskDelegate | null = null
-let onDistroRunningBeforeBroadcast: WslDistroRunningListener | null = null
-let suppressBeforeBroadcast = false
-
-/** Delegates WSL renderer re-ask waits to a host owner (Electron main in backend mode). */
-export function setWslRendererReaskDelegate(delegate: WslRendererReaskDelegate | null): void {
-  reaskDelegate = delegate
-}
-
-/** Backend mode only: tells the backend a waited distro now runs before windows re-read it. */
-export function setWslDistroRunningBeforeBroadcast(
-  listener: WslDistroRunningListener | null
-): void {
-  onDistroRunningBeforeBroadcast = listener
-}
-
-/** Drains main's waits for a backend-reported wake without echoing running back to the backend. */
-export function withoutWslDistroRunningBeforeBroadcast<T>(fn: () => T): T {
-  suppressBeforeBroadcast = true
-  try {
-    return fn()
-  } finally {
-    suppressBeforeBroadcast = false
-  }
-}
-
 type RendererReask = {
   distro: string
   registeredAt: number
@@ -65,17 +36,12 @@ const pendingBroadcasts = new Set<string>()
 
 function broadcastWslDistroRunning(distro: string): void {
   // Several re-asks for one distro drain together: one signal makes every renderer re-read once.
-  const key = distro.trim().toLowerCase()
-  if (pendingBroadcasts.has(key)) {
+  if (pendingBroadcasts.has(distro)) {
     return
   }
-  pendingBroadcasts.add(key)
-  const notifyBackend = !suppressBeforeBroadcast
+  pendingBroadcasts.add(distro)
   queueMicrotask(() => {
-    pendingBroadcasts.delete(key)
-    if (notifyBackend) {
-      onDistroRunningBeforeBroadcast?.(distro)
-    }
+    pendingBroadcasts.delete(distro)
     broadcastToAllWindows(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
   })
 }
@@ -143,10 +109,6 @@ export function broadcastWhenWslDistroRunning(
   key: string,
   options: { inUse?: WslDistrosInUse } = {}
 ): void {
-  if (reaskDelegate) {
-    void Promise.resolve(reaskDelegate(distro, key)).catch(() => {})
-    return
-  }
   const deferralKey = `${RENDERER_REASK_DEFERRAL_PREFIX}${key}`
   const id = reaskId(distro, key)
   if (reasks.has(id)) {
@@ -170,10 +132,6 @@ export async function broadcastWhenRegisteredWslDistroRuns(
   key: string,
   options: { inUse?: WslDistrosInUse } = {}
 ): Promise<void> {
-  if (reaskDelegate) {
-    await Promise.resolve(reaskDelegate(distro, key)).catch(() => {})
-    return
-  }
   // A repeat refusal is the same wait: skip the registry read (reg.exe) it would otherwise cost.
   if (reasks.has(reaskId(distro, key)) || (await isWslDistroKnownUnregistered(distro))) {
     return
