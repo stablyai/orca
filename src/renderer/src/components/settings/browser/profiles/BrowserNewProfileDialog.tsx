@@ -1,5 +1,5 @@
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -23,11 +23,13 @@ export function BrowserNewProfileDialog({
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const profileNameLabel = t('auto.components.settings.BrowserPane.7d4c0a2aa4', 'Profile name')
   const mountedRef = useMountedRef()
+  const session = useRef(0)
   const [newProfileName, setNewProfileName] = useState('')
   const nameError = useFieldError(attempted && !newProfileName.trim())
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
 
   const handleClose = (): void => {
+    session.current += 1
     onClose()
     setNewProfileName('')
   }
@@ -55,6 +57,7 @@ export function BrowserNewProfileDialog({
             if (!hostId || !trimmed || isCreatingProfile) {
               return
             }
+            const submittingSession = session.current
             setIsCreatingProfile(true)
             try {
               const profile = await appStoreActions.createBrowserSessionProfile(
@@ -66,7 +69,9 @@ export function BrowserNewProfileDialog({
                 return
               }
               if (profile) {
-                handleClose()
+                if (session.current === submittingSession) {
+                  handleClose()
+                }
                 toast.success(
                   t(
                     'auto.components.settings.BrowserPane.8f22b7580d',
