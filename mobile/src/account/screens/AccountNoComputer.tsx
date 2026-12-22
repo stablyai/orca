@@ -33,7 +33,12 @@ export function AccountNoComputer(props: { email: string; onScanCode: () => void
           <Text style={styles.email}>{props.email}</Text>
           {after}
         </Text>
-        <ActivityIndicator size="small" color={colors.textSecondary} style={styles.waiting} />
+        <ActivityIndicator
+          accessibilityLabel={t('account.noComputer.waiting', 'Waiting for your computer')}
+          size="small"
+          color={colors.textSecondary}
+          style={styles.waiting}
+        />
       </ScrollView>
       <View style={styles.foot}>
         <SheetSecondaryButton

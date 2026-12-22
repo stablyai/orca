@@ -9,6 +9,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { usePhoneAccountState } from '../phone-account'
 import { AccountButton } from './AccountButton'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
@@ -21,6 +22,9 @@ export function AccountStartScreen() {
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const tabTitle = useMobileHomeTabTitle()
+  if (usePhoneAccountState() === 'unknown') {
+    return <View style={styles.waiting} />
+  }
   return (
     <AccountPageFrame
       centred
@@ -65,6 +69,7 @@ export function AccountStartScreen() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
+  waiting: { flex: 1, backgroundColor: colors.groupedPage },
   title: { marginTop: spacing.xl },
   // As tall as the header, so the logo sits in the middle of the screen.
   headerBalance: { height: NAV_BAR_HEIGHT + spacing.xs + spacing.xsm },

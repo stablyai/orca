@@ -5,7 +5,7 @@ import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { usePhoneSignInOffered } from '../account/phone-account'
+import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
 import { AccountStartScreen } from '../account/screens/AccountStartScreen'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
@@ -57,7 +57,7 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const data = useMobileHomeData()
-  const signInOffered = usePhoneSignInOffered()
+  const startsAtSignIn = startsWithSignIn(usePhoneAccountState())
   const { sortedHosts, applyAgentActivity } = data
   useHomeSparePage(data.hostCatalogLoaded ? sortedHosts.map((host) => host.id) : [])
   const insets = useSafeAreaInsets()
@@ -225,7 +225,7 @@ export function MobileHomeScreen() {
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   // A list that could not be read is empty too, but not proof that nothing is paired.
-  if (signInOffered && data.hostCatalogAuthoritative && data.hostCatalog.length === 0) {
+  if (startsAtSignIn && data.hostCatalogAuthoritative && data.hostCatalog.length === 0) {
     return <AccountStartScreen />
   }
 

@@ -9,13 +9,13 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColorScheme, useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { phoneAccount, usePhoneAccountState, type SignInMethod } from '../phone-account'
+import { phoneAccount, type SignInMethod, type SignInResult } from '../phone-account'
 import { AccountButton, appleInk } from './AccountButton'
 import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
-import { useLeaveForHome } from './use-leave-for-home'
+import { useSignInScreen } from './use-leave-for-home'
 
 const ICON_SIZE = 18
 /** Three lines, with their gap above. */
@@ -28,22 +28,24 @@ export function AccountSignInScreen() {
   const scheme = useMobileColorScheme()
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const state = usePhoneAccountState()
+  const on = useSignInScreen()
   const { fontScale } = useWindowDimensions()
   const [pending, setPending] = useState<SignInMethod | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  useLeaveForHome(!state || state.account !== null)
-  if (!state) {
+  // Undefined until something is tapped here, so a problem from before the app closed shows first.
+  const [ended, setEnded] = useState<SignInResult | null>()
+  if (!on) {
     return null
   }
 
   const signIn = async (method: Exclude<SignInMethod, 'company'>) => {
     setPending(method)
-    setProblem(null)
-    const result = await phoneAccount.signIn({ method })
+    setEnded(null)
+    const result = await phoneAccount.signIn({ method }).catch(() => 'failed' as const)
     setPending(null)
-    setProblem(signInProblem(result, t))
+    setEnded(result)
   }
+  const last = ended === undefined ? on.lastProblem : ended
+  const problem = last && signInProblem(last, t)
   const buttons: Record<
     Exclude<SignInMethod, 'company'>,
     { label: string; icon: ReactNode; tone?: 'apple' }
@@ -71,14 +73,15 @@ export function AccountSignInScreen() {
     <AccountPageFrame
       centred
       onBack={() => router.back()}
-      onTouchStart={() => setProblem(null)}
+      onTouchStart={() => setEnded(null)}
       foot={
         <View style={styles.methods}>
-          {state.methods.map((method) =>
+          {on.methods.map((method) =>
             method === 'company' ? (
               <Pressable
                 key={method}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: pending !== null }}
                 disabled={pending !== null}
                 onPress={() => router.push('/sign-in-company')}
                 style={({ pressed }) => [styles.company, pressed && pressedStyle]}

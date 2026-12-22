@@ -11,14 +11,17 @@ const COMPANY_DOMAIN = '@acme.example'
 let state: PhoneAccountState = start
   ? {
       methods: ['apple', 'google', 'github', 'email', 'company'],
-      account: start === 'signed-in' ? PERSON : null
+      account: start === 'signed-in' ? PERSON : null,
+      lastProblem: null
     }
-  : null
+  : 'off'
 const listeners = new Set<() => void>()
 
 async function setAccount(account: { email: string } | null): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 600))
-  state = state && { ...state, account }
+  if (typeof state !== 'string') {
+    state = { ...state, account }
+  }
   for (const listener of listeners) {
     listener()
   }
@@ -41,7 +44,7 @@ export const standInPhoneAccount: PhoneAccount = {
   previewDeletion: async () => ({
     status: 'ok',
     preview: {
-      email: state?.account?.email ?? PERSON.email,
+      email: (typeof state !== 'string' && state.account?.email) || PERSON.email,
       blocked: false,
       blockerReason: null,
       teams: []

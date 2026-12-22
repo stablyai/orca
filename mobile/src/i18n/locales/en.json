@@ -10376,7 +10376,8 @@
     "noComputer": {
       "message": "Sign in there as {{email}} and it shows up here.",
       "title": "Open Orca on\nyour computer",
-      "scan": "Scan QR code instead"
+      "scan": "Scan QR code instead",
+      "waiting": "Waiting for your computer"
     },
     "start": {
       "scan": "Scan QR code",

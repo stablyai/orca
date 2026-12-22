@@ -6,24 +6,23 @@ import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { phoneAccount, usePhoneAccountState } from '../phone-account'
+import { phoneAccount } from '../phone-account'
 import { AccountError } from './AccountError'
 import { AccountPageFrame } from './AccountPageFrame'
 import { accountTextStylesSheet } from './account-text-styles'
 import { signInProblem } from './sign-in-problem'
-import { useLeaveForHome } from './use-leave-for-home'
+import { useSignInScreen } from './use-leave-for-home'
 
 export function AccountWorkEmailScreen() {
   const t = useMobileTranslation()
   const router = useRouter()
   const text = useThemedStyles(accountTextStylesSheet)
   const styles = useThemedStyles(stylesSheet)
-  const state = usePhoneAccountState()
+  const on = useSignInScreen()
   const [email, setEmail] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  useLeaveForHome(!state || state.account !== null)
-  if (!state) {
+  if (!on) {
     return null
   }
 
@@ -35,7 +34,9 @@ export function AccountWorkEmailScreen() {
     }
     setPending(true)
     setError(null)
-    const result = await phoneAccount.signIn({ method: 'company', workEmail })
+    const result = await phoneAccount
+      .signIn({ method: 'company', workEmail })
+      .catch(() => 'failed' as const)
     setPending(false)
     setError(signInProblem(result, t))
   }
@@ -59,7 +60,10 @@ export function AccountWorkEmailScreen() {
         </Text>
         <TextField
           value={email}
-          onChangeText={setEmail}
+          onChangeText={(next) => {
+            setEmail(next)
+            setError(null)
+          }}
           placeholder={label}
           accessibilityLabel={label}
           autoFocus
