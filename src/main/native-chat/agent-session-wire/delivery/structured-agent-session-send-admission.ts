@@ -26,7 +26,7 @@ import {
   agentSessionAdmissionWriteRefusal
 } from '../operations/structured-agent-session-turns'
 import { captureStructuredExecutionOptions } from '../options/structured-agent-session-execution-options'
-import { codexSteerNeedsNewTurn } from '../options/structured-agent-session-message-options'
+import { prepareCodexSteer } from '../options/structured-agent-session-message-options'
 import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { filterSupportedSwitchOptions } from '../operations/structured-agent-session-provider-handoff'
 import { sessionProviderSwitchOwedWorkBlock } from '../operations/structured-agent-session-provider-switch-commit'
@@ -185,24 +185,24 @@ export async function admitStructuredAgentSessionSend(
   })
   const host = { store: context.deps.store, sessions: context.sessions }
   // The drain judges this card by its turn options: a same-agent pick's own win over the captured ones.
-  const deliveryMode =
-    requested === 'steer' &&
-    record?.provider === 'codex' &&
-    (await codexSteerNeedsNewTurn(
-      record,
-      queuedCardTurnOptions(
-        { options: captured.options, optionsAgent: record.provider, targetSelection },
-        true,
-        record
-      ),
-      context.sessions.get(ctx.sessionId)?.child,
-      () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
-      context,
-      params.userSend === true && !queueOnly && !params.body.command && !params.continuation,
-      params.steerIntoTurnItemId
-    ))
-      ? 'queue'
-      : requested
+  const steering =
+    requested === 'steer' && record?.provider === 'codex'
+      ? await prepareCodexSteer(
+          record,
+          queuedCardTurnOptions(
+            { options: captured.options, optionsAgent: record.provider, targetSelection },
+            true,
+            record
+          ),
+          context.sessions.get(ctx.sessionId)?.child,
+          () => hostStructuredAgentSessionCurrentWork(host, ctx.sessionId),
+          context,
+          params.userSend === true && !queueOnly && !params.body.command && !params.continuation,
+          params.steerIntoTurnItemId
+        )
+      : undefined
+  const deliveryMode = steering?.needsNewTurn ? 'queue' : requested
+  let admitted = false
   let refused: { error: unknown } | undefined
   try {
     const commit = await ctx.journal.write(
@@ -274,12 +274,20 @@ export async function admitStructuredAgentSessionSend(
     if (result.kind !== 'admitted') {
       throw new Error('send admission left mail custody unanswered')
     }
+    // During an active turn the writer commits a steer as a waiting card for the drain.
+    admitted =
+      'submission' in result.value ||
+      (deliveryMode === 'steer' && result.value.queued.state === 'waiting')
     return { ok: true as const, value: result.value }
   } catch (error) {
     if (refused) {
       throw refused.error
     }
     return agentSessionAdmissionWriteRefusal(ctx, error)
+  } finally {
+    if (steering?.rollback && !admitted && !ctx.operationReceipt?.isCommitted()) {
+      await steering.rollback()
+    }
   }
 }
 

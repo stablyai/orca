@@ -3,6 +3,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
+  QUEUED_RIG_CALLER,
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
@@ -10,7 +11,8 @@ import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
-  hostTestMessage
+  hostTestMessage,
+  hostTestOperationId
 } from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
@@ -148,31 +150,119 @@ it('holds Send now while the queue opens a turn, then requeues a mismatched stee
   await expectSentWithEffort(current, 'mismatched', 'high')
 })
 
-it('hands off a queued speed change once, only after Codex confirms it for the running turn', async () => {
-  let tier = 'priority'
-  let allowChange = false
+async function runningSpeedTurn() {
+  const turn: { tier: string; allowChange: boolean; duringChange?: () => Promise<void> } = {
+    tier: 'priority',
+    allowChange: true
+  }
   const current = await createQueuedMessageTestRig({
     wrapAdapter: (adapter) => ({
       ...adapter,
       captureMessageSteeringInputs: () => ({
         kind: 'codex',
         compiler: {
-          active: { serviceTier: tier },
-          activeInput: { serviceTier: tier },
+          active: { serviceTier: turn.tier },
+          activeInput: { serviceTier: turn.tier },
           defaults: { serviceTier: 'priority' }
         }
       }),
       updateTurnServiceTier: async ({ turnId, serviceTier }) => {
-        if (!allowChange || turnId !== 'running-turn') {
+        if (!turn.allowChange || turnId !== 'running-turn') {
           return false
         }
-        tier = serviceTier
-        return true
+        const previous = turn.tier
+        turn.tier = serviceTier
+        await turn.duringChange?.()
+        return {
+          rollback: async () => {
+            turn.tier = previous
+          }
+        }
       }
     })
   })
   rig = current
-  const finish = await openBatchTurn(current)
+  return { current, turn, finish: await openBatchTurn(current) }
+}
+
+it('restores the running speed when the card is withdrawn during Send now', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const messageId = 'withdrawn'
+  await current.journal().queuedMessages.insert({
+    messageId,
+    body: hostTestMessage(messageId),
+    unattended: false,
+    deliveryMode: 'queue',
+    options: { serviceTier: 'default' },
+    optionsAgent: 'codex'
+  })
+  turn.duringChange = async () => {
+    await current.journal().queuedMessages.withdraw([messageId])
+  }
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({
+    state: 'withdrawn'
+  })
+  expect(await current.handoff(messageId)).toBeUndefined()
+  expect(turn.tier).toBe('priority')
+})
+
+it('restores the running speed when the journal refuses a direct steer', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const id = hostTestOperationId()
+  const fields = { body: hostTestMessage('correction'), options: { serviceTier: 'default' } }
+  const result = await current.host.send(QUEUED_RIG_CALLER, {
+    ...fields,
+    envelope: current.envelope(fields, 'agentSession.send', id),
+    userSend: true,
+    expectedEpoch: 'replaced'
+  })
+  expect(result).toMatchObject({
+    ok: false,
+    refusal: { details: { reason: 'continuationSuperseded' } }
+  })
+  expect(await current.submission(id)).toBeUndefined()
+  expect(turn.tier).toBe('priority')
+})
+
+it('keeps the new speed when an admitted composer steer passes through the drain', async () => {
+  const { current, turn, finish } = await runningSpeedTurn()
+  const { id, result } = current.send('correction', undefined, {
+    carried: { serviceTier: 'default' }
+  })
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId: id } } })
+  await eventually(async () =>
+    expect(await current.handoff(id)).toMatchObject({
+      options: { serviceTier: 'default' },
+      handedOverAt: expect.any(Number)
+    })
+  )
+  expect(turn.tier).toBe('default')
+  await current.settleAccepted(await current.handoffId(id), 'correction')
+  await finish('success')
+})
+
+it('keeps a speed and new personality together when the turn had no personality', async () => {
+  const { current, turn } = await runningSpeedTurn()
+  const messageId = 'mixed'
+  const options = { serviceTier: 'default', personality: 'pragmatic' }
+  await current.journal().queuedMessages.insert({
+    messageId,
+    body: hostTestMessage(messageId),
+    unattended: false,
+    deliveryMode: 'queue',
+    options,
+    optionsAgent: 'codex'
+  })
+  expect(await current.sendNow(messageId)).toMatchObject({ ok: false })
+  await expectWaitingCard(current, messageId)
+  expect(await current.journal().queuedMessages.get(messageId)).toMatchObject({ options })
+  expect(turn.tier).toBe('priority')
+})
+
+it('hands off a queued speed change once, only after Codex confirms it for the running turn', async () => {
+  const { current, turn, finish } = await runningSpeedTurn()
+  turn.allowChange = false
   const followUp = await current.send('follow-up', 'queue-if-active', {
     carried: { serviceTier: 'default' }
   }).result
@@ -184,7 +274,7 @@ it('hands off a queued speed change once, only after Codex confirms it for the r
   await expectWaitingCard(current, messageId)
   expect(await current.handoff(messageId)).toBeUndefined()
 
-  allowChange = true
+  turn.allowChange = true
   expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
   await eventually(async () =>
     expect(await current.handoff(messageId)).toMatchObject({

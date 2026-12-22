@@ -55,7 +55,7 @@ export function codexTurnOptionsDiffer(
 }
 
 /** A personal steer may change only the active turn's speed, never the thread defaults. */
-export async function codexSteerNeedsNewTurn(
+export async function prepareCodexSteer(
   record: Pick<AgentSessionRecord, 'provider' | 'sessionId'> | null | undefined,
   options: AgentSessionExecutionOptions | undefined,
   child: StructuredAgentSessionProviderChild | null | undefined,
@@ -63,19 +63,19 @@ export async function codexSteerNeedsNewTurn(
   context: StructuredAgentSessionMutationContext,
   personal: boolean,
   steerIntoTurnItemId?: string
-): Promise<boolean> {
+): Promise<{ needsNewTurn: boolean; rollback?: () => Promise<void> }> {
   const { adapter } = context.deps
   if (
     record?.provider !== 'codex' ||
     !child ||
     !codexTurnOptionsDiffer(record, options, child, adapter)
   ) {
-    return false
+    return { needsNewTurn: false }
   }
   const work = await readWork()
   const turnId = work?.activeTurnId()
   if (!work || !turnId) {
-    return false
+    return { needsNewTurn: false }
   }
   if (
     !personal ||
@@ -84,7 +84,7 @@ export async function codexSteerNeedsNewTurn(
     work.hasActionablePrompt() ||
     (steerIntoTurnItemId && work.activeTurn()?.item.itemId !== steerIntoTurnItemId)
   ) {
-    return true
+    return { needsNewTurn: true }
   }
   const binding = {
     sessionId: record.sessionId,
@@ -93,18 +93,18 @@ export async function codexSteerNeedsNewTurn(
   }
   const input = adapter.captureMessageSteeringInputs?.(binding)
   if (input?.kind !== 'codex') {
-    return true
+    return { needsNewTurn: true }
   }
   const { activeInput, active } = input.compiler
-  const serviceTier = codexMessageInputOptions(options, activeInput, active).serviceTier
+  const next = codexMessageInputOptions(options, activeInput, active)
+  const { serviceTier } = next
   if (
     !activeInput.serviceTier ||
     !serviceTier ||
     serviceTier === activeInput.serviceTier ||
-    structuredMessageSteeringOptionsDiffer(input, {
-      ...options,
-      serviceTier: activeInput.serviceTier
-    }) ||
+    CODEX_MESSAGE_CONTROL_KEYS.some(
+      (key) => key !== 'serviceTier' && next[key] !== activeInput[key]
+    ) ||
     !structuredAgentSessionChildAcceptsInput({
       child,
       work,
@@ -112,13 +112,20 @@ export async function codexSteerNeedsNewTurn(
       current: context.sessions.get(record.sessionId)?.child === child
     })
   ) {
-    return true
+    return { needsNewTurn: true }
   }
-  return (
-    !(await adapter.updateTurnServiceTier({ ...binding, turnId, serviceTier })) ||
+  const change = await adapter.updateTurnServiceTier({ ...binding, turnId, serviceTier })
+  if (!change) {
+    return { needsNewTurn: true }
+  }
+  if (
     context.sessions.get(record.sessionId)?.child !== child ||
     codexTurnOptionsDiffer(record, options, child, adapter)
-  )
+  ) {
+    await change.rollback()
+    return { needsNewTurn: true }
+  }
+  return { needsNewTurn: false, rollback: change.rollback }
 }
 
 /** Whether a card's Codex choices differ from any send still opening a turn, which it would join

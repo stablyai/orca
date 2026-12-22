@@ -55,13 +55,6 @@ function queuedReceipt(card: QueuedMessageRow): AgentSessionQueuedSendReceipt {
   return { messageId: card.messageId, position: card.position, state: card.state }
 }
 
-async function submissionFor(
-  ctx: AgentSessionTurnContext,
-  clientMessageId: string
-): Promise<AgentJournalSubmission | undefined> {
-  return ctx.journal.reads.submission(clientMessageId)
-}
-
 function submissionRowReceipt(
   ctx: AgentSessionTurnContext,
   submission: AgentJournalSubmission | undefined
@@ -133,7 +126,7 @@ export async function sendQueuedStructuredAgentMessage(
       }
       if (row.state === 'dispatched') {
         const submission =
-          row.consumedAs === null ? undefined : await submissionFor(ctx, row.consumedAs)
+          row.consumedAs === null ? undefined : await ctx.journal.reads.submission(row.consumedAs)
         return submission
           ? { ok: true, value: { clientMessageId: submission.clientMessageId, submission } }
           : invalid('This queued message was already sent.')
@@ -179,6 +172,9 @@ export async function sendQueuedStructuredAgentMessage(
           ctx.operationReceipt
         )
       } catch (error) {
+        if (prepared.rollback && !ctx.operationReceipt?.isCommitted()) {
+          await prepared.rollback()
+        }
         if (error instanceof QueuedMessageNotConsumableError) {
           return invalid('The queued message changed underneath this Send; try again.')
         }

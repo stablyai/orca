@@ -304,7 +304,11 @@ export async function dispatchCodexTurn(
   const tier = session.runningTier
   const ranOptions = { ...session.appliedTurnOptions }
   if (answer.via === 'steer' && tier && tier.turnId === answer.turnId) {
-    ranOptions.serviceTier = tier.serviceTier
+    if (tier.serviceTier === null) {
+      delete ranOptions.serviceTier
+    } else {
+      ranOptions.serviceTier = tier.serviceTier
+    }
   }
   return { state: 'admitted', ranOptions }
 }

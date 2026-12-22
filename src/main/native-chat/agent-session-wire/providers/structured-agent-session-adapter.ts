@@ -321,7 +321,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   captureMessageSteeringInputs?(input: SteeringTarget): StructuredMessageSteeringInputs
   updateTurnServiceTier?(
     input: SteeringTarget & { turnId: string; serviceTier: string }
-  ): Promise<boolean>
+  ): Promise<false | { rollback: () => Promise<void> }>
   /** Synchronous capability projection; never acquires inventory or changes saved intent. */
   projectOptions?(
     sessionId: string,

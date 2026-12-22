@@ -18,7 +18,7 @@ import { queuedCardTurnOptions } from '../../../../shared/agent-session/lifecycl
 import { canSteerStructuredQueuedMessage } from './structured-agent-session-queued-gate'
 import {
   codexChoicesDifferFromOpeningSends,
-  codexSteerNeedsNewTurn
+  prepareCodexSteer
 } from '../options/structured-agent-session-message-options'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
@@ -201,6 +201,7 @@ export async function prepareQueuedSendDispatch(args: {
   | { kind: 'wait'; card: QueuedMessageRow; interruptTurnId: string | null }
   | {
       kind: 'send'
+      rollback?: () => Promise<void>
       options?: Record<string, string>
       targetSelection?: QueuedMessageRow['targetSelection']
     }
@@ -227,17 +228,17 @@ export async function prepareQueuedSendDispatch(args: {
   const sentRow = returned
     ? { ...retargeted, ...(options && { options }), ...(targetSelection && { targetSelection }) }
     : row
-  const needsNewTurn =
-    !picksOtherAgent &&
-    (await codexSteerNeedsNewTurn(
-      record,
-      options,
-      context.sessions.get(sessionId)?.child,
-      async () => work,
-      context,
-      !returned && journalDomainAdmittedPersonal(row),
-      row.steerIntoTurnItemId
-    ))
+  const steering = picksOtherAgent
+    ? undefined
+    : await prepareCodexSteer(
+        record,
+        options,
+        context.sessions.get(sessionId)?.child,
+        async () => work,
+        context,
+        !returned && journalDomainAdmittedPersonal(row),
+        row.steerIntoTurnItemId
+      )
   // A card choosing other settings than an opening turn's waits for the drain; a Retry can't wait.
   const turnOpening =
     !picksOtherAgent &&
@@ -245,38 +246,36 @@ export async function prepareQueuedSendDispatch(args: {
     record?.provider === 'codex' &&
     work.activeTurnId() === null &&
     codexChoicesDifferFromOpeningSends(record, options, work.queueState().owedSendingSubmissions)
-  if (
-    needsNewTurn ||
-    turnOpening ||
-    (await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
-  ) {
-    // queue-steer leaves a returned card as it is, so a waiting Retry would do nothing.
-    if (returned) {
-      return {
-        kind: 'refused',
-        refusal: refuseUnclassified(
-          'agent_session_operation_invalid',
-          'Send this message again once the current turn ends.'
-        )
-      }
+  let send = false
+  try {
+    send =
+      !steering?.needsNewTurn &&
+      !turnOpening &&
+      !(await queuedSendWaits(context, sessionId, record, work, sentRow, picksOtherAgent))
+  } finally {
+    if (!send) {
+      await steering?.rollback?.()
     }
-    if (needsNewTurn) {
-      // Release any hold so the drain sends it after the turn; reuse Send all's translated words.
-      await journal.queuedMessages.steerWhenReady(row.messageId, true)
-      return {
-        kind: 'refused',
-        refusal: refuseUnclassified(
-          'agent_session_operation_invalid',
-          QUEUE_BATCH_BLOCK_COPY.settings
-        )
-      }
-    }
-    const card =
-      (await journal.queuedMessages.steerWhenReady(row.messageId, picksOtherAgent)) ?? row
-    const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
-    return { kind: 'wait', card, interruptTurnId }
   }
-  return { kind: 'send', options, targetSelection }
+  if (send) {
+    return { kind: 'send', options, targetSelection, rollback: steering?.rollback }
+  }
+  if (returned || steering?.needsNewTurn) {
+    // Release holds for the drain after this turn. A returned card must stay available for Retry.
+    if (!returned) {
+      await journal.queuedMessages.steerWhenReady(row.messageId, true)
+    }
+    const message = returned
+      ? 'Send this message again once the current turn ends.'
+      : QUEUE_BATCH_BLOCK_COPY.settings
+    return {
+      kind: 'refused',
+      refusal: refuseUnclassified('agent_session_operation_invalid', message)
+    }
+  }
+  const card = (await journal.queuedMessages.steerWhenReady(row.messageId, picksOtherAgent)) ?? row
+  const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
+  return { kind: 'wait', card, interruptTurnId }
 }
 
 /** The running turn a pick may end: only when the drain would hand this card over next. */

@@ -26,6 +26,7 @@ export type CodexMessageCompilerInputs = {
 export type StructuredMessageSteeringInputs =
   | { kind: 'other' }
   | { kind: 'codex-unavailable' }
+  | { kind: 'codex-tier-unknown' }
   | {
       kind: 'codex'
       compiler: Pick<CodexMessageCompilerInputs, 'active' | 'activeInput' | 'defaults'>
@@ -104,6 +105,9 @@ export function structuredMessageSteeringOptionsDiffer(
   input: StructuredMessageSteeringInputs,
   options: AgentSessionExecutionOptions | undefined
 ): boolean {
+  if (input.kind === 'codex-tier-unknown') {
+    return true
+  }
   if (input.kind === 'other') {
     return false
   }
