@@ -127,9 +127,8 @@ export const readBotToolCredential = (folder: string, id: string): BotToolCreden
   botToolCredentialsReader(folder).credential(id)
 
 /** The sign-in a credential id holds, or null when it holds none or something else. */
-export function readBotToolOAuth(folder: string, id: string): BotToolOAuthEntry | null {
-  return botToolCredentialsReader(folder).oauth(id)
-}
+export const readBotToolOAuth = (folder: string, id: string): BotToolOAuthEntry | null =>
+  botToolCredentialsReader(folder).oauth(id)
 
 export type BotToolCredentialsReader = {
   credential: (id: string) => BotToolCredential | null
@@ -232,7 +231,8 @@ export function changeBotToolCredentials(
   folder: string,
   added: ReadonlyMap<string, BotToolCredential>,
   removed: ReadonlySet<string> = new Set(),
-  expectedFingerprints?: ReadonlyMap<string, unknown>
+  expectedFingerprints?: ReadonlyMap<string, unknown>,
+  published?: Map<string, unknown>
 ): BotToolOAuthEntry[] {
   if (added.size === 0 && removed.size === 0) {
     return []
@@ -286,6 +286,7 @@ export function changeBotToolCredentials(
   if (!publish(folder, text, file)) {
     throw new BotFailureError('toolCredentialsRaced')
   }
+  added.forEach((_, id) => published?.set(id, storedCredentialFingerprint(current, id)))
   announceBotToolCredentialsEnded(folder, ended)
   return dropped
 }

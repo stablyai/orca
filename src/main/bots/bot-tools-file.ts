@@ -131,18 +131,20 @@ function writeServers(
   // The file still names the old values when its write fails: put them back, drop only new ids
   // and the sign-ins this write created.
   const created: string[] = []
+  const publishedFingerprints = new Map<string, unknown>()
   const rollBack = () => {
     changeBotToolCredentials(
       folder,
       replaced,
-      new Set([...added.keys()].filter((id) => !replaced.has(id)))
+      new Set([...added.keys()].filter((id) => !replaced.has(id))),
+      publishedFingerprints
     )
     for (const id of created) {
       commitBotToolOAuth(folder, id, () => null)
     }
   }
   // Publishes every value or throws having written none, so a refusal has nothing to roll back.
-  changeBotToolCredentials(folder, added, undefined, expectedFingerprints)
+  changeBotToolCredentials(folder, added, undefined, expectedFingerprints, publishedFingerprints)
   let written: boolean
   try {
     for (const [id, url] of signIns) {
