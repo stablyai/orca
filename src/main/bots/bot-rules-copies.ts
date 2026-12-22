@@ -53,6 +53,9 @@ export const NO_BOT_RULES_COPIES: BotRulesCopies = {
   opening: async () => null
 }
 
+/** What a record holds once it could not be removed: no key, so `parseOpening` reads it as unknown. */
+const INVALIDATED_RECORD = 'invalidated\n'
+
 function parseOpening(raw: string | null): BotRulesOpening | null {
   if (raw === null) {
     return null
@@ -128,13 +131,19 @@ export function createBotRulesCopies(
     return (await fs.fileMissing(file)) ? { kind: 'absent' } : { kind: 'error' }
   }
   // Remove any stale baseline on disk before replacing it so a failed write never leaves the old
-  // single-key record trusted after a restart.
+  // single-key record trusted after a restart. If the removal fails, overwrite the record with one
+  // that names no key, which reads as unknown after a restart too. Only when that fails as well does
+  // the stale record stay on disk, and then only this process knows not to trust it.
   const invalidateDisk = async (sessionId: string): Promise<void> => {
     try {
       await fs.removeTree(sessionPath(sessionId))
     } catch (error) {
-      untrusted.add(sessionId)
-      throw error
+      try {
+        await fs.replaceBytes(sessionPath(sessionId), Buffer.from(INVALIDATED_RECORD, 'utf8'))
+      } catch {
+        untrusted.add(sessionId)
+        throw error
+      }
     }
   }
   // Durable temp-file + rename write prevents a half-written "A\n" from parsing as exact {A, null}.

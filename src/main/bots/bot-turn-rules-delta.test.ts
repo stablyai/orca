@@ -140,6 +140,29 @@ it('anchors inserted lines unambiguously and falls back to full text on ambiguou
       's-dup'
     )
     expect(dupPlan?.text).toContain(SAME)
+
+    // Replacing or removing one of two identical lines would name both: full text as well.
+    for (const [label, changed] of [
+      ['replace', '- Repeated.\n- Changed.'],
+      ['remove', '- Repeated.']
+    ] as const) {
+      const repeatPlan = await withBotRulesUpdate(
+        {
+          name: 'Scout',
+          block: `## Tools\n\n${SAME}\n\n## Rules\n\n${changed}\n${SAME}`,
+          held: botRulesKey(dupOpening),
+          recorded: botRulesKey(dupOpening),
+          rebuilt: false
+        },
+        undefined,
+        null,
+        () => {},
+        copies,
+        's-dup'
+      )
+      expect(repeatPlan?.text, label).toContain(SAME)
+      expect(repeatPlan?.text, label).not.toMatch(/Replace:|Remove:/)
+    }
   } finally {
     await rm(folder, { recursive: true, force: true })
   }
@@ -411,7 +434,8 @@ it('durably invalidates stale openings on write, read, and delete failures (incl
     expect(await copies.opening('s-read-fail')).toBeNull()
     expect(await afterRestart.opening('s-read-fail')).toBeNull()
 
-    // 4. Failed removeTree in forget() still fails closed in memory for the running host.
+    // 4. A record that cannot be removed is overwritten with one that names no key, so a restarted
+    // store does not trust it either.
     botLaunchedInstructions(
       { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
       copies,
@@ -422,8 +446,46 @@ it('durably invalidates stale openings on write, read, and delete failures (incl
       resumed: null
     })
     failSessionRemove = true
-    await expect(copies.forget('s-remove-fail')).rejects.toThrow('permission denied')
+    await copies.forget('s-remove-fail')
     expect(await copies.opening('s-remove-fail')).toBeNull()
+    expect(
+      await createBotRulesCopies(localBotHomeFilesystem, folder).opening('s-remove-fail')
+    ).toBe(null)
+
+    // A divergent resume that cannot remove the record still narrows it for a restarted store,
+    // since the overwrite works: it never reads as the stale exact opening.
+    failSessionRemove = false
+    botLaunchedInstructions(
+      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-remove-resume', created: true }
+    )
+    failSessionRemove = true
+    botLaunchedInstructions(
+      { ...renamedB, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-remove-resume', created: false }
+    )
+    expect(await copies.opening('s-remove-resume')).toEqual({
+      opened: botRulesKey(openingA),
+      resumed: botRulesKey(renamedB)
+    })
+    expect(
+      await createBotRulesCopies(localBotHomeFilesystem, folder).opening('s-remove-resume')
+    ).toEqual({ opened: botRulesKey(openingA), resumed: botRulesKey(renamedB) })
+
+    // 5. When the record can be neither removed nor overwritten, only the running host knows not to
+    // trust it: that is the limit of what a disk that refuses both can record.
+    failSessionRemove = false
+    botLaunchedInstructions(
+      { ...openingA, held: null, recorded: null, rebuilt: false, replacedAfterOpen: 'resume' },
+      copies,
+      { sessionId: 's-both-fail', created: true }
+    )
+    failSessionRemove = true
+    failSessionWrite = true
+    await expect(copies.forget('s-both-fail')).rejects.toThrow('permission denied')
+    expect(await copies.opening('s-both-fail')).toBeNull()
   } finally {
     await rm(folder, { recursive: true, force: true })
   }

@@ -61,8 +61,8 @@ function sectionLineCounts(text: string): Map<string, Map<string, number>> {
 }
 
 /** The lines of `now` that differ from `had`, each run under its heading; null when that is not
- *  under half of `now` whole, only blank lines differ, a line moved, or an insertion cannot be
- *  uniquely anchored in its section. */
+ *  under half of `now` whole, only blank lines differ, a line moved, an insertion cannot be
+ *  uniquely anchored in its section, or a replaced or removed line repeats in its section. */
 function rulesChange(had: string, now: string): string | null {
   const changes = diffArrays(had.split('\n'), now.split('\n'))
   const counts = sectionLineCounts(had)
@@ -77,6 +77,9 @@ function rulesChange(had: string, now: string): string | null {
   let ambiguous = false
   const isUniqueInSection = (line: string | null): line is string =>
     line !== null && (counts.get(heading ?? '')?.get(line) ?? 0) === 1
+  // `Replace:` and `Remove:` name a line by its text, so a line the section holds twice is ambiguous.
+  const repeatsInSection = (line: string): boolean =>
+    (counts.get(heading ?? '')?.get(line) ?? 0) > 1
   const nextUnchangedInSection = (fromIndex: number): string | null => {
     for (let i = fromIndex; i < changes.length; i += 1) {
       if (changes[i].added || changes[i].removed) {
@@ -96,6 +99,9 @@ function rulesChange(had: string, now: string): string | null {
       if (heading !== null && heading !== said) {
         parts.push(heading)
         said = heading
+      }
+      if (removed.some(repeatsInSection)) {
+        ambiguous = true
       }
       if (removed.length > 0 && added.length > 0) {
         parts.push('Replace:', ...removed, 'With:', ...added)
