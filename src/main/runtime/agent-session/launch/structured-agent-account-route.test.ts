@@ -1,7 +1,4 @@
-import {
-  claudeLaunchExternalAuth,
-  claudeUsesExternalAuth
-} from '../../../claude/structured/startup/claude-external-auth'
+import { claudeUsesHostCredentials } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { consumeAccountMove } from '../records/agent-session-account-move'
 import { commitAgentSessionProviderSwitch } from '../records/agent-session-record-provider-switch'
 import { expect, it } from 'vitest'
@@ -96,13 +93,15 @@ it('preserves a move on the same proof and drops it with a provider change', () 
   expect(switched.launchedAccount).toBeUndefined()
 })
 
-it('keeps external credentials on the existing route even for an explicit attempt', () => {
+it('keeps external credentials on the existing route even for an explicit attempt', async () => {
   const environments: Record<string, string>[] = [
     { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer test' },
-    { CLAUDE_CODE_USE_FOUNDRY: '1' }
+    { CLAUDE_CODE_USE_FOUNDRY: '1' },
+    { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' },
+    { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/fake' }
   ]
   for (const env of environments) {
-    const hostCredentials = !claudeUsesExternalAuth({ launch: claudeLaunchExternalAuth(env) })
+    const hostCredentials = await claudeUsesHostCredentials('/fake', env)
     expect(route(record, { ...facts, hostCredentials, attempt: { accountId: 'b' } })).toEqual({
       kind: 'existing'
     })

@@ -1,21 +1,12 @@
+import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
+import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { writeFile } from 'node:fs/promises'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import { createClaudeAccountRouting } from '../host/testing/structured-agent-session-claude-account-routing.test-fixture'
-import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
-import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { withClaudeConfigDirEnv } from '../../../claude/structured/launch/claude-config-dir-pin'
-import { ClaudeAcquisitionRegistry } from '../../../claude/structured/claude-structured-session-state'
-import { ClaudePromptRegistry } from '../../../claude/structured/permissions/claude-prompt-registry'
-import { resolveClaudeAcquisitionLaunch } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER
-} from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { QUEUED_RIG_CALLER } from '../host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD,
@@ -23,87 +14,23 @@ import {
 } from '../host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 
-async function setup() {
-  let proof: ClaudeAccountRecipe | undefined
-  const rig = await createQueuedMessageTestRig({
-    agent: 'claude',
-    restartable: true,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      acquire: async (request) => {
-        const acquired = await adapter.acquire(request)
-        if (!proof) {
-          return acquired
-        }
-        return {
-          ...acquired,
-          launchAccount: {
-            kind: 'fresh',
-            route: proof.route,
-            accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: proof.home },
-            accountAcquisition: { generation: acquired.acquisitionGeneration, recipe: proof }
-          }
-        }
-      }
-    })
-  })
-  const accounts = createClaudeAccountRouting().install(rig.root, () => rig.store)
-  const overlay: Record<string, string> = {}
-  const inherited: Record<string, string> = {}
-  const record = rig.store.requireWritableRecord(SESSION)
-  const resolve = composeStructuredLaunch(
-    CLAUDE_STRUCTURED_AGENT,
-    {
-      store: rig.store,
-      resolveWorkspacePath: async () => rig.root,
-      resolveBaseEnvironment: async () => inherited,
-      resolveAgentLaunchEnv: () => overlay,
-      resolveAgentEnvironment: async () => ({})
-    },
-    claudeStructuredLaunchPart({
-      resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
-      resolveLaunchArgs: () => [],
-      resolveAuthPolicy: () => ({ account: 'system' }),
-      hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === accounts.homeB.path
-    })
-  )
-  const input = {
-    identity: {
-      sessionId: SESSION,
-      workspaceId: record.location.workspaceId,
-      hostId: 'local',
-      agent: 'claude' as const,
-      providerHandle: record.providerHandleChain.at(-1)!.handle
-    },
-    spawnToken: 'fresh',
-    targetAccount: { accountId: 'b', current: () => true }
-  }
-
-  const dispose = async () => {
-    accounts.uninstall()
-    await rig.dispose()
-  }
-  return {
-    rig,
-    accounts,
-    overlay,
-    inherited,
-    resolve,
-    input,
-    dispose,
-    report: (recipe: ClaudeAccountRecipe) => {
-      proof = recipe
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) {
+    if (/^(ANTHROPIC|CLAUDE)/i.test(key)) {
+      vi.stubEnv(key, undefined)
     }
   }
-}
+})
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
+const login = (emailAddress: string) => JSON.stringify({ oauthAccount: { emailAddress } })
 
 it('binds the Claude launch to a saved profile independently of selection and replay authority', async () => {
   const { accounts, resolve, input, dispose } = await setup()
   try {
-    await writeFile(
-      claudeStateFile(accounts.homeB.path),
-      JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
-    )
+    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
     const launch = await resolve(input)
     expect(launch.accountRecipe).toEqual({
       route: 'managed',
@@ -167,36 +94,10 @@ it('pins the overlay before the shell and preserves an explicit default at spawn
   }
 })
 
-async function captureSpawn(
-  resolveLaunch: Awaited<ReturnType<typeof setup>>['resolve'],
-  request: Parameters<typeof resolveLaunch>[0]
-) {
-  const acquisitions = new ClaudeAcquisitionRegistry()
-  return resolveClaudeAcquisitionLaunch({
-    input: { ...request, fence: 1 },
-    deps: { resolveLaunch },
-    sessions: new Map(),
-    acquisitions,
-    exits: new Map(),
-    ...acquisitions.start(SESSION, new ClaudePromptRegistry()),
-    callbacks: {
-      publish: () => {},
-      deliver: () => {},
-      emit: () => {},
-      handleExit: () => {},
-      finishClose: () => {},
-      settleExit: async () => {}
-    }
-  })
-}
-
 it('rechecks authority, login and outside credentials in the final spawn environment', async () => {
   const { accounts, resolve, input, dispose } = await setup()
   try {
-    await writeFile(
-      claudeStateFile(accounts.homeB.path),
-      JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
-    )
+    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
     let current = true
     const spawn = await captureSpawn(resolve, {
       ...input,
@@ -236,6 +137,9 @@ it('accepts a covered system proof only for the matching saved login and refuses
     await expect(
       launch.beforeSpawn?.(launch.cwd, withClaudeConfigDirEnv(launch.env, launch.claudeConfigDir))
     ).resolves.toBeUndefined()
+    await expect(
+      launch.beforeSpawn!(launch.cwd, { ...launch.env, HOME: rig.root, USERPROFILE: rig.root })
+    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
     report(launch.accountRecipe!)
     const { host, store } = rig
     const { sessions, lifetime } = host.collaboratorsForTests()
@@ -262,14 +166,100 @@ it('accepts a covered system proof only for the matching saved login and refuses
     })
     expect(rig.starts).toHaveBeenCalledTimes(2)
     const next = await stop()
+    const home = accounts.homeA.path
+    await writeFile(claudeStateFile(home), login('a@example.test'))
+    report({ route: 'system', home, configDir: home })
     expect(
-      await host.attach(QUEUED_RIG_CALLER, next, {
-        targetAccount: { accountId: 'a', current: () => true }
-      })
+      await host.attach(QUEUED_RIG_CALLER, next, { targetAccount: input.targetAccount })
     ).toMatchObject({ ok: false })
     expect(rig.starts).toHaveBeenCalledTimes(3)
     expect(store.requireWritableRecord(SESSION).lease.ownerProcess).toBeNull()
   } finally {
     await dispose()
   }
+})
+
+it('checks the covered login in the folder actually launched', async () => {
+  const { accounts, rig, overlay, resolve, input, dispose } = await setup()
+  try {
+    await writeFile(claudeStateFile(undefined, join(rig.root, 'personal')), login('b@example.test'))
+    overlay.CLAUDE_CONFIG_DIR = accounts.homeA.path
+    const file = claudeStateFile(accounts.homeA.path)
+    await writeFile(file, login('a@example.test'))
+    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
+    await writeFile(file, login('b@example.test'))
+    const spawn = await captureSpawn(resolve, input)
+    await writeFile(file, login('other@example.test'))
+    await expect(spawn.beforeSpawn!(spawn.cwd, spawn.env!)).rejects.toMatchObject({
+      reason: 'claudeAccountFolderMissing'
+    })
+  } finally {
+    await dispose()
+  }
+})
+
+it.each([
+  ['launch', { CLAUDE_SECURESTORAGE_CONFIG_DIR: '' }],
+  ['launch', { CLAUDE_CODE_USE_MANTLE: '1' }],
+  ['launch', { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' }],
+  ['launch', { CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD: '1' }],
+  ['user', { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } }],
+  ['user', { env: { CLAUDE_CODE_USE_FOUNDRY: '1' } }],
+  ['user', { apiKeyHelper: 'fake' }],
+  ['managed', { env: { CLAUDE_CODE_OAUTH_TOKEN: 'fake' } }],
+  ['global', { primaryApiKey: 'fake' }]
+] as const)('refuses outside credentials from %s %j', async (source, value) => {
+  const { accounts, rig, overlay, resolve, input, dispose } = await setup()
+  try {
+    const dir = accounts.homeB.path
+    const state = { oauthAccount: { emailAddress: 'b@example.test' } }
+    if (source === 'launch') {
+      Object.assign(overlay, value)
+    }
+    if (source === 'global') {
+      Object.assign(state, value)
+    }
+    if (source === 'user') {
+      await writeFile(join(dir, 'settings.json'), JSON.stringify(value))
+    }
+    if (source === 'managed') {
+      await writeFile(join(rig.root, 'managed-settings.json'), JSON.stringify(value))
+    }
+    await writeFile(claudeStateFile(dir), JSON.stringify(state))
+    await expect(captureSpawn(resolve, input)).rejects.toMatchObject({
+      reason: 'managedAccountEnvOverride'
+    })
+  } finally {
+    await dispose()
+  }
+})
+
+it('requires first-party startup evidence before accepting the account', async () => {
+  const check = (account: object, effective: object | null) =>
+    verifyClaudeTargetAuth(
+      {
+        initializationResult: async () => ({ account }),
+        getSettings: async () => effective && { effective }
+      },
+      { seen: () => null },
+      undefined
+    )
+  const firstParty = { apiProvider: 'firstParty', tokenSource: 'claude.ai' }
+  await expect(check(firstParty, {})).resolves.toBeUndefined()
+  await expect(check({ tokenSource: 'none', apiKeySource: 'none' }, null)).rejects.toMatchObject({
+    retry: 'safe',
+    replayOnce: 'claude-no-login',
+    fact: { kind: 'notSignedIn' }
+  })
+  const refusal = { reason: 'managedAccountEnvOverride' }
+  await expect(
+    check({ tokenSource: 'none', apiKeySource: '/login managed key' }, {})
+  ).rejects.toMatchObject(refusal)
+  await expect(check(firstParty, null)).rejects.toMatchObject(refusal)
+  await expect(check(firstParty, { apiKeyHelper: 'fake' })).rejects.toMatchObject(refusal)
+  await expect(check({ apiKeySource: 'apiKeyHelper' }, {})).rejects.toMatchObject(refusal)
+  await expect(check({ apiProvider: 'mantle' }, {})).rejects.toMatchObject(refusal)
+  await expect(check(firstParty, { env: { ANTHROPIC_AUTH_TOKEN: 'fake' } })).rejects.toMatchObject(
+    refusal
+  )
 })

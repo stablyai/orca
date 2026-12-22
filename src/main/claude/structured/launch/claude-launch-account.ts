@@ -1,3 +1,8 @@
+import { isAbsolute } from 'node:path'
+import {
+  claudeStateFile,
+  readClaudeFolderLogin
+} from '../../../claude-accounts/sign-in/claude-account-folder'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { readUserClaudeConfigDirAsSet } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { claudeProbeEnvAsync, type ClaudeChildEnvSources } from './claude-structured-child-env'
@@ -97,7 +102,11 @@ export async function claudeLaunchAccountHome(
   return followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
 }
 
-function claudeTargetId(router: ClaudeProfileRouter, accountId: string | null): string | null {
+function claudeTargetId(
+  router: ClaudeProfileRouter,
+  accountId: string | null,
+  configDir: string | null
+): string | null {
   if (accountId === null) {
     return null
   }
@@ -105,14 +114,16 @@ function claudeTargetId(router: ClaudeProfileRouter, accountId: string | null): 
   if (!saved || saved.managedAuthRuntime === 'wsl' || saved.signedOutAt !== undefined) {
     throw claudeProfileMissing()
   }
-  const login = router.accountLogin(accountId)
-  if (!login && router.coveredBySystemDefault(accountId)) {
-    return null
+  const managed = router.accountLogin(accountId)
+  if (!managed && configDir && !isAbsolute(configDir)) {
+    throw claudeProfileMissing()
   }
+  const login =
+    managed ?? readClaudeFolderLogin(claudeStateFile(configDir ?? undefined, router.userHome))
   if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)) {
     throw claudeProfileMissing()
   }
-  return accountId
+  return managed ? accountId : null
 }
 
 export function checkClaudeTarget(
@@ -123,10 +134,11 @@ export function checkClaudeTarget(
   if (!target.current() || !router || !recipe.home.trim()) {
     throw launchAccountFencedError()
   }
-  const accountId = claudeTargetId(router, target.accountId)
+  const configDir = recipe.route === 'system' ? recipe.configDir : null
+  const accountId = claudeTargetId(router, target.accountId, configDir)
   if (
     recipe.route === 'system'
-      ? accountId !== null
+      ? accountId !== null || recipe.home !== (configDir ?? router.systemDefaultHome())
       : accountId !== recipe.accountId || recipe.home !== router.accountHome(accountId)
   ) {
     throw launchAccountFencedError()
@@ -155,14 +167,12 @@ export async function prepareClaudeTarget(
   ) {
     throw launchAccountFencedError()
   }
-  const accountId = claudeTargetId(router, target.accountId)
   const configDir =
-    accountId === null
-      ? readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
-        readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
-        router.userConfigDir() ||
-        null
-      : null
+    readEnvironmentVariable(sources.overlay ?? {}, 'CLAUDE_CONFIG_DIR')?.trim() ||
+    readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
+    router.userConfigDir() ||
+    null
+  const accountId = claudeTargetId(router, target.accountId, configDir)
   const home =
     accountId === null ? (configDir ?? router.systemDefaultHome()) : router.accountHome(accountId)
   if (
