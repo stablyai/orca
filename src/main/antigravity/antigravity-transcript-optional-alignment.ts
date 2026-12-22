@@ -59,32 +59,51 @@ export function alignOptionalAntigravityTurns(
   transcript: readonly AntigravityTranscriptTurn[],
   base: { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number },
   cache: AntigravityPromptMatchCache,
-  allowSuffixFallback = true
+  mode: 'normal' | 'suffix' | 'exact' = 'normal'
 ): AntigravityTranscriptMatch {
-  const budget = allowSuffixFallback
-    ? (cache.budget = {
-        comparisonsLeft: MAX_ALIGNMENT_COMPARISONS,
-        workBytesLeft: MAX_ALIGNMENT_WORK_BYTES,
-        exceeded: false
-      })
-    : cache.budget
-  const overBudget = (): AntigravityTranscriptMatch => ({ ...base, alignmentBudgetExceeded: true })
+  const exact = mode === 'exact'
+  const budget =
+    mode !== 'suffix'
+      ? (cache.budget = {
+          comparisonsLeft: MAX_ALIGNMENT_COMPARISONS,
+          workBytesLeft: MAX_ALIGNMENT_WORK_BYTES,
+          exceeded: false
+        })
+      : cache.budget
+  const overBudget = (): AntigravityTranscriptMatch =>
+    exact ? base : { ...base, alignmentBudgetExceeded: true }
+  const matches = (turn: AntigravityJournalTurn, step: AntigravityTranscriptTurn): boolean => {
+    // An attachment-only prompt is a wildcard in the ordinary rewind check.
+    if (exact && ((turn.hasNonText && turn.userTextEmpty) || !assistMatch(turn, step))) {
+      return false
+    }
+    return promptMatch(turn, step, cache)
+  }
   const firstOpt = journal.findIndex(isOptional)
   if (firstOpt === -1 || firstOpt > transcript.length) {
     return base
   }
   for (let i = 0; i < firstOpt; i++) {
-    if (!promptMatch(journal[i]!, transcript[i]!, cache)) {
+    if (!matches(journal[i]!, transcript[i]!)) {
       return budget?.exceeded ? overBudget() : base
     }
   }
-  const rows = journal.length - firstOpt
-  let width = 1
-  for (let i = firstOpt; i < journal.length; i++) {
-    width += Number(isOptional(journal[i]!))
+  // A later edit outside Orca may change the imported tail even when every native reply still matches.
+  let requiredEnd = journal.length
+  while (exact && requiredEnd > firstOpt && journal[requiredEnd - 1]!.importedOnly) {
+    requiredEnd--
   }
+  const rows = requiredEnd - firstOpt
+  let optionalCount = 0
+  for (let i = firstOpt; i < requiredEnd; i++) {
+    optionalCount += Number(isOptional(journal[i]!))
+  }
+  if (exact && requiredEnd - optionalCount > transcript.length) {
+    return base
+  }
+  const width = optionalCount + 1
   if (rows * width > MAX_OPTIONAL_ALIGNMENT_CELLS) {
-    const raw = allowSuffixFallback ? prefixMatch(journal, transcript, 0, cache) : 0
+    const raw = mode === 'normal' ? prefixMatch(journal, transcript, 0, cache) : 0
     if (!budget?.exceeded && raw > 0 && !hasDirtyFailureInPrefix(journal, transcript, raw)) {
       const tailJ = journal.slice(raw)
       const tail = alignOptionalAntigravityTurns(
@@ -92,7 +111,7 @@ export function alignOptionalAntigravityTurns(
         transcript.slice(raw),
         { journalTurns: tailJ, matchedPrefix: 0 },
         cache,
-        false
+        'suffix'
       )
       if (!tail.alignmentBudgetExceeded && tail.matchedPrefix === tail.journalTurns.length) {
         return {
@@ -123,7 +142,7 @@ export function alignOptionalAntigravityTurns(
         continue
       }
       const k = i - s
-      if (k < transcript.length && promptMatch(turn, transcript[k]!, cache)) {
+      if (k < transcript.length && matches(turn, transcript[k]!)) {
         const cost = prior + Number(isDirty(turn, transcript[k]!))
         if (cost < next[s]!) {
           next[s] = cost
@@ -148,6 +167,9 @@ export function alignOptionalAntigravityTurns(
     return overBudget()
   }
 
+  if (exact && completed !== rows) {
+    return base
+  }
   const endRow = completed - 1
   let bestS = 0
   for (let s = 1; s <= maxSkip; s++) {
@@ -175,6 +197,16 @@ export function alignOptionalAntigravityTurns(
   let prefix = prefixMatch(candidate, transcript, aligned.length, cache)
   if (budget?.exceeded) {
     return overBudget()
+  }
+  if (exact) {
+    if (prefix === candidate.length) {
+      return { journalTurns: candidate, matchedPrefix: prefix }
+    }
+    return prefix >= aligned.length &&
+      rewindConfirmed(base.journalTurns, transcript, base.matchedPrefix, cache) &&
+      !budget?.exceeded
+      ? matchWithPreserved(candidate, prefix, omitted)
+      : base
   }
   // Never back up over an imported-only turn that precedes an omitted native turn.
   const lastOmitted = omitted.at(-1)?.index ?? -1

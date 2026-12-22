@@ -115,6 +115,41 @@ async function messagesAfterReopen(
   )
 }
 
+it('keeps the tool and reply when the first of two unrecorded steers matches the next prompt', async () => {
+  const sessionId = 'session-stopped-steers'
+  const harness = await setupHarness(sessionId)
+  const live = await harness.openForWrite()
+  await seedReadTogether(
+    live,
+    sessionId,
+    [
+      ['start', 'Read log'],
+      ['steer', 'Run tests'],
+      ['follow-up', 'Show failures']
+    ],
+    null
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'retry',
+    prompt: 'Run tests',
+    reply: 'All pass.',
+    toolCall: { id: 'test-run', name: 'run_command' },
+    turnIndex: 3
+  })
+  await live.close()
+
+  await harness.writeTranscript(agyTranscript('Read log', 'Run tests', '> All pass.'), 10)
+  const { journal } = await harness.openAtRest()
+  const bodies = (await harness.readItems(journal)).map((item) => item.body)
+  expect(bodies.find((body) => body.kind === 'tool-call')).toMatchObject({ callId: 'test-run' })
+  expect(bodies.find((body) => body.kind === 'message' && body.role === 'assistant')).toMatchObject(
+    {
+      blocks: [{ type: 'text', text: 'All pass.' }]
+    }
+  )
+})
+
 it.each([
   ['different words', 'Shorter', 'In French'],
   ['the same words twice', 'Again', 'Again']
