@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Loader2, Monitor, Smartphone, Terminal } from 'lucide-react'
+import { Check, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Trans } from 'react-i18next'
 import type { DesktopPairingNotification } from '../../../../../shared/remote-runtime/pairing/desktop-pairing-notification'
@@ -47,6 +47,8 @@ export function DesktopPairingNotificationCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const [status, setStatus] = useState<'active' | 'revoking' | 'revoked' | 'error'>(initialStatus)
+  // Manage is where a phone that signed in is removed.
+  const viaAccount = notification.kind === 'device-paired' && notification.viaAccount === true
   const attention = isAttentionNotice(notification)
   const isRevoking = status === 'revoking'
 
@@ -107,13 +109,6 @@ export function DesktopPairingNotificationCard({
     )
   }
 
-  const Icon =
-    notification.kind === 'cli-offer-created'
-      ? Terminal
-      : notification.scope === 'mobile'
-        ? Smartphone
-        : Monitor
-
   const title =
     notification.kind === 'cli-offer-created'
       ? notification.scope === 'mobile'
@@ -125,18 +120,24 @@ export function DesktopPairingNotificationCard({
             'auto.components.mobile.DesktopPairingNotificationToast.cliRuntimeTitle',
             'Remote access link created'
           )
-      : notification.scope === 'mobile'
+      : viaAccount
         ? t(
-            'auto.components.mobile.DesktopPairingNotificationToast.pairedMobileTitle',
-            'Phone paired'
+            'auto.components.mobile.DesktopPairingNotificationToast.accountPhoneTitle',
+            'Phone connected'
           )
-        : t(
-            'auto.components.mobile.DesktopPairingNotificationToast.pairedRuntimeTitle',
-            'Remote client paired'
-          )
+        : notification.scope === 'mobile'
+          ? t(
+              'auto.components.mobile.DesktopPairingNotificationToast.pairedMobileTitle',
+              'Phone paired'
+            )
+          : t(
+              'auto.components.mobile.DesktopPairingNotificationToast.pairedRuntimeTitle',
+              'Remote client paired'
+            )
 
-  const badgeLabel =
-    notification.kind === 'cli-offer-created'
+  const badgeLabel = viaAccount
+    ? null
+    : notification.kind === 'cli-offer-created'
       ? t('auto.components.mobile.DesktopPairingNotificationToast.cliBadge', 'CLI')
       : notification.source === 'loopback'
         ? t('auto.components.mobile.DesktopPairingNotificationToast.localBadge', 'This computer')
@@ -165,6 +166,12 @@ export function DesktopPairingNotificationCard({
           )
         }}
       />
+    ) : viaAccount ? (
+      t(
+        'auto.components.mobile.DesktopPairingNotificationToast.accountPhoneBody',
+        '{{deviceName}} connected using your Orca account.',
+        { deviceName }
+      )
     ) : notification.source === 'loopback' ? (
       t(
         'auto.components.mobile.DesktopPairingNotificationToast.pairedLoopbackBody',
@@ -207,66 +214,56 @@ export function DesktopPairingNotificationCard({
         disabled={isRevoking}
         onClick={onDismiss}
       />
-      <div className="flex items-start gap-3">
-        <div
-          className={cn(
-            'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border',
-            attention
-              ? 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
-              : 'border-[var(--notice-border)] bg-[var(--notice-secondary)] text-popover-foreground'
-          )}
-        >
-          <Icon className="size-4" aria-hidden="true" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <p className="text-sm font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground [overflow-wrap:anywhere]">
-              {title}
-            </p>
-            {badgeLabel ? (
-              <span
-                className={cn(
-                  'inline-flex items-center rounded-full border px-1.5 py-0.5 text-3xs font-medium leading-none',
-                  attention
-                    ? 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
-                    : 'border-[var(--notice-border)] bg-[var(--notice-secondary)] text-[var(--notice-description)]'
-                )}
-              >
-                {badgeLabel}
-              </span>
-            ) : null}
-          </div>
-          <p className="mt-1 text-[13px] leading-[1.45] text-[var(--notice-description)] [overflow-wrap:anywhere]">
-            {description}
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className="text-sm font-semibold leading-[1.3] tracking-[-0.005em] text-popover-foreground [overflow-wrap:anywhere]">
+            {title}
           </p>
-          {status === 'error' ? (
-            <p className="mt-1.5 text-xs text-destructive">
-              {t(
-                'auto.components.mobile.DesktopPairingNotificationToast.revokeError',
-                'Could not revoke access. Open Settings to review connected devices.'
+          {badgeLabel ? (
+            <span
+              className={cn(
+                'inline-flex items-center rounded-full border px-1.5 py-0.5 text-3xs font-medium leading-none',
+                attention
+                  ? 'border-status-warning-border bg-status-warning-background text-status-warning-foreground'
+                  : 'border-[var(--notice-border)] bg-[var(--notice-secondary)] text-[var(--notice-description)]'
               )}
-            </p>
+            >
+              {badgeLabel}
+            </span>
           ) : null}
         </div>
+        <p className="mt-1 text-[13px] leading-[1.45] text-[var(--notice-description)] [overflow-wrap:anywhere]">
+          {description}
+        </p>
+        {status === 'error' ? (
+          <p className="mt-1.5 text-xs text-destructive">
+            {t(
+              'auto.components.mobile.DesktopPairingNotificationToast.revokeError',
+              'Could not revoke access. Open Settings to review connected devices.'
+            )}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant={attention ? 'ghost-destructive' : 'ghost-muted-destructive'}
-          size="sm-notice"
-          className="-ml-2 mr-auto"
-          disabled={isRevoking}
-          onClick={handleRevoke}
-        >
-          {isRevoking ? (
-            <>
-              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-              {t('auto.components.mobile.DesktopPairingNotificationToast.revoking', 'Revoking…')}
-            </>
-          ) : (
-            t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
-          )}
-        </Button>
+        {viaAccount ? null : (
+          <Button
+            type="button"
+            variant={attention ? 'ghost-destructive' : 'ghost-muted-destructive'}
+            size="sm-notice"
+            className="-ml-3 mr-auto"
+            disabled={isRevoking}
+            onClick={handleRevoke}
+          >
+            {isRevoking ? (
+              <>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                {t('auto.components.mobile.DesktopPairingNotificationToast.revoking', 'Revoking…')}
+              </>
+            ) : (
+              t('auto.components.mobile.DesktopPairingNotificationToast.revoke', 'Revoke')
+            )}
+          </Button>
+        )}
         <Button
           type="button"
           variant="ghost-muted"

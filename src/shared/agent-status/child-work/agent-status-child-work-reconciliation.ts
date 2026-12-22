@@ -12,6 +12,7 @@ import type {
 } from './agent-status-child-work-evidence'
 import {
   applyAgentChildWorkLive,
+  applyResultModel,
   settleAgentChildWork,
   agentChildWorkRunVerdict,
   type AgentChildWorkEvidenceContext,
@@ -50,6 +51,7 @@ function applyEnded(ctx: ReconcileContext, edge: AgentChildWorkEndedEvidence): v
   }
   // Admission preserves definite outcomes against unknown evidence and refuses contradictory definite endings as stale-invocation.
   settleAgentChildWork(ctx, existing, edge.outcome, edge.observedAt, {
+    ...(edge.effort !== undefined ? { effort: edge.effort } : {}),
     ...(edge.lastMessage !== undefined ? { lastMessage: edge.lastMessage } : {}),
     ...(edge.totalTokens !== undefined ? { totalTokens: edge.totalTokens } : {})
   })
@@ -170,6 +172,8 @@ export function reconcileAgentChildWorkEvidence(
       )
     } else if (edge.type === 'operation') {
       applyOperation(ctx, edge)
+    } else if (edge.type === 'result-model') {
+      applyResultModel(ctx, edge)
     } else if (edge.type === 'ended') {
       applyEnded(ctx, edge)
     } else if (edge.type === 'removed') {

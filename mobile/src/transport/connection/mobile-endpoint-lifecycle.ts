@@ -1,4 +1,4 @@
-import * as ExpoCrypto from 'expo-crypto'
+import { randomSecureBytes } from '../../platform/random-secure-bytes'
 import type { ConnectionLogSink } from '../../diagnostics/connection/connection-log-types'
 import type { ForegroundNudgeReason } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
@@ -12,7 +12,10 @@ import {
   writeMobileRelayCredentialBundle
 } from '../../host-credentials/mobile-relay-credential-bundle'
 import { setRelayRouting } from '../../host-catalog/host-store'
-import { setHostReachesOffLan } from '../../host-descriptors/direct-pairing-installations'
+import {
+  setHostReachesOffLan,
+  setHostUsesRelay
+} from '../../host-descriptors/direct-pairing-installations'
 import {
   lastGoodPathWasDirectHere,
   readLocalNetworkFingerprint,
@@ -59,6 +62,7 @@ export function startMobileEndpointLifecycle(
     saved: initialHost,
     openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
     isForeground: () => foreground,
+    onRelay: () => logical.getActivePath() === 'relay',
     now: Date.now
   })
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
@@ -76,6 +80,7 @@ export function startMobileEndpointLifecycle(
     owner = supervisor
     // Upgraded to Relay in place: this host now reaches off its network.
     setHostReachesOffLan(initialHost.id, true)
+    setHostUsesRelay(initialHost.id, true)
     supervisor.setForeground(foreground)
     supervisor.setHeld(held)
     await supervisor.start()
@@ -90,7 +95,7 @@ export function startMobileEndpointLifecycle(
         upgradeDirectMobileRelay({
           client,
           host,
-          dependencies: { randomBytes: ExpoCrypto.getRandomBytes }
+          dependencies: { randomBytes: randomSecureBytes }
         }),
       onUpgraded: ({ relay }) => startSupervisor(relay)
     })
@@ -187,9 +192,11 @@ function createSupervisor(
     lastGoodPathWasDirectHere,
     recordGoodPath: recordHostGoodPath,
     readLocalNetwork: readLocalNetworkFingerprint,
+    // Only a real move: iOS and Android repeat network-change nudges on an unchanged network.
+    onNetworkMoved: () => directEndpoints.onNetworkMoved(),
     onLog,
     now: Date.now,
-    randomBytes: ExpoCrypto.getRandomBytes,
+    randomBytes: randomSecureBytes,
     setTimer: defaultScheduleTimer,
     clearTimer: defaultCancelTimer
   })

@@ -11,6 +11,7 @@ import {
   type MobileDiffReviewQueueFilter
 } from './diff-state/mobile-diff-review-queue'
 import { useMobileDiffReviewSelection } from './diff-state/use-mobile-diff-review-selection'
+import { buildMobileDiffIdentity } from './diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
 import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
@@ -25,7 +26,7 @@ import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch
 import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
 import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
 import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-notes-for-item'
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
@@ -165,6 +166,16 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     statusRevision
   })
 
+  const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined
+  // Hashed lazily, once per fetched text, only when a note needs the id.
+  const readUnstagedDiffContentId = useMemo(() => {
+    if (!unstagedDiffContent) {
+      return undefined
+    }
+    let contentId: string | undefined
+    return () => (contentId ??= buildMobileDiffIdentity(unstagedDiffContent))
+  }, [unstagedDiffContent])
+
   // Lines picked in the loaded diff; another file or a reload of this one starts with none.
   const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
   const [selection, setSelection] = useState<{ lines: object; range: LineRange } | null>(null)
@@ -188,8 +199,8 @@ export function useMobileDiffReviewController(input: ControllerInput) {
 
   const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
   const { commentsByLine, staleCommentIds } = useMemo(
-    () => mobileDiffReviewNotesForItem(comments, currentItem),
-    [comments, currentItem]
+    () => mobileDiffReviewNotesForItem(comments, currentItem, readUnstagedDiffContentId),
+    [comments, currentItem, readUnstagedDiffContentId]
   )
 
   const interactions = useMobileDiffReviewInteractions({
@@ -200,6 +211,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -225,6 +237,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     ...prSidebar,
     // A past commit has no branch context to find its pull request from.
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
+    prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,

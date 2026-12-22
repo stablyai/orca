@@ -2,6 +2,8 @@
 
 import { PANEL_DESIGN_TOKEN_ALLOWLIST } from '../../plugins/frames/plugin-panel-design-tokens'
 import { NATIVE_CHAT_VISUAL_CSP, nativeChatVisualIsolatedCsp } from './native-chat-visual-csp'
+import { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
+export { nativeChatVisualThemeCss, type NativeChatVisualTheme } from './native-chat-visual-theme'
 
 export {
   NATIVE_CHAT_VISUAL_CDN_ORIGINS,
@@ -26,7 +28,7 @@ export const NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE = 'orca-visual-reader-scroll'
 export const NATIVE_CHAT_VISUAL_PONG_TIMEOUT_MS = 5_000
 
 export const NATIVE_CHAT_VISUAL_MIN_HEIGHT = 80
-export const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 2000
+export const NATIVE_CHAT_VISUAL_MAX_HEIGHT = 4000
 const MAX_LINK_LENGTH = 2048
 
 /** Theme variables a visual may style against: the plugin panel set plus the chart series. */
@@ -39,52 +41,28 @@ export const NATIVE_CHAT_VISUAL_THEME_TOKENS = [
   '--chart-5'
 ] as const
 
-export type NativeChatVisualTheme = {
-  colorScheme: 'light' | 'dark'
-  tokens: Readonly<Record<string, string>>
-}
-
 export const NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH = 'nativeChat:publishVisualGuestTheme'
 export const NATIVE_CHAT_VISUAL_GUEST_THEME_READ = 'nativeChat:readVisualGuestTheme'
 export const NATIVE_CHAT_VISUAL_GUEST_THEME_UPDATE = 'nativeChat:visualGuestThemeChanged'
 
 export type NativeChatVisualGuestTheme = { css: string; colorScheme: 'light' | 'dark' }
 
-const TOKEN_NAME_PATTERN = /^--[a-z0-9-]+$/
-
-/** Token values land inside a <style> block, so structural characters are stripped. */
-function sanitizeTokenValue(value: string): string {
-  return value.replaceAll(/[{}<>;\\]/g, '').trim()
-}
-
-export function nativeChatVisualThemeCss(theme: NativeChatVisualTheme): string {
-  const declarations = [`color-scheme:${theme.colorScheme === 'dark' ? 'dark' : 'light'}`]
-  for (const [name, value] of Object.entries(theme.tokens)) {
-    const clean = sanitizeTokenValue(value)
-    if (TOKEN_NAME_PATTERN.test(name) && clean.length > 0) {
-      declarations.push(`${name}:${clean}`)
-    }
-  }
-  return `:root{${declarations.join(';')}}`
-}
-
-// Grow frames to fit, hide their scrollbar and inherit the thread background; later visual CSS may override defaults.
+// Grow frames to fit, hide their scrollbar unless capped, and inherit the thread background; later visual CSS may override defaults.
 function visualBaseCss(fitFrame: boolean): string {
-  const scrollbars = fitFrame ? ';scrollbar-width:none}html::-webkit-scrollbar{display:none}' : '}'
+  const scrollbars = fitFrame
+    ? '}html:not(.orca-visual-capped){scrollbar-width:none}html:not(.orca-visual-capped)::-webkit-scrollbar{display:none}'
+    : '}'
   return `html{background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5${scrollbars}body{margin:0}code,pre,kbd,samp{font-family:var(--font-mono)}`
 }
 
 const BASE_CSS = visualBaseCss(true)
 
-/** Ordinary file guests share appearance, while retaining their scrolling and navigation. */
-export function nativeChatVisualGuestTheme(
+export const nativeChatVisualGuestTheme = (
   theme: NativeChatVisualTheme
-): NativeChatVisualGuestTheme {
-  return {
-    css: nativeChatVisualThemeCss(theme) + visualBaseCss(false),
-    colorScheme: theme.colorScheme
-  }
-}
+): NativeChatVisualGuestTheme => ({
+  css: nativeChatVisualThemeCss(theme) + visualBaseCss(false),
+  colorScheme: theme.colorScheme
+})
 
 function bootstrapScript(channel: string): string {
   const constants = JSON.stringify({
@@ -94,7 +72,8 @@ function bootstrapScript(channel: string): string {
     theme: NATIVE_CHAT_VISUAL_THEME_TYPE,
     ping: NATIVE_CHAT_VISUAL_PING_TYPE,
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
-    scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE
+    scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
+    maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
   // A column-reverse scroller's range is [-remaining, 0]; scrollTop may be fractional at either end.
@@ -147,6 +126,7 @@ window.addEventListener('message', function (event) {
   if (data.type !== C.theme || typeof data.css !== 'string' || !themeStyle) return
   themeStyle.textContent = data.css
   document.documentElement.classList.toggle('dark', data.colorScheme === 'dark')
+  measure(true)
 })
 function wheelCanLeaveVisual(event) {
   var path = event.composedPath()
@@ -172,27 +152,42 @@ window.addEventListener('wheel', function (event) {
 window.addEventListener('touchmove', function () { send({ type: C.scroll, input: 'touch' }) }, { capture: true, passive: true })
 // The transcript never hears a press here; like a press on chat text, it makes the view the reader's.
 window.addEventListener('pointerdown', function (event) { if (event.isTrusted) send({ type: C.scroll, input: 'press' }) }, { capture: true, passive: true })
-// Height: report the document's own height whenever layout changes; the host fits the frame.
-var reported = -1
-var pending = false
-function measure() {
-  pending = false
-  var height = document.documentElement.getBoundingClientRect().height
-  var body = document.body
-  // A page pinned to the frame (html/body height 100%) overflows its body instead of growing it;
-  // add only what overflows, so a padded full-height body does not grow the frame by itself.
-  if (body && body.scrollHeight > body.clientHeight) height += body.scrollHeight - body.clientHeight
-  height = Math.ceil(height)
-  if (height !== reported && height > 0) {
-    reported = height
-    send({ type: C.size, height: height })
+// Promote inlined data:/blob: lazy images so below-fold stacked images decode without scrolling.
+function promoteEagerImages() {
+  var imgs = document.querySelectorAll('img[loading]')
+  for (var i = 0; i < imgs.length; i++) {
+    var img = imgs[i], src = (img.getAttribute('src') || '').trim(), srcset = img.getAttribute('srcset') || ''
+    if (/^(?:data|blob):/i.test(src) || /(?:^|[\\s,])(?:data|blob):/i.test(srcset)) { img.loading = 'eager'; img.removeAttribute('loading') }
   }
+}
+// Height: report the document's own height whenever layout changes; the host fits the frame.
+var reported = -1, pending = false
+function measure(force) {
+  pending = false
+  promoteEagerImages()
+  var docEl = document.documentElement, body = document.body, height = docEl.getBoundingClientRect().height
+  // Handle html { height: 100% } overflow without looping on a viewport-height body's own padding/border/margin.
+  if (docEl.scrollHeight > docEl.clientHeight) {
+    var skip = false
+    if (body) {
+      var bs = window.getComputedStyle(body), box = body.getBoundingClientRect().height
+      var chrome = (parseFloat(bs.paddingTop) || 0) + (parseFloat(bs.paddingBottom) || 0) + (parseFloat(bs.borderTopWidth) || 0) + (parseFloat(bs.borderBottomWidth) || 0)
+      var margin = (parseFloat(bs.marginTop) || 0) + (parseFloat(bs.marginBottom) || 0)
+      skip = (chrome > 0 || margin > 0) && Math.abs((bs.boxSizing === 'border-box' ? box : box - chrome) - docEl.clientHeight) <= 1 && docEl.scrollHeight <= box + margin + 1
+    }
+    if (!skip) height = Math.max(height, docEl.scrollHeight)
+  }
+  if (body && body.scrollHeight > body.clientHeight) height = Math.max(height, body.getBoundingClientRect().height + (body.scrollHeight - body.clientHeight))
+  height = Math.ceil(height)
+  // One-way latch prevents classic-scrollbar width oscillation near maxHeight.
+  if (height > C.maxHeight) docEl.classList.add('orca-visual-capped')
+  if ((force === true || height !== reported) && height > 0) { reported = height; send({ type: C.size, height: height }) }
 }
 function schedule() {
   if (pending) return
   pending = true
-  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(measure)
-  else setTimeout(measure, 16)
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(function () { measure(false) })
+  else setTimeout(function () { measure(false) }, 16)
 }
 if (typeof ResizeObserver === 'function') {
   var observer = new ResizeObserver(schedule)
@@ -201,10 +196,10 @@ if (typeof ResizeObserver === 'function') {
 }
 // Content that overflows a fixed-size body changes no observed box, so watch the content too.
 if (typeof MutationObserver === 'function') {
-  document.addEventListener('DOMContentLoaded', function () {
-    if (document.body) new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true })
-  })
+  document.addEventListener('DOMContentLoaded', function () { if (document.body) new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true }) })
 }
+document.addEventListener('load', schedule, true)
+document.addEventListener('error', schedule, true)
 document.addEventListener('DOMContentLoaded', schedule)
 window.addEventListener('load', schedule)
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule)

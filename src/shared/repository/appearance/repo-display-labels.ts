@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
+import { splitPathSegments } from '../../file-access/cross-platform-path'
 
 type RepoDisplayLabelItem = {
   path: string
@@ -14,12 +15,8 @@ export function getRepoDisplayLabelKey(
   return `${getRepoExecutionHostId(item)}::${item.path}`
 }
 
-function normalizePathSegments(path: string): string[] {
-  return path.replace(/\\/g, '/').replace(/\/+$/g, '').split('/').filter(Boolean)
-}
-
 function labelForDepth(item: RepoDisplayLabelItem, depth: number): string {
-  const segments = normalizePathSegments(item.path)
+  const segments = splitPathSegments(item.path, item.path)
   const suffix = segments.slice(Math.max(0, segments.length - depth))
   if (suffix.length === 0) {
     return item.displayName
@@ -53,7 +50,7 @@ export function getRepoDisplayLabelsByPath(
       continue
     }
     const maxDepth = Math.max(
-      ...collidingItems.map((item) => normalizePathSegments(item.path).length)
+      ...collidingItems.map((item) => splitPathSegments(item.path, item.path).length)
     )
     let depth = 1
     let nextLabels = collidingItems.map((item) => labelForDepth(item, depth))

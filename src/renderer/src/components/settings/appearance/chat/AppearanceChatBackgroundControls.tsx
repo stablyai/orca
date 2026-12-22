@@ -5,7 +5,7 @@ import {
   type NativeChatAppearanceSettings
 } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { useAppStore } from '../../../../store/index'
+import { appStoreActions } from '@/store/actions'
 import { writeNativeChatAppearance } from '../../../native-chat/appearance/native-chat-appearance-write'
 import { useNativeChatBackgroundUrl } from '../../../native-chat/appearance/use-native-chat-background-url'
 import { useTranslate } from '@/i18n/use-translate'
@@ -99,7 +99,7 @@ export function AppearanceChatBackgroundControls({
   const entries = getChatBackgroundEntriesByKey()
   const { backgroundImage } = appearance
   const previewUrl = useNativeChatBackgroundUrl(showImageControls ? backgroundImage : '')
-  const updateSettingsOrThrow = useAppStore((state) => state.updateSettingsOrThrow)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
   const [busy, setBusy] = useState(false)
   const failed = (): void => {
     toast.error(t('settings.appearance.chat.backgroundImageFailed', 'Could not use that image.'))

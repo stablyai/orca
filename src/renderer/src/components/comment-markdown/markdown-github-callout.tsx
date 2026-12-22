@@ -37,7 +37,7 @@ const CALLOUT_PRESENTATIONS: Record<
     Icon: TriangleAlert,
     label: () => translate('components.markdown-callout.warning', 'Warning'),
     borderClassName: 'border-status-warning',
-    titleClassName: 'text-status-warning'
+    titleClassName: 'text-status-warning-text'
   },
   caution: {
     Icon: OctagonAlert,

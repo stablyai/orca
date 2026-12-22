@@ -10,6 +10,36 @@ function row(name: string, input: unknown, state: 'running' | 'completed' = 'com
   return nativeChatToolLineLabel({ type: 'tool-call', name, input, state })
 }
 
+describe('PowerShell command previews', () => {
+  it('decodes a single Codex script before clipping and keeps the launcher in details', () => {
+    const launcher = String.raw`"C:\\Users\\Example\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\pwsh.exe"`
+    const command = `${launcher} -Command 'Write-Output -- /bin/bash -c "git status"'`
+    expect(row('shell', { command })).toMatchObject({
+      target: 'Write-Output -- /bin/bash -c "git status"',
+      commandDetail: command
+    })
+    expect(row('shell', { command: `${launcher} -Command Get-Location` }).target).toBe(
+      'Get-Location'
+    )
+  })
+
+  it('only unwraps a complete, standalone PowerShell command', () => {
+    const launch = "PowerShell.exe -NoProfile -c 'git status'"
+    expect(row('shell', { command: launch }).target).toBe('git status')
+    expect(row('PowerShell', { command: launch }).target).toBe(launch)
+    for (const command of [
+      `${launch} | more`,
+      'pwsh -File task.ps1',
+      'pwsh -Command -',
+      String.raw`pwsh -Command .\scripts\build.ps1`,
+      "pwsh -c 'oops",
+      `other${launch}`
+    ]) {
+      expect(row('shell', { command }).target).toBe(command)
+    }
+  })
+})
+
 const steps = [
   { status: 'done', title: 'build' },
   { status: 'in_progress', title: 'flash the device' },
@@ -26,6 +56,48 @@ describe('Antigravity task rows', () => {
     expect(
       row('schedule', { DurationSeconds: 3, Prompt: 'capture the settled shot' })
     ).toMatchObject({ verb: 'scheduled', target: 'capture the settled shot' })
+  })
+
+  it('names the plan a review hands back by its first line', () => {
+    expect(
+      row('exit_plan_mode', { plan: '\n# Plan: rename the helper\n\n1. Update callers' })
+    ).toMatchObject({ verb: 'updatedPlan', target: 'Plan: rename the helper' })
+    expect(
+      row('exit_plan_mode', { plan: '核实远端与 Gitee 页面后发现 PR `!1` 已合并\n\n- 关闭' })
+    ).toMatchObject({ target: '核实远端与 Gitee 页面后发现 PR !1 已合并' })
+    for (const opening of [
+      '```markdown',
+      '---',
+      '<!-- c -->',
+      '<details>',
+      '| a | b |\n|---|---|'
+    ]) {
+      expect(row('exit_plan_mode', { plan: `${opening}\n# Plan: rename\n` })).toMatchObject({
+        target: 'Plan: rename'
+      })
+    }
+    // Grok's exit_plan_mode carries no plan, only its variant.
+    expect(row('exit_plan_mode', { variant: 'ExitPlanMode' }, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: ''
+    })
+  })
+
+  it('names why a review enters plan mode by its first line', () => {
+    expect(
+      row('enter_plan_mode', {
+        reason: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]\n\n1. 路由器会话说重登'
+      })
+    ).toMatchObject({
+      verb: 'updatedPlan',
+      target: '[执行受阻交回决策 — LAN 经 WAN1 出网异常]'
+    })
+    expect(row('enter_plan_mode', {}, 'running')).toMatchObject({
+      verb: 'updatingPlan',
+      target: ''
+    })
+    // A surrogate pair straddling the 1,000-unit scan boundary must not emit a lone high surrogate.
+    expect(row('enter_plan_mode', { reason: `${'\n'.repeat(997)}ab😀` }).target).toBe('ab')
   })
 
   it('names the in-progress step of a plan update', () => {
@@ -190,5 +262,25 @@ describe('Antigravity file reads', () => {
       { type: 'image-ref', path: '/repo/shots/before.png' },
       { type: 'image-ref', path: '/repo/shots/after.png' }
     ])
+  })
+})
+
+describe('command rows', () => {
+  const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
+
+  it('opens a shortened command whose input carries fields beside it', () => {
+    for (const [name, input] of [
+      ['Bash', { command: long }],
+      ['Bash', { command: long, description: 'List items', timeout: 60000 }],
+      ['exec_command', { cmd: long, workdir: '/repo', timeout_ms: 1000, yield_time_ms: 500 }]
+    ] as const) {
+      const label = row(name, input)
+      expect(label.target).not.toBe(long)
+      expect(label.commandDetail).toBe(long)
+    }
+  })
+
+  it('does not repeat a command the row already shows whole', () => {
+    expect(row('Bash', { command: 'ls -la', description: 'List files' }).commandDetail).toBeNull()
   })
 })

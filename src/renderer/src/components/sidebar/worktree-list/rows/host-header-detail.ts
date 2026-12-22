@@ -23,6 +23,10 @@ export function getHostHeaderDetail(
       isWarning: true
     }
   }
+  // Only a WSL host its paired machine stopped idle is suspended without a VM; a person wakes it.
+  if (row.health === 'suspended' && !row.vmState) {
+    return { text: t('hosts.relayedWsl.asleepShort', 'Asleep'), isWarning: false }
+  }
   if (row.health === 'suspended') {
     return {
       text: t('auto.components.sidebar.WorktreeList.hostVmSuspended', 'Suspended'),

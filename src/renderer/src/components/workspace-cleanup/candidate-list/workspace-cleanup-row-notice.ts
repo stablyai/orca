@@ -6,7 +6,8 @@ import {
   formatUnpushedCommitCount,
   formatWorkspaceCleanupIgnoredFilesLabel,
   getUncommittedChangesLabel,
-  getUnpushedCommitsLabel
+  getUnpushedCommitsLabel,
+  getWorkspaceCleanupBlockerLabel
 } from './workspace-cleanup-candidate-labels'
 import { getWorkspaceCleanupCandidateHostLabel } from './workspace-cleanup-host-label'
 import { canForgetWorkspaceCleanupCandidateLocally } from '../removal/workspace-cleanup-forget-eligibility'
@@ -26,6 +27,12 @@ function getCannotDeleteText(
     return t(
       'components.workspace.cleanup.row.notGit',
       'Not a git workspace. Remove the project from Orca instead.'
+    )
+  }
+  if (candidate.blockers.includes('wsl-stopped')) {
+    return t(
+      'components.workspace.cleanup.row.wslStopped',
+      "Can't check its Git state while its WSL distro is unavailable."
     )
   }
   if (candidate.blockers.includes('ssh-disconnected')) {
@@ -66,6 +73,9 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
         : getUncommittedChangesLabel(t)
     )
   }
+  if (blockers.includes('dirty-editor-buffer')) {
+    parts.push(getWorkspaceCleanupBlockerLabel('dirty-editor-buffer'))
+  }
   if (blockers.includes('ignored-files')) {
     parts.push(formatWorkspaceCleanupIgnoredFilesLabel(git.atRiskLocalFiles, t))
   }
@@ -82,6 +92,18 @@ function getLocalFileParts(candidate: WorkspaceCleanupCandidate, t: Translate): 
   return parts
 }
 
+const BOT_HOLD_NOTICE_BLOCKERS = [
+  'bot-work-active',
+  'bot-workspace-shared',
+  'bot-storage-unverified'
+] as const
+
+function getBotHoldParts(candidate: WorkspaceCleanupCandidate): string[] {
+  return BOT_HOLD_NOTICE_BLOCKERS.filter((blocker) => candidate.blockers.includes(blocker)).map(
+    (blocker) => getWorkspaceCleanupBlockerLabel(blocker)
+  )
+}
+
 /** The row's one optional second line; null when nothing needs saying. */
 export function getWorkspaceCleanupRowNotice(
   candidate: WorkspaceCleanupCandidate,
@@ -92,6 +114,6 @@ export function getWorkspaceCleanupRowNotice(
   if (group === 'cannot-delete') {
     return { tone: 'plain', text: getCannotDeleteText(candidate, t, canForgetLocally) }
   }
-  const parts = getLocalFileParts(candidate, t)
+  const parts = [...getLocalFileParts(candidate, t), ...getBotHoldParts(candidate)]
   return parts.length > 0 ? { tone: 'warning', text: parts.join(' · ') } : null
 }

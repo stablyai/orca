@@ -40,7 +40,7 @@ export function nativeChatFullCommand(input: unknown): string | null {
   return command?.trim() ? unwrapLoginShellCommand(command).trim() : null
 }
 
-/** A string command whose input contains no other fields or argv structure. */
+/** The command as written when it is a string, not argv; fields beside it (description, workdir) do not change it. */
 export function nativeChatPlainCommandInput(input: unknown): string | null {
   const normalized = normalizeToolInput(input)
   if (typeof normalized === 'string') {
@@ -49,10 +49,6 @@ export function nativeChatPlainCommandInput(input: unknown): string | null {
   if (!isNativeChatTextInput(normalized)) {
     return null
   }
-  const keys = Object.keys(normalized)
-  if (keys.length !== 1 || (keys[0] !== 'command' && keys[0] !== 'cmd')) {
-    return null
-  }
-  const command = keys[0] === 'command' ? normalized.command : normalized.cmd
+  const command = normalized.command ?? normalized.cmd
   return typeof command === 'string' ? command : null
 }

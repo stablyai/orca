@@ -1,5 +1,10 @@
 import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { isPushHookFailure } from '../../source-control/recovery/source-control-push-failure'
+import { findRemoteRejection } from './git-push-remote-rejection'
+import {
+  sliceAtCodeUnitLimit,
+  sliceTailAtCodeUnitLimit
+} from '../../text/surrogate-safe-text-slice'
 
 // Why: strip `user:password@` on any scheme, but a lone `user@` only on HTTP(S) — SSH's git@host user-info is required, so stripping breaks the URL.
 const URL_USERPASS_PATTERN = /[^\s/@:?#]+:[^\s/?#]+@/y
@@ -106,7 +111,9 @@ export function formatSubmodulePushFailureDetail(message: string): string | null
 
 // Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
 // fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
-const GIT_DIAGNOSTIC_LINE_PATTERN = /^(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*/gm
+// Git pull's missing-ref diagnostic is two lines, with neither line prefixed.
+const GIT_DIAGNOSTIC_LINE_PATTERN =
+  /^(?:(?:fatal|error):(?:.*; try running\r?\n(?=[ \t]))?.*|Your configuration specifies to merge with the ref '[^\r\n]+'\r?\nfrom the remote, but no such ref was fetched\.$)/gm
 // Why: remote.c wraps "not a full refname (i.e.," mid-clause.
 const WRAPPED_CLAUSE_TAIL_PATTERN = /\s\([^()\s]*,$/
 // Why: Git Credential Manager prints this ahead of Git's own error.
@@ -128,7 +135,7 @@ function extractDiagnosticLine(message: string): string {
     .replace(WRAPPED_CLAUSE_TAIL_PATTERN, '')
     .trimEnd()
   return line.length > DIAGNOSTIC_LINE_MAX_CHARS
-    ? `${line.slice(0, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
+    ? `${sliceAtCodeUnitLimit(line, DIAGNOSTIC_LINE_MAX_CHARS).trimEnd()}...`
     : line
 }
 
@@ -137,7 +144,7 @@ function stderrTail(message: string): string {
   if (message.length <= DIAGNOSTIC_STDERR_TAIL_MAX_CHARS) {
     return message
   }
-  const tail = message.slice(-DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
+  const tail = sliceTailAtCodeUnitLimit(message, DIAGNOSTIC_STDERR_TAIL_MAX_CHARS)
   return tail.slice(tail.indexOf('\n') + 1)
 }
 
@@ -220,16 +227,15 @@ export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
 
 // Git 2.27+ divergent-pull refusal without repo policy can retry historical merge behavior.
 // This depends on repo config/branch state, not a stable host capability.
-export async function runPullWithDivergenceFallback(
+export async function runPullWithDivergenceFallback<T>(
   pullArgs: string[],
-  runPull: (effectiveArgs: string[]) => Promise<void>
-): Promise<void> {
+  runPull: (effectiveArgs: string[]) => Promise<T>
+): Promise<T> {
   try {
-    await runPull(pullArgs)
+    return await runPull(pullArgs)
   } catch (error) {
     if (!pullArgsSpecifyReconciliation(pullArgs) && isDivergentPullReconciliationError(error)) {
-      await runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
-      return
+      return runPull([...MERGE_RECONCILIATION_PULL_ARGS, ...pullArgs])
     }
     throw error
   }
@@ -245,6 +251,9 @@ export function isExecKilledError(error: unknown): boolean {
 }
 
 export type GitRemoteOperation = 'push' | 'pull' | 'fetch' | 'upstream'
+
+// Why: Git's closing push summary; it names the remote, not the cause.
+export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
@@ -311,7 +320,19 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     return 'Pull would overwrite untracked files. Move, remove, or add them before pulling.'
   }
 
-  return extractDiagnosticLine(raw)
+  const diagnostic = extractDiagnosticLine(raw)
+  // Why: Git's closing summary names the remote, not why the server refused the ref.
+  const rejection =
+    operation === 'push' && diagnostic.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)
+      ? findRemoteRejection(stderrTail(raw))
+      : null
+  if (!rejection) {
+    return diagnostic
+  }
+  const reason = extractDiagnosticLine(rejection.reason)
+  const refStatus = extractDiagnosticLine(rejection.refStatus)
+  // Why: the ref status keeps a server refusal out of local push-hook classification downstream.
+  return reason === refStatus ? reason : `${reason}\n${refStatus}`
 }
 
 // Why: require a `fatal:` prefix so wrapped command text or hook/progress output can't spuriously match and mask real failures.

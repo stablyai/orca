@@ -103,6 +103,14 @@ describe("a group member's request names a chat", () => {
     expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
+  it('refuses a handoff to itself by name, which would land in the chat it sends from', async () => {
+    await expect(handoff({ to: 'bot:Ranger' })).rejects.toThrow(
+      'You are already in that chat; nothing was sent. Do the work here.'
+    )
+    expect(messages()).toEqual([])
+    expect(mail.db.db.prepare('SELECT 1 FROM bot_requests').all()).toEqual([])
+  })
+
   it("still delivers when --chat names the room-mate's chat in this room", async () => {
     await handoff({ to: 'bot:Docs', chat: DOCS_A1 })
     expect(messages()).toEqual([{ to_handle: `orca_session_id:${DOCS_A1}` }])

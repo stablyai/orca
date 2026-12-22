@@ -1,9 +1,13 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as asarTransparentFs from '../asar-transparent-fs'
-import { LOCAL_READ_OPEN_FLAGS, openLocalRegularFile } from './local-regular-file-read'
+import {
+  LOCAL_READ_OPEN_FLAGS,
+  openLocalRegularFile,
+  readLocalFilePrefix
+} from './local-regular-file-read'
 
 // Electron's patched open would pin a *.asar open on Windows; vitest's fs is not patched, so pin the route.
 vi.mock('../asar-transparent-fs', async (importOriginal) => {
@@ -33,4 +37,21 @@ it('opens files through the archive-lock-free open', async () => {
     filePath,
     LOCAL_READ_OPEN_FLAGS
   )
+})
+
+it('fills the requested prefix across short reads and stops at the real EOF', async () => {
+  directory = await mkdtemp(join(tmpdir(), 'orca-short-prefix-'))
+  const filePath = join(directory, 'document.md')
+  await writeFile(filePath, 'alpha\nbeta\ngamma\n')
+  const handle = await open(filePath, 'r')
+  const shortReads = {
+    read: (buffer: Buffer, offset: number, length: number, position: number) =>
+      handle.read(buffer, offset, Math.min(length, 3), position)
+  }
+  try {
+    expect((await readLocalFilePrefix(shortReads, 11)).toString()).toBe('alpha\nbeta\n')
+    expect((await readLocalFilePrefix(shortReads, 64)).toString()).toBe('alpha\nbeta\ngamma\n')
+  } finally {
+    await handle.close()
+  }
 })

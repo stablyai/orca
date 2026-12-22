@@ -49,8 +49,25 @@ describe('quoteCliCommandArgument on Windows', () => {
 
     expect(quoteCliCommandArgument('path:C:/work/$review')).toBe("'path:C:/work/$review'")
     expect(quoteCliCommandArgument("C:/it's `n $(x)")).toBe("'C:/it''s `n $(x)'")
-    expect(quoteCliCommandArgument('path:C:/$x&whoami&rem')).toBe('"path:C:/$x&whoami&rem"')
     expect(quoteCliCommandArgument('{"a": 1}')).toBe(`'{"a": 1}'`)
+    expect(quoteCliCommandArgument('C:/R&D files')).toBe('"C:/R&D files"')
+  })
+
+  it('quotes a leading @ so PowerShell does not read it as splatting', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    clearShellEnv()
+
+    expect(quoteCliCommandArgument('@foo')).toBe('"@foo"')
+    expect(quoteCliCommandArgument('ada@acme.dev')).toBe('ada@acme.dev')
+  })
+
+  it('keeps $ literal in PowerShell and operators inside cmd.exe quotes when a value has both', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    clearShellEnv()
+
+    expect(quoteCliCommandArgument('path:C:/$x&whoami&rem')).toBe('"path:C:/`$x&whoami&rem"')
+    expect(quoteCliCommandArgument('R&D "$(x)" `n|')).toBe('"R&D ""`$(x)"" ``n|"')
+    expect(quoteCliCommandArgument('a$b\r\n\t\u201Cc')).toBe('"a`$b`r`n`t`\u201Cc"')
   })
 
   it('uses POSIX quoting in Git Bash on Windows', () => {
@@ -58,6 +75,8 @@ describe('quoteCliCommandArgument on Windows', () => {
     clearShellEnv()
     process.env.MSYSTEM = 'MINGW64'
 
+    // A nested cmd.exe inherits MSYSTEM but passes single quotes through literally.
+    expect(quoteCliCommandArgument('a+tag@example.com')).toBe('a+tag@example.com')
     expect(quoteCliCommandArgument('path:C:/work/$review')).toBe("'path:C:/work/$review'")
     expect(quoteCliCommandArgument("C:/it's `n $(x)")).toBe(`'C:/it'\\''s \`n $(x)'`)
   })

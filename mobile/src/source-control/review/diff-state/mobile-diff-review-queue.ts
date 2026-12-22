@@ -103,7 +103,9 @@ function statusEntryIdentity(entry: MobileGitStatusEntry, scope: DiffReviewScope
     entry.path,
     String(entry.added ?? ''),
     String(entry.removed ?? ''),
-    entry.conflictStatus ?? ''
+    entry.conflictStatus ?? '',
+    // Why: restaging or index rewrites can keep line counts; omit when absent so older hosts keep the count-only identity.
+    ...(entry.indexOid ? [entry.indexOid] : [])
   ])
 }
 
@@ -176,6 +178,7 @@ function queueNoteCounts(
     if (comment.sentAt === undefined) {
       unsentNoteCount += 1
     }
+    // The list has no file contents, so it leaves out the open file's content staleness.
     if (comment.diffIdentity !== undefined && comment.diffIdentity !== item.diffIdentity) {
       staleNoteCount += 1
     }

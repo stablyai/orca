@@ -1,7 +1,9 @@
 import { redactString } from '../../../../../shared/observability/redactor'
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
+import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
+import { describeApprovalNextStep } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
@@ -107,7 +109,7 @@ function describeUsageLimitNextStep(
   if (limit?.continues) {
     const when =
       limit.continuesAt !== undefined
-        ? `at ${at(limit.continuesAt)}, after the limit resets`
+        ? `at ${at(limit.continuesAt)}`
         : `once its account has room again (${limit.resetsAt !== undefined ? `the limit reported a reset at ${at(limit.resetsAt)}` : 'the agent gave no reset time'})`
     const check = limit.continuesAt !== undefined ? `after ${at(limit.continuesAt)}` : 'later'
     return [
@@ -125,7 +127,6 @@ function describeUsageLimitNextStep(
 
 export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
-    const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     // A settled Dispatch no longer holds the chat: the next step is a retry, whatever ran it.
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) && !stop.settled
@@ -133,10 +134,11 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
       stalled
         ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
         : `Worker ${stop.from} hit an error while running task ${context.task}.`,
-      `${stalled ? 'Its last error' : 'Error'}: ${text}`,
-      ...(detail ? [`Details from the agent: ${detail}`] : []),
+      `${stalled ? 'Its last error' : 'Error'}: ${stop.requestError.text}`,
+      ...(stop.requestError.detail ? [`Details from the agent: ${stop.requestError.detail}`] : []),
+      ...modelUnavailableCliWarningLines(stop.requestError),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
-      ...(kind === 'usageLimitReached'
+      ...(stop.requestError.kind === 'usageLimitReached'
         ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)
         : stop.requestError.autoContinued
           ? [AUTO_CONTINUED_NOTE]
@@ -158,7 +160,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   // A provider's stderr can be long; its end names the failure.
   const cause =
     fullCause && fullCause.length > LAST_OUTPUT_MAX_CHARS
-      ? `…${fullCause.slice(-LAST_OUTPUT_MAX_CHARS)}`
+      ? `…${sliceTailAtCodeUnitLimit(fullCause, LAST_OUTPUT_MAX_CHARS)}`
       : fullCause
   const leftover = stop.leftover && redactFailure(stop.leftover)
   const what =
@@ -188,12 +190,13 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
   const output = redact(stop.lastOutput)?.trim()
   return [
     what,
+    ...stopWarningLines(stop.warning && redactFailure(stop.warning)),
     ...(stop.reason === 'start-unconfirmed' ? (stop.startEvidence?.lines ?? []) : []),
     ...describeNextStep(stop, context),
     ...(leftover ? [`Left behind: ${leftover}.`] : []),
     ...(stop.reason === 'finished'
       ? [
-          'If it is idle on purpose, leave it: its later idle turns are not reported until you write to it.'
+          "Tell whoever asked where the work stands. If it is waiting on CI or a review, make a wait that wakes you. Orca won't report this worker going idle again."
         ]
       : []),
     ...(output
@@ -202,7 +205,7 @@ export function describeStop(stop: WorkerTurnStop, context: StopContext): string
             ? "Worker's screen:"
             : 'Last output:',
           output.length > LAST_OUTPUT_MAX_CHARS
-            ? `…${output.slice(-LAST_OUTPUT_MAX_CHARS)}`
+            ? `…${sliceTailAtCodeUnitLimit(output, LAST_OUTPUT_MAX_CHARS)}`
             : output
         ]
       : []),
@@ -284,36 +287,12 @@ function describeNextStep(
     return ['Stop the worker, then retry it or tell the user.']
   }
   if (stop.approval) {
-    const { summary, approvalId, allowedActions } = stop.approval
-    const where = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
-    const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
-    const given = [
-      ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
-      ...(summary.reason
-        ? [`Reason given: ${replaceWrappedDispatchCapabilities(summary.reason).value}`]
-        : [])
-    ]
-    if (coordinatorApprovals) {
-      return [
-        ...given,
-        ...describeCoordinatorAnswer(stop.approval, { dispatchId, chatCoordinator })
-      ]
-    }
-    return [
-      ...given,
-      `${
-        stop.approval.fromHelper
-          ? describeHelperHold(chatCoordinator)
-          : chatCoordinator
-            ? `The user has been shown ${shown} in your chat in Orca.`
-            : where === 'chat'
-              ? `Your chat has no approval card for it; only the worker's own chat in Orca shows it. Tell the user that worker ${stop.from} is waiting for permission in its chat.`
-              : `No one has been shown this prompt in Orca. Tell the user that worker ${stop.from} is waiting for permission in its terminal.`
-      } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
-      allowedActions.includes('deny')
-        ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`
-        : 'If this is holding up the task, stop the worker or tell the user.'
-    ]
+    return describeApprovalNextStep(stop.approval, {
+      dispatchId,
+      from: stop.from,
+      coordinatorApprovals,
+      chatCoordinator
+    })
   }
   if (stop.reason === 'needs-input' && !stop.awaitsReply) {
     return [

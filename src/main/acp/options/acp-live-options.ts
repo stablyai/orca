@@ -6,13 +6,15 @@ export async function readAcpLiveOptions(
   session: Parameters<typeof acpSessionAcceptsImages>[0] & {
     options: AcpStructuredOptions
     turns?: { readonly steersMail: boolean } | null
+    permissionModes?: Readonly<Partial<Record<string, string>>>
   },
-  permissionModes?: Readonly<Partial<Record<string, string>>>
+  permissionModes = session.permissionModes
 ) {
   const acceptsImages = await acpSessionAcceptsImages(session)
   // Only startup establishes config resolution; later reads may reflect changed picks.
   const options = withLiveCatalogListing(session.options.read())
-  const steering: 'inject' | 'queue' = session.turns?.steersMail ? 'inject' : 'queue'
+  const steering: 'inject' | 'queue' =
+    session.turns?.steersMail || session.options.hasSteerCommand ? 'inject' : 'queue'
   return {
     ...options,
     current: {

@@ -36,8 +36,7 @@ vi.mock('@/runtime/hosts/installation/managed-runtime-install-status', () => ({
 
 vi.mock('../bots/use-bot-new-chat-launch', () => ({
   useBotNewChatLaunch: () => ({
-    startSideChat: vi.fn(),
-    newHomeChat: vi.fn()
+    startSideChat: vi.fn()
   })
 }))
 
@@ -239,7 +238,7 @@ it('hides uninstalled rail tabs, falls back initial pane to first ready agent, a
   expect(screen.getByRole('option', { name: /Cline/ })).toBeTruthy()
 })
 
-it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offered agents are ready', () => {
+it('omits New Home Chat and shows AgentInstallOffers in bot + menu when 0 offered agents are ready', () => {
   mockUseManagedRuntimeInstall.mockImplementation((_target, agent, shown) =>
     shown ? activeObservation(agent) : { kind: 'inactive' }
   )
@@ -269,6 +268,7 @@ it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
           bot={bot}
           offers={{
             agents: [{ agent: 'claude' }],
+            searchAgents: [{ agent: 'claude' }],
             workspaceTabs: 'all'
           }}
           model={{
@@ -291,8 +291,8 @@ it('keeps New Home Chat and shows AgentInstallOffers in bot + menu when 0 offere
     </DropdownMenu>
   )
 
-  expect(screen.getByText('New Home Chat')).toBeTruthy()
-  expect(screen.queryByText('Side chats with Helper')).toBeNull()
+  expect(screen.queryByText('New Home Chat')).toBeNull()
+  expect(screen.queryByText(/Side chats/)).toBeNull()
   expect(screen.getByText('Claude')).toBeTruthy()
   expect(screen.getByText('Codex')).toBeTruthy()
 })
@@ -332,6 +332,66 @@ it('does not render install offers or empty search copy beneath a detection erro
   expect(screen.queryByText('Claude')).toBeNull()
 })
 
+it('says why a relayed WSL host cannot list its agents instead of the generic failure', () => {
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ProjectedAgentMenuItems
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: null,
+              isLoading: false,
+              detectionFailed: true,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              hostUnavailableReason: 'This WSL host is stopped. Start it in Orca on hostbox.',
+              refresh: async () => []
+            }
+          }}
+          pickerInventory={createAgentPickerInventorySource([])}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('This WSL host is stopped. Start it in Orca on hostbox.')).toBeTruthy()
+  expect(screen.queryByText('Couldn’t list terminal agents for this workspace')).toBeNull()
+})
+
+it('reads as checking, not failed, while a relayed WSL host’s machine is still being reached', () => {
+  render(
+    <DropdownMenu open modal={false}>
+      <DropdownMenuTrigger>Open</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ProjectedAgentMenuItems
+          model={{
+            state: 'settled',
+            rows: [],
+            detection: {
+              detectedIds: null,
+              isLoading: false,
+              detectionFailed: true,
+              isRefreshing: false,
+              needsServerUpdate: false,
+              hostChecking: true,
+              refresh: async () => []
+            }
+          }}
+          pickerInventory={createAgentPickerInventorySource([])}
+          runLaunch={vi.fn()}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+
+  expect(screen.getByText('Checking this host…')).toBeTruthy()
+  expect(screen.queryByText('Couldn’t list terminal agents for this workspace')).toBeNull()
+})
+
 it('omits misleading chat setup Install rows in AgentLaunchPicker when managed runtime is inactive', async () => {
   const onPick = vi.fn()
   render(
@@ -361,7 +421,8 @@ it('omits misleading chat setup Install rows in AgentLaunchPicker when managed r
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false })
   })
 
-  expect(screen.getByText('No agents detected')).toBeTruthy()
+  // The open menu's body loads apart from the trigger.
+  expect(await screen.findByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
   expect(screen.queryByText('Install')).toBeNull()
   expect(screen.queryByText('Agent settings…')).toBeNull()
@@ -394,6 +455,7 @@ it('omits install offers for teammate shared bots even when model has a chat set
           bot={bot}
           offers={{
             agents: [],
+            searchAgents: [],
             workspaceTabs: 'teammate'
           }}
           model={{
@@ -414,7 +476,7 @@ it('omits install offers for teammate shared bots even when model has a chat set
     </DropdownMenu>
   )
 
-  expect(screen.getByText('New Home Chat')).toBeTruthy()
+  expect(screen.queryByText('New Home Chat')).toBeNull()
   expect(screen.getByText('No agents detected')).toBeTruthy()
   expect(screen.queryByText('Claude')).toBeNull()
 })

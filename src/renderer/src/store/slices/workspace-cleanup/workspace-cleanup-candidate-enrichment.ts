@@ -1,9 +1,7 @@
 import type { AppState } from '../../types'
-import {
-  shouldHideWorkspaceCleanupCandidate,
-  type WorkspaceCleanupBlocker,
-  type WorkspaceCleanupCandidate,
-  type WorkspaceCleanupDismissal
+import type {
+  WorkspaceCleanupBlocker,
+  WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateHostId,
@@ -23,6 +21,10 @@ import {
   type WorkspaceCleanupLocalContextIndex
 } from './workspace-cleanup-host-local-context'
 import { getWorkspaceCleanupAgentEvidence } from './workspace-cleanup-agent-evidence'
+import {
+  applyWorkspaceCleanupDismissal,
+  getWorkspaceCleanupDismissal
+} from './workspace-cleanup-dismissal'
 
 export type WorkspaceCleanupEnrichOptions = {
   applyDismissals?: boolean
@@ -42,6 +44,15 @@ type WorkspaceCleanupEnrichmentProjection = {
 
 export const WORKSPACE_CLEANUP_ENRICHMENT_CONCURRENCY = 8
 const RECENT_VISIBLE_CONTEXT_MS = 24 * 60 * 60 * 1000
+const LOCAL_ENRICHMENT_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'dismissed',
+  'live-agent',
+  'active-workspace',
+  'dirty-editor-buffer',
+  'running-terminal',
+  'terminal-liveness-unknown',
+  'recent-visible-context'
+])
 
 export async function enrichWorkspaceCleanupCandidates(
   candidates: readonly WorkspaceCleanupCandidate[],
@@ -200,7 +211,7 @@ async function enrichWorkspaceCleanupCandidate(
     projection.agentEvidence.get(getWorkspaceCleanupCandidateIdentity(candidate))
       ?.finishedAgentCount ?? null
   const blockers: WorkspaceCleanupBlocker[] = candidate.blockers.filter(
-    (blocker) => blocker !== 'dismissed' && blocker !== 'live-agent'
+    (blocker) => !LOCAL_ENRICHMENT_BLOCKERS.has(blocker)
   )
   const preserveCleanupInspection = shouldPreserveCleanupInspection(candidate, state)
 
@@ -254,33 +265,4 @@ async function enrichWorkspaceCleanupCandidate(
   return options.applyDismissals === false
     ? enriched
     : applyWorkspaceCleanupDismissal(enriched, state.workspaceCleanupDismissals)
-}
-
-/** Adds or drops the `dismissed` blocker so it matches `dismissals`. */
-export function applyWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupCandidate {
-  const dismissed = shouldHideWorkspaceCleanupCandidate(
-    candidate,
-    getWorkspaceCleanupDismissal(candidate, dismissals)
-  )
-  if (dismissed === candidate.blockers.includes('dismissed')) {
-    return candidate
-  }
-  return {
-    ...candidate,
-    blockers: dismissed
-      ? [...candidate.blockers, 'dismissed']
-      : candidate.blockers.filter((blocker) => blocker !== 'dismissed')
-  }
-}
-
-function getWorkspaceCleanupDismissal(
-  candidate: WorkspaceCleanupCandidate,
-  dismissals: Record<string, WorkspaceCleanupDismissal>
-): WorkspaceCleanupDismissal | undefined {
-  return (
-    dismissals[getWorkspaceCleanupCandidateIdentity(candidate)] ?? dismissals[candidate.worktreeId]
-  )
 }

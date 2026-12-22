@@ -110,7 +110,7 @@ function turnSettlement(
     scope: { turnItemId: turn.itemId },
     ...(end ? { ending: { turns: [turn.identity], end } } : {}),
     keep: input.state
-      .liveRequests(turn.itemId)
+      .liveRequests()
       .map((request) => providerTimelineRequest(input.context, request))
   }
 }

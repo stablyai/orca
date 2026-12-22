@@ -1,5 +1,6 @@
 import type { AgentSessionIdleConfirmation } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { ACP_UNKNOWN_WORK, acpRelayOpenWork } from '../process/acp-relay-work-markers'
+import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 import { isAcpReadySession, type AcpStructuredChild } from './children/acp-structured-child'
 
 function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
@@ -19,7 +20,8 @@ function ompHasUnknownBackgroundWork(session: AcpStructuredChild): boolean {
  * running past the turn's quiet end.
  */
 export function acpChildRelayOpenWork(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Record<string, string[][]> | null {
   const translator = session?.lane?.translator
   if (!session || !translator) {
@@ -29,11 +31,20 @@ export function acpChildRelayOpenWork(
   if (session.spec.agent === 'omp' && (midTurn || ompHasUnknownBackgroundWork(session))) {
     return null
   }
+  const wakePinned = new Set(translator.backgroundTasks.wakePinnedIds)
+  const boundSynthetic = session.spec?.dialect?.wakeSettlesBackgroundTasks === true
   const work = acpRelayOpenWork({
     tasks: [
-      ...translator.backgroundTasks.runningIds,
+      ...translator.backgroundTasks.runningIds.filter(
+        (id) =>
+          !wakePinned.has(id) &&
+          (!boundSynthetic ||
+            !translator.isSyntheticBackgroundTask(id) ||
+            translator.ownership.tools.backgrounded.isSyntheticIdleHoldActive(id, now))
+      ),
       ...(translator.agentTurnCalls()?.ids() ?? [])
     ],
+    wakeTasks: [...wakePinned],
     subagents: translator.subagents.openIds
   })
   const droidUnknown =
@@ -44,9 +55,21 @@ export function acpChildRelayOpenWork(
   return droidUnknown ? { ...work, [ACP_UNKNOWN_WORK]: [['subagent']] } : work
 }
 
+/** Background work kept out of live child work (unverifiable error leftovers or live child calls). */
+export function acpHasHiddenBackgroundWork(
+  translator: AcpTimelineTranslator | undefined,
+  now = Date.now()
+): boolean {
+  return (
+    translator?.ownership.tools.backgrounded.hasUnverified(now) === true ||
+    translator?.children.hasActiveCalls() === true
+  )
+}
+
 /** See `StructuredAgentSessionAdapter.confirmIdle`. */
 export function acpChildConfirmIdle(
-  session: AcpStructuredChild | undefined
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
 ): Promise<AgentSessionIdleConfirmation> | undefined {
   if (
     !session ||
@@ -63,17 +86,51 @@ export function acpChildConfirmIdle(
   }
   // A call that outran its turn is hidden from child work, but stopping the agent can end it.
   const translator = session.lane?.translator
-  return translator?.backgroundTasks.runningIds.some(translator.isSyntheticBackgroundTask) ||
+  const boundSynthetic = session.spec?.dialect?.wakeSettlesBackgroundTasks === true
+  if (
+    translator?.backgroundTasks.runningIds.some(
+      (id) =>
+        translator.isSyntheticBackgroundTask(id) &&
+        (!boundSynthetic ||
+          translator.ownership.tools.backgrounded.isSyntheticIdleHoldActive(id, now))
+    ) ||
+    translator?.children.hasActiveCalls() ||
     translator?.agentTurnCalls()?.running
-    ? Promise.resolve('busy')
+  ) {
+    return Promise.resolve('busy')
+  }
+  // Unverifiable calls from a failed turn hold eviction without resetting idle activity.
+  return translator?.ownership.tools.backgrounded.hasUnverified(now)
+    ? Promise.resolve('unknown')
     : undefined
+}
+
+/** Settle wake-pinned tasks whose bounded hold elapsed while idle (no active turn). */
+export function acpChildReconcileStaleWork(
+  session: AcpStructuredChild | undefined,
+  now = Date.now()
+): boolean {
+  const lane = session && !session.ended && session.journalClosed === null ? session.lane : null
+  if (!lane || session?.turns?.running !== false || lane.openTurnId !== null) {
+    return false
+  }
+  const expired = lane.translator.backgroundTasks.expireWakePinned(
+    now,
+    lane.translator.providerSessionId
+  )
+  if (expired.length === 0) {
+    return false
+  }
+  lane.apply(expired)
+  return true
 }
 
 /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`; only a ready chat's kept agent answers. */
 export async function acpChildKeptLaunchOutgrown(
   session: AcpStructuredChild | undefined,
   toolsOutdated: boolean,
-  owesWork: () => Promise<boolean>
+  owesWork: () => Promise<boolean>,
+  backgroundCompaction?: () => boolean
 ): Promise<boolean | 'pending' | undefined> {
   const kept = isAcpReadySession(session) ? session.connection.kept : null
   // OMP background work is invisible once its turn ends, so no tools refresh ends a kept agent
@@ -92,21 +149,44 @@ export async function acpChildKeptLaunchOutgrown(
       return false
     }
   }
-  return kept?.launchOutgrown
+  if (kept?.launchOutgrown !== undefined) {
+    return kept.launchOutgrown
+  }
+  if (
+    isAcpReadySession(session) &&
+    !session.ended &&
+    session.backgroundCompactionApplied !== undefined &&
+    backgroundCompaction !== undefined &&
+    session.backgroundCompactionApplied !== backgroundCompaction()
+  ) {
+    return !(await owesWork())
+  }
+  return undefined
 }
 
-/** Account key a running ACP child should match: forces a replacement at idle or next send once
- *  its shared server has been retired/drained (e.g. after drift repair on the same selected account). */
+/** Account key a running ACP child should match: forces a replacement once its login has been
+ *  retired/invalidated, except while a stuck switch (`current() !== null && target() === null`)
+ *  holds Google-account chats on their working child. */
 export function acpChildLaunchAccountKey(
   session: AcpStructuredChild | undefined,
-  launchAccount?: { target(): string | null }
+  launchAccount?: { target(): string | null; current?(): string | null }
 ): string | null {
   const target = launchAccount?.target() ?? null
-  if (target === null) {
-    return null
-  }
-  return isAcpReadySession(session) &&
+  const stuck = target === null && (launchAccount?.current?.() ?? null) !== null
+  if (
+    !stuck &&
+    isAcpReadySession(session) &&
     (session.connection.sharedServerLoginInvalidated || session.loginInvalidated)
-    ? `${target}\0retired`
-    : target
+  ) {
+    return `${target ?? ''}\0retired`
+  }
+  return target
+}
+
+/** Whether a running ACP child's auth config was retired (applies even when account target is null). */
+export function acpChildAuthRetired(session: AcpStructuredChild | undefined): boolean {
+  return (
+    isAcpReadySession(session) &&
+    (session.connection.sharedServerAuthRetired === true || session.authRetired === true)
+  )
 }

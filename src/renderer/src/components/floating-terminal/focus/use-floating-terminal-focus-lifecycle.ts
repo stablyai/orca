@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { cancelPendingTerminalImeInputContextRefocusIn } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { clearFloatingPanelReclaimIntent } from '@/components/floating-terminal/focus/floating-workspace-focus-reclaim'
 import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
@@ -34,16 +35,23 @@ export function useFloatingTerminalFocusLifecycle({
     if (!open || typeof document === 'undefined') {
       return
     }
+    let windowFocusReclaimGeneration = 0
+    let pendingReclaim: FloatingTerminalFocusLifecycleInput['reclaimTerminalInputOnWindowFocusRef']['current'] =
+      null
     const handleOutsidePointerDown = (event: PointerEvent): void => {
       const panel = panelRef.current
       if (
         !panel ||
         !(event.target instanceof Node) ||
         panel.contains(event.target) ||
-        isFocusKeepingPress(event.target)
+        isFocusKeepingPress(event.target, event.button)
       ) {
         return
       }
+      windowFocusReclaimGeneration += 1
+      pendingReclaim = null
+      reclaimTerminalInputOnWindowFocusRef.current = null
+      cancelPendingTerminalImeInputContextRefocusIn(panel)
       reportFloatingFocus(null, true)
       clearFloatingPanelReclaimIntent()
       const active = document.activeElement
@@ -52,10 +60,17 @@ export function useFloatingTerminalFocusLifecycle({
       }
     }
     const handleWindowBlur = (): void => {
+      windowFocusReclaimGeneration += 1
+      const interruptedReclaim = pendingReclaim
+      pendingReclaim = null
       const panel = panelRef.current
       const active = document.activeElement
       reclaimTerminalInputOnWindowFocusRef.current = null
       if (!panel || !(active instanceof HTMLElement) || !panel.contains(active)) {
+        reportFloatingFocus(null, true)
+        if (interruptedReclaim && (active === null || active === document.body)) {
+          reclaimTerminalInputOnWindowFocusRef.current = interruptedReclaim
+        }
         return
       }
       reportFloatingFocus(null, true)
@@ -74,6 +89,8 @@ export function useFloatingTerminalFocusLifecycle({
       if (!reclaim) {
         return
       }
+      windowFocusReclaimGeneration += 1
+      const reclaimGeneration = windowFocusReclaimGeneration
       reclaimTerminalInputOnWindowFocusRef.current = null
       const panel = panelRef.current
       const active = document.activeElement
@@ -83,15 +100,25 @@ export function useFloatingTerminalFocusLifecycle({
         panel.contains(active) &&
         isFloatingWorkspaceTerminalInputTarget(active)
       ) {
+        pendingReclaim = null
         reportFloatingFocus(active)
         return
       }
       if ((active === null || active === document.body) && activeTerminalId) {
         if (reclaim.helper.isConnected && panel?.contains(reclaim.helper)) {
+          pendingReclaim = null
           return
         }
+        pendingReclaim = reclaim
         focusTerminalTabSurface(activeTerminalId, reclaim.leafId, {
           onlyIfFocusUnclaimed: true,
+          shouldFocus: () => {
+            if (windowFocusReclaimGeneration !== reclaimGeneration) {
+              return false
+            }
+            pendingReclaim = null
+            return true
+          },
           onImeRefocusSkipped: (nextActive) => reportFloatingFocus(nextActive),
           refreshImeContext: true
         })
@@ -101,6 +128,8 @@ export function useFloatingTerminalFocusLifecycle({
     window.addEventListener('blur', handleWindowBlur)
     window.addEventListener('focus', handleWindowFocus)
     return () => {
+      windowFocusReclaimGeneration += 1
+      pendingReclaim = null
       reclaimTerminalInputOnWindowFocusRef.current = null
       document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
       window.removeEventListener('blur', handleWindowBlur)

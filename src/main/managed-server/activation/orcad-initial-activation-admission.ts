@@ -83,11 +83,13 @@ export function initialOrcadActivationAdmissionCommand(
   }))
   const script = buildPosixOwnerAdmissionProbeScript()
   // The subshell turns the selector's `exit 78` into silence, which parses as unverifiable.
-  // BUN_BE_BUN=1 switches standalone Bun binaries into interpreter mode (harmlessly ignored by Node).
+  // AOT standalone Bun slots dispatch internally; legacy non-AOT Bun slots use BUN_BE_BUN=1 (ignored by Node).
+  const ownersArg = quotePosixShell(JSON.stringify(owners))
   return (
-    `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS; ` +
+    `(cd ${quotePosixShell(remoteInstallDir)} >/dev/null 2>&1 || exit 1; unset BUN_OPTIONS BUN_BE_BUN; ` +
     `${selectOrcadSlotRuntimeCommand(host, remoteInstallDir, legacyNodePath)}; ` +
-    `BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${quotePosixShell(JSON.stringify(owners))})`
+    `if [ -f "$(dirname "$orcad_runtime")/.aot" ] && [ "$(cat "$(dirname "$orcad_runtime")/.aot" 2>/dev/null)" = "1" ]; then "$orcad_runtime" --orca-internal-child owner-admission ${ownersArg}; ` +
+    `else BUN_BE_BUN=1 "$orcad_runtime" -e ${quotePosixShell(script)} ${ownersArg}; fi)`
   )
 }
 

@@ -88,10 +88,11 @@ export function absorbAcpCompactionFrame(
   if (!compaction) {
     return false
   }
-  if (dialect.compactionUsageIsStale && update?.sessionUpdate === 'usage_update') {
-    return true
-  }
-  if (extension?.usage?.used || update?.sessionUpdate === 'usage_update') {
+  if (dialect.compactionUsageIsStale) {
+    if (update?.sessionUpdate === 'usage_update') {
+      return true
+    }
+  } else if (extension?.usage?.used || update?.sessionUpdate === 'usage_update') {
     compaction.usageReported = true
   }
   const failure = extension?.failure ?? extension?.end

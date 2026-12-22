@@ -5,7 +5,7 @@ import { DERIVED_DELIVERY_SCHEMA_SQL } from './migrate-v41'
 import { REMOVED_WORK_SCHEMA_SQL } from '../reset/removed-orchestration-work-store'
 import { BOT_REQUEST_SCHEMA_SQL } from '../bot-requests/bot-request-store'
 import { BOT_REQUEST_OUTCOME_SCHEMA_SQL } from '../bot-requests/bot-request-outcomes'
-import { BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL } from '../bot-requests/bot-request-pending-notices'
+import { BOT_REQUEST_PENDING_NOTICE_SCHEMA_SQL } from '../bot-requests/bot-request-pending-notices-schema'
 import { BOT_CONVERSATION_ACTS_FOR_SCHEMA_SQL } from '../bot-requests/bot-conversation-acts-for-store'
 import { BOT_RUN_RESEND_SCHEMA_SQL } from '../bot-requests/bot-run-resend-store'
 import { MAIL_WAKE_ATTEMPT_SCHEMA_SQL } from '../messages/mail-wake-attempt-store'
@@ -31,6 +31,12 @@ export function createTables(this: OrchestrationDb): void {
   }
   if (!this.hasColumn('bot_conversation_acts_for', 'list_holder')) {
     this.db.exec('ALTER TABLE bot_conversation_acts_for ADD COLUMN list_holder TEXT')
+  }
+  this.db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_bot_conversation_acts_for_list_holder ON bot_conversation_acts_for(list_holder) WHERE list_holder IS NOT NULL'
+  )
+  if (!this.hasColumn('bot_request_outcomes', 'ended_at')) {
+    this.db.exec('ALTER TABLE bot_request_outcomes ADD COLUMN ended_at TEXT')
   }
   if (!this.hasColumn('remote_run_links', 'server_name')) {
     this.db.exec('ALTER TABLE remote_run_links ADD COLUMN server_name TEXT')

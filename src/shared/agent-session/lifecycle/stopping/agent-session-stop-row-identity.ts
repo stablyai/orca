@@ -6,3 +6,5 @@ export const PROVIDER_EXIT_ROW_PREFIX = 'provider-exit:'
 export const STALE_SESSION_ROW_PREFIX = 'stale-session:'
 /** The note the restart continuation leaves about its outcome. */
 export const RESTART_CONTINUATION_ROW_PREFIX = 'restart-continuation:'
+/** The note a Home Chat keeps when its own turn replaced it (`orca bot new-chat`), cutting that turn. */
+export const CONTINUED_IN_NEW_HOME_ROW_PREFIX = 'continued-in-new-home:'

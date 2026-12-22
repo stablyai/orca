@@ -201,6 +201,9 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
       reply(JSON.stringify(this.buildError(request.id, 'unauthorized', 'Invalid device token')))
       return
     }
+    if (this.accountPhones.refuses(device.accountPhone, request.method)) {
+      return reply(JSON.stringify(this.buildError(request.id, 'phone_pass_required', 'No pass')))
+    }
     const principal = devicePrincipalOf(device, token ?? authenticatedSocket?.device.deviceToken)
     // The owner's own device naming a teammate's workspace acts there as his window's view does.
     const route = routeOwnerDeviceViewRequest(
@@ -268,10 +271,8 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
         return
       }
       request = localRequest
-    } else if (
-      device.scope === 'runtime' &&
-      request.executionHost !== undefined &&
-      (await relayRuntimeClientCall(
+    } else if (device.scope === 'runtime' && request.executionHost !== undefined) {
+      const runHere = await relayRuntimeClientCall(
         {
           relay: this.mobileDesktopRelay,
           clients: this.relayedRuntimeClients,
@@ -279,9 +280,11 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcDeviceDispatch {
           buildError: (id, code, message) => this.buildError(id, code, message)
         },
         { request, raw, reply, sendBinary, device, callerScope, authenticatedSocket }
-      ))
-    ) {
-      return
+      )
+      if (!runHere) {
+        return
+      }
+      request = runHere
     }
 
     // Why: bind the device to this socket so ws.on('close') knows which client disconnected.

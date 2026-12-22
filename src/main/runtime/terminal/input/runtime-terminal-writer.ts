@@ -1,10 +1,11 @@
 import {
+  getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { iterateTerminalInputChunks } from '../../../../shared/terminal/input/terminal-input'
-import type { TerminalInputSource } from './terminal-input-admission'
+import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import {
   WRITE_ACCEPTED,
@@ -69,6 +70,9 @@ export class RuntimeTerminalWriter {
       if (acknowledgedPrefix) {
         return writeUnverifiable('partial_write', true)
       }
+      if (options.requireWriteSettlement && error instanceof TerminalInputPreparationError) {
+        return writeRefused('provider_refused_write')
+      }
       throw error
     }
   }
@@ -95,7 +99,9 @@ export class RuntimeTerminalWriter {
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
         const platform = this.getWriteHostPlatform(ptyId)
         const agent = this.getAgent(ptyId)
-        const ingestDelayMs = resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+        const ingestDelayMs = action.enter
+          ? resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+          : getAgentPromptSubmitDelayMs(platform, Buffer.byteLength(text, 'utf8'))
         // Enter must wait for host ingestion; a flat 500ms cannot cover 16MB.
         // Windows Codex also reads typed text one key event at a time and keeps a mid-burst Enter
         // as a newline, so add that burst, capped so the send still answers inside a phone's RPC timeout.

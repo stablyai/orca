@@ -81,8 +81,8 @@ export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): 
   return (
     <div className="min-w-0">
       <DialogDescription asChild>
-        <p className="flex items-center gap-2">
-          <ShieldAlert className={cn('size-4 shrink-0', TONE.high.icon)} aria-hidden />
+        <p className="flex shrink-0 items-start gap-2">
+          <ShieldAlert className={cn('mt-0.5 size-4 shrink-0', TONE.high.icon)} aria-hidden />
           <span className={cn('min-w-0 text-sm leading-5 font-medium', TONE.high.ink)}>
             {t(
               'bots.teamShare.give.warning',
@@ -93,11 +93,9 @@ export function GiveAccessFacts({ t, agent }: { t: Translate; agent: string }): 
       </DialogDescription>
       <ul className="mt-2.5 flex flex-col gap-2 text-sm leading-5">
         {rows.map(({ Icon, text }) => (
-          <li key={text} className="flex min-w-0 items-center gap-2.5">
-            <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span className="min-w-0 truncate" title={text}>
-              {text}
-            </span>
+          <li key={text} className="flex min-w-0 items-start gap-2">
+            <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="min-w-0 wrap-anywhere">{text}</span>
           </li>
         ))}
       </ul>

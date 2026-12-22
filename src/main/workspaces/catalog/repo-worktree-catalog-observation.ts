@@ -34,14 +34,20 @@ export type WorktreeCatalogObservation = {
   readonly adminFingerprint: string | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
-  /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
+  /** Scan end (start if fingerprinted), or a matching verifier probe. */
   confirmedAt: number
+  /** A timeout can delay the next listing probe without renewing evidence for other consumers. */
+  timeoutReuseAt?: number
+  /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
+  unavailableRootFailureCount?: number
+  unavailableRootBackoffMs?: number
 }
 
 export type WorktreeCatalogFlightPlan = {
   scan: () => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
-  observed?: (observation: WorktreeCatalogObservation) => void
+  observerId?: symbol
+  observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
 }
 
 /** A settled probe (null: admin state unreadable), or 'timeout' once its budget expired. */

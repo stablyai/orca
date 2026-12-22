@@ -1,3 +1,4 @@
+import type { GitPushTarget } from '../../../shared/worktree/types'
 import type { GroupHookCheckResult } from '../../../shared/project/groups/project-group-hooks'
 import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
 import type {
@@ -96,6 +97,8 @@ export type RepositoryApi = {
       ghAccount?: GhAccountBinding | null
       workspaceCleanupPolicy?: Repo['workspaceCleanupPolicy'] | null
       browserProfileId?: string | null
+      importedExternalWorktreePathsBase?: string[]
+      forgottenWorktreePathsRestore?: string[]
     }
   }) => Promise<Repo>
   pickFolder: () => Promise<string | null>
@@ -115,12 +118,14 @@ export type RepositoryApi = {
   getBaseRefDefault: (args: {
     repoId: string
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<BaseRefDefaultResult>
   searchBaseRefs: (args: {
     repoId: string
     query: string
     limit?: number
     hostId?: ExecutionHostId
+    wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
     repoId: string
@@ -157,6 +162,7 @@ export type ProjectsApi = {
     discoverNested?: boolean
     maxDepth?: number
     ignoreRelativePaths?: string[]
+    wakeWslDistro?: boolean
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
@@ -180,9 +186,15 @@ export type ProjectsApi = {
     worktreeId: string
     memberRootPath: string
     message: string
+    selectedPaths?: string[]
+    expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
-  }) => Promise<{ commitHash: string; committedStagedOnly: boolean }>
+  }) => Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>
   pushCompanionMember: (args: {
+    pushTarget?: GitPushTarget
+    forceWithLease?: boolean
+    setUpstream?: boolean
+    expectedStatus?: string
     worktreeId: string
     memberRootPath: string
   }) => Promise<{ branch: string; remote: string; compareUrl: string | null }>
@@ -191,6 +203,7 @@ export type ProjectsApi = {
     memberRootPath: string
     filePath: string
     untracked?: boolean
+    wakeWslDistro?: boolean
   }) => Promise<{ diff: string }>
   listHostSetups: () => Promise<ProjectHostSetup[]>
   createHostSetup: (args: ProjectHostSetupCreateArgs) => Promise<ProjectHostSetupCreateResult>
@@ -214,9 +227,13 @@ export type ProjectGroupsApi = {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
   delete: (args: { groupId: string }) => Promise<boolean>
-  upgradeToMultiRepoProject: (args: {
-    groupId: string
-  }) => Promise<{ upgraded: boolean; projectId?: string; repoId?: string }>
+  upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
+    upgraded: boolean
+    projectId?: string
+    repoId?: string
+    migratedWorktreeIds?: readonly (readonly [string, string])[]
+    sessionRekeyFailed?: boolean
+  }>
   moveProject: (args: {
     projectId: string
     groupId: string | null
