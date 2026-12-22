@@ -180,7 +180,10 @@ export class RuntimeTerminalList {
         terminals.push(this.deps.buildPtySummary(pty, worktreesById))
       } catch (error) {
         // One lane's unbound spawn must not fail every caller's fleet-wide list; it lists once bound.
-        if (targetId || (error as Error).message !== 'terminal_surface_ownership_unavailable') {
+        if (
+          targetId ||
+          !(error instanceof Error && error.message === 'terminal_surface_ownership_unavailable')
+        ) {
           throw error
         }
       }
