@@ -70,7 +70,7 @@ Each worktree owns its own tab layout. Switching worktrees swaps the entire pane
 To follow existing native chats from different workspaces in one desktop window:
 
 1. Open each workspace and select its native chat in the focused tab group.
-2. While viewing the first chat, right-click the second workspace in the sidebar and choose **View chats side by side**. The menu item appears when both workspaces have a selected native chat.
+2. While viewing the first chat, right-click the second workspace in the sidebar and choose **View chats side by side**. The menu item appears when both workspaces have finished creation and each has a selected native chat.
 3. Right-click another workspace with a selected native chat and choose **Add chat to split view**. Each workspace contributes one chat; workspaces already in the split cannot be added again.
 4. Adding a third chat switches to a grid. Four chats form a 2×2 grid, and more chats add rows and columns. Use **Arrange chats in a grid**, **Stack chats vertically**, or **Show chats side by side** to change the layout. Conversations and unsent drafts stay in place.
 5. Click a chat or its header to activate that workspace. The sidebar, context panels, and workspace shortcuts follow it.
@@ -96,6 +96,6 @@ An **In split** badge marks visible chats in the sidebar. Narrow rows and avatar
 
 For a bot you own, select its native chat, then use the same split actions by right-clicking the bot in the **Bots** section. You can combine bot chats with other bot or workspace chats. Each bot contributes one selected chat from its home workspace.
 
-Switching to an unrelated workspace hides the split. Returning to a participating workspace shows it again if all original chats are still selected on the same hosts. Closing a participating tab, selecting a different tab, or changing its ownership also hides the split instead of substituting a different conversation.
+Switching to an unrelated workspace hides the split. When you return, the original chats must still be selected in the same tab groups, on the same hosts and in the same window. If you retry creating a workspace in the split, the split stays hidden until the retry finishes. A checkout on another host does not affect it.
 
 This temporary view has no fixed chat-count limit. Screen space and the cost of rendering each chat constrain practical use. The view excludes other workspace tabs. Orca remembers the sizes while the split is hidden, but closing it or restarting Orca clears them. Saved workspace layouts stay unchanged.
