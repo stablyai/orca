@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest'
 import { botGroupCompactCommand } from './bot-group-compact-command'
+import { botGroupDraftAudience, roomMentions } from './bot-group-mentions'
 
 const bots = [
   { id: 'scout', name: 'Scout' },
@@ -7,8 +8,10 @@ const bots = [
 ]
 const group = {
   members: bots.map(({ id }) => ({ botId: id, sessionId: `session-${id}` })),
-  remoteMembers: []
+  remoteMembers: [],
+  replyMode: { kind: 'bot' as const, botId: 'scout' }
 }
+const compact = (text: string) => botGroupCompactCommand(text, roomMentions(text, group, bots))
 
 it.each([
   ['/compact', {}],
@@ -19,7 +22,7 @@ it.each([
   ['@Scout\uFF0C/compact', {}],
   ['@Scout\n@Sage Bot /compact', {}],
   ['@Scout\n    \n/compact', {}],
-  ['/compact @Scout', {}],
+  ['/compact @Scout', { instructions: '@Scout' }],
   [
     '@Scout /compact keep the dates\nand the names',
     {
@@ -29,7 +32,7 @@ it.each([
   ['/compact keep what @Scout said', { instructions: 'keep what @Scout said' }],
   ['/compact /compact', { instructions: '/compact' }]
 ])('%j is a compact', (text, rest) => {
-  expect(botGroupCompactCommand(text, group, bots)).toEqual({ name: 'compact', ...rest })
+  expect(compact(text)?.command).toEqual({ name: 'compact', ...rest })
 })
 
 it.each([
@@ -47,5 +50,15 @@ it.each([
   '/clear /compact',
   '@Nobody /compact'
 ])('%j stays words', (text) => {
-  expect(botGroupCompactCommand(text, group, bots)).toBeNull()
+  expect(compact(text)).toBeNull()
+})
+
+it.each([
+  ['/compact keep what @Sage Bot said', ['scout']],
+  ['@Sage Bot /compact keep what @Scout said', ['sage']],
+  ['@everyone /compact keep what @Scout said', ['scout', 'sage']],
+  ['Please /compact what @Sage Bot said', ['sage']],
+  ['/compact what @Sage Bot said [Image](orca-image:map)', ['sage']]
+])('%j is read by the bots its label names', (text, ids) => {
+  expect(botGroupDraftAudience(text, group, bots)).toMatchObject({ ids })
 })

@@ -36,7 +36,9 @@ export function useMobileBotGroupComposer(
     showToast: onError,
     markersInText: false
   })
-  const draftAudience = group ? botGroupDraftAudience(draft, group, bots) : 'invalid'
+  const draftAudience = group
+    ? botGroupDraftAudience(draft, group, bots, photos.images.length > 0)
+    : 'invalid'
   // The one bot that would answer, whose agent the composer's commands follow.
   const recipientId =
     draftAudience !== 'invalid' && draftAudience.ids.length === 1 ? draftAudience.ids[0] : null

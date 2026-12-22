@@ -252,3 +252,21 @@ it('leaves naming a new thread to its first real post', async () => {
   await post('@Scout Book a table.', { threadId: 'trip' })
   expect(title()).toBe('@Scout Book a table.')
 })
+
+it('compacts the bot picked in Replies, whoever its instructions name', async () => {
+  const { store, group, rig, post, compactions } = await compactRoom()
+  store.put({ ...group, replyMode: { kind: 'bot', botId: 'scout' } })
+  const { turns } = await post('/compact keep what @Sage said')
+  expect(turns.map((turn) => turn.botId)).toEqual(['scout'])
+  await compactions(1)
+  expect(rig.compact.mock.calls[0]![0].command).toMatchObject({
+    instructions: 'keep what @Sage said'
+  })
+})
+
+it('refuses a compact that names nobody in a room that answers only mentions', async () => {
+  const { post } = await compactRoom()
+  await expect(post('/compact')).rejects.toMatchObject({
+    data: { botFailure: { code: 'groupReplierNotMember' } }
+  })
+})
