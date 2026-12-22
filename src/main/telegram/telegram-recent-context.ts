@@ -7,6 +7,7 @@ import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments, localSenderRole } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
@@ -47,7 +48,7 @@ export class TelegramRecentContext {
       messageId: msg.message_id,
       senderId: sender.id,
       senderName: sender.name,
-      text: msg.text ?? msg.caption ?? '',
+      text: telegramTextWithLinks(msg),
       attachments: listTelegramAttachments(msg),
       timestampSec: msg.date
     })
