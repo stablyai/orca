@@ -47,18 +47,20 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
   const review = useTaskFolderMemberReview()
   const { activeGitStatusHead: head, gitStatusLoaded } = foundation
   const { staged } = grouped
-  const previous = useRef<{ head: typeof head; branchName: string; staged: typeof staged } | null>(
-    null
-  )
+  const previous = useRef<{
+    head: typeof head
+    branchName: string
+    staged: typeof staged
+    remoteStatus: typeof remoteStatus
+  } | null>(null)
   useEffect(() => {
     if (!gitStatusLoaded || !review || review.memberRootPath !== worktreePath) {
       previous.current = null
       return
     }
     const last = previous.current
-    previous.current = { head, branchName, staged }
-    const { createPrIntentRun, isCommitting } = operationStore.getState()
-    if (!last || createPrIntentRun || isCommitting) {
+    previous.current = { head, branchName, staged, remoteStatus }
+    if (!last || operationStore.getState().isCommitting) {
       return
     }
     const indexChanged =
@@ -70,13 +72,27 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
             entry.path !== old.path ||
             entry.oldPath !== old.oldPath ||
             entry.indexOid !== old.indexOid ||
+            entry.indexExecutable !== old.indexExecutable ||
             entry.status !== old.status
           )
         }))
-    if (last.head !== head || last.branchName !== branchName || indexChanged) {
+    const upstreamChanged =
+      last.remoteStatus?.upstreamName !== remoteStatus?.upstreamName ||
+      last.remoteStatus?.ahead !== remoteStatus?.ahead ||
+      last.remoteStatus?.behind !== remoteStatus?.behind
+    if (last.head !== head || last.branchName !== branchName || indexChanged || upstreamChanged) {
       review.scheduleStatus?.(last.branchName === branchName && staged.length === 0 ? head : null)
     }
-  }, [gitStatusLoaded, head, branchName, staged, review, worktreePath, operationStore])
+  }, [
+    gitStatusLoaded,
+    head,
+    branchName,
+    staged,
+    remoteStatus,
+    review,
+    worktreePath,
+    operationStore
+  ])
 
   const commitAction = useSourceControlCommitAction({
     activeRepoTarget,
@@ -88,7 +104,9 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
     refreshGitHistoryRef,
-    stagedCount: grouped.staged.length,
+    head,
+    branchName,
+    entries: foundation.entries,
     unresolvedConflictCount: unresolvedConflicts.length,
     updateCommitDraft,
     worktreePath
@@ -123,6 +141,8 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     operationStore
   })
   const { runRemoteAction } = useSourceControlRemoteActionRunner({
+    entries: foundation.entries,
+    head,
     activeRepoTarget,
     activeWorktree,
     activeWorktreeId,

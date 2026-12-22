@@ -189,6 +189,7 @@ export class StatusPorcelainParser {
           path,
           status: parseStatusChar(indexStatus),
           area: 'staged',
+          ...(parts[4] === '100755' ? { indexExecutable: true as const } : {}),
           oldPath,
           indexOid,
           ...submoduleStatusField(parts[2], indexStatus)
@@ -213,6 +214,7 @@ export class StatusPorcelainParser {
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
+        ...(parts[4] === '100755' ? { indexExecutable: true as const } : {}),
         indexOid,
         ...submoduleStatusField(parts[2], indexStatus)
       })

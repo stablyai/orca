@@ -1,3 +1,4 @@
+import { verifyMemberProof } from '../panel/verify-member-proof'
 import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
@@ -41,6 +42,8 @@ export function useSourceControlRemoteActionRunner({
   activeRepoTarget,
   activeWorktree,
   activeWorktreeId,
+  head,
+  entries,
   branchName,
   effectiveBaseRef,
   fastForwardBranch,
@@ -59,6 +62,8 @@ export function useSourceControlRemoteActionRunner({
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
   activeWorktree: SourceControlWorktreeContext['activeWorktree']
   activeWorktreeId: string | null
+  head: string | null
+  entries: SourceControlWorktreeContext['entries']
   branchName: string
   effectiveBaseRef: string | null
   fastForwardBranch: SourceControlStoreActions['fastForwardBranch']
@@ -134,18 +139,20 @@ export function useSourceControlRemoteActionRunner({
             if (kind === 'publish' || kind === 'push' || kind === 'force_push') {
               if (memberPush && memberReview) {
                 const end = appStoreActions.beginRemoteOperation(kind, target.worktreeId)
-                await runWithFinally(
-                  () =>
-                    memberReview.push(
-                      {
-                        pushTarget: target.pushTarget,
-                        forceWithLease: kind === 'force_push',
-                        setUpstream: kind === 'publish'
-                      },
-                      options?.memberProof
-                    ),
-                  end
-                )
+                await runWithFinally(async () => {
+                  const proof = options?.memberProof ?? memberReview.capture?.()
+                  if (proof && !options?.target && !options?.memberProof) {
+                    await verifyMemberProof(proof, target, head, branchName, entries)
+                  }
+                  await memberReview.push(
+                    {
+                      pushTarget: target.pushTarget,
+                      forceWithLease: kind === 'force_push',
+                      setUpstream: kind === 'publish'
+                    },
+                    proof
+                  )
+                }, end)
               } else {
                 await pushBranch(
                   target.worktreeId,
@@ -276,6 +283,8 @@ export function useSourceControlRemoteActionRunner({
       activeRepoTarget,
       activeWorktree?.pushTarget,
       activeWorktreeId,
+      head,
+      entries,
       branchName,
       fetchBranch,
       fastForwardBranch,

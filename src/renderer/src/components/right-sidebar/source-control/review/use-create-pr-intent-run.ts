@@ -36,6 +36,7 @@ export function useSourceControlCreatePrIntentRun({
   createHostedReviewForCreatePrIntent,
   effectiveBaseRef,
   entries,
+  initialHead,
   generateCommitMessageForCreatePrIntent,
   getCreatePrIntentOperationTarget,
   handleCommit,
@@ -60,6 +61,7 @@ export function useSourceControlCreatePrIntentRun({
   createHostedReviewForCreatePrIntent: SourceControlCreatePrIntentReview['createHostedReviewForCreatePrIntent']
   effectiveBaseRef: string | null
   entries: SourceControlWorktreeContext['entries']
+  initialHead: SourceControlWorktreeContext['activeGitStatusHead']
   generateCommitMessageForCreatePrIntent: SourceControlCreatePrIntentCommitMessage['generateCommitMessageForCreatePrIntent']
   getCreatePrIntentOperationTarget: SourceControlCreatePrIntentTarget['getCreatePrIntentOperationTarget']
   handleCommit: SourceControlCommitAction['handleCommit']
@@ -118,6 +120,7 @@ export function useSourceControlCreatePrIntentRun({
             ? memberReview.capture?.()
             : undefined,
         initialEntries: entries,
+        initialHead,
         initialUpstreamStatus: remoteStatus,
         operationTarget,
         refreshGitStatusForCreatePrIntent,
@@ -194,6 +197,7 @@ export function useSourceControlCreatePrIntentRun({
       createHostedReviewForCreatePrIntent,
       effectiveBaseRef,
       entries,
+      initialHead,
       generateCommitMessageForCreatePrIntent,
       getCreatePrIntentOperationTarget,
       handleCommit,

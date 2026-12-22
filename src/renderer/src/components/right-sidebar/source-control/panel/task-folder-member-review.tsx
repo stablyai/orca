@@ -13,7 +13,12 @@ import { useTaskFolderStatus } from './use-task-folder-status'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type MemberProof = { token: string | undefined; refresh: () => Promise<string> }
+export type MemberProof = {
+  selectedPaths?: string[]
+  needsRefresh?: boolean
+  token: string | undefined
+  refresh: () => Promise<string>
+}
 
 type MemberReviewActions = {
   memberRootPath: string
@@ -92,10 +97,12 @@ function RoutedMemberReview({
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
+  const needsRefresh = useRef(false)
   const committedHead = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
+      needsRefresh.current = false
     }
   }, [snapshot, expected, isCurrentSnapshot])
   const value = useMemo<MemberReviewActions>(() => {
@@ -124,17 +131,21 @@ function RoutedMemberReview({
         const committed = committedHead.current
         committedHead.current = undefined
         if (!committed || !cleanHead?.startsWith(committed)) {
+          // Older hosts only return aggregate snapshots, so refresh those on an explicit write.
+          needsRefresh.current = true
+          invalidateStatus()
           scheduleStatus()
         }
       },
-      capture: () => ({ token: token(), refresh }),
+      capture: () => ({ token: token(), refresh, needsRefresh: needsRefresh.current }),
       commit: (message, run) => {
         invalidateStatus()
         return commitTaskFolderMember(route, {
           memberRootPath: member.checkoutPath,
           message,
           expectedStatus: token(run),
-          stageAllIfIndexEmpty: false
+          stageAllIfIndexEmpty: !!run?.selectedPaths,
+          selectedPaths: run?.selectedPaths
         })
           .then((result) => {
             invalidateStatus()

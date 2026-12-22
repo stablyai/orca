@@ -1,3 +1,4 @@
+import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import {
@@ -41,7 +42,8 @@ export async function runCreatePrIntentBranchPrep({
   }
 
   // Fast-forward behind-only before commit to avoid creating divergence; ff-only never auto-merges.
-  if (isBehindOnlyUpstream(snapshot.upstreamStatus)) {
+  const updating = isBehindOnlyUpstream(snapshot.upstreamStatus)
+  if (updating) {
     setCreatePrIntentNotice({
       tone: 'muted',
       message: translate(
@@ -84,13 +86,31 @@ export async function runCreatePrIntentBranchPrep({
     }
   }
 
-  if (!(await stageLatestIntentPaths())) {
-    return false
-  }
-
-  const stagedEntries = snapshot.entries.filter((entry) => entry.area === 'staged')
-  if (stagedEntries.length === 0) {
-    return true
+  const member = snapshot.memberProof
+  const pending = member && snapshot.entries.filter(isStageableStatusEntry)
+  if (member && pending?.length) {
+    const staged = snapshot.entries.some((entry) => entry.area === 'staged')
+    if (updating || staged || !operationStore.getState().draft.trim()) {
+      // Bulk stage returns no proof of which blobs were added. Let the user review the resulting index.
+      if (await stageLatestIntentPaths()) {
+        setCreatePrIntentNotice({
+          tone: 'muted',
+          message: translate(
+            'auto.components.right.sidebar.SourceControl.createPrIntentReviewStaged',
+            'Review the staged changes, then retry Create PR.'
+          )
+        })
+      }
+      return false
+    }
+    member.selectedPaths = pending.map((entry) => entry.path)
+  } else {
+    if (!(await stageLatestIntentPaths())) {
+      return false
+    }
+    if (!snapshot.entries.some((entry) => entry.area === 'staged')) {
+      return true
+    }
   }
 
   let message = operationStore.getState().draft.trim()
@@ -153,8 +173,8 @@ export async function runCreatePrIntentBranchPrep({
   }
   if (!committed) {
     // Failed hooks may rewrite tracked files; restage their outputs so Create PR retries retain those changes.
-    if (await refreshIntentSnapshot()) {
-      await stageLatestIntentPaths('recovery')
+    if ((await refreshIntentSnapshot()) && !member) {
+      await stageLatestIntentPaths()
     }
     if (abortIfStale()) {
       return false

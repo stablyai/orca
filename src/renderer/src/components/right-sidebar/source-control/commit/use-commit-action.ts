@@ -1,3 +1,4 @@
+import { verifyMemberProof } from '../panel/verify-member-proof'
 import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
@@ -30,7 +31,9 @@ export function useSourceControlCommitAction({
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
   refreshGitHistoryRef,
-  stagedCount,
+  head,
+  branchName,
+  entries,
   unresolvedConflictCount,
   updateCommitDraft,
   worktreePath
@@ -44,7 +47,9 @@ export function useSourceControlCommitAction({
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
   refreshGitHistoryRef: React.RefObject<() => Promise<void>>
-  stagedCount: number
+  head: string | null
+  branchName: string
+  entries: SourceControlWorktreeContext['entries']
   unresolvedConflictCount: number
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
   worktreePath: string | null
@@ -78,7 +83,7 @@ export function useSourceControlCommitAction({
       const message = (messageOverride ?? operationStore.getState().draft).trim()
       if (
         !message ||
-        (!options?.skipStagedSnapshotCheck && stagedCount === 0) ||
+        (!options?.skipStagedSnapshotCheck && !entries.some((entry) => entry.area === 'staged')) ||
         (!options?.skipActiveConflictCheck && unresolvedConflictCount > 0)
       ) {
         return false
@@ -92,19 +97,24 @@ export function useSourceControlCommitAction({
       return runWithFinally(
         async () => {
           try {
-            const commitResult =
-              memberReview && memberReview.memberRootPath === target.worktreePath
-                ? await memberReview.commit(message, options?.memberProof)
-                : await commitRuntimeGit(
-                    {
-                      // Route commits through workspace ownership rather than focused runtime.
-                      target: requireGitOwnerTarget(target.target),
-                      worktreeId: target.worktreeId,
-                      worktreePath: target.worktreePath,
-                      connectionId: target.connectionId
-                    },
-                    message
-                  )
+            const member =
+              memberReview?.memberRootPath === target.worktreePath ? memberReview : null
+            const proof = options?.memberProof ?? member?.capture?.()
+            if (member && proof && !options?.target) {
+              await verifyMemberProof(proof, target, head, branchName, entries)
+            }
+            const commitResult = member
+              ? await member.commit(message, proof)
+              : await commitRuntimeGit(
+                  {
+                    // Route commits through workspace ownership rather than focused runtime.
+                    target: requireGitOwnerTarget(target.target),
+                    worktreeId: target.worktreeId,
+                    worktreePath: target.worktreePath,
+                    connectionId: target.connectionId
+                  },
+                  message
+                )
             if (!commitResult.success) {
               operationStore.setState({
                 commitError: hostCopyCodedText(
@@ -138,6 +148,9 @@ export function useSourceControlCommitAction({
             }
             return true
           } catch (error) {
+            if (memberReview && !options?.target) {
+              void refreshActiveGitStatusAfterMutation()
+            }
             operationStore.setState({
               commitError: readIpcErrorDetail(error) ?? 'Commit failed'
             })
@@ -161,7 +174,9 @@ export function useSourceControlCommitAction({
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
       refreshGitHistoryRef,
-      stagedCount,
+      head,
+      branchName,
+      entries,
       updateCommitDraft,
       unresolvedConflictCount,
       worktreePath

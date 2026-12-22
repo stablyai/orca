@@ -1,3 +1,4 @@
+import { unchangedIndex, unchangedReview } from '../panel/verify-member-proof'
 import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -12,45 +13,14 @@ import type { SourceControlOperationTarget } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
 
-type MemberMutation = 'fast-forward' | string[]
-
-function unchangedIndexOutside(
-  before: GitStatusEntry[],
-  after: GitStatusEntry[],
-  paths: string[]
-): boolean {
-  const intended = new Set(paths)
-  const previous = new Map<string, GitStatusEntry>()
-  for (const entry of before) {
-    if (entry.area === 'staged' && !intended.has(entry.path)) {
-      previous.set(entry.path, entry)
-    }
-  }
-  for (const entry of after) {
-    if (entry.area !== 'staged' || intended.has(entry.path)) {
-      continue
-    }
-    const old = previous.get(entry.path)
-    if (
-      !old ||
-      !entry.indexOid ||
-      old.indexOid !== entry.indexOid ||
-      old.status !== entry.status ||
-      old.oldPath !== entry.oldPath
-    ) {
-      return false
-    }
-    previous.delete(entry.path)
-  }
-  return previous.size === 0
-}
+type MemberMutation = 'fast-forward'
 
 export type CreatePrIntentRunSnapshot = {
   abortIfStale: () => boolean
   readonly entries: GitStatusEntry[]
   memberProof?: MemberProof
   refreshIntentSnapshot: (mutation?: MemberMutation) => Promise<boolean>
-  stageLatestIntentPaths: (reason?: 'recovery') => Promise<boolean>
+  stageLatestIntentPaths: () => Promise<boolean>
   readonly upstreamStatus: SourceControlWorktreeContext['remoteStatus']
   wasAbortedByStaleTarget: () => boolean
 }
@@ -58,6 +28,7 @@ export type CreatePrIntentRunSnapshot = {
 /** Use closure state so each async step reads the previous write without waiting for React. */
 export function createCreatePrIntentRunSnapshot({
   initialEntries,
+  initialHead,
   memberProof,
   initialUpstreamStatus,
   operationTarget,
@@ -67,6 +38,7 @@ export function createCreatePrIntentRunSnapshot({
   token
 }: {
   initialEntries: GitStatusEntry[]
+  initialHead: string | null
   memberProof?: MemberProof
   initialUpstreamStatus: SourceControlWorktreeContext['remoteStatus']
   operationTarget: SourceControlOperationTarget
@@ -76,7 +48,7 @@ export function createCreatePrIntentRunSnapshot({
   token: CreatePrIntentRunToken
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
-  let latestHead: string | undefined
+  let firstRead = true
   let latestUpstreamStatus = initialUpstreamStatus
   let abortedByStaleTarget = false
 
@@ -90,15 +62,15 @@ export function createCreatePrIntentRunSnapshot({
 
   const refreshIntentSnapshot = async (mutation?: MemberMutation): Promise<boolean> => {
     const fastForward = mutation === 'fast-forward'
+    const firstReview = firstRead ? memberProof : undefined
+    const needsProofAfterUpdate =
+      fastForward &&
+      latestStatusEntries.some((entry) => entry.area === 'staged') &&
+      !latestStatusEntries.some(isStageableStatusEntry)
     // Capture before the strict read so later edits cannot replace the run's proof.
-    if (
-      memberProof &&
-      mutation &&
-      (!fastForward ||
-        (latestStatusEntries.some((entry) => entry.area === 'staged') &&
-          !latestStatusEntries.some(isStageableStatusEntry)))
-    ) {
+    if (memberProof && (firstReview?.needsRefresh || needsProofAfterUpdate)) {
       memberProof.token = await memberProof.refresh()
+      memberProof.needsRefresh = false
     }
     const refreshed = await refreshGitStatusForCreatePrIntent(token)
     if (!refreshed) {
@@ -112,28 +84,31 @@ export function createCreatePrIntentRunSnapshot({
     if (abortIfStale()) {
       return false
     }
-    if (memberProof && mutation) {
-      const headMatches = fastForward
-        ? refreshed.upstreamStatus.hasUpstream && refreshed.upstreamStatus.ahead === 0
-        : latestHead && latestHead === refreshed.status.head
-      if (
-        !headMatches ||
-        !unchangedIndexOutside(
-          latestStatusEntries,
-          refreshed.status.entries,
-          fastForward ? [] : mutation
-        )
-      ) {
-        throw new Error('Repository changed during review preparation')
-      }
+    if (
+      firstReview &&
+      (!initialHead ||
+        initialHead !== refreshed.status.head ||
+        !unchangedReview(initialEntries, refreshed.status.entries))
+    ) {
+      throw new Error('Repository changed during review preparation')
     }
-    latestHead = refreshed.status.head
+    firstRead = false
+    if (
+      memberProof &&
+      fastForward &&
+      (!refreshed.upstreamStatus.hasUpstream ||
+        refreshed.upstreamStatus.ahead !== 0 ||
+        refreshed.upstreamStatus.behind !== 0 ||
+        !unchangedIndex(latestStatusEntries, refreshed.status.entries))
+    ) {
+      throw new Error('Repository changed during review preparation')
+    }
     latestStatusEntries = refreshed.status.entries
     latestUpstreamStatus = refreshed.upstreamStatus
     return true
   }
 
-  const stageLatestIntentPaths = async (reason?: 'recovery'): Promise<boolean> => {
+  const stageLatestIntentPaths = async (): Promise<boolean> => {
     const stagePaths = getCreatePrIntentStagePaths({
       unstaged: latestStatusEntries.filter((entry) => entry.area === 'unstaged'),
       untracked: latestStatusEntries.filter((entry) => entry.area === 'untracked')
@@ -150,7 +125,7 @@ export function createCreatePrIntentRunSnapshot({
     if (abortIfStale()) {
       return false
     }
-    return refreshIntentSnapshot(reason === 'recovery' ? undefined : stagePaths)
+    return refreshIntentSnapshot()
   }
 
   return {

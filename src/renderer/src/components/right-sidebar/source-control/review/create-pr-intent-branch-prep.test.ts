@@ -7,7 +7,11 @@ type PrepInput = Parameters<typeof runCreatePrIntentBranchPrep>[0]
 it('rejects a replaced staged blob across a task fast-forward before auto-staging another file', async () => {
   let first = true
   const snapshot = createCreatePrIntentRunSnapshot({
-    initialEntries: [],
+    initialHead: 'old',
+    initialEntries: [
+      { area: 'staged', status: 'modified', path: 'a', indexOid: 'a1' },
+      { area: 'untracked', status: 'untracked', path: 'c' }
+    ],
     initialUpstreamStatus: undefined,
     operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
     memberProof: { token: 'reviewed', refresh: async () => 'new' },
