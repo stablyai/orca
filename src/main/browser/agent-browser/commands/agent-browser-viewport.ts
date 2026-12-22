@@ -38,18 +38,30 @@ export async function applyAgentViewport(
   const registered =
     browserManager.getGuestWebContentsId(target.browserPageId) === target.webContentsId
   if (!registered || !options.hold) {
-    await sendGuestCdpCommand(
-      guest,
-      override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
-      override ? { ...override } : {}
-    )
-    await sendGuestCdpCommand(
-      guest,
-      'Emulation.setTouchEmulationEnabled',
-      touchEmulationParams(override?.mobile === true)
-    )
-    if (registered && override) {
-      browserManager.showAgentViewportInPane(target.webContentsId, override)
+    const apply = async (): Promise<void> => {
+      await sendGuestCdpCommand(
+        guest,
+        override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
+        override ? { ...override } : {}
+      )
+      await sendGuestCdpCommand(
+        guest,
+        'Emulation.setTouchEmulationEnabled',
+        touchEmulationParams(override?.mobile === true)
+      )
+    }
+    if (!registered || !override) {
+      return apply()
+    }
+    if (
+      !(await browserManager.applyTransientAgentViewport(
+        target.browserPageId,
+        target.webContentsId,
+        override,
+        apply
+      ))
+    ) {
+      throw new BrowserError('browser_error', 'The page was replaced or closed')
     }
     return
   }

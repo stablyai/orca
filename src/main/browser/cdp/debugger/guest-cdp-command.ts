@@ -1,6 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   guestOwner,
-  ownsGuestCdpMetrics,
   prepareGuestCdpInput,
   scaleGuestCdpInput,
   submitGuestCdpInputScale,
@@ -38,34 +38,46 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
 ])
 
 // Tracks every viewport/device-metrics mutation on a guest so screencast caches invalidate across writers.
-const guestDeviceMetricsEpoch = new WeakMap<WebContents, { attempt: number; effective: number }>()
+type MetricsWrites = { attempt: number; effective: number; pending: number; resume?: () => void }
+const guestDeviceMetricsEpoch = new WeakMap<WebContents, MetricsWrites>()
 
 export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
   return guestDeviceMetricsEpoch.get(guest)?.attempt ?? 0
 }
 
-// A rejected write invalidates frame caches but does not displace a queued desktop restore.
-export function effectiveGuestMetricsEpoch(guest: WebContents): number {
-  return guestDeviceMetricsEpoch.get(guest)?.effective ?? 0
+// Defer at most one restore without blocking the manager queue or inheriting a CDP caller's scope.
+export function canRestoreGuestMetrics(
+  guest: WebContents,
+  epoch: number,
+  resume: () => void
+): boolean {
+  const writes = guestDeviceMetricsEpoch.get(guest)
+  if (!writes || writes.effective > epoch || !writes.pending) {
+    return !writes || writes.effective <= epoch
+  }
+  writes.resume = AsyncLocalStorage.bind(resume)
+  return false
 }
 
 export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
-  return beginGuestMetricsWrite(guest).attempt
+  const writes = beginGuestMetricsWrite(guest)
+  writes.effective = writes.attempt
+  return writes.attempt
 }
 
-function beginGuestMetricsWrite(guest: WebContents): { attempt: number; effective: number } {
-  const attempt = readGuestDeviceMetricsEpoch(guest) + 1
-  const next = { attempt, effective: attempt }
-  guestDeviceMetricsEpoch.set(guest, next)
-  return next
+function beginGuestMetricsWrite(guest: WebContents): MetricsWrites {
+  const writes = guestDeviceMetricsEpoch.get(guest) ?? { attempt: 0, effective: 0, pending: 0 }
+  writes.attempt++
+  guestDeviceMetricsEpoch.set(guest, writes)
+  return writes
 }
 
+// The viewer still owns the size until Chromium confirms its final clear.
 export function viewerOwnsViewport(guest: WebContents): boolean {
   const owner = guestOwner(guest)
   return (
     !!owner &&
     !owner.disposed &&
-    ownsGuestCdpMetrics(guest, owner) &&
     !guest.isDestroyed() &&
     !guest.isCrashed() &&
     isEmbedderSizedScreencastGuest(guest)
@@ -140,21 +152,30 @@ export function sendGuestCdpCommand(
     return withAgentInputInjection(guest, send, { keyboard: method === 'Input.dispatchKeyEvent' })
   }
   if (VIEWPORT_CHANGING_CDP_METHODS.has(method)) {
-    return readRemoteCliAdmittedPage(guest.id, () => {
+    return readRemoteCliAdmittedPage(guest.id, async () => {
       if (sessionId === undefined && viewerOwnsViewport(guest)) {
-        return Promise.reject(
-          new BrowserError('browser_cdp_error', 'A connected viewer controls the page viewport.')
+        throw new BrowserError(
+          'browser_cdp_error',
+          'A connected viewer controls the page viewport.'
         )
       }
-      const previous = guestDeviceMetricsEpoch.get(guest)
-      const write = beginGuestMetricsWrite(guest)
-      return changeOffscreenPageViewport(guest, () => {
-        assertRemoteCliPageAccess(guest.id)
-        return submitViewportCommand(guest, method, params, send, sessionId).catch((error) => {
-          write.effective = previous?.effective ?? 0
-          throw error
+      const writes = beginGuestMetricsWrite(guest)
+      const { attempt } = writes
+      writes.pending++
+      try {
+        const result = await changeOffscreenPageViewport(guest, () => {
+          assertRemoteCliPageAccess(guest.id)
+          return submitViewportCommand(guest, method, params, send, sessionId)
         })
-      })
+        writes.effective = Math.max(writes.effective, attempt)
+        return result
+      } finally {
+        if (--writes.pending === 0 && writes.resume) {
+          const resume = writes.resume
+          writes.resume = undefined
+          resume()
+        }
+      }
     })
   }
   if (method === 'Page.captureScreenshot') {
