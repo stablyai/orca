@@ -329,7 +329,7 @@ export function parseListTree(
     if (stack.length === 1 && listKind(item) === 'ul') {
       item.text = unescapeBulletRuleText(item.text)
     }
-    const ownerLevel = stack[stack.length - 1]!
+    const ownerLevel = stack.at(-1)!
     if (item.indent > ownerLevel.column && item.indent <= ownerLevel.column + 3) {
       item.extraIndent = item.indent - ownerLevel.column
     }
