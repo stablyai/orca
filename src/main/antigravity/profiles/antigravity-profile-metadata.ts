@@ -1,3 +1,4 @@
+import { sanitizeStoredAntigravityUsage } from '../native-account-usage-schema'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import * as paths from './antigravity-profile-paths'
@@ -13,6 +14,10 @@ export const row = lazyZodSchema(() =>
     authMethod: z.string(),
     needsReauth: z.boolean(),
     retiring: z.string().optional(),
+    pending: z.literal(true).optional(),
+    project: z.string().optional(),
+    usage: z.unknown().transform(sanitizeStoredAntigravityUsage).optional(),
+    signedOutAt: z.number().optional(),
     grant: z.string().optional()
   })
 )
@@ -22,7 +27,6 @@ export const metadata = lazyZodSchema(() =>
       revision: z.string().min(1),
       accounts: z.array(row),
       vaultVersion: z.string().optional(),
-      migratedIds: z.array(z.string()).optional(),
       removedIds: z.array(z.string()).optional(),
       selectedAccountId: z.string().min(1).nullable()
     })
@@ -33,3 +37,10 @@ export const metadata = lazyZodSchema(() =>
     )
 )
 export type ProfileAccounts = z.infer<typeof metadata>
+export function withGrant(state: ProfileAccounts, id: string, digest?: string) {
+  if (!digest || state.byId.get(id)?.grant === digest) {
+    return state
+  }
+  const accounts = state.accounts.map((a) => (a.id === id ? { ...a, grant: digest } : a))
+  return metadata.parse({ ...state, accounts })
+}

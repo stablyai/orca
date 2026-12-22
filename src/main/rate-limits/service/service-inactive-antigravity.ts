@@ -208,7 +208,7 @@ async function runInactiveAntigravityPass(
       if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
         return false
       }
-      if (!account.profileRevision && !eligibleCredential(account.credentials)) {
+      if (!eligibleCredential(account.credentials, account.authMethod)) {
         unsupportedSignIns.push(account.id)
         return false
       }

@@ -1,10 +1,11 @@
 import { linkMcpLogin } from './agy-mcp-login'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { installationBytes } from '../antigravity-installation-id'
-import { open } from 'node:fs/promises'
+import { open, realpath } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
 import { openDirectory } from '../../../shared/open-directory'
 import { parseJsonWithoutByteOrderMark as parseJson } from '../../../shared/text/byte-order-mark'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../filesystem/merged-directory-link'
 import { AGY_HOME_SKILL_FOLDERS } from '../antigravity-chat-user-skills'
 import { openPinnedSubdirectory, readBoundedUserFile } from '../antigravity-orca-home-config-sync'
@@ -65,22 +66,12 @@ function settings(bytes: Buffer, mcp: boolean) {
 }
 
 async function sourceEntry(root: string, path: string) {
-  let entry
-  let current = dirname(root)
-  for (const segment of [basename(root), ...path.split(sep)]) {
-    current = join(current, segment)
-    entry = await lstatIfPresent(current)
-    if (!entry) {
-      return
-    }
-    if (
-      entry.isSymbolicLink() ||
-      (!entry.isDirectory() && (!entry.isFile() || entry.nlink !== 1n))
-    ) {
-      throw new Error('Unsafe Antigravity profile input')
-    }
+  const source = await realpath(join(root, path))
+  const entry = await lstatIfPresent(source)
+  if (!entry || (!entry.isFile() && !entry.isDirectory()) || privateFile.test(basename(source))) {
+    throw new Error('Unsafe Antigravity profile input')
   }
-  return entry
+  return { source, entry }
 }
 
 // Only called for a newly reserved, unpublished directory. Never resync CLI-owned files.
@@ -89,25 +80,32 @@ export async function seedAntigravityProfile(
   userHome: string,
   signal: AbortSignal,
   assertReserved: () => Promise<void>,
-  prior?: string,
-  upgrading = false
+  prior?: string
 ) {
   const external = join(userHome, '.gemini')
   if (agyProfileRoutingEnabled()) {
     await linkMcpLogin(userHome, join(profileDir, CLI), assertReserved)
   }
   let remaining = 4 * 1024 * 1024
+  const installation = join(CLI, 'installation_id')
+  const read = async (root: string, path: string) => {
+    if (agyProfileRoutingEnabled() && path === installation) {
+      return installationBytes(join(root, path), dirname(dirname(profileDir)))
+    }
+    const { source, entry } = await sourceEntry(root, path)
+    if (!entry.isFile() || entry.size > remaining) {
+      throw new Error('Invalid Antigravity profile input')
+    }
+    return readBoundedUserFile(source, entry)
+  }
   const copyFile = async (path: string, root = external) => {
     signal.throwIfAborted()
-    const entry = await sourceEntry(root, path)
-    let bytes =
-      agyProfileRoutingEnabled() && path === join(CLI, 'installation_id')
-        ? await installationBytes(join(root, path), dirname(dirname(profileDir)))
-        : entry?.isFile() && (await readBoundedUserFile(join(root, path), entry))
+    let bytes = await read(root, path)
     if (!bytes) {
       return
     }
-    if (remaining < bytes.length) {
+    remaining -= bytes.length
+    if (remaining < 0) {
       throw new Error('Antigravity profile inputs exceed 4 MiB')
     }
     if (
@@ -153,7 +151,6 @@ export async function seedAntigravityProfile(
         await assertReserved()
         await pinned.assertStillContained()
         await handle.writeFile(bytes)
-        remaining -= bytes.length
       } finally {
         await handle.close()
       }
@@ -163,12 +160,13 @@ export async function seedAntigravityProfile(
   }
   const optional = (error: unknown) => {
     signal.throwIfAborted()
-    if (!upgrading) {
-      throw error
+    if (!isDefinitiveAbsence(error)) {
+      console.warn('[antigravity] Skipped an unreadable or oversized profile input.')
     }
   }
   const copy = (path: string, root?: string) => copyFile(path, root).catch(optional)
-  await copy(join(CLI, 'installation_id'), prior ?? external)
+  const seedId = agyProfileRoutingEnabled() ? copyFile : copy
+  await seedId(installation, prior ?? external)
   await copy(join('antigravity-ide', 'installation_id'), prior ?? external)
   for (const path of ['AGENTS.md', 'GEMINI.md', join(CLI, 'settings.json'), ...configFiles]) {
     await copy(path)
@@ -180,12 +178,12 @@ export async function seedAntigravityProfile(
   ]
   let entries = 0
   const visit = async (folder: string) => {
-    signal.throwIfAborted()
-    if (!(await sourceEntry(external, folder))?.isDirectory()) {
+    const { source, entry: folderEntry } = await sourceEntry(external, folder)
+    if (!folderEntry.isDirectory()) {
       return
     }
     signal.throwIfAborted()
-    for await (const entry of await openDirectory(join(external, folder))) {
+    for await (const entry of await openDirectory(source)) {
       signal.throwIfAborted()
       if (++entries > 512) {
         throw new Error('Too many Antigravity profile inputs')
@@ -202,9 +200,9 @@ export async function seedAntigravityProfile(
     }
   }
   for (const folder of folders) {
-    await visit(folder).catch(optional)
-    if (entries > 512) {
+    if (entries > 512 || !remaining) {
       break
     }
+    await visit(folder).catch(optional)
   }
 }

@@ -1,11 +1,11 @@
 import { homedir } from 'node:os'
 import { linkMcpLogin, mcpLogin } from './agy-mcp-login'
 import { rm } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { readBoundedUserFile } from '../antigravity-orca-home-config-sync'
-import { seedInstallationId } from '../antigravity-installation-id'
+import { installationBytes } from '../antigravity-installation-id'
 import * as slot from '../native-credential-slot'
 import { privateFile } from './antigravity-history-destination'
 import { profileCredential } from './antigravity-profile-credential'
@@ -40,11 +40,7 @@ export async function copyProfileLogin(
       return true
     }
     const id = join(app, 'installation_id')
-    await seedInstallationId(id)
-    const bytes = await contents(id)
-    if (!bytes || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(bytes.toString().trim())) {
-      throw new Error('Invalid Antigravity installation ID')
-    }
+    const bytes = await installationBytes(id, dirname(dirname(profile)))
     await write(join(target, 'installation_id'), bytes, check)
     const token = join(target, basename(credential.path))
     const marker = join(target, slot.ANTIGRAVITY_UNIFIED_SESSION_FILE)

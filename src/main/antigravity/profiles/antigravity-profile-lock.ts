@@ -28,10 +28,21 @@ export async function withProfileLock<T>(root: string, file: string, run: () => 
         throw new Error('Profile lock parent changed.')
       }
     }
-    return await withFileTransactionLock(join(pinned.dirPath, basename(file)), run, { checkParent })
+    return await withFileTransactionLock(join(pinned.dirPath, basename(file)), run, {
+      checkParent
+    }).catch(profileLockFailure)
   } finally {
     await pinned.close()
   }
 }
 export const withCredentialLock = <T>(dir: string, run: () => Promise<T>) =>
   withProfileLock(dirname(dir), join(dir, '.credential'), run)
+
+export const waiting = 'Open Orca to finish updating your Antigravity accounts.'
+
+export function profileLockFailure(error: unknown): never {
+  if (error instanceof Error && 'code' in error && error.code === 'ELOCKED') {
+    throw new Error(waiting)
+  }
+  throw error
+}

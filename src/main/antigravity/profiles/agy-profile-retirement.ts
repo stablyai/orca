@@ -10,7 +10,7 @@ import { openPinnedSubdirectory } from '../antigravity-orca-home-config-sync'
 import { privateFile } from './antigravity-history-destination'
 import { privateEntry } from '../antigravity-private-file'
 import { isAgyLoginArtifactFileName } from '../native-credential-slot'
-import { withCredentialLock } from './antigravity-profile-lock'
+import { withCredentialLock, profileLockFailure } from './antigravity-profile-lock'
 import type { profileAccounts } from './antigravity-profile-accounts'
 import { withFileTransactionLock } from '../../filesystem/file-transaction-lock'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -38,7 +38,9 @@ export async function accountLedger<T>(root: string, run: Apply<T>, write = fals
   }
   const [lock, apply] = [join(dir, 'accounts'), () => run(join(dir, 'signed-out.json'))]
   await checkParent()
-  return await (write ? withFileTransactionLock(lock, apply, { checkParent }) : apply())
+  return await (write
+    ? withFileTransactionLock(lock, apply, { checkParent }).catch(profileLockFailure)
+    : apply())
 }
 export const retries = new Map<string, Map<string, string>>()
 const stamp = (e?: BigIntStats) => (e ? [e.dev, e.ino, e.mtimeNs, e.ctimeNs].join('-') : '')

@@ -1,4 +1,7 @@
-import { VaultLockedError } from '../../antigravity/profiles/antigravity-profile-upgrade'
+import {
+  VaultLockedError,
+  DamagedVault
+} from '../../antigravity/profiles/antigravity-profile-upgrade'
 import { managedAgyHeadlessLaunch } from '../../antigravity/profiles/agy-headless-launch'
 import { generationArgumentText } from '../../../shared/source-control/ai/generation/generation-argument'
 import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
@@ -126,7 +129,9 @@ export function runLocalPlanForAgent(input: {
         result.resolve(await execution.result)
       } catch (error) {
         result.resolve(
-          error instanceof VaultLockedError ? { success: false, error: error.message } : failure()
+          error instanceof VaultLockedError || error instanceof DamagedVault
+            ? { success: false, error: error.message }
+            : failure()
         )
       } finally {
         signal.removeEventListener('abort', abort)

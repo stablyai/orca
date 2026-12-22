@@ -69,6 +69,7 @@ it('allows a plain shell but requires sign-in before launching a migrated accoun
 
 beforeEach(async () => {
   data = await mkdtemp(join(tmpdir(), 'agy test $-'))
+  vi.stubEnv('HOME', data)
   vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
     status: 'supported',
     binaryPath: '/bin/agy',
@@ -77,6 +78,7 @@ beforeEach(async () => {
   })
 })
 afterEach(async () => {
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   await rm(data, { recursive: true, force: true })
 })

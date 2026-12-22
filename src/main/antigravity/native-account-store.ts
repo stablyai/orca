@@ -59,7 +59,7 @@ export type AntigravityAccountVault = {
 }
 export type AntigravityAccountStore = {
   read(options?: { upgrade: true }): Promise<AntigravityAccountVault>
-  write(vault: AntigravityAccountVault): Promise<void>
+  write(vault: AntigravityAccountVault, check?: () => Promise<void>): Promise<void>
 }
 
 const MAX_VAULT_BYTES = 4 * 1024 * 1024
@@ -297,7 +297,7 @@ export function createEncryptedAntigravityAccountStore(
         }
       })
     },
-    async write(vault) {
+    async write(vault, check) {
       return files.inCredentialFileOrder(`${path}.mutation`, async () => {
         const secrets = getSecretStore()
         const asyncProtection = await ensureVaultProtection(secrets, cryptoTimeoutMs)
@@ -310,6 +310,7 @@ export function createEncryptedAntigravityAccountStore(
           if (encrypted.length > MAX_VAULT_BYTES) {
             throw new Error('vault exceeds readable size')
           }
+          await check?.()
           await (vault.pendingAutomaticSelection
             ? files.inCredentialFileOrder(path, () =>
                 files.stageCredentialFile(path, encrypted, {

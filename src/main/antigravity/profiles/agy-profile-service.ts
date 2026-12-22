@@ -12,7 +12,7 @@ import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
 import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
-import { legacyStore } from './antigravity-profile-upgrade'
+import { discard } from './antigravity-profile-upgrade'
 import { scrub, retries } from './agy-profile-retirement'
 import { withProfileLock } from './antigravity-profile-lock'
 import { privateEntry } from '../antigravity-private-file'
@@ -197,7 +197,8 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
     const clean = async () => {
       idle(id)
       currentRevision(await readState())
-      if (needsReauth && !(await privateEntry(dir))) {
+      if ((needsReauth || state.byId.get(id)?.pending) && !(await privateEntry(dir))) {
+        await discard(dir)
         return
       }
       await (retiring ? undefined : paths.requireAntigravityProfile(data, id, homedir()))
@@ -230,23 +231,22 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
   }
   const finish = (current: profiles.ProfileAccounts) => {
     currentRevision(current)
-    done.forEach(idle)
+    for (const id of done) {
+      idle(id)
+      assert.equal(current.byId.get(id)?.pending, state.byId.get(id)?.pending)
+    }
     const accounts = current.accounts.filter((a) => !done.has(a.id))
     const removedIds = [...new Set([...(current.removedIds ?? []), ...done])]
     return {
       accounts,
       removedIds,
+      vaultVersion: undefined,
       selectedAccountId: selected && done.has(selected) ? null : selected
     }
   }
   const result = done.size ? await store().edit(finish) : state
-  for (const id of done) {
-    fenced.delete(id)
-    if (state.migratedIds?.includes(id)) {
-      await native.removeAntigravityVaultAccount(legacyStore(data), id).catch(() => {})
-    }
-  }
-  return result
+  done.forEach((id) => fenced.delete(id))
+  return done.size ? store().read(true) : result
 }
 const run = (state: profiles.ProfileAccounts, rows: Row[], manual = false) => {
   const work = () => retire(state, rows, manual)
@@ -263,6 +263,13 @@ const pending = new WeakMap<profiles.ProfileAccounts, Row[]>()
 export async function recoverRetirements() {
   const { root, rebuildPointer } = store()
   const state = await rebuildPointer()
+  const active = profiles.selectedRow(state)
+  void (
+    active?.pending &&
+    store()
+      .fill(active.id)
+      .catch(() => {})
+  )
   const rows = pending.get(state) ?? state.accounts.filter((a) => a.retiring)
   pending.set(state, rows)
   if (scanned !== root) {

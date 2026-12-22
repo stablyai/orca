@@ -46,7 +46,7 @@ import { resolveAgyAvatarSource } from '../antigravity/profiles/agy-profile-laun
 import { profileDirectoryIdentity as directoryId } from '../antigravity/profiles/antigravity-profile-paths'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { agyProfileRoutingEnabled } from '../../shared/shell/launch/agents/agy-shell-function'
-import { VaultLockedError } from '../antigravity/profiles/antigravity-profile-upgrade'
+import { VaultLockedError, DamagedVault } from '../antigravity/profiles/antigravity-profile-upgrade'
 import { managedAgyHeadlessLaunch } from '../antigravity/profiles/agy-headless-launch'
 
 // Image tools take 30 to 60 s; a stuck run is stopped well before the user gives up on it.
@@ -179,6 +179,9 @@ export async function runAvatarImageAgent(input: {
           managed = await stage(run.path, args, runId)
         }
       } catch (error) {
+        if (!signal.aborted && error instanceof DamagedVault) {
+          return { ok: false, error: 'account-unreadable' }
+        }
         const failure = error instanceof VaultLockedError ? 'account-locked' : 'failed'
         return { ok: false, error: signal.aborted ? 'canceled' : failure }
       }

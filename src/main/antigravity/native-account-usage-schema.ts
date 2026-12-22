@@ -199,7 +199,7 @@ function isTrustedStoredAntigravityUsage(
 }
 
 export function storedAntigravityReading(
-  account: StoredAntigravityAccount,
+  account: Pick<StoredAntigravityAccount, 'usage'>,
   target: RateLimitRuntimeTarget,
   platform: NodeJS.Platform = process.platform
 ): ProviderRateLimits | null {

@@ -1,3 +1,4 @@
+import { linkMcpLogin } from '../../../antigravity/profiles/agy-mcp-login'
 import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
 import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
@@ -63,7 +64,7 @@ export async function profileUsage(
 ) {
   const { program, homePath: userHome } = runner
   const store = profiles.profileAccounts()
-  const state = await store.read()
+  let state = await store.read()
   const id = inactive?.id ?? state.selectedAccountId
   if (!id) {
     return null
@@ -74,6 +75,14 @@ export async function profileUsage(
   signal?.throwIfAborted()
   if (inactive && (inactive.revision !== state.revision || state.selectedAccountId === id)) {
     throw new Error('Selection changed.')
+  }
+  if (state.byId.get(id)?.pending) {
+    await store.fill(id, explicitRefresh)
+    const filled = await store.read()
+    if (filled.revision !== state.revision) {
+      throw new Error('Selection changed.')
+    }
+    state = filled
   }
   const dir = await paths.requireAntigravityProfile(getProfileUserDataPath(), id, userHome)
   const key = JSON.stringify([dir, state.revision])
@@ -97,6 +106,7 @@ export async function profileUsage(
       signal.throwIfAborted()
     }
     const before = await read()
+    await linkMcpLogin(userHome, paths.antigravityProfileAppDataDir(dir), before.assertCurrent)
     const { unified } = before.login
     if (unified && !capability.supportsUnified) {
       throw new Error('Update agy to read this login.')

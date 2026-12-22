@@ -1,3 +1,4 @@
+import { seedAntigravityProfile } from './antigravity-profile-setup'
 import { lock } from '../../../shared/filesystem/file-lock'
 import { EventEmitter } from 'node:events'
 import * as fs from 'node:fs/promises'
@@ -288,13 +289,12 @@ it('keeps vault-only rows disconnected and refuses an occupied target', async ()
   expect(await read(row.profileDir, 'keep')).toBe('existing')
   expect(saved).toEqual([row])
 })
-posixIt('refuses a symlink out of the skill snapshot', async () => {
+posixIt('skips a skill link to a login without losing the account', async () => {
   await symlink(join(external, cli, token), join(external, 'config', 'skills', 'demo', 'link'))
   snapshot = await externalState()
-  start()
-  await signIn.antigravitySignInReleased()
-  expect(phase()).toBe('failed')
-  expect(await readdir(profiles)).toEqual([])
+  const dir = await paths.reserveAntigravityProfile(userDataDir, home)
+  await seedAntigravityProfile(dir.dir, home, new AbortController().signal, dir.assertReserved)
+  expect(await readdir(join(dir.dir, 'config', 'skills', 'demo'))).toEqual(['SKILL.md'])
 })
 function direct(
   opts: profileLogin.ProfileLogin,

@@ -43,6 +43,11 @@ function useFailureMessage(): (failure: AvatarGenerationFailure, agent: string) 
   const t = useTranslate()
   return (failure, agent) => {
     switch (failure) {
+      case 'account-unreadable':
+        return t(
+          'bots.avatar.generate.accountUnreadable',
+          'Your saved Antigravity accounts could not be read. Choose System default or sign in again. The original file was kept.'
+        )
       case 'account-locked':
         return t(
           'bots.avatar.generate.accountLocked',
