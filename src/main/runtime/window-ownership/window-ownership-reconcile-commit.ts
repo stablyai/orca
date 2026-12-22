@@ -46,7 +46,7 @@ export async function executeClaimMutationReconcile(params: {
       targetWindowKey: params.requiredLiveTargetWindowKey,
       beforeCommit: params.beforeCommit,
       skipQuiesceForWindows: params.skipQuiesceForWindows,
-      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
+      commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource }) =>
         commitOwnershipTransferSync({
           state,
           ports,
@@ -59,8 +59,7 @@ export async function executeClaimMutationReconcile(params: {
           reason: params.reason,
           skipCloseWindows: params.skipCloseWindows,
           quiescedWorkspacesBySource,
-          skipQuiesceForWindows: params.skipQuiesceForWindows,
-          allowReQuiesce
+          skipQuiesceForWindows: params.skipQuiesceForWindows
         })
     })
   } finally {

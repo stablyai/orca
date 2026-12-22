@@ -57,7 +57,7 @@ export function openMovedInBotGroupOnce(
   const hasRoom = (): boolean =>
     (useAppStore.getState().unifiedTabsByWorktree[workspaceKey] ?? []).some(
       (tab) => tab.contentType === 'room'
-    ) || splitWindowsElsewhere(workspaceKey, hostId).length > 0
+    ) || splitWindowsElsewhere(workspaceKey, hostId).some((split) => split.mayHaveRoom)
 
   if (!isSelected() && !isWaitingForInitialActivation()) {
     return

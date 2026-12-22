@@ -118,6 +118,8 @@ export type WorkspaceSplitWindow = Readonly<{
   agentSessionIds?: readonly string[]
   /** Browser tab/page ids drawn in this tab window's groups (for snapshot-backed page owner lookup). */
   browserPageIds?: readonly string[]
+  /** The workspace has a group chat open, or its layout can't be read. */
+  mayHaveRoom?: true
 }>
 
 export type WorkspaceIdentity = HostScopedWorktreeKey

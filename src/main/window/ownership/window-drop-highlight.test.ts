@@ -341,6 +341,53 @@ describe('window-drop-highlight', () => {
     coordinator.dispose()
   })
 
+  it('stops naming the dragged item once the target window gets a shared bot', () => {
+    const main = addWindow({
+      windowKey: MAIN_WINDOW_KEY,
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const target = addWindow({
+      windowKey: 'win-bot',
+      kind: 'bot',
+      bounds: { x: 800, y: 0, width: 800, height: 600 }
+    })
+    let claims: WindowOwnershipSnapshot['claims'] = [{ windowKey: 'win-bot', claims: [BOT_B] }]
+    let shown = false
+    let onShownChanged = (): void => {}
+    const coordinator = createWindowDropHighlightCoordinator({
+      core: {
+        currentClaimsSnapshot: () => ({ claims, ownerByWorkspace: {} }),
+        isWindowClosing: () => false
+      },
+      floatingRow: {
+        isShownFor: () => shown,
+        setRefused: () => {},
+        onShownChanged: (listener) => {
+          onShownChanged = listener
+          return () => {}
+        }
+      }
+    })
+    const shared = { ...BOT_A, hostId: 'runtime:shared-bot-SHAREID' } as const
+    const label = { kind: 'name', name: 'Release Notes' } as const
+    coordinator.update(main.entry, { x: 900, y: 200, items: [{ claim: BOT_A }], label })
+    expect(target.payloads.at(-1)).toEqual({ state: 'allowed', label })
+
+    claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]
+    coordinator.update(main.entry, { x: 901, y: 200 })
+    expect(target.payloads.at(-1)).toEqual({ state: 'allowed' })
+
+    claims = [{ windowKey: 'win-bot', claims: [BOT_B] }]
+    shown = true
+    coordinator.update(main.entry, { x: 902, y: 200, items: [{ claim: BOT_A }], label })
+    claims = [{ windowKey: 'win-bot', claims: [BOT_B, shared] }]
+    shown = false
+    onShownChanged()
+    expect(target.payloads.at(-1)).toEqual({ state: 'allowed' })
+    coordinator.dispose()
+  })
+
   it('deduplicates messages and clears on leave, cancel/drop, target close, source close, and source crash', () => {
     const main = addWindow({
       windowKey: MAIN_WINDOW_KEY,

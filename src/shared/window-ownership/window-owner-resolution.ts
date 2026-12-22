@@ -311,29 +311,25 @@ export function diffWorkspaceOwners(
     }
   }
 
-  const batchMap = new Map<string, { from: string; to: string; workspaces: WorkspaceIdentity[] }>()
-  for (const change of changes) {
-    const key = `${change.fromWindowKey}\0${change.toWindowKey}`
-    const existing = batchMap.get(key)
+  return { changes, batches: transferBatchesOf(changes) }
+}
+
+/** Group owner changes into one batch per source and destination window pair. */
+export function transferBatchesOf(
+  changes: readonly WorkspaceOwnerChange[]
+): WorkspaceOwnerTransferBatch[] {
+  const byEdge = new Map<
+    string,
+    { fromWindowKey: string; toWindowKey: string; workspaces: WorkspaceIdentity[] }
+  >()
+  for (const { workspace, fromWindowKey, toWindowKey } of changes) {
+    const key = `${fromWindowKey}\0${toWindowKey}`
+    const existing = byEdge.get(key)
     if (existing) {
-      existing.workspaces.push(change.workspace)
+      existing.workspaces.push(workspace)
     } else {
-      batchMap.set(key, {
-        from: change.fromWindowKey,
-        to: change.toWindowKey,
-        workspaces: [change.workspace]
-      })
+      byEdge.set(key, { fromWindowKey, toWindowKey, workspaces: [workspace] })
     }
   }
-
-  const batches: WorkspaceOwnerTransferBatch[] = []
-  for (const entry of batchMap.values()) {
-    batches.push({
-      fromWindowKey: entry.from,
-      toWindowKey: entry.to,
-      workspaces: entry.workspaces
-    })
-  }
-
-  return { changes, batches }
+  return [...byEdge.values()]
 }

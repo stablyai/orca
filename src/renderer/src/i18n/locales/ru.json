@@ -37028,7 +37028,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "Вернуть",
-      "moveBackToMain": "Переместить в главное окно",
       "moveBackToProject": "Вернуть в окно проекта",
       "moveBackToBot": "Вернуть в окно бота"
     },

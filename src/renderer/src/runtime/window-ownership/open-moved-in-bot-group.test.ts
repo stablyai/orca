@@ -200,6 +200,12 @@ describe('openMovedInBotGroupOnce', () => {
         ],
         ownerByWorkspace: {
           [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, groupWs)]: 'win-bot-1'
+        },
+        // A terminal in its own window is not the group chat.
+        splitByWorkspace: {
+          [workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, groupWs)]: [
+            { windowKey: 'win-tab-1', tabIds: ['term-2'] }
+          ]
         }
       },
       { hydrated: true }

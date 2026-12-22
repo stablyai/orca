@@ -35840,7 +35840,6 @@
   "window": {
     "workspaceHeader": {
       "moveBack": "戻す",
-      "moveBackToMain": "メインウィンドウに移動",
       "moveBackToProject": "プロジェクトウィンドウに戻す",
       "moveBackToBot": "ボットウィンドウに戻す"
     },
