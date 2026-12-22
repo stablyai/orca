@@ -77,6 +77,9 @@ export type HomeBotRow =
       itemsNeedingYou?: number
       /** The people asking it for access; absent on a kept row. */
       accessRequests?: readonly ConnectorAccessRequest[]
+      /** Its computer opens its settings for phones, through the route this read took; absent on a
+       *  kept row, so its "…" waits for a live read. */
+      takesSettings?: true
     })
   | HomeSharedAgentRow
   | (HomeRowBase & {
@@ -228,6 +231,7 @@ export function botRow(
     asking,
     itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
     accessRequests,
+    ...(answer.takesItems ? { takesSettings: true as const } : {}),
     preview: asking
       ? waitsLine(
           {

@@ -207,6 +207,55 @@ describe('Home bot dots by host-qualified home', () => {
     expect(row?.kind === 'bot' ? row.line : null).toEqual({ kind: 'workingElsewhere', count: 1 })
   })
 
+  it("offers each bot's settings by its own computer's answer, and none on a kept row", () => {
+    const takesItems = (entry: ReturnType<typeof answer>) => ({
+      ...entry,
+      answer: { ...entry.answer, takesItems: true as const }
+    })
+    const local = answer(LOCAL_EXECUTION_HOST_ID, desktopBot)
+    const read: HomeComputerBots = {
+      // The paired computer serves settings to phones; its older server doesn't.
+      answers: [takesItems(local), answer(SERVER, serverBot)],
+      groupsByKey: {},
+      accessRequests: {},
+      epoch: 'epoch-1',
+      readAt: 1000
+    }
+    const input = {
+      hosts: [{ id: 'mac-1', name: 'My Mac' }],
+      hostStates: { 'mac-1': 'connected' as const },
+      unreachableHosts: new Set<string>(),
+      botsByHost: { 'mac-1': read },
+      freshHosts: new Set(['mac-1']),
+      kept: {},
+      hydrated: new Set(['mac-1']),
+      worktreeInfo: {},
+      now: NOW,
+      t
+    }
+    const settingsOf = (rows: ReturnType<typeof homeBotRows>['rows']) =>
+      Object.fromEntries(
+        rows.flatMap((row) => (row.kind === 'bot' ? [[row.bot.id, row.takesSettings]] : []))
+      )
+    expect(settingsOf(homeBotRows(input).rows)).toEqual({
+      'desk-bot': true,
+      'server-bot': undefined
+    })
+    // Before this connection's read, the kept answer draws the row without it.
+    const kept = homeBotRows({
+      ...input,
+      freshHosts: new Set<string>(),
+      kept: {
+        'mac-1': {
+          answers: [{ ...takesItems(local), readAt: 900 }],
+          groupsByKey: {},
+          lastActivity: {}
+        }
+      }
+    })
+    expect(settingsOf(kept.rows)).toEqual({ 'desk-bot': undefined })
+  })
+
   it('deduplicates direct offline and relayed unreachable hosts by installationId while keeping same-name computers apart', () => {
     const relayedKey = hostBotsKey('mac-1', SERVER)
     const unreachable = {

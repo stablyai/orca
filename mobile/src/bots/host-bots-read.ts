@@ -4,6 +4,7 @@ import type { ConnectorCloudStatus } from '../../../src/shared/bots/connector-cl
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_GROUPS_RUNTIME_CAPABILITY,
+  BOTS_ITEMS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SESSION_LINKS_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY
@@ -55,6 +56,9 @@ export type HostBotsRead =
       takesCreate: boolean
       /** The host makes group rooms; not kept, so only a live read offers New group. */
       takesGroups?: true
+      /** The host serves a bot's items and settings to phones; not kept, so only a live read
+       *  offers a row's settings. */
+      takesItems?: true
       sessionItemLinks?: true
       /** The host makes bots from template packages; older ones take only the five seed-only templates. */
       takesTemplates: boolean
@@ -206,6 +210,9 @@ export async function readHostBots(
       takesCreate: capabilities.includes(BOTS_CREATE_RUNTIME_CAPABILITY),
       ...(capabilities.includes(BOTS_GROUPS_RUNTIME_CAPABILITY)
         ? { takesGroups: true as const }
+        : {}),
+      ...(capabilities.includes(BOTS_ITEMS_RUNTIME_CAPABILITY)
+        ? { takesItems: true as const }
         : {}),
       takesTemplates: capabilities.includes(BOTS_TEMPLATES_RUNTIME_CAPABILITY)
     }

@@ -41,16 +41,18 @@ const bot = {
   needsYou: 0,
   unread: false,
   executionHost: 'local',
-  pairedHostId: 'host-1'
+  pairedHostId: 'host-1',
+  takesSettings: true
 } as unknown as HomeBotRow
 
 function rowSettings(
   settings: boolean | undefined,
-  onOpen: (row: HomeBotRow, pane?: string) => void
+  onOpen: (row: HomeBotRow, pane?: string) => void,
+  row: HomeBotRow = bot
 ) {
   let tree: ReturnType<typeof create> | undefined
   act(() => {
-    tree = create(createElement(MobileHomeBotRows, { rows: [bot], settings, onOpen }))
+    tree = create(createElement(MobileHomeBotRows, { rows: [row], settings, onOpen }))
   })
   return tree!.root.findByType('MobileBotRowView' as never).props.onSettings as
     | (() => void)
@@ -68,5 +70,11 @@ describe('MobileHomeBotRows settings button', () => {
 
   it('draws no settings button when the list passes settings={false}', () => {
     expect(rowSettings(false, vi.fn())).toBeUndefined()
+  })
+
+  it("draws no settings button while the bot's computer can't open settings for phones", () => {
+    // Feed's search results draw these rows too.
+    const older = { ...bot, takesSettings: undefined } as HomeBotRow
+    expect(rowSettings(undefined, vi.fn(), older)).toBeUndefined()
   })
 })

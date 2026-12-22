@@ -1,6 +1,7 @@
 import { useCallback, useEffect, type ReactElement, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type {
@@ -16,6 +17,7 @@ import {
   MobileBotsShowMore
 } from './MobileBotsSectionHeader'
 import { HOST_BOTS_PAUSED_OPEN_KEY, toggleHostBotListOpen } from './host-bot-list-opens-store'
+import { hostBotTakesSettings } from './host-bot-listing'
 import { BOT_SETTINGS_OPEN_PANE_KEY, botSettingsPaneKey } from './bot-items-page-host'
 import { ensureBotHomeChat } from './host-bots-read'
 import { setHostBotsShownAll } from './host-bots-shown-all-store'
@@ -48,6 +50,7 @@ export function useMobileBotsListParts(
     hostId,
     client,
     hostCapabilities,
+    bots,
     actions: { openWorktreeSession, navigationSeqRef }
   } = controller
   useEffect(
@@ -82,6 +85,12 @@ export function useMobileBotsListParts(
     },
     [openWorktreeSession, navigationSeqRef, client, hostCapabilities]
   )
+  /** A bot row's "…": its settings, where its computer opens them for phones; none until known. */
+  const botSettings = (view: WorktreeRowView) =>
+    view.botFacts &&
+    hostBotTakesSettings(bots, hostCapabilities, view.botFacts.host?.id ?? LOCAL_EXECUTION_HOST_ID)
+      ? openBotChat
+      : undefined
   /** Opens or folds a bot's chats on this phone alone. */
   const toggleBot = useCallback(
     ({ view }: WorkspaceListItem) => {
@@ -177,5 +186,5 @@ export function useMobileBotsListParts(
       />
     ) : null
   }
-  return { header, footer, groupRow, toggleBot, openBotChat }
+  return { header, footer, groupRow, toggleBot, botSettings }
 }

@@ -89,7 +89,12 @@ const item = {
   isActive: false
 }
 
-function rowSettings(props: { offline?: boolean; isReadOnly?: boolean; down?: boolean }) {
+function rowSettings(props: {
+  offline?: boolean
+  isReadOnly?: boolean
+  down?: boolean
+  noSettings?: boolean
+}) {
   const onBotSettings = vi.fn()
   const view = {
     botFacts: {
@@ -110,7 +115,7 @@ function rowSettings(props: { offline?: boolean; isReadOnly?: boolean; down?: bo
         pairedHostId: 'h1',
         cardDetails: {},
         onPress: () => {},
-        onBotSettings
+        onBotSettings: props.noSettings ? undefined : onBotSettings
       } as never)
     )
   })
@@ -131,7 +136,8 @@ describe('computer screen bot row settings button', () => {
     )
   })
 
-  it.each([{ offline: true }, { isReadOnly: true }, { down: true }])(
+  // noSettings: the list hands no opener where the bot's computer can't open its settings.
+  it.each([{ offline: true }, { isReadOnly: true }, { down: true }, { noSettings: true }])(
     'draws none for %o',
     (props) => {
       expect(rowSettings(props).onSettings).toBeUndefined()

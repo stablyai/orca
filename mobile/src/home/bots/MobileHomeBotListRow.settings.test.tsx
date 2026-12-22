@@ -37,6 +37,7 @@ const bot = (fields: object = {}) =>
     title: 'IT',
     preview: 'Done',
     age: '2m',
+    takesSettings: true,
     ...fields
   }) as unknown as HomeBotRow
 
@@ -70,4 +71,11 @@ describe('Bots tab row settings button', () => {
       expect(root.findAllByType('MobileBotRowSettingsButton' as never)).toHaveLength(0)
     }
   )
+
+  it("draws no button or screen reader action while its computer can't open settings", () => {
+    // An older computer, or one not read live yet.
+    const root = render(bot({ takesSettings: undefined }))
+    expect(root.findAllByType('MobileBotRowSettingsButton' as never)).toHaveLength(0)
+    expect(root.findByType('Pressable' as never).props.accessibilityActions).toBeUndefined()
+  })
 })

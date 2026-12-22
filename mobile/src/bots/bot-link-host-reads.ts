@@ -1,5 +1,6 @@
 // A bot link's answers from one paired computer: its own bots, and each server it relays.
 import type { BotLinkHostAnswer } from '../../../src/shared/bots/bot-link-resolution'
+import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -119,12 +120,21 @@ export async function readBotComputerAnswers(
       }
     ]
   }
+  // A server's settings open through this computer, so it must pass the server's items on too.
+  const relaysItems = status?.capabilities?.includes(BOTS_ITEMS_RUNTIME_CAPABILITY) === true
   const answers = await Promise.all(
     servers.map(async (server): Promise<BotComputerAnswer> => {
       const key = hostBotsKey(pairedHostId, server.hostId)
       const answer: BotComputerRead =
         server.relay === 'ready'
-          ? await readHostBots(scopeRpcClientToExecutionHost(client, server.hostId), key, options)
+          ? relayedRead(
+              await readHostBots(
+                scopeRpcClientToExecutionHost(client, server.hostId),
+                key,
+                options
+              ),
+              relaysItems
+            )
           : server.relay === 'update-needed'
             ? { kind: 'no-capability' }
             : { kind: 'unreachable' }
@@ -140,6 +150,15 @@ export async function readBotComputerAnswers(
   )
   options?.beforeSend?.()
   return [own, ...answers]
+}
+
+/** A relayed server's read as its paired computer passes it on: no items where it can't. */
+function relayedRead(read: HostBotsRead, relaysItems: boolean): HostBotsRead {
+  if (read.kind !== 'bots' || !read.takesItems || relaysItems) {
+    return read
+  }
+  const { takesItems: _takesItems, ...passed } = read
+  return passed
 }
 
 /** A server paired directly and also relayed is one computer: its direct answer stands. A server

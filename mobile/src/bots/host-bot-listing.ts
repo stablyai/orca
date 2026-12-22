@@ -1,3 +1,4 @@
+import { BOTS_ITEMS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
 import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
 import type { BotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
@@ -70,10 +71,28 @@ export type ListedHostBots = {
   createRefusal?: NewBotRefusal
   /** The host makes bots from template packages (`bots.templates.v2`). */
   takesTemplates?: boolean
+  /** The host serves its bots' items and settings to phones (`bots.items.v1`); absent from a kept
+   *  listing, so a row's "…" waits for a live read. */
+  takesItems?: true
   /** Its groups, which list as their rooms among its bots, never as folders; absent while their read fails. */
   groups?: readonly BotGroup[]
   /** The host's word while it is down (e.g. "Disconnected"): its last-read bots stay, dimmed. */
   offline?: string
+}
+
+/** Whether a bot on `hostId` opens its settings from its row, as its session checks them: its host
+ *  serves them to phones, and a server's paired computer (`hostCapabilities`) passes them on. */
+export function hostBotTakesSettings(
+  listings: readonly HostBotListing[],
+  hostCapabilities: readonly string[],
+  hostId: ExecutionHostId
+): boolean {
+  const listing = listings.find((entry) => entry.hostId === hostId)
+  return (
+    listing?.kind === 'listed' &&
+    listing.takesItems === true &&
+    (hostId === LOCAL_EXECUTION_HOST_ID || hostCapabilities.includes(BOTS_ITEMS_RUNTIME_CAPABILITY))
+  )
 }
 
 /** Why an un-listed server cannot show bots right now. */
