@@ -22,7 +22,14 @@ type DomChangeParseOptions = ParseOptions & {
 }
 
 /** The paragraph text and selection an IME composition started from. */
-type HeldComposition = { pos: number; tail: number; before: string; selection: TextRange }
+type HeldComposition = {
+  pos: number
+  tail: number
+  before: string
+  selection: TextRange
+  /** The id prosemirror-view tags this composition's transactions with. */
+  historyId?: unknown
+}
 
 export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
   private composition: HeldComposition | null = null
@@ -42,8 +49,8 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
     return held
   }
 
-  /** Forgets the held composition when a change reaches outside the text it was taken from. */
-  releaseIfStale(transaction: Transaction): void {
+  /** Follows a document change: forgets the held composition when it reaches outside the composed text. */
+  trackChange(transaction: Transaction): void {
     const held = this.composition
     if (!held) {
       return
@@ -64,7 +71,9 @@ export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
     })
     if (stale) {
       this.composition = null
+      return
     }
+    held.historyId = transaction.getMeta('composition') ?? held.historyId
   }
 
   parse(dom: Node, options: DomChangeParseOptions = {}): ProseMirrorNode {
@@ -189,6 +198,10 @@ function restoreAfterComposition(view: EditorView, parser: SoftBreakDomChangePar
   for (const restore of restores.toReversed()) {
     transaction.insertText(restore.text, held.pos + restore.from, held.pos + restore.to)
   }
+  if (held.historyId !== undefined) {
+    // Why: after a pause the history plugin would otherwise make the restored breaks an undo step of their own.
+    transaction.setMeta('composition', held.historyId)
+  }
   view.dispatch(transaction)
 }
 
@@ -223,7 +236,7 @@ export const RichMarkdownSoftBreak = Extension.create({
           init: () => null,
           apply(transaction) {
             if (transaction.docChanged) {
-              domParser.releaseIfStale(transaction)
+              domParser.trackChange(transaction)
             }
             return null
           }

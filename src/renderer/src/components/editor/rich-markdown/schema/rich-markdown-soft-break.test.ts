@@ -218,4 +218,34 @@ describe('rich markdown soft breaks', () => {
       vi.useRealTimers()
     }
   })
+
+  it('undoes a composition and its restored break in one step after a pause', () => {
+    vi.useFakeTimers()
+    try {
+      withEditor('alpha one\nbeta two\n', (editor) => {
+        const lineStart = positionAfter(editor, 'alpha one\n')
+        editor.commands.setTextSelection(lineStart)
+        const text = editor.view.dom.querySelector('p')?.firstChild
+        if (!text) {
+          throw new Error('expected the paragraph text node')
+        }
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+        text.nodeValue = 'alpha one \u304bbeta two'
+        readBack(editor, { node: text, offset: 11 })
+        // prosemirror-view tags every transaction of a composition with its id.
+        const composed = editor.state.tr.insertText(' \u304b', lineStart - 1, lineStart)
+        editor.view.dispatch(composed.setMeta('composition', 7))
+
+        // Longer than the history plugin's grouping delay, as when choosing a candidate.
+        vi.advanceTimersByTime(2000)
+        editor.view.dom.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+        vi.advanceTimersByTime(1)
+        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\n\u304bbeta two')
+        editor.commands.undo()
+        expect(editor.state.doc.firstChild?.textContent).toBe('alpha one\nbeta two')
+      })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
