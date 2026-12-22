@@ -38,6 +38,7 @@ import type { StructuredAgentId } from '../../../../../../shared/agent-session/l
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { noteDesktopBrowserBridgeRequesterFromActiveCall } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -196,6 +197,11 @@ export async function commitStructuredAgentSessionCreate(args: {
     ...(args.placedByWindow ? { placedByWindow: true } : {}),
     ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
   }
+  // Pin before create/attach so a bundled first message already routes to the requesting desktop.
+  noteDesktopBrowserBridgeRequesterFromActiveCall(args.runtime, {
+    kind: 'session',
+    id: prepared.attachParams.envelope.sessionId
+  })
   if (prepared.atRest) {
     return prepared.host.create(args.caller, prepared.attachParams, {
       ...prepared.atRest,

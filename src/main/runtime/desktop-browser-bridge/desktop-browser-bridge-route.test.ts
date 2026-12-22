@@ -1,13 +1,27 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BROWSER_CLIENT_HOST_REQUEST_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
   type DesktopBrowserBridgeEvent
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
+import { runWithActiveRpcCaller } from '../rpc/callers/active-call'
 import { desktopBrowserBridgePeerKey } from './desktop-browser-bridge-host-state'
-import { DesktopBrowserBridgeRegistry } from './desktop-browser-bridge-registry'
+import {
+  DesktopBrowserBridgeRegistry,
+  getDesktopBrowserBridgeRegistry,
+  setDesktopBrowserBridgeHostEnabled
+} from './desktop-browser-bridge-registry'
+import {
+  desktopBrowserBridgeRequesterPeerKey,
+  noteDesktopBrowserBridgeInputRequester,
+  noteDesktopBrowserBridgeRequesterFromActiveCall
+} from './desktop-browser-bridge-requester'
 import { routeDesktopBrowserBridgeRpc } from './desktop-browser-bridge-route'
+
+afterEach(() => setDesktopBrowserBridgeHostEnabled(false))
 
 const WT = { worktree: 'wt-1' }
 type BridgeRequester = { agentSessionId?: string; terminalHandle?: string }
@@ -219,5 +233,78 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     registry.routing.forgetDevice('row-a')
     await ok(snap({ page: 'cur-a' }), 'desktop-b')
     expect(routed.at(-1)?.pairedDeviceId).toBe('desktop-b')
+  })
+
+  it('inherits across workers/splits, ignores non-Electron callers, and checks selected desktop capabilities', async () => {
+    setDesktopBrowserBridgeHostEnabled(true)
+    const runtime = { getRuntimeId: () => 'rt-inherit' }
+    const { registry, routed, attach, snap, ok, fails } = createBridgeHarness(
+      getDesktopBrowserBridgeRegistry(runtime)
+    )
+    const peerA = desktopBrowserBridgePeerKey('shared-row', 'inst-a')
+    const peerB = desktopBrowserBridgePeerKey('shared-row', 'inst-b')
+    attach('shared-row', 'conn-a', { peerKey: peerA, enforcesExpectUrl: false })
+    attach('shared-row', 'conn-b', { peerKey: peerB, enforcesExpectUrl: true })
+    const chat1 = { agentSessionId: 'chat-1' }
+
+    const note = noteDesktopBrowserBridgeRequesterFromActiveCall
+    runWithActiveRpcCaller(
+      { kind: 'paired-device', deviceId: 'shared-row' },
+      () => note(runtime, { kind: 'session', id: 'chat-1' }),
+      undefined,
+      'inst-a',
+      false,
+      { peerKey: peerA }
+    )
+    runWithActiveRpcCaller(
+      { kind: 'local-cli' },
+      () => note(runtime, { kind: 'terminal', id: 'worker-1' }),
+      'chat-1',
+      undefined,
+      false,
+      chat1
+    )
+    note(runtime, { kind: 'terminal', id: 'split-1' }, 'worker-1')
+
+    const peer = desktopBrowserBridgeRequesterPeerKey
+    const caps = [BROWSER_CLIENT_HOST_REQUEST_CAPABILITY]
+    const asRt = (extra: Parameters<typeof peer>[0]) =>
+      peer({
+        clientKind: 'runtime',
+        pairedDeviceId: 'shared-row',
+        clientCapabilities: caps,
+        ...extra
+      })
+    for (const bad of [
+      asRt({ clientCapabilities: [] }),
+      asRt({ callerScope: { kind: 'runtime-paired', grants: [], browser: true } }),
+      asRt({ pairedDeviceParentId: 'shared-row' }),
+      asRt({
+        callerScope: {
+          kind: 'bot-share',
+          botId: 'b',
+          accountId: 'a',
+          viewedBy: { accountId: 'acc' }
+        }
+      }),
+      peer({ clientKind: 'mobile', pairedDeviceId: 'p', clientCapabilities: caps })
+    ]) {
+      expect(bad).toBeUndefined()
+      noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'session', id: 'chat-1' }, bad)
+    }
+    expect(
+      asRt({
+        callerScope: { kind: 'runtime-paired', grants: [] },
+        deviceSelf: { clientInstanceId: () => 'inst-a' }
+      })
+    ).toBe(peerA)
+
+    registry.routing.setRequester({ kind: 'session', id: 'chat-b' }, peerB)
+    await ok(snap(WT, { terminalHandle: 'worker-1' }), 'conn-a')
+    await ok(snap(WT, { terminalHandle: 'split-1' }), 'conn-a')
+    const expectUrl = { ...WT, expectUrl: 'https://example.com' }
+    await fails(snap(expectUrl, chat1), BROWSER_EXPECT_URL_UNSUPPORTED_CODE)
+    await ok(snap(expectUrl, { agentSessionId: 'chat-b' }), 'conn-b')
+    expect(routed.map((e) => e.peerKey)).toEqual([peerA, peerA, peerB])
   })
 })

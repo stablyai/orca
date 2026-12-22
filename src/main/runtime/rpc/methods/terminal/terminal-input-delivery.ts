@@ -14,6 +14,10 @@ import {
   TERMINAL_INPUT_TOO_LARGE_ERROR,
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
+import { isPersonTypedTerminalInput } from '../../../../../shared/terminal/input/terminal-untyped-input'
+import { isDesktopBrowserBridgeHostEnabled } from '../../../desktop-browser-bridge/desktop-browser-bridge-host-state'
+import { noteDesktopBrowserBridgeInputRequester } from '../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { getActiveRpcDesktopBridgeRequester } from '../../callers/active-call'
 import type { TerminalViewportClient } from './terminal-stream-types'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
@@ -127,6 +131,8 @@ export async function sendTerminalStreamInput(
     text: string
     client: TerminalViewportClient | undefined
     isMobile: boolean
+    getDesktopBridgeRequesterPeerKey?: () => string | undefined
+    isQueryReply?: boolean
     arrivedAt?: number
     /** Waits for the provider's handoff; one that may have written is `failed`, not `rejected`. */
     requireWriteSettlement?: boolean
@@ -163,6 +169,13 @@ export async function sendTerminalStreamInput(
     const outcome = streamInputOutcome(result)
     if (outcome === 'rejected') {
       floorClaim.current?.rollback()
+    } else if (outcome === 'delivered' && !args.isQueryReply) {
+      noteDesktopBridgeTerminalInput(
+        runtime,
+        args.terminal,
+        () => args.getDesktopBridgeRequesterPeerKey?.(),
+        { text: args.text }
+      )
     }
     return outcome
   } catch (error) {
@@ -222,6 +235,43 @@ export function getTerminalSendGuardRefusedReason(
 export function isTerminalSendGuardNotWritable(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return message.includes('terminal_guard_not_writable')
+}
+
+function noteDesktopBridgeTerminalInput(
+  runtime: { getRuntimeId(): string },
+  terminal: string,
+  getPeerKey: () => string | undefined,
+  input: { enter?: unknown; interrupt?: unknown; text?: string }
+): void {
+  const peerKey = isDesktopBrowserBridgeHostEnabled() ? getPeerKey() : undefined
+  if (
+    peerKey &&
+    (input.enter === true ||
+      input.interrupt === true ||
+      (typeof input.text === 'string' && isPersonTypedTerminalInput(input.text)))
+  ) {
+    noteDesktopBrowserBridgeInputRequester(runtime, { kind: 'terminal', id: terminal }, peerKey)
+  }
+}
+
+export function noteTerminalSendDesktopBridgeRequester(
+  runtime: { getRuntimeId(): string },
+  params: {
+    terminal: string
+    inputKind?: string
+    enter?: unknown
+    interrupt?: unknown
+    text?: string
+  }
+): void {
+  if (params.inputKind !== 'query-reply') {
+    noteDesktopBridgeTerminalInput(
+      runtime,
+      params.terminal,
+      () => getActiveRpcDesktopBridgeRequester()?.peerKey,
+      params
+    )
+  }
 }
 
 export function assertTerminalSendExactPtyBinding(

@@ -15,6 +15,7 @@ import {
   getTerminalSendGuardRefusedReason,
   terminalInputSourceForClient,
   isTerminalSendGuardNotWritable,
+  noteTerminalSendDesktopBridgeRequester,
   resolveMobileFloorClientId,
   validateMobileQueryReplyClientId,
   type MobileInputFloorClaimHolder
@@ -276,6 +277,8 @@ export const TERMINAL_SEND_METHODS = [
         }
         if (result.accepted !== true) {
           mobileFloorClaim.current?.rollback()
+        } else {
+          noteTerminalSendDesktopBridgeRequester(runtime, params)
         }
         if (
           result.accepted === true &&

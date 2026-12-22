@@ -5,6 +5,7 @@ import {
   desktopBrowserBridgeUnroutedMessage,
   type DesktopBrowserBridgeUnroutedReason
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
   MAX_DESKTOP_BROWSER_BRIDGE_AFFINITIES,
   desktopBrowserBridgePeerMatchesDevice,
@@ -117,7 +118,7 @@ export class DesktopBrowserBridgeRoutingState {
   }
 
   pinnedPeerFor(target?: DesktopBrowserBridgeRoutingTarget): string | undefined {
-    return this.resolveTargetPin(target, false).unroutedPeer
+    return this.resolveTargetPin(target ?? getActiveRpcDesktopBridgeRequester(), false).unroutedPeer
   }
 
   selectAttachment<
@@ -286,6 +287,12 @@ export class DesktopBrowserBridgeRoutingState {
 }
 
 const routingStates = new WeakMap<object, DesktopBrowserBridgeRoutingState>()
+
+export function peekDesktopBrowserBridgeRoutingState(runtime: {
+  getRuntimeId(): string
+}): DesktopBrowserBridgeRoutingState | undefined {
+  return routingStates.get(runtime)
+}
 
 export function getDesktopBrowserBridgeRoutingState(runtime: {
   getRuntimeId(): string
