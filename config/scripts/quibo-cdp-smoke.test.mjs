@@ -3,10 +3,9 @@ import {
   createErrorLog,
   describeCdpError,
   findMachineDataLeaks,
-  listTargets,
-  parseSmokeArgs,
-  pickPageTarget
+  parseSmokeArgs
 } from './quibo-cdp-smoke.mjs'
+import { listTargets, pickPageTarget, waitForPageTarget } from './quibo-cdp-smoke-targets.mjs'
 
 describe('CDP target discovery', () => {
   it('picks the app page and skips devtools, workers and targets without a socket', () => {
@@ -30,6 +29,19 @@ describe('CDP target discovery', () => {
     )
     const notOk = () => Promise.resolve({ ok: false, status: 500 })
     await expect(listTargets(9229, notOk)).rejects.toThrow(/HTTP 500/)
+  })
+
+  it('waits through a closed port and an empty target list until the app page exists', async () => {
+    const page = { type: 'page', url: 'app://quibo', webSocketDebuggerUrl: 'ws://app' }
+    const answers = [null, [], [page]]
+    const coldStart = async () => {
+      const targets = answers.shift()
+      if (!targets) {
+        throw new Error('ECONNREFUSED')
+      }
+      return { ok: true, json: async () => targets }
+    }
+    await expect(waitForPageTarget(9229, 5000, coldStart)).resolves.toEqual(page)
   })
 })
 

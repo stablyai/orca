@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Walks the Layout B shell (or the legacy Factory tabs) over CDP and fails on any uncaught page or
-// console error, or on a screen that does not become selected. Each Layout B step waits for its data
-// (up to --ready-timeout-ms); --settle-ms is only extra time to catch late errors.
+// console error, or on a screen that does not become selected. The app's page target and each Layout B
+// step's data are waited for (up to --ready-timeout-ms each), so it can start before the app;
+// --settle-ms is only extra time to catch late errors.
 // Usage: node config/scripts/quibo-cdp-smoke.mjs [--port 9229] [--out-dir <dir>] [--settle-ms 800]
 //   [--ready-timeout-ms 30000] [--theme dark|light|both] [--machines 2 | --notion]
 // --machines 2 adds the All Machines steps, with the second computer slow and then dropped, and
@@ -34,6 +35,8 @@ import {
   buildSelectTaskExpression,
   NOTION_STEPS
 } from './quibo-cdp-smoke-notion.mjs'
+import { POLL_MS, sleep, waitUntilReady } from './quibo-cdp-smoke-ready.mjs'
+import { waitForPageTarget } from './quibo-cdp-smoke-targets.mjs'
 
 export const FACTORY_TABS = [
   'Needs you',
@@ -106,7 +109,6 @@ export const SMOKE_DISPLAY_EXPRESSION = `Boolean(window.api?.e2e?.getConfig().sm
 
 export const SMOKE_VIEWPORT = { width: 1400, height: 900 }
 const THEMES = ['dark', 'light']
-const POLL_MS = 100
 
 export function themesFor(theme) {
   if (theme === 'both') {
@@ -160,34 +162,6 @@ export function parseSmokeArgs(argv) {
     machines: Number(values.machines),
     notion: values.notion
   }
-}
-
-export async function listTargets(port, fetchImpl = fetch) {
-  let response
-  try {
-    response = await fetchImpl(`http://127.0.0.1:${port}/json/list`)
-  } catch (error) {
-    throw new Error(
-      `could not reach CDP on port ${port} (${error.message}); start Quibo with --remote-debugging-port=${port}`
-    )
-  }
-  if (!response.ok) {
-    throw new Error(`CDP /json/list on port ${port} returned HTTP ${response.status}`)
-  }
-  return response.json()
-}
-
-export function pickPageTarget(targets, port) {
-  const page = targets.find(
-    (target) =>
-      target.type === 'page' &&
-      typeof target.webSocketDebuggerUrl === 'string' &&
-      !String(target.url ?? '').startsWith('devtools://')
-  )
-  if (!page) {
-    throw new Error(`no app page target on CDP port ${port}; is Quibo running?`)
-  }
-  return page
 }
 
 function remoteText(arg) {
@@ -438,33 +412,6 @@ async function evaluate(session, expression) {
   return result.value
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
-
-// Resolves to null when `check` stops reporting something pending, or to a timeout message.
-export async function waitUntilReady(check, timeoutMs) {
-  const deadline = Date.now() + timeoutMs
-  let pending = 'no answer from the page'
-  while (Date.now() < deadline) {
-    let timer
-    const expired = new Promise((resolve) => {
-      timer = setTimeout(() => resolve(pending), deadline - Date.now())
-    })
-    try {
-      pending = await Promise.race([check(), expired])
-    } catch (error) {
-      // A reload during a cold start destroys the page context mid-check.
-      pending = error.message
-    } finally {
-      clearTimeout(timer)
-    }
-    if (pending === null) {
-      return null
-    }
-    await sleep(POLL_MS)
-  }
-  return `not ready after ${timeoutMs} ms: ${pending}`
-}
-
 async function runLayoutBStep(session, step, readyTimeoutMs) {
   if (step.run) {
     try {
@@ -531,7 +478,7 @@ export async function runSmoke({
   connect = openCdpSession,
   machineStrings = realMachineStrings()
 }) {
-  const target = pickPageTarget(await listTargets(port, fetchImpl), port)
+  const target = await waitForPageTarget(port, readyTimeoutMs, fetchImpl)
   const session = connect(target.webSocketDebuggerUrl)
   const errorLog = createErrorLog()
   let currentStep = 'attach'
