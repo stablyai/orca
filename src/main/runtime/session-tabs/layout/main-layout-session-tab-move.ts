@@ -75,11 +75,13 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
     if (!translation.ok) {
       throw new Error(translation.code)
     }
+    let skippedSplit = false
     for (const command of translation.commands) {
       if (command.type !== 'moveTab' && command.type !== 'splitGroup') {
         throw new Error('invalid_params')
       }
       if (command.type === 'splitGroup' && isSplitNoOp(workspace, command)) {
+        skippedSplit = true
         continue
       }
       const reply = await this.applyLayoutCommand(command)
@@ -90,7 +92,7 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
         this.selectSplitTab(worktreeId, workspace, command.tabId)
       }
     }
-    return { moved: true }
+    return skippedSplit ? { moved: true, noOp: true } : { moved: true }
   }
 
   /** As the window's drop: the split tab is selected, and its new group is the active one. */

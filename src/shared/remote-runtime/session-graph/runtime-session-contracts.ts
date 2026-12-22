@@ -245,7 +245,8 @@ export type RuntimeMobileSessionTabMove =
       splitDirection: 'left' | 'right' | 'up' | 'down'
     })
 
-export type RuntimeMobileSessionTabMoveResult = { moved: true }
+// `moved` stays true for older clients; `noOp` means a split changed nothing (older hosts omit it).
+export type RuntimeMobileSessionTabMoveResult = { moved: true; noOp?: true }
 
 /** `session.tabs.reopenClosed`: the newest user-closed tab came back as `tabId`, or none was left.
  *  'client': it was the asking desktop's own browser tab, which that desktop makes again itself. */

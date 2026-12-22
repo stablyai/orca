@@ -16,6 +16,7 @@ import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { RuntimeTerminalRename } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isPaneColumnSplitDropNoOp } from '../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import { windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithMainLayoutTabMoves {
@@ -181,6 +182,21 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
         tabOrder
       })
       return { moved: true }
+    }
+    if (move.kind === 'split') {
+      const source = snapshot.tabGroups?.find((group) => group.tabOrder.includes(hostTabId))
+      if (
+        source &&
+        isPaneColumnSplitDropNoOp({
+          sourceGroupId: source.id,
+          targetGroupId: move.targetGroupId,
+          splitDirection: move.splitDirection,
+          sourceTabCount: source.tabOrder.length,
+          layout: snapshot.tabGroupLayout ?? undefined
+        })
+      ) {
+        return { moved: true, noOp: true }
+      }
     }
     this.notifier.moveSessionTab(worktreeId, {
       ...move,

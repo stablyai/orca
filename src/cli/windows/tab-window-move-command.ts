@@ -10,7 +10,10 @@ import type {
   WindowMoveTabsRequest,
   WindowOwnershipListResult
 } from '../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeMobileSessionTabsResult } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionTabMoveResult,
+  RuntimeMobileSessionTabsResult
+} from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
@@ -19,7 +22,11 @@ import {
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { isPaneColumnSplitDropNoOp } from '../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import type { GroupSide } from '../../shared/workspace-layout/workspace-layout-command-types'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getOptionalStringFlagAllowingEmpty,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -38,13 +45,16 @@ type TabMoveTarget =
 
 function readMoveTarget(flags: Map<string, string | boolean>): TabMoveTarget {
   const windowSelector = getOptionalStringFlag(flags, 'window')
-  const split = getOptionalStringFlag(flags, 'split')
-  const of = getOptionalStringFlag(flags, 'of')
+  const split = getOptionalStringFlagAllowingEmpty(flags, 'split')
+  const of = getOptionalStringFlagAllowingEmpty(flags, 'of')
   if (split !== undefined && !isBrowserTabSplitDirection(split)) {
     throw new RuntimeClientError('invalid_argument', '--split must be right, left, down, or up')
   }
   if (of !== undefined && split === undefined) {
     throw new RuntimeClientError('invalid_argument', '--of only applies with --split.')
+  }
+  if (of === '') {
+    throw new RuntimeClientError('invalid_argument', '--of needs a tab id.')
   }
   const targets: TabMoveTarget[] = [
     ...(split ? [{ kind: 'split', direction: split, of } as const] : []),
@@ -140,13 +150,19 @@ async function runTabSplit(
         : `Tab ${moved.tabId} is already in a pane of its own on that side.`
     )
   }
-  const response = await client.call('session.tabs.move', {
+  const response = await client.call<RuntimeMobileSessionTabMoveResult>('session.tabs.move', {
     worktree: `id:${moved.snapshot.worktree}`,
     tabId: moved.tabId,
     targetGroupId: beside.group.id,
     kind: 'split',
     splitDirection: target.direction
   })
+  if (response.result.noOp) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Split had no effect; the layout changed since it was read. Run the command again.'
+    )
+  }
   printResult(
     {
       ...response,

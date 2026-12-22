@@ -98,7 +98,7 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
     if (!split) {
       // Renderer treats an unsplittable drop (e.g. last tab onto its own group)
       // as a no-op; mirror that instead of churning the snapshot.
-      return { moved: true }
+      return { moved: true, noOp: true }
     }
     const groups = withSelectedTabs(snapshot.tabGroups ?? [], split.groups, hostTabId)
     // Top-level selection follows the new group's, so Home placement on store cannot reclaim focus.
