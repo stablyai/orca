@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import type { ILink, Terminal } from '@xterm/xterm'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { shouldSuppressTerminalModifierKeyboardEvent } from '../../input/keyboard/xterm-bypass-policy'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { resolveTerminalHttpLinkSourceOwner } from './terminal-http-link-source-owner'
@@ -44,6 +45,14 @@ export function TerminalUrlHover({
     const dismiss = () => {
       clearHover()
       setPreview(null)
+    }
+    const dismissFromScrollOrResize = () => {
+      const pane = terminal.element?.closest<HTMLElement>('.pane[data-active-pane]')
+      // Removing a focused card drops focus to <body>, losing whatever is typed next.
+      if (pane && contentRef.current?.matches(':focus-within')) {
+        focusPanePreservingOverlays({ container: pane, terminal })
+      }
+      dismiss()
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
@@ -111,10 +120,10 @@ export function TerminalUrlHover({
         current = { controller: new AbortController(), href, range }
         const { signal } = current.controller
         terminal.element?.addEventListener('pointerdown', dismiss, { signal, capture: true })
-        const scroll = terminal.onScroll(dismiss)
+        const scroll = terminal.onScroll(dismissFromScrollOrResize)
         signal.addEventListener('abort', () => scroll.dispose())
         window.addEventListener('blur', dismiss, { signal })
-        window.addEventListener('resize', dismiss, { signal })
+        window.addEventListener('resize', dismissFromScrollOrResize, { signal })
         window.addEventListener('keydown', onKeyDown, { signal, capture: true })
         const { clientX } = event
         openTimer = window.setTimeout(() => {

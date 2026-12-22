@@ -53,7 +53,7 @@ it('runs a fresh setup after joining one already underway', async () => {
   try {
     const olderSetup = router.prepareAccount('acct-1')
     await firstStarted
-    const freshSetup = router.prepareAccount('acct-1', true)
+    const freshSetup = router.prepareAccount('acct-1', 'refresh')
     expect(runSetup).toHaveBeenCalledTimes(1)
 
     releaseFirstSetup()
@@ -85,7 +85,7 @@ it('does not make registration depend on settings sync success', async () => {
 
   try {
     await expect(router.prepareAccount('acct-1')).resolves.toContain('acct-1')
-    await expect(router.prepareAccount('acct-1', false, true)).rejects.toThrow()
+    await expect(router.prepareAccount('acct-1', 'refresh')).rejects.toThrow()
   } finally {
     rmSync(dataRoot, { recursive: true, force: true })
   }
