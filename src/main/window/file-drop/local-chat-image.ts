@@ -1,7 +1,10 @@
 import { basename } from 'node:path'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
 import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { realpathWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
+import {
+  lstatWithoutArchiveLock,
+  realpathWithoutArchiveLock
+} from '../../filesystem/asar-transparent-fs'
 import {
   openLocalRegularFile,
   readImageFileSignature
@@ -12,7 +15,11 @@ import type { AgentSessionAttachmentStore } from '../../native-chat/agent-sessio
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import { streamCheckedDragTempSource } from './checked-drag-temp-source'
+import {
+  DropCopyError,
+  isSameSnapshot,
+  streamCheckedDragTempSource
+} from './checked-drag-temp-source'
 import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../shared/file-import/native-file-drop-preparation'
 import { MAX_PENDING_DRAG_TEMP_COPIES, rejectOnDropAbort } from './dropped-path-preparation'
 
@@ -54,13 +61,22 @@ export async function storeLocalChatImage(
         throw new Error('Chat attachment storage is unavailable')
       }
       const original = parseAgentSessionAttachmentStorePath(attachments.rootDir, path)
-      if (original) {
+      if (original && snapshot.ino !== 0) {
         const [root, actual] = await Promise.all([
           realpathWithoutArchiveLock(attachments.rootDir),
           realpathWithoutArchiveLock(windowsFsPath(approved))
         ])
         const resolved = parseAgentSessionAttachmentStorePath(root, actual)
         if (resolved?.uploadId === original.uploadId && resolved.name === original.name) {
+          const current = await lstatWithoutArchiveLock(windowsFsPath(path))
+          signal.throwIfAborted()
+          if (
+            !current.isFile() ||
+            current.ctimeMs !== snapshot.ctimeMs ||
+            !isSameSnapshot(snapshot, current)
+          ) {
+            throw new DropCopyError('changed')
+          }
           return path
         }
       }

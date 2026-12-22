@@ -70,7 +70,7 @@ async function prepareMessageDraft(
   const tab = controller.activeSessionTab
   const attachmentSessionId =
     phoneAttachments && tab?.type === 'agent-session' ? tab.sessionId : null
-  let connId: Promise<string | null> | null = null
+  let connection: Promise<string | null> | undefined
   let reconnectDeadline: number | undefined
   let uncopyableImages = 0
   // A message can contain more images than the host has upload slots.
@@ -84,14 +84,13 @@ async function prepareMessageDraft(
     const client = controller.client
     if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && client) {
       try {
-        if (!attachmentSessionId) {
-          connId ??= controller.getActiveWorktreeConnectionId()
-        }
+        connection ??= controller.getActiveWorktreeConnectionId()
+        const connectionId = await connection
         return {
           ...block,
           path: await saveMobileChatImage(client, block.url, {
-            attachmentSessionId,
-            connectionId: await connId,
+            attachmentSessionId: connectionId ? null : attachmentSessionId,
+            connectionId,
             waitForReconnect: () => {
               reconnectDeadline ??= Date.now() + NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
               return waitForRpcClientReconnected(
