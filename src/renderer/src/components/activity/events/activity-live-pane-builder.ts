@@ -2,7 +2,10 @@ import type { StructuredTab } from '@/components/native-chat/session/status/stru
 import type { Translate } from '@/i18n/use-translate'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  hasUnsettledOrchestrationDispatch,
+  type AgentStatusEntry
+} from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { parseAgentStatusPaneIdentity } from '../../../../../shared/agent-status/identity/agent-status-worktree-attribution'
 import { agentRowStateDecaysAfter } from '../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
@@ -144,6 +147,15 @@ export function buildLiveActivityPaneSlot(
     ctx.cache,
     seenCacheKeys
   )
+  // A deleted checkout has no tab to open. Retain its history and any active assignment.
+  const orphanedChat =
+    owner.missingWorktree &&
+    isChatPane &&
+    entry.state === 'done' &&
+    !entry.structuredHostOwned &&
+    !hasLivePty &&
+    !hasUnsettledOrchestrationDispatch(orchestration) &&
+    !hasUnsettledOrchestrationDispatch(build.rowEntry.orchestration)
   const rawDecaysAfter = agentRowStateDecaysAfter(entry)
   return {
     cacheKey,
@@ -164,6 +176,6 @@ export function buildLiveActivityPaneSlot(
     // Already-stale rows stay stale while the clock moves forward.
     decaysAfter:
       rawDecaysAfter !== undefined && rawDecaysAfter >= args.now ? rawDecaysAfter : undefined,
-    build
+    build: orphanedChat ? null : build
   }
 }
