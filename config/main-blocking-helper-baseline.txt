@@ -1027,7 +1027,7 @@
 4 src/main/runtime/agent-senders/runtime-agent-sender-history-triggers.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/runtime/agent-senders/runtime-agent-sender-worker-history.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
-1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts # claude launch plus the zcode adapter join (one-shot probes)
+1 src/main/runtime/agent-session/installation/structured-agent-codex-adapter.ts # codex adapter construction with the zcode adapter join moved here from structured-agent-runtime-registrations (one-shot probes)
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts
 2 src/main/runtime/agent-session/model-catalog/structured-agent-model-catalog-discovery.ts # zcode probe joins the codex catalog startup

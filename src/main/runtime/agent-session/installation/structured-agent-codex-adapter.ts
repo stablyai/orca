@@ -10,8 +10,10 @@ import {
   composeStructuredLaunch,
   structuredAgentLaunchSources
 } from '../launch/structured-agent-launch-composition'
-import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
-import type { StructuredAgentRuntimeAdapter } from './structured-agent-runtime-registration-types'
+import type {
+  StructuredAgentAdapterContext,
+  StructuredAgentRuntimeAdapter
+} from './structured-agent-runtime-registration-types'
 import { codexAtRestSkillRoots } from './structured-agent-at-rest-discovery'
 
 export function savedProviderTurns(context: StructuredAgentAdapterContext): SavedProviderTurnReads {
