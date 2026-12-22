@@ -1,5 +1,6 @@
 import type { NativeChatComposerDraftJournalSnapshot } from './native-chat-composer-draft-journal'
 import { isStablePaneId, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
@@ -14,14 +15,42 @@ import {
 import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 
 type Edit = { scope: string; before: Draft | null; draft: Draft; fallback?: Draft | null }
+type Previous = Draft | (Omit<Draft, 'text'> & { insertAt: number; inserted: string })
 export type PaneTransfer = {
   id: string
   from: string[]
   shown: Draft
   edits?: Edit[]
-  previous?: Record<string, Draft>
+  previous?: Record<string, Previous>
   hadDestination?: boolean
   cleared?: Record<string, number | undefined>
+}
+
+/** Pending keystrokes can share a large pasted prompt. Keep one copy of its text. */
+function previousRevision(draft: Draft, shown: Draft): Previous {
+  const { text, ...fields } = draft
+  const edit = textLeftAfterSubmission(text, shown.text)
+  return edit && edit.text.length + 32 < text.length
+    ? { ...fields, insertAt: edit.from, inserted: edit.text }
+    : draft
+}
+
+function readPrevious(value: unknown, shown: Draft): Draft | null {
+  if (value && typeof value === 'object' && 'insertAt' in value && 'inserted' in value) {
+    const { insertAt, inserted } = value
+    if (
+      typeof insertAt !== 'number' ||
+      !Number.isInteger(insertAt) ||
+      insertAt < 0 ||
+      insertAt > shown.text.length ||
+      typeof inserted !== 'string'
+    ) {
+      return null
+    }
+    const text = shown.text.slice(0, insertAt) + inserted + shown.text.slice(insertAt)
+    return parseStoredNativeChatComposerDraft({ ...value, text })
+  }
+  return parseStoredNativeChatComposerDraft(value)
 }
 
 export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | undefined {
@@ -69,12 +98,12 @@ export function parsePaneTransfer(scope: string, raw: unknown): PaneTransfer | u
     'cleared' in raw && raw.cleared && typeof raw.cleared === 'object'
       ? Object.fromEntries(Object.entries(raw.cleared).filter(([, at]) => typeof at === 'number'))
       : undefined
-  const previous: Record<string, Draft> = {}
+  const previous: Record<string, Previous> = {}
   if ('previous' in raw && raw.previous && typeof raw.previous === 'object') {
     for (const [key, value] of Object.entries(raw.previous)) {
-      const draft = parseStoredNativeChatComposerDraft(value)
+      const draft = readPrevious(value, shown)
       if (draft && isStablePaneId(key)) {
-        previous[key] = draft
+        previous[key] = previousRevision(draft, shown)
       }
     }
   }
@@ -120,10 +149,10 @@ export function paneTransferToJournal(
   const shown = savedForm(last.installed) ?? { text: '', images: [], savedAt: at }
   const move = { id: change.transfer.id, from: [...retire.keys()], shown }
   if (draft) {
-    const previous: Record<string, Draft> = {}
+    const previous: Record<string, Previous> = {}
     for (let prior = change.transfer.previous; prior; prior = prior.transfer?.previous) {
       if (prior.transfer && prior.draft) {
-        previous[prior.transfer.id] = prior.draft
+        previous[prior.transfer.id] = previousRevision(prior.draft, shown)
       }
     }
     return { ...move, edits, previous, hadDestination: !!last.destination }
@@ -181,15 +210,13 @@ export function replayPaneTransfer(
   let pending = false
   const write = (scope: string, next: Draft | null) => {
     // One write can contain edits from several windows' pending transfers.
-    const ids = replayedPaneEdits.get(scope)?.ids ?? []
-    if (!ids.includes(id)) {
-      ids.push(id)
-    }
+    const steps = replayedPaneEdits.get(scope)?.steps ?? new Map<string, Draft | null>()
+    steps.set(id, next)
     replayedPaneEdits.set(scope, {
       before: null,
       at: next?.savedAt ?? at,
       cleared: !next,
-      ids
+      steps
     })
     if (!next) {
       removedAt.set(scope, at)
@@ -232,7 +259,8 @@ export function replayPaneTransfer(
   const scope = transfer.from.find((key) => drafts.get(key) || applied(key)) ?? destination
   if (!applied(scope)) {
     const current = drafts.get(scope) ?? null
-    const result = rebasePaneDraft(previous?.[1] ?? transfer.shown, entry.draft, current)
+    const before = previous && readPrevious(previous[1], transfer.shown)
+    const result = rebasePaneDraft(before ?? transfer.shown, entry.draft, current)
     write(scope, result && { ...result, savedAt: at })
   }
   return pending

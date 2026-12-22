@@ -50,9 +50,11 @@ it('keeps a draft with the same live pane across two frames and a failed first r
     [2, 'second'],
     [3, 'last']
   ] as const) {
-    const layout = makeLayout(WT, [pane('live', 1), { leafId: LEAF_B, ptyId: 'replacement' }], {
-      root: SPLIT_ROOT
-    })
+    const layout = makeLayout(
+      WT,
+      [pane('live', 1), { leafId: LEAF_B, ptyId: seq === 2 ? 'old' : 'replacement' }],
+      { root: SPLIT_ROOT }
+    )
     layout.tabs[0] = { ...layout.tabs[0]!, id, entityId: id }
     layout.groups[0]!.tabIds = [id]
     await emit({ type: 'snapshot', epoch: 'epoch-1', seq, workspaces: [{ key: WT, layout }] })

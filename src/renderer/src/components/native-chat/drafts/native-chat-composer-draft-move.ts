@@ -14,6 +14,7 @@ import {
 } from './native-chat-composer-draft-load'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
+  pendingPaneDraftRecoveries,
   previousPaneDrafts,
   rememberPaneDraftMove,
   preparePaneDraftMove
@@ -61,7 +62,7 @@ function hasDraftOrAttachments(scope: string): boolean {
 
 // A restarted process cannot claim the previous terminal's draft automatically.
 function previousPaneDraft(to: string) {
-  if (!previousPaneDrafts.size || hasLocalChange(to) || hasDraftOrAttachments(to)) {
+  if (!previousPaneDrafts.size) {
     return
   }
   const pane = parsePaneKey(to)
@@ -108,7 +109,13 @@ function previousPaneDraft(to: string) {
       leafId: pane.leafId,
       ptyId: owner.panePtyId
     }
-    found = { move, draft, copyOnly: !saved.worktreeId || !saved.executionHostId }
+    const copyOnly =
+      !saved.worktreeId ||
+      !saved.executionHostId ||
+      hasLocalChange(to) ||
+      hasDraftOrAttachments(to) ||
+      !!readNativeChatReplyTarget(to)
+    found = { move, draft, copyOnly }
   }
   return found
 }
@@ -192,7 +199,7 @@ function movePendingInput(from: string, to: string): void {
   }
 }
 
-export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest): void {
+export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest, host?: string): void {
   const { from, to } = terminalLeafMovePaneKeys(move)
   if (from === to) {
     return
@@ -205,6 +212,13 @@ export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest): void {
     previous = rememberPaneDraftMove(from, to)
   }
   if (awaitingDraft) {
+    if (!load.editedBeforeLoad.has(from)) {
+      pendingPaneDraftRecoveries().set(from, {
+        worktreeId: move.worktreeId,
+        ptyId: move.ptyId ?? undefined,
+        executionHostId: host ?? resolveNativeChatComposerDraftOwner(to)?.executionHostId
+      })
+    }
     void hydrateNativeChatComposerDrafts()
   }
   const reply = readNativeChatReplyTarget(from)

@@ -94,12 +94,11 @@ export function createIndexedDbNativeChatComposerDraftStorage(
         source.onsuccess = () => sources.set(key, source.result)
       }
       // Another renderer can finish the same recovery between loadAll and this transaction.
-      const prior = retire
-        ? []
-        : receipts.map((id) => [
-            drafts.get([RECEIPT, id]),
-            drafts.get([RECEIPT, id.split(':', 1)[0]!])
-          ])
+      const prior = receipts.map((id) =>
+        id.includes(':')
+          ? [drafts.get([RECEIPT, id]), drafts.get([RECEIPT, id.split(':', 1)[0]!])]
+          : undefined
+      )
       const read = drafts.get(scopeKey)
       let failure: { error: unknown } | undefined
       // Why inside the read's callback: the write must land in the same transaction as the read.
@@ -108,8 +107,7 @@ export function createIndexedDbNativeChatComposerDraftStorage(
           const next = apply(
             read.result,
             sources,
-            prior.length > 0 &&
-              prior.every((pair) => pair.some((request) => request.result != null))
+            new Set(receipts.filter((_, i) => prior[i]?.some((request) => request.result != null)))
           )
           if (next === undefined) {
             return

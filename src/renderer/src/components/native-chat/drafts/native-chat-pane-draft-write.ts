@@ -30,7 +30,7 @@ import {
 
 // The next queued edit is relative to what the user saw before the previous transaction settled.
 type WriteKey = CopiedPaneDraft['origin'] | ReplayedPaneEdit
-type Revision = { scope: string; input: Draft | null; at: number | undefined }
+type Revision = { scope: string; input: Draft | null; submittedAt: number; at: number | undefined }
 const written = new WeakMap<WriteKey, Revision>()
 const pendingWrites = new WeakMap<WriteKey, Revision>()
 
@@ -38,14 +38,33 @@ function latestRevision(key: WriteKey) {
   return pendingWrites.get(key) ?? written.get(key)
 }
 
-function latestDraft(stored: Draft | null, local?: PendingPaneEdit): Draft | null {
-  return hasPendingPaneEdit(local)
-    ? rebasePaneDraft(
-        local.base.before && savedForm(local.base.before),
-        savedForm(local.draft),
-        stored
-      )
-    : stored
+/** Exclude just the edits another renderer committed since our startup read. */
+function replayBase(scope: string, replay: ReplayedPaneEdit, committed: ReadonlySet<string>) {
+  let before = replay.before
+  let shown = before
+  for (const [id, next] of replay.steps) {
+    if (committed.has(`${id}:${scope}`)) {
+      before = rebasePaneDraft(shown, next, before)
+    }
+    shown = next
+  }
+  return before
+}
+
+function latestDraft(
+  stored: Draft | null,
+  local: PendingPaneEdit | undefined,
+  receipts: ReadonlySet<string>
+): Draft | null {
+  if (!hasPendingPaneEdit(local)) {
+    return stored
+  }
+  const replay = replayedPaneEdits.get(local.scope)
+  const before =
+    replay === local.base
+      ? replayBase(local.scope, replay, receipts)
+      : local.base.before && savedForm(local.base.before)
+  return rebasePaneDraft(before, savedForm(local.draft), stored)
 }
 
 function resolveTransfer(
@@ -53,7 +72,8 @@ function resolveTransfer(
   input: Draft | null,
   destination: Draft | null,
   sources: ReadonlyMap<string, unknown>,
-  retire: ReadonlyMap<string, CopiedPaneDraft>
+  retire: ReadonlyMap<string, CopiedPaneDraft>,
+  receipts: ReadonlySet<string>
 ): Draft | null {
   const last = [...retire.values()].at(-1)
   if (!last) {
@@ -72,7 +92,7 @@ function resolveTransfer(
   for (const [key, copy] of retire) {
     const source = parseStoredNativeChatComposerDraft(sources.get(key))
     const local = key === copy.origin.scope ? copy.origin.pending : pending
-    const latest = committed && !following ? source : latestDraft(source, local)
+    const latest = committed && !following ? source : latestDraft(source, local, receipts)
     if (latest) {
       incoming = incoming ? joinPaneDrafts(latest, incoming) : latest
     }
@@ -85,7 +105,7 @@ function resolveTransfer(
   }
   const local =
     !committed && last.origin.scope === scope ? last.origin.pending : last.pendingDestination
-  const held = committed && !following ? destination : latestDraft(destination, local)
+  const held = committed && !following ? destination : latestDraft(destination, local, receipts)
   const latest = incoming ? joinPaneDrafts(held, incoming) : held
   return rebasePaneDraft(shown && savedForm(shown), input, latest && savedForm(latest))
 }
@@ -103,10 +123,10 @@ export async function writeMovedPaneDraft(
     await Promise.all(earlier)
   }
   let result = input
-  const transferId = change.transfer?.id ?? replay?.ids.at(-1)
+  const transferId = change.transfer?.id ?? (replay && [...replay.steps.keys()].at(-1))
   const receipts = change.transfer ? [change.transfer.id] : []
   for (const key of [scope, ...(retire?.keys() ?? [])]) {
-    for (const id of replayedPaneEdits.get(key)?.ids ?? []) {
+    for (const id of replayedPaneEdits.get(key)?.steps.keys() ?? []) {
       receipts.push(`${id}:${key}`)
     }
   }
@@ -114,29 +134,33 @@ export async function writeMovedPaneDraft(
   for (const copy of retire?.values() ?? []) {
     keys.add(copy.origin)
   }
-  const revision: Revision = { scope, input, at: undefined }
+  const revision: Revision = { scope, input, submittedAt: change.at, at: undefined }
   let superseded = false
   try {
     await nativeChatComposerDraftStorage().update(
       scope,
       (stored, sources, committed) => {
-        // A return to a previous tab cancels its retirement, even for a queued transaction.
+        // A delayed transaction can outlive a return to the source or a newer save.
         if (
-          retire &&
-          [...retire].some(([from, copy]) => deferredRemovals.get(from)?.pane !== copy)
+          (retire &&
+            [...retire].some(([from, copy]) => deferredRemovals.get(from)?.pane !== copy)) ||
+          [...keys].some((key) => (latestRevision(key)?.submittedAt ?? -Infinity) > change.at)
         ) {
           superseded = true
           return undefined
         }
         const current = parseStoredNativeChatComposerDraft(stored)
         if (retire) {
-          result = resolveTransfer(scope, input, current, sources, retire)
+          result = resolveTransfer(scope, input, current, sources, retire, committed)
         } else if (replay) {
           const previous = latestRevision(replay)
           const before =
-            previous && previous.at === current?.savedAt ? previous.input : replay.before
+            previous && previous.at === current?.savedAt
+              ? previous.input
+              : replayBase(scope, replay, committed)
           result =
-            (committed || (replay.ids.length === 1 && current?.paneTransferId === transferId)) &&
+            (committed.size === replay.steps.size ||
+              (replay.steps.size === 1 && current?.paneTransferId === transferId)) &&
             change.at === replay.at
               ? current
               : rebasePaneDraft(before, input, current)

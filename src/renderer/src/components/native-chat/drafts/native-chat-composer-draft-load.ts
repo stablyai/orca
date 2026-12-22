@@ -9,11 +9,13 @@ import {
 } from './native-chat-pane-draft-edits'
 import { expiredPaneDraftReceipts } from './native-chat-pane-draft-journal'
 import {
+  deferPaneDraftToFrame,
   forgetPaneDraftMove,
   noteSavedPaneDraft,
   ownerForDraftSave,
   paneDraftsLoaded,
   pendingPaneDraftMoves,
+  pendingPaneDraftRecoveries,
   resetPaneDraftMovesForTests
 } from './native-chat-pane-draft-moves'
 import {
@@ -26,6 +28,7 @@ import {
   nativeChatDraftPositions,
   notifyScope,
   records,
+  resolveNativeChatComposerDraftOwner,
   reconcileRestoredImageChecks,
   type DraftRecord,
   type NativeChatDraftPosition
@@ -105,6 +108,29 @@ type DraftLoadResult = {
   position?: NativeChatDraftPosition
 }
 
+/** A later frame can replace the shell while its draft is still loading. */
+function verifyMovedPane(from: string, to: string, draft: StoredNativeChatComposerDraft): boolean {
+  const pending = pendingPaneDraftRecoveries()
+  const move = pending.get(from)
+  const live = resolveNativeChatComposerDraftOwner(to)
+  if (
+    !move?.ptyId ||
+    live?.panePtyId !== move.ptyId ||
+    live.workspaceId !== move.worktreeId ||
+    (move.executionHostId && move.executionHostId !== live.executionHostId) ||
+    (draft.owner &&
+      (draft.owner.workspaceId !== live.workspaceId ||
+        (draft.owner.panePtyId && draft.owner.panePtyId !== live.panePtyId) ||
+        draft.owner.executionHostId !== live.executionHostId))
+  ) {
+    // Keep the checkpoint. The layout may publish the original binding separately.
+    deferPaneDraftToFrame(from)
+    return false
+  }
+  pending.delete(from)
+  return true
+}
+
 function applyLoaded(
   loaded: ReadonlyMap<string, unknown>,
   readAtSequence: number,
@@ -155,7 +181,7 @@ function applyLoaded(
     if (changed) {
       rememberPaneEdit(scopeKey, draft, stored)
     }
-    if (destination) {
+    if (destination && verifyMovedPane(scopeKey, destination, draft)) {
       if (changed) {
         dirtyScopes.add(scopeKey)
       }

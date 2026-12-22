@@ -14,6 +14,7 @@ import {
 } from '../attachments/chips/native-chat-pending-attachment-cache'
 import { replayNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
 import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
+import { setNativeChatComposerDraftOwnerResolver } from './native-chat-composer-draft-memory'
 import { moveNativeChatPaneDraft } from './native-chat-composer-draft-move'
 import {
   nativeChatComposerDraftWriteSettled,
@@ -33,13 +34,9 @@ import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset
 
 const from = 'old:11111111-1111-4111-8111-111111111111'
 const to = 'new:11111111-1111-4111-8111-111111111111'
-const move = {
-  worktreeId: WT,
-  sourceTabId: 'old',
-  targetTabId: 'new',
-  leafId: LEAF_A,
-  ptyId: 'live'
-}
+const source = { worktreeId: WT, sourceTabId: 'old', leafId: LEAF_A, ptyId: 'live' }
+const move = { ...source, targetTabId: 'new' }
+const live = { workspaceId: WT, executionHostId: 'local', panePtyId: 'live' } as const
 
 afterEach(() => {
   clearNativeChatComposerDraftsForTests()
@@ -50,6 +47,7 @@ it('keeps an unread draft and a pending paste when its former tab closes', async
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'Waiting', images: [], savedAt: 1 })
   setNativeChatComposerDraftStorageForTests(storage)
+  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? live : undefined))
   const loading = hydrateNativeChatComposerDrafts()
   appendToNativeChatComposerDraft(from, { text: 'Early addition' })
   addNativeChatPendingAttachment(from, { id: 'paste', path: '', pending: true })
@@ -76,6 +74,7 @@ it.each([
     storage.drafts.set(from, initial)
     storage.refuseWrites = true
     setNativeChatComposerDraftStorageForTests(storage)
+    setNativeChatComposerDraftOwnerResolver((key) => (key === to ? live : undefined))
     moveNativeChatPaneDraft(move)
     await hydrateNativeChatComposerDrafts()
     await nativeChatComposerDraftWritesSettled()
@@ -207,13 +206,17 @@ it('retries the unfinished half of a clear even when another transfer also edits
   storage.update = update
   storage.drafts.set(from, { ...draft, text: 'Sent again', savedAt: 4 })
   setNativeChatComposerDraftStorageForTests(storage)
-  await hydrateNativeChatComposerDrafts()
+  const retry = hydrateNativeChatComposerDrafts()
+  // A second window finishes just the clear after the read and adds its own suffix.
+  const receipt = `aaaa1111-0000-4000-8000-000000000001:${to}`
+  await update(to, () => ({ ...draft, text: 'More?', savedAt: 4 }), undefined, [receipt])
+  await retry
   await nativeChatComposerDraftWritesSettled()
   expect(
     Object.fromEntries([...storage.drafts].map(([scope, saved]) => [scope, saved.text]))
   ).toEqual({
     [from]: 'Sent again',
-    [to]: 'More!'
+    [to]: 'More?!'
   })
 })
 
@@ -287,14 +290,15 @@ it.each([true, false])(
   'only applies input missing from a committed transfer after restart (last save refused = %s)',
   async (refused) => {
     const storage = createMemoryNativeChatComposerDraftStorage()
-    storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+    const first = 'First'.repeat(45_000)
+    storage.drafts.set(from, { text: first, images: [], savedAt: 1 })
     setNativeChatComposerDraftStorageForTests(storage)
     await hydrateNativeChatComposerDrafts()
-    updateNativeChatComposerDraft(from, { text: 'First edit' }, 'deferred')
+    updateNativeChatComposerDraft(from, { text: `${first} edit` }, 'deferred')
     storage.drafts.set(from, { text: 'Other', images: [], savedAt: 2 })
     moveNativeChatPaneDraft(move)
     storage.refuseWrites = refused
-    updateNativeChatComposerDraft(to, { text: 'First edit!' }, 'immediate')
+    updateNativeChatComposerDraft(to, { text: `${first} edit!` }, 'immediate')
 
     // Capture the journal before the storage callbacks acknowledge the move.
     window.dispatchEvent(new Event('pagehide'))

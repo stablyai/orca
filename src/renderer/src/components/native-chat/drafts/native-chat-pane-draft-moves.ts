@@ -101,6 +101,10 @@ export function pendingPaneDraftMoves(): ReadonlyMap<string, string> {
   return moves
 }
 
+export function deferPaneDraftToFrame(from: string): void {
+  moves.delete(from)
+}
+
 function rememberCheckpoint(scope: string, key: string): void {
   const keys = checkpoints.get(scope) ?? []
   keys.push(key)
@@ -289,10 +293,11 @@ export function confirmDraftRemovals(
         continue
       }
       dirtyScopes.delete(source)
-      const replayIds = replayedPaneEdits.get(source)?.ids
+      const replay = replayedPaneEdits.get(source)
+      const ids = replay && [...replay.steps.keys()]
       replayedPaneEdits.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, replayIds)
+      pruneNativeChatComposerDraftJournal(source, retired.sourceAt, ids)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {

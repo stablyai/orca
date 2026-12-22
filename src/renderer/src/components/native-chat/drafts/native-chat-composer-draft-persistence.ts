@@ -110,7 +110,7 @@ function persist(scopeKey: string): void {
         : storage.remove([scopeKey])
   const written = write.then(
     () => {
-      confirm(scopeKey, change, replay?.ids)
+      confirm(scopeKey, change, replay && [...replay.steps.keys()])
       return true
     },
     (error: unknown) => {

@@ -153,7 +153,7 @@ export function followFramePaneMoves(
             continue
           }
           after.transferAgentPaneAuthority({ fromPaneKey: from, toPaneKey: to, ptyId })
-          moveNativeChatPaneDraft(move)
+          moveNativeChatPaneDraft(move, tab.executionHostId)
         }
       }
     }

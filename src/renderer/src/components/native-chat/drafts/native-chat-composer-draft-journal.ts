@@ -43,6 +43,16 @@ function isAddition(entry: JournalEntry): entry is AdditionEntry {
   return 'addition' in entry
 }
 
+function draftCost(entry: DraftEntry): number {
+  const size = JSON.stringify(entry).length + 1
+  if (!entry.transfer || !entry.draft) {
+    return size
+  }
+  // One transfer may need the input, the preview and both sides of two pending edits.
+  const input = JSON.stringify({ ...entry, transfer: undefined }).length + 1
+  return Math.max(input, Math.ceil(size / 6))
+}
+
 function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
   if (!isRecord(entry)) {
     return []
@@ -223,7 +233,7 @@ export function journalNativeChatComposerDraftChanges(
     if (isAddition(entry) || (entry.transfer && !entry.draft)) {
       continue
     }
-    const size = JSON.stringify(entry).length + 1
+    const size = draftCost(entry)
     used += size
     if (replaceable(entry)) {
       space.set(entry.scopeKey, (space.get(entry.scopeKey) ?? 0) + size)
@@ -232,7 +242,7 @@ export function journalNativeChatComposerDraftChanges(
   const added = new Map<string, DraftEntry>()
   const transferred = new Map<string, DraftEntry>()
   const bySize = [...edits.values()]
-    .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
+    .map((entry) => ({ entry, size: draftCost(entry) }))
     .sort((left, right) => left.size - right.size)
   for (const { entry, size } of bySize) {
     const remaining = used - (space.get(entry.scopeKey) ?? 0)
@@ -300,7 +310,7 @@ export function pruneNativeChatComposerDraftJournal(
       if (!isAddition(entry) && entry.transfer) {
         const { id } = entry.transfer
         if (transferIds?.includes(id)) {
-          return [...replayedPaneEdits.values()].some((edit) => edit.ids.includes(id))
+          return [...replayedPaneEdits.values()].some((edit) => edit.steps.has(id))
         }
         if (entry.run !== THIS_RUN) {
           return true

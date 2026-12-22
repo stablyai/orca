@@ -79,7 +79,7 @@ export type NativeChatComposerDraftStorage = {
     apply: (
       stored: unknown,
       sources: ReadonlyMap<string, unknown>,
-      committed?: boolean
+      committed: ReadonlySet<string>
     ) => StoredNativeChatComposerDraft | null | undefined,
     retire?: Iterable<string>,
     receipts?: readonly string[]
@@ -126,7 +126,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       apply: (
         stored: unknown,
         sources: ReadonlyMap<string, unknown>,
-        committed?: boolean
+        committed: ReadonlySet<string>
       ) => StoredNativeChatComposerDraft | null | undefined,
       retire?: Iterable<string>,
       receipts: readonly string[] = []
@@ -141,8 +141,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       const next = apply(
         drafts.get(scopeKey),
         sources,
-        receipts.length > 0 &&
-          receipts.every((id) => committed.has(id) || committed.has(id.split(':', 1)[0]!))
+        new Set(receipts.filter((id) => committed.has(id) || committed.has(id.split(':', 1)[0]!)))
       )
       if (next === undefined) {
         return Promise.resolve()
