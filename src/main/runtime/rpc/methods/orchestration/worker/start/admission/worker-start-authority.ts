@@ -18,24 +18,63 @@ import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestratio
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
-import { grantedSenderRun } from '../../../../../../orchestration/db/runs/run-sender-grants'
+import {
+  grantedSenderRun,
+  requireGrantedSenderRun
+} from '../../../../../../orchestration/db/runs/run-sender-grants'
 
 export type WorkerStartRunBinding = { run: RunRow; created: boolean }
 
-/** Coordinators start workers in their Run, creating one when none is bound; active workers start helpers as themselves so reports return to their Dispatch without moving its mailbox. A new Run is created and bound only when `bindRun` is first called, so a start refused before it leaves no Run behind. */
+type WorkerStartRunArgs = {
+  coordinator: OrchestrationCallerIdentity | null
+  from: string
+  callerSession: OrchestrationEntryCaller | undefined
+  runId: string | undefined
+  /** Objective for a Run this start may create; absent when it names an existing Task. */
+  objective: string | undefined
+  /** Task ids the new Task depends on or sits under. */
+  taskReferences: readonly string[]
+  /** A follow-up already qualified for its Run. */
+  qualified?: { run: RunRow; creator?: DispatchContextRow; granted?: true }
+}
+
+type WorkerStartRunSelection = {
+  bindRun: () => WorkerStartRunBinding
+  helperCreator?: DispatchContextRow
+  /** Set when only a sender grant admitted this start; the grant is checked again at commit. */
+  senderGrantRunId?: string
+}
+
+/** The Run a start binds, plus `commitRun`, which a sender's start calls where its Dispatch commits so a revocation that returned during preflight starts nothing. */
 export function resolveWorkerStartRun(
   runtime: OrcaRuntimeService,
-  args: {
-    coordinator: OrchestrationCallerIdentity | null
-    from: string
-    callerSession: OrchestrationEntryCaller | undefined
-    runId: string | undefined
-    /** Objective for a Run this start may create; absent when it names an existing Task. */
-    objective: string | undefined
-    /** Task ids the new Task depends on or sits under. */
-    taskReferences: readonly string[]
+  args: WorkerStartRunArgs
+): WorkerStartRunSelection & { commitRun: () => WorkerStartRunBinding } {
+  const { qualified, coordinator } = args
+  const selected: WorkerStartRunSelection = qualified
+    ? {
+        bindRun: () => ({ run: qualified.run, created: false }),
+        helperCreator: qualified.creator,
+        ...(qualified.granted ? { senderGrantRunId: qualified.run.id } : {})
+      }
+    : resolveUnqualifiedWorkerStartRun(runtime, args)
+  const db = runtime.getOrchestrationDb()
+  return {
+    ...selected,
+    commitRun: () => {
+      if (selected.senderGrantRunId && coordinator) {
+        requireGrantedSenderRun(db, coordinator, selected.senderGrantRunId)
+      }
+      return selected.bindRun()
+    }
   }
-): { bindRun: () => WorkerStartRunBinding; helperCreator?: DispatchContextRow } {
+}
+
+/** Coordinators start workers in their Run, creating one when none is bound; active workers start helpers as themselves so reports return to their Dispatch without moving its mailbox. A new Run is created and bound only when `bindRun` is first called, so a start refused before it leaves no Run behind. */
+function resolveUnqualifiedWorkerStartRun(
+  runtime: OrcaRuntimeService,
+  args: WorkerStartRunArgs
+): WorkerStartRunSelection {
   const db = runtime.getOrchestrationDb()
   const coordinator = args.coordinator
   const coordinated = coordinator ? db.getCurrentRunForCoordinator(coordinator) : undefined
@@ -56,7 +95,8 @@ export function resolveWorkerStartRun(
   if (authority) {
     return {
       bindRun: () => ({ run: authority.run, created: false }),
-      ...(authority.creator ? { helperCreator: authority.creator } : {})
+      ...(authority.creator ? { helperCreator: authority.creator } : {}),
+      ...(authority.granted ? { senderGrantRunId: authority.run.id } : {})
     }
   }
   dispatchCreator ??= resolveDispatchCreator(runtime, args.from, args.callerSession)

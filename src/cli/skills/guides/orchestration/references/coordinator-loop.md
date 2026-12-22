@@ -63,6 +63,9 @@ ORCA orchestration worker-start --run <run_id> --from bot:dispatcher --spec "<ta
 ORCA orchestration run-revoke-sender --sender bot:dispatcher --run <run_id>
 ```
 
-The sender never reads the Run inbox: its reports still reach you. The grant
-lapses when you stop coordinating the Run; `run-show` lists each sender and
-whether its grant still holds.
+The sender can start workers in the Run and follow up any of its finished
+workers, including ones you started. It does not become a coordinator: `check`
+and `run-current` do not hand it the Run, and worker reports still reach you.
+The grant is not a read boundary; a same-user caller can still list Run mail
+with `orchestration inbox`. The grant lapses when you stop coordinating the
+Run; `run-show` lists each sender and whether its grant still holds.

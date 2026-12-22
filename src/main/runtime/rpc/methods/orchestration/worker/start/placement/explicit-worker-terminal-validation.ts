@@ -115,11 +115,38 @@ export async function assertExplicitWorkerUsable(args: {
   from: string
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
+  senderGrantRunId?: string
 }): Promise<void> {
   const chat = chatAssigneeOf(args.terminal)
+  if (args.senderGrantRunId) {
+    refuseGrantedRunCoordinator(args.runtime, args.db, args.terminal, chat, args.senderGrantRunId)
+  }
   await (chat
     ? assertExplicitWorkerChatUsable({ ...args, chat })
     : assertExplicitWorkerTerminalUsable({ ...args, terminal: args.terminal.address }))
+}
+
+/** A granted sender acts beside the Run's coordinators, so it cannot assign one of them a Dispatch. */
+function refuseGrantedRunCoordinator(
+  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'>,
+  db: OrchestrationDb,
+  terminal: OrchestrationParty,
+  chat: OrcaSessionId | null,
+  runId: string
+): void {
+  const target = chat
+    ? { orcaSessionId: chat, paneKey: null, terminalHandle: null }
+    : {
+        orcaSessionId: null,
+        paneKey: runtime.getTerminalPaneKey(terminal.address),
+        terminalHandle: terminal.address
+      }
+  if (db.runsBoundToCoordinator(target).some((run) => run.id === runId)) {
+    throw new OrchestrationError(
+      'terminal_is_coordinator',
+      `${terminal.address} coordinates Run ${runId}. Pass --terminal for a different agent, or omit it so worker-start creates one.`
+    )
+  }
 }
 
 /** The same refusals for a chat named by its Orca session ID: itself, unreachable, another worktree. */

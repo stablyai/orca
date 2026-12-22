@@ -109,4 +109,13 @@ it('lapses a shared Run grant when its granting coordinator leaves', () => {
   })
   expect(db.getCoordinatedRun(other, run.id)?.id).toBe(run.id)
   expect(start).toThrow(/run-grant-sender/)
+
+  // Rejoining does not revive the grant; it needs a new run-grant-sender.
+  db.bindRun({
+    runId: run.id,
+    coordinatorHandle: chat.terminalHandle,
+    coordinatorPaneKey: chat.paneKey
+  })
+  expect(db.getCoordinatedRun(chat, run.id)?.id).toBe(run.id)
+  expect(start).toThrow(/run-grant-sender/)
 })

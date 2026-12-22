@@ -6,8 +6,8 @@ import { OrchestrationError } from '../../orchestration-error'
 import { exposeRunTimestamps } from '../utc-timestamp'
 import { sharedRunBindingKey, sharedRunBindings } from './shared-run-coordinators'
 
-// A sender may start and follow up workers in one Run without joining its coordinators, so it
-// never reads the Run inbox. The grant lapses when the granting coordinator stops coordinating.
+// A sender may start workers in one Run and follow up any of them without joining its
+// coordinators. The grant lapses when the granting coordinator stops coordinating.
 export const RUN_SENDER_GRANTS_SQL = `
 CREATE TABLE IF NOT EXISTS run_sender_grants (
   run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
@@ -74,6 +74,23 @@ export function grantedSenderRun(
     .get(runId, caller.paneKey) as RunSenderGrantRow | undefined
   const run = grant ? db.getRunRaw(runId) : undefined
   return run && grant && grantIsCurrent(db, run, grant) ? exposeRunTimestamps(run) : undefined
+}
+
+/** Re-checked where a sender's Dispatch commits, so a revocation that already returned wins. */
+export function requireGrantedSenderRun(
+  db: OrchestrationDb,
+  caller: OrchestrationCoordinatorKey,
+  runId: string
+): RunRow {
+  const run = grantedSenderRun(db, caller, runId)
+  if (!run) {
+    throw new OrchestrationError(
+      'consumer_fenced',
+      `This sender's grant for Run ${runId} was revoked or lapsed. No effects were applied.`,
+      { effectsApplied: false }
+    )
+  }
+  return run
 }
 
 /** Called by a caller that coordinates `run`; re-granting replaces the earlier grant. */

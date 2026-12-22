@@ -84,7 +84,8 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       terminal,
       from: params.from,
       coordinator,
-      resolvedWorktreeId: resolvedWorktree?.id
+      resolvedWorktreeId: resolvedWorktree?.id,
+      senderGrantRunId: args.senderGrantRunId
     })
   }
   const preflight = await preflightWorkerLaunchMode({

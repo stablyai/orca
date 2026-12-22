@@ -161,7 +161,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         text: (_, r) =>
           removed
             ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
-            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
+            : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}${formatRunSendersLine(r.senders)}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
       })
       return
     }
@@ -170,7 +170,7 @@ export const ORCHESTRATION_RUN_HANDLERS: Record<string, CommandHandler> = {
         ? formatRemovedWorkListing(r.run.id, r.removedWork, cursor, serverFlag)
         : `${r.run.id}${r.run.legacy ? ' [legacy, inspect only]' : ''} ${r.run.objective}\n` +
           `consumer generation ${r.run.consumer_generation}; created ${r.run.created_at}` +
-          `${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
+          `${formatRunSendersLine(r.senders)}${formatRunRemovedWorkLine(r.run.id, r.removedWork, serverFlag)}`
     )
   }
 }
@@ -191,15 +191,22 @@ async function changeRunSender(
     from
   })
   printResult(result, json, (r) => {
-    const senders = r.senders.map((entry) => `${entry.sender}${entry.current ? '' : ' (lapsed)'}`)
     const change =
       r.revoked === undefined
         ? `Granted sender access in Run ${r.run}.`
         : r.revoked
           ? `Revoked sender access in Run ${r.run}.`
           : `No sender grant to revoke in Run ${r.run}.`
-    return `${change} Senders: ${senders.length > 0 ? senders.join(', ') : 'none'}`
+    return `${change} Senders: ${formatRunSenders(r.senders) || 'none'}`
   })
+}
+
+function formatRunSenders(senders: { sender: string; current: boolean }[]): string {
+  return senders.map((entry) => `${entry.sender}${entry.current ? '' : ' (lapsed)'}`).join(', ')
+}
+
+function formatRunSendersLine(senders: { sender: string; current: boolean }[] | undefined): string {
+  return senders && senders.length > 0 ? `\nsenders: ${formatRunSenders(senders)}` : ''
 }
 
 function runFields(run: { id: string; objective: string; legacy?: number; shared?: number }) {

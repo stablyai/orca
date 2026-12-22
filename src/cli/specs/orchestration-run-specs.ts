@@ -36,7 +36,7 @@ export const ORCHESTRATION_RUN_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'sender', 'run', 'from'],
     identityFlagRoles: { from: 'caller' },
     notes: [
-      'The sender runs worker-start --from bot:<name> --run <run_id>, and follows up its workers with send. It never coordinates the Run: check does not hand it the Run inbox, and worker reports still reach you.',
+      'The sender runs worker-start --from bot:<name> --run <run_id>, and follows up any finished worker in that Run with send, including workers you started. It never coordinates the Run: check does not hand it the Run inbox, and worker reports still reach you.',
       'The grant lapses when you stop coordinating the Run (run-use elsewhere, or another coordinator takes it over). Granting again replaces it.'
     ]
   },

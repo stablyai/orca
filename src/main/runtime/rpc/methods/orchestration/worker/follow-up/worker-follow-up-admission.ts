@@ -49,7 +49,7 @@ export function createWorkerFollowUpQualification<
   return (
     runId: string,
     followUp: ReturnType<typeof workerFollowUpArguments>
-  ): OrchestrationAdmission<{ run: R; creator?: D }> => {
+  ): OrchestrationAdmission<{ run: R; creator?: D; granted?: true }> => {
     let failure: Error | undefined
     const selected = existingWorkerStartRunAdmission(
       read.coordinated(),

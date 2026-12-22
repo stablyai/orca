@@ -89,8 +89,7 @@ export async function startWorker(
     ctx,
     startFollowUp
   )
-  const { params, followUp, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
-    prepared
+  const { params, followUp, coordinator, helperCreator, taskDeps, existingTask, withRun } = prepared
   const db = runtime.getOrchestrationDb()
   const { linkedParams, withLink } = prepareWorkerQuestionLink(
     db,
@@ -105,7 +104,7 @@ export async function startWorker(
       params: linkedParams,
       runtime,
       db,
-      bindRunId: () => bindRun().run.id,
+      bindRunId: () => prepared.commitRun().run.id,
       task: existingTask,
       taskDeps,
       orchestrationMutation,
@@ -123,7 +122,7 @@ export async function startWorker(
     },
     runtime,
     db,
-    bindRun: () => bindRun().run,
+    bindRun: () => prepared.commitRun().run,
     taskDeps,
     coordinator,
     callerSession: orchestrationCaller,
@@ -134,7 +133,8 @@ export async function startWorker(
     parentPermission,
     chatLineage,
     helperCreator,
-    followUp
+    followUp,
+    senderGrantRunId: prepared.senderGrantRunId
   })
   await stopHelperAfterStart(runtime, receipt, orchestrationMutation)
   const note = { itemUid: checked?.itemUid, chatLineage, terminal: params.terminal }
@@ -221,22 +221,22 @@ export async function prepareWorkerStart(
         followUp
       )
     : undefined
-  const { bindRun, helperCreator } = qualified
-    ? { bindRun: () => ({ run: qualified.run, created: false }), helperCreator: qualified.creator }
-    : resolveWorkerStartRun(runtime, {
-        coordinator,
-        from: params.from,
-        callerSession: orchestrationCaller,
-        runId: params.run,
-        // The Run takes the title its first Task gets.
-        objective: params.spec
-          ? buildOrchestrationTaskDisplayMetadata({
-              spec: params.spec,
-              taskTitle: params.taskTitle
-            }).taskTitle
-          : undefined,
-        taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
-      })
+  const selected = resolveWorkerStartRun(runtime, {
+    qualified,
+    coordinator,
+    from: params.from,
+    callerSession: orchestrationCaller,
+    runId: params.run,
+    // The Run takes the title its first Task gets.
+    objective: params.spec
+      ? buildOrchestrationTaskDisplayMetadata({
+          spec: params.spec,
+          taskTitle: params.taskTitle
+        }).taskTitle
+      : undefined,
+    taskReferences: [...(params.parent ? [params.parent] : []), ...(taskDeps ?? [])]
+  })
+  const { bindRun, helperCreator } = selected
   // Name the Run in every receipt so a reused, stale binding is visible.
   const withRun = (receipt: unknown): unknown => {
     if (!receipt || typeof receipt !== 'object') {
@@ -303,8 +303,7 @@ export async function prepareWorkerStart(
     params,
     followUp,
     coordinator,
-    bindRun,
-    helperCreator,
+    ...selected,
     taskDeps,
     existingTask,
     withRun

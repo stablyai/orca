@@ -75,10 +75,11 @@ export function joinSharedRun(
   ) {
     return false
   }
-  leaveSharedRun(db, runId, caller)
+  // Refreshing the same member's binding is not a departure, so its sender grants stay.
+  leaveSharedRun(db, runId, caller, bindingKey)
   db.db
     .prepare(
-      `INSERT INTO shared_run_coordinators
+      `INSERT OR REPLACE INTO shared_run_coordinators
        (run_id, binding_key, terminal_handle, pane_key, pane_suffix, orca_session_id)
        VALUES (?, ?, ?, ?, ?, ?)`
     )
@@ -105,12 +106,17 @@ export function joinSharedRun(
 export function leaveSharedRun(
   db: OrchestrationDb,
   runId: string,
-  caller: OrchestrationCoordinatorKey
+  caller: OrchestrationCoordinatorKey,
+  keepBindingKey?: string
 ): void {
   for (const binding of sharedRunBindings(db, caller)) {
-    if (binding.run_id === runId) {
+    if (binding.run_id === runId && binding.binding_key !== keepBindingKey) {
       db.db
         .prepare('DELETE FROM shared_run_coordinators WHERE run_id = ? AND binding_key = ?')
+        .run(runId, binding.binding_key)
+      // A departed member's grants never revive if it joins again.
+      db.db
+        .prepare('DELETE FROM run_sender_grants WHERE run_id = ? AND granter_binding_key = ?')
         .run(runId, binding.binding_key)
     }
   }
