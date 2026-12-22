@@ -91,7 +91,6 @@ let saved: Account[]
 const [cli, token] = ['antigravity-cli', 'antigravity-oauth-token']
 const [owner, email] = ['client', 'one@example.org']
 const installation = '12345678-1234-4567-89ab-123456789012'
-const iss = 'https://accounts.google.com'
 const oldGrant = () => credential('one', email, 'old')
 const read = (path: string, ...parts: string[]) => readFile(join(path, ...parts), 'utf8')
 const json = async (path: string, ...parts: string[]) => JSON.parse(await read(path, ...parts))
@@ -134,6 +133,7 @@ beforeEach(async () => {
   await writeFile(join(cfg, 'config.json'), '{"gateway":{"url":"private"},"theme":"light"}')
   const settings = '{"auth":{"type":"custom"},"modelProvider":"other","model":"saved"}'
   await writeFile(join(external, cli, 'settings.json'), settings)
+  await writeFile(join(external, cli, 'mcp_oauth_tokens.json'), '{}')
   snapshot = await externalState()
 })
 afterEach(async () => {
@@ -166,7 +166,6 @@ function profile(account?: Account): profileLogin.ProfileLogin {
     userDataDir,
     account,
     read: async (id) => saved.findLast((row) => row.id === id),
-    verifyIdentity: async (a) => ({ issuer: iss, subject: a === 'second' ? 'two' : 'one', email }),
     save: async (row) =>
       fail.save ? Promise.reject(new SyntaxError('SECRET_VALUE')) : void saved.push(row)
   }
@@ -503,13 +502,15 @@ it('does not release a different target or a child that failed to terminate', as
   await cancelled
   expect(await readdir(profiles)).toEqual([row.id])
 })
-it('rejects a staged grant replaced during identity verification', async () => {
+it('rejects a staged grant replaced before publication', async () => {
   const row = await add()
   let staged = ''
   const options = profile(row)
-  options.verifyIdentity = async () => {
-    await writeFile(staged, credential('other'))
-    return { issuer: 'https://accounts.google.com', subject: 'one', email }
+  options.read = async () => {
+    if (staged) {
+      await writeFile(staged, credential('other'))
+    }
+    return row
   }
   const login = async (dir: string) => {
     staged = join(dir, cli, token)

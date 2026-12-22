@@ -134,6 +134,12 @@ it.skipIf(process.platform === 'win32')(
       'one two'
     ])
     expect(worker.env).toMatchObject({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GEMINI_HOME: a })
+    const logout = await resolveAgyProfileLaunch(data, 'current', ['logout'], {
+      ...worker.env,
+      AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '0'
+    })
+    expect(logout.env).toMatchObject({ AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1', GEMINI_HOME: a })
+    expect(logout.args).toEqual(['--gemini_dir', a, '--app_data_dir', 'antigravity-cli', 'logout'])
     const nested = await resolveAgyProfileLaunch(data, 'current', ['acp'], worker.env)
     expect(nested.args).toEqual(['acp', '--gemini-dir', a, '--app-data-dir', 'antigravity-cli'])
     expect(worker.env).not.toHaveProperty('AGY_ADC_AUTH')
@@ -202,7 +208,7 @@ it('refuses directory aliases, unsupported binaries and corrupt selection before
   await rm(join(data, 'antigravity-profiles', '.accounts.json'))
   await writeFile(antigravityHostPointerPath(data), '../bad')
   await expect(resolveAgyProfileLaunch(data, 'current', [], {})).rejects.toThrow(
-    'Account recovery required.'
+    'Antigravity account recovery is required.'
   )
 })
 

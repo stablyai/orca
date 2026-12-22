@@ -13,6 +13,7 @@ import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import * as fs from 'node:fs/promises'
 import type { prepareAntigravitySessionStore } from './antigravity-session-store'
 import { privateEntry } from './antigravity-private-file'
+import { linkMcpLogin } from './profiles/agy-mcp-login'
 type Store = Parameters<typeof prepareAntigravitySessionStore>[0]
 export function isLiveStore(input: Pick<Store, 'geminiDir' | 'userHome' | 'isOrcaOwnedHome'>) {
   const { isOrcaOwnedHome, geminiDir, userHome } = input
@@ -85,7 +86,14 @@ export async function prepareLogin(
       }
     })
     const owned = await ownsMcp(dir)
-    if (owned || !(await privateEntry(join(dir, mcp)))) {
+    if (platform !== 'win32' && process.platform !== 'win32') {
+      if (owned) {
+        await stripCopy(dir)
+      }
+      if (!(await privateEntry(join(dir, mcp)))) {
+        await linkMcpLogin(userHome, dir, check)
+      }
+    } else if (owned || !(await privateEntry(join(dir, mcp)))) {
       if ((await privateEntry(join(canonical, mcp)))?.isFile()) {
         if (!owned) {
           await fs.writeFile(marker(dir), '', { flag: 'wx', mode: 0o600 })

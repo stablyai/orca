@@ -12,6 +12,7 @@ import * as quota from '../agy-quota-group'
 import * as selection from '../native-account-selection-commit'
 import { agySignsInWithPersonalGoogle } from '../antigravity-host-acp'
 import { profileReading } from '../../rate-limits/providers/antigravity/antigravity-profile-recorder'
+import { legacyStore } from './antigravity-profile-upgrade'
 import { scrub, retries } from './agy-profile-retirement'
 import { withProfileLock } from './antigravity-profile-lock'
 import { privateEntry } from '../antigravity-private-file'
@@ -231,10 +232,20 @@ async function retire(state: profiles.ProfileAccounts, rows: Row[], explicit = f
     currentRevision(current)
     done.forEach(idle)
     const accounts = current.accounts.filter((a) => !done.has(a.id))
-    return { accounts, selectedAccountId: selected && done.has(selected) ? null : selected }
+    const removedIds = [...new Set([...(current.removedIds ?? []), ...done])]
+    return {
+      accounts,
+      removedIds,
+      selectedAccountId: selected && done.has(selected) ? null : selected
+    }
   }
   const result = done.size ? await store().edit(finish) : state
-  done.forEach((id) => fenced.delete(id))
+  for (const id of done) {
+    fenced.delete(id)
+    if (state.migratedIds?.includes(id)) {
+      await native.removeAntigravityVaultAccount(legacyStore(data), id).catch(() => {})
+    }
+  }
   return result
 }
 const run = (state: profiles.ProfileAccounts, rows: Row[], manual = false) => {

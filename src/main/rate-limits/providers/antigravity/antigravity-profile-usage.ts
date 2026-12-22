@@ -1,15 +1,12 @@
 import { AGY_FILE_STORAGE } from '../../../antigravity/profiles/agy-file-storage'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
-import { createHash } from 'node:crypto'
 import { resolveAgyBinary } from '../../../antigravity/profiles/agy-isolation-binary'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { recordProfileAttempt } from './antigravity-profile-recorder'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import * as profiles from '../../../antigravity/profiles/antigravity-profile-accounts'
 import { withCredentialLock } from '../../../antigravity/profiles/antigravity-profile-lock'
 import { probeAgyIsolationCapability } from '../../../antigravity/profiles/agy-isolation-capability'
 import * as paths from '../../../antigravity/profiles/antigravity-profile-paths'
-import { isSameAntigravityLogin } from '../../../antigravity/native-account-usage-schema'
 import { scrubAgyOrcaHomeEnvironment } from '../../../antigravity/antigravity-agy-orca-home-environment'
 import * as usage from './antigravity-usage-command'
 import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
@@ -46,35 +43,6 @@ export async function profileUsageCapability(runner: HostAntigravityRunner, sign
     capability.binaryPath === binary.binaryPath
     ? { ...capability, generation: binary.generation }
     : null
-}
-
-const verifiedBearers = new Map<string, string>()
-async function verifyBearer(
-  dir: string,
-  row: profiles.ProfileAccounts['accounts'][number],
-  token: string,
-  signal: AbortSignal
-) {
-  const { id, subject, email, updatedAt } = row
-  if (!subject || !token) {
-    throw new Error('Sign in again to read usage.')
-  }
-  const digest = createHash('sha256').update(token).digest('hex')
-  const binding = JSON.stringify([id, subject, email, updatedAt, digest])
-  if (verifiedBearers.get(dir) === binding) {
-    return
-  }
-  const timeout = abortSignalWithTimeout(signal, 5000)
-  const owner = await profiles.verifyProfileIdentity(token, timeout).catch(() => null)
-  timeout.throwIfAborted()
-  if (owner?.subject !== subject || (email && owner.email?.toLowerCase() !== email.toLowerCase())) {
-    throw new Error('Could not verify the Antigravity account.')
-  }
-  verifiedBearers.delete(dir)
-  verifiedBearers.set(dir, binding)
-  if (verifiedBearers.size > 2048) {
-    verifiedBearers.delete(verifiedBearers.keys().next().value!)
-  }
 }
 
 const challenges = new Map<string, number>()
@@ -145,7 +113,6 @@ export async function profileUsage(
       AGY_UNIFIED_LOGIN: String(unified),
       GEMINI_HOME: dir
     })
-    await verifyBearer(dir, row, before.login.accessToken, signal)
     await before.assertCurrent()
     await check()
     const args = [
@@ -189,10 +156,6 @@ export async function profileUsage(
     }
     await before.assertLocation()
     const after = await read()
-    if (!isSameAntigravityLogin(before.login, after.login)) {
-      throw new Error('Login changed.')
-    }
-    await verifyBearer(dir, row, after.login.accessToken, signal)
     await after.assertCurrent()
     await check()
     recordProfileAttempt(row)

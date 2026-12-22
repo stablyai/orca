@@ -174,7 +174,9 @@ it('resumes and forks a committed old slot without moving history or writing bac
   await launch('adopted', 'unbound')
   expect(await read(db(antigravitySessionSlotDir(data, 'adopted'), 'unbound'))).toBe('copy')
   expect(await read(db(slot, 'parent'))).toBe('history')
-  expect(await fs.readdir(app)).toEqual([])
+  expect(await fs.readdir(app)).toEqual(
+    process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json']
+  )
   expect(
     antigravitySessionSlotRoots('D:\\data', { userHome: 'C:\\user', platform: 'win32' })
   ).toContain('C:\\user\\.gemini\\sessions')
@@ -183,11 +185,6 @@ it('resumes and forks a committed old slot without moving history or writing bac
 async function login(subject: string) {
   const store = profileAccounts()
   const profile = await store.login()
-  profile.verifyIdentity = async () => ({
-    issuer: 'https://accounts.google.com',
-    subject,
-    email: `${subject}@example.invalid`
-  })
   await runProfileLogin(
     profile,
     { command: 'agy', env: env() },
@@ -211,7 +208,9 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   expect((await readAntigravityHookStatus()).state).toBe('installed')
   const installation = await read(a.dir, cli, 'installation_id')
   expect(installation).toMatch(/^[a-f0-9-]{36}$/)
-  expect(await fs.readdir(app)).toEqual([])
+  expect(await fs.readdir(app)).toEqual(
+    process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json']
+  )
   await fs.writeFile(join(app, 'installation_id'), 'invalid')
   const b = await login('second')
   expect(await read(b.dir, cli, 'installation_id')).toBe(installation)
@@ -225,7 +224,15 @@ it('reuses one private installation ID and reconciles hooks on first login, rest
   expect(JSON.parse(await read(a.dir, hooks)).new).toBe(1)
   await fs.rm(join(b.dir, hooks))
   expect((await readAntigravityHookStatus()).state).toBe('partial')
+  const shared = join(app, 'mcp_oauth_tokens.json')
+  if (process.platform !== 'win32') {
+    expect(await fs.readlink(join(b.dir, cli, 'mcp_oauth_tokens.json'))).toBe(shared)
+    await fs.writeFile(shared, 'retained')
+  }
   await removeProfile(b.id)
+  if (process.platform !== 'win32') {
+    expect(await read(shared)).toBe('retained')
+  }
   expect((await readAntigravityHookStatus()).state).toBe('installed')
   expect((await service.remove()).state).toBe('not_installed')
   expect(JSON.parse(await read(a.dir, hooks))).toEqual({ new: 1 })
@@ -281,7 +288,9 @@ it('hands slot-only history to the actual default terminal launcher', async () =
   const launch = await resolveAgyProfileLaunch(data, 'default', args, env(), process.execPath)
   expect(launch.args.slice(4)).toEqual(['--conversation', 'parent'])
   expect(await read(launch.args[1], launch.args[3], 'conversations', 'parent.db')).toBe('history')
-  expect(await fs.readdir(app)).toEqual([])
+  expect(await fs.readdir(app)).toEqual(
+    process.platform === 'win32' ? [] : ['mcp_oauth_tokens.json']
+  )
 })
 
 it('rejects mismatched host pins before resume and copy', async () => {

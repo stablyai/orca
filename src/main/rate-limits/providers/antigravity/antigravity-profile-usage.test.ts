@@ -31,7 +31,7 @@ beforeEach(async () => {
 })
 
 it('requires silent usage and keeps refreshed credentials in the private profile', async () => {
-  const { runner, root, token, select, data, verify, accounts } = await profiles(2)
+  const { runner, root, token, select, data, accounts } = await profiles(2)
   await select(null, 'inactive')
   const recorder = createAntigravityAccountUsageRecorder()
   const candidates = () => recorder.readInactiveCandidates!(host)
@@ -60,10 +60,8 @@ it('requires silent usage and keeps refreshed credentials in the private profile
   expect(run).not.toHaveBeenCalled()
   const result = await inactive(account, runner)
   expect(result).toMatchObject({ kind: 'ok', refreshedCredentials: null })
-  expect(verify.mock.calls.map(([token]) => token)).toEqual(['a0', 'synthetic-2'])
   run.mockResolvedValue(output())
   expect((await inactive(account, runner)).kind).toBe('ok')
-  expect(verify).toHaveBeenCalledTimes(2)
   const input = toInactiveAntigravityRecordInput(account, result)!
   await recorder.recordInactiveReadings!(host, [input])
   expect((await candidates()).accounts[0]?.storedReading?.status).toBe('ok')
@@ -81,7 +79,7 @@ it('requires silent usage and keeps refreshed credentials in the private profile
   expect((await recorder.readSnapshot(host)).accounts[0]?.rateLimits?.status).toBe('ok')
 })
 
-it('rejects an old active CLI and a mismatched grant even with the expected subject', async () => {
+it('rejects an old active CLI and a login for another account', async () => {
   const { runner, token } = await profiles()
   const run = vi.spyOn(runner, 'run')
   vi.mocked(isolation.probeAgyIsolationCapability).mockResolvedValueOnce({
@@ -99,7 +97,7 @@ it('rejects an old active CLI and a mismatched grant even with the expected subj
     runCommand: async () => output()
   })
   expect(limits.status).toBe('ok')
-  await writeFile(token('a0'), credential('a0', 2))
+  await writeFile(token('a0'), credential('a1', 2))
   await expect(profileUsage(runner)).rejects.toThrow('login changed')
   expect(run).not.toHaveBeenCalled()
   expect(await recorder.finish(host, login!, limits)).toMatchObject({
@@ -175,26 +173,32 @@ it('retains a cancelled sign-in challenge until explicit refresh', async () => {
   expect(await backups()).toEqual(['a0'])
 })
 
-it('rejects a foreign bearer before launch and after a private refresh', async () => {
-  const { token, runner, accounts, select, verify } = await profiles()
-  const substitute = () => writeFile(token('a0'), credential('a0').replace('synthetic-1', 'a1'))
-  const run = vi.spyOn(runner, 'run')
-  await substitute()
-  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
-  expect(run).not.toHaveBeenCalled()
-  await writeFile(token('a0'), credential('a0'))
-  verify.mockResolvedValueOnce(null)
-  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
-  expect(run).not.toHaveBeenCalled()
-  run.mockImplementation(async () => {
-    await substitute()
+it('allows agy to renew an expired login but rejects a different account after usage', async () => {
+  const { token, runner, accounts, select } = await profiles()
+  Object.assign(accounts[0]!, { email: 'a@example.invalid' })
+  await select('a0', 'saved')
+  await writeFile(token('a0'), refreshedWithoutIdToken(1).replace('2030-', '2020-'))
+  const recorder = createAntigravityAccountUsageRecorder()
+  const { login } = await recorder.readSnapshot(host)
+  runner.run = async () => {
+    await writeFile(token('a0'), refreshedWithoutIdToken(2, 'rotated'))
     return output()
+  }
+  expect(await profileUsage(runner)).toMatchObject({ code: 0 })
+  const limits = await fetchAntigravityRateLimits({
+    ...hostProbe,
+    resolveCommand: async () => process.execPath,
+    runCommand: async () => output()
   })
-  await expect(profileUsage(runner)).rejects.toThrow('Could not verify')
-  Object.assign(accounts[0]!, { subject: null, grant: undefined })
-  await select('a0', 'unbound')
-  await expect(profileUsage(runner)).rejects.toThrow()
-  expect(run).toHaveBeenCalledTimes(1)
+  expect(await recorder.finish(host, login!, limits)).toMatchObject({
+    switched: false,
+    account: { id: 'a0' }
+  })
+  runner.run = async () => {
+    await writeFile(token('a0'), refreshedWithoutIdToken(3, 'changed', 'other@example.invalid'))
+    return output()
+  }
+  await expect(profileUsage(runner)).rejects.toThrow('login changed')
 })
 
 it.skipIf(process.platform !== 'linux').each(['lookup', 'failover'])(
