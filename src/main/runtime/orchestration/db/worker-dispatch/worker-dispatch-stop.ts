@@ -128,20 +128,25 @@ export function beginWorkerStop(
   }
 }
 
-export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): WorkerDispatchRow {
+export function settleWorkerStop(
+  this: OrchestrationDb,
+  dispatchId: string,
+  options?: { releaseTerminal?: boolean }
+): WorkerDispatchRow {
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const worker = this.getWorkerDispatch(dispatchId)
     const dispatch = this.getDispatchContextById(dispatchId)
-    if (!worker || !dispatch || worker.state !== 'stopping') {
+    if (!worker || !dispatch || !['stopping', 'stop_unknown'].includes(worker.state)) {
       throw new OrchestrationError('dispatch_inactive', `Dispatch ${dispatchId} is not stopping.`)
     }
+    const now = new Date().toISOString()
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
       id: dispatchId,
-      from: 'stopping',
+      from: worker.state,
       to: 'stopped',
-      projection: { stage: 'process_stopped', updated_at: new Date().toISOString() }
+      projection: { stage: 'process_stopped', last_error: null, updated_at: now }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {
@@ -149,7 +154,7 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
         id: dispatchId,
         from: dispatch.status,
         to: 'failed',
-        projection: { completed_at: new Date().toISOString(), last_failure: 'stopped' }
+        projection: { completed_at: now, last_failure: 'stopped' }
       })
     }
     reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
@@ -157,8 +162,10 @@ export function settleWorkerStop(this: OrchestrationDb, dispatchId: string): Wor
     this.closeQuestionsForDispatch(dispatchId)
     // Mail it never read stays for the next send, as a report would keep it.
     markUnreadFollowUpMail(this, dispatchId)
-    // Callers settle only after proving the process gone, so its terminal no longer pins the Run.
-    releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    // Release the terminal only when the caller proved the process exited.
+    if (options?.releaseTerminal !== false) {
+      releaseExitedWorkerTerminalInTransaction(this, dispatchId)
+    }
     this.db.exec('COMMIT')
     return this.getWorkerDispatch(dispatchId) as WorkerDispatchRow
   } catch (error) {
@@ -191,16 +198,13 @@ export function reconcileFederatedWorkerStop(
         `Federated Dispatch ${dispatchId} cannot reconcile stop from ${worker.state}.`
       )
     }
+    const now = new Date().toISOString()
     transitionLifecycleWithDb(this.db, {
       entity: 'worker',
       id: dispatchId,
       from: worker.state,
       to: 'stopped',
-      projection: {
-        stage: 'process_stopped',
-        last_error: null,
-        updated_at: new Date().toISOString()
-      }
+      projection: { stage: 'process_stopped', last_error: null, updated_at: now }
     })
     if (['pending', 'dispatched'].includes(dispatch.status)) {
       transitionLifecycleWithDb(this.db, {
@@ -208,10 +212,7 @@ export function reconcileFederatedWorkerStop(
         id: dispatchId,
         from: dispatch.status,
         to: 'failed',
-        projection: {
-          completed_at: dispatch.completed_at ?? new Date().toISOString(),
-          last_failure: 'stopped'
-        }
+        projection: { completed_at: dispatch.completed_at ?? now, last_failure: 'stopped' }
       })
     }
     reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)

@@ -117,20 +117,13 @@ export function observeWorkerEnd(
   end: WorkerEnd,
   deps: WorkerTurnStopReportDeps
 ): void {
-  // Only this runtime's in-flight stop claims the outcome; durable stopping rows from a crashed runtime cannot absorb later failures.
+  // Only this runtime's in-flight stop waits for process exit; stop_unknown or a prior runtime's stop settles now without tripping the circuit breaker.
   const state = db.getWorkerDispatch?.(dispatch.id)
-  if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
-    if (end.processExited) {
-      db.settleWorkerStop(dispatch.id)
+  if (isWorkerStopRequested(state?.state)) {
+    if (end.processExited || state?.state !== 'stopping' || state.runtime_epoch !== runtimeId) {
+      db.settleWorkerStop(dispatch.id, { releaseTerminal: end.processExited })
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
-    deps.usageLimitStall?.release(dispatch.id)
-    return
-  }
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
-  if (isWorkerStopRequested(state?.state)) {
-    db.failDispatch(dispatch.id, end.error, end.options)
-    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
