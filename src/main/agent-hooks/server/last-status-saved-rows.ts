@@ -3,20 +3,23 @@ import { parseKeyedJsonRows } from '../../sqlite/row-cache/keyed-json-row-cache'
 import { LAST_STATUS_FILE_VERSION } from './server-constants'
 import type { LastStatusFile } from './server-types'
 
-type RowKind = 'entry' | 'commitment' | 'exits'
+type RowKind = 'entry' | 'commitment' | 'exits' | 'exit'
 export const ROW_KEY_SEPARATOR = '\u0001'
 const LEGACY_ROW_KEY_SEPARATOR = '\u0000'
 
 // Follows LAST_STATUS_FILE_VERSION (a mismatched cache rebuilds empty, as the file did); the
 // low digits version the row layout.
-export const LAST_STATUS_SCHEMA_VERSION = LAST_STATUS_FILE_VERSION * 100 + 2
+// The key separator is part of the SQLite row format. Bump the cache schema so an older build
+// cannot silently read or overwrite rows written with the new separator.
+export const LAST_STATUS_SCHEMA_VERSION = LAST_STATUS_FILE_VERSION * 100 + 3
 
 export const rowKey = (kind: RowKind, key: string): string => `${kind}${ROW_KEY_SEPARATOR}${key}`
 
 export function parseRowKey(id: string): { kind: string; key: string } | null {
   const separator = id.indexOf(ROW_KEY_SEPARATOR)
   const legacySeparator = id.indexOf(LEGACY_ROW_KEY_SEPARATOR)
-  const index = separator !== -1 ? separator : legacySeparator
+  const indexes = [separator, legacySeparator].filter((value) => value >= 0)
+  const index = indexes.length > 0 ? Math.min(...indexes) : -1
   if (index < 0) {
     return null
   }

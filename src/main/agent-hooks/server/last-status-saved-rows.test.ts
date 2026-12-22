@@ -45,5 +45,9 @@ describe('last-status saved row keys', () => {
   it('continues to parse rows written with the legacy separator', () => {
     expect(parseRowKey('entry\u0000pane-key')).toEqual({ kind: 'entry', key: 'pane-key' })
     expect(parseRowKey('exit\u0000')).toEqual({ kind: 'exit', key: '' })
+    expect(parseRowKey('entry\u0000pane\u0001with-new-separator')).toEqual({
+      kind: 'entry',
+      key: 'pane\u0001with-new-separator'
+    })
   })
 })
