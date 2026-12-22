@@ -211,6 +211,7 @@ export type RuntimeStore = {
     floatingTerminalCwd?: GlobalSettings['floatingTerminalCwd']
     floatingTerminalTrustedCwds?: GlobalSettings['floatingTerminalTrustedCwds']
     agentStatusHooksEnabled?: GlobalSettings['agentStatusHooksEnabled']
+    agentHookAdmission?: GlobalSettings['agentHookAdmission']
     claudeSubagentNavigationEnabled?: GlobalSettings['claudeSubagentNavigationEnabled']
     followSymlinkedDirectories?: GlobalSettings['followSymlinkedDirectories']
     tabAutoGenerateTitle?: GlobalSettings['tabAutoGenerateTitle']
@@ -237,6 +238,7 @@ export type RuntimeStore = {
     githubProjects?: GlobalSettings['githubProjects']
     experimentalNewWorktreeCardStyle?: GlobalSettings['experimentalNewWorktreeCardStyle']
     experimentalWorktreeCardV2?: GlobalSettings['experimentalWorktreeCardV2']
+    skillsPageAvailable?: GlobalSettings['skillsPageAvailable']
     worktreeCardStyleInSettings?: GlobalSettings['worktreeCardStyleInSettings']
     botsEnabled?: GlobalSettings['botsEnabled']
     worktreeCardDetailsRow?: GlobalSettings['worktreeCardDetailsRow']
@@ -300,7 +302,5 @@ export type RuntimeStore = {
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
   ) => unknown
-  updateSettingsAndFlush?: Store['updateSettingsAndFlush']
   getSettledRuntimePairingHttpsOnly?: Store['getSettledRuntimePairingHttpsOnly']
-  onSettingsChanged?: Store['onSettingsChanged']
-}
+} & Partial<Pick<Store, 'updateSettingsAndFlush' | 'isWritesFrozen' | 'onSettingsChanged'>>

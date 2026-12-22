@@ -12,6 +12,7 @@ vi.mock('electron', async (original) => ({
   }
 }))
 
+import { ipcMain } from 'electron'
 import { randomUUID } from 'node:crypto'
 import {
   closeTestStores,
@@ -68,7 +69,7 @@ describe("the teammates' session partition", () => {
     const store = await storeWithTeammateTab()
     const team = structuredClone(store.getWorkspaceSession(TEAM))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only an unfenced main-owned save reads the runtime; every write here is fenced.
-    registerSessionHandlers(store, {} as OrcaRuntimeService)
+    registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
     const invoke = (channel: string, ...args: unknown[]) => handlers.get(channel)!({}, ...args)
 
     expect(await invoke('session:list-host-ids')).toEqual(['local'])

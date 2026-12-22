@@ -58,6 +58,8 @@ export type WslDriveUncConversionBlocker =
       cause?: 'project-split' | 'differing-saved-data'
       /** The key whose UNC and drive entries differ. */
       key?: string
+      /** With 'project-split': the project's local repos not on a Windows drive, when known. */
+      repoIds?: string[]
     }
 
 export type WslDriveUncConversionResult =

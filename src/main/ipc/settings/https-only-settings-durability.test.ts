@@ -18,7 +18,7 @@ type IpcHandler = (event: { sender: { id: number } }, ...args: unknown[]) => Pro
 
 const { ipcHandlers, ipcListeners } = vi.hoisted(() => ({
   ipcHandlers: new Map<string, IpcHandler>(),
-  ipcListeners: new Map<string, (event: { returnValue?: GlobalSettings }) => Promise<void>>()
+  ipcListeners: new Map<string, (event: { returnValue?: GlobalSettings | null }) => void>()
 }))
 
 vi.mock('electron', () => ({
@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
     handle: (channel: string, handler: IpcHandler) => {
       ipcHandlers.set(channel, handler)
     },
-    on: (channel: string, handler: (event: { returnValue?: GlobalSettings }) => Promise<void>) => {
+    on: (channel: string, handler: (event: { returnValue?: GlobalSettings | null }) => void) => {
       ipcListeners.set(channel, handler)
     },
     removeHandler: () => undefined
@@ -241,9 +241,14 @@ it('sync settings reads retain the committed policy while live settings are tent
   const failure = expect(write).rejects.toThrow('settings write failed')
   await entered.promise
   expect(store.getSettings().runtimePairingHttpsOnly).toBe(false)
-  const event: { returnValue?: GlobalSettings } = {}
-  await ipcListeners.get('settings:get-sync')!(event)
-  expect(event.returnValue?.runtimePairingHttpsOnly).toBe(true)
+  const reply = await new Promise<GlobalSettings | null | undefined>((resolve) => {
+    ipcListeners.get('settings:get-sync')!({
+      set returnValue(value) {
+        resolve(value)
+      }
+    })
+  })
+  expect(reply?.runtimePairingHttpsOnly).toBe(true)
   gate.resolve()
   await failure
   store.runDurableMutation = original

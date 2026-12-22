@@ -8,12 +8,17 @@ import {
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
+import { getRepoSshConnectionId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
+
+export type SourceControlScopePresentation = 'card' | 'panel'
 
 export type SourceControlScope = AttachedWorktreeOwner & {
   repo: Repo
   placementWorkspaceId: string
+  /** Stacked folder cards ('card', default) vs full-height single-repo panel ('panel'). */
+  presentation?: SourceControlScopePresentation
 }
 /** Routing fields only, so worktree record churn (activity, unread, metadata) cannot refire scoped Git work. */
 export type SourceControlScopeRouting = Pick<
@@ -22,6 +27,7 @@ export type SourceControlScopeRouting = Pick<
 > & {
   connectionId: string | null
   runtimeOwnerEnvironmentId: string | undefined
+  presentation: SourceControlScopePresentation
 }
 const WorktreeScope = createContext<SourceControlScopeRouting | null>(null)
 const WorktreeScopeOwner = createContext<SourceControlScope | null>(null)
@@ -51,8 +57,9 @@ export function SourceControlScopeProvider({
   }
   const currentOwner = active ? owner : visibleOwner
   const { worktreeId, repoId, executionHostId, placementWorkspaceId } = currentOwner
-  const connectionId = currentOwner.repo.connectionId ?? null
+  const connectionId = getRepoSshConnectionId(currentOwner.repo)
   const runtimeOwnerEnvironmentId = currentOwner.worktree.runtimeOwnerEnvironmentId
+  const presentation: SourceControlScopePresentation = currentOwner.presentation ?? 'card'
   const routing = useMemo(
     () => ({
       worktreeId,
@@ -60,7 +67,8 @@ export function SourceControlScopeProvider({
       executionHostId,
       placementWorkspaceId,
       connectionId,
-      runtimeOwnerEnvironmentId
+      runtimeOwnerEnvironmentId,
+      presentation
     }),
     [
       worktreeId,
@@ -68,7 +76,8 @@ export function SourceControlScopeProvider({
       executionHostId,
       placementWorkspaceId,
       connectionId,
-      runtimeOwnerEnvironmentId
+      runtimeOwnerEnvironmentId,
+      presentation
     ]
   )
   useEffect(() => {
@@ -94,6 +103,13 @@ export function SourceControlScopeProvider({
 }
 export function useSourceControlScope(): SourceControlScopeRouting | null {
   return useContext(WorktreeScope)
+}
+/** Whether this panel renders inside a stacked folder-workspace card rather than as a full panel. */
+export function isEmbeddedSourceControlCard(scope: SourceControlScopeRouting | null): boolean {
+  return scope !== null && scope.presentation !== 'panel'
+}
+export function useIsSourceControlCard(): boolean {
+  return isEmbeddedSourceControlCard(useSourceControlScope())
 }
 /** Whether this panel may run Git/review work: always for the selected panel, expanded and on screen for a section. */
 export function useSourceControlSectionActive(): boolean {

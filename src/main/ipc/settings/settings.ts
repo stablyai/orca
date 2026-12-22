@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -19,6 +19,7 @@ import {
   sharedCodexServersEnabled,
   withEffectiveSharedCodexServersSetting
 } from '../../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { registerSettingsGetSyncHandler } from './settings-get-sync-handler'
 
 const registryRoot = getRuntimeEnvironmentRegistryRoot
 
@@ -119,22 +120,37 @@ export function registerSettingsHandlers(
   )
 
   // PTYs can bind before hydration; transport authority selection needs persisted settings synchronously.
-  ipcMain.on('settings:get-sync', async (event) => {
+  registerSettingsGetSyncHandler(async () => {
     const settings = await readSettingsWithRuntimeEnvironmentPreference(store, registryRoot())
-    event.returnValue = withEffectiveSharedCodexServersSetting({
+    return withEffectiveSharedCodexServersSetting({
       ...settings,
       runtimePairingHttpsOnly: store.getSettledRuntimePairingHttpsOnly()
     })
   })
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
+    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+      import('./settings-set-handler'),
+      import('./settings-update-side-effects')
+    ])
     const { sanitizedArgs, before, result } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
-      pendingDurableSaves
+      pendingDurableSaves,
+      {
+        confirmDisablePasswordReauth: async () =>
+          (
+            await import('../../browser-passwords/browser-password-reauth')
+          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+            always: true
+          }),
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        },
+        applySideEffects: applySettingsUpdateSideEffects
+      }
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

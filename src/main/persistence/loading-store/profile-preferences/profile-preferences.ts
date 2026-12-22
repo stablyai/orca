@@ -1,3 +1,4 @@
+import { flushProfileSettings, type SettingsFlushOptions } from './settings-flush'
 import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
@@ -26,21 +27,20 @@ import type { WriteSchedulingOperations } from '../profile-writing/write-schedul
 import { scheduleSave } from '../profile-writing/write-scheduling'
 import {
   recordSwitchWrites,
-  createSettingsFlushRollback,
-  httpsOnlyWriteFor,
-  reconcileHttpsOnlyAfterIndeterminate,
-  runDurableSettingsWrite,
   settledRuntimePairingHttpsOnly,
   type SwitchWrites
 } from './settings-flush-rollback'
-import { profileStateWriterFailureOutcome } from '../../profile-state/writer/profile-state-writer-errors'
 import { bumpLocalWorktreeScanGeneration } from '../../../workspaces/catalog/local-worktree-scan-generation'
 
 const profilePreferencesContext = Symbol('ProfilePreferences')
-type ProfilePreferencesContext = {
+export type ProfilePreferencesContext = {
   runtime: StoreRuntimeState
   scheduling: WriteSchedulingOperations
   switchWrites: SwitchWrites
+  committedHooks?: Pick<
+    GlobalSettings,
+    'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
+  >
 }
 
 export class ProfilePreferences {
@@ -55,7 +55,10 @@ export class ProfilePreferences {
   }
 
   getSettings(): GlobalSettings {
-    return this[profilePreferencesContext].runtime.state.settings
+    const { runtime, committedHooks } = this[profilePreferencesContext]
+    return committedHooks
+      ? { ...runtime.state.settings, ...committedHooks }
+      : runtime.state.settings
   }
 
   getSettledRuntimePairingHttpsOnly(): GlobalSettings['runtimePairingHttpsOnly'] {
@@ -103,72 +106,17 @@ export class ProfilePreferences {
     )
   }
 
-  async updateSettingsAndFlush(
+  updateSettingsAndFlush(
     updates: Partial<GlobalSettings>,
-    options: {
-      notifyListeners?: boolean
-      originWebContentsId?: number
-      shouldUpdate?: (current: GlobalSettings) => boolean
-    } = {}
+    options: SettingsFlushOptions = {}
   ): Promise<GlobalSettings> {
-    const { runtime, switchWrites } = this[profilePreferencesContext]
-    let changed: [string, unknown][] = []
-    let httpsOnlyWrite: ReturnType<typeof httpsOnlyWriteFor> | undefined
-    const enablingRail =
-      updates.experimentalAppRail === true && updates.experimentalActivityCenter === true
-    const publishLiveChanges = (originWebContentsId?: number): void => {
-      if (options.notifyListeners && changed.length) {
-        const live = new Map(Object.entries(runtime.state.settings))
-        const matches = changed.filter(([key, value]) => Object.is(live.get(key), value))
-        if (matches.length) {
-          notifySettingsChanged(this, Object.fromEntries(matches), originWebContentsId)
-        }
-      }
-    }
-    try {
-      await runDurableSettingsWrite(runtime, updates, () => {
-        const previous = runtime.state.settings
-        if (options.shouldUpdate && !options.shouldUpdate(previous)) {
-          return { value: undefined, persist: false }
-        }
-        const next = this.updateSettings(updates)
-        if ('runtimePairingHttpsOnly' in updates) {
-          httpsOnlyWrite = httpsOnlyWriteFor(previous, next)
-        }
-        const previousEntries = new Map(Object.entries(previous))
-        const updateKeys = new Set(Object.keys(updates))
-        changed = Object.entries(next).filter(
-          ([key, value]) => updateKeys.has(key) && !Object.is(previousEntries.get(key), value)
-        )
-        const rollback = createSettingsFlushRollback(runtime, switchWrites, previous, next, updates)
-        // Never let a later unrelated flush persist an unconfirmed choice.
-        return {
-          value: undefined,
-          writtenHostIds: [],
-          rollback: () => {
-            rollback()
-            // A later matching edit looked unchanged against the tentative settings.
-            if (enablingRail) {
-              try {
-                publishLiveChanges()
-              } catch (error) {
-                console.error('[preferences] Settings rollback listener failed:', error)
-              }
-            }
-          },
-          rollbackOnIndeterminate: 'agentCliUpdateMode' in updates || enablingRail
-        }
-      })
-    } catch (error) {
-      if (httpsOnlyWrite && profileStateWriterFailureOutcome(error) === 'indeterminate') {
-        reconcileHttpsOnlyAfterIndeterminate(runtime, httpsOnlyWrite, (value) =>
-          notifySettingsChanged(this, { runtimePairingHttpsOnly: value })
-        )
-      }
-      throw error
-    }
-    publishLiveChanges(options.originWebContentsId)
-    return this.getSettings()
+    return flushProfileSettings(
+      this[profilePreferencesContext],
+      this,
+      updates,
+      options,
+      (changed, origin) => notifySettingsChanged(this, changed, origin)
+    )
   }
 
   getFeatureTipsSeenIds(): string[] {
@@ -292,7 +240,7 @@ export function notifySettingsChanged(
   originWebContentsId?: number
 ): void {
   for (const listener of owner[profilePreferencesContext].runtime.settingsChangeListeners) {
-    listener(updates, owner[profilePreferencesContext].runtime.state.settings, originWebContentsId)
+    listener(updates, owner.getSettings(), originWebContentsId)
   }
 }
 
