@@ -28544,6 +28544,10 @@
         "restartNowOne": "Restart now",
         "restartNowOther": "Restart {{count}}"
       },
+      "acrossOrganizations": {
+        "title": "Let moved chats continue on an account in another organization",
+        "description": "Claude won't stop to ask which account to use. The chat's history is shared with the new account."
+      },
       "oauthUsage": {
         "title": "Check Claude usage",
         "description": "Use your Claude Code login to check usage, credits and inactive accounts. Turn off for terminal readings only.",

@@ -152,6 +152,9 @@ export function resolveAgentAccountRestartResumeStartup(
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,
+    // An account restart moves the chat onto the selected account; only consent lets it cross organizations.
+    claudeAllowAccountSwitch:
+      agent === 'claude' && state.settings?.claudeAccountSwitchAcrossOrganizations === true,
     // Both restart executors spawn in the tab's start folder.
     launchCwd:
       resolvedTabStartupCwd ??

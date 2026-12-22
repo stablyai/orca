@@ -1,6 +1,7 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
+import type { ClaudeAccountSwitchSettings } from '../../../shared/agent-accounts/claude/claude-account-switch-settings'
 
 export type RuntimeStore = {
   getRepos: Store['getRepos']
@@ -146,7 +147,7 @@ export type RuntimeStore = {
   removeSparsePreset?: Store['removeSparsePreset']
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
-  getSettings(): {
+  getSettings(): ClaudeAccountSwitchSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -262,7 +263,6 @@ export type RuntimeStore = {
     machineName?: GlobalSettings['machineName']
     voice?: VoiceSettings
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
-    claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
     antigravityAccountSwitchRunningSessions?: GlobalSettings['antigravityAccountSwitchRunningSessions']
     // Read query-responder kill switches per ingested chunk to capture reply ownership.
     terminalMainSideEffectAuthority?: GlobalSettings['terminalMainSideEffectAuthority']

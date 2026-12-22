@@ -607,3 +607,42 @@ it('does not stop a new process registered on the same terminal during checks', 
   expect(stopped).toEqual([])
   expect(result).toEqual({ ok: false, reason: 'not_local' })
 })
+
+it("continues another organization's Claude chat only on a consented move to the selected account", async () => {
+  const dialogOff: (string | undefined)[] = []
+  for (const [allowed, useSelectedAccount] of [
+    [false, true],
+    [true, false],
+    [true, true]
+  ]) {
+    const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+    const settings = {
+      ...getDefaultSettings(tmpdir()),
+      claudeAccountSwitchAcrossOrganizations: allowed
+    }
+    Object.assign(store, { getSettings: () => settings })
+    runtime.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => 'claude',
+      stopAndWait: async (id) => {
+        await runtime.onPtyExit(id, 0, undefined, {
+          providerExitObserved: true,
+          hostExitConfirmed: true
+        })
+        return true
+      },
+      spawn: committingSpawn(runtime, async (args) => {
+        dialogOff.push(args.env?.CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG)
+        return { id: 'replacement' }
+      })
+    })
+    await runtime.restartAgentPaneInPlace(RUNNING, {
+      agent: 'claude',
+      providerSession,
+      ...(useSelectedAccount && { useSelectedAccount: true as const })
+    })
+    rmSync(folder, { recursive: true, force: true })
+  }
+  expect(dialogOff).toEqual([undefined, undefined, '1'])
+})

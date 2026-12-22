@@ -16,6 +16,7 @@ import {
 } from './providers/AutomaticAccountSwitchingSetting'
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
+import { ClaudeAccountSwitchAcrossOrganizationsSetting } from './claude/claude-account-switch-across-organizations-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 import {
   claudeAccountSwitchCopy,
@@ -157,6 +158,10 @@ export function ProviderSettings({
                 copy={claudeAccountSwitchCopy(t)}
                 value={settings.claudeAccountSwitchRunningSessions}
                 onChange={(value) => updateSettings({ claudeAccountSwitchRunningSessions: value })}
+              />
+              <ClaudeAccountSwitchAcrossOrganizationsSetting
+                settings={settings}
+                updateSettings={updateSettings}
               />
               <ClaudeOAuthUsageSetting
                 settings={settings}

@@ -58,6 +58,9 @@ export function buildAgentResumeStartupPlan(args: {
   agentHostPlatform?: NodeJS.Platform | null
   /** Claude only: the folder this one launch runs in, over the pane's selected account. */
   claudeResumeFolder?: ClaudeResumeFolder
+  /** Claude only: the person let this move onto the selected account continue a chat that another
+   *  account or organization started, so Claude does not stop at "This session belongs to another account". */
+  claudeAllowAccountSwitch?: boolean
   /** The shell typing the launch line, by name (`zsh`, `fish`); unset when unknown. */
   typedLineShell?: string
 }): AgentStartupPlan | null {
@@ -159,7 +162,15 @@ export function buildAgentResumeStartupPlan(args: {
     args.shell
   )
   const resumeCommand = `${claudeResumeFolderPrefix(args.claudeResumeFolder, shell, args.typedLineShell)}${agentLaunch}`
-  const env = suppression.env ? { ...args.agentEnv, ...suppression.env } : args.agentEnv
+  // `--allow-account-switch` works only with --print; interactive Claude 2.1.339+ reads this instead.
+  const accountSwitchEnv =
+    args.agent === 'claude' && args.claudeAllowAccountSwitch
+      ? { CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG: '1' }
+      : undefined
+  const env =
+    suppression.env || accountSwitchEnv
+      ? { ...args.agentEnv, ...suppression.env, ...accountSwitchEnv }
+      : args.agentEnv
   const agentCwd = args.providerSession.cwd
   const launchCommand =
     agentCwd && args.launchCwd && !args.resumeInLaunchCwd && !isSameFolder(agentCwd, args.launchCwd)
