@@ -21,6 +21,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { groupModelChoices } from '../../../../../../../shared/agent-session/options/model-catalog/model-choice-groups'
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
@@ -113,6 +114,15 @@ export function NativeChatModelCombobox({
       />
     )
   }
+  const renderChoiceGroups = (rows: readonly SessionOptionSelectChoice[], keyPrefix: string) =>
+    groupModelChoices(rows).map((section) => (
+      <CommandGroup
+        key={`${keyPrefix}-${section.group?.id ?? 'flat'}`}
+        heading={section.group?.label}
+      >
+        {section.choices.map(renderChoice)}
+      </CommandGroup>
+    ))
   const start =
     currentValue !== undefined &&
     (sections.rows.some((choice) => choice.value === currentValue) ||
@@ -162,20 +172,19 @@ export function NativeChatModelCombobox({
             <NativeChatModelCliUpdatePrompt match={promptMatch} cliUpdate={cliUpdate} />
           ) : null}
           <NativeChatSessionOptionWriteGroup busy={busy}>
-            <CommandGroup>
-              {/* One keyed array, so a row moving between sections keeps its highlight. */}
-              {[
-                ...sections.rows.map(renderChoice),
-                ...(sections.legacy?.rows ?? []).map(renderChoice),
+            {/* One keyed row array per group, so a row moving between sections keeps its highlight. */}
+            {renderChoiceGroups(sections.rows, 'main')}
+            {renderChoiceGroups(sections.legacy?.rows ?? [], 'legacy')}
+            {sections.legacy?.count ? (
+              <CommandGroup>
                 <AgentPickerLegacyModelsToggle
-                  key="legacy-toggle"
-                  total={sections.legacy?.count ?? 0}
+                  total={sections.legacy.count}
                   expanded={legacyExpanded}
                   selection="palette"
                   onToggle={toggleLegacy}
                 />
-              ]}
-            </CommandGroup>
+              </CommandGroup>
+            ) : null}
           </NativeChatSessionOptionWriteGroup>
         </CommandList>
       </Command>

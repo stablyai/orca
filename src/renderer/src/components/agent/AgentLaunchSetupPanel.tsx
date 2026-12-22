@@ -34,6 +34,7 @@ import {
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+import { groupModelChoices } from '../../../../shared/agent-session/options/model-catalog/model-choice-groups'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
@@ -142,6 +143,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
     legacyExpanded,
     modelInArguments
   )
+  const modelGroupById = new Map(models.map((model) => [model.id, model.group] as const))
   const modelList = useRef<HTMLDivElement>(null)
   const listScrollReveal = useScrollRevealScrollbar()
   const highlight = useSetupModelHighlight(
@@ -175,6 +177,17 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
       />
     )
   }
+  const renderModelGroups = (rows: readonly (typeof modelRows.rows)[number][], keyPrefix: string) =>
+    groupModelChoices(rows.map((row) => ({ ...row, group: modelGroupById.get(row.id) }))).map(
+      (section) => (
+        <CommandGroup
+          key={`${keyPrefix}-${section.group?.id ?? 'flat'}`}
+          heading={section.group?.label}
+        >
+          {section.choices.map(renderModelRow)}
+        </CommandGroup>
+      )
+    )
   // Hidden while searching in the launch picker; the switcher keeps its effort footer fixed.
   const optionRows = installed && (isSwitcher || !searching) ? state.optionRows : []
   const searchInput = (
@@ -288,8 +301,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
               />
               {props.modelListHeader}
               <NativeChatSessionOptionWriteGroup busy={Boolean(props.optionWriteInFlight)}>
-                <CommandGroup>
-                  {searching ? (
+                {searching ? (
+                  <CommandGroup>
                     <AgentPickerSearchResults
                       {...{ results, agents: agentResults, choices: choiceResults }}
                       current={search?.current}
@@ -314,17 +327,15 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                         search?.onPickAgent(candidate, close)
                       }}
                     />
-                  ) : (
-                    <>
+                  </CommandGroup>
+                ) : (
+                  <>
+                    <CommandGroup>
                       <AgentLaunchTextModelDefault
                         {...{ entry, modelInArguments, disabled: modelPicksDisabled }}
                         onSelect={pickModel}
                       />
-                      {!hasModels &&
-                      !catalogPending &&
-                      installed &&
-                      !searching &&
-                      props.browseOnTab ? (
+                      {!hasModels && !catalogPending && installed && props.browseOnTab ? (
                         <AgentPickerModelRow
                           value={`${entry.agent}-default`}
                           label={t('agentPicker.useAgentDefault', '{{agent}} default', {
@@ -335,21 +346,22 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                           onSelect={() => pickModel({ kind: 'choice', patch: {} })}
                         />
                       ) : null}
-                      {[
-                        ...modelRows.rows.map(renderModelRow),
-                        ...modelRows.legacyRows.map(renderModelRow),
+                    </CommandGroup>
+                    {renderModelGroups(modelRows.rows, 'main')}
+                    {renderModelGroups(modelRows.legacyRows, 'legacy')}
+                    {modelRows.legacyCount ? (
+                      <CommandGroup>
                         <AgentPickerLegacyModelsToggle
-                          key="legacy-toggle"
                           total={modelRows.legacyCount}
                           expanded={legacyExpanded}
                           disabled={disabled}
                           selection="palette"
                           onToggle={toggleLegacy}
                         />
-                      ]}
-                    </>
-                  )}
-                </CommandGroup>
+                      </CommandGroup>
+                    ) : null}
+                  </>
+                )}
               </NativeChatSessionOptionWriteGroup>
             </CommandList>
           )}

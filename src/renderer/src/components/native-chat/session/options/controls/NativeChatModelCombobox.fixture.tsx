@@ -16,6 +16,35 @@ const codexChoices: SessionOptionSelectChoice[] = [
   { value: 'gpt-6.1-terra', label: 'GPT-6.1 Terra' },
   { value: 'gpt-6-sol', label: 'GPT-6-Sol', legacy: true }
 ]
+const dshDeepseekGroup = { id: 'deepseek-account', label: 'DeepSeek Account' }
+const dshArkGroup = { id: 'arkcli-agent-plan', label: 'Ark Agent Plan' }
+const dshChoices: SessionOptionSelectChoice[] = [
+  {
+    value: JSON.stringify(['deepseek-account', 'deepseek-v4.1-flash']),
+    label: 'DeepSeek-V4.1-Flash',
+    group: dshDeepseekGroup
+  },
+  {
+    value: JSON.stringify(['deepseek-account', 'deepseek-v4-pro']),
+    label: 'DeepSeek-V4-Pro',
+    group: dshDeepseekGroup
+  },
+  {
+    value: JSON.stringify(['arkcli-agent-plan', 'gpt-6.2-sol']),
+    label: 'gpt-6.2-sol',
+    group: dshArkGroup
+  },
+  {
+    value: JSON.stringify(['arkcli-agent-plan', 'gpt-6.2-astra']),
+    label: 'gpt-6.2-astra',
+    group: dshArkGroup
+  },
+  {
+    value: JSON.stringify(['arkcli-agent-plan', 'kimi-k3.1-pro']),
+    label: 'kimi-k3.1-pro',
+    group: dshArkGroup
+  }
+]
 
 const noop = () => {}
 const claudeUpdate = (
@@ -60,7 +89,7 @@ const claudeHomebrewLag: SessionOptionsCliUpdate = {
 
 function picker(
   choices: SessionOptionSelectChoice[],
-  cliUpdate: SessionOptionsCliUpdate,
+  cliUpdate?: SessionOptionsCliUpdate,
   interact?: (frame: HTMLElement) => Promise<void>
 ) {
   return defineFixture({
@@ -105,4 +134,8 @@ export const codexUpdateFailed = picker(codexChoices, codexUpdate('failed'))
 export const codexManualUpdate = picker(codexChoices, codexUpdate('idle', false))
 export const codexSearchMatchesUnavailable = picker(codexChoices, codexUpdate('idle'), (frame) =>
   typeSearch(frame, 'gpt-6.2-astra')
+)
+export const dshProviderGroups = picker(dshChoices)
+export const dshProviderGroupsSearch = picker(dshChoices, undefined, (frame) =>
+  typeSearch(frame, 'gpt')
 )
