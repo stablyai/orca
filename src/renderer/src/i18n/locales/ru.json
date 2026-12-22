@@ -8402,6 +8402,8 @@
             "listPrices": "Оценка по прайсу API"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "Переместить в начало",
+            "resetOrder": "По использованию",
             "title": "Параметры использования",
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",

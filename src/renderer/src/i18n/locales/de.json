@@ -8033,6 +8033,8 @@
             "listPrices": "Geschätzt nach API-Listenpreisen"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "An den Anfang verschieben",
+            "resetOrder": "Nach Nutzung sortieren",
             "title": "Nutzungsoptionen",
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",

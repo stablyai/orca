@@ -6943,6 +6943,8 @@
             "listPrices": "按 API 公开定价估算"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "移到最前",
+            "resetOrder": "按用量排序",
             "title": "使用量选项",
             "machine": "计算机",
             "unreachable": "无法连接",

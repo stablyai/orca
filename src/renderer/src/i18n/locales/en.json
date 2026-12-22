@@ -8058,6 +8058,8 @@
             "listPrices": "Estimated at API list prices"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "Move to front",
+            "resetOrder": "Sort by usage",
             "title": "Usage options",
             "machine": "Machine",
             "unreachable": "Can’t reach",

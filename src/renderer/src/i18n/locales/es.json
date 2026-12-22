@@ -7088,6 +7088,8 @@
             "listPrices": "Estimado según precios de lista de la API"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "Mover al principio",
+            "resetOrder": "Ordenar por uso",
             "title": "Opciones de uso",
             "machine": "Máquina",
             "unreachable": "No se puede conectar",

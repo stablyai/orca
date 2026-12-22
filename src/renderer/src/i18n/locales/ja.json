@@ -6941,6 +6941,8 @@
             "listPrices": "API の定価に基づく推定値"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "先頭に移動",
+            "resetOrder": "使用率順に並べ替え",
             "title": "使用量オプション",
             "machine": "マシン",
             "unreachable": "接続できません",

@@ -6936,6 +6936,8 @@
             "listPrices": "API 기준 가격 기준 추정치"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "맨 앞으로 이동",
+            "resetOrder": "사용률순 정렬",
             "title": "사용량 옵션",
             "machine": "컴퓨터",
             "unreachable": "연결할 수 없음",

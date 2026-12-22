@@ -7744,6 +7744,8 @@
             "listPrices": "Estimé selon les tarifs catalogue de l’API"
           },
           "UsageOptionsMenu": {
+            "moveFirst": "Placer en tête",
+            "resetOrder": "Trier par utilisation",
             "title": "Options d’utilisation",
             "machine": "Machine",
             "unreachable": "Injoignable",
