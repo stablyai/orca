@@ -1,6 +1,7 @@
 import { basename, win32 as pathWin32 } from 'node:path'
 
-export const POSIX_SHELL_STARTUP_COMMAND_ENV = 'ORCA_POSIX_SHELL_STARTUP_COMMAND'
+/** Path of the staged command. The shell that deletes the file runs it, so it runs at most once. */
+export const POSIX_SHELL_STARTUP_COMMAND_FILE_ENV = 'ORCA_POSIX_SHELL_STARTUP_COMMAND_FILE'
 
 export function supportsPosixShellStartupCommand(shellPath: string): boolean {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
@@ -8,7 +9,7 @@ export function supportsPosixShellStartupCommand(shellPath: string): boolean {
 }
 
 export function getBashStartupCommandPromptBlock(): string {
-  return `if [[ \${${POSIX_SHELL_STARTUP_COMMAND_ENV}+present} == present ]]; then
+  return `if [[ \${${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}+present} == present ]]; then
   __orca_remove_startup_command_prompt_hook() {
     local __orca_item
     local -a __orca_remaining=()
@@ -26,10 +27,17 @@ export function getBashStartupCommandPromptBlock(): string {
   }
   __orca_run_startup_command() {
     __orca_in_startup_command=1
-    local __orca_command="$${POSIX_SHELL_STARTUP_COMMAND_ENV}" __orca_status
-    unset ${POSIX_SHELL_STARTUP_COMMAND_ENV}
+    local __orca_command __orca_status
+    __orca_command="$(command cat -- "$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}" 2>/dev/null)"
+    command rm -f -- "$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
+    unset ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}
     __orca_remove_startup_command_prompt_hook
     unset -f __orca_remove_startup_command_prompt_hook
+    # The daemon marker is drawn with PS1, which this command would otherwise hold back until it exits.
+    if [[ -n "\${__orca_ready_marker:-}" ]]; then
+      __orca_ready_marker=""
+      builtin printf "\\033]777;orca-shell-ready\\007"
+    fi
     builtin history -s "$__orca_command" 2>/dev/null || true
     builtin printf '%s\n' "$__orca_command"
     __orca_in_command=1

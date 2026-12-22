@@ -4,6 +4,7 @@ import type { SubprocessHandle } from '../sessions/session-subprocess-handle'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 import { buildStartupCommandSubmission } from '../../../shared/shell/launch/startup-command-submission'
 import {
+  discardStagedStartupCommand,
   stageStartupCommand,
   startupStagingFailureNotice,
   type StartupCommandStaging
@@ -101,7 +102,10 @@ export async function spawnAndPublishSession(
     throw error
   }
 
-  const staging: { current?: StartupCommandStaging } = {}
+  const { startupCommandFile } = subprocess
+  const staging: { current?: Pick<StartupCommandStaging, 'scriptPath'> } = {
+    current: { scriptPath: startupCommandFile }
+  }
   // Reconcile fallback-shell capability or its first command could remain queued until timeout.
   const shellReadySupported =
     (opts.shellReadySupported ?? false) &&
@@ -237,12 +241,12 @@ export async function spawnAndPublishSession(
   const command = opts.command
   if (command && startupCommandWritten) {
     session.writeStartupCommand(buildStagedSubmission(command))
-  } else if (command && shellReadySupported) {
-    // The zsh wrapper runs the command from its first line editor; an rc file that execs tmux or another shell never gets there.
-    // Stage for the program that replaced zsh: fish has no `.` builtin.
-    session.armStartupCommandExecFallback((foregroundShell) =>
-      buildStagedSubmission(command, foregroundShell)
-    )
+  } else if (command && startupCommandFile) {
+    // A start file that execs into another program never reaches its prompt; stage again for the program that replaced it.
+    session.handStartupCommandToShell(startupCommandFile, (program) => {
+      discardStagedStartupCommand(staging.current)
+      return buildStagedSubmission(command, program)
+    })
   }
 
   return {

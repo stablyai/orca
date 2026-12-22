@@ -14,7 +14,7 @@ export function createSessionExitHandler(
   onSessionExit: TerminalHostSessionCreateDependencies['onSessionExit'],
   sessionId: string,
   generation: string | undefined,
-  staging: { current?: StartupCommandStaging },
+  staging: { current?: Pick<StartupCommandStaging, 'scriptPath'> },
   spawnGate: TerminalSpawnGate | undefined
 ): () => void {
   return () => {

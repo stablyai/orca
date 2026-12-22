@@ -13,14 +13,13 @@ import {
 } from '../../pty/shell-startup/shell-startup-output-scanner'
 import type { HeadlessEmulator } from '../emulation/headless-emulator'
 import type { SubprocessHandle } from './session-subprocess-handle'
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
+import { readStartupCommandReader } from '../../pty/shell-startup/startup-command-reader'
 import type { ShellReadyState } from '../protocol/daemon-rpc-contract'
 
 const SHELL_READY_TIMEOUT_MS = 15_000
 
-function loginShellName(name: string | null): string | null {
-  return name?.replace(/^-/, '') || null
-}
 // Ctrl+U kills typed text left of the cursor in zsh, bash and fish, the only shells this barrier holds commands for.
 // The leading space keeps the cursor off column 0, where bash rings the bell on ^U (e.g. on an already empty line).
 const KILL_TYPED_LINE = ' \x15'
@@ -66,7 +65,9 @@ export class SessionShellReadyBarrier {
   private preReadyStdinQueue: string[] = []
   private typedAhead = false
   private shellPid: number | null = null
-  private execFallback: ((foregroundShell: string) => string) | null = null
+  // Held commands live only in this slot and the queue: sending empties them, exit empties them, so a command is
+  // typed at most once and never after exit.
+  private handoff: { file: string; typed: (program: string | undefined) => string } | null = null
   private readonly postReadyFlushGate: PostReadyFlushGate
 
   private readonly deps: Omit<SessionShellReadyBarrierDeps, 'responderParser'>
@@ -108,7 +109,11 @@ export class SessionShellReadyBarrier {
 
   /** A startup command still waits for the shell; it may start an agent with no other event. */
   get hasQueuedInput(): boolean {
-    return this.preReadyStdinQueue.length > 0
+    return this.preReadyStdinQueue.length > 0 || this.handoffWaiting
+  }
+
+  private get handoffWaiting(): boolean {
+    return this.handoff !== null && existsSync(this.handoff.file)
   }
 
   /** Queues `data` when the gate is closed; false means the caller must write it through. */
@@ -120,14 +125,14 @@ export class SessionShellReadyBarrier {
     return true
   }
 
-  /** The wrapper runs this startup command itself; type it at ready timeout only if zsh exec-ed into another program first. */
-  setExecFallback(build: (foregroundShell: string) => string): void {
-    this.execFallback = build
+  /** The shell's start files run the command in `file`; type it at ready timeout only if `file` is still unclaimed. */
+  setHandoff(file: string, typed: (program: string | undefined) => string): void {
+    this.handoff = { file, typed }
   }
 
   /** Track unsubmitted input typed while a startup command is held or armed, so its write can clear the line first. */
   observeTypedInput(data: string): void {
-    const holding = this.preReadyStdinQueue.length > 0 || this.execFallback !== null
+    const holding = this.preReadyStdinQueue.length > 0 || this.handoff !== null
     if (!holding || !data || extractOnlyTerminalQueryReplies(data)) {
       return
     }
@@ -181,6 +186,7 @@ export class SessionShellReadyBarrier {
 
   clearPendingWrites(): void {
     this.preReadyStdinQueue = []
+    this.handoff = null
     this.typedAhead = false
     this.postReadyFlushGate.clear()
   }
@@ -226,7 +232,10 @@ export class SessionShellReadyBarrier {
   private transitionToReady(postMarkerBytesObserved = false): void {
     this._state = 'ready'
     this.scanState = null
-    this.execFallback = null
+    if (this.handoff) {
+      this.handoff = null
+      this.deps.noteQueuedInputWritten?.()
+    }
     this.clearReadyTimer()
     if (this.preReadyStdinQueue.length === 0) {
       this.typedAhead = false
@@ -260,41 +269,35 @@ export class SessionShellReadyBarrier {
     this._state = 'timed_out'
     this.releaseDeviceAttributes()
     this.releaseHeldBytes()
-    this.flushPreReadyQueue()
-    const execFallback = this.execFallback
-    this.execFallback = null
-    const foregroundShell = execFallback ? this.shellExecedAway() : null
-    if (execFallback && foregroundShell) {
-      this.reportReadiness('startup-command-exec-fallback', {})
-      this.deps.noteQueuedInputWritten?.()
-      // Stage for the program now reading the line, and clear what the user typed into it first.
-      this.deps.subprocess.write(
-        (this.typedAhead ? KILL_TYPED_LINE : '') + execFallback(foregroundShell)
-      )
+    if (this.hasQueuedInput) {
+      void this.typeUnclaimedCommand()
     }
-    this.typedAhead = false
   }
 
-  // exec keeps the shell's pid and process group, so a foreground group led by that pid under another name means
-  // .zshrc handed the terminal to tmux, fish or bash and the wrapper's line editor will never run. Returns that program.
-  private shellExecedAway(): string | null {
-    const { subprocess } = this.deps
-    if (this.shellPid === null || subprocess.readForegroundGroup?.() !== this.shellPid) {
-      return null
-    }
-    const name = loginShellName(subprocess.getForegroundProcess({ rawFallback: true }))
-    const shellName = loginShellName(subprocess.shellPath ? basename(subprocess.shellPath) : null)
-    return name !== null && shellName !== null && name !== shellName ? name : null
-  }
-
-  private flushPreReadyQueue(): void {
-    const queued = this.preReadyStdinQueue
-    this.preReadyStdinQueue = []
-    if (queued.length === 0) {
+  private async typeUnclaimedCommand(): Promise<void> {
+    const { slavePath, shellPath, pid } = this.deps.subprocess
+    const { typing, program } = await readStartupCommandReader({
+      slavePath,
+      shellPath,
+      shellPid: this.shellPid,
+      rootPid: pid
+    })
+    if (typing === 'unsafe') {
+      this.reportReadiness('startup-command-not-typed', { program, held: this.handoffWaiting })
       return
     }
-    // Only clear a partial prompt line when the shell reached its line editor; on timeout an rc-file reader may still own stdin.
-    if (this._state === 'ready' && this.typedAhead) {
+    if (this.handoffWaiting && this.handoff) {
+      this.preReadyStdinQueue.push(this.handoff.typed(program))
+    }
+    this.handoff = null
+    this.flushPreReadyQueue(typing === 'safe')
+  }
+
+  private flushPreReadyQueue(readerOwnsLine = this._state === 'ready'): void {
+    const queued = this.preReadyStdinQueue
+    this.preReadyStdinQueue = []
+    // Only clear a partial prompt line when a shell reads it; on timeout an rc-file reader may still own stdin.
+    if (queued.length > 0 && readerOwnsLine && this.typedAhead) {
       this.deps.subprocess.write(KILL_TYPED_LINE)
     }
     this.typedAhead = false

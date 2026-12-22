@@ -1,7 +1,7 @@
 import { FISH_CWD_REPORT_BLOCK } from '../../../shared/shell/fish-cwd-report'
 import { ORCA_CLI_FISH_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
 import { SHELL_STARTUP_FEATURE_ENV } from './shell-startup-features'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from './posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from './posix-shell-startup-command'
 
 export const ZSH_WRAPPER_DIR_MARKER_FILE = '.orca-shell-wrapper'
 
@@ -17,11 +17,6 @@ builtin unset ${SHELL_STARTUP_FEATURE_ENV}
 # Consume now: user config can drop the deferred hook, leaving exported history state to leak into children.
 builtin typeset -g _orca_histfile="\${ORCA_HISTFILE:-}"
 builtin unset ORCA_HISTFILE
-# Consume now: processes the rc files start (a tmux server, an agent) must not inherit the launch line.
-if (( \${+${POSIX_SHELL_STARTUP_COMMAND_ENV}} )); then
-  builtin typeset -g _orca_startup_command="\$${POSIX_SHELL_STARTUP_COMMAND_ENV}"
-  builtin unset ${POSIX_SHELL_STARTUP_COMMAND_ENV}
-fi
 __orca_has_feature() { (( \${_orca_shell_features[(Ie)$1]} )) }`
 
 export const BASH_FEATURE_CHANNEL_BLOCK = `_orca_shell_features=",\${${SHELL_STARTUP_FEATURE_ENV}:-},"
@@ -70,12 +65,13 @@ export function getZshShellReadyMarkerRegistrationBlock(
   fi`
   const startupCommandBlock = supportsStartupCommand
     ? `
-  if (( \${+_orca_startup_command} )); then
-    BUFFER="$_orca_startup_command"
+  if [[ -r "\${${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}:-}" ]]; then
+    BUFFER="$(<"\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")"
     CURSOR=\${#BUFFER}
-    builtin unset _orca_startup_command
+    command rm -f -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
     zle accept-line
-  fi`
+  fi
+  builtin unset ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}`
     : ''
   return `# Preserve the original user widget across re-sourcing; builtin/completion widgets cannot chain as plain functions.
 if [[ "\${widgets[zle-line-init]:-}" == "user:__orca_prompt_mark" ]]; then
@@ -103,9 +99,12 @@ export function getFishShellReadyInitCommand(
 ): string {
   const readyMarkerBlock = emitReadyMarker ? `  builtin printf "${escapedMarker}"\n` : ''
   const startupCommandBlock = supportsStartupCommand
-    ? `  if set -q ${POSIX_SHELL_STARTUP_COMMAND_ENV}
-    set -l __orca_command "\$${POSIX_SHELL_STARTUP_COMMAND_ENV}"
-    set -e ${POSIX_SHELL_STARTUP_COMMAND_ENV}
+    ? `  if test -r "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
+    set -l __orca_command (string collect < "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}")
+    command rm -f -- "\$${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}"
+    set -e ${POSIX_SHELL_STARTUP_COMMAND_FILE_ENV}
+    # fish 3 has no way to add to its history.
+    history append -- "$__orca_command" 2>/dev/null
     builtin printf '%s\\n' "$__orca_command"
     eval "$__orca_command"
     return $status

@@ -41,7 +41,11 @@ import {
   getShellLaunchConfig,
   resolvePtyShellPath
 } from '../shell-readiness/shell-ready'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import {
+  POSIX_SHELL_STARTUP_COMMAND_FILE_ENV,
+  supportsPosixShellStartupCommand
+} from '../../pty/shell-startup/posix-shell-startup-command'
+import { stageStartupCommandForShell } from '../../../shared/shell/launch/startup-command-staging'
 import { resolveWslSessionContext } from './wsl-session-context'
 import { finalizeDaemonPtyEnvironment, rescrubDaemonPtyEnvironment } from './spawn-environment'
 import type { PtySubprocessOptions } from './pty-subprocess'
@@ -52,6 +56,8 @@ export type PtyShellLaunchPlan = {
   spawnCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  /** Staged command the shell's start files run; nothing types it unless they never reach a prompt. */
+  startupCommandFile: string | undefined
   windowsFallbackAttempts: WindowsShellSpawnAttempt[]
   startupAgentRecognition: RecognizedAgentProcess | null
 }
@@ -64,6 +70,7 @@ export function createPtyShellLaunchPlan(
   let shellPath = resolvedWslContext ? 'wsl.exe' : opts.shellOverride || resolvePtyShellPath(env)
   let shellArgs: string[]
   let startupCommandDeliveredInShellArgs = false
+  let startupCommandFile: string | undefined
   let windowsFallbackAttempts: WindowsShellSpawnAttempt[] = []
   const startupAgentRecognition = recognizeAgentProcessFromCommandLine(opts.command)
   const requestedCwd = opts.cwd || resolveSafePtyDefaultCwd()
@@ -196,7 +203,7 @@ export function createPtyShellLaunchPlan(
     const waitsForShellReady = Boolean(opts.command)
     delete env.ORCA_SHELL_FEATURES
     // Only this launch may hand the wrapper a command; an inherited one would run in an unrelated pane.
-    delete env[POSIX_SHELL_STARTUP_COMMAND_ENV]
+    delete env[POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]
     const userShellArgs = !opts.command && !opts.launchAgent ? opts.terminalShellArgs : undefined
     const shellLaunch = getShellLaunchConfig(
       shellPath,
@@ -209,7 +216,10 @@ export function createPtyShellLaunchPlan(
       }),
       {
         hasStartupCommand: Boolean(opts.command),
-        ...(opts.command && !userShellArgs ? { startupCommand: opts.command } : {}),
+        startupCommandFile:
+          opts.command && supportsPosixShellStartupCommand(shellPath)
+            ? stageStartupCommandForShell(opts.command, shellPath)
+            : undefined,
         inheritedXdgDataDirs: env.XDG_DATA_DIRS,
         inheritedZdotdir: env.ZDOTDIR,
         shellArgs: userShellArgs
@@ -217,7 +227,8 @@ export function createPtyShellLaunchPlan(
     )
     Object.assign(env, shellLaunch.env)
     shellArgs = userShellArgs ?? shellLaunch.args ?? ['-l']
-    startupCommandDeliveredInShellArgs = shellLaunch.startupCommandDeliveredByWrapper === true
+    startupCommandFile = shellLaunch.env[POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]
+    startupCommandDeliveredInShellArgs = startupCommandFile !== undefined
   }
 
   seedStartupPromptSuppressionEnv(env, {
@@ -233,6 +244,7 @@ export function createPtyShellLaunchPlan(
     spawnCwd,
     validationCwd,
     startupCommandDeliveredInShellArgs,
+    startupCommandFile,
     windowsFallbackAttempts,
     startupAgentRecognition
   }

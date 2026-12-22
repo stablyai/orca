@@ -28,7 +28,7 @@ import {
 import { SHELL_READY_MARKER } from './daemon-shell-ready-marker'
 import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
 import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 
 const ORCA_USER_DATA_PATH_ENV = 'ORCA_USER_DATA_PATH'
 
@@ -147,8 +147,6 @@ export type ShellLaunchConfig = {
   args: string[] | null
   env: Record<string, string>
   supportsReadyMarker: boolean
-  /** The wrapper runs the startup command itself from its first line editor; nothing may type it. */
-  startupCommandDeliveredByWrapper?: boolean
 }
 
 const UNWRAPPED: ShellLaunchConfig = {
@@ -162,14 +160,17 @@ export function getShellLaunchConfig(
   features: readonly ShellStartupFeature[],
   options?: {
     hasStartupCommand?: boolean
-    /** zsh only: hand this command to the wrapper instead of typing it after the ready marker. */
-    startupCommand?: string
+    /** Staged command the wrapper runs at its first prompt; returned in `env` only when the wrapper will. */
+    startupCommandFile?: string | undefined
     inheritedXdgDataDirs: string | undefined
     inheritedZdotdir?: string | undefined
     shellArgs?: readonly string[]
   }
 ): ShellLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
+  const startupCommandEnv: Record<string, string> = options?.startupCommandFile
+    ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: options.startupCommandFile }
+    : {}
 
   if (shellName === 'zsh') {
     if (features.length === 0) {
@@ -183,24 +184,15 @@ export function getShellLaunchConfig(
       options?.inheritedZdotdir !== undefined
         ? { ...process.env, ZDOTDIR: options.inheritedZdotdir }
         : process.env
-    // Typed startup lines race user rc files that read the TTY (oh-my-zsh's update question took the first key).
-    const startupCommand = options?.startupCommand || undefined
-    const wrapperFeatures =
-      startupCommand !== undefined && !features.includes('startup')
-        ? [...features, 'startup' as const]
-        : features
     return {
       args: ['-l'],
       env: {
         ...inheritedZdotdirEnv(resolveInheritedZdotdir(zdotdirSource)),
         ZDOTDIR: join(getShellReadyWrapperRoot(), 'zsh'),
-        [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
-        ...(startupCommand !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand }
-          : {})
+        [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features),
+        ...startupCommandEnv
       },
-      supportsReadyMarker: features.includes('ready'),
-      ...(startupCommand !== undefined ? { startupCommandDeliveredByWrapper: true } : {})
+      supportsReadyMarker: features.includes('ready')
     }
   }
 
@@ -211,7 +203,8 @@ export function getShellLaunchConfig(
     return {
       args: ['--rcfile', join(getShellReadyWrapperRoot(), 'bash', 'rcfile')],
       env: {
-        [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features)
+        [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(features),
+        ...startupCommandEnv
       },
       supportsReadyMarker: features.includes('ready')
     }
@@ -237,9 +230,9 @@ export function getShellLaunchConfig(
       args: [
         '-l',
         '-C',
-        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
+        `${getFishShellReadyInitCommand(SHELL_READY_MARKER, features.includes('ready'), Boolean(options?.startupCommandFile))}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
       ],
-      env: {},
+      env: startupCommandEnv,
       supportsReadyMarker: features.includes('ready')
     }
   }

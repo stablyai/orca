@@ -45,13 +45,13 @@ function createBarrier(shellReadyTimeoutMs = 50) {
 }
 
 describe('SessionShellReadyBarrier typeahead clear invariants', () => {
-  it('never sends Ctrl-U on shell-ready timeout when an rc-file reader may own stdin', () => {
+  it('never sends Ctrl-U on shell-ready timeout when an rc-file reader may own stdin', async () => {
     vi.useFakeTimers()
     const { barrier, writes, dispose } = createBarrier(50)
     try {
       expect(barrier.tryEnqueue('claude\n')).toBe(true)
       barrier.observeTypedInput('passphrase')
-      vi.advanceTimersByTime(50)
+      await vi.advanceTimersByTimeAsync(50)
       expect(barrier.state).toBe('timed_out')
       expect(writes).toEqual(['claude\n'])
     } finally {

@@ -5,6 +5,7 @@ import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/shell/launch
 import { getPosixCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../../pty/shell-startup/bash-prompt-command-composition'
+import { getBashStartupCommandPromptBlock } from '../../pty/shell-startup/posix-shell-startup-command'
 import {
   BASH_FEATURE_CHANNEL_BLOCK,
   SHELL_STARTUP_IDENTITY_MARKER_BLOCK
@@ -144,6 +145,8 @@ __orca_osc133_epilogue() {
 }
 ${BASH_PROMPT_COMMAND_COMPOSITION_BLOCK}
 __orca_prepend_prompt_command "__orca_osc133_precmd"
+# Before the epilogue, so its prompt flag keeps the DEBUG trap quiet while the hook runs.
+${getBashStartupCommandPromptBlock()}
 __orca_append_prompt_command '__orca_in_debug_capture=1; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace __orca_in_debug_capture'
 __orca_append_prompt_command "__orca_osc133_epilogue"
 __orca_had_functrace=""

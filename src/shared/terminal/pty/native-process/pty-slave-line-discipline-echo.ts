@@ -6,7 +6,12 @@ import { execFile, type ExecFileException } from 'node:child_process'
 /** `unknown` means "could not be determined", never "assume quiet". */
 export type PtySlaveLineDisciplineEcho = 'echoing' | 'quiet' | 'unknown'
 
-export type PtySlaveLineEditorState = 'line-editor' | 'other' | 'unknown' | 'unavailable'
+export type PtySlaveLineEditorState =
+  | 'line-editor'
+  | 'raw-quiet'
+  | 'other'
+  | 'unknown'
+  | 'unavailable'
 
 export type PtySlaveLineEditorProbe = () => Promise<PtySlaveLineEditorState>
 
@@ -30,9 +35,10 @@ function parseLineEditorState(sttyOutput: string): PtySlaveLineEditorState {
   if (!echo || !icanon) {
     return 'unknown'
   }
-  return echo[1] === '-' && icanon[1] === '-' && LNEXT_UNDEFINED.test(sttyOutput)
-    ? 'line-editor'
-    : 'other'
+  if (echo[1] !== '-' || icanon[1] !== '-') {
+    return 'other'
+  }
+  return LNEXT_UNDEFINED.test(sttyOutput) ? 'line-editor' : 'raw-quiet'
 }
 
 type SttyProbeResult = { stdout: string | null; permanent: boolean }

@@ -19,7 +19,7 @@ import {
   type TerminalExitCause,
   resolveProcessExitCause
 } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 import { getAgentForegroundContextPaths } from '../foreground/context-paths'
 import { getSpawnedShellName } from './local-pty-launch-context'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
@@ -168,10 +168,11 @@ export function activateLocalPtySession(args: {
 
   let exitedBeforeSpawnReply = false
   let exitCause: TerminalExitCause | undefined
+  const startupCommandFile = plan.shellReadyLaunch?.env[POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]
   let staging: StartupCommandStaging | undefined
   const onExitDisposable = proc.onExit(({ exitCode, signal }) => {
     exitedBeforeSpawnReply = true
-    discardStagedStartupCommand(staging)
+    discardStagedStartupCommand(staging ?? { scriptPath: startupCommandFile })
     // node-pty may pair exitCode 0 with a fatal signal; classify while signal and spawn provenance are available.
     let cause = resolveProcessExitCause({
       exitCode,
@@ -226,14 +227,11 @@ export function activateLocalPtySession(args: {
     }
   }
 
-  const startupCommandDeliveredByWrapper =
-    spawn.command !== undefined &&
-    plan.shellReadyLaunch?.env[POSIX_SHELL_STARTUP_COMMAND_ENV] === spawn.command
   if (
     !exitedBeforeSpawnReply &&
     spawn.command &&
     !plan.startupCommandDeliveredInShellArgs &&
-    !startupCommandDeliveredByWrapper
+    !startupCommandFile
   ) {
     // Why: shells with bracketed paste armed take a multiline startup prompt literally; others use raw submit.
     const spawnedShellName = getSpawnedShellName(plan.shellPath).toLowerCase()

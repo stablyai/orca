@@ -35,6 +35,9 @@ const STAGING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish', 'ksh', 'mks
 // ksh sourcing loses the agent’s process group/Ctrl-Z; use /bin/sh for long launches (mksh conservatively follows).
 const SOURCING_SHELLS = new Set(['bash', 'zsh', 'sh', 'dash', 'fish'])
 
+// macOS zsh 5.9 can crash saving a history line near 32 KiB, so longer commands stay a sourced file.
+const ZSH_LINE_MAX_BYTES = 8 * 1024
+
 const encoder = new TextEncoder()
 
 export function stagingShellName(shellPath: string | undefined): string | null {
@@ -79,6 +82,34 @@ function stagedScriptLine(shellName: string | null, quotedPath: string): string 
 
 let staleSweepStarted = false
 
+function newStagedCommandPath(directory = tmpdir()): string {
+  if (!staleSweepStarted) {
+    staleSweepStarted = true
+    // Crash cleanup must not delay launch.
+    setTimeout(() => sweepStaleStagedStartupCommands({ directory }), 0).unref?.()
+  }
+  return join(directory, `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`)
+}
+
+/** Write the command for a wrapped shell to read, delete and run at its first prompt. A file, not an env value: `ps` shows
+ * the environment and Linux caps one variable at 128 KiB. Undefined when it cannot be written, so the caller types instead. */
+export function stageStartupCommandForShell(
+  command: string,
+  shellPath: string
+): string | undefined {
+  const line =
+    stagingShellName(shellPath) === 'zsh' && encoder.encode(command).byteLength > ZSH_LINE_MAX_BYTES
+      ? stageStartupCommand({ command, shellPath }).command
+      : stripSubmitTerminator(command)
+  const path = newStagedCommandPath()
+  try {
+    writeFileSync(path, line, { mode: 0o600, flag: 'wx' })
+    return path
+  } catch {
+    return undefined
+  }
+}
+
 export function stageStartupCommand(args: {
   command: string
   shellPath: string | undefined
@@ -90,17 +121,8 @@ export function stageStartupCommand(args: {
   if (!shouldStageStartupCommand({ ...args, platform })) {
     return { command: args.command, delivery: 'typed' }
   }
-  const directory = args.directory ?? tmpdir()
-  if (!staleSweepStarted) {
-    staleSweepStarted = true
-    // Crash cleanup must not delay launch.
-    setTimeout(() => sweepStaleStagedStartupCommands({ directory }), 0).unref?.()
-  }
   const shellName = stagingShellName(args.shellPath)
-  const scriptPath = join(
-    directory,
-    `${STAGED_STARTUP_COMMAND_PREFIX}${randomBytes(8).toString('hex')}.sh`
-  )
+  const scriptPath = newStagedCommandPath(args.directory)
   const quotedPath = quoteStartupArg(scriptPath, 'posix')
   try {
     // Unlink before the agent starts; the shell continues reading its open file.
@@ -134,7 +156,9 @@ export function startupStagingFailureNotice(staging: StartupCommandStaging): str
   return `\r\n[orca] Could not stage the launch command (${reason}); typed it in full. If the shell shows quote> or waits for more input, press Ctrl-C and launch again.\r\n`
 }
 
-export function discardStagedStartupCommand(staging: StartupCommandStaging | undefined): void {
+export function discardStagedStartupCommand(
+  staging: Pick<StartupCommandStaging, 'scriptPath'> | undefined
+): void {
   if (!staging?.scriptPath) {
     return
   }

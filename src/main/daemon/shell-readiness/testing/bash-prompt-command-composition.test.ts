@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getDaemonBashShellReadyRcfileContent } from '../daemon-bash-shell-ready-rcfile'
 import { getBashShellReadyRcfileContent } from '../../../providers/local-pty/local-pty-shell-ready-bash-rcfile'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../../pty/shell-startup/posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../../pty/shell-startup/posix-shell-startup-command'
 
 const hasBash = process.platform !== 'win32' && spawnSync('bash', ['--version']).status === 0
 const itWithBash = hasBash ? it : it.skip
@@ -299,13 +299,18 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
     'brackets the local startup command after its echo (%s, profile `%s`)',
     (bash, profile) => {
       const startup = String.raw`printf '%s\n' "$ORCA_TEST_STARTUP_VALUE"; false`
+      const startupFile = join(tempHome, 'startup')
+      writeFileSync(startupFile, startup)
       const output = runInteractiveBash(
         `${profile}\nPS1='ORCA_PS1> '\n`,
         tempHome,
         'true\nexit 0\n',
         getBashShellReadyRcfileContent(),
         bash,
-        { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startup, ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT' }
+        {
+          [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupFile,
+          ORCA_TEST_STARTUP_VALUE: 'PROGRAM_OUTPUT'
+        }
       )
       const echo = output.indexOf(startup)
       const start = output.indexOf('\x1b]133;C\x07')
@@ -335,13 +340,15 @@ PROMPT_COMMAND='printf "PROMPT_REMATCH:<%s>\\n" "\${BASH_REMATCH[1]-unset}"'
   itWithBash.each(legacyBashProfiles)(
     'marks commands typed after an interrupted startup command (%s, profile `%s`)',
     (bash, profile) => {
+      const startupFile = join(tempHome, 'startup')
+      writeFileSync(startupFile, 'kill -INT $$')
       const output = runInteractiveBash(
         `${profile}\n`,
         tempHome,
         'true\nfalse\nexit 0\n',
         getBashShellReadyRcfileContent(),
         bash,
-        { [POSIX_SHELL_STARTUP_COMMAND_ENV]: 'kill -INT $$' }
+        { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupFile }
       )
       const lifecycle = output.match(LIFECYCLE_MARKER) ?? []
       expect(lifecycle.slice(0, 2)).toEqual(['\x1b]133;A\x07', '\x1b]133;C\x07'])

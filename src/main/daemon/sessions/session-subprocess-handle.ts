@@ -65,6 +65,8 @@ export type SubprocessHandle = {
   pendingForegroundRefresh?(): Promise<unknown> | null
   /** Skip stdin command delivery when shell arguments already delivered it. */
   startupCommandDeliveredInShellArgs?: boolean
+  /** Staged command the shell's start files run; it stays on disk until the shell takes it. */
+  startupCommandFile?: string | undefined
   /** Replaces the requested startup line when the spawned fallback shell needs its own quoting. */
   startupCommand?: string
   /** Report the actual fallback shell so unsupported readiness markers cannot stall startup. */

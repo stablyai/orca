@@ -21,7 +21,7 @@ import {
   buildFishVendorConfWrapperFile,
   getFishXdgDataDirsLaunchEnv
 } from './fish-xdg-data-dirs-handoff'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from './posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from './posix-shell-startup-command'
 import { getFishShellReadyInitCommand } from './shell-templates'
 
 const fishLookup = resolveFishBinary(3)
@@ -268,6 +268,8 @@ describe('fish CLI PATH restore', () => {
       )
       const target = quoteFish(resultPath)
       const startupCommand = `begin; printf 'ORCA=<%s>\\n' (command -v orca); printf 'USER_PATHS=<%s>\\n' (string join ':' -- $fish_user_paths); end > ${target}`
+      const startupCommandFile = join(dirname(resultPath), 'startup-command')
+      writeFileSync(startupCommandFile, startupCommand)
 
       const { values } = await runFishPty({
         fishPath,
@@ -280,7 +282,7 @@ describe('fish CLI PATH restore', () => {
         env: {
           ...baseEnv,
           ORCA_CLI_BIN_DIR: orcaCliBinDir,
-          [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand
+          [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile
         },
         resultPath
       })

@@ -7,7 +7,7 @@ import {
 import { getFishCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
 import { getFishClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
 import { getFishXdgDataDirsLaunchEnv } from '../../pty/shell-startup/fish-xdg-data-dirs-handoff'
-import { POSIX_SHELL_STARTUP_COMMAND_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
+import { POSIX_SHELL_STARTUP_COMMAND_FILE_ENV } from '../../pty/shell-startup/posix-shell-startup-command'
 import { getFishShellReadyInitCommand } from '../../pty/shell-startup/shell-templates'
 import {
   encodeShellStartupFeatures,
@@ -51,7 +51,7 @@ export function getBashWrapperLaunchArgs(): string[] | null {
 export function getShellLaunchConfig(
   shellPath: string,
   features: readonly ShellStartupFeature[],
-  startupCommand?: string,
+  startupCommandFile?: string,
   fishLaunch?: {
     inheritedXdgDataDirs: string | undefined
     shellArgs?: readonly string[]
@@ -59,7 +59,7 @@ export function getShellLaunchConfig(
 ): ShellReadyLaunchConfig {
   const shellName = pathWin32.basename(basename(shellPath)).toLowerCase()
   const wrapperFeatures =
-    startupCommand !== undefined && !features.includes('startup')
+    startupCommandFile !== undefined && !features.includes('startup')
       ? [...features, 'startup' as const]
       : features
 
@@ -77,8 +77,8 @@ export function getShellLaunchConfig(
         ...inheritedZdotdirEnv(resolveInheritedZdotdir(process.env)),
         ZDOTDIR: `${getShellReadyWrapperRoot()}/zsh`,
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
-        ...(startupCommand !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand }
+        ...(startupCommandFile !== undefined
+          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
           : {})
       },
       supportsReadyMarker: features.includes('ready')
@@ -98,8 +98,8 @@ export function getShellLaunchConfig(
       args,
       env: {
         [SHELL_STARTUP_FEATURE_ENV]: encodeShellStartupFeatures(wrapperFeatures),
-        ...(startupCommand !== undefined
-          ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand }
+        ...(startupCommandFile !== undefined
+          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
           : {})
       },
       supportsReadyMarker: features.includes('ready')
@@ -121,7 +121,7 @@ export function getShellLaunchConfig(
   }
 
   // Ready/startup fish needs -C initialization; plain fish uses only the env handoff below.
-  if (shellName === 'fish' && (features.includes('ready') || startupCommand !== undefined)) {
+  if (shellName === 'fish' && (features.includes('ready') || startupCommandFile !== undefined)) {
     return {
       args: [
         '-l',
@@ -129,11 +129,13 @@ export function getShellLaunchConfig(
         `${getFishShellReadyInitCommand(
           SHELL_READY_MARKER_ESCAPED,
           features.includes('ready'),
-          startupCommand !== undefined
+          startupCommandFile !== undefined
         )}\n${getFishCodexShellLaunchPreflight() + getFishClaudeShellFunction()}`
       ],
       env:
-        startupCommand !== undefined ? { [POSIX_SHELL_STARTUP_COMMAND_ENV]: startupCommand } : {},
+        startupCommandFile !== undefined
+          ? { [POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]: startupCommandFile }
+          : {},
       supportsReadyMarker: features.includes('ready')
     }
   }

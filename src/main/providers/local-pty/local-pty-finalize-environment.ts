@@ -1,5 +1,6 @@
 import { win32 as pathWin32 } from 'node:path'
 import { shouldUseShellReadyStartupDelivery } from '../../../shared/agent-launch/startup/codex-startup-delivery'
+import { stageStartupCommandForShell } from '../../../shared/shell/launch/startup-command-staging'
 import { expandWindowsPathEnvironmentVariables } from '../../../shared/shell/launch/windows-environment-expansion'
 import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 import { dropInheritedOrcaFishHistory } from '../../pty/history/fish-history-session'
@@ -7,7 +8,7 @@ import { dropIncoherentCondaActivationEnv } from '../../pty/shell-startup/conda-
 import { stripLegacyTerminalShimEnv } from '../../pty/shell-startup/legacy-terminal-shim-dir'
 import { seedStartupPromptSuppressionEnv } from '../../pty/shell-startup/shell-startup-prompt-suppression-env'
 import {
-  POSIX_SHELL_STARTUP_COMMAND_ENV,
+  POSIX_SHELL_STARTUP_COMMAND_FILE_ENV,
   supportsPosixShellStartupCommand
 } from '../../pty/shell-startup/posix-shell-startup-command'
 import { resolvePathEnvKey } from '../../pty/environment/windows-path-segment-merge'
@@ -93,17 +94,18 @@ export function finalizeLocalPtySpawnEnvironment(args: {
       })
     // Only this shell launch config may choose Orca-owned features.
     delete env.ORCA_SHELL_FEATURES
-    delete env[POSIX_SHELL_STARTUP_COMMAND_ENV]
+    delete env[POSIX_SHELL_STARTUP_COMMAND_FILE_ENV]
     const userShellArgs = !spawn.command && !spawn.launchAgent ? spawn.terminalShellArgs : undefined
     // Capture before launch config prefixes XDG_DATA_DIRS.
     const fishLaunch = {
       inheritedXdgDataDirs: env.XDG_DATA_DIRS,
       shellArgs: plan.shellArgs
     }
+    let stagedCommandFile: string | undefined
     plan.getFallbackShellReadyConfig = (shell) => {
-      const wrapperStartupCommand =
+      const startupCommandFile =
         codexStartupCommand !== undefined && supportsPosixShellStartupCommand(shell)
-          ? codexStartupCommand
+          ? (stagedCommandFile ??= stageStartupCommandForShell(codexStartupCommand, shell))
           : undefined
       // Wrapped Codex runs from the prompt hook; no PTY command write needs line-editor double-echo protection.
       const waitsForShellReady =
@@ -118,7 +120,7 @@ export function finalizeLocalPtySpawnEnvironment(args: {
           // Readiness must bind output to the shell PID through its identity marker.
           emitsStartupIdentity: waitsForShellReady
         }),
-        wrapperStartupCommand,
+        startupCommandFile,
         fishLaunch
       )
     }
