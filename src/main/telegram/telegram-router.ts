@@ -21,6 +21,7 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { hasTelegramAttachments } from './telegram-media'
+import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -181,7 +182,7 @@ export class TelegramRouter {
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: []
+        context: quotedTelegramContext(msg)
       }
     }
 
@@ -247,6 +248,7 @@ export class TelegramRouter {
       decision.restoreTeammateContext()
       throw error
     }
+    const quoted = quotedTelegramContext(msg, decision.reopenedLeftThread ? null : bound)
     const recent =
       !bound || decision.reopenedLeftThread
         ? this.deps.recentContext.readContextItems(
@@ -256,7 +258,8 @@ export class TelegramRouter {
             msg.message_id,
             bot,
             botRef.ownerUserId,
-            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined
+            decision.reopenedLeftThread ? (bound?.lastHandledMessageId ?? 0) : undefined,
+            quoted.length > 0 && !msg.quote ? reply?.message_id : undefined
           )
         : []
     return {
@@ -274,7 +277,8 @@ export class TelegramRouter {
       isNewThread: !bound,
       context: [
         ...recent,
-        ...decision.teammateContext.map((line) => localConnectorContextItem(line, null))
+        ...decision.teammateContext.map((line) => localConnectorContextItem(line, null)),
+        ...quoted
       ]
     }
   }

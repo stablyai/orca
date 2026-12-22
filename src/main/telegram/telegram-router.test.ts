@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../shared/bot-types'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import type { TelegramMessage } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
@@ -625,5 +626,49 @@ describe('TelegramRouter', () => {
       }
     })
     expect(realTopicReplyToOther.kind).toBe('ignore')
+  })
+
+  it('hands over the message a person replies to, once, in a DM and in a group', async () => {
+    const { router, nowRef } = createRouter([
+      makeBot('bot-scout', 'Scout', [
+        { id: '600001', name: 'Daniel', source: 'telegram', workspaceId: '100001001' }
+      ])
+    ])
+    const dm = { id: 500001, type: 'private' as const }
+    const group = { id: -500, type: 'group' as const, title: 'Ops' }
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const daniel = { id: 600001, is_bot: false, first_name: 'Daniel' }
+    const scout = { id: 100001001, is_bot: true, first_name: 'Scout' }
+    const date = Math.floor(nowRef.value / 1000)
+    const contextOf = async (message: Omit<TelegramMessage, 'date'>) => {
+      const update = { update_id: message.message_id, message: { ...message, date } }
+      const routed = await router.routeUpdate(SCOUT_CRED, update)
+      return routed.kind === 'message' ? routed.context : routed.kind
+    }
+
+    const draft = { message_id: 12, chat: dm, from: scout, date, text: 'Draft A. Ship on Monday.' }
+    const redo = { chat: dm, from: maya, text: 'redo this one', reply_to_message: draft }
+    expect(await contextOf({ message_id: 40, ...redo })).toEqual([
+      { kind: 'quoted', name: 'Scout', text: 'Draft A. Ship on Monday.' }
+    ])
+    expect(
+      await contextOf({ message_id: 41, ...redo, quote: { text: 'Ship on Monday.' } })
+    ).toEqual([{ kind: 'quoted', name: 'Scout', text: 'Ship on Monday.' }])
+
+    const bug = { message_id: 101, chat: group, from: daniel, date, text: 'Export is disabled.' }
+    await contextOf({ message_id: 100, chat: group, from: daniel, text: 'Staging is slow.' })
+    await contextOf(bug)
+    const ask = { message_id: 102, chat: group, from: maya, text: '@scout_a8f29c10fe_bot fix this' }
+    expect(await contextOf({ ...ask, reply_to_message: bug })).toEqual([
+      { kind: 'earlier', userId: '600001', name: 'Daniel', text: 'Staging is slow.' },
+      { kind: 'quoted', name: 'Daniel', text: 'Export is disabled.' }
+    ])
+
+    // In the bot's own chain only a reply to an older message says which one is meant.
+    const next = { chat: group, from: maya, text: 'and this', reply_to_message: { ...ask, date } }
+    expect(await contextOf({ message_id: 104, ...next })).toEqual([])
+    expect(await contextOf({ message_id: 105, ...next })).toEqual([
+      { kind: 'quoted', name: 'Maya', text: '@scout_a8f29c10fe_bot fix this' }
+    ])
   })
 })
