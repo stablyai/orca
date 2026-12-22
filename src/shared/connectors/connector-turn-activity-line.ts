@@ -1,6 +1,9 @@
 import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
-import { nativeChatToolInputText } from '../native-chat/tools/native-chat-tool-input-text'
+import {
+  nativeChatFullCommand,
+  nativeChatToolInputText
+} from '../native-chat/tools/native-chat-tool-input-text'
 import {
   describeToolInput,
   summarizeToolInput,
@@ -96,7 +99,8 @@ export function connectorTurnCommand(
   }
   const description = nativeChatToolInputText(input, 'description')
   return description &&
-    summarizeToolInput(commandWords(description)) !== summarizeToolInput(commandWords(command))
+    summarizeToolInput(commandWords(description)) !==
+      summarizeToolInput(commandWords(nativeChatFullCommand(input) ?? ''))
     ? { description }
     : {}
 }

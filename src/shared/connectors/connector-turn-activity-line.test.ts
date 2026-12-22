@@ -87,6 +87,11 @@ describe('connectorTurnActivityLine', () => {
     expect(lineFor('Bash', { command, description })).toBe(expected)
   })
 
+  it('hides a long command with a path repeated as its description', () => {
+    const command = `example-tool --file /Users/morgan/${'notes/'.repeat(12)}plan.md --list reports`
+    expect(lineFor('Bash', { command, description: command })).toBe('Running a command')
+  })
+
   it('clips a long description to the plan step limit', () => {
     const line = lineFor('Bash', { command: 'ls', description: 'Check the report '.repeat(40) })!
     expect(line).toMatch(/^Check the report Check .*…$/)
