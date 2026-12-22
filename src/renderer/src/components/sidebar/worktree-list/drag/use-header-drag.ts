@@ -22,7 +22,10 @@ import { useHostHeaderDrag } from './host-header-drag'
 import { useRepoHeaderDrag } from './project-header-drag'
 import { getSidebarOrderedRepoHeaderIdsByBucket } from './project-header-drop'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import { getSidebarOrderedProjectGroupHeaderIdsByBucket } from './project-group-header-drop'
+import {
+  getSidebarOrderedProjectGroupHeaderIdsByBucket,
+  type ProjectGroupTabOrderUpdate
+} from './project-group-header-drop'
 import {
   getRootProjectHeaderCountByOccurrenceKey,
   getSidebarRootProjectHeaderKeys
@@ -201,20 +204,26 @@ export function useWorktreeSidebarHeaderDrag(args: {
     [preview]
   )
   const commitProjectGroupHeaderOrder = useCallback(
-    (groupId: string, tabOrder: number) => {
-      if (!Number.isFinite(tabOrder)) {
-        return
-      }
+    (updates: readonly ProjectGroupTabOrderUpdate[]) => {
       onScrollIntent()
-      // Why: manual order persists on the group's own host; the focused host may not hold this row.
-      const ownerHostId = projectGroupOwnerHostIdByGroupId.get(groupId)
-      preview({ kind: 'group', groupId, tabOrder, ownerHostId }, () =>
-        appStoreActions.updateProjectGroup(
+      const ranks = new Map(
+        updates.map(({ groupId, tabOrder }) => [
           groupId,
-          { tabOrder },
-          { hostId: ownerHostId ?? undefined }
-        )
+          { tabOrder, ownerHostId: projectGroupOwnerHostIdByGroupId.get(groupId) }
+        ])
       )
+      preview({ kind: 'group', ranks }, async () => {
+        const results = await Promise.allSettled(
+          updates.map(({ groupId, tabOrder }) =>
+            appStoreActions.updateProjectGroup(
+              groupId,
+              { tabOrder },
+              { hostId: projectGroupOwnerHostIdByGroupId.get(groupId) ?? undefined }
+            )
+          )
+        )
+        return results.every((result) => result.status === 'fulfilled' && result.value)
+      })
     },
     [projectGroupOwnerHostIdByGroupId, onScrollIntent, preview]
   )

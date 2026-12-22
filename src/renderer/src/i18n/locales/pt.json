@@ -18050,9 +18050,6 @@
           "4c22bc9913": "Automação externa excluída.",
           "3a4c476aa0": "Falha ao executar a automação novamente.",
           "a1bdb57008": "Execução da automação na fila.",
-          "8a3226f172": "Abrir Configurações",
-          "d2a01b0b6f": "Você pode alterar isso nas Configurações.",
-          "690b94da54": "Vamos pular esta confirmação na próxima vez.",
           "b11170a008": "Falha ao salvar a automação.",
           "2a20596d6b": "Automação salva.",
           "244727e655": "Automação atualizada.",
@@ -23591,6 +23588,9 @@
           "92bac3217e": "Não perguntar novamente"
         },
         "skip": {
+          "saved": "Vamos pular esta confirmação na próxima vez.",
+          "savedDescription": "Você pode alterar isso nas Configurações.",
+          "openSettings": "Abrir Configurações",
           "preference": {
             "0b0cb6e3f9": "Não foi possível salvar a preferência de confirmação."
           }

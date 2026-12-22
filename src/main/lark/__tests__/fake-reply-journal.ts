@@ -6,7 +6,12 @@ export function makeFakeJournal() {
   const rows: JournalConnectorReplyRow[] = []
   const journal: ConnectorReplyJournal = {
     read: async () => [...rows],
-    readOwed: async (account) => rows.filter((r) => r.account === account && r.fill !== undefined),
+    // By delivery id and one page at a time, as the real journal reads them.
+    readOwed: async (account, after, limit) =>
+      rows
+        .filter((r) => r.account === account && r.fill && (!after || r.deliveryId > after))
+        .sort((a, b) => (a.deliveryId < b.deliveryId ? -1 : 1))
+        .slice(0, limit),
     fillOutcomes: async () => true,
     enqueueFilled: async (row) => {
       const { account, deliveryId, conversation, sessionId, ...fill } = row
