@@ -30,7 +30,7 @@ export function MobileNativeChatBotItemStateLine({
   return chat && openChat ? (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}
+      accessibilityLabel={`${text}, ${t('bots.items.chat.openChat', 'Open {{chat}}', { chat: chat.name })}`}
       hitSlop={{ top: 6, bottom: 6 }}
       onPress={() => openChat(chat)}
       style={({ pressed }) => pressed && pressedStyle}

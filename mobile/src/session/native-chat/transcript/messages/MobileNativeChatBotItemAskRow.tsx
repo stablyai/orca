@@ -14,11 +14,8 @@ import { MobileBotItemImageThumb } from '../../../../bots/items/MobileBotItemIma
 import { MobileNativeChatRowOverlaysContext } from '../message-actions/mobile-native-chat-row-overlays'
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatBotItemStateLine } from './MobileNativeChatBotItemStateLine'
-import {
-  botItemsCardRowLabel,
-  botItemsCardState,
-  type BotItemsCardRow
-} from './mobile-native-chat-bot-items-card'
+import { MobileNativeChatBotItemTitle } from './MobileNativeChatBotItemTitle'
+import { botItemsCardState, type BotItemsCardRow } from './mobile-native-chat-bot-items-card'
 import {
   BOT_ITEMS_CARD_GLYPH,
   botItemsCardType,
@@ -58,11 +55,6 @@ export function MobileNativeChatBotItemAskRow({
   return (
     <Pressable
       testID="bot-item-chat-ask-row"
-      accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[botItemsCardRowLabel(row, t), preview?.question ? null : question]
-        .filter(Boolean)
-        .join(', ')}
-      accessibilityHint={onPress ? t('bots.items.chat.opensInItems', 'Opens in Items') : undefined}
       disabled={!onPress}
       onPress={onPress}
       style={({ pressed }) => [styles.item, styles.ask, pressed && onPress && pressedStyle]}
@@ -76,9 +68,13 @@ export function MobileNativeChatBotItemAskRow({
         )}
       </View>
       <View style={styles.words}>
-        <Text numberOfLines={1} style={[styles.title, type.title]}>
-          {row.item.title}
-        </Text>
+        <MobileNativeChatBotItemTitle
+          title={row.item.title}
+          status={saysMore ? undefined : state.text}
+          opens={!!onPress}
+          lines={1}
+          fontScale={fontScale}
+        />
         {saysMore ? <MobileNativeChatBotItemStateLine state={state} fontScale={fontScale} /> : null}
         {question ? (
           <Text numberOfLines={open ? 2 : undefined} style={[styles.sub, type.sub]}>

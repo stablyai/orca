@@ -22,6 +22,7 @@ import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-pl
 import { useMobileNativeChatRowVisible } from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatBotItemAskRow } from './MobileNativeChatBotItemAskRow'
 import { MobileNativeChatBotItemStateLine } from './MobileNativeChatBotItemStateLine'
+import { MobileNativeChatBotItemTitle } from './MobileNativeChatBotItemTitle'
 import {
   BOT_ITEMS_CARD_ROWS_SHOWN,
   botItemsCardRows,
@@ -94,17 +95,11 @@ function ItemRow({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const type = botItemsCardType(fontScale)
   const onPress = open ? () => open(row.item.uid) : undefined
   const state = botItemsCardState(row, note, t)
   return (
     <View>
       <Pressable
-        accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityLabel={[row.item.title, state.text].join(', ')}
-        accessibilityHint={
-          onPress ? t('bots.items.chat.opensInItems', 'Opens in Items') : undefined
-        }
         disabled={!onPress}
         onPress={onPress}
         style={({ pressed }) => [styles.item, pressed && onPress && pressedStyle]}
@@ -114,9 +109,12 @@ function ItemRow({
           <MobileBotItemStatusIcon status={row.item.status} size={BOT_ITEMS_CARD_GLYPH} />
         </View>
         <View style={styles.words}>
-          <Text numberOfLines={2} style={[styles.title, type.title]}>
-            {row.item.title}
-          </Text>
+          <MobileNativeChatBotItemTitle
+            title={row.item.title}
+            opens={!!onPress}
+            lines={2}
+            fontScale={fontScale}
+          />
           <MobileNativeChatBotItemStateLine state={state} fontScale={fontScale} />
         </View>
         {onPress ? (
@@ -151,9 +149,9 @@ export function MobileNativeChatBotItemNoteRow({
   const [expanded, setExpanded] = useState(false)
   const type = botItemsCardType(fontScale)
   const rows = botItemsCardRows(note, t)
-  const shown = expanded
-    ? rows
-    : rows.filter((row, index) => row.result.kind === 'ask' || index < BOT_ITEMS_CARD_ROWS_SHOWN)
+  // Asks always show, so they don't count toward the rows shown.
+  const folding = rows.filter((row) => row.result.kind !== 'ask').slice(BOT_ITEMS_CARD_ROWS_SHOWN)
+  const shown = expanded ? rows : rows.filter((row) => !folding.includes(row))
   const hidden = rows.length - shown.length
   return (
     <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
