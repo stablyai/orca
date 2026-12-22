@@ -1,7 +1,6 @@
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
-import { forgetPaneDraftMove } from './native-chat-pane-draft-moves'
 import {
   withNativeChatComposerDraftAddition,
   type NativeChatComposerDraftAddition
@@ -157,23 +156,31 @@ export function journalNativeChatComposerDraftChanges(
   const kept = readEntries().filter((entry) => isAddition(entry) || !changes.has(entry.scopeKey))
   let used = JSON.stringify(kept.filter((entry) => !isAddition(entry) && entry.draft)).length
   const added: JournalEntry[] = []
+  const retired = new Map<string, number>()
   const bySize = [...changes]
-    .map(([scopeKey, change]) => ({ scopeKey, ...change, run: THIS_RUN }))
+    .map(([scopeKey, { draft, at }]) => ({ scopeKey, draft, at, run: THIS_RUN }))
     .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
     .sort((left, right) => left.size - right.size)
   for (const { entry, size } of bySize) {
-    if (!entry.draft) {
-      added.push(entry)
-      continue
-    }
-    if (used + size > MAX_JOURNAL_CHARS) {
+    if (entry.draft && used + size > MAX_JOURNAL_CHARS) {
       continue
     }
     added.push(entry)
-    used += size
+    if (entry.draft) {
+      used += size
+    }
+    for (const source of changes.get(entry.scopeKey)?.retire ?? []) {
+      retired.set(source, Math.max(entry.at, retired.get(source) ?? 0))
+    }
   }
   if (added.length > 0) {
-    writeEntries([...kept, ...added])
+    const entries = [...kept, ...added].filter(
+      (entry) => !retired.has(entry.scopeKey) || entry.at > retired.get(entry.scopeKey)!
+    )
+    for (const [scopeKey, at] of retired) {
+      entries.push({ scopeKey, draft: null, at, run: THIS_RUN })
+    }
+    writeEntries(entries)
   }
 }
 
@@ -189,14 +196,7 @@ export function journalNativeChatComposerDraftAddition(
 }
 
 /** Any window’s newer confirmed write prunes older entries so replay cannot resurrect sent or replaced drafts. */
-export function pruneNativeChatComposerDraftJournal(
-  scopeKey: string,
-  confirmedAt: number,
-  removed = false
-): void {
-  if (removed) {
-    forgetPaneDraftMove(scopeKey)
-  }
+export function pruneNativeChatComposerDraftJournal(scopeKey: string, confirmedAt: number): void {
   try {
     if (localStorage.getItem(JOURNAL_KEY) === null) {
       return

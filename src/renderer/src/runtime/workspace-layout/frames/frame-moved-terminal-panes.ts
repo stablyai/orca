@@ -1,4 +1,10 @@
 import { moveNativeChatPaneDraft } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
+import {
+  forgetPaneDraftMove,
+  pendingPaneDraftMoves,
+  pendingPaneDraftRecoveries
+} from '@/components/native-chat/drafts/native-chat-pane-draft-moves'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 import {
@@ -6,6 +12,45 @@ import {
   terminalLeafMovePaneKeys
 } from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+
+/** Another client may have moved the pane again, including back to the original tab. */
+export function recoverFramePaneDrafts(
+  cache: WorkspaceLayoutCache,
+  changed: readonly string[]
+): void {
+  const recoveries = pendingPaneDraftRecoveries()
+  if (!recoveries.size) {
+    return
+  }
+  for (const [from, { worktreeId, ptyId }] of recoveries) {
+    if (!changed.includes(worktreeId)) {
+      continue
+    }
+    const source = parsePaneKey(from)
+    const target = cache[worktreeId]?.tabs.find((tab) =>
+      tab.terminal?.panes.some((pane) => pane.leafId === source?.leafId)
+    )
+    const binding = target?.terminal?.panes.find((pane) => pane.leafId === source?.leafId)?.ptyId
+    if (target && !binding) {
+      continue
+    }
+    if (source && target && source.tabId !== target.entityId && binding === ptyId) {
+      const move = {
+        worktreeId,
+        sourceTabId: source.tabId,
+        targetTabId: target.entityId,
+        leafId: source.leafId,
+        ptyId
+      }
+      if (isTerminalLeafMoveRequest(move)) {
+        moveNativeChatPaneDraft(move)
+      }
+    }
+    if (!pendingPaneDraftMoves().has(from)) {
+      forgetPaneDraftMove(from)
+    }
+  }
+}
 
 /** Follow the published owner even when the move reply was lost or another client moved it again. */
 export function followFramePaneMoves(
@@ -49,7 +94,7 @@ export function followFramePaneMoves(
         if (isTerminalLeafMoveRequest(move)) {
           const { from, to } = terminalLeafMovePaneKeys(move)
           after.transferAgentPaneAuthority({ fromPaneKey: from, toPaneKey: to, ptyId })
-          moveNativeChatPaneDraft(from, to)
+          moveNativeChatPaneDraft(move)
         }
       }
     }

@@ -213,7 +213,7 @@ export function openWorkspaceLayoutFrameSync(
       })
     }
     followHeldTabs()
-    reconcileFramePanes(base, after, cache, changed)
+    reconcileFramePanes(base, after, cache, changed, streamOpen)
   }
 
   const scheduleFlush = (): void => {

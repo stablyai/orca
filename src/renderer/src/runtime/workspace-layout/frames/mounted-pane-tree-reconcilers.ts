@@ -3,7 +3,7 @@
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import type { AppState } from '@/store/types'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { followFramePaneMoves } from './frame-moved-terminal-panes'
+import { followFramePaneMoves, recoverFramePaneDrafts } from './frame-moved-terminal-panes'
 
 type MountedPaneTreeReconciler = () => void
 
@@ -37,8 +37,12 @@ export function reconcileFramePanes(
   previous: AppState,
   current: AppState,
   cache: WorkspaceLayoutCache,
-  changed: readonly string[]
+  changed: readonly string[],
+  streamOpen: boolean
 ): void {
+  if (streamOpen && changed.length) {
+    recoverFramePaneDrafts(cache, changed)
+  }
   const before = previous.terminalLayoutsByTabId
   const after = current.terminalLayoutsByTabId
   if (before === after) {

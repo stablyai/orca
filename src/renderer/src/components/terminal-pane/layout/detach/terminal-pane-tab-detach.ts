@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import {
   canMoveNativeChatPaneDraft,
+  trackPaneDraftMove,
   moveNativeChatPaneDraft
 } from '@/components/native-chat/drafts/native-chat-composer-draft-move'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -115,14 +116,16 @@ const movingLeaves = new Set<string>()
 /** Both kinds of tab drop must wait for the previous transfer of the same pane to settle. */
 export function holdPaneTabMove(
   state: Pick<AppState, 'terminalLayoutsByTabId'>,
+  worktreeId: string,
   tabId: string,
   leafId: string
 ): (() => void) | null {
   if (movingLeaves.has(leafId)) {
     return null
   }
-  const showingChat = state.terminalLayoutsByTabId[tabId]?.chatLeafId === leafId
-  if (!canMoveNativeChatPaneDraft(makePaneKey(tabId, leafId), showingChat)) {
+  const paneKey = makePaneKey(tabId, leafId)
+  const layout = state.terminalLayoutsByTabId[tabId]
+  if (!canMoveNativeChatPaneDraft(paneKey, layout?.chatLeafId === leafId)) {
     toast.error(
       translate(
         'terminal.paneMove.draftsUnavailable',
@@ -132,7 +135,11 @@ export function holdPaneTabMove(
     return null
   }
   movingLeaves.add(leafId)
-  return () => movingLeaves.delete(leafId)
+  const done = trackPaneDraftMove(paneKey, worktreeId, layout?.ptyIdsByLeafId?.[leafId])
+  return () => {
+    movingLeaves.delete(leafId)
+    done?.()
+  }
 }
 
 /** Main commits leaf/binding/pane records before target tab creation so reattach cannot race another owner (STA-9259). After commitment the window only rolls forward. */
@@ -143,7 +150,7 @@ export async function detachTerminalPaneToTab(
   if (!leafId) {
     return null
   }
-  const release = holdPaneTabMove(args.getStore(), args.sourceTabId, leafId)
+  const release = holdPaneTabMove(args.getStore(), args.worktreeId, args.sourceTabId, leafId)
   if (!release) {
     return null
   }
@@ -311,7 +318,7 @@ function applyMove(
     sourceTabId,
     targetTabId: tab.id
   })
-  moveNativeChatPaneDraft(makePaneKey(sourceTabId, leafId), makePaneKey(tab.id, leafId))
+  moveNativeChatPaneDraft({ ...request, targetTabId: tab.id, ptyId })
   if (!split) {
     // The new tab reattaches the PTY, so the source tab's close must not kill it.
     afterCreateStore.closeTab(sourceTabId, {

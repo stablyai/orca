@@ -53,7 +53,12 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
 export type NativeChatComposerDraftStorage = {
   loadAll(): Promise<ReadonlyMap<string, unknown>>
   read(scopeKey: string): Promise<unknown>
-  write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
+  /** Retire the previous pane addresses in the same transaction as the destination write. */
+  write(
+    scopeKey: string,
+    draft: StoredNativeChatComposerDraft,
+    retire?: readonly string[]
+  ): Promise<void>
   remove(scopeKeys: readonly string[]): Promise<void>
   /** Reads the stored record and writes what `apply` makes of it, as one change. */
   update(
@@ -73,11 +78,14 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     refuseWrites: false,
     loadAll: async () => new Map(drafts),
     read: async (scopeKey: string) => drafts.get(scopeKey),
-    write: (scopeKey: string, draft: StoredNativeChatComposerDraft) => {
+    write: (scopeKey: string, draft: StoredNativeChatComposerDraft, retire?: readonly string[]) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
       }
       drafts.set(scopeKey, draft)
+      for (const key of retire ?? []) {
+        drafts.delete(key)
+      }
       return Promise.resolve()
     },
     remove: (scopeKeys: readonly string[]) => {

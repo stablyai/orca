@@ -3,8 +3,21 @@ import {
   readNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
-import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
-import { rememberPaneDraftMove } from './native-chat-pane-draft-moves'
+import {
+  terminalLeafMovePaneKeys,
+  type TerminalLeafMoveRequest
+} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import {
+  hydrateNativeChatComposerDrafts,
+  installMovedPaneDraft
+} from './native-chat-composer-draft-load'
+import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
+import {
+  rememberPaneDraftMove,
+  preparePaneDraftMove,
+  pendingPaneDraftMoves,
+  forgetPaneDraftMove
+} from './native-chat-pane-draft-moves'
 import {
   deferredRemovals,
   installNativeChatDraftRecord,
@@ -51,6 +64,23 @@ export function canMoveNativeChatPaneDraft(scope: string, showingChat: boolean):
   )
 }
 
+/** A renderer can go away after main commits but before the frame or command reply arrives. */
+export function trackPaneDraftMove(
+  from: string,
+  worktreeId: string,
+  ptyId?: string
+): (() => void) | undefined {
+  if (!ptyId || (load.hydrated && !load.gaveUp && !records.has(from))) {
+    return
+  }
+  preparePaneDraftMove(from, worktreeId, ptyId)
+  return () => {
+    if (!pendingPaneDraftMoves().has(from)) {
+      forgetPaneDraftMove(from)
+    }
+  }
+}
+
 function movePendingInput(from: string, to: string): void {
   moveNativeChatStagedFiles(from, to)
   if (nativeChatPendingAttachmentSnapshot(from).length) {
@@ -64,12 +94,17 @@ function movePendingInput(from: string, to: string): void {
   }
 }
 
-export function moveNativeChatPaneDraft(from: string, to: string): void {
+export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest): void {
+  const { from, to } = terminalLeafMovePaneKeys(move)
   if (from === to) {
     return
   }
   const awaitingDraft = !load.hydrated || load.gaveUp
-  rememberPaneDraftMove(from, to, awaitingDraft)
+  const draft = records.get(from)
+  if (awaitingDraft || draft) {
+    preparePaneDraftMove(from, move.worktreeId, move.ptyId, to)
+    rememberPaneDraftMove(from, to)
+  }
   if (awaitingDraft) {
     void hydrateNativeChatComposerDrafts()
   }
@@ -78,17 +113,18 @@ export function moveNativeChatPaneDraft(from: string, to: string): void {
     setNativeChatReplyTarget(to, reply)
     clearNativeChatReplyTarget(from, reply.id)
   }
-  if (!records.has(from) || (!load.hydrated && !load.editedBeforeLoad.has(from))) {
-    movePendingInput(from, to)
-    // Early appends replay over the unread source. Retire its partial view without deleting it.
-    if (records.has(from)) {
-      installNativeChatDraftRecord(from)
-      reconcileRestoredImageChecks(from, [])
-      notifyScope(from)
-    }
+  movePendingInput(from, to)
+  if (!draft) {
     return
   }
-  moveNativeChatComposerDraft(from, to, records.get(from)?.owner)
+  // Partial early appends replay over the unread source when the load lands.
+  installNativeChatDraftRecord(from)
+  reconcileRestoredImageChecks(from, [])
+  if (load.hydrated || load.editedBeforeLoad.has(from)) {
+    installMovedPaneDraft(from, to, draft)
+    persistNativeChatComposerDraft(to, 'immediate')
+  }
+  notifyScope(from)
 }
 
 /** Transfer the live draft synchronously; storage acknowledgement only governs source cleanup. */

@@ -18,6 +18,7 @@ import {
   notifyScope,
   records,
   reconcileRestoredImageChecks,
+  type DraftRecord,
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 import {
@@ -160,21 +161,26 @@ function applyLoaded(
       }
       continue
     }
-    const current = records.get(to)
-    const savedAt = nextSavedAt()
-    const merged = current
-      ? { ...draft, ...current, ...withNativeChatComposerDraftAddition(current, draft), savedAt }
-      : { ...draft, savedAt }
-    deferredRemovals.set(from, { destinationScope: to, savedAt })
-    dirtyScopes.add(from)
-    dirtyScopes.add(to)
-    noteRestoredNativeChatDraft(to, merged)
-    reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
-    installNativeChatDraftRecord(to, merged)
-    notifyScope(to)
+    installMovedPaneDraft(from, to, draft)
   }
   finishLoading()
   flushNativeChatComposerDrafts()
+}
+
+/** Carry the full record, including a selection or an unsaved launch seed with no typed text. */
+export function installMovedPaneDraft(from: string, to: string, draft: DraftRecord): void {
+  const current = records.get(to)
+  const savedAt = nextSavedAt()
+  const merged = current
+    ? { ...draft, ...current, ...withNativeChatComposerDraftAddition(current, draft), savedAt }
+    : { ...draft, savedAt }
+  deferredRemovals.set(from, { destinationScope: to, savedAt })
+  dirtyScopes.add(from)
+  dirtyScopes.add(to)
+  noteRestoredNativeChatDraft(to, merged)
+  reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
+  installNativeChatDraftRecord(to, merged)
+  notifyScope(to)
 }
 
 function finishLoading(): void {

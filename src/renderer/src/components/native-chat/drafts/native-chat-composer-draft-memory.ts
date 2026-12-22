@@ -27,6 +27,7 @@ export type DraftRecord = StoredNativeChatComposerDraft & { readonly unsavedText
 export type UnconfirmedDraftChange = {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly at: number
+  readonly retire?: readonly string[]
 }
 
 export const records = new Map<string, DraftRecord>()

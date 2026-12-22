@@ -26,7 +26,14 @@ export function createIndexedDbNativeChatComposerDraftStorage(
   const change = async (apply: (drafts: IDBObjectStore) => void): Promise<void> => {
     const transaction = (await database()).transaction(DRAFTS, 'readwrite')
     const done = committedTransaction(transaction)
-    apply(transaction.objectStore(DRAFTS))
+    try {
+      apply(transaction.objectStore(DRAFTS))
+    } catch (error) {
+      // A later request can throw synchronously after the first one was already queued.
+      transaction.abort()
+      await done.catch(() => {})
+      throw error
+    }
     // Why: commit now rather than when the task ends, so a quit right after still lands it.
     transaction.commit?.()
     await done
@@ -53,8 +60,13 @@ export function createIndexedDbNativeChatComposerDraftStorage(
       settledRequest(
         (await database()).transaction(DRAFTS, 'readonly').objectStore(DRAFTS).get(scopeKey)
       ),
-    write: (scopeKey, draft: StoredNativeChatComposerDraft) =>
-      change((drafts) => drafts.put(draft, scopeKey)),
+    write: (scopeKey, draft: StoredNativeChatComposerDraft, retire) =>
+      change((drafts) => {
+        drafts.put(draft, scopeKey)
+        for (const key of retire ?? []) {
+          drafts.delete(key)
+        }
+      }),
     remove: (scopeKeys) =>
       change((drafts) => {
         for (const scopeKey of scopeKeys) {

@@ -21,6 +21,7 @@ import {
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
+import { confirmDraftRemovals, retiringPaneDrafts } from './native-chat-pane-draft-moves'
 import {
   journalNativeChatComposerDraftChanges,
   pruneNativeChatComposerDraftJournal
@@ -41,19 +42,6 @@ const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
-
-function completeDeferredRemovals(destinationScope: string, savedAt: number): void {
-  let released = false
-  for (const [sourceScope, pending] of deferredRemovals) {
-    if (pending.destinationScope === destinationScope && savedAt >= pending.savedAt) {
-      deferredRemovals.delete(sourceScope)
-      released = true
-    }
-  }
-  if (released) {
-    flushNativeChatComposerDrafts()
-  }
-}
 
 /** An image the draft names but can no longer send, so the user can attach it again. */
 export function unavailableNativeChatComposerDraftImage(
@@ -93,9 +81,11 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
       notifyScope(scopeKey)
     }
   }
-  pruneNativeChatComposerDraftJournal(scopeKey, change.at, change.draft === null)
+  pruneNativeChatComposerDraftJournal(scopeKey, change.at)
   channel?.postMessage({ scopeKey })
-  completeDeferredRemovals(scopeKey, change.at)
+  if (confirmDraftRemovals(scopeKey, change, channel)) {
+    flushNativeChatComposerDrafts()
+  }
 }
 
 function markScopeRefused(scopeKey: string, error: unknown): void {
@@ -119,10 +109,15 @@ function persist(scopeKey: string): void {
   // A refused deliberate setup removal retries only null, even beside new live input.
   const record = isNativeChatSetupDraft(scopeKey) ? undefined : records.get(scopeKey)
   const draft = record ? savedForm(record) : null
-  const change: UnconfirmedDraftChange = { draft, at: draft?.savedAt ?? nextSavedAt() }
+  const at = draft?.savedAt ?? nextSavedAt()
+  const retire = retiringPaneDrafts(scopeKey, at)
+  const change: UnconfirmedDraftChange = { draft, at, retire }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const written = (draft ? storage.write(scopeKey, draft) : storage.remove([scopeKey])).then(
+  const write = draft
+    ? storage.write(scopeKey, draft, retire)
+    : storage.remove([scopeKey, ...(retire ?? [])])
+  const written = write.then(
     () => {
       confirm(scopeKey, change)
       return true
@@ -211,7 +206,9 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         entry.committed = true
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
         channel?.postMessage({ scopeKey })
-        completeDeferredRemovals(scopeKey, appendedAt)
+        if (confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
+          flushNativeChatComposerDrafts()
+        }
         return true
       },
       (error: unknown) => {
