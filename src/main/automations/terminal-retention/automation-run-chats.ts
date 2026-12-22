@@ -59,17 +59,18 @@ function liveSession(sessionId: string): string {
 }
 
 // Messages this process saw the chat take before the sweep first looked: at most the run's own
-// prompt, so a message a person sent before that look still counts as theirs. Kept in memory: the
-// sweep saves `interactive` on its next tick (each minute), so only a restart inside that minute
-// can miss a message.
+// prompt, and only when this process sent it (admitted sends are counted in memory), so a message a
+// person sent before that look still counts as theirs. The sweep saves `interactive` on its next
+// tick (each minute), so only a restart inside that minute can miss a message.
 // An entry goes once the chat closes, by the sweep or by hand.
 const runOwnSends = new Map<string, number>()
+const processStartedAt = Date.now() - process.uptime() * 1000
 
-function typedSinceFirstSight(sessionId: string): boolean {
+function typedSinceFirstSight(run: RunChat, sessionId: string): boolean {
   const count = getStructuredAgentSessionHost()?.deps.store.admittedSendCount(sessionId) ?? 0
   let own = runOwnSends.get(sessionId)
   if (own === undefined) {
-    own = Math.min(count, 1)
+    own = (run.startedAt ?? run.createdAt) >= processStartedAt ? Math.min(count, 1) : 0
     runOwnSends.set(sessionId, own)
   }
   return count > own
@@ -88,7 +89,7 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
       : work || (!saved && isFinalAutomationRunStatus(run.status))
         ? 'idle'
         : null
-  return { phase, since: null, typedByUser: typedSinceFirstSight(live) }
+  return { phase, since: null, typedByUser: typedSinceFirstSight(run, live) }
 }
 
 export function runChatViewedNow(run: RunChat): boolean {
@@ -131,7 +132,7 @@ export function automationRunChats(
       let kept = false
       const committed = await closeChatTab(runtime, live, () => host, {
         onlyIfClosed: true,
-        keepAgent: () => (kept = typedSinceFirstSight(live) || runChatViewedNow(run))
+        keepAgent: () => (kept = typedSinceFirstSight(run, live) || runChatViewedNow(run))
       })
       if (committed && !kept) {
         runOwnSends.delete(live)

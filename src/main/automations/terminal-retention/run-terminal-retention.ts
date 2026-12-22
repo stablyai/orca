@@ -70,7 +70,8 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
       .toSorted((a, b) => automationRunRecency(b) - automationRunRecency(a))
     for (const run of runs) {
       if (!deps.runTerminalAlive(run)) {
-        if (isFinalAutomationRunStatus(run.status)) {
+        // A run chat's closed tab ends its session even while its agent still works on the turn.
+        if (isFinalAutomationRunStatus(run.status) || deps.ownsRunChat(run)) {
           // A slept pane stays resumable from its keys; a closed one leaves nothing to open.
           await deps.forgetRunTerminal(run, deps.runPaneKept(run)).catch((error: unknown) => {
             console.error('[automations] could not clear a closed run terminal:', error)
@@ -104,9 +105,12 @@ export function createRunTerminalRetention(deps: RunTerminalRetentionDeps): RunT
     if (run.status === 'completed' && deps.runOwnsWorkspace(run)) {
       return deps.sleepRunWorkspace(run)
     }
-    const closed = await deps.closeRunTerminal(run)
+    // An unconfirmed stop stays tracked so the next sweep stops it again.
+    if (!(await deps.closeRunTerminal(run))) {
+      return false
+    }
     await deps.forgetRunTerminal(run)
-    return closed
+    return true
   }
 
   const sweepAutomation = async (automationId: string, mode: RetentionMode): Promise<number> => {

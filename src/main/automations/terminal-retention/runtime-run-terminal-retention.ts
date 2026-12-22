@@ -45,6 +45,40 @@ export function createRuntimeRunTerminalRetention(
   const findAutomation = (automationId: string): Automation | undefined =>
     store.listAutomations().find((automation) => automation.id === automationId)
   const chats = chatsOf(findAutomation)
+  // Shared workspaces must close run panes rather than accumulate sleeping tabs.
+  const runOwnsWorkspace = (run: AutomationRun): boolean => {
+    const provenance = run.workspaceId
+      ? store.getWorktreeMeta(run.workspaceId)?.automationProvenance
+      : undefined
+    // Why: a client-origin label names another owner's run, never one of this host's.
+    return provenance?.origin !== 'client' && provenance?.automationRunId === run.id
+  }
+  /** Preserve the resumable tab; false if another terminal is live or sleep fails. */
+  const sleepRunWorkspace = async (run: AutomationRun): Promise<boolean> => {
+    const ptyId = run.terminalPtyId
+    if (!run.workspaceId || !ptyId) {
+      return false
+    }
+    try {
+      // Sleep only this PTY, preserving other live terminals and the agent resume state.
+      const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
+        soleLivePtyId: ptyId
+      })
+      // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
+      const slept =
+        sleep.livePtyIds.length === 0 ||
+        (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
+      if (!slept) {
+        return false
+      }
+    } catch (error) {
+      console.error('[automations] could not sleep a run workspace:', error)
+      return false
+    }
+    // Preserve tab and pane keys for resuming the slept agent.
+    await service.markDispatchResult({ runId: run.id, status: run.status, terminalPtyId: null })
+    return true
+  }
   return createRunTerminalRetention({
     listRuns: (automationId) => store.listAutomationRuns(automationId),
     ownsRunChat: (run) => chats.owns(run),
@@ -64,7 +98,7 @@ export function createRuntimeRunTerminalRetention(
         : Boolean(run.terminalPtyId && runtime.hasRawTerminalViewSubscriber(run.terminalPtyId)),
     closeRunTab: async (run, reason, observed) => {
       if (isChatRun(run)) {
-        return chats.close(run, reason)
+        return (await chats.close(run, reason)) && 'closed'
       }
       const handle = runOwnHandle(runtime, run)
       if (!handle) {
@@ -92,10 +126,15 @@ export function createRuntimeRunTerminalRetention(
       ) {
         return false
       }
+      // A completed run's own workspace sleeps, as retention always did, so its tab stays resumable.
+      if (run.status === 'completed' && runOwnsWorkspace(run)) {
+        return (await sleepRunWorkspace(run)) && 'slept'
+      }
       // Pane-scoped, so a person's split in the run's tab keeps running; the tab goes with its last pane.
-      return closeRunPane(runtime, handle)
+      return (await closeRunPane(runtime, handle)) && 'closed'
     },
-    recordRunSession: (run, session, closed) => recordRunSession(service, run, session, closed),
+    recordRunSession: (run, session, closed, keepPane) =>
+      recordRunSession(service, run, session, closed, keepPane),
     terminalClientUse: (run) => {
       if (runTabWasFocused(runtime, run)) {
         return 'used'
@@ -122,39 +161,8 @@ export function createRuntimeRunTerminalRetention(
       // Preserve user-created splits in the same tab.
       return closeRunPane(runtime, handle)
     },
-    // Shared workspaces must close run panes rather than accumulate sleeping tabs.
-    runOwnsWorkspace: (run) => {
-      const provenance = run.workspaceId
-        ? store.getWorktreeMeta(run.workspaceId)?.automationProvenance
-        : undefined
-      // Why: a client-origin label names another owner's run, never one of this host's.
-      return provenance?.origin !== 'client' && provenance?.automationRunId === run.id
-    },
-    sleepRunWorkspace: async (run) => {
-      const ptyId = run.terminalPtyId
-      if (!run.workspaceId || !ptyId) {
-        return false
-      }
-      try {
-        // Sleep only this PTY, preserving other live terminals and the agent resume state.
-        const sleep = await runtime.sleepTerminalsForWorktree(`id:${run.workspaceId}`, {
-          soleLivePtyId: ptyId
-        })
-        // A retry may find no live PTYs if an earlier sleep stopped the process before failing.
-        const slept =
-          sleep.livePtyIds.length === 0 ||
-          (sleep.stoppedPtyIds.includes(ptyId) && !sleep.remainingLivePtyIds?.includes(ptyId))
-        if (!slept) {
-          return false
-        }
-      } catch (error) {
-        console.error('[automations] could not sleep a run workspace:', error)
-        return false
-      }
-      // Preserve tab and pane keys for resuming the slept agent.
-      await service.markDispatchResult({ runId: run.id, status: run.status, terminalPtyId: null })
-      return true
-    },
+    runOwnsWorkspace,
+    sleepRunWorkspace,
     inAutomationLane: (automationId, operation) =>
       service.runInAutomationLane(automationId, operation),
     forgetRunTerminal: async (run, keepPane) => {
@@ -165,7 +173,8 @@ export function createRuntimeRunTerminalRetention(
           service,
           run,
           { phase: 'closed', since: Date.now(), ...(closedReason ? { closedReason } : {}) },
-          true
+          // Its agent may still finish the turn and report the run's result.
+          false
         )
         return
       }

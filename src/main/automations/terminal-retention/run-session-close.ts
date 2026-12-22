@@ -25,18 +25,21 @@ export type RunSessionCloseDeps = {
   runPaneHoldsLiveWork: (run: AutomationRun) => boolean
   /** Someone has the session on screen now; its close waits until they leave. */
   viewedNow: (run: AutomationRun) => boolean
-  /** Stop the run's process and close its pane (the tab too when it was the last one).
-   *  `observed` is what the close was decided on; a session that changed since keeps running. */
+  /** Stop the run's process and close its pane (the tab too when it was the last one), or sleep a
+   *  completed run's own workspace so its tab stays resumable. `observed` is what the close was
+   *  decided on; a session that changed since keeps running. */
   closeRunTab: (
     run: AutomationRun,
     reason: AutomationRunSessionClosedReason,
     observed: ObservedRunSession
-  ) => Promise<boolean>
-  /** Save the timer state, or the closed state with the terminal references cleared. */
+  ) => Promise<'closed' | 'slept' | false>
+  /** Save the timer state, or the closed state with the terminal references cleared; a slept
+   *  pane keeps its tab and pane keys. */
   recordRunSession: (
     run: AutomationRun,
     session: AutomationRunSessionState,
-    closed: boolean
+    closed: boolean,
+    keepPane?: boolean
   ) => Promise<void>
   now: () => number
 }
@@ -59,13 +62,15 @@ async function closeRunSession(
   reason: AutomationRunSessionClosedReason,
   observed: ObservedRunSession
 ): Promise<boolean> {
-  if (!(await deps.closeRunTab(run, reason, observed))) {
+  const outcome = await deps.closeRunTab(run, reason, observed)
+  if (!outcome) {
     return false
   }
   await deps.recordRunSession(
     run,
     { phase: 'closed', since: deps.now(), closedReason: reason },
-    true
+    true,
+    outcome === 'slept'
   )
   return true
 }

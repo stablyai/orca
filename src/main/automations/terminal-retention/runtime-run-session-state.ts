@@ -49,7 +49,8 @@ export async function recordRunSession(
   service: Pick<AutomationService, 'markDispatchResult'>,
   run: AutomationRun,
   session: AutomationRunSessionState,
-  closed: boolean
+  closed: boolean,
+  keepPane = false
 ): Promise<void> {
   // A run closed before its agent reported a result ends there; its saved output stays.
   const unfinished = closed && !isFinalAutomationRunStatus(run.status)
@@ -66,7 +67,8 @@ export async function recordRunSession(
               : 'sessionClosedBeforeResult'
         )
       : { error: run.error }),
-    ...(closed ? { terminalSessionId: null, terminalPaneKey: null, terminalPtyId: null } : {}),
+    ...(closed && !keepPane ? { terminalSessionId: null, terminalPaneKey: null } : {}),
+    ...(closed ? { terminalPtyId: null } : {}),
     session
   })
 }
