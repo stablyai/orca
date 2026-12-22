@@ -125,6 +125,10 @@ export function decideRequest(
             }
             event.onDropped?.()
           }
+          // The producer answers by the saved row's id; bind it once the writer minted one.
+          if (outcome.kind === 'committed' && outcome.itemId && event.bound) {
+            event.bound(outcome.itemId)
+          }
         }
       }
     ],

@@ -1,3 +1,4 @@
+import { createZcodeAdapter } from '../../../zcode/structured/session-lifecycle/zcode-runtime-registration'
 import { registerAcpRelayAgent } from '../../../acp/process/acp-relay-work-markers'
 import { freshCatalogListsModel } from '../model-catalog/fresh-model-listing'
 import { withSupportedCodexCli } from '../../../codex/structured/launch/codex-cli-installation-error'
@@ -288,6 +289,8 @@ function registrationWithAdapter(
   switch (entry.kind) {
     case 'pi':
       return PI_RPC_RUNTIME_REGISTRATION
+    case 'zcode':
+      return Object.assign(entry.metadata, { createAdapter: createZcodeAdapter })
     case 'codex':
       return Object.assign(entry.metadata, { createAdapter: createCodexAdapter })
     case 'claude':
@@ -304,8 +307,6 @@ export const STRUCTURED_AGENT_RUNTIME_REGISTRATIONS: readonly StructuredAgentRun
 export function structuredAgentRuntimeRegistration(
   agent: string
 ): StructuredAgentRuntimeRegistration | null {
-  return (
-    STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find(({ definition }) => definition.agent === agent) ??
-    null
-  )
+  const entry = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.find((row) => row.definition.agent === agent)
+  return entry ?? null
 }

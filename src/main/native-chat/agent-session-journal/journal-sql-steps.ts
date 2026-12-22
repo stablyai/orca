@@ -106,6 +106,7 @@ function writeStep(
   step: JournalWriterStep,
   savedAt: number
 ): { commit?: JournalDomainLifecycleCommit; outcome: JournalStepOutcome } {
+  let itemId: string | undefined
   const { target } = command
   if (step.kind === 'lifecycle') {
     if (Buffer.byteLength(JSON.stringify(step.input), 'utf8') + 512 > step.reservedBytes) {
@@ -232,6 +233,9 @@ function writeStep(
     }
     identity = resolved.item.identity
     body = resolved.item.body
+    if (step.resolution.kind === 'request-open') {
+      itemId = agentJournalItemKey(identity)
+    }
     options = { ...options, turnScope: resolved.item.turnScope ?? options.turnScope }
     stopped = resolved.stopped
   } else {
@@ -258,7 +262,16 @@ function writeStep(
         ? [{ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence }]
         : []
   }
-  return { commit, outcome: { ...written.outcome, ...(stopped ? { stopped } : {}) } }
+  // Only a live approval or question needs its persisted id for the reply.
+  const canonical = itemId ? canonicalItemId(db, target, itemId) : undefined
+  return {
+    commit,
+    outcome: {
+      ...written.outcome,
+      ...(canonical ? { itemId: canonical } : {}),
+      ...(stopped ? { stopped } : {})
+    }
+  }
 }
 
 function canonicalItemId(

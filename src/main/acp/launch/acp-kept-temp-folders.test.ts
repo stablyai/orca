@@ -1,9 +1,10 @@
 import { EventEmitter } from 'node:events'
-import { access, chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as durableFiles from '../../filesystem/durable-file-write'
 import { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 import type { DaemonClient } from '../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../daemon/protocol/daemon-provider-relay-protocol'
@@ -31,7 +32,6 @@ const tempDirs: string[] = []
 afterEach(async () => {
   await Promise.all(
     tempDirs.splice(0).map(async (dir) => {
-      await chmod(dir, 0o700).catch(() => undefined)
       await rm(dir, { recursive: true, force: true })
     })
   )
@@ -148,8 +148,10 @@ describe('acp-kept-temp-folders', () => {
     const dataDir = await makeTempDir('orca-kept-temp-ro-')
     const keptRoot = await acpKeptTempRoot(dataDir, 'antigravity')
     await mkdir(keptRoot, { recursive: true, mode: 0o700 })
-    await chmod(keptRoot, 0o500)
-    tempDirs.push(keptRoot)
+    // A parent chmod can fail at mkdir on POSIX and still allow the write on Windows.
+    await mkdir(join(keptRoot, 'other-session'))
+    const failure = Object.assign(new Error('owner write denied'), { code: 'EACCES' })
+    const writer = vi.spyOn(durableFiles, 'writeFileDurable').mockRejectedValueOnce(failure)
 
     let caught: unknown
     try {
@@ -162,11 +164,12 @@ describe('acp-kept-temp-folders', () => {
     } catch (error) {
       caught = error
     } finally {
-      await chmod(keptRoot, 0o700).catch(() => undefined)
+      writer.mockRestore()
     }
 
     expect(isAgentSessionPreSpawnError(caught)).toBe(true)
-    expect(await readdir(keptRoot)).toEqual([])
+    expect(caught).toMatchObject({ reason: 'launchPreparationFailed', cause: failure })
+    expect(await readdir(keptRoot)).toEqual(['other-session'])
   })
 
   it('preserves unowned, corrupt, and unknown-owner folders while reclaiming only positively proven dead folders', async () => {

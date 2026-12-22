@@ -25,7 +25,8 @@ const CHAT_AGENT_NAMING_HISTORY_PROVIDERS: ReadonlySet<string> = new Set([
   'codebuddy',
   'dsh',
   'qoder-cn',
-  'minimax-code'
+  'minimax-code',
+  'zcode'
 ])
 
 export function usesChatAgentForNaming(

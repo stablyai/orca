@@ -5,6 +5,7 @@ import { acpStructuredAgentDefinition } from '../acp/session/acp-structured-agen
 import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
 import { PI_RPC_AGENT } from '../pi/rpc-agent-definition'
+import { ZCODE_STRUCTURED_AGENT } from '../zcode/structured/launch/zcode-structured-agent-definition'
 import { botSessionInstructions } from './bot-session-instructions'
 import type { BotTurnContext } from './bot-turn-context'
 
@@ -15,6 +16,7 @@ describe('standing instructions on every start', () => {
         CLAUDE_STRUCTURED_AGENT,
         CODEX_STRUCTURED_AGENT,
         PI_RPC_AGENT,
+        ZCODE_STRUCTURED_AGENT,
         ...ACP_LAUNCH_SPECS.map(acpStructuredAgentDefinition)
       ].map((definition) => [definition.agent, definition.instructionsEachStart])
     )
@@ -22,6 +24,7 @@ describe('standing instructions on every start', () => {
       claude: false,
       codex: false,
       pi: true,
+      zcode: false,
       grok: false,
       opencode: true,
       opencode2: true,
@@ -37,6 +40,7 @@ describe('standing instructions on every start', () => {
       aug: true,
       kilo: true,
       'mimo-code': true,
+      'minimax-code': true,
       gemini: true,
       droid: true,
       'qwen-code': true,
