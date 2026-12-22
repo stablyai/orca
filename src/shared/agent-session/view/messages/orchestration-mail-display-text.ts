@@ -2,6 +2,24 @@ import type { OrchestrationMailMessage } from '../../journal/agent-session-messa
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 import { mailPayloadDisplayText } from './mail-payload-display-text'
 
+const SUBJECT_PREFIX = 'Subject: '
+const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/
+
+export function orchestrationMailType(text: string, subjectStart: number): string | null {
+  const prefixStart = subjectStart - SUBJECT_PREFIX.length
+  if (prefixStart < 1 || !text.startsWith(SUBJECT_PREFIX, prefixStart)) {
+    return null
+  }
+  const newlineBeforeSubject = prefixStart - 1
+  if (text[newlineBeforeSubject] !== '\n') {
+    return null
+  }
+  const prevNewline = text.lastIndexOf('\n', newlineBeforeSubject - 1)
+  const headerLine = text.slice(prevNewline + 1, newlineBeforeSubject)
+  const match = BANNER_TYPE_RE.exec(headerLine)
+  return match?.[1] ?? null
+}
+
 /** Historical envelopes are fixed here so later agent-instruction changes cannot change the cut. */
 function historicalMailText(text: string, mail: OrchestrationMailMessage): string | undefined {
   const headerEnd = text.indexOf('\n')
@@ -62,7 +80,13 @@ export function orchestrationMailDisplayText(
     }
     const fieldText = text.slice(start, Math.min(end, limit))
     const value = field === 'subject' ? collapseRepeatedReplyPrefixes(fieldText) : fieldText
-    const shown = value && field === 'payload' ? mailPayloadDisplayText(value) : value
+    const shown =
+      value && field === 'payload'
+        ? mailPayloadDisplayText(
+            value,
+            end <= limit && orchestrationMailType(text, mail.content.subject[0]) === 'worker_done'
+          )
+        : value
     if (shown) {
       parts.push(shown)
     }
