@@ -260,7 +260,8 @@ export const ORCHESTRATION_SEND_METHODS = [
         const groupMailCaller = addressedDispatchId ? undefined : orchestrationCaller
         const bindGroupMail = await prepareGroupMailBinding(runtime, groupMailCaller)
         to = currentImplicitReportMailbox(db, reporting, to, implicitRecipient)
-        if (implicitRecipient && reporting && to.startsWith('run:')) {
+        // Why: a live creator that now coordinates another Run keeps that Run's matching mailbox.
+        if (implicitRecipient && reporting && to === `run:${reporting.run_id}`) {
           addressedDispatchId = undefined
           messageRunId = reporting.run_id
         }

@@ -13,6 +13,7 @@ import {
 import { RpcDispatcher } from '../../../dispatcher'
 import {
   ADDRESS_X,
+  ADDRESS_Y,
   createSessionCallerHarness,
   idOf,
   isRecord,
@@ -418,5 +419,40 @@ describe('orchestration.send omitting --to from a nested worker', () => {
     expect(
       h.db.getUnreadMessages(`dispatch:${parent.dispatchId}`).map((message) => message.subject)
     ).not.toContain('Late clarification')
+  })
+
+  it('keeps a nested omitted question readable after the parent redirects to a coordinated Run', async () => {
+    const parent = setupRunningWorker(SESSION_Y, SESSION_X)
+    const child = setupRunningWorker(SESSION_CHILD, SESSION_Y, parent.dispatchId)
+    const nestedRunId = idOf(
+      resultOf(
+        await h.dispatch(
+          orchestrationRequest(
+            'orchestration.runCreate',
+            { from: ADDRESS_Y, objective: 'Parent coordinator run' },
+            { sessionId: SESSION_Y }
+          )
+        )
+      ).run
+    )
+    expect(h.db.getDispatchContextById(parent.dispatchId)?.status).toBe('dispatched')
+
+    const receipt = resultOf(
+      await sendOmittingTo(
+        { handle: child.handle, sessionId: SESSION_CHILD },
+        'question',
+        'Need nested coordinator'
+      )
+    )
+    const stored = h.db
+      .getUnreadMessages(`run:${nestedRunId}`)
+      .find((message) => message.subject === 'Need nested coordinator')
+
+    expect(sentToHandle(receipt)).toBe(`run:${nestedRunId}`)
+    expect(stored).toBeTruthy()
+    expect(stored?.run_id).toBe(nestedRunId)
+    expect(h.db.getUnreadMessages(`run:${runId}`).map((message) => message.subject)).not.toContain(
+      'Need nested coordinator'
+    )
   })
 })
