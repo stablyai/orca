@@ -55,10 +55,10 @@ function makeHost(): InactiveClaudeFetchHost {
 
 it("keeps the next account's reading when an earlier account's profile lookup sees a denial", async () => {
   const host = makeHost()
-  // The active fetch hands the profile lookup this check, falling back to the send check.
+  // The active fetch hands the profile lookup only this check, never the send check.
   let profileCheck: (() => boolean) | undefined
   reads.byId.set('a', (options) => {
-    profileCheck = options.shouldSkipBackgroundSend ?? options.shouldCancelBeforeSend
+    profileCheck = options.shouldSkipBackgroundSend
     options.onAdmissionOutcome?.('network-dispatched')
     return reading(10)
   })
@@ -81,7 +81,7 @@ it('still stops the profile lookup once the pass is cancelled', async () => {
   let stopped = false
   host.isStopped = () => stopped
   reads.byId.set('a', (options) => {
-    profileCheck = options.shouldSkipBackgroundSend ?? options.shouldCancelBeforeSend
+    profileCheck = options.shouldSkipBackgroundSend
     options.onAdmissionOutcome?.('network-dispatched')
     return reading(10)
   })

@@ -105,3 +105,69 @@ it('does not send while the caller holds the lookup back, and retries without a 
   await claudeProfilePlanLookupsForTest()
   expect(readClaudeProfilePlanType('token-h')).toBe('pro')
 })
+
+it('keeps the confirmed plan past a day while one background lookup refreshes it', async () => {
+  vi.useFakeTimers()
+  try {
+    request.mockImplementation(async () => profile('claude_pro', 'default_claude_ai'))
+    readClaudeProfilePlanType('token-i')
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-i')).toBe('pro')
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1)
+    request.mockImplementation(async () => profile('claude_max', 'default_claude_max_5x'))
+    expect(readClaudeProfilePlanType('token-i')).toBe('pro')
+    expect(readClaudeProfilePlanType('token-i')).toBe('pro')
+    expect(request).toHaveBeenCalledTimes(2)
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-i')).toBe('max_5x')
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps the confirmed plan through failed refreshes and their retry pause', async () => {
+  vi.useFakeTimers()
+  try {
+    request.mockImplementation(async () => profile('claude_team', 'default_claude_ai'))
+    readClaudeProfilePlanType('token-j')
+    await claudeProfilePlanLookupsForTest()
+    vi.advanceTimersByTime(24 * 60 * 60 * 1000 + 1)
+    request.mockRejectedValue(new Error('offline'))
+    expect(readClaudeProfilePlanType('token-j')).toBe('team')
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-j')).toBe('team')
+    expect(request).toHaveBeenCalledTimes(2)
+    vi.advanceTimersByTime(10 * 60 * 1000 + 1)
+    expect(readClaudeProfilePlanType('token-j')).toBe('team')
+    await claudeProfilePlanLookupsForTest()
+    expect(readClaudeProfilePlanType('token-j')).toBe('team')
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it("carries the plan to a refreshed access token of the same login, never to another login's token", async () => {
+  request.mockImplementation(async () => profile('claude_max', 'default_claude_max_20x'))
+  readClaudeProfilePlanType('token-k', undefined, undefined, undefined, undefined, 'refresh-a')
+  await claudeProfilePlanLookupsForTest()
+  request.mockReset()
+  request.mockImplementation(async () => profile('claude_pro', 'default_claude_ai'))
+  // Same refresh token: the confirmed plan shows at once and the new token is still looked up.
+  expect(
+    readClaudeProfilePlanType('token-l', undefined, 'pro', undefined, undefined, 'refresh-a')
+  ).toBe('max_20x')
+  expect(request).toHaveBeenCalledTimes(1)
+  // Another login, or a credential without a refresh token, never sees the earlier plan.
+  expect(
+    readClaudeProfilePlanType('token-m', undefined, 'pro', undefined, undefined, 'refresh-b')
+  ).toBeUndefined()
+  expect(readClaudeProfilePlanType('token-n', undefined, 'pro')).toBeUndefined()
+  await claudeProfilePlanLookupsForTest()
+  // The new token's own answer replaces the carried plan.
+  expect(
+    readClaudeProfilePlanType('token-l', undefined, 'pro', undefined, undefined, 'refresh-a')
+  ).toBe('pro')
+  expect(request).toHaveBeenCalledTimes(3)
+})

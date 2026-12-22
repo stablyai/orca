@@ -17,7 +17,10 @@ const SKIPPED = Symbol('skipped')
 
 type CachedPlan = { planType: string; expiresAt: number }
 // Keyed by token digest: a re-login changes the token, so a stale plan is never reused.
+// An expired plan stays as the last confirmed answer until the lookup that refreshes it succeeds.
 const planByTokenDigest = new Map<string, CachedPlan>()
+// Keyed by refresh token digest: an access token refresh keeps the login, a re-login replaces both.
+const planByRefreshTokenHash = new Map<string, CachedPlan>()
 const retryAfterByTokenDigest = new Map<string, number>()
 const lookupsInFlight = new Map<string, Promise<void>>()
 
@@ -94,6 +97,7 @@ function evictOldest(map: Map<string, unknown>): void {
 
 function rememberPlan(
   digest: string,
+  refreshTokenHash: string | undefined,
   planType: string | typeof SKIPPED | undefined,
   now: number
 ): void {
@@ -101,8 +105,13 @@ function rememberPlan(
     return
   }
   if (planType) {
+    const cached = { planType, expiresAt: now + PROFILE_TTL_MS }
     evictOldest(planByTokenDigest)
-    planByTokenDigest.set(digest, { planType, expiresAt: now + PROFILE_TTL_MS })
+    planByTokenDigest.set(digest, cached)
+    if (refreshTokenHash) {
+      evictOldest(planByRefreshTokenHash)
+      planByRefreshTokenHash.set(refreshTokenHash, cached)
+    }
     retryAfterByTokenDigest.delete(digest)
     return
   }
@@ -111,33 +120,39 @@ function rememberPlan(
   retryAfterByTokenDigest.set(digest, now + FAILED_PROFILE_RETRY_MS)
 }
 
-/** Returns the plan from Claude's OAuth profile when already cached and fresh; otherwise starts one background lookup and returns undefined. The usage path never waits on it. */
+// A bare Max keeps a Max tier the credential already names (Ultra), otherwise a stale plan is replaced.
+function planForCredential(planType: string, credentialPlan: string | undefined): string {
+  return planType.toLowerCase() === 'max' && credentialPlan && MAX_TIER_PLAN.test(credentialPlan)
+    ? credentialPlan
+    : planType
+}
+
+/** Returns the last plan Claude's OAuth profile confirmed for this token or its login; when that is missing or older than a day, starts one background lookup. The usage path never waits on it. */
 export function readClaudeProfilePlanType(
   token: string,
   account?: ClaudeUsageAccount,
   credentialPlan?: string,
   signal?: AbortSignal,
-  shouldSkip?: () => boolean
+  shouldSkip?: () => boolean,
+  refreshTokenHash?: string
 ): string | undefined {
   const digest = createHash('sha256').update(token).digest('hex')
   const now = Date.now()
-  const cached = planByTokenDigest.get(digest)
-  if (cached && cached.expiresAt > now) {
-    // A bare Max keeps a Max tier the credential already names (Ultra), otherwise a stale plan is replaced.
-    return cached.planType.toLowerCase() === 'max' &&
-      credentialPlan &&
-      MAX_TIER_PLAN.test(credentialPlan)
-      ? credentialPlan
-      : cached.planType
+  const ownPlan = planByTokenDigest.get(digest)
+  const cached =
+    ownPlan ?? (refreshTokenHash ? planByRefreshTokenHash.get(refreshTokenHash) : undefined)
+  const plan = cached && planForCredential(cached.planType, credentialPlan)
+  if (ownPlan && ownPlan.expiresAt > now) {
+    return plan
   }
   if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
-    return undefined
+    return plan
   }
   const lookup = lookupProfilePlan(token, account, signal, shouldSkip)
-    .then((planType) => rememberPlan(digest, planType, Date.now()))
+    .then((planType) => rememberPlan(digest, refreshTokenHash, planType, Date.now()))
     .finally(() => lookupsInFlight.delete(digest))
   lookupsInFlight.set(digest, lookup)
-  return undefined
+  return plan
 }
 
 export function claudeProfilePlanLookupsForTest(): Promise<unknown> {
@@ -146,6 +161,7 @@ export function claudeProfilePlanLookupsForTest(): Promise<unknown> {
 
 export function clearClaudeProfilePlanCacheForTest(): void {
   planByTokenDigest.clear()
+  planByRefreshTokenHash.clear()
   retryAfterByTokenDigest.clear()
   lookupsInFlight.clear()
 }
