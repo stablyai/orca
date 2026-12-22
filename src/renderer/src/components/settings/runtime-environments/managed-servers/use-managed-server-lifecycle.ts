@@ -115,7 +115,12 @@ export function useManagedServerLifecycle({
           if (!mountedRef.current || readId !== statusReadId.current) {
             return false
           }
-          setStatus(next)
+          // A passive read skips the census; keep the last answered terminal count rather than showing unknown.
+          setStatus((previous) =>
+            options?.terminalCensus === false && previous
+              ? { ...next, terminals: previous.terminals }
+              : next
+          )
           setStatusError(null)
           return true
         } catch (error) {
