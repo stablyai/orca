@@ -21,6 +21,7 @@ import {
   resolveWindowsBriefPointerSandboxHint
 } from './windows-brief-pointer-sandbox-hint'
 import { buildDispatchPreamble } from './worker-dispatch-preamble'
+import { persistantWorkContextNotes } from './persistant-work-context'
 
 export { buildWindowsDispatchBriefPointer }
 
@@ -103,25 +104,6 @@ export function buildStoredDispatchBriefPreamble(args: {
     briefContext?.runsInAntigravity !== undefined
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
-  const persistedWork = db.getPersistantWorkForDispatch(dispatch.id)
-  const persistedKnowledge = persistedWork
-    ? db
-        .listPersistantKnowledge(persistedWork.project)
-        .slice(0, 12)
-        .map((item) => `- ${item.kind}: ${item.title}\n  ${item.body}`)
-        .join('\n')
-    : ''
-  const contextNotes = persistedWork
-    ? [
-        `Work: ${persistedWork.title}`,
-        `Objective: ${persistedWork.objective}`,
-        persistedWork.acceptance ? `Acceptance: ${persistedWork.acceptance}` : '',
-        persistedWork.authority ? `Authority: ${persistedWork.authority}` : '',
-        persistedKnowledge ? `Relevant knowledge:\n${persistedKnowledge}` : ''
-      ]
-        .filter(Boolean)
-        .join('\n')
-    : ''
   const preamble = buildDispatchPreamble({
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
@@ -135,7 +117,7 @@ export function buildStoredDispatchBriefPreamble(args: {
     ...cliTarget,
     ...(briefContext?.baseDrift ? { baseDrift: briefContext.baseDrift } : {}),
     unreadMail: db.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined,
-    contextNotes
+    contextNotes: persistantWorkContextNotes(db, dispatch.id)
   })
   return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }
