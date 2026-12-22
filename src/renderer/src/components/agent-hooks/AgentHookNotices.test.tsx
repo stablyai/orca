@@ -220,30 +220,44 @@ it('Try again never turns hooks back on after the user turned them off', async (
 
 it('offers a failed save again only until the next saved hook choice, and never clears it for an older success', async () => {
   const settings = { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: false }
-  const choose = (choice: Partial<typeof settings>): Promise<void> =>
-    act(async () => useAppStore.setState({ settings: { ...settings, ...choice } }))
-  useAppStore.setState({ settings, detectedAgentIds: ['claude', 'codex'] })
-  const save = Promise.withResolvers<never>()
-  const { fail } = mount({ set: () => save.promise })
-  // Off from the command line keeps the switch off but drops the automatic mark, and a change can be undone.
+  // Off from the command line keeps the switch off but drops the automatic mark.
   const automatic = { version: 3, phase: 'settled', autoOff: true } as const
-  await choose({ agentHookAdmission: automatic })
-  const late = setAllAgentHooks(true)
-  await choose({ agentHookAdmission: { version: 3, phase: 'settled' } })
-  await choose({ agentHookAdmission: automatic })
-  save.reject(new Error('disk I/O error'))
-  await act(() => late)
-  await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
-  expect(screen.queryAllByRole('alertdialog')).toEqual([])
+  const explicit = { version: 3, phase: 'settled' } as const
+  const choose = (agentHookAdmission: typeof automatic | typeof explicit): Promise<void> =>
+    act(async () => useAppStore.setState({ settings: { ...settings, agentHookAdmission } }))
+  const rejects: (() => void)[] = []
+  const set = (): Promise<never> =>
+    new Promise((_, reject) => rejects.push(() => reject(new Error('disk I/O error'))))
+  useAppStore.setState({ detectedAgentIds: ['claude', 'codex'] })
+  await choose(automatic)
+  const { fail } = mount({ set })
+  const clickTryAgain = (): Promise<void> =>
+    act(async () => void fireEvent.click(screen.getAllByRole('button', TRY_AGAIN)[0]))
+  const failOnSave = async (): Promise<void> => {
+    const edit = setAllAgentHooks(true)
+    rejects.at(-1)?.()
+    await act(() => edit)
+    await screen.findByRole('button', TRY_AGAIN)
+  }
 
-  await act(() => setAllAgentHooks(true))
-  await screen.findByRole('alertdialog', {
-    name: 'Couldn’t turn on live status for Claude and Codex'
-  })
+  await failOnSave()
   await fail([], ['claude', 'codex'])
-  expect(screen.getAllByRole('alertdialog')).toHaveLength(1)
-  await choose({ agentHookAdmission: { version: 3, phase: 'settled' } })
-  await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
+  await act(async () =>
+    useAppStore.setState({
+      settings: { ...settings, agentHookAdmission: { ...automatic, phase: 'awaiting_launch' } }
+    })
+  )
+  await clickTryAgain()
+  expect(rejects).toHaveLength(2)
+
+  for (const newest of [explicit, { ...explicit }]) {
+    await failOnSave()
+    const sent = rejects.length
+    await choose(newest)
+    await clickTryAgain()
+    expect(rejects).toHaveLength(sent)
+    await waitFor(() => expect(screen.queryAllByRole('alertdialog')).toEqual([]))
+  }
 })
 
 it('keeps another agent’s late failure but not one a newer edit replaced', async () => {

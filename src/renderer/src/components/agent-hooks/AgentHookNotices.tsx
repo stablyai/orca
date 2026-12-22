@@ -11,7 +11,10 @@ import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-te
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  normalizeAgentHookWriteTarget,
+  readAgentHookAdmission
+} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -364,10 +367,15 @@ export function AgentHookNotices(): null {
       saved = useAppStore.getState().settings
       const off = saved?.agentStatusHooksEnabled === false
       const switched = off !== (was?.agentStatusHooksEnabled === false)
-      if (
-        !switched &&
-        JSON.stringify(saved?.agentHookAdmission) === JSON.stringify(was?.agentHookAdmission)
-      ) {
+      // A repeated choice writes an equal record; only the phase moves by itself, at the first CLI hook.
+      const [record, last] = [saved, was].map((settings) => settings?.agentHookAdmission)
+      const [choice, before] = [record, last].map((from) =>
+        JSON.stringify(from, ['selectedHookIds', 'autoOff'])
+      )
+      const phaseOnly =
+        choice === before &&
+        readAgentHookAdmission(saved)?.phase !== readAgentHookAdmission(was)?.phase
+      if (!switched && (record === last || phaseOnly)) {
         return
       }
       pendingEdits.clear()
