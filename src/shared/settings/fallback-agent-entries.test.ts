@@ -60,6 +60,23 @@ it('saves entries with the agent names an older host reads, and lets names alone
   })
 })
 
+it('keeps a newer host’s agent ids on a write, which readers then drop', () => {
+  const written = sharedFallbackSettingWrite({ sharedFallbackAgents: ['codex', 'future-agent'] })
+  expect(written).toEqual({
+    sharedFallbackAgents: ['codex', 'future-agent'],
+    sharedFallbackEntries: []
+  })
+  expect(readSharedFallbackEntries(written)).toEqual([{ agent: 'codex' }])
+  const entries = [
+    { agent: 'future-agent', model: 'm1', effort: 'max' },
+    { agent: 'claude', model: 'opus' }
+  ]
+  expect(sharedFallbackSettingWrite({ sharedFallbackEntries: entries })).toEqual({
+    sharedFallbackAgents: ['future-agent', 'claude'],
+    sharedFallbackEntries: entries
+  })
+})
+
 it('parses agent[:model[@effort]] and keeps ":" and "@" inside model ids', () => {
   expect(parse('claude:opus@high, claude:sonnet codex')).toEqual({
     entries: [
