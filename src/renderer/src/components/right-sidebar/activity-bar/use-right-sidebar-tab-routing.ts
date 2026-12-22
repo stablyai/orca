@@ -1,9 +1,10 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
+import { activityOrderForPage, arrangeActivityItems } from './activity-bar-arrangement'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
 import { openBotConnectorPage } from '@/components/bots/bot-connector-page'
@@ -58,12 +59,33 @@ export function useRightSidebarTabSelection(
 export function useRightSidebarTabRouting(
   items: RightSidebarActivityItems
 ): RightSidebarTabRouting {
-  const { visibleItems, activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
+  const {
+    visibleItems,
+    activeFolderWorkspaceKey,
+    pluginSystemEnabled,
+    pluginFetchStatus,
+    isBotPage
+  } = items
+  const activityBarOrder = useAppStoreKey('activityBarOrder')
+  const activityBarBotOrder = useAppStoreKey('activityBarBotOrder')
+  const activityBarHidden = useAppStoreKey('activityBarHidden')
+  const orderedVisibleItems = useMemo(
+    () =>
+      arrangeActivityItems(
+        visibleItems,
+        activityOrderForPage({ order: activityBarOrder, botOrder: activityBarBotOrder }, isBotPage)
+      ).filter((item) => !activityBarHidden.includes(item.id) || !item.pluginKey),
+    [visibleItems, activityBarOrder, activityBarBotOrder, activityBarHidden, isBotPage]
+  )
+  const orderedItems = useMemo(
+    () => ({ ...items, visibleItems: orderedVisibleItems }),
+    [items, orderedVisibleItems]
+  )
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
   const { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId } =
     useRightSidebarTabSelection(
-      items,
+      orderedItems,
       lastRightSidebarRouteRequestIdRef.current,
       activeFolderWorkspaceKey
         ? rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey]
@@ -97,11 +119,14 @@ export function useRightSidebarTabRouting(
   }, [rightSidebarRouteRequestId])
 
   useEffect(() => {
-    if (!activeFolderWorkspaceKey || !visibleItems.some((item) => item.id === effectiveTab)) {
+    if (
+      !activeFolderWorkspaceKey ||
+      !orderedVisibleItems.some((item) => item.id === effectiveTab)
+    ) {
       return
     }
     rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey] = effectiveTab
-  }, [activeFolderWorkspaceKey, effectiveTab, visibleItems])
+  }, [activeFolderWorkspaceKey, effectiveTab, orderedVisibleItems])
   const selectActivityTab = (tab: ActiveRightSidebarTab, fromKeyboard: boolean): void => {
     // The user picked another panel: a remembered shared-agent click no longer holds this one.
     if (tab !== effectiveTab) {

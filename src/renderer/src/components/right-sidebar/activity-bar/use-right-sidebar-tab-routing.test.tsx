@@ -21,7 +21,10 @@ const item = (id: ActivityBarItem['id']): ActivityBarItem => ({
 const WORKSPACE_TABS = [item('explorer'), item('ports')]
 const CREATION_TABS = [item('explorer')]
 
-function mountRouting(visibleItems: ActivityBarItem[]): (items: ActivityBarItem[]) => void {
+function mountRouting(
+  visibleItems: ActivityBarItem[],
+  isBotPage = false
+): (items: ActivityBarItem[]) => void {
   const { rerender } = renderHook(
     (items: ActivityBarItem[]) =>
       useRightSidebarTabRouting({
@@ -30,7 +33,7 @@ function mountRouting(visibleItems: ActivityBarItem[]): (items: ActivityBarItem[
         pluginSystemEnabled: false,
         pluginFetchStatus: 'ready',
         installedPluginTabKeys: new Set(),
-        isBotPage: false
+        isBotPage
       }),
     { initialProps: visibleItems }
   )
@@ -70,5 +73,16 @@ it('publishes nothing when mounted during creation, then the shown tab once it e
   expect(published()).toBeNull()
 
   setCreationShown(false)
+  expect(published()).toBe('explorer')
+})
+
+it('opens a bot page on the first tab in the saved bot order', () => {
+  act(() =>
+    useAppStore.setState({
+      rightSidebarTab: 'bot-activity',
+      activityBarBotOrder: ['explorer', 'bot-activity']
+    })
+  )
+  mountRouting([item('bot-activity'), item('explorer')], true)
   expect(published()).toBe('explorer')
 })
