@@ -1,11 +1,38 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 
-const QUIBO_OWNED = [
-  /^src\/packages\/quibo(?:-engine)?\//,
-  /^resources\/plugins\/(?:launch\/)?quibo[.-][^/]+\//,
-  /^docs\/quibo\//
+// Quibo-owned paths without "quibo" in the name. All are fork-only except CODEOWNERS, which names our reviewers.
+const OWNED_WITHOUT_QUIBO_NAME = [
+  '.github/CODEOWNERS',
+  'scripts/',
+  'src/main/factory-workers/',
+  'src/main/ipc/notion/',
+  'src/main/notion/',
+  'src/main/runtime/integrations/notion/',
+  'src/main/runtime/rpc/methods/integrations/notion/',
+  'src/renderer/src/components/factory-page/',
+  'src/renderer/src/components/library-page/',
+  'src/renderer/src/components/settings/notion/',
+  'src/renderer/src/components/task-page/notion/',
+  'src/renderer/src/components/task-page/split-list/',
+  'src/renderer/src/lib/factory-workers/',
+  'src/renderer/src/runtime/notion/',
+  'src/renderer/src/web/preload-api/notion/',
+  'src/shared/factory-workers/',
+  'src/shared/notion/',
+  'src/shared/rpc-contract/notion/'
 ]
+
+/** An entry ending in `/` covers the whole folder; any other entry is one exact file. */
+export function matchesPathEntry(path, entry) {
+  return entry.endsWith('/') ? path.startsWith(entry) : path === entry
+}
+
+function isQuiboOwned(path) {
+  return (
+    /quibo/i.test(path) || OWNED_WITHOUT_QUIBO_NAME.some((entry) => matchesPathEntry(path, entry))
+  )
+}
 
 /** @returns {{ modified: string[], added: string[] }} */
 export function findCoreTouches({ cwd = process.cwd(), upstream = 'upstream/main' } = {}) {
@@ -18,7 +45,7 @@ export function findCoreTouches({ cwd = process.cwd(), upstream = 'upstream/main
   const touches = { modified: [], added: [] }
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [status, path] = [fields[i], fields[i + 1]]
-    if (!QUIBO_OWNED.some((owned) => owned.test(path))) {
+    if (!isQuiboOwned(path)) {
       touches[status === 'A' ? 'added' : 'modified'].push(path)
     }
   }

@@ -34,6 +34,6 @@ Code and test conflicts:
 
 ## Core-touch guard
 
-`node config/scripts/quibo-core-guard.mjs [upstream-ref]` lists committed changes since the merge base that fall outside `src/packages/quibo`, `docs/quibo` and the Quibo plugins. It reports only and does not fail a build.
+`node config/scripts/quibo-core-guard.mjs [upstream-ref]` lists committed changes since the merge base that fall outside [Quibo-owned paths](./GIT.md#keeping-the-fork-mergeable). It reports only and does not fail a build.
 
 At the dry-run commit it listed 2543 changed upstream files and 47 added files. Most come from the rebrand commit `a8801816bdf` (2397 files).

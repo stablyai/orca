@@ -14,6 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  orca-boundary:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          # The PR merge commit plus its parents, so HEAD^1 is the base branch.
+          fetch-depth: 2
+
+      - name: Orca core only changes through approved hooks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Read live: a re-run keeps the original event payload, without labels added since.
+          PR_LABELS="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/labels" --paginate --jq '.[].name')"
+          export PR_LABELS
+          node config/scripts/verify-quibo-orca-boundary.mjs HEAD^1
+
   checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -61,7 +85,7 @@ jobs:
         run: |
           pnpm --filter @quibo/core test
           pnpm --filter @quibo/engine test
-          pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts
+          pnpm exec vitest run --config config/vitest.config.ts src/main/plugins/installation/plugin-install-trust.test.ts config/scripts/quibo-core-guard.test.mjs config/scripts/verify-quibo-orca-boundary.test.mjs
           # Without the database the journey skips itself, so require it first.
           test -n "$QUIBO_ENGINE_TEST_DSN"
           pnpm exec vitest run --config config/vitest.config.ts tests/e2e/golden-journeys/quibo-engine-ticket-run.unit.test.ts

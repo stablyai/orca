@@ -73,6 +73,8 @@ git push -u origin HEAD
 gh pr create -R omarjesusperezortiz/quibo --base main --head "$(git branch --show-current)"
 ```
 
+A sync changes Orca files by design, so add the `orca-core-touch-ok` label or the `orca-boundary` check fails.
+
 Wait for CI. Merge with **Create a merge commit**. Squash or rebase would lose upstream ancestry, and the next sync would hit the same conflicts again.
 
 ## Rollback

@@ -1,0 +1,23 @@
+# Orca core files Quibo may edit without the orca-core-touch-ok label.
+# Keep each edit a thin hook that calls Quibo-owned code. A trailing / covers a folder.
+
+# Shell and plugin mounting
+src/renderer/src/app-shell/AppRootSurfaces.tsx
+src/renderer/src/app-shell/AppWorkspaceShell.tsx
+src/main/plugins/bootstrap/plugin-bundled-approval.ts
+resources/plugins/launch/bundled-plugins.json
+
+# RPC, IPC and preload registration
+src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts
+src/main/runtime/rpc/callers/teammate-method-classes.json
+src/main/runtime/rpc/methods/lazy-integration-rpc-method-groups.ts
+src/main/runtime/rpc/methods/rpc-method-registry.ts
+src/preload/api-types.ts
+src/preload/index.ts
+src/shared/rpc-contract/rpc-params-catalog.generated.ts
+
+# Translations and package manifests
+src/renderer/src/i18n/en-runtime-required.json
+src/renderer/src/i18n/locales/
+package.json
+pnpm-lock.yaml

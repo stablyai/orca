@@ -39,7 +39,9 @@ it('reports only fork changes outside Quibo-owned paths, measured from the merge
     'src/main/añadido file.ts': 'a',
     'src/packages/quibo/src/a.ts': 'a',
     'src/packages/quibo-engine/src/a.ts': 'a',
-    'src/packages/quibo-other/a.ts': 'a',
+    'src/main/notion-other/a.ts': 'a',
+    'src/main/notion/a.ts': 'a',
+    'src/main/quibo-usage/a.ts': 'a',
     'resources/plugins/launch/quibo.quibo-factory/a.ts': 'a',
     'docs/quibo/A.md': 'a'
   })
@@ -49,6 +51,6 @@ it('reports only fork changes outside Quibo-owned paths, measured from the merge
 
   expect(findCoreTouches({ cwd: repo, upstream: 'upstream' })).toEqual({
     modified: ['src/main/core.ts', 'src/main/gone.ts'],
-    added: ['src/main/añadido file.ts', 'src/packages/quibo-other/a.ts']
+    added: ['src/main/añadido file.ts', 'src/main/notion-other/a.ts']
   })
 })
