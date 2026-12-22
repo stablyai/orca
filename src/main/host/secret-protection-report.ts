@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { hash, randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import { open, rename, rm, writeFile } from 'node:fs/promises'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
@@ -19,13 +19,21 @@ function stateFile(dataFile: string): string {
   return join(dirname(dataFile), 'orca-secret-protection.json')
 }
 
+// Older builds included the entire desktop environment string in the report.
+const MAX_REPORT_BYTES = 1024 * 1024
+
+function gapKey(gap: string | null): string | null {
+  return gap && gap.length > 512 ? `sha256:${hash('sha256', gap)}` : gap
+}
+
 function parseState(raw: string): ReportState | null {
   const value: unknown = JSON.parse(raw)
   if (!value || typeof value !== 'object' || !('lastReportedGap' in value)) {
     return null
   }
   return {
-    lastReportedGap: typeof value.lastReportedGap === 'string' ? value.lastReportedGap : null,
+    lastReportedGap:
+      typeof value.lastReportedGap === 'string' ? gapKey(value.lastReportedGap) : null,
     skipped: 'skipped' in value && value.skipped === true
   }
 }
@@ -34,7 +42,11 @@ async function readState(path: string): Promise<ReportState | null> {
   try {
     const file = await open(path, 'r')
     try {
-      const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(4096) })
+      const { size } = await file.stat()
+      if (size > MAX_REPORT_BYTES) {
+        return null
+      }
+      const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(size) })
       return parseState(buffer.toString('utf-8', 0, bytesRead))
     } finally {
       await file.close()
@@ -87,7 +99,9 @@ export async function reportSecretProtectionGap(options: ReportOptions): Promise
 
   const path = stateFile(options.dataFile)
   const previous = await readState(path)
-  const changed = previous === null || previous.skipped || previous.lastReportedGap !== gap
+  const lastReportedGap = gapKey(gap)
+  const changed =
+    previous === null || previous.skipped || previous.lastReportedGap !== lastReportedGap
 
   if (changed || options.force) {
     if (gap) {
@@ -100,7 +114,7 @@ export async function reportSecretProtectionGap(options: ReportOptions): Promise
 
   if (changed) {
     try {
-      await writeState(path, { lastReportedGap: gap })
+      await writeState(path, { lastReportedGap })
     } catch (error) {
       // Re-reporting next launch is preferable to failing startup.
       log(`[secrets] could not persist the protection report state: ${String(error)}`)
