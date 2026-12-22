@@ -118,3 +118,118 @@ it('checks ownership again after an intervening file copy failed', async () => {
   await Promise.all([first, second])
   expect(writes).toEqual([])
 })
+
+it('keeps confirmation slots available to another window when one sender saturates its share', async () => {
+  const { publisher, writes } = fixture()
+  const owner = new AbortController()
+  const held = Promise.withResolvers<boolean>()
+  const sender = { senderId: 1, signal: owner.signal }
+  const first = Array.from({ length: 32 }, () =>
+    publisher
+      .publishText('A', 'ordinary', () => held.promise, sender)
+      .then(
+        () => true,
+        () => false
+      )
+  )
+  try {
+    await publisher.publishText('B', 'ordinary', async () => true, {
+      senderId: 2,
+      signal: new AbortController().signal
+    })
+    expect(writes).toEqual(['B'])
+    owner.abort()
+    expect((await Promise.all(first)).filter(Boolean)).toHaveLength(16)
+    await publisher.publishText('next', 'ordinary', async () => true, {
+      senderId: 1,
+      signal: new AbortController().signal
+    })
+    expect(writes).toEqual(['B', 'next'])
+  } finally {
+    held.resolve(false)
+  }
+})
+
+it('fences older replies after a Wayland device loss without reporting success', async () => {
+  const submitted: string[] = []
+  const publisher = createClipboardPublisher({
+    isWayland: () => true,
+    helperPath: () => 'fixture',
+    run: async ({ input }) => {
+      submitted.push(String(input))
+      return { code: 70, signal: null, timedOut: false, stdout: '', stderr: '' }
+    },
+    clearCache: () => {
+      throw new Error('Unexpected cache clear')
+    },
+    write: () => {
+      throw new Error('Unexpected native write')
+    },
+    validate: async (text) => text
+  })
+  const started = Promise.withResolvers<void>()
+  const answer = Promise.withResolvers<boolean>()
+  const first = publisher.publishText('old', 'ordinary', () => {
+    started.resolve()
+    return answer.promise
+  })
+  await started.promise
+  await expect(publisher.publishText('new', 'ordinary', async () => true)).rejects.toThrow(
+    'Wayland clipboard write failed'
+  )
+  answer.resolve(true)
+  await first
+  expect(submitted).toEqual(['new'])
+})
+
+it('releases a closed sender behind a blocked publication without exceeding the global cap', async () => {
+  const { publisher, writes } = fixture()
+  const gate = Promise.withResolvers<void>()
+  const busy = publisher.publish(0, () => gate.promise)
+  const owners = [new AbortController(), new AbortController()]
+  const held = owners.map((owner, senderId) =>
+    Array.from({ length: 16 }, () =>
+      publisher.publishText('closed', 'ordinary', async () => true, {
+        senderId,
+        signal: owner.signal
+      })
+    )
+  )
+  const third = { senderId: 3, signal: new AbortController().signal }
+  await expect(
+    publisher.publishText('excess', 'ordinary', async () => true, third)
+  ).rejects.toThrow('Too many pending clipboard writes')
+  owners[0].abort()
+  await Promise.all(held[0])
+  const next = publisher.publishText('next', 'ordinary', async () => true, third)
+  owners[1].abort()
+  gate.resolve()
+  await Promise.all([busy, ...held[1], next])
+  expect(writes).toEqual(['next'])
+})
+
+it('partitions retained text as well as request counts between senders', async () => {
+  const { publisher, writes } = fixture()
+  const owner = new AbortController()
+  const sender = { senderId: 1, signal: owner.signal }
+  const gate = Promise.withResolvers<boolean>()
+  const held = publisher.publishText(
+    'a'.repeat(8 * 1024 * 1024),
+    'ordinary',
+    () => gate.promise,
+    sender
+  )
+  try {
+    await expect(
+      publisher.publishText('extra', 'ordinary', async () => true, sender)
+    ).rejects.toThrow('Too many pending clipboard writes')
+    await publisher.publishText('other', 'ordinary', async () => true, {
+      senderId: 2,
+      signal: new AbortController().signal
+    })
+    expect(writes).toEqual(['other'])
+  } finally {
+    gate.resolve(false)
+    await held
+  }
+})

@@ -1,3 +1,7 @@
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../shared/concurrency/abort-signal-reason'
 import { app, clipboard } from 'electron'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -25,6 +29,8 @@ export class ClipboardPublisherBusyError extends Error {
 
 export type ClipboardTextWriteKind = 'terminal' | 'ordinary'
 
+type ConfirmationOwner = { senderId: number; signal: AbortSignal }
+
 type ClipboardTextPublisherDeps = {
   isWayland: () => boolean
   helperPath: () => string | Promise<string>
@@ -38,7 +44,8 @@ type ClipboardTextPublisherDeps = {
 export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   let pending = Promise.resolve()
   let sequence = 0
-  let lastPublished = 0
+  let publicationFence = 0
+  const senders = new Map<number, { count: number; bytes: number }>()
   let confirmingBytes = 0
   let confirmingCount = 0
   let count = 0
@@ -71,7 +78,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         const result = await operation()
         // File copies can report failure without rejecting.
         if (result === undefined || result.ok) {
-          lastPublished = request
+          publicationFence = request
         }
         return result
       } finally {
@@ -81,6 +88,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     })
   }
   async function write(
+    request: number,
     safeText: string,
     kind: ClipboardTextWriteKind,
     program?: string
@@ -89,12 +97,19 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       await deps.write(safeText, kind)
       return
     }
+    // Data control and the X11 fallback can lose the acknowledgement after
+    // selection changed. Fence older replies even though the caller sees failure.
     const result = await deps.run({
       program,
       input: safeText,
       timeoutMs: 2000,
       stdio: ['pipe', 'ignore', 'ignore']
     })
+    // Input, library and missing-display errors happen before either backend
+    // can claim the selection. Other failures may follow a compositor handoff.
+    if (result.timedOut || ![65, 69, 78].includes(result.code ?? -1)) {
+      publicationFence = request
+    }
     if (result.code !== 0 || result.timedOut) {
       throw new Error(WAYLAND_CLIPBOARD_WRITE_FAILED_ERROR)
     }
@@ -103,39 +118,50 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   }
 
   // Wait for earlier publications without occupying the FIFO or its admission slots.
-  // A different window can decline or fail its own copy. Only a successful newer
-  // publication supersedes this one. The originating renderer checks its own request.
+  // A different window can decline or fail its own copy. Admission alone
+  // never supersedes a pending link. The originating renderer checks its own request.
   async function publishConfirmed(
     text: string,
     kind: ClipboardTextWriteKind,
-    confirm: () => Promise<boolean>
+    confirm: () => Promise<boolean>,
+    owner?: ConfirmationOwner
   ): Promise<void> {
+    const senderId = owner?.senderId ?? 0
+    const signal = owner?.signal
+    const sender = senders.get(senderId) ?? { count: 0, bytes: 0 }
     if (
+      sender.count >= MAX_PENDING_CLIPBOARD_WRITES / 2 ||
+      text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES / 2 - sender.bytes ||
       confirmingCount >= MAX_PENDING_CLIPBOARD_WRITES ||
       text.length > CLIPBOARD_TEXT_WRITE_MAX_BYTES - confirmingBytes
     ) {
       throw new ClipboardPublisherBusyError()
     }
     const request = ++sequence
+    senders.set(senderId, sender)
+    sender.count += 1
+    sender.bytes += text.length
     confirmingCount += 1
     confirmingBytes += text.length
     try {
       let preceding = pending
-      await pending
-      if (lastPublished > request) {
+      await waitForPromiseWithSignal(pending, signal)
+      if (publicationFence > request) {
         return
       }
-      const safeText = await deps.validate(text)
-      const program = deps.isWayland() ? await deps.helperPath() : undefined
+      const safeText = await waitForPromiseWithSignal(deps.validate(text), signal)
+      const program = deps.isWayland()
+        ? await waitForPromiseWithSignal(Promise.resolve(deps.helperPath()), signal)
+        : undefined
       // A write admitted during confirmation may itself fail. Recheck ownership
       // after it settles instead of leaving an approved link waiting in the FIFO.
-      while (lastPublished < request) {
+      while (publicationFence < request) {
         if (preceding !== pending) {
           preceding = pending
-          await preceding
+          await waitForPromiseWithSignal(preceding, signal)
           continue
         }
-        if (!(await confirm())) {
+        if (!(await waitForPromiseWithSignal(confirm(), signal))) {
           return
         }
         if (preceding !== pending) {
@@ -144,12 +170,24 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
         // Renderer confirmation and native publication cannot be atomic across IPC.
         // Once dispatched, even a Wayland helper write can no longer be revoked.
         await enqueue(async () => {
-          await write(safeText, kind, program)
-          lastPublished = request
+          if (signal?.aborted) {
+            return
+          }
+          await write(request, safeText, kind, program)
+          publicationFence = request
         })
         return
       }
+    } catch (error) {
+      if (!isAbortSignalReason(signal, error)) {
+        throw error
+      }
     } finally {
+      sender.count -= 1
+      sender.bytes -= text.length
+      if (sender.count === 0) {
+        senders.delete(senderId)
+      }
       confirmingCount -= 1
       confirmingBytes -= text.length
     }
@@ -158,7 +196,8 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   function publishText(
     text: unknown,
     kind: ClipboardTextWriteKind = 'terminal',
-    confirmWrite?: () => Promise<boolean>
+    confirmWrite?: () => Promise<boolean>,
+    owner?: ConfirmationOwner
   ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
@@ -167,7 +206,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
       return Promise.reject(new Error(CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR))
     }
     if (confirmWrite) {
-      return publishConfirmed(text, kind, confirmWrite)
+      return publishConfirmed(text, kind, confirmWrite, owner)
     }
     // Native writes are async too, so every queued write counts against the cap.
     if (
@@ -183,8 +222,8 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        await write(safeText, kind, wayland ? await deps.helperPath() : undefined)
-        lastPublished = request
+        await write(request, safeText, kind, wayland ? await deps.helperPath() : undefined)
+        publicationFence = request
       } finally {
         count -= 1
         queuedCodeUnits -= text.length

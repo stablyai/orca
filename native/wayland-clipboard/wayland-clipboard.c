@@ -312,11 +312,6 @@ int main(int argc, char **argv) {
         union wl_argument args[] = { { .s = *mime } };
         api.marshal(source, 0, args);
     }
-    union wl_argument selection[] = { { .o = (struct wl_object *)source } };
-    api.marshal(device, 0, selection);
-    if (api.roundtrip(display) < 0 || device_lost) return 70;
-    // An immediate external replacement is a completed copy, not a failed publication.
-    if (source_cancelled) return 0;
     int ready[2];
     if (pipe(ready) < 0) return 71;
     pid_t pid = fork();
@@ -326,7 +321,7 @@ int main(int argc, char **argv) {
         char ack = 0;
         ssize_t count;
         do { count = read(ready[0], &ack, 1); } while (count < 0 && errno == EINTR);
-        _exit(count == 1 && ack == 1 ? 0 : 71);
+        _exit(count == 1 ? (ack == 1 ? 0 : 70) : 71);
     }
     close(ready[0]);
     signal(SIGHUP, SIG_IGN);
@@ -336,8 +331,19 @@ int main(int argc, char **argv) {
     for (int fd = 0; fd < 3; fd++) if (dup2(devnull, fd) < 0) return 71;
     if (devnull > 2) close(devnull);
     if (chdir("/") < 0) return 71;
-    // Acknowledge only after the owner can survive app exit and serve pastes.
+    // Publish only from the detached owner. A failed fork or setup must leave
+    // the previous selection intact. Bound the child if the compositor stalls.
+    alarm(2);
+    union wl_argument selection[] = { { .o = (struct wl_object *)source } };
+    api.marshal(device, 0, selection);
+    if (api.roundtrip(display) < 0 || device_lost) {
+        if (write(ready[1], "\0", 1) != 1) return 71;
+        return 70;
+    }
+    // An immediate external replacement is a completed copy.
     if (write(ready[1], "\1", 1) != 1) return 71;
     close(ready[1]);
+    alarm(0);
+    if (source_cancelled) return 0;
     return serve(display) < 0 ? 70 : 0;
 }

@@ -196,9 +196,16 @@ pid_t fork(void) {
 }
 ''')
             subprocess.run(["cc", "-shared", "-fPIC", source, "-ldl", "-o", library], check=True, timeout=10)
-            with DataControlServer("ext_data_control") as server:
-                self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 71)
-                self.assertTrue(server.disconnected.wait(1))
+            for protocol in ("ext_data_control", "zwlr_data_control"):
+                with self.subTest(protocol=protocol), DataControlServer(protocol) as server:
+                    self.assertEqual(server.copy(b"copy", {"LD_PRELOAD": library}).returncode, 71)
+                    self.assertTrue(server.disconnected.wait(1))
+                    self.assertFalse(server.selected.is_set())
+
+    def test_no_data_control_and_no_x11_display_preserves_selection(self):
+        with DataControlServer(None) as server:
+            self.assertEqual(server.copy(b"copy", {"DISPLAY": ""}).returncode, 78)
+            self.assertFalse(server.selected.is_set())
 
 
     def test_stalled_receiver_does_not_block_cancellation(self):

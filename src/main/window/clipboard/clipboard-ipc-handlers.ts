@@ -1,4 +1,4 @@
-import { clipboardWriteConfirmation } from './clipboard-write-confirmation'
+import { publishRendererClipboardText } from './clipboard-write-confirmation'
 import {
   clipboardFormatSnapshot,
   writeClipboardBuffer,
@@ -250,7 +250,7 @@ export function registerClipboardHandlers(
   ipc.handle('clipboard:writeText', async (event, text: string, id?: string) => {
     assertTrustedClipboardTextSender(event)
     try {
-      await publishClipboardText(text, 'ordinary', clipboardWriteConfirmation(event, id))
+      await publishRendererClipboardText(event, text, id)
     } catch (error) {
       // Native failures can name paths or platform state, so they stay here; the renderer
       // only renders a vetted reason (describeClipboardWriteFailure).

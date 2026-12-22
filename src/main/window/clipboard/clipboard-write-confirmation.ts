@@ -1,17 +1,28 @@
+import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
+import { publishClipboardText } from './clipboard-text-publisher'
 import { MessageChannelMain } from 'electron'
 
-export function clipboardWriteConfirmation(
+export async function publishRendererClipboardText(
   event: Electron.IpcMainInvokeEvent,
+  text: string,
   id?: string
-): (() => Promise<boolean>) | undefined {
+): Promise<void> {
   if (id === undefined) {
-    return undefined
+    return publishClipboardText(text, 'ordinary')
   }
   if (typeof id !== 'string' || id.length !== 36) {
     throw new Error('Invalid clipboard request id')
   }
   const frame = event.senderFrame
-  return () => confirmClipboardWrite(frame, id)
+  const lifetime = abortWhenRendererGone(event.sender)
+  try {
+    await publishClipboardText(text, 'ordinary', () => confirmClipboardWrite(frame, id), {
+      senderId: event.sender.id,
+      signal: lifetime.signal
+    })
+  } finally {
+    lifetime.dispose()
+  }
 }
 
 // The renderer owns workspace state. A private reply port ties its answer to this write.
