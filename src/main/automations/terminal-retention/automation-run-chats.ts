@@ -94,7 +94,15 @@ export function observeRunChat(run: RunChat): ObservedRunSession {
       : work || (!saved && isFinalAutomationRunStatus(run.status))
         ? 'idle'
         : null
-  return { phase, since: null, typedByUser: typedSinceFirstSight(run, live) }
+  // When it entered the phase: a new turn or prompt moves it, so its timer starts again.
+  const latest = work?.latestTurn
+  const since =
+    phase === 'idle' && latest
+      ? (latest.turn.completedAt ?? latest.observedAt)
+      : phase === 'waiting' && work
+        ? Math.min(...work.actionablePrompts.map((prompt) => prompt.observedAt))
+        : null
+  return { phase, since, typedByUser: typedSinceFirstSight(run, live) }
 }
 
 export function runChatViewedNow(run: RunChat): boolean {
@@ -139,7 +147,11 @@ export function automationRunChats(
         onlyIfClosed: true,
         keepAgent: () => {
           const current = observeRunChat(run)
-          kept = current.typedByUser || current.phase !== observed.phase || runChatViewedNow(run)
+          kept =
+            current.typedByUser ||
+            current.phase !== observed.phase ||
+            current.since !== observed.since ||
+            runChatViewedNow(run)
           return kept
         }
       })

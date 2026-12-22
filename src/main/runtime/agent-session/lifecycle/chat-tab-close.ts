@@ -12,8 +12,8 @@ import {
 } from './structured-agent-session-close'
 
 /** `onlyIfClosed`: an automatic close stops the agent only once its tab went, so a tab a person
- *  reopened or moved meanwhile keeps a running agent; once its tab went it counts as closed even if
- *  the stop fails, left to the chat's own idle stop. `keepAgent`: asked as the tab goes, where
+ *  reopened or moved meanwhile keeps a running agent; a failed stop throws, so the caller treats it
+ *  as a tab closed by hand whose agent may still report. `keepAgent`: asked as the tab goes, where
  *  true keeps the tab, and again once it went, where true leaves the agent running (a person used
  *  the chat while the tab was hidden). `person`: whose close it is; a teammate's in their own Home
  *  closes their tab only. */
@@ -70,13 +70,7 @@ export async function closeChatTab(
     return committed
   } finally {
     if (!keepRunning && (committed || !onlyIfClosed) && !(committed && options.keepAgent?.())) {
-      await host.close(sessionId, 'user-close').catch((error: unknown) => {
-        if (!onlyIfClosed) {
-          throw error
-        }
-        const scope = 'automatic-chat-close-stop'
-        host.deps.logger.warn('stopping a closed chat failed', { scope, sessionId, error })
-      })
+      await host.close(sessionId, 'user-close')
     }
   }
 }
