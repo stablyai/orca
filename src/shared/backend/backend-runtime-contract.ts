@@ -18,10 +18,7 @@ import {
   BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS
 } from './backend-desktop-state-ipc-channels'
-import {
-  BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS,
-  BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
-} from './backend-window-graph-ipc-channels'
+import { BACKEND_WINDOW_GRAPH_IPC_INVOKE_CHANNELS } from './backend-window-graph-ipc-channels'
 import {
   BACKEND_TERMINAL_INVOKE_CHANNELS,
   BACKEND_TERMINAL_NOTIFY_CHANNELS
@@ -31,6 +28,8 @@ import {
   BackendWindowHostActionSchema
 } from './backend-window-host-contract'
 import {
+  BACKEND_RENDERER_NOTIFY_CHANNELS,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL,
   backendIpcInvokeParamsSchema,
   backendIpcNotifyParamsSchema,
@@ -47,7 +46,6 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
-export const BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD = 'runtime-ipc.notify'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
 export const BACKEND_RUNTIME_JIRA_IMAGE_METHOD = 'runtime-ipc.jiraImage'
 
@@ -104,22 +102,9 @@ export const BACKEND_CONTROL_IPC_INVOKE_CHANNELS = [
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ] as const
 
-/** One-way notify channels forwarded from Electron main to the desktop backend. */
-export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
-  'agentStatus:drop',
-  'agentStatus:reconcileEndedProcess',
-  'agentStatus:dropByTabPrefix',
-  'agentStatus:retirePaneAuthority',
-  'agentStatus:restorePaneAuthority',
-  'agentStatus:transferPaneAuthority',
-  'agentStatus:listVerdicts'
-] as const
+export { BACKEND_RENDERER_NOTIFY_CHANNELS }
 
-export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = [
-  ...BACKEND_RENDERER_NOTIFY_CHANNELS,
-  'window:visibility',
-  ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
-] as const
+export const BACKEND_CORE_IPC_NOTIFY_CHANNELS = BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS
 
 export type BackendCoreIpcNotifyChannel = (typeof BACKEND_CORE_IPC_NOTIFY_CHANNELS)[number]
 
@@ -236,9 +221,6 @@ export const BackendRuntimeCoreIpcInvokeParamsSchema = backendIpcInvokeParamsSch
 export type BackendRuntimeCoreIpcInvokeParams = z.infer<
   typeof BackendRuntimeCoreIpcInvokeParamsSchema
 >
-export const BackendRuntimeCoreIpcNotifyParamsSchema = backendIpcNotifyParamsSchema(
-  BACKEND_RENDERER_NOTIFY_CHANNELS
-)
 export type BackendRuntimeCoreIpcNotifyParams = {
   channel: BackendCoreIpcNotifyChannel
   args: unknown[]
