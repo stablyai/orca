@@ -7,6 +7,7 @@ import type { AutomationOwnerPrecondition } from '../../shared/automations/owner
 import { getAutomationLegacyRepoId } from '../../shared/automations/history/automation-run-identity'
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
+import { formatScheduleTiming, formatRunStartLag } from './automation-schedule-timing'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
 import {
   describeAutomationEventTrigger,
@@ -208,6 +209,7 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(hasAutomationSchedule(automation)
       ? [`nextRunAt: ${new Date(automation.nextRunAt).toISOString()}`]
       : []),
+    ...formatScheduleTiming(automation),
     ...projectLines,
     `workspaceMode: ${automation.workspaceMode}`,
     // The saved choice only: what an unset choice does depends on the host's Orca version.
@@ -330,7 +332,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${formatRunStartLag(run)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

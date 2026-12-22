@@ -137,6 +137,8 @@ orca automations show <automationId> --json
 orca automations edit <automationId> --enabled --json
 ```
 
+Without `--json`, `orca automations show` marks an enabled schedule whose nominal time is past as within or beyond the normal start window (up to four minutes from schedule spreading and the scheduler tick). This is based on the CLI clock, not scheduler health: the host does not report its last or next evaluation time. A disabled schedule is shown as paused. In `orca automations runs`, scheduled runs with a recorded start show the difference between their scheduled and actual start, including skipped prechecks. Do not manually retry a run based only on a past nominal time.
+
 In the desktop automations list, use the search field to filter by **name**, **project**, or **prompt** text when you have many schedules. External automations that live on an SSH host still appear as jobs you can manage (including delete) when that host is disconnected — you do not need an active SSH session just to remove a schedule.
 
 Use **Filters** to narrow the list by **Host**, **Enabled** or **Paused** state, last-run outcome (**Failed**, **Succeeded**, or **Never ran**), or one or more **Agents**. Search inside the agent submenu when the list is long; active filters appear as removable pills above the table. The table shows the host, last-run result, and relative time for each automation. Click the **Name** or **Last run** column to sort; name sorts alphabetically, while last run defaults to newest first.
