@@ -14,7 +14,9 @@ import type {
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
   OwnershipReleaseRequest,
-  OwnershipReleaseResponse
+  OwnershipReleaseResponse,
+  WindowDropHighlightRequest,
+  WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
 
 export type WindowOwnershipApi = {
@@ -22,6 +24,8 @@ export type WindowOwnershipApi = {
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
   dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
+  updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
+  onDropHighlightChanged?: (callback: (state: WindowDropHighlight | null) => void) => () => void
   listOtherWindowTabs?: () => Promise<readonly OtherWindowTabOverview[]>
   onChanged: (callback: (snapshot: WindowOwnershipSnapshot) => void) => () => void
   onMoved: (callback: (notice: OwnershipMovedNotice) => void) => () => void

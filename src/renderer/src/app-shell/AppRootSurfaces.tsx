@@ -21,6 +21,7 @@ import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/Plug
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
+import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { OrcaYamlTrustDialogHost } from '../components/sidebar/workspace-creation/hook-trust/OrcaYamlTrustDialogHost'
@@ -308,6 +309,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.history-swipe" resetKey>
         <HistorySwipeIndicator />
+      </OverlayBoundary>
+      <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
+        <WindowDropHighlightOverlay />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (

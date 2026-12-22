@@ -37087,6 +37087,14 @@
       "reparentedTitle": "{{name}} перемещено в {{window}} вместе с родителем",
       "moveFailedNoActiveWorkspace": "Выберите рабочее пространство перед перемещением в новое окно",
       "moveFailedArchived": "Архивные рабочие пространства нельзя открыть в новом окне"
+    },
+    "dropHighlight": {
+      "dropHere": "Перетащите сюда",
+      "dropNamed": "Перетащите {{name}} сюда",
+      "dropBots": "Перетащите сюда ботов: {{count}}",
+      "dropWorkspaces": "Перетащите сюда рабочие пространства: {{count}}",
+      "dropItems": "Перетащите сюда элементы: {{count}}",
+      "cannotDropHere": "Нельзя перетащить сюда"
     }
   },
   "ownership": {

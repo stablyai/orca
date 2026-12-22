@@ -2,10 +2,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   classifyWindowDropRelease,
+  createWindowDropHighlightTracker,
   dropOutsideWindow,
   WINDOW_DROP_DETACH_MARGIN_PX
 } from './window-drop'
 import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import type {
+  WindowDropHighlightItem,
+  WindowDropHighlightRequest
+} from '../../../../../shared/window-ownership/window-ownership-contracts'
 
 function makePointerEvent(args: {
   clientX: number
@@ -273,5 +279,133 @@ describe('dropOutsideWindow', () => {
 
     expect(dropTarget).toHaveBeenCalledWith(10, 200)
     expect(move).not.toHaveBeenCalled()
+  })
+})
+
+describe('createWindowDropHighlightTracker', () => {
+  const originalApi = window.api
+  const originalInnerWidth = window.innerWidth
+  const originalInnerHeight = window.innerHeight
+  const originalRaf = window.requestAnimationFrame
+  const originalCancelRaf = window.cancelAnimationFrame
+  const items: readonly WindowDropHighlightItem[] = [
+    { claim: { kind: 'workspace', hostId: LOCAL_EXECUTION_HOST_ID, workspaceKey: 'repo-a::/a' } }
+  ]
+
+  afterEach(() => {
+    window.api = originalApi
+    Object.defineProperty(window, 'innerWidth', { value: originalInnerWidth, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: originalInnerHeight, configurable: true })
+    window.requestAnimationFrame = originalRaf
+    window.cancelAnimationFrame = originalCancelRaf
+  })
+
+  it('throttles outside updates per frame, matches the 36 px margin rule, and clears on re-entry or cancel', () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true })
+    Object.defineProperty(window, 'innerHeight', { value: 800, configurable: true })
+    const sent: (WindowDropHighlightRequest | null)[] = []
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tracker only reads window.api.ownership.updateDropHighlight
+    window.api = {
+      ownership: { updateDropHighlight: (req: WindowDropHighlightRequest | null) => sent.push(req) }
+    } as unknown as typeof window.api
+
+    let nextId = 1
+    const frames = new Map<number, FrameRequestCallback>()
+    window.requestAnimationFrame = (cb) => {
+      const id = nextId++
+      frames.set(id, cb)
+      return id
+    }
+    window.cancelAnimationFrame = (id) => frames.delete(id)
+    const flush = () => {
+      const pending = [...frames.values()]
+      frames.clear()
+      for (const cb of pending) {
+        cb(16)
+      }
+    }
+
+    const tracker = createWindowDropHighlightTracker()
+    const deps = ['sel-1']
+    let buildCalls = 0
+    const source = {
+      deps,
+      build: () => {
+        buildCalls += 1
+        return { items }
+      }
+    }
+
+    // Inside viewport and touch send nothing.
+    tracker.update(makePointerEvent({ clientX: 500, clientY: 300 }), source)
+    tracker.update(makePointerEvent({ clientX: -120, clientY: 300, pointerType: 'touch' }), source)
+    expect(frames.size).toBe(0)
+    expect(sent).toEqual([])
+
+    // Multiple outside moves in one frame coalesce to one IPC; stationary move skips resend.
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
+    tracker.update(
+      makePointerEvent({
+        clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
+        clientY: 320,
+        screenX: 1400,
+        screenY: 320
+      }),
+      source
+    )
+    expect(frames.size).toBe(1)
+    flush()
+    tracker.update(
+      makePointerEvent({
+        clientX: 1000 + WINDOW_DROP_DETACH_MARGIN_PX + 20,
+        clientY: 320,
+        screenX: 1400,
+        screenY: 320
+      }),
+      source
+    )
+    flush()
+    expect(sent).toEqual([{ x: 1400, y: 320, items }])
+
+    // Distinct moves reuse the built payload with coordinate-only updates; dep change rebuilds at same point.
+    tracker.update(
+      makePointerEvent({ clientX: 1060, clientY: 320, screenX: 1410, screenY: 320 }),
+      source
+    )
+    flush()
+    tracker.update(
+      makePointerEvent({ clientX: 1070, clientY: 320, screenX: 1420, screenY: 320 }),
+      source
+    )
+    flush()
+    expect(buildCalls).toBe(1)
+    expect(sent).toEqual([
+      { x: 1400, y: 320, items },
+      { x: 1410, y: 320 },
+      { x: 1420, y: 320 }
+    ])
+
+    tracker.update(makePointerEvent({ clientX: 1070, clientY: 320, screenX: 1420, screenY: 320 }), {
+      ...source,
+      deps: ['sel-2']
+    })
+    flush()
+    expect(buildCalls).toBe(2)
+    expect(sent.at(-1)).toEqual({ x: 1420, y: 320, items })
+
+    // Re-entering source viewport clears immediately without redundant clears.
+    sent.length = 0
+    tracker.update(makePointerEvent({ clientX: 999, clientY: 320 }), source)
+    tracker.update(makePointerEvent({ clientX: 900, clientY: 320 }), source)
+    expect(sent).toEqual([null])
+
+    // Inside the 36 px edge margin still queries main for adjacent windows; clear cancels pending frame.
+    tracker.update(makePointerEvent({ clientX: 1012, clientY: 300 }), source)
+    flush()
+    tracker.update(makePointerEvent({ clientX: 1100, clientY: 300 }), source)
+    tracker.clear()
+    flush()
+    tracker.clear()
+    expect(sent).toEqual([null, { x: 1012, y: 300, items }, null])
   })
 })

@@ -35895,6 +35895,14 @@
       "reparentedTitle": "{{name}} は親とともに {{window}} へ移動しました",
       "moveFailedNoActiveWorkspace": "新規ウィンドウへ移動する前にワークスペースを選択してください",
       "moveFailedArchived": "アーカイブ済みのワークスペースは新規ウィンドウで開けません"
+    },
+    "dropHighlight": {
+      "dropHere": "ここにドロップ",
+      "dropNamed": "{{name}} をここにドロップ",
+      "dropBots": "{{count}} 個のボットをここにドロップ",
+      "dropWorkspaces": "{{count}} 個のワークスペースをここにドロップ",
+      "dropItems": "{{count}} 個の項目をここにドロップ",
+      "cannotDropHere": "ここにはドロップできません"
     }
   },
   "ownership": {

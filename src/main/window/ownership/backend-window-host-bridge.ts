@@ -105,6 +105,7 @@ export function createBackendWindowHostBridge(
     ownerOfTab: (ws, tabId) => reader.groups.ownerOfTab(ws, tabId),
     hasNonMainOwners: () => reader.hasNonMainOwners(),
     isWindowClosing: (k) => closing.has(k),
+    currentClaimsSnapshot: () => reader.claimsSnapshot(),
     claimsSnapshot: async () => {
       const raw = await invoke({ call: 'snapshot' }).catch(() => null)
       const parsed = WindowOwnershipSnapshotSchema.safeParse(raw)
