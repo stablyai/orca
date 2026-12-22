@@ -229,7 +229,11 @@ export function resolvePtySpawnStartupCwd(
       } else if (!connectionId && isDefaultOrEmpty) {
         effectiveCwd = meta.taskFolderRoot
       }
-      if (!connectionId && resolvedFromTaskRoot) {
+      if (connectionId && resolvedFromTaskRoot) {
+        // Remote directories cannot be probed via the desktop filesystem fallback.
+        return effectiveCwd
+      }
+      if (resolvedFromTaskRoot) {
         return resolveTerminalStartupCwd(meta.taskFolderRoot, effectiveCwd, missingDirFallback)
       }
     }

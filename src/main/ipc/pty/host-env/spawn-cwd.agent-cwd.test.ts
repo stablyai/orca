@@ -129,4 +129,20 @@ describe('resolvePtySpawnStartupCwd project agentCwd', () => {
       })
     ).toBe('/tasks/task-1/repo-b/subdir')
   })
+
+  it('returns the configured agentCwd for SSH launches without running the local missing-dir fallback', () => {
+    expect(
+      resolvePtySpawnStartupCwd(
+        makeStore('repo-a'),
+        worktreeId,
+        undefined,
+        {
+          // Simulate desktop filesystem having the checkout path but not the remote member directory.
+          directoryExists: (dir) => dir === '/tasks/task-1/repo-b'
+        },
+        'ssh-conn-1',
+        { isAgentLaunch: true }
+      )
+    ).toBe('/tasks/task-1/repo-a')
+  })
 })
