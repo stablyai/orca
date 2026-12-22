@@ -20,11 +20,15 @@ Each bot has a name, a purpose, a memory and automations, and lives in a folder 
 
 ## Create a bot
 
-1. In the sidebar's **Bots** section, select **+** (**New bot or group**), then **New bot** → **Start from scratch**. To start from one of the 24 templates instead, pick **Browse templates**.
+1. In the sidebar's **Bots** section, select **+** (**New bot, group chat or folder**), then **New bot** → **Start from scratch**. To start from one of the 24 templates instead, pick **Browse templates**.
 2. Give it a name and a picture.
 3. In the box that says _Who it is and what it does_, describe its job in a sentence. This is optional; you can also tell it in its first chat.
 4. Check the line that says where it runs: which computer, agent, model, and reasoning option. Select **Change** to pick another. A bot stays on the computer you pick.
 5. Select **Create**. Nothing is created until you do.
+
+## Organize bots in folders
+
+In the sidebar's **Bots** section, select **+**, then **New folder**. Use the folder's **…** menu to add bots or group chats, or right-click one and choose **Move to folder**. Drag rows between folders; with manual sorting, you can also drop them before or after other bots and folders in the same order. The folder menu lets you change its icon, rename it, move it, or delete it; deleting a folder keeps its bots and conversations. Folded folders show how many items need you, and sidebar search still finds their contents. Folders are saved on this computer.
 
 ## Change its launch settings
 
@@ -58,6 +62,8 @@ By default, your follow-ups to a busy bot in Orca join its current turn. To wait
 On macOS and Linux, supported local bot chats can keep running and retain their tools across an Orca restart or update. Tool calls made while Orca is restarting may need to be retried. This depends on the agent and background service; chats on Windows or remote hosts still end with the app.
 
 When the bot needs you, for a decision, a sign-in or an approval, it says so, and the request waits under **Needs you** on the bot's **Home** until you answer. Pick one of the replies it suggests, or answer in your own words. Items waiting on something else, such as CI, a review or a deploy, can show **Waiting** with the reason.
+
+In the Items panel, hover a **Needs you** item to answer from its card, or hover another item to preview its description. Use the search control or press Cmd+F on macOS / Ctrl+F on Windows and Linux while focused in the panel to find items.
 
 <ImagePlaceholder
   src="/docs/bots/needs-you.webp"

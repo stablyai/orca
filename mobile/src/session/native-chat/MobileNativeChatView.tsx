@@ -1,3 +1,4 @@
+import { isBotGroupMemberSession } from '../../../../src/shared/bots/bot-group'
 import { useMobileBotUpdateList } from './transcript/projection/use-mobile-bot-update-list'
 import { MobileBotFirstScreen, useMobileBotFirstScreen } from './MobileBotFirstScreen'
 import { useMobileNativeChatSendSurface } from './use-mobile-native-chat-send-surface'
@@ -166,6 +167,7 @@ export function MobileNativeChatView({
   const hasAttachments = Boolean(attachments?.length || structured?.files.length || isAttaching)
   const {
     collapsed,
+    chatHasPrompt,
     promptShown,
     promptCardState,
     promptDeferred,
@@ -180,19 +182,21 @@ export function MobileNativeChatView({
     inputRef
   )
   // Lock only terminal-backed Send (shown or deferred): it can answer an agent prompt, while drafting is harmless and structured sends queue.
-  const expandedPromptOwnsSend = !structuredActivityUi && (promptShown || promptDeferred)
+  const hasPrompt = promptShown || promptDeferred
+  const member = isBotGroupMemberSession(sessionId)
   const offlineQueue = useMobileNativeChatOfflineQueue({
     scope: draftKey,
     inputLockReason: inputLockReason ?? null,
-    held: structuredActivityUi
-      ? status !== 'ready'
-      : (ask ?? permission ?? question ?? collapsedPrompt ?? awaitingInput) != null,
+    held:
+      member ||
+      (structuredActivityUi ? status !== 'ready' : chatHasPrompt || awaitingInput != null),
     send: onSend,
     readTargetSelection: useCallback(() => pickedTargetSelection, [pickedTargetSelection])
   })
   const sendArgs = { onClearSendError, jumpToTail, sessionId, fontScale }
   const { handleSend, sendFromCard, drawReplyCard } = useMobileNativeChatSendSurface({
-    send: offlineQueue.send,
+    // Typed card fallbacks still need the host's refusal. Never add them to a member's queue.
+    send: member ? onSend : offlineQueue.send,
     ...sendArgs
   })
   const loadEarlier = useCallback(() => onLoadEarlier?.(), [onLoadEarlier])
@@ -225,7 +229,7 @@ export function MobileNativeChatView({
     activityText: turnIndicator?.activityText ?? null,
     retry: turnIndicator?.retry ?? null,
     stopping: turnIndicator?.stopping === true,
-    lineYields: ask != null || permission != null || question != null,
+    lineYields: chatHasPrompt,
     receipts,
     scopeKey: sendSurfaceId,
     showsTurnDiffs: turnBot === null
@@ -320,7 +324,8 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
-      <MobileNativeChatPromptStrip prompt={drawer.chatStrip ?? workerApproval.strip} />
+      <MobileNativeChatPromptStrip prompt={drawer.chatStrip} />
+      <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatInputLockStatus
         lockReason={offlineQueue.lockReason}
         waitingText={composerPlaceholder}
@@ -337,10 +342,8 @@ export function MobileNativeChatView({
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
           structured={structuredActivityUi ? structured : null}
-          draftKey={draftKey}
-          onChangeText={onComposerTextChange}
-          onSend={handleSend}
-          sendSurfaceId={sendSurfaceId}
+          {...{ draftKey, sendSurfaceId, readOnly: member }}
+          {...{ onChangeText: onComposerTextChange, onSend: handleSend }}
           {...{ getSendCompletionGeneration, getComposerEditGeneration, inputRef, sendFollowUp }}
           steerHead={tray.steerHead}
           {...{ agent, sessionOptions, contextUsage }}
@@ -348,13 +351,9 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={expandedPromptOwnsSend}
+          sendDisabled={!structuredActivityUi && hasPrompt}
           placeholder={composerPlaceholder}
-          promptSuggestion={
-            !promptShown && !promptDeferred && offlineQueue.sends.length === 0
-              ? promptSuggestion
-              : null
-          }
+          promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
           stop={canStop ? { onStop, held: turnIndicator?.stopRequestInFlight === true } : null}
         />

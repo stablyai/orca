@@ -11,7 +11,7 @@ import type {
   WslOrcadConnectIntent,
   WslOrcadConnectionStatus
 } from '../orcad/wsl-orcad-connection-status'
-import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-deploy'
+import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 import {
   stopWslHostServer,
   wslHostRuntimeStopSteps,

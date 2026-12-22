@@ -127,6 +127,8 @@ export type Section = {
   botCount?: number
   /** Quiet lines after a Bots list's last row, e.g. a computer too old to list its bots. */
   endLines?: BotsListEndLine[]
+  /** Initial Bots list or relay discovery is still loading. */
+  loading?: boolean
   /** Each listed bot's state, which the folded header sums up. */
   botPreview?: {
     status: WorktreeStatus
@@ -140,6 +142,3 @@ export type Section = {
   }[]
   data: WorkspaceListItem[]
 }
-
-/** The row fields an open needs; a bot's home just made opens from these alone. */
-export type WorktreeOpenItem = Pick<Worktree, 'worktreeId' | 'hostId' | 'displayName' | 'repo'>

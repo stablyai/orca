@@ -291,7 +291,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted
   },
   needsYou: {
-    backgroundColor: colors.agentQuestion,
-    color: colors.onAgentQuestion
+    backgroundColor: colors.agentQuestionTint,
+    color: colors.agentQuestionText
   }
 }))

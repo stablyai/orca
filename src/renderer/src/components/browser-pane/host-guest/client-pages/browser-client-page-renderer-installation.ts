@@ -28,7 +28,10 @@ type RendererPageRegistry = {
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
-  mountPage(page: BrowserClientPageRendererRequest['page']): Promise<{ webContentsId: number }>
+  mountPage(
+    page: BrowserClientPageRendererRequest['page'],
+    metadataRevision?: number
+  ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
     next: BrowserClientPageRendererRequest['page']
@@ -125,8 +128,10 @@ export function wakeBrowserClientPage(
   }
   mountedListeners.add(listener)
   void (
-    window.api?.browser.wakeClientPage?.({ browserPageId: page.browserPageId }) ??
-    Promise.resolve(false)
+    window.api?.browser.wakeClientPage?.({
+      browserPageId: page.browserPageId,
+      pageHostGeneration: page.pageHostGeneration
+    }) ?? Promise.resolve(false)
   )
     .catch(() => false)
     .then((woken) => {
@@ -211,7 +216,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page)
+      const mounted = await registry.mountPage(request.page, request.metadataRevision)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {
