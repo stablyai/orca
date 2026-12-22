@@ -1,10 +1,15 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, nativeImage, systemPreferences, type IpcMainInvokeEvent } from 'electron'
 import { runProcess } from '@orca/process-host'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { assertTrustedClipboardSender } from '../clipboard/clipboard-ipc-sender-trust'
+import {
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
+  CLIPBOARD_IMAGE_TOO_LARGE_ERROR,
+  encodeClipboardImageWithinLimit
+} from '../../../shared/clipboard/clipboard-image'
 
 export const NATIVE_CHAT_SCREENSHOT_CHANNEL = 'nativeChat:captureInteractiveScreenshot'
 export const NATIVE_CHAT_SCREENSHOT_WINDOW_SETTLE_MS = 200
@@ -108,10 +113,22 @@ function defaultEnvironment(): NativeChatScreenshotCaptureEnvironment {
       }
     },
     readPng: async (path) => {
-      if (nativeImage.createFromPath(path).isEmpty()) {
+      const image = nativeImage.createFromPath(path)
+      if (image.isEmpty()) {
         return null
       }
-      return readFile(path)
+      return encodeClipboardImageWithinLimit(
+        image.getSize(),
+        (size) => {
+          const current = image.getSize()
+          const output =
+            current.width === size.width && current.height === size.height
+              ? image
+              : image.resize({ width: size.width, height: size.height, quality: 'best' })
+          return output.toPNG()
+        },
+        (png) => png.byteLength
+      )
     },
     runCapture: (outputPath) =>
       runProcess({
@@ -158,6 +175,9 @@ export async function captureNativeChatScreenshot(
         }
         // screencapture exits successfully without creating a file when Escape cancels selection.
         return { status: 'cancelled' }
+      }
+      if (size > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES) {
+        return failedCapture(CLIPBOARD_IMAGE_TOO_LARGE_ERROR)
       }
       const png = await environment.readPng(outputPath)
       if (!png) {
