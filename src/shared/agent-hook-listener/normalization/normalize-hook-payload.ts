@@ -308,7 +308,7 @@ export function normalizeHookPayload(
     ...(claudeBatchSettledRequests ? { claudeSettledRequests: claudeBatchSettledRequests } : {}),
     ...(providerSession ? { providerSession } : {}),
     ...(statusAdmissionSession ? { statusAdmissionSession } : {}),
-    continuesOwnerSession: sessions.continuesOwnerSession,
+    ...(sessions.continuesOwnerSession ? { continuesOwnerSession: true as const } : {}),
     ...turnlessPost.markers,
     ...dispatched.hostTurnSignals,
     ...turnOrder.hostTurnSignals,
