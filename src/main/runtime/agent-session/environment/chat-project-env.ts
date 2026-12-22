@@ -147,20 +147,23 @@ async function mayReceiveProjectEnv(
   if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
     return false
   }
-  if (db) {
-    const root = canonicalOrcaSessionId(sessionId)
-    let recovery = lastRecoveryByDatabase.get(db)
-    if (recovery === undefined) {
-      recovery = await lastOrchestrationDbRecovery(authority.path())
+  const root = canonicalOrcaSessionId(sessionId)
+  // A crash can leave the recovery copy without a replacement database.
+  let recovery = db ? lastRecoveryByDatabase.get(db) : undefined
+  if (recovery === undefined) {
+    recovery = await lastOrchestrationDbRecovery(authority.path())
+    if (db) {
       lastRecoveryByDatabase.set(db, recovery)
     }
-    if (recovery) {
-      const started =
-        root === sessionId ? createdAt : readStructuredAgentSessionRecord(root)?.createdAt
-      if (!started || started <= recovery) {
-        return false
-      }
+  }
+  if (recovery) {
+    const started =
+      root === sessionId ? createdAt : readStructuredAgentSessionRecord(root)?.createdAt
+    if (!started || started <= recovery) {
+      return false
     }
+  }
+  if (db) {
     const stamp = db.getBotConversationActsFor(root)
     if (isRecordedStructuredWorkerSession(root, db) || (stamp && !actsForOwner(stamp.actsFor))) {
       return false
