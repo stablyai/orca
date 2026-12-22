@@ -2221,6 +2221,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "tidiedMemory": "Tidied memory"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Reset time unknown."
       }
     },
     "hostOfflineBanner": {
@@ -7952,7 +7955,14 @@
       },
       "readFailedClosedPage": "Couldn’t read more closed items.",
       "skillLimit": "Message not sent. Keep at most {{limit}} selected skill files and try again.",
-      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again."
+      "commentTextLimit": "A comment takes up to {{max}} characters. Shorten it and try again.",
+      "commentWait": {
+        "working": "Working on this…",
+        "busy": "Finishing something else…",
+        "compacting": "Compacting the chat…",
+        "starting": "Starting up…",
+        "attention": "Waiting for you in the chat"
+      }
     },
     "needs": {
       "permission": "Permission needed",
@@ -9347,6 +9357,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resetsDetail": "Resets {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
     },

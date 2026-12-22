@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "灵魂已更新",
+      "bothUpdated": "灵魂与记忆已更新",
+      "memoryUpdated": "记忆已更新"
+    },
     "tidyUp": {
       "tidiedMemory": "已整理记忆",
       "changes_one": "{{count}} 项更改",
@@ -2461,6 +2466,9 @@
         "changes_one": "{{count}} 项更改",
         "changes_other": "{{count}} 项更改",
         "tidiedMemory": "已整理记忆"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重置时间未知"
       }
     },
     "hostOfflineBanner": {
@@ -8303,7 +8311,14 @@
       "readFailedTitle": "无法加载事项",
       "readFailedClosedPage": "无法读取更多已关闭的事项",
       "skillLimit": "消息未发送。请最多选择 {{limit}} 个技能文件后重试",
-      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。"
+      "commentTextLimit": "评论最多可包含 {{max}} 个字符。请精简后重试。",
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
+      }
     },
     "needs": {
       "permission": "需要权限",
@@ -9823,6 +9838,8 @@
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
+      "reachedTitle": "已达使用上限",
+      "resetsDetail": "重置时间：{{time}}",
       "continues": "将于 {{time}} 继续",
       "hitLimit": "已达上限 · {{time}} 重置"
     },
