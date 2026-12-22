@@ -51,7 +51,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
       | 'isSessionInBackground'
       | 'cancelUsageLimitContinue'
       | 'clearUsageLimitContinueCancel'
-    >
+    > &
+      Partial<Pick<AgentSessionRecordStore, 'replaceSessionOptions'>>
   }
   serialize: <T>(id: string, run: () => Promise<T>) => Promise<T>
   /** Only outstanding task answers hold a quota switch, never historical settlement alone. */

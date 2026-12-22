@@ -73,6 +73,18 @@ describe('bot fallback agents', () => {
     expect(remainingBotFallbackEntries(sharedBot, { agent: 'claude' })).toEqual([])
   })
 
+  it('finds a chat’s place among entries of one model by effort', () => {
+    const low = { agent: 'claude', model: 'opus', effort: 'low' } as const
+    const bot = {
+      agent: 'codex',
+      fallbackMode: 'own',
+      fallbackAgents: ['claude', 'gemini'],
+      fallbackEntries: [low, { agent: 'gemini' }, opusHigh]
+    } as const
+    expect(remainingBotFallbackEntries(bot, opusHigh)).toEqual([])
+    expect(remainingBotFallbackEntries(bot, low)).toEqual([{ agent: 'gemini' }])
+  })
+
   it('saves agent names for older hosts and models beside them only when needed', () => {
     expect(botFallbackFields('shared', ['codex'])).toEqual({ fallbackMode: 'shared' })
     expect(botFallbackFields('off', ['codex'])).toEqual({ fallbackMode: 'off' })

@@ -118,6 +118,8 @@ it('moves a chat onto another model of its own agent, telling the move it came f
       executionOptions: { model: 'sonnet' }
     })
   )
+  // Kept on the chat, so its next move starts after sonnet instead of trying it again.
+  expect(rig!.store.getRecord(SESSION)?.options).toEqual({ model: 'sonnet' })
 })
 
 it('leaves a chat with no fallback agent waiting for its reset', async () => {

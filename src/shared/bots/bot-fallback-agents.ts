@@ -82,7 +82,7 @@ export function effectiveBotFallbackEntries(
  *  hand never moves again on its own. */
 export function remainingBotFallbackEntries(
   bot: BotFallbackFields,
-  current: { agent: string; model?: string | undefined },
+  current: { agent: string; model?: string | undefined; effort?: string | undefined },
   settings?: SharedFallbackAgentsSettings | null
 ): BotFallbackEntry[] {
   const order = [primaryOf(bot), ...effectiveBotFallbackEntries(bot, settings)]
