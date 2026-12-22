@@ -23,12 +23,32 @@ export const RENDERER_REASK_POLL_LIFETIME_MS = 30 * 60_000
 export type WslDistrosInUse = () => ReadonlySet<string> | null
 
 export type WslRendererReaskDelegate = (distro: string, key: string) => void | Promise<void>
+export type WslDistroRunningListener = (distro: string) => void
 
 let reaskDelegate: WslRendererReaskDelegate | null = null
+let onDistroRunningBeforeBroadcast: WslDistroRunningListener | null = null
+let suppressBeforeBroadcast = false
 
 /** Delegates WSL renderer re-ask waits to a host owner (Electron main in backend mode). */
 export function setWslRendererReaskDelegate(delegate: WslRendererReaskDelegate | null): void {
   reaskDelegate = delegate
+}
+
+/** Backend mode only: tells the backend a waited distro now runs before windows re-read it. */
+export function setWslDistroRunningBeforeBroadcast(
+  listener: WslDistroRunningListener | null
+): void {
+  onDistroRunningBeforeBroadcast = listener
+}
+
+/** Drains main's waits for a backend-reported wake without echoing running back to the backend. */
+export function withoutWslDistroRunningBeforeBroadcast<T>(fn: () => T): T {
+  suppressBeforeBroadcast = true
+  try {
+    return fn()
+  } finally {
+    suppressBeforeBroadcast = false
+  }
 }
 
 type RendererReask = {
@@ -45,12 +65,17 @@ const pendingBroadcasts = new Set<string>()
 
 function broadcastWslDistroRunning(distro: string): void {
   // Several re-asks for one distro drain together: one signal makes every renderer re-read once.
-  if (pendingBroadcasts.has(distro)) {
+  const key = distro.trim().toLowerCase()
+  if (pendingBroadcasts.has(key)) {
     return
   }
-  pendingBroadcasts.add(distro)
+  pendingBroadcasts.add(key)
+  const notifyBackend = !suppressBeforeBroadcast
   queueMicrotask(() => {
-    pendingBroadcasts.delete(distro)
+    pendingBroadcasts.delete(key)
+    if (notifyBackend) {
+      onDistroRunningBeforeBroadcast?.(distro)
+    }
     broadcastToAllWindows(PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL, distro)
   })
 }

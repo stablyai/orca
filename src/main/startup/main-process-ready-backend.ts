@@ -246,7 +246,7 @@ export async function initializeBackendOwnedMainProcessReady(
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
-  const disposeWslFocusRecheck = installBackendWslFocusRecheck(() => state.isQuitting)
+  const disposeWslFocusRecheck = installBackendWslFocusRecheck(() => state.isQuitting, backend)
   state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {

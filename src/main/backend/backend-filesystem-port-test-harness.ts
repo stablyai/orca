@@ -1,0 +1,104 @@
+import { MessageChannel, type MessagePort } from 'node:worker_threads'
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
+import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import {
+  BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BackendRuntimeCleanupConnectionParamsSchema,
+  BackendRuntimeCoreIpcHostParamsSchema,
+  BackendRuntimeCoreIpcInvokeParamsSchema,
+  type BackendRuntimeCoreIpcHostParams
+} from '../../shared/backend/backend-runtime-contract'
+import type { Store } from '../persistence/loading-store/store'
+import type { createBackendCoreIpcHost } from './backend-core-ipc-host'
+import type { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
+
+const wrapPort = (port: MessagePort): BackendPort => ({
+  postMessage: (msg) => port.postMessage(msg),
+  onMessage: (fn) => (port.on('message', fn), () => port.off('message', fn)),
+  onClose: (fn) => (port.on('close', fn), () => port.off('close', fn)),
+  close: () => port.close()
+})
+
+/** Wires a real MessageChannel + BackendPortRpc pair around backend filesystem/Git IPC handlers. */
+export function connectBackendFilesystemPorts(options: {
+  createHost: typeof createBackendCoreIpcHost
+  registerHandlers: typeof registerBackendFilesystemIpcHandlers
+  store: Store
+  onHostAction?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+}) {
+  const { port1, port2 } = new MessageChannel()
+  const coreIpcHost = options.createHost({ sendToRenderer: () => {} })
+  const registered = new Set<string>()
+  const hostActions: BackendRuntimeCoreIpcHostParams[] = []
+  const mainNotifies: { channel: string; args: unknown[] }[] = []
+  let backendRpc!: BackendPortRpc
+  const disposeFs = options.registerHandlers({
+    registrar: {
+      ...coreIpcHost.registrar,
+      handle: (ch, fn) => {
+        registered.add(ch)
+        coreIpcHost.registrar.handle(ch, fn)
+      }
+    },
+    store: options.store,
+    callHost: (params) =>
+      backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, params, new AbortController().signal)
+  })
+  backendRpc = new BackendPortRpc(wrapPort(port2), 'test-backend', async (method, params, sig) => {
+    if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
+      return coreIpcHost.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), sig)
+    }
+    if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+      const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
+      mainNotifies.push({ channel: notify.channel, args: notify.args })
+      coreIpcHost.notify(notify)
+      return null
+    }
+    if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
+      const { senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
+      if (senderId !== undefined) {
+        coreIpcHost.cleanupSender(senderId)
+      }
+      return null
+    }
+    throw new Error(`Unexpected method: ${method}`)
+  })
+  const mainRpc = new BackendPortRpc(wrapPort(port1), 'test-main', async (method, params) => {
+    if (method !== BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
+      throw new Error(`Unexpected: ${method}`)
+    }
+    const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
+    hostActions.push(parsed)
+    return options.onHostAction ? options.onHostAction(parsed) : null
+  })
+  return {
+    mainRpc,
+    registered,
+    hostActions,
+    mainNotifies,
+    disposeFs,
+    invoke: (channel: string, senderId: number, args: unknown[]) =>
+      mainRpc.call(
+        BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+        { channel, args, senderId },
+        new AbortController().signal
+      ),
+    cleanupSender: (senderId: number) =>
+      mainRpc.call(
+        BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
+        { connectionId: `desktop-renderer:${senderId}:1`, senderId },
+        new AbortController().signal
+      ),
+    async close() {
+      await disposeFs()
+      coreIpcHost.dispose()
+      mainRpc.close()
+      backendRpc.close()
+    }
+  }
+}

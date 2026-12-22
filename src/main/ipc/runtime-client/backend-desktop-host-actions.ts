@@ -1,4 +1,8 @@
 import { app, BrowserWindow, shell, webContents } from 'electron'
+import {
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL
+} from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   isCatalogBroadcast,
@@ -14,15 +18,21 @@ import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-windo
 import { broadcastWhenWslDistroRunning } from '../preflight/preflight-wsl-refusal-retry'
 import {
   broadcastWhenRegisteredWslDistroRuns,
-  pruneUnwantedReasks
+  pruneUnwantedReasks,
+  setWslDistroRunningBeforeBroadcast,
+  withoutWslDistroRunningBeforeBroadcast
 } from '../preflight/wsl-renderer-reask-deferrals'
 import { disposeWslDeferredRunningRecheck } from '../../wsl/discovery/wsl-deferred-running-recheck'
-import { hasWslDistroWorkDeferred } from '../../wsl/discovery/wsl-distro-deferred-work'
+import {
+  hasWslDistroWorkDeferred,
+  noteWslDistrosRunning
+} from '../../wsl/discovery/wsl-distro-deferred-work'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type DesktopWindowHostActionHandler = (action: BackendWindowHostAction) => Promise<unknown>
 export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
@@ -75,8 +85,25 @@ export function maybeBroadcastWslRetry(result: unknown, arg: unknown, key: strin
   }
 }
 
-/** Re-checks stopped WSL distros on any window focus in backend mode, matching default mode. */
-export function installBackendWslFocusRecheck(isQuitting: () => boolean): () => void {
+/** Re-checks stopped WSL distros on focus and relays drained waits to the backend before broadcasts. */
+export function installBackendWslFocusRecheck(
+  isQuitting: () => boolean,
+  backend?: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>
+): () => void {
+  if (backend) {
+    setWslDistroRunningBeforeBroadcast((distro) => {
+      if (isQuitting()) {
+        return
+      }
+      void backend
+        .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+          channel: BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL,
+          senderId: 0,
+          args: [distro]
+        })
+        .catch(() => {})
+    })
+  }
   let focusRecheck: (() => Promise<void>) | undefined
   let loading: Promise<() => Promise<void>> | undefined
   const onFocus = (): void => {
@@ -101,6 +128,9 @@ export function installBackendWslFocusRecheck(isQuitting: () => boolean): () => 
   }
   app.on('browser-window-focus', onFocus)
   return () => {
+    if (backend) {
+      setWslDistroRunningBeforeBroadcast(null)
+    }
     app.off('browser-window-focus', onFocus)
     disposeWslDeferredRunningRecheck()
   }
@@ -119,8 +149,11 @@ export async function handleDesktopHostAction(
       return null
     }
     await broadcastWhenRegisteredWslDistroRuns(parsed.distro, parsed.key)
-    if (isQuitting?.()) {
-      disposeWslDeferredRunningRecheck()
+    return null
+  }
+  if (parsed.op === 'wslDistroWoken') {
+    if (!isQuitting?.()) {
+      withoutWslDistroRunningBeforeBroadcast(() => noteWslDistrosRunning([parsed.distro]))
     }
     return null
   }

@@ -8,6 +8,7 @@ import { BACKEND_CATALOG_EDIT_IPC_INVOKE_CHANNELS } from './backend-worktree-ipc
 export const BACKEND_RUNTIME_CONTROL_INVOKE_METHOD = 'runtime-control.invoke'
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL = 'app:stageBeforeUnloadCheckpoint' as const
+export const BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL = 'wsl:distroRunning' as const
 
 export const BACKEND_RUNTIME_CONTROL_INVOKE_CHANNELS = [
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -31,6 +32,7 @@ export const BACKEND_RENDERER_NOTIFY_CHANNELS = [
 export const BACKEND_RUNTIME_CONTROL_NOTIFY_CHANNELS = [
   ...BACKEND_RENDERER_NOTIFY_CHANNELS,
   'window:visibility',
+  BACKEND_WSL_DISTRO_RUNNING_NOTIFY_CHANNEL,
   ...BACKEND_WINDOW_GRAPH_IPC_NOTIFY_CHANNELS
 ] as const
 

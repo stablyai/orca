@@ -292,6 +292,10 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('wslDistroReask'),
       distro: z.string().min(1).max(256),
       key: z.string().min(1).max(256)
+    }),
+    z.object({
+      op: z.literal('wslDistroWoken'),
+      distro: z.string().min(1).max(256)
     })
   ])
 )
