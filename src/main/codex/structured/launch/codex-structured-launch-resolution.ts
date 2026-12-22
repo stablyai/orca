@@ -25,6 +25,7 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
+  agentSessionAccountHomePath,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -216,13 +217,8 @@ export function codexStructuredLaunchPart(
     if (basis.start?.current() === false) {
       throw new Error('Codex launch superseded')
     }
-    if (
-      !kept &&
-      !basis.start?.passive &&
-      resumeThreadId &&
-      selectedHome &&
-      !agentSessionAccountHomesEqual(selectedHome, record.accountHome)
-    ) {
+    const moving = selectedHome && !agentSessionAccountHomesEqual(selectedHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
       if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
       }
@@ -232,6 +228,7 @@ export function codexStructuredLaunchPart(
       await moveCodexThreadIntoAccountHome({
         threadId: resumeThreadId,
         fromHome: recordHome.path,
+        lastHome: agentSessionAccountHomePath(record.launchedAccount?.accountHome ?? null),
         toHome: accountHome.path
       })
     }

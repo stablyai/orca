@@ -27,6 +27,7 @@ import {
   swapLegacySessionCopy
 } from '../bridges/codex-legacy-session-copy'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 
@@ -275,16 +276,23 @@ async function installRollout(sourcePath: string, targetPath: string): Promise<v
 }
 
 async function assertMatchingExistingTarget(sourcePath: string, targetPath: string): Promise<void> {
-  const [sourceStat, targetStat] = await Promise.all([lstat(sourcePath), lstat(targetPath)])
-  if (
-    !targetStat.isFile() ||
-    targetStat.isSymbolicLink() ||
-    sourceStat.size !== targetStat.size ||
-    ((sourceStat.dev !== targetStat.dev || sourceStat.ino !== targetStat.ino) &&
-      (await fileDigest(sourcePath)) !== (await fileDigest(targetPath)))
-  ) {
+  if (!(await codexRolloutsMatch(sourcePath, targetPath))) {
     throw new Error('A different rollout already occupies the real-home target path.')
   }
+}
+
+export async function codexRolloutsMatch(sourcePath: string, targetPath: string): Promise<boolean> {
+  const [source, target] = await Promise.all([
+    lstat(sourcePath, { bigint: true }),
+    lstat(targetPath, { bigint: true })
+  ])
+  if (!target.isFile() || source.size !== target.size) {
+    return false
+  }
+  if (sameFile(source, target)) {
+    return true
+  }
+  return (await fileDigest(sourcePath)) === (await fileDigest(targetPath))
 }
 
 async function fileDigest(filePath: string): Promise<string> {
