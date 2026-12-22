@@ -16,6 +16,7 @@ import {
   HostedReviewApiRequestError,
   requestHostedReviewJson
 } from '../source-control/hosted-review-api-request'
+import { apiServerReason, withServerReason } from '../source-control/hosted-review-server-reason'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
 import {
   AZURE_DEVOPS_MAX_REQUEST_ATTEMPTS,
@@ -269,7 +270,7 @@ export async function createAzureDevOpsPullRequest(
           reason: 'creation_unconfirmed'
         }
   } catch (error) {
-    const classified = classifyCreateError(error)
+    const classified = withServerReason(classifyCreateError(error), 'PR', apiServerReason(error))
     if (
       !classified.ok &&
       (classified.code === 'already_exists' || classified.code === 'unknown_completion')

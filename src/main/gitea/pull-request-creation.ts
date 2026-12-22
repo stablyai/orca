@@ -16,6 +16,7 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
+import { apiServerReason, withServerReason } from '../source-control/hosted-review-server-reason'
 import { readHostedPullRequestTemplate } from '../source-control/pull-request-template'
 import {
   getGiteaAuthConfig,
@@ -218,7 +219,7 @@ export async function createGiteaPullRequest(
           reason: 'creation_unconfirmed'
         }
   } catch (error) {
-    const classified = classifyCreateError(error)
+    const classified = withServerReason(classifyCreateError(error), 'PR', apiServerReason(error))
     if (
       !classified.ok &&
       (classified.code === 'already_exists' || classified.code === 'unknown_completion')

@@ -1,6 +1,15 @@
 import type { CreateHostedReviewResult } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
+import {
+  ghServerReason,
+  withServerReason
+} from '../../../source-control/hosted-review-server-reason'
+
 export function classifyCreatePRError(error: unknown): CreateHostedReviewResult {
+  return withServerReason(classifyCreatePRFailure(error), 'PR', ghServerReason(error))
+}
+
+function classifyCreatePRFailure(error: unknown): CreateHostedReviewResult {
   const { stderr, stdout } = extractExecError(error)
   const message = `${stderr}\n${stdout}`.trim()
   if (message) {

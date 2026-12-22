@@ -245,10 +245,14 @@ export function hostedReviewCreateFailureMessage(
   if (resolved.copy.kind === 'message') {
     return resolved.copy.text
   }
+  return createFailedWithDetail(resolved.shortLabel, resolved.copy.text, t)
+}
+
+function createFailedWithDetail(shortLabel: string, detail: string, t: Translate): string {
   return t(
     'sourceControl.createReviewFailure.withDetail',
     'Create {{shortLabel}} failed: {{detail}}',
-    { shortLabel: resolved.shortLabel, detail: resolved.copy.text }
+    { shortLabel, detail }
   )
 }
 
@@ -265,6 +269,12 @@ export function localizedCreateFailure(
   provider: HostedReviewProvider,
   upstreamStatus?: GitUpstreamStatus
 ): string {
+  if (result.errorDetail) {
+    const { shortLabel } = localizedHostedReviewCopy(
+      resolveSupportedHostedReviewCopyProvider(provider)
+    )
+    return createFailedWithDetail(shortLabel, result.errorDetail, translate)
+  }
   return (
     (result.reason
       ? hostedReviewCreateFailureMessage(
@@ -285,9 +295,11 @@ export function localizedCreateFailureDetail(
   provider: HostedReviewProvider
 ): string {
   return (
+    result.errorDetail ??
     (result.reason
       ? failureCopyFor(result.reason, provider, result.base, failedHead(result))?.copy.text
-      : null) ?? result.error.replace(ENGLISH_CREATE_FAILED_PREFIX, '')
+      : null) ??
+    result.error.replace(ENGLISH_CREATE_FAILED_PREFIX, '')
   )
 }
 
