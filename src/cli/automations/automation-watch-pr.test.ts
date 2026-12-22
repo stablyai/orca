@@ -130,15 +130,17 @@ describe('automations watch-pr', () => {
 
     const methods = calls.map(([method]) => method)
     const createIndex = methods.indexOf('automation.create')
+    const linkCalls = calls.filter(([method]) => method === 'bots.items.link')
     expect(methods.indexOf('bots.items.link')).toBeLessThan(createIndex)
     expect(methods.lastIndexOf('bots.items.link')).toBeGreaterThan(createIndex)
-    expect(calls.filter(([method]) => method === 'bots.items.link')).toEqual([
+    expect(linkCalls).toEqual([
       [
         'bots.items.link',
         expect.objectContaining({ item: '7', refs: ['automation:new'], check: true })
       ],
       ['bots.items.link', expect.objectContaining({ item: '7', refs: ['automation:a1'] })]
     ])
+    expect(linkCalls[1][1]?.check).not.toBe(true)
   })
 
   it('marks a plain chat target for caller binding on older hosts', async () => {
