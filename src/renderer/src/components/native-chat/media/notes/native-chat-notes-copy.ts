@@ -3,8 +3,7 @@ import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 import type { Translate } from '@/i18n/use-translate'
 import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-media-notes'
 
-/** Copies the notes as the text Close would add to the message, so a Close that can't add them
- *  (a command in the box, say) never leaves Discard as the only way out. True once copied. */
+/** Copies image positions too, since no marked image goes to the clipboard. */
 export async function copyNativeChatNotesText(
   mediaName: string,
   notes: readonly NativeChatMediaNote[],
@@ -14,7 +13,6 @@ export async function copyNativeChatNotesText(
     return false
   }
   try {
-    // No image went into the message, so frames are named by their time only.
     await write(nativeChatNotesText(mediaName, notes, null))
     return true
   } catch {

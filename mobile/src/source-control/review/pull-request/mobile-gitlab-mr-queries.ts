@@ -8,6 +8,7 @@ import type {
 import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
 import { defineHostQuery } from '../../../query/host-query'
 import type { HostQueryParams } from '../../../query/host-query-key'
+import { takeUserOpen, userOpenKey } from '../../../query/user-open-intent'
 import { gitlabDetailsToSidebarDetails } from './mobile-gitlab-mr-adapter'
 import {
   detectMobileHostedReviewProvider,
@@ -115,11 +116,24 @@ export const gitlabMrDetailsQuery = defineHostQuery({
     fetchAdaptedGitLabMr(client, target.worktree ?? '', input, true, read.live)
 })
 
+export function gitlabReviewerSearchOpenKey(worktreeId: string): string {
+  return userOpenKey('gitlab-reviewer-search', worktreeId)
+}
+
 export const gitlabAssignableUsersQuery = defineHostQuery({
   family: 'gitlab.assignableUsers',
   staleTime: 10 * 60_000,
-  fetch: async (client, target, _input: HostQueryParams): Promise<GitLabAssignableUser[]> => {
-    const outcome = await fetchGitLabAssignableUsers(client, target.worktree ?? '')
+  fetch: async (
+    client,
+    target,
+    _input: HostQueryParams,
+    _previous,
+    read
+  ): Promise<GitLabAssignableUser[]> => {
+    const worktreeId = target.worktree ?? ''
+    // Only the read a reviewer search starts may wake WSL; a reconnect re-read stays passive (E9).
+    const wake = takeUserOpen(gitlabReviewerSearchOpenKey(worktreeId)) || read.live
+    const outcome = await fetchGitLabAssignableUsers(client, worktreeId, wake)
     if (!outcome.ok) {
       throw new Error(outcome.error)
     }

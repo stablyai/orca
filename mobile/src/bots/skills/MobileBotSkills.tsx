@@ -172,7 +172,8 @@ export function MobileBotSkillsPage(
     scan: PhoneSkillScan | null
     banner: ReactNode
     save: (skillProjects: string[]) => Promise<boolean>
-    onBack: () => void
+    /** Where the header's Back goes, and its name. */
+    onBack: { label: string; onPress: () => void }
   }
 ) {
   const colors = useMobileColors()
@@ -230,10 +231,7 @@ export function MobileBotSkillsPage(
   }
   return (
     <>
-      <SheetHeader
-        title={t('bots.skills.title', 'Skills')}
-        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
-      />
+      <SheetHeader title={t('bots.skills.title', 'Skills')} onBack={props.onBack} />
       {props.banner}
       {listsSkills ? (
         <SettingsNote>{botSkillsListedNote(bot.agent, bot.name, t)}</SettingsNote>

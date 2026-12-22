@@ -1,6 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import type React from 'react'
-import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
+import {
+  type ListMultiSelection,
+  useListMultiSelection
+} from '@/lib/list-interaction/use-list-multi-selection'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import type { BotSidebarEntry as BotSidebarListEntry } from '../../../../shared/bots/bot-sidebar-entries'
@@ -68,19 +71,13 @@ export function useBotSidebarSelection(args: {
     }
   }, [activeEntryId, selectedEntries, setAllSelected])
 
-  const clear = useCallback(() => {
-    clearSelection()
-  }, [clearSelection])
-
+  const rowSelection = useMemo(
+    () => createRowSelection({ updateSelectionForGesture, selectForContextMenu, clearSelection }),
+    [updateSelectionForGesture, selectForContextMenu, clearSelection]
+  )
   const selectionForEntry = useCallback(
-    (entry: BotSidebarSelectionEntry): BotSidebarRowSelection => ({
-      isMultiSelected: selectedKeys.has(entry.id),
-      isBatchSelection: selectedKeys.size > 1,
-      onSelectionGesture: (event) => updateSelectionForGesture(event, entry),
-      onContextMenuSelect: () => selectForContextMenu(entry),
-      onClearSelection: clear
-    }),
-    [selectedKeys, updateSelectionForGesture, selectForContextMenu, clear]
+    (entry: BotSidebarSelectionEntry) => rowSelection(entry, selectedKeys),
+    [rowSelection, selectedKeys]
   )
   const latestKeys = useRef(selectedKeys)
   useLayoutEffect(() => {
@@ -92,4 +89,37 @@ export function useBotSidebarSelection(args: {
     }
   }, [clearSelection, selectedKeys])
   return { selectionForEntry, selectedEntries, clearSelection: clearAfterDrop }
+}
+
+// Bind gestures only for visible entries and reuse them while the row's selection flags match.
+function createRowSelection({
+  updateSelectionForGesture,
+  selectForContextMenu,
+  clearSelection
+}: Pick<
+  ListMultiSelection<BotSidebarSelectionEntry>,
+  'updateSelectionForGesture' | 'selectForContextMenu' | 'clearSelection'
+>) {
+  const rows = new WeakMap<BotSidebarSelectionEntry, BotSidebarRowSelection>()
+  const onClearSelection = () => clearSelection()
+  return (entry: BotSidebarSelectionEntry, selectedKeys: ReadonlySet<string>) => {
+    const isMultiSelected = selectedKeys.has(entry.id)
+    const isBatchSelection = selectedKeys.size > 1
+    const previous = rows.get(entry)
+    if (
+      previous?.isMultiSelected === isMultiSelected &&
+      previous.isBatchSelection === isBatchSelection
+    ) {
+      return previous
+    }
+    const next: BotSidebarRowSelection = {
+      isMultiSelected,
+      isBatchSelection,
+      onSelectionGesture: (event) => updateSelectionForGesture(event, entry),
+      onContextMenuSelect: () => selectForContextMenu(entry),
+      onClearSelection
+    }
+    rows.set(entry, next)
+    return next
+  }
 }

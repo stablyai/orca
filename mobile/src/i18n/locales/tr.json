@@ -394,10 +394,6 @@
     }
   },
   "chat": {
-    "botContext": {
-      "memory": "Hafıza bu sohbetin dışında değiştirildi",
-      "soul": "Botun güncellenen kişilik tanımı uygulandı"
-    },
     "tidyUp": {
       "tidiedMemory": "Hafıza toparlandı",
       "changes_one": "{{count}} değişiklik",
@@ -454,7 +450,8 @@
       "removeFile": "{{name}} dosyasını kaldır",
       "removeImage": "Görseli kaldır",
       "uploadingFile": "{{name}} yükleniyor",
-      "uploadingImage": "Görsel yükleniyor"
+      "uploadingImage": "Görsel yükleniyor",
+      "imageNumber": "Görsel #{{number}}"
     },
     "composerPlaceholder": {
       "waitingForTerminal": "Terminal bekleniyor…"
@@ -462,7 +459,9 @@
     "diffCard": {
       "copyDiff": "Diff'i kopyala",
       "diffGap": "Gösterilmeyen satırlar",
-      "diffTruncated": "Diff kısaltıldı"
+      "diffTruncated": "Diff kısaltıldı",
+      "linesAdded": "Eklenen satır sayısı",
+      "linesRemoved": "Silinen satır sayısı"
     },
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
@@ -1758,7 +1757,10 @@
       "title": "Eşleşme yok",
       "clearSearch": "Aramayı temizle"
     },
-    "loading": "Yükleniyor…"
+    "loading": "Yükleniyor…",
+    "listSeparator": ", ",
+    "listAnd": "{{head}} ve {{last}}",
+    "listOr": "{{head}} veya {{last}}"
   },
   "components": {
     "accountsSnapshot": {
@@ -1982,12 +1984,7 @@
     "jiraConnectPrompt": {
       "checkAgain": "Yeniden kontrol et",
       "connectHint": "Orca masaüstü uygulamasında Ayarlar → Entegrasyonlar bölümüne Jira sitenizi ekleyin, ardından yeniden kontrol edin.",
-      "connectOnDesktop": "Bilgisayarınızda Jira'yı bağlayın",
-      "credentialUnreadable": "Jira bağlantısı kayıtlı ancak okunamıyor: {{credentialError}}",
-      "connectTitle": "Jira hesabını bağla",
-      "connectMessage": "Sana atanan Jira kayıtlarına göz at ve doğrudan Görevler’den çalışmaya başla.",
-      "connect": "Jira’yı bağla",
-      "needsNewerOrca": "Jira için daha yeni bir sürüm gerekiyor."
+      "credentialUnreadable": "Jira bağlantısı kayıtlı ancak okunamıyor: {{credentialError}}"
     },
     "markdownBlocks": {
       "copyCode": "Kodu kopyala",
@@ -3096,14 +3093,8 @@
     "sections": {
       "tasks": "Görevler"
     },
-    "activeAgents": {
-      "heading": "Etkin",
-      "nothingRunning": "Çalışan bir şey yok",
-      "seeAll": "Tüm ajanları gör"
-    },
     "bots": {
       "noBotsTitle": "Henüz bot yok",
-      "seeAll": "Tüm botları gör",
       "offOneBody": "Botları açmak için {{host}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offServerBody": "{{host}} üzerindeki botları açmak için {{desktop}} üzerinde Orca’yı açın ve Ayarlar › Botlar › Botları etkinleştir yolunu izleyin.",
       "offManyTitle": "Bilgisayarlarınızda botlar kapalı",
@@ -3121,10 +3112,6 @@
       "pairComputer": "Botları burada görmek için bir bilgisayarı eşleştirin.",
       "needsNewerOrca": "Botlar için daha yeni bir sürüm gerekiyor.",
       "search": "Botlarda ara",
-      "filterNeedsYou": "Yalnızca sizi bekleyenler",
-      "filterPaused": "Duraklatılanlar",
-      "filterPausedLabel": "Duraklatılmış botları göster",
-      "clearSearchAndFilters": "Aramayı ve filtreleri temizle",
       "newGroupOn": "Yeni grubun bilgisayarı",
       "new": "Yeni bot veya grup",
       "loading": "Botlar yükleniyor…",
@@ -3134,7 +3121,10 @@
       "pairTitle": "Telefonunuzda botlar",
       "firstBody": "Bir şablon seçin veya botunuzun ne yapmasını istediğinizi açıklayın.",
       "discoveryFailed": "{{host}} üzerindeki sunucular yüklenemedi.",
-      "readFailed": "{{host}} üzerindeki botlar yüklenemedi."
+      "readFailed": "{{host}} üzerindeki botlar yüklenemedi.",
+      "invites": "Davetler",
+      "cantReachMany": "{{count}} bilgisayar yanıt vermiyor. Yeniden bağlandıklarında botları görünür.",
+      "allBots": "Tüm botlar"
     },
     "computers": {
       "pairComputer": "Bir bilgisayar eşleştir"
@@ -3174,6 +3164,24 @@
       "reorderExplainer": "Yeniden sıralamak için sürükleyin. İlk 3 öğe sekme çubuğunuzda görünür.",
       "saveFailed": "Sekme sırası kaydedilemedi. Önceki sıra geri yüklendi.",
       "resetOrder": "Sıfırla"
+    },
+    "feed": {
+      "nothingNeedsYou": "Sizi bekleyen bir şey yok",
+      "moreInSessions": "Oturumlar'da {{count}} tane daha",
+      "ask": {
+        "plan": "Plan incelemenizi bekliyor",
+        "runProgram": "{{program}} çalıştırmak istiyor",
+        "runCommand": "Bir komut çalıştırmak istiyor",
+        "browser": "Tarayıcıyı kullanmak istiyor",
+        "editFile": "{{file}} dosyasını düzenlemek istiyor",
+        "editFiles": "Dosyaları düzenlemek istiyor",
+        "readFile": "{{file}} dosyasını okumak istiyor",
+        "lookThrough": "Dosyalara göz atmak istiyor",
+        "webSearch": "Web'de arama yapmak istiyor",
+        "openSite": "{{site}} adresini açmak istiyor",
+        "useTool": "{{tool}} kullanmak istiyor"
+      },
+      "moreWaiting": "{{count}} tane daha bekliyor"
     }
   },
   "hooks": {
@@ -5946,7 +5954,8 @@
       "updateGitLabItemFailed": "GitLab öğesi güncellenemedi",
       "updateLinearIssueFailed": "Linear sorunu güncellenemedi",
       "updateReviewThreadFailed": "İnceleme konuşma dizisi güncellenemedi",
-      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi"
+      "updateViewedStateFailed": "Görüntülenme durumu güncellenemedi",
+      "openWorkspace": "Çalışma alanını aç"
     },
     "itemDetailContent": {
       "checks": "Kontroller",
@@ -6017,65 +6026,33 @@
       "changeStatusFrom": "Durumu değiştir (şu an: {{status}})"
     },
     "listSurface": {
-      "connectLinearButton": "Linear'ı bağla",
       "needsNewerOrca": "Görevler için daha yeni bir sürüm gerekiyor.",
-      "connectLinearMessage": "Doğrudan Görevler bölümünden size atanan Linear sorunlarına göz atın ve üzerlerinde çalışmaya başlayın.",
-      "connectLinearTitle": "Linear hesabınızı bağlayın",
       "jiraStatusFailed": "Jira durumu okunamadı"
     },
     "options": {
       "all": "Tümü",
-      "assignedToMe": "Bana atananlar",
       "assignee": "Atanan kişi",
-      "board": "Pano",
-      "boardDescription": "Gruplandırılmış sütunlar",
       "closedState": "Kapalı",
       "completedState": "Tamamlandı",
       "createdState": "Oluşturduklarım",
-      "githubAssignedIssuesDescription": "Size atanan açık sorunlar",
-      "githubDescription": "Sorunlar ve pull request'ler",
-      "githubIssuesDescription": "GitHub sorunları",
-      "githubOpenIssuesDescription": "Açık GitHub sorunları",
-      "githubProjectsDescription": "GitHub Projects görünümleri",
-      "githubPullRequestsDescription": "GitHub pull request'leri",
-      "gitlabAllDescription": "Tüm GitLab durumları",
-      "gitlabClosedDescription": "Kapatılan sorunlar ve merge request'ler",
-      "gitlabDescription": "Sorunlar ve merge request'ler",
-      "gitlabMergedDescription": "Merge edilen merge request'ler",
-      "gitlabOpenDescription": "Açık sorunlar ve merge request'ler",
       "identifier": "Tanımlayıcı",
       "issues": "Sorunlar",
-      "jiraDescription": "Atanan ve bildirilen sorunlar",
       "labels": "Etiketler",
       "linearAllDescription": "Bağlı çalışma alanlarındaki açık sorunlar",
       "linearAssignedDescription": "Size atanan sorunlar",
       "linearCompletedDescription": "Yakın zamanda tamamlanan sorunlar",
       "linearCreatedDescription": "Oluşturduğunuz sorunlar",
-      "linearDescription": "Atanan sorunlar ve takım sorunları",
-      "list": "Liste",
-      "listDescription": "Kompakt sorun satırları",
       "mergedState": "Merge edildi",
-      "mine": "Benimkiler",
       "myIssues": "Sorunlarım",
-      "myPullRequestsDescription": "Oluşturduğunuz pull request'ler",
-      "myTodos": "Yapılacaklarım",
-      "myTodosDescription": "GitLab'da bekleyen yapılacaklar",
-      "needsReview": "İnceleme gerekiyor",
       "noGrouping": "Gruplama yok",
-      "openPullRequestsDescription": "Açık pull request'ler",
       "openState": "Açık",
       "priority": "Öncelik",
-      "projectMergeRequests": "Proje MR'ları",
-      "projectMergeRequestsDescription": "Repository'ye göre merge request'ler ve sorunlar",
-      "projects": "Projeler",
       "repository": "Repository",
-      "repositorySortDescription": "Repository'ye göre gruplama, en yeni etkinlik önce",
-      "reviewRequestsDescription": "Size atanan inceleme istekleri",
       "status": "Durum",
       "team": "Takım",
       "updated": "Güncellenme",
-      "updatedSortDescription": "En yeni etkinlik önce",
-      "pullRequestsKind": "Pull request'ler"
+      "newest": "En yeni",
+      "pullRequests": "Pull request’ler"
     },
     "pickerProjection": {
       "allRepos": "Tüm repolar",
@@ -6091,7 +6068,6 @@
       "sources_one": "{{count}} kaynak",
       "sources_other": "{{count}} kaynak",
       "unsupportedLayout": "Bu düzen mobilde desteklenmiyor",
-      "updatedSort": "Son güncelleme",
       "usesFieldAscending": "{{field}} için artan sıralama kullanır",
       "usesFieldDescending": "{{field}} için azalan sıralama kullanır",
       "usesGitHubRankOrder": "GitHub sırasını kullanır",
@@ -6196,15 +6172,10 @@
       "originSource": "Origin · {{slug}}"
     },
     "providerViewProjection": {
-      "all": "Tümü",
       "allSites": "Tüm siteler",
       "allTeams": "Tüm takımlar",
       "allWorkspaces": "Tüm çalışma alanları",
       "chooseProject": "Proje seç",
-      "default": "Varsayılan",
-      "issues": "Sorunlar",
-      "openState": "Açık",
-      "projects": "Projeler",
       "pullRequests": "PR'lar",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
@@ -6215,10 +6186,7 @@
       "unassigned": "Atanmamış"
     },
     "screenChrome": {
-      "newGitHubIssue": "Yeni GitHub sorunu",
-      "newLinearIssue": "Yeni Linear sorunu",
-      "title": "Görevler",
-      "more": "Daha fazla"
+      "title": "Görevler"
     },
     "smartSourceModes": {
       "allStates": "Tümü",
@@ -6234,14 +6202,13 @@
       "repoRelativeDirectoriesRequired": "Kök, mutlak yollar veya üst dizin segmentleri yerine repository'ye göreli dizinler kullanın."
     },
     "taskViewOptions": {
-      "allSubtitle": "Seçili sitelerdeki çözülmemiş sorunlar",
-      "assignedSubtitle": "Size atanmış çözülmemiş sorunlar",
-      "doneSubtitle": "Yakın zamanda çözülen sorunlarınız",
-      "noGitHubTasks": "GitHub görevi yok",
-      "noGitLabTasks": "GitLab görevi yok",
-      "noJiraTasks": "Jira görevi yok",
       "noLinearTasks": "Linear görevi yok",
-      "reportedSubtitle": "Bildirdiğiniz çözülmemiş sorunlar"
+      "noClosedIssues": "Kapalı issue yok",
+      "noClosedPullRequests": "Kapalı pull request yok",
+      "noMergedPullRequests": "Birleştirilen pull request yok",
+      "noOpenIssues": "Açık issue yok",
+      "noOpenPullRequests": "Açık pull request yok",
+      "nothingForYou": "Size atanmış bir şey yok"
     },
     "tasksCreateDrawers": {
       "connect": "Bağlan",
@@ -6259,7 +6226,8 @@
       "newIssue": "Yeni sorun",
       "create": "Oluştur",
       "fileInRow": "Şuraya aç",
-      "connectLinear": "Linear’ı bağla"
+      "connectLinear": "Linear’ı bağla",
+      "source": "Oluşturulacak yer"
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Boş Terminal"
@@ -6322,6 +6290,7 @@
       "setupSubtitle": "Bu çalışma alanını oluşturmadan önce {{name}} için bir kurulum seçeneği belirlemeniz gerekiyor.",
       "setupTitle": "Kurulum Betiği Çalıştırılsın mı?",
       "skipSetupAndCreate": "Kurulum yapmadan oluştur",
+      "loadApprovalsFailed": "Geçerli orca.yaml onayları yüklenemedi.",
       "trustFailed": "Kurulum betiği güvenilir olarak işaretlenemedi."
     },
     "worktreeCreateRetry": {
@@ -6333,7 +6302,6 @@
       "view": "Görüntüle",
       "showOnRows": "Satırlarda göster",
       "workspace": "Çalışma alanı",
-      "layout": "Düzen",
       "groupBy": "Gruplama ölçütü",
       "orderBy": "Sıralama ölçütü",
       "title": "Filtrele ve göster",
@@ -6347,11 +6315,17 @@
       "backToFilter": "Filtreye dön",
       "which": "Hangisi",
       "show": "Göster",
-      "whichAfterSearch": "Hangisi (değiştirmek için aramayı temizleyin)",
       "gitlabInbox": "Gelen kutusu kaynağı",
       "gitlabInboxDefault": "Varsayılan çalışma kopyası",
       "gitlabInboxScope": "Seçili hesap için tüm yapılacaklar",
-      "gitlabInboxUnavailable": "Kullanılamıyor"
+      "gitlabInboxUnavailable": "Kullanılamıyor",
+      "boards": "Panolar",
+      "connect": "Kaynak bağla",
+      "connectSources": "{{sources}} bağla",
+      "jiraSite": "Jira sitesi",
+      "linearTeams": "Linear ekipleri",
+      "linearWorkspace": "Linear çalışma alanı",
+      "sources": "Kaynaklar"
     },
     "itemComments": {
       "noComments": "Henüz yorum yok",
@@ -6390,11 +6364,14 @@
       "pullRequestsPlaceholder": "Pull request ara",
       "issuesPlaceholder": "Sorun ara",
       "sourcePlaceholder": "{{provider}} içinde ara",
-      "filter": "Filtre"
+      "filter": "Filtre",
+      "yourTasksPlaceholder": "Görevlerinizde arayın"
     },
     "row": {
       "draft": "Taslak",
-      "approved": "Onaylandı"
+      "approved": "Onaylandı",
+      "needsYou": "Sizi bekliyor",
+      "workingIn": "{{project}} içinde çalışıyor"
     },
     "providerItemList": {
       "results": "Sonuçlar",
@@ -6403,7 +6380,9 @@
       "yourPullRequests": "Pull request'leriniz",
       "needsYourReview": "İncelemenizi bekliyor",
       "openIssues": "Açık sorunlar",
-      "todos": "Yapılacaklar"
+      "closedIssues": "Kapalı issue’lar",
+      "closedPullRequests": "Kapalı pull request’ler",
+      "mergedPullRequests": "Birleştirilen pull request’ler"
     },
     "itemDetailPage": {
       "checkPassed": "Geçti",
@@ -6450,8 +6429,7 @@
       "loadLinearContextFailed": "Linear bağlamı yüklenemedi",
       "loadMoreGitHubTasksFailed": "Daha fazla GitHub görevi yüklenemedi",
       "loadTasksFailed": "Görevler yüklenemedi",
-      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi",
-      "gitlabInboxSourceUnavailable": "Seçili gelen kutusu kaynağı kullanılamıyor."
+      "updateIssueSourceFailed": "Sorun kaynağı güncellenemedi"
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
@@ -6502,9 +6480,6 @@
       "reopenIssueTitle": "Sorunu Yeniden Aç",
       "reopenIssueConfirm": "Sorun #{{number}} yeniden açılsın mı?"
     },
-    "jiraFilters": {
-      "reported": "Bildirilen"
-    },
     "repositories": {
       "count_one": "{{count}} depo",
       "count_other": "{{count}} depo",
@@ -6535,6 +6510,15 @@
       "target": {
         "gitlabTodo": "GitLab yapılacak"
       }
+    },
+    "boards": {
+      "githubProjects": "GitHub Projects"
+    },
+    "connectSource": {
+      "gitlabHint": "Bilgisayarınıza glab kurun ve orada oturum açın."
+    },
+    "tabs": {
+      "forYou": "Sizin için"
     }
   },
   "terminal": {
@@ -6930,7 +6914,16 @@
       "agentCommandMissing": "Otomasyon ajanı başlamadı; bu ana makine komutunu çalıştıramadı ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} 6 saat içinde bir sonuç bildirmedi. Tekrar çalıştırmadan önce sohbeti açın.",
       "agentUnconfirmedAfterRestart": "{{agent}} Orca yeniden başlatıldıktan sonra bu çalıştırmayı doğrulayamadı. Tekrar çalıştırmadan önce çalışma alanını açın.",
-      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın."
+      "agentStoppedReporting": "{{agent}} bu çalıştırmanın sonucunu bildirmeyi durdurdu. Tekrar çalıştırmadan önce sohbeti açın.",
+      "blocked": {
+        "trustWorkspace": "Ajan bu klasöre güvendiğinizi onaylamanızı bekliyor.",
+        "update": "Ajan güncelleme sorusunu yanıtlamanızı bekliyor.",
+        "folder": "Ajan hangi klasörde çalışacağını soruyor.",
+        "model": "Ajan bir model seçmenizi istiyor.",
+        "approval": "Ajan bir işlemi onaylamanızı bekliyor.",
+        "signIn": "Ajan oturum açmanızı bekliyor.",
+        "prompt": "Ajan, yanıtınızı gerektiren bir soruda durdu."
+      }
     },
     "eventsWontFire": "Yalnızca zamanlamasına göre çalışır: {{connectors}} bağlayıcısı gerekiyor",
     "wontFire": "Çalışmayacak: {{connectors}} bağlayıcısı gerekiyor",
@@ -7298,6 +7291,9 @@
       "confirmMaySkipApprovals": "Önce sormadan işlem yapabilir",
       "confirmApproveOne": "{{person}} botun onay isteklerini onaylayabilir",
       "confirmApproveMany": "Botun onay isteklerini onaylayabilirler",
+      "confirmApproveOwnerOnly": "Botun isteklerini yalnızca siz onaylayabilirsiniz",
+      "confirmApproveOnlyOne": "Botun isteklerini yalnızca siz ve {{person}} onaylayabilirsiniz",
+      "confirmApproveOnlyInvited": "Botun isteklerini yalnızca siz ve davet edilen kişiler onaylayabilirsiniz",
       "confirmGoogle": "Google hesabınızı kullanma",
       "confirmGitHub": "GitHub'da sizin adınıza yorum yapma ve push etme",
       "confirmLinear": "Linear sorunlarını sizin adınıza güncelleme",
@@ -7452,7 +7448,7 @@
         "readyTitle": "Slack uygulamanız hazır",
         "prepare": "Bu botun Slack uygulamasını kurmak için devam edin, ardından Slack’te onaylayın.",
         "continue": "Kuruluma devam et",
-        "readyDetail": "Tamamlamak için Slack’te onay verin. Çalışma alanınızda yeni uygulamalar için yönetici onayı gerekiyorsa {{name}} ancak bu onaydan sonra katılır.",
+        "readyDetail": "Tamamlamak için Slack’te onay verin. Slack, önce bir yöneticinin {{name}} için onay vermesini isteyebilir. Onay verildikten sonra buraya dönüp yeniden onay verin.",
         "approve": "Slack’te onayla",
         "waiting": "Slack bekleniyor…",
         "newLink": "Yeni bağlantı al",
@@ -9437,8 +9433,9 @@
       "groupAttachFailed": "Dosyalar eklenemedi. Biraz sonra yeniden göndermeyi deneyin.",
       "groupMentionAmbiguous": "Göndermeden önce belirsiz bot bahsetmesini düzeltin.",
       "groupMentionUnavailable": "Göndermeden önce kullanılamayan veya belirsiz bot bahsetmesini düzeltin.",
-      "groupReplierNotMember": "Oda yanıtları bölümünde mevcut bir oda üyesi seçin.",
+      "groupReplierNotMember": "Önce “Yanıtlar:” altında bir oda üyesi seçin.",
       "groupMailNeverStarted": "Bu posta hiçbir tur başlatmadı.",
+      "groupRemoteCompact": "{{name}}, {{host}} üzerinde çalışıyor; bu yüzden buradan sıkıştırılamaz.",
       "groupRemoteUnreachable": "{{host}} cihazına ulaşılamadı. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} cihazına ulaşılamadı. {{detail}} Yeniden denemek için tekrar gönderin.",
       "composioKeyCantCreateSessions": "Bu Composio anahtarı oturum oluşturamıyor. {{permission}} izni gerekir.",
@@ -9939,7 +9936,7 @@
       "offlineSeenJustNow": "Çevrimdışı · az önce görüldü",
       "seenAgo": "{{ago}} önce görüldü",
       "seenJustNow": "Az önce görüldü",
-      "clear": "Temizle",
+      "clearAll": "Tümünü temizle",
       "idle": "Boşta",
       "results": "Sonuçlar",
       "needYouCount_one": "{{count}} sizi bekliyor",
@@ -10261,7 +10258,14 @@
     "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",
-    "search": "Çalışma alanlarında ara"
+    "search": "Çalışma alanlarında ara",
+    "simple": {
+      "children_one": "{{count}} alt çalışma alanı",
+      "children_other": "{{count}} alt çalışma alanı",
+      "more": "{{count}} tane daha",
+      "pullRequest": "Pull request {{state}}",
+      "showFewer": "Daha az göster"
+    }
   },
   "workspaceRepos": {
     "defaults": "Proje varsayılanları",

@@ -7,22 +7,25 @@ import { join } from 'node:path'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
 import {
   googleSetupAwaitsKey,
+  googleSetupRunActive,
   isGoogleClientsPage,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
+import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
 export type GoogleSetupKeyDownloadDeps = {
-  runs: () => GoogleSetupRun[]
+  runs: (view?: 'with-pending') => GoogleSetupRun[]
+  saved: (botId: string) => Promise<GoogleSetupRun | null>
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string) => void | Promise<void>
-  keyArrived: (botId: string) => Promise<unknown>
-  keyRefused: (botId: string, reason: string) => Promise<unknown>
+  importKey: (text: string, live: () => boolean, run: GoogleSetupRun) => Promise<boolean>
+  keyArrived: (run: GoogleSetupRun) => Promise<unknown>
+  keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
 
 /** Where the person is told a claimed key download went, on every kind of page. */
@@ -38,11 +41,31 @@ export function googleSetupKeyRefusedLine(reason: string): string {
  *  close it, so this holds whatever the run's state rather than until the key arrives. */
 export function googleSetupWithholdsPageText(
   runs: () => readonly GoogleSetupRun[],
-  page: { browserPageId: string; url: string }
+  page: PageTextWithheldTarget,
+  botWorkspace?: (botId: string) => string | null
 ): boolean {
-  return (
-    isGoogleClientsPage(page.url) && runs().some((run) => run.browserPageId === page.browserPageId)
-  )
+  const matchesRun = (run: GoogleSetupRun): boolean => {
+    if (!run.browserPageId && !page.workspaceId) {
+      return false
+    }
+    if (page.browserPageId && run.browserPageId === page.browserPageId) {
+      return true
+    }
+    if (page.browserPageId && !page.unverifiedPageId && !page.workspaceId) {
+      return false
+    }
+    if (page.workspaceId && botWorkspace) {
+      return botWorkspace(run.botId) === page.workspaceId
+    }
+    return true
+  }
+  if (page.url) {
+    // A previous setup tab can still show the secret after the run moves.
+    return isGoogleClientsPage(page.url)
+  }
+  // Without a fresh URL from an out-of-process reply, fail closed while the setup run is active
+  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
+  return runs().some((run) => googleSetupRunActive(run) && matchesRun(run))
 }
 
 /** A download as it starts: which page, in which workspace, from which document. */
@@ -53,24 +76,25 @@ export type GoogleSetupKeyDownloadStart = {
   documentUrl: string
 }
 
-/** The one run a key download starting on this page belongs to; null when none, or more than one
- *  run names the page (a stale page pick), or the page isn't in that agent's workspace. */
+type ClaimingRun = { first: GoogleSetupRun; ids: string[] }
+
+// Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
   deps: GoogleSetupKeyDownloadDeps,
   start: GoogleSetupKeyDownloadStart
-): GoogleSetupRun | null {
+): ClaimingRun | null {
   if (!GOOGLE_KEY_FILE_NAME.test(start.filename) || !isGoogleClientsPage(start.documentUrl)) {
     return null
   }
   const onPage = deps
-    .runs()
+    .runs('with-pending')
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
-  if (onPage.length !== 1) {
+  if (!onPage.length || onPage.some((other) => other.botId !== onPage[0].botId)) {
     return null
   }
   const [run] = onPage
   return start.workspaceId !== null && deps.botWorkspace(run.botId) === start.workspaceId
-    ? run
+    ? { first: run, ids: onPage.map(({ id }) => id) }
     : null
 }
 
@@ -147,7 +171,7 @@ export function googleSetupClientDownloadClaimant(
 async function readKey(
   run: GoogleSetupRun,
   file: KeyFile
-): Promise<{ text: string } | { reason: string }> {
+): Promise<{ text: string; projectId?: string } | { reason: string }> {
   const text = await file.read(GOOGLE_CLIENT_FILE_MAX_BYTES)
   if (text === null) {
     return { reason: 'the file is too large to be a Google app key.' }
@@ -159,17 +183,19 @@ async function readKey(
   if (parsed.projectId && run.projectId && parsed.projectId !== run.projectId) {
     return { reason: `the key is for project ${parsed.projectId}, not ${run.projectId}.` }
   }
-  return { text }
+  return { text, projectId: parsed.projectId }
 }
 
 /** Imports the key for the run that claimed it, if that run still waits for it; the staged copy is
  *  removed whatever happens, and a failed removal is reported, never hidden. */
 async function takeKey(
   deps: GoogleSetupKeyDownloadDeps,
-  armed: GoogleSetupRun,
+  claim: ClaimingRun,
   download: KeyFile | { reason: string; file: KeyFile }
 ): Promise<void> {
   const file = 'file' in download ? download.file : download
+  let armed = claim.first
+  let projectId = armed.projectId
   const live = (): boolean =>
     deps
       .runs()
@@ -177,18 +203,24 @@ async function takeKey(
         (run) =>
           run.id === armed.id &&
           run.browserPageId === armed.browserPageId &&
+          (!projectId || !run.projectId || run.projectId === projectId) &&
           googleSetupAwaitsKey(run)
       )
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
+    const saved = await deps.saved(armed.botId)
+    if (!saved || saved.browserPageId !== armed.browserPageId || !claim.ids.includes(saved.id)) {
+      return
+    }
+    armed = saved
     const key = 'reason' in download ? download : await readKey(armed, file)
+    projectId = armed.projectId ?? ('reason' in key ? undefined : key.projectId)
     if (!live()) {
       return
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else {
-      await deps.importKey(key.text)
+    } else if (await deps.importKey(key.text, live, armed)) {
       outcome = { ok: true }
     }
   } catch (error) {
@@ -201,9 +233,7 @@ async function takeKey(
   if (!outcome || !live()) {
     return
   }
-  const told = outcome.ok
-    ? deps.keyArrived(armed.botId)
-    : deps.keyRefused(armed.botId, outcome.reason)
+  const told = outcome.ok ? deps.keyArrived(armed) : deps.keyRefused(armed, outcome.reason)
   await told.catch((error: unknown) => {
     console.warn('[google-setup] could not report the key download', error)
   })

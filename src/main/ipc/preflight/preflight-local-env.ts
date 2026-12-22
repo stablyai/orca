@@ -3,6 +3,7 @@ import {
   mergePersistedWindowsPathAsync
 } from '../../pty/environment/windows-environment-path'
 import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import {
   readGuestWindowsDriveMounts,
   withoutWindowsDriveMountDirs
@@ -31,7 +32,7 @@ export async function buildLocalPreflightEnv(
     env.PATH = withoutWindowsDriveMountDirs(env.PATH ?? '', guestWindowsDriveMounts)
     return env
   }
-  const env = stringOnlyProcessEnv(process.env)
+  const env = createWindowsAppPathSnapshot(process.env)
   if (options?.useCachedWindowsPathOnly) {
     mergeWindowsPathSegments(env, cachedPersistedWindowsPathSegments(), 'win32', process.env)
   } else {
