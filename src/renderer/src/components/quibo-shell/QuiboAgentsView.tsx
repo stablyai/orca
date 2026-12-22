@@ -3,9 +3,12 @@ import { useState } from 'react'
 import { GitBranch, Plus } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
+import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
+import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
 import { QuiboFleetTree } from './QuiboFleetTree'
 import { ticketForSession } from './quibo-session-ticket'
 import type { QuiboComputerOption, QuiboMachineOverview, QuiboSectionId } from './quibo-shell-types'
+import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 
 export type QuiboSessionTab = {
   id: string
@@ -23,9 +26,12 @@ type QuiboAgentsViewProps = {
   snapshot: QuiboOrgSnapshot | null
   fleet?: readonly QuiboMachineOverview[]
   sessionTabs: readonly QuiboSessionTab[]
+  cloudSessions: QuiboCloudSessionsByComputer
   onSelectComputer?: (hostId: string) => void
   onSelectOrg?: (orgName: string) => void
   onSelectSession: (id: string) => void
+  onOpenCloudSession: (session: QuiboCloudSession) => void
+  onTeleport: (session: QuiboCloudSession, computer: QuiboComputerOption) => void
   onNewSession: () => void
   onNavigate: (section: QuiboSectionId) => void
   terminalSlot: React.ReactNode
@@ -61,9 +67,12 @@ export function QuiboAgentsView({
   snapshot,
   fleet = EMPTY_FLEET,
   sessionTabs,
+  cloudSessions,
   onSelectComputer,
   onSelectOrg,
   onSelectSession,
+  onOpenCloudSession,
+  onTeleport,
   onNewSession,
   onNavigate,
   terminalSlot
@@ -86,9 +95,12 @@ export function QuiboAgentsView({
           activeHostId={activeComputer.id}
           activeOrgName={activeOrg?.name ?? null}
           sessionTabs={sessionTabs}
+          cloudSessions={cloudSessions}
           onSelectComputer={(id) => onSelectComputer?.(id)}
           onSelectOrg={(name) => onSelectOrg?.(name)}
           onSelectSession={onSelectSession}
+          onOpenCloudSession={onOpenCloudSession}
+          onTeleport={onTeleport}
         />
       ) : null}
 
@@ -128,6 +140,7 @@ export function QuiboAgentsView({
               >
                 <span className="text-[#d97757]">✳</span>
                 <span className="truncate">{tab.label}</span>
+                <QuiboAgentPlaceBadge place="local" />
                 {tab.live ? <span className="size-1.5 shrink-0 rounded-full bg-[#34d399]" /> : null}
               </button>
             ))}
@@ -279,12 +292,13 @@ export function QuiboAgentsView({
                       onClick={() => onSelectSession(tab.id)}
                       className="flex items-center justify-between gap-2 rounded-md border border-[#1c1c20] bg-[#131316] px-2.5 py-2 text-left hover:border-[#2f2f36]"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="truncate text-[12px] font-medium text-[#ececef]">
                           {tab.label}
                         </div>
                         <div className="truncate text-[11px] text-[#6e6e77]">{tab.subtitle}</div>
                       </div>
+                      <QuiboAgentPlaceBadge place="local" />
                       {tab.live ? (
                         <span className="size-1.5 shrink-0 rounded-full bg-[#34d399]" />
                       ) : null}

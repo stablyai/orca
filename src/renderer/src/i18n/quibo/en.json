@@ -4423,7 +4423,23 @@
         "noTicketForSession": "{{session}} ({{project}}) is not working on a ticket.",
         "noTicketHint": "Select a session tab or launch a ticket from Tasks to see its context here.",
         "otherSessions": "Other sessions",
-        "openNeedsYou": "Open Needs you"
+        "openNeedsYou": "Open Needs you",
+        "placeCloud": "Cloud",
+        "placeLocal": "Local"
+      },
+      "cloud": {
+        "statusBranch": "Branch pushed",
+        "statusDraft": "Draft PR",
+        "statusOpen": "PR open",
+        "statusMerged": "PR merged",
+        "statusClosed": "PR closed",
+        "statusUnknown": "Unknown",
+        "noBranch": "No branch found",
+        "open": "Open",
+        "teleport": "Teleport",
+        "showMore": "Show {{count}} more",
+        "projectNotOpen": "Add {{path}} on {{computer}} as a project first",
+        "teleportFailed": "Could not open a terminal to teleport"
       },
       "nav": {
         "home": "Home",

@@ -4,9 +4,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings-sidebar-ipc-bridge'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboOrgRail } from './QuiboOrgRail'
+import { openCloudSession, teleportCloudSession } from './quibo-cloud-session-actions'
 import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
@@ -14,8 +16,9 @@ import { QuiboShellContent } from './QuiboShellContent'
 import { QuiboSidebar } from './QuiboSidebar'
 import { QuiboStatusBar } from './QuiboStatusBar'
 import { useLhSprintCounts } from './use-lh-sprint-counts'
-import { QUIBO_SHELL_THEME_VARS } from './quibo-shell-types'
+import { QUIBO_SHELL_THEME_VARS, type QuiboComputerOption } from './quibo-shell-types'
 import { QuiboTopBar } from './QuiboTopBar'
+import { useQuiboCloudSessions } from './use-quibo-cloud-sessions'
 import { useQuiboSettingsReturn } from './use-quibo-settings-return'
 import { useQuiboShellState } from './use-quibo-shell-state'
 import { useQuiboSidebarCollapsed } from './use-quibo-sidebar-collapsed'
@@ -94,7 +97,7 @@ export function QuiboShell({
         })
       }
     }
-    return tabs.slice(0, 8)
+    return tabs
   }, [hostRepos, worktreesByRepo, activeWorktreeId, t])
 
   const projects = useMemo<QuiboProjectSummary[]>(() => {
@@ -125,6 +128,12 @@ export function QuiboShell({
       setSection('agents')
     },
     [setSection]
+  )
+
+  const handleTeleport = useCallback(
+    (session: QuiboCloudSession, computer: QuiboComputerOption) =>
+      teleportCloudSession(session, computer, handleSelectSession, t),
+    [handleSelectSession, t]
   )
 
   const handleSelectProject = useCallback(
@@ -172,6 +181,7 @@ export function QuiboShell({
   ])
 
   const agentsVisible = !state.orgsError && state.section === 'agents'
+  const cloudSessions = useQuiboCloudSessions(state.computers, agentsVisible)
   // Why: readiness marker for the CDP smoke; busy until the active org's snapshot has loaded.
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
@@ -290,6 +300,9 @@ export function QuiboShell({
               snapshot={state.snapshot}
               fleet={state.fleet}
               sessionTabs={sessionTabs}
+              cloudSessions={cloudSessions}
+              onOpenCloudSession={openCloudSession}
+              onTeleport={handleTeleport}
               onSelectComputer={state.selectComputer}
               onSelectOrg={state.selectOrg}
               onSelectSession={handleSelectSession}

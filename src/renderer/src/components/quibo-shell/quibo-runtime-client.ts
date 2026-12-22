@@ -5,6 +5,10 @@ import {
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema
 } from '../../../../shared/quibo/control-room-schemas'
+import {
+  QuiboCloudSessionSchema,
+  type QuiboCloudSession
+} from '../../../../shared/quibo/cloud-session'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   QuiboActionResult,
@@ -50,6 +54,16 @@ export async function listQuiboOrgsRpc(target: RuntimeClientTarget): Promise<Qui
   return z
     .array(QuiboOrgSummarySchema)
     .parse(await callRuntimeRpc<unknown>(target, 'quibo.listOrgs', undefined, READ_TIMEOUT))
+}
+
+export async function listQuiboCloudSessionsRpc(
+  target: RuntimeClientTarget
+): Promise<QuiboCloudSession[]> {
+  return z
+    .array(QuiboCloudSessionSchema)
+    .parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.listCloudSessions', undefined, READ_TIMEOUT)
+    )
 }
 
 export async function getQuiboOrgSnapshotRpc(

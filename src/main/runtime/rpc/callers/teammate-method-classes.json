@@ -1261,6 +1261,7 @@
     "quibo.getMachineHealth",
     "quibo.getOrgSnapshot",
     "quibo.launchTicket",
+    "quibo.listCloudSessions",
     "quibo.listOrgs",
     "reference.find",
     "reference.list",

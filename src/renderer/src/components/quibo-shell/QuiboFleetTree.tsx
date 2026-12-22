@@ -2,13 +2,21 @@ import type React from 'react'
 import { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import type { QuiboCloudSession } from '../../../../shared/quibo/cloud-session'
+import { QuiboAgentPlaceBadge } from './QuiboAgentPlaceBadge'
+import { QuiboCloudSessionList } from './QuiboCloudSessionList'
 import {
   computerDotClass,
   computerEngineLabel,
   computerEngineState
 } from './quibo-computer-connection'
-import { ALL_MACHINES_ID, type QuiboMachineOverview } from './quibo-shell-types'
+import {
+  ALL_MACHINES_ID,
+  type QuiboComputerOption,
+  type QuiboMachineOverview
+} from './quibo-shell-types'
 import { formatComputerName } from './QuiboTopBar'
+import type { QuiboCloudSessionsByComputer } from './use-quibo-cloud-sessions'
 
 export type FleetSessionEntry = {
   id: string
@@ -22,9 +30,12 @@ type QuiboFleetTreeProps = {
   activeHostId: string
   activeOrgName: string | null
   sessionTabs: readonly FleetSessionEntry[]
+  cloudSessions: QuiboCloudSessionsByComputer
   onSelectComputer: (hostId: string) => void
   onSelectOrg: (orgName: string) => void
   onSelectSession: (sessionId: string) => void
+  onOpenCloudSession: (session: QuiboCloudSession) => void
+  onTeleport: (session: QuiboCloudSession, computer: QuiboComputerOption) => void
 }
 
 function ticketGlyph(status: string): { symbol: string; tone: string } {
@@ -48,9 +59,12 @@ export function QuiboFleetTree({
   activeHostId,
   activeOrgName,
   sessionTabs,
+  cloudSessions,
   onSelectComputer,
   onSelectOrg,
-  onSelectSession
+  onSelectSession,
+  onOpenCloudSession,
+  onTeleport
 }: QuiboFleetTreeProps): React.JSX.Element {
   const t = useTranslate()
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
@@ -87,6 +101,7 @@ export function QuiboFleetTree({
             .filter((ticket) => ticket.status !== 'cancelled')
             .slice(0, 10)
           const claims = entry.snapshot?.claims ?? []
+          const machineCloudSessions = cloudSessions[entry.computer.id] ?? []
           const engineState = computerEngineState(
             entry.computer.connection,
             entry.health?.engineOnline ?? false,
@@ -144,10 +159,19 @@ export function QuiboFleetTree({
                           <span className={tab.live ? 'text-[#34d399]' : 'text-[#f87171]'}>
                             {tab.live ? '○' : '×'}
                           </span>
-                          <span className="truncate">{tab.label}</span>
+                          <span className="min-w-0 flex-1 truncate">{tab.label}</span>
+                          <QuiboAgentPlaceBadge place="local" />
                         </button>
                       ))}
                     </div>
+                  ) : null}
+
+                  {machineCloudSessions.length > 0 ? (
+                    <QuiboCloudSessionList
+                      sessions={machineCloudSessions}
+                      onOpen={onOpenCloudSession}
+                      onTeleport={(session) => onTeleport(session, entry.computer)}
+                    />
                   ) : null}
 
                   {entry.orgs.map((org) => {
@@ -196,9 +220,10 @@ export function QuiboFleetTree({
                               >
                                 <span className="text-[#34d399]">○</span>
                                 <span className="text-[#7db4fb]">◆</span>
-                                <span className="truncate">
+                                <span className="min-w-0 flex-1 truncate">
                                   {claim.cardId} · {claim.role ?? claim.machineName}
                                 </span>
+                                <QuiboAgentPlaceBadge place="local" />
                               </div>
                             ))}
                             {visibleTickets.map((ticket) => {

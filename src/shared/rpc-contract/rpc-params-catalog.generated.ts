@@ -2444,6 +2444,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.getMachineHealth': null,
   'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
   'quibo.launchTicket': QuiboLaunchTicketParams,
+  'quibo.listCloudSessions': null,
   'quibo.listOrgs': null,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,

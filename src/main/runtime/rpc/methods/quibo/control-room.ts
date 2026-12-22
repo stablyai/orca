@@ -10,6 +10,7 @@ import {
   listQuiboOrgs,
   launchQuiboTicket
 } from '../../../../quibo-control-room/control-room-service'
+import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
 import { defineMethod } from '../../core'
 
 export const QUIBO_CONTROL_ROOM_METHODS = [
@@ -40,6 +41,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboLaunchTicketParams,
     handler: async (params) => launchQuiboTicket(params)
+  }),
+  defineMethod({
+    name: 'quibo.listCloudSessions',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: null,
+    handler: async () => listQuiboCloudSessions()
   }),
   defineMethod({
     name: 'quibo.getMachineHealth',
