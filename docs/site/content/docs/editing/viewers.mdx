@@ -31,6 +31,8 @@ PDFs open fit to the preview pane width unless you have saved another zoom; fit-
 
 Audio and video files play inside Orca with native controls — `.mp3`, `.wav`, `.ogg`, `.m4a`, `.aac`, `.flac`, `.mp4`, `.mov`, `.webm`, `.mkv`, and `.avi`. The desktop streams local, SSH, and paired-server previews, so a large clip starts playing without loading the whole file first, and a local file offers **Open in Default App** when you want your OS player instead. A file Orca cannot decode reads as a playback error rather than a blank pane.
 
+To send feedback on a video, open it in an editor tab, pause on a frame, and choose **Annotate**. Draw or type notes, then send them to an agent from the viewer. Delivered notes clear after sending. See [Chat UI](/docs/agents/native-chat) for notes on videos linked in chat.
+
 ## CSV / TSV
 
 `.csv` and `.tsv` files open in a table you can edit in place. Click a cell to edit it, select and copy/paste ranges, and use the row and column menus to add or remove rows and columns; the **Columns** menu reorders them. Sort or filter to inspect the data — that view never rewrites the file's row order — and whole-cell `http(s)` links open on click. The file stays the source of truth: edits preserve its BOM, record endings, quoting, and final newline. Column widths you set are remembered across view switches and app restarts. Useful for fixtures, exports, and any tabular data checked into the repo.

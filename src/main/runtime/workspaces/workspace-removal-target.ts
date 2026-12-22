@@ -37,6 +37,7 @@ import {
   waitForPendingWorktreeRemoval
 } from '../../workspaces/removal/worktree-background-removal'
 import { interruptedLocalWorktreeRemovalJob } from './removal/runtime-interrupted-local-worktree-removal'
+import { interruptedRemovalStoppedDistro } from './removal/interrupted-removal-stopped-distro'
 import { retryFailedRemovalUnlessRegistered } from '../../workspaces/removal/worktree-removal-leftover'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
@@ -88,8 +89,10 @@ export abstract class OrcaRuntimeWithResolveWorktreeRemovalTarget extends Runtim
     if (!store) {
       return
     }
-    resumeInterruptedWorktreeRemovals((record) =>
-      interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store), 'startup')
+    resumeInterruptedWorktreeRemovals(
+      (record) =>
+        interruptedLocalWorktreeRemovalJob(record, this.localRemovalJobHost(store), 'startup'),
+      (record) => interruptedRemovalStoppedDistro(store, record)
     )
     // A teammate's own workspace whose share went while Orca was off ends now, as its removal would.
     void this.endUnsharedTeammateWorkspaces({ inventory: true }).catch((error: unknown) => {

@@ -1,3 +1,4 @@
+import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
 import type { BridgeTerminalToolbar } from '../bridge/native-capabilities/bridge-terminal-key'
 import {
   BRIDGE_MAX_EXTERNAL_LINK_CHARS,
@@ -46,7 +47,10 @@ export function createBridgeNotifyForwarder(args: {
 
   function act(message: NotifyMessage): void {
     if (message.name === BRIDGE_FAULT_GRANT) {
-      options.onPageFault(message.error)
+      options.onPageFault(message.error, {
+        ...(message.stack === undefined ? {} : { stack: message.stack }),
+        ...(message.componentStack === undefined ? {} : { componentStack: message.componentStack })
+      })
       return
     }
     if (message.name === BRIDGE_PAGE_PAINTED) {
@@ -83,7 +87,9 @@ export function createBridgeNotifyForwarder(args: {
       return
     }
     if (message.name === 'navigate') {
-      options.onNavigate(message.href, message.replace === true)
+      if (acceptsWorkspacePeerHref(message.href, true)) {
+        options.onNavigate(message.href, message.replace === true)
+      }
       return
     }
     if (message.name === BRIDGE_NAVIGATE_BACK_NOTIFY) {

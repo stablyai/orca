@@ -11,12 +11,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function getInternalRendererControl(terminal: Terminal): InternalRendererControl | null {
+function getLiveCore(terminal: Terminal): Record<string, unknown> | null {
   if (!('_core' in terminal) || !isRecord(terminal._core)) {
     return null
   }
   const core = terminal._core
   if (isRecord(core._store) && core._store._isDisposed === true) {
+    return null
+  }
+  return core
+}
+
+type AttachedTerminalRenderer = { _gl?: { isContextLost?: () => boolean } }
+
+export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTerminalRenderer | null {
+  const service = getLiveCore(terminal)?._renderService
+  const holder = isRecord(service) ? service._renderer : null
+  const renderer = isRecord(holder) ? holder.value : null
+  if (!isRecord(renderer) || typeof renderer.renderRows !== 'function') {
+    return null
+  }
+  return isRecord(renderer._store) && renderer._store._isDisposed === true ? null : renderer
+}
+
+function getInternalRendererControl(terminal: Terminal): InternalRendererControl | null {
+  const core = getLiveCore(terminal)
+  if (!core) {
     return null
   }
   const renderService = core._renderService
@@ -79,12 +99,14 @@ export function isPaneHiddenDomPreserved(pane: object): boolean {
   return preservedHiddenDomPanes.has(pane)
 }
 
-/** Restores xterm's DOM renderer on reveal when WebGL did not attach. */
-export function restoreDomRendererIfMissing(terminal: Terminal): void {
+/** Returns only the renderer created here so prewarm can release its own fallback. */
+export function restoreDomRendererIfMissing(terminal: Terminal): object | null {
   const control = getInternalRendererControl(terminal)
   if (!control || control.hasRenderer()) {
-    return
+    return null
   }
-  control.setRenderer(control.createRenderer())
+  const renderer = control.createRenderer()
+  control.setRenderer(renderer)
   control.handleResize?.(terminal.cols, terminal.rows)
+  return isRecord(renderer) ? renderer : null
 }

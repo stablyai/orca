@@ -22,7 +22,7 @@ export async function execFileCaptureToTermination(
     onTreeTerminationVerified?: () => void
   },
   termination?: WslProcessGroupTermination
-): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> {
+): Promise<{ stdout: string | Buffer; stderr: string | Buffer; stdoutTruncated: boolean }> {
   // runProcess already reports spawn cost through spawnProcess.
   const env =
     options.env !== undefined
@@ -112,7 +112,7 @@ export async function execFileCaptureToTermination(
     : (termination?.stripControlOutput(result.stderr) ?? result.stderr)
   const truncatedError = result.outputTruncated === true && !options.allowTruncatedOutput
   if (result.code === 0 && !result.timedOut && !truncatedError && !options.signal?.aborted) {
-    return { stdout, stderr }
+    return { stdout, stderr, stdoutTruncated: result.stdoutTruncated === true }
   }
   if (result.timedOut && !options.signal?.aborted) {
     options.onDeadlineKill?.()
