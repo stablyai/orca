@@ -35459,9 +35459,7 @@
     },
     "page": {
       "serverDownTitle": "Не удаётся связаться с {{host}}",
-      "serverReconnectingTitle": "Повторное подключение к {{host}}",
       "serverDownBody": "Убедитесь, что Orca запущена на {{host}}, затем подключитесь заново.",
-      "serverReconnectingBody": "Соединение с сервером прервалось. Orca автоматически повторяет попытки.",
       "serverReconnect": "Подключить заново"
     },
     "tabs": {

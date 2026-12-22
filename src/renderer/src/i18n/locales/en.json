@@ -33773,9 +33773,7 @@
     },
     "page": {
       "serverDownTitle": "Can’t reach {{host}}",
-      "serverReconnectingTitle": "Reconnecting to {{host}}",
       "serverDownBody": "Check that Orca is running on {{host}}, then reconnect.",
-      "serverReconnectingBody": "The connection to the server dropped. Orca is retrying automatically.",
       "serverReconnect": "Reconnect"
     },
     "host": {

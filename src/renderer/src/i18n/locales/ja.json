@@ -31527,9 +31527,7 @@
     },
     "page": {
       "serverDownTitle": "{{host}} に接続できません",
-      "serverReconnectingTitle": "{{host}} に再接続しています",
       "serverDownBody": "{{host}} で Orca が実行されているか確認してから、再接続してください。",
-      "serverReconnectingBody": "サーバーとの接続が切れました。Orca が自動的に再試行しています。",
       "serverReconnect": "再接続"
     },
     "templates": {

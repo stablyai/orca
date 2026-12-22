@@ -31844,9 +31844,7 @@
     },
     "page": {
       "serverDownTitle": "Impossible de joindre {{host}}",
-      "serverReconnectingTitle": "Reconnexion à {{host}}",
       "serverDownBody": "Vérifiez qu’Orca s’exécute sur {{host}}, puis reconnectez-vous.",
-      "serverReconnectingBody": "La connexion au serveur a été interrompue. Orca réessaie automatiquement.",
       "serverReconnect": "Reconnecter"
     },
     "templates": {
