@@ -107,19 +107,21 @@ describe('bot agent fallback on a usage limit', () => {
       fallbackAgents: ['codex', 'gemini'],
       ...extra
     })
-  const homeRecord = (provider: 'claude' | 'codex' | 'gemini') =>
+  const homeRecord = (provider: 'claude' | 'codex' | 'gemini', model?: string) =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fallback reads only these record fields.
     ({
       sessionId: 'owner-home',
       provider,
+      ...(model ? { options: { model } } : {}),
       location: { workspaceId: folderWorkspaceKey('home-bot-1') }
     }) as AgentSessionRecord
+  const named = (...agents: string[]) => agents.map((agent) => ({ agent }))
 
   it('offers only the agents after the current one, and none to a paused or read-only chat', async () => {
     const env = await createBotHarness(botOf())
     const { candidates } = env.wiring.usageLimitProviderFallback!
-    expect(candidates(homeRecord('claude'))).toEqual(['codex', 'gemini'])
-    expect(candidates(homeRecord('codex'))).toEqual(['gemini'])
+    expect(candidates(homeRecord('claude'))).toEqual(named('codex', 'gemini'))
+    expect(candidates(homeRecord('codex'))).toEqual(named('gemini'))
     expect(candidates(homeRecord('gemini'))).toEqual([])
     const paused = await createBotHarness(botOf({ paused: true }))
     expect(paused.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
@@ -131,14 +133,31 @@ describe('bot agent fallback on a usage limit', () => {
     const settings = { sharedFallbackAgents: ['claude', 'gemini', 'codex'] }
     const env = await createBotHarness(botOf({ fallbackAgents: undefined }), settings)
     const { candidates } = env.wiring.usageLimitProviderFallback!
-    expect(candidates(homeRecord('claude'))).toEqual(['gemini', 'codex'])
-    expect(candidates(homeRecord('gemini'))).toEqual(['codex'])
+    expect(candidates(homeRecord('claude'))).toEqual(named('gemini', 'codex'))
+    expect(candidates(homeRecord('gemini'))).toEqual(named('codex'))
     settings.sharedFallbackAgents = []
     expect(candidates(homeRecord('claude'))).toEqual([])
     const off = await createBotHarness(botOf({ fallbackMode: 'off' }), {
       sharedFallbackAgents: ['codex']
     })
     expect(off.wiring.usageLimitProviderFallback!.candidates(homeRecord('claude'))).toEqual([])
+  })
+
+  it('offers another model of the chat’s own agent, by the model the chat runs on', async () => {
+    const sonnet = { agent: 'claude', model: 'sonnet' } as const
+    const settings = {
+      sharedFallbackAgents: ['claude', 'codex'],
+      sharedFallbackEntries: [{ agent: 'claude', model: 'opus', effort: 'high' }, sonnet, 'codex']
+    }
+    const env = await createBotHarness(botOf({ fallbackAgents: undefined }), settings)
+    const { candidates } = env.wiring.usageLimitProviderFallback!
+    expect(candidates(homeRecord('claude'))).toEqual([
+      { agent: 'claude', model: 'opus', effort: 'high' },
+      sonnet,
+      { agent: 'codex' }
+    ])
+    expect(candidates(homeRecord('claude', 'opus'))).toEqual([sonnet, { agent: 'codex' }])
+    expect(candidates(homeRecord('claude', 'sonnet'))).toEqual(named('codex'))
   })
 
   it('continues the same chat on the next agent, records it, and keeps the primary agent', async () => {
@@ -164,7 +183,7 @@ describe('bot agent fallback on a usage limit', () => {
       const { id, result } = rig.send('Continue where you left off.', undefined, {
         targetSelection: { agent: 'codex' }
       })
-      env.wiring.usageLimitProviderFallback!.begin('owner-home', 'codex', id)
+      env.wiring.usageLimitProviderFallback!.begin('owner-home', { agent: 'codex' }, id)
       expect((await result).ok).toBe(true)
       await eventually(() => {
         expect(rig.store.getRecord('owner-home')?.provider).toBe('codex')
@@ -198,7 +217,7 @@ describe('bot agent fallback on a usage limit', () => {
       },
       now: () => now
     })
-    agentFallback.fallback.begin('owner-home', 'codex', 'fallback-send')
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'fallback-send')
     expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'person-send')).toBe(false)
     now += 60 * 60_000
     expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'fallback-send')).toBe(true)

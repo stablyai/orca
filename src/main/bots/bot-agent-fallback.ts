@@ -1,7 +1,7 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit.
 import type { Bot } from '../../shared/bot-types'
 import { isBotAgent } from '../../shared/bot-types'
-import { remainingBotFallbackAgents } from '../../shared/bots/bot-fallback-agents'
+import { remainingBotFallbackEntries } from '../../shared/bots/bot-fallback-agents'
 import type { SharedFallbackAgentsSettings } from '../../shared/settings/shared-fallback-agents'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitProviderFallback } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
@@ -30,10 +30,14 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
         deps.lookAround?.botOfLook(record.sessionId) ||
         deps.lookAround?.botOfTidyUp(record.sessionId)
         ? []
-        : remainingBotFallbackAgents(bot, record.provider, deps.getSettings?.())
+        : remainingBotFallbackEntries(
+            bot,
+            { agent: record.provider, model: record.options?.model },
+            deps.getSettings?.()
+          )
     },
     begin: (sessionId, to, clientMessageId) => {
-      pending.set(sessionId, { to, clientMessageId })
+      pending.set(sessionId, { to: to.agent, clientMessageId })
     },
     abort: (sessionId) => {
       pending.delete(sessionId)

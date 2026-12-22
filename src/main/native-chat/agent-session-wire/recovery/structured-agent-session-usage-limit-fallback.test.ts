@@ -6,6 +6,7 @@ import { RestartContinuationSupersededError } from './structured-agent-session-r
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type { UsageLimitFallbackEntry } from './structured-agent-session-usage-limit-fallback-types'
 import {
   sendUsageLimitProviderFallback,
   UsageLimitProviderFallbackRunner,
@@ -29,7 +30,11 @@ const limited: HostUsageLimitCut = {
   fence: 7
 }
 
-function harness(initialOrder: StructuredAgentId[], unavailable: StructuredAgentId[] = []) {
+type Step = StructuredAgentId | UsageLimitFallbackEntry
+const entry = (step: Step): UsageLimitFallbackEntry =>
+  typeof step === 'string' ? { agent: step } : step
+
+function harness(initialOrder: Step[], unavailable: StructuredAgentId[] = []) {
   let order = initialOrder
   const sends: Record<string, unknown>[] = []
   const events: string[] = []
@@ -51,8 +56,9 @@ function harness(initialOrder: StructuredAgentId[], unavailable: StructuredAgent
         isSupersededRun: () => false
       },
       usageLimitProviderFallback: {
-        candidates: () => order,
-        begin: (id: string, to: string) => events.push(`begin ${id} ${to}`),
+        candidates: () => order.map(entry),
+        begin: (id: string, to: UsageLimitFallbackEntry) =>
+          events.push(`begin ${id} ${[to.agent, to.model].filter(Boolean).join(':')}`),
         abort: (id: string) => events.push(`abort ${id}`)
       },
       store: {
@@ -94,7 +100,7 @@ function harness(initialOrder: StructuredAgentId[], unavailable: StructuredAgent
     setCut: (cut: HostUsageLimitCut | null) => (current = cut),
     setRecord: (next: AgentSessionRecord) => (currentRecord = next),
     setAsleep: (next: boolean) => (asleep = next),
-    setOrder: (next: StructuredAgentId[]) => (order = next)
+    setOrder: (next: Step[]) => (order = next)
   }
 }
 
@@ -132,6 +138,23 @@ describe('usage-limit provider fallback', () => {
     expect(rig.events).toEqual(['begin chat-1 codex'])
     expect(await rig.move()).toBe('waiting')
     expect(rig.sends).toHaveLength(1)
+  })
+
+  it('moves to the entry’s model and effort, skipping the agent and model it runs on', async () => {
+    const opus = { agent: 'claude', model: 'opus', effort: 'high' } as const
+    const rig = harness([opus, { agent: 'claude', model: 'sonnet' }, 'codex'])
+    expect(await rig.move()).toBe('sent')
+    expect(rig.sends[0]).toMatchObject({
+      targetSelection: { agent: 'claude', options: { model: 'opus', effort: 'high' } }
+    })
+    const onOpus = harness([opus, { agent: 'claude', model: 'sonnet' }, 'codex'])
+    onOpus.setRecord({ ...record, options: { model: 'opus' } } as AgentSessionRecord)
+    expect(await onOpus.move()).toBe('sent')
+    expect(onOpus.sends[0]?.targetSelection).toEqual({
+      agent: 'claude',
+      options: { model: 'sonnet' }
+    })
+    expect(onOpus.events).toEqual(['begin chat-1 claude:sonnet'])
   })
 
   it('resumes the goal the limit stopped once the move is accepted', async () => {

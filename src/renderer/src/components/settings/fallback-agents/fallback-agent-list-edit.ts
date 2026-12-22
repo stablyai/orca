@@ -1,17 +1,21 @@
-// Edits to an ordered fallback-agent list; every result is a list the host would save as is.
+// Edits to an ordered fallback list; every result is a list the host would save as is.
 import {
   FALLBACK_AGENT_CHOICES,
   FALLBACK_AGENTS_MAX,
-  normalizeFallbackAgentList,
   type FallbackAgentId
 } from '../../../../../shared/settings/shared-fallback-agents'
+import {
+  fallbackEffortOffered,
+  fallbackEntryKey,
+  fallbackModelChoices,
+  normalizeFallbackEntryList,
+  type FallbackAgentEntry
+} from '../../../../../shared/settings/fallback-agent-entries'
 
-/** `list` with the agent at `index` moved one place up (-1) or down (1); unchanged at either end. */
-export function moveFallbackAgent(
-  list: readonly FallbackAgentId[],
-  index: number,
-  delta: -1 | 1
-): FallbackAgentId[] {
+type Entry = FallbackAgentEntry
+
+/** `list` with the entry at `index` moved one place up (-1) or down (1); unchanged at either end. */
+export function moveFallbackEntry(list: readonly Entry[], index: number, delta: -1 | 1): Entry[] {
   const to = index + delta
   if (index < 0 || index >= list.length || to < 0 || to >= list.length) {
     return [...list]
@@ -21,25 +25,88 @@ export function moveFallbackAgent(
   return next
 }
 
-/** `list` with `agent` last, unless it is already listed or the list is full. */
-export function addFallbackAgent(
-  list: readonly FallbackAgentId[],
-  agent: FallbackAgentId
-): FallbackAgentId[] {
-  return normalizeFallbackAgentList([...list, agent])
+/** The entry adding `agent` makes: its default model, else the first listed model not yet used. */
+function newEntryFor(list: readonly Entry[], agent: FallbackAgentId): Entry | null {
+  const used = new Set(list.map(fallbackEntryKey))
+  const candidates: Entry[] = [
+    { agent },
+    ...fallbackModelChoices(agent).map((model) => ({ agent, model: model.id }))
+  ]
+  return candidates.find((entry) => !used.has(fallbackEntryKey(entry))) ?? null
 }
 
-export function removeFallbackAgent(
-  list: readonly FallbackAgentId[],
-  agent: FallbackAgentId
-): FallbackAgentId[] {
-  return list.filter((entry) => entry !== agent)
+/** `list` with `agent` last, on a model the list does not have yet; unchanged when full. */
+export function addFallbackEntry(list: readonly Entry[], agent: FallbackAgentId): Entry[] {
+  const entry = list.length < FALLBACK_AGENTS_MAX ? newEntryFor(list, agent) : null
+  return entry ? normalizeFallbackEntryList([...list, entry]) : [...list]
 }
 
-/** The agents the Add menu offers: none once the list is full, and none already listed. */
+export function removeFallbackEntry(list: readonly Entry[], index: number): Entry[] {
+  return list.filter((_, at) => at !== index)
+}
+
+/** The entry at `index` on `model` (undefined: the default). Its effort stays only where the new
+ *  model offers it; a change that would repeat another entry is refused. */
+export function setFallbackEntryModel(
+  list: readonly Entry[],
+  index: number,
+  model: string | undefined
+): Entry[] {
+  const entry = list[index]
+  if (!entry) {
+    return [...list]
+  }
+  const effort =
+    model && entry.effort && fallbackEffortOffered(entry.agent, model, entry.effort)
+      ? entry.effort
+      : undefined
+  return replaceEntry(list, index, {
+    agent: entry.agent,
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {})
+  })
+}
+
+/** The entry at `index` on `effort` (undefined: the model's default). */
+export function setFallbackEntryEffort(
+  list: readonly Entry[],
+  index: number,
+  effort: string | undefined
+): Entry[] {
+  const entry = list[index]
+  if (!entry?.model) {
+    return [...list]
+  }
+  return replaceEntry(list, index, {
+    agent: entry.agent,
+    model: entry.model,
+    ...(effort ? { effort } : {})
+  })
+}
+
+function replaceEntry(list: readonly Entry[], index: number, entry: Entry): Entry[] {
+  const key = fallbackEntryKey(entry)
+  if (list.some((other, at) => at !== index && fallbackEntryKey(other) === key)) {
+    return [...list]
+  }
+  return list.map((other, at) => (at === index ? entry : other))
+}
+
+/** The agents the Add menu offers: none once the list is full, and only agents with a model the
+ *  list does not have yet. */
 export function addableFallbackAgents(
-  list: readonly FallbackAgentId[],
+  list: readonly Entry[],
   choices: readonly FallbackAgentId[] = FALLBACK_AGENT_CHOICES
 ): FallbackAgentId[] {
-  return list.length >= FALLBACK_AGENTS_MAX ? [] : choices.filter((agent) => !list.includes(agent))
+  return list.length >= FALLBACK_AGENTS_MAX
+    ? []
+    : choices.filter((agent) => newEntryFor(list, agent) !== null)
+}
+
+/** A row's model menu: the agent's listed models, plus a saved one the catalog does not list. */
+export function fallbackRowModelChoices(entry: Entry): { id: string; label: string }[] {
+  const listed = fallbackModelChoices(entry.agent)
+  return entry.model && !listed.some((model) => model.id === entry.model)
+    ? [...listed, { id: entry.model, label: entry.model }]
+    : listed
 }

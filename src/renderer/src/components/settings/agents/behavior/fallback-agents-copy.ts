@@ -24,7 +24,7 @@ export function getFallbackAgentsOrderTitle(t: Translate = translate): string {
 export function getFallbackAgentsOrderDescription(t: Translate = translate): string {
   return t(
     'settings.fallbackAgents.orderDescription',
-    'Up to five agents. A bot can use its own list instead in its settings.'
+    'Up to five agents, each on its default or a picked model. The same agent may appear again on another model. A bot can use its own list instead in its settings.'
   )
 }
 

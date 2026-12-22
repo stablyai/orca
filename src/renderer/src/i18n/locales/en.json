@@ -3624,10 +3624,13 @@
       "full": "Up to {{count}} agents.",
       "sharedDescription": "Used by bot chats and workers when their agent hits a usage limit, in this order. The same chat continues on the next agent; empty turns it off.",
       "orderTitle": "Fallback order",
-      "orderDescription": "Up to five agents. A bot can use its own list instead in its settings.",
+      "orderDescription": "Up to five agents, each on its default or a picked model. The same agent may appear again on another model. A bot can use its own list instead in its settings.",
       "searchQuota": "quota",
       "searchWorkers": "workers",
-      "searchBots": "bots"
+      "searchBots": "bots",
+      "defaultChoice": "Default",
+      "model": "Model for {{agent}}",
+      "effort": "Effort for {{agent}}"
     }
   },
   "menu": {

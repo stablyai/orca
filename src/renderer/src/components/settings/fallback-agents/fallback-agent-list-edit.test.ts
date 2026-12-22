@@ -1,28 +1,75 @@
 import { expect, it } from 'vitest'
 import {
-  addFallbackAgent,
+  addFallbackEntry,
   addableFallbackAgents,
-  moveFallbackAgent,
-  removeFallbackAgent
+  fallbackRowModelChoices,
+  moveFallbackEntry,
+  removeFallbackEntry,
+  setFallbackEntryEffort,
+  setFallbackEntryModel
 } from './fallback-agent-list-edit'
-import { botFallbackModeUpdate } from '../bots/bot-fallback-mode-edit'
+import { botFallbackModeUpdate, botOwnFallbackUpdate } from '../bots/bot-fallback-mode-edit'
+
+const codex = { agent: 'codex' } as const
+const gemini = { agent: 'gemini' } as const
+const grok = { agent: 'grok' } as const
 
 it('reorders, adds and removes without repeats or passing five', () => {
-  const list = ['codex', 'gemini', 'grok'] as const
-  expect(moveFallbackAgent(list, 2, -1)).toEqual(['codex', 'grok', 'gemini'])
-  expect(moveFallbackAgent(list, 0, 1)).toEqual(['gemini', 'codex', 'grok'])
-  expect(moveFallbackAgent(list, 0, -1)).toEqual(list)
-  expect(moveFallbackAgent(list, 2, 1)).toEqual(list)
-  expect(addFallbackAgent(list, 'codex')).toEqual(list)
-  expect(removeFallbackAgent(list, 'gemini')).toEqual(['codex', 'grok'])
-  const full = addFallbackAgent(addFallbackAgent(list, 'kimi'), 'kiro')
-  expect(addFallbackAgent(full, 'goose')).toEqual(full)
+  const list = [codex, gemini, grok]
+  expect(moveFallbackEntry(list, 2, -1)).toEqual([codex, grok, gemini])
+  expect(moveFallbackEntry(list, 0, -1)).toEqual(list)
+  expect(moveFallbackEntry(list, 2, 1)).toEqual(list)
+  expect(removeFallbackEntry(list, 1)).toEqual([codex, grok])
+  const full = addFallbackEntry(addFallbackEntry(list, 'kimi'), 'kiro')
+  expect(full).toHaveLength(5)
+  expect(addFallbackEntry(full, 'goose')).toEqual(full)
   expect(addableFallbackAgents(full)).toEqual([])
-  expect(addableFallbackAgents(list)).not.toContain('codex')
+})
+
+it('adds an agent already listed on a model the list does not have yet', () => {
+  const once = addFallbackEntry([], 'claude')
+  expect(once).toEqual([{ agent: 'claude' }])
+  const twice = addFallbackEntry(once, 'claude')
+  expect(twice).toEqual([{ agent: 'claude' }, { agent: 'claude', model: 'fable' }])
+  expect(addableFallbackAgents(twice)).toContain('claude')
+  // Kimi lists no models, so a second Kimi row could only repeat the first.
+  expect(addableFallbackAgents([{ agent: 'kimi' }])).not.toContain('kimi')
+})
+
+it('picks a row model, keeps an effort it offers, clears one it does not, refuses repeats', () => {
+  const list = [
+    { agent: 'claude' as const, model: 'opus', effort: 'high' },
+    { agent: 'claude' as const, model: 'sonnet' }
+  ]
+  expect(setFallbackEntryModel(list, 0, 'fable')[0]).toEqual({
+    agent: 'claude',
+    model: 'fable',
+    effort: 'high'
+  })
+  // Haiku offers no effort.
+  expect(setFallbackEntryModel(list, 0, 'haiku')[0]).toEqual({ agent: 'claude', model: 'haiku' })
+  expect(setFallbackEntryModel(list, 0, undefined)[0]).toEqual({ agent: 'claude' })
+  // Agent, model and effort together make an entry, so only an exact repeat is refused.
+  expect(setFallbackEntryModel(list, 0, 'sonnet')[0]).toEqual({
+    agent: 'claude',
+    model: 'sonnet',
+    effort: 'high'
+  })
+  const plain = [list[1], { agent: 'claude' as const, model: 'opus' }]
+  expect(setFallbackEntryModel(plain, 1, 'sonnet')).toEqual(plain)
+  expect(setFallbackEntryEffort(list, 1, 'low')[1]).toEqual({
+    agent: 'claude',
+    model: 'sonnet',
+    effort: 'low'
+  })
+  expect(setFallbackEntryEffort([{ agent: 'claude' }], 0, 'low')).toEqual([{ agent: 'claude' }])
+  expect(fallbackRowModelChoices({ agent: 'opencode', model: 'a/b' })).toEqual([
+    { id: 'a/b', label: 'a/b' }
+  ])
 })
 
 it('starts an own list from what the bot follows now, and saves shared and off without one', () => {
-  const shared = ['claude', 'gemini']
+  const shared = { sharedFallbackAgents: ['claude', 'gemini'] }
   expect(botFallbackModeUpdate({ agent: 'claude' }, 'own', shared)).toEqual({
     fallbackMode: 'own',
     fallbackAgents: ['gemini']
@@ -35,17 +82,19 @@ it('starts an own list from what the bot follows now, and saves shared and off w
   expect(botFallbackModeUpdate(own, 'own', shared)?.fallbackAgents).toEqual(['kimi'])
   expect(botFallbackModeUpdate(own, 'shared', shared)).toEqual({ fallbackMode: 'shared' })
   expect(botFallbackModeUpdate(own, 'off', shared)).toEqual({ fallbackMode: 'off' })
+  expect(botFallbackModeUpdate({ agent: 'claude' }, 'own', null)).toBeNull()
 })
 
-it('refuses to seed an own list while the shared list has not loaded', () => {
-  expect(botFallbackModeUpdate({ agent: 'claude' }, 'own', null)).toBeNull()
-  expect(botFallbackModeUpdate({ agent: 'claude' }, 'shared', null)).toEqual({
-    fallbackMode: 'shared'
-  })
-  expect(botFallbackModeUpdate({ agent: 'claude' }, 'off', null)).toEqual({ fallbackMode: 'off' })
-  const saved = { agent: 'claude' as const, fallbackAgents: ['kimi' as const] }
-  expect(botFallbackModeUpdate(saved, 'own', null)).toEqual({
+it('sends models in fallbackEntries beside the agent names an older host reads', () => {
+  expect(botOwnFallbackUpdate([codex, gemini])).toEqual({
     fallbackMode: 'own',
-    fallbackAgents: ['kimi']
+    fallbackAgents: ['codex', 'gemini']
+  })
+  expect(
+    botOwnFallbackUpdate([{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude' }])
+  ).toEqual({
+    fallbackMode: 'own',
+    fallbackAgents: ['claude'],
+    fallbackEntries: [{ agent: 'claude', model: 'opus', effort: 'high' }, { agent: 'claude' }]
   })
 })

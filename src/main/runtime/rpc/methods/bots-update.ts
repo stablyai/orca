@@ -38,7 +38,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     }
   }
   // The owner's own CLI may set these, as it sets the agent; a teammate's Orca may not.
-  if (isTeammate && (u.fallbackMode !== undefined || u.fallbackAgents !== undefined)) {
+  if (
+    isTeammate &&
+    (u.fallbackMode !== undefined ||
+      u.fallbackAgents !== undefined ||
+      u.fallbackEntries !== undefined)
+  ) {
     throw new InvalidArgumentError('Only the owner changes fallback agents.')
   }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {

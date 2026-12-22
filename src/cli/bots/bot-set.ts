@@ -8,24 +8,27 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots, findBot } from './bot'
 import { formatBotFallbackLine, formatBotShow } from './bot-fallback-format'
 import {
-  BOT_FALLBACK_AGENTS_MAX,
   BOT_FALLBACK_HOST_TOO_OLD,
+  botFallbackFields,
   botFallbackMode,
+  botOwnFallbackEntries,
   isUnsupportedBotFallbackMessage,
-  effectiveBotFallbackAgents,
+  effectiveBotFallbackEntries,
   parseBotFallbackAgents
 } from '../../shared/bots/bot-fallback-agents'
+import type { SharedFallbackAgentsSettings } from '../../shared/settings/shared-fallback-agents'
+import { readSharedFallbackEntries } from '../../shared/settings/fallback-agent-entries'
 import {
-  readSharedFallbackAgents,
-  type SharedFallbackAgentsSettings
-} from '../../shared/settings/shared-fallback-agents'
+  FALLBACK_ENTRY_SYNTAX,
+  formatFallbackEntry
+} from '../../shared/settings/fallback-agent-entry-spec'
 
 const defaultToNull = (value: string) => (value.toLowerCase() === 'default' ? null : value)
 function invalid(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
 }
 
-type BotSetFallback = Pick<Bot, 'fallbackMode' | 'fallbackAgents'>
+type BotSetFallback = Pick<Bot, 'fallbackMode' | 'fallbackAgents' | 'fallbackEntries'>
 
 function parseBotSetFallback(flags: Map<string, string | boolean>): BotSetFallback | undefined {
   const raw = flags.get('fallback')
@@ -33,32 +36,38 @@ function parseBotSetFallback(flags: Map<string, string | boolean>): BotSetFallba
     return undefined
   }
   if (typeof raw !== 'string') {
-    invalid('--fallback takes shared, none, or an ordered, comma-separated agent list.')
+    invalid(
+      `--fallback takes shared, none, or an ordered, comma-separated list of ${FALLBACK_ENTRY_SYNTAX}.`
+    )
   }
   const parsed = parseBotFallbackAgents(raw)
-  if ('unknown' in parsed) {
+  if ('error' in parsed) {
     invalid(
-      `Bots can't run on ${parsed.unknown}; use --fallback with shared, none, or agents from: ${BOT_AGENTS.join(', ')}.`
+      parsed.unknown !== undefined
+        ? `Bots can't run on ${parsed.unknown}; use --fallback with shared, none, or agents from: ${BOT_AGENTS.join(', ')}.`
+        : `--fallback: ${parsed.error}`
     )
   }
   if (parsed.mode !== 'own') {
     return { fallbackMode: parsed.mode }
   }
-  if (parsed.agents.length > BOT_FALLBACK_AGENTS_MAX) {
-    invalid(`--fallback lists at most ${BOT_FALLBACK_AGENTS_MAX} agents.`)
+  const { fallbackAgents, fallbackEntries } = botFallbackFields('own', parsed.entries)
+  // Agent names alone still reach an older host; only models need the newer field.
+  return {
+    fallbackMode: 'own',
+    fallbackAgents: fallbackAgents ?? [],
+    ...(fallbackEntries ? { fallbackEntries } : {})
   }
-  if (new Set(parsed.agents).size !== parsed.agents.length) {
-    invalid('--fallback lists each agent once.')
-  }
-  return { fallbackMode: 'own', fallbackAgents: parsed.agents }
 }
 
-/** The host's shared fallback list, or null when it does not report one (an older host). */
-async function readSharedFallback(client: HandlerContext['client']): Promise<string[] | null> {
+/** The host's shared fallback settings, or null when it does not report a list (an older host). */
+async function readSharedFallback(
+  client: HandlerContext['client']
+): Promise<SharedFallbackAgentsSettings | null> {
   try {
     const response = await client.call<{ settings?: SharedFallbackAgentsSettings }>('settings.get')
-    const list = response.result?.settings?.sharedFallbackAgents
-    return Array.isArray(list) ? readSharedFallbackAgents({ sharedFallbackAgents: list }) : null
+    const settings = response.result?.settings
+    return Array.isArray(settings?.sharedFallbackAgents) ? settings : null
   } catch {
     return null
   }
@@ -108,6 +117,10 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot show': async ({ flags, client, json }) => {
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const shared = await readSharedFallback(client)
+    const effective =
+      shared === null && botFallbackMode(bot) === 'shared'
+        ? null
+        : effectiveBotFallbackEntries(bot, shared)
     console.log(
       json
         ? JSON.stringify(
@@ -119,11 +132,11 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
                 agent: bot.agent,
                 fallbackMode: botFallbackMode(bot),
                 fallbackAgents: bot.fallbackAgents ?? [],
-                sharedFallbackAgents: shared,
-                effectiveFallbackAgents:
-                  shared === null && botFallbackMode(bot) === 'shared'
-                    ? null
-                    : effectiveBotFallbackAgents(bot, { sharedFallbackAgents: shared ?? [] }),
+                fallbackEntries: botOwnFallbackEntries(bot),
+                sharedFallbackAgents: shared ? (shared.sharedFallbackAgents ?? []) : null,
+                sharedFallbackEntries: shared ? readSharedFallbackEntries(shared) : null,
+                effectiveFallbackAgents: effective?.map(formatFallbackEntry) ?? null,
+                effectiveFallbackEntries: effective,
                 lastFallback: bot.lastFallback ?? null
               }
             },

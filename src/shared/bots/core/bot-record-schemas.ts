@@ -22,6 +22,7 @@ import { BOT_AGENTS } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
 import { BOT_FALLBACK_MODES } from '../bot-fallback-agents'
+import { SavedBotFallbackEntriesSchema } from '../bot-fallback-entry-schema'
 
 export { BOT_AGENTS, BOT_HELD_BACK_AGENTS } from './bot-agents'
 
@@ -262,6 +263,9 @@ export const BotSchema = lazyZodSchema(() =>
     /** Its own ordered fallback agents, kept only in `own` mode. The primary agent is skipped when
      *  the chat moves, not refused here. */
     fallbackAgents: z.array(z.enum(BOT_AGENTS)).optional().catch(undefined),
+    /** The own list with each entry's model and effort; counts only while its agents match
+     *  `fallbackAgents`, which older hosts keep reading. Older hosts drop it. */
+    fallbackEntries: SavedBotFallbackEntriesSchema.optional().catch(undefined),
     /** The last time a limit moved a chat of this bot to its next agent. Older hosts drop it. */
     lastFallback: BotLastFallbackSchema.optional().catch(undefined),
     /** Look around, once changed; absent is on with the defaults. Older hosts drop it. */
