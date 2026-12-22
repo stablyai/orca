@@ -1758,7 +1758,8 @@
       "reasoningEffort": "Reasoning effort",
       "search": {
         "duration": "duration"
-      }
+      },
+      "customAcp": "Custom ACP"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",

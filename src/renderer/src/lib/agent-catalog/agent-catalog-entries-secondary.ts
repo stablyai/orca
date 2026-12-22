@@ -4,6 +4,12 @@ import type { AgentCatalogEntry } from './agent-catalog'
 export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
   return [
     {
+      id: 'custom-acp',
+      label: translate('settings.agents.customAcp', 'Custom ACP'),
+      cmd: 'custom-acp',
+      homepageUrl: 'https://agentclientprotocol.com/'
+    },
+    {
       id: 'aider',
       label: translate('auto.lib.agent.catalog.b32627f09b', 'Aider'),
       cmd: 'aider',

@@ -28,6 +28,7 @@ import {
   withoutWindowsDriveMountDirs
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import { STRUCTURED_CHILD_ENV_TO_DELETE } from '../../runtime/agent-session/environment/structured-session-child-env'
+import { customAcpInvocation } from '../../custom-acp/custom-acp-launch-spec'
 import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
@@ -38,10 +39,12 @@ import type {
   AcpLaunchSpec
 } from './acp-launch-contract'
 
-const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) =>
-  spec.commandSettingArgs
+const withCommandSettingArgs = (spec: AcpLaunchSpec, resolved: StructuredAgentCommand) => {
+  const withArgs = spec.commandSettingArgs
     ? { ...resolved, prefixArgs: spec.commandSettingArgs(resolved.prefixArgs) }
     : resolved
+  return spec.agent === 'custom-acp' ? customAcpInvocation(withArgs) : withArgs
+}
 
 const acpSearchPath = (
   spec: AcpLaunchSpec,
@@ -71,10 +74,8 @@ export function resolveAcpLaunchCommand(
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const stock = {
-    command: spec.command,
-    ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-  }
+  const { resolveCommand } = options
+  const stock = { command: spec.command, ...(resolveCommand && { resolve: resolveCommand }) }
   const resolve = (searchPath: string) =>
     withCommandSettingArgs(
       spec,
@@ -104,10 +105,8 @@ export async function resolveAcpLaunchCommandAsync(
   const homePath = env.HOME ?? env.USERPROFILE ?? options.homePath ?? homedir()
   const pathEnv = acpSearchPath(spec, env, homePath)
   const settings = spec.ignoreAgentCommandSetting ? {} : (options.commandSettings ?? {})
-  const stock = {
-    command: spec.command,
-    ...(options.resolveCommand ? { resolve: options.resolveCommand } : {})
-  }
+  const { resolveCommand } = options
+  const stock = { command: spec.command, ...(resolveCommand && { resolve: resolveCommand }) }
   const resolve = async (searchPath: string) =>
     withCommandSettingArgs(
       spec,

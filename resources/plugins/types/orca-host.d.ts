@@ -52,6 +52,12 @@ declare module 'orca/host' {
       result: { delivered: boolean }
       surfaces: "worker" | "panel" | "editor"
     }
+    /** Reads or changes the executable path used by Orca’s built-in Custom ACP agent. Omit `command` to read it, or pass null to clear it. Since host API 1.10. */
+    "agent.configureCustomAcp": {
+      params: { command?: string | null }
+      result: { command: string | null }
+      surfaces: "worker"
+    }
     /** Reads a JSON value from the plugin's private store; null when absent. Since host API 1.0 (panels and editors: 1.2). */
     "storage.get": {
       params: { key: string }

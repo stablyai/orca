@@ -192,12 +192,18 @@ class SyncDatabase {
       this.lastPreparedStmt = cached
       return cached
     }
+    const indexedParameterMap: number[] = []
+    const preparedSql = sql.replace(/\?(\d+)/g, (_match, index: string) => {
+      indexedParameterMap.push(Number(index) - 1)
+      return '?'
+    })
     const statement = new NodeSqliteStatement(
-      () => this.db.prepare(sql),
+      () => this.db.prepare(preparedSql),
       this.label,
       sql,
       this.readBigInts,
-      this.noteQueryActivity
+      this.noteQueryActivity,
+      indexedParameterMap.length > 0 ? indexedParameterMap : undefined
     )
     if (isStatementCacheable(sql)) {
       if (this.statementCache.size >= STATEMENT_CACHE_LIMIT) {

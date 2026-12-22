@@ -65,6 +65,12 @@ describe('SQLite runtime contract', () => {
     expect(row?.blob).toEqual(new Uint8Array([0, 255, 17]))
   })
 
+  it('supports SQLite indexed placeholders with positional bindings', () => {
+    const db = open(':memory:')
+    const statement = db.prepare('SELECT ?1 AS first, ?2 AS second, ?1 AS repeated')
+    expect(statement.get('one', 'two')).toEqual({ first: 'one', second: 'two', repeated: 'one' })
+  })
+
   it('preserves 64-bit integers and rejects rounding in every reader by default', () => {
     const db = open(':memory:')
     const statement = db.prepare('SELECT ? AS integer')

@@ -15,6 +15,7 @@ Methods whose capability is `none` need no capability but still need the plugin 
 | [`workspace.readContext`](#workspacereadcontext) | `workspace:read` | worker, panel, editor | no | 1.0 | Id, branch, name and terminal ids of the focused workspace, or null when none is focused. |
 | [`terminal.sendText`](#terminalsendtext) | `terminal:send` | worker | yes | 1.0 | Types text into one terminal named by id, optionally pressing Enter. |
 | [`notifications.show`](#notificationsshow) | `notifications:show` | worker, panel, editor | yes | 1.0 | Shows a desktop notification. |
+| [`agent.configureCustomAcp`](#agentconfigurecustomacp) | `agent:configure` | worker | yes | 1.10 | Reads or changes the executable path used by Orca’s built-in Custom ACP agent. Omit `command` to read it, or pass null to clear it. |
 | [`storage.get`](#storageget) | `storage:own` | worker, panel, editor | no | 1.0 | Reads a JSON value from the plugin's private store; null when absent. |
 | [`storage.set`](#storageset) | `storage:own` | worker, panel, editor | yes | 1.0 | Writes a JSON value to the plugin's private store. |
 | [`storage.delete`](#storagedelete) | `storage:own` | worker, panel, editor | yes | 1.0 | Removes a key from the plugin's private store. |
@@ -77,6 +78,14 @@ Shows a desktop notification.
 
 ```ts
 (params: { title: string; body?: string }) => { delivered: boolean }
+```
+
+### `agent.configureCustomAcp`
+
+Reads or changes the executable path used by Orca’s built-in Custom ACP agent. Omit `command` to read it, or pass null to clear it.
+
+```ts
+(params: { command?: string | null }) => { command: string | null }
 ```
 
 ### `storage.get`
