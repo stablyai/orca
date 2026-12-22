@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -141,21 +146,27 @@ export function BrowserPane({
     t
   )
   const hostLabelOverrides = useMemo(() => getHostDisplayLabelOverrides(settings), [settings])
+  const relayedWslHosts = useSyncExternalStore(
+    subscribeRelayedWslHosts,
+    relayedWslHostsSnapshot,
+    relayedWslHostsSnapshot
+  )
   const browserSessionHostOptions = useMemo(
     () =>
-      buildSidebarHostOptions(
-        {
-          repos,
-          sshTargetLabels,
-          sshConnectionStates,
-          settings,
-          runtimeEnvironments,
-          runtimeStatusByEnvironmentId,
-          hostLabelOverrides
-        },
-        t
-      ).map((host) => browserSessionHostOption(host, t)),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
+      recomputeOn([relayedWslHosts, languageRevision], () =>
+        buildSidebarHostOptions(
+          {
+            repos,
+            sshTargetLabels,
+            sshConnectionStates,
+            settings,
+            runtimeEnvironments,
+            runtimeStatusByEnvironmentId,
+            hostLabelOverrides
+          },
+          t
+        ).map((host) => browserSessionHostOption(host, t))
+      ),
     [
       repos,
       sshTargetLabels,
@@ -164,6 +175,7 @@ export function BrowserPane({
       runtimeEnvironments,
       runtimeStatusByEnvironmentId,
       hostLabelOverrides,
+      relayedWslHosts,
       languageRevision,
       t
     ]
