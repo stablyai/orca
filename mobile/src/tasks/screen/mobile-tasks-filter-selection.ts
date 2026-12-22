@@ -57,11 +57,16 @@ export function openTaskBoard(model: TaskFilterModel, board: TaskBoard): void {
 
 /** Turns a source on or off; the last one on stays. */
 export function toggleTaskSource(model: TaskFilterModel, source: TaskProvider): void {
-  const { hiddenSources, setHiddenSources, shownSources } = model
-  if (!shownSources.includes(source)) {
-    setHiddenSources((hiddenSources ?? []).filter((hidden) => hidden !== source))
-  } else if (shownSources.length > 1) {
-    setHiddenSources([...(hiddenSources ?? []), source])
+  const { connectedSources, hiddenSources, setHiddenSources, shownSources } = model
+  const shown = shownSources.includes(source)
+    ? shownSources.filter((candidate) => candidate !== source)
+    : [...shownSources, source]
+  if (shown.length > 0) {
+    setHiddenSources([
+      // One hidden while it isn't connected stays so for when it is.
+      ...(hiddenSources ?? []).filter((hidden) => !connectedSources.includes(hidden)),
+      ...connectedSources.filter((candidate) => !shown.includes(candidate))
+    ])
   }
 }
 

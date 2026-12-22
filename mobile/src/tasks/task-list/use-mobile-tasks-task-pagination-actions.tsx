@@ -257,15 +257,25 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         const readPage = (page: number) =>
           fetchGitHubItemsPage(client, requestRepos, page, isCurrent, { wakeWslDistro: retry })
         // A row that moved up onto the last loaded page is on no later one.
-        const lastLoaded =
-          githubPagesShifted && targetPage > 0 ? await readPage(targetPage - 1) : null
+        if (githubPagesShifted && targetPage > 0) {
+          const lastLoaded = await readPage(targetPage - 1)
+          if (!isCurrent()) {
+            return
+          }
+          append(lastLoaded.items)
+          const missed = lastLoaded.incompleteRepoIds.filter(
+            (repoId) => !firstPageIncompleteRepoIds.includes(repoId)
+          )
+          if (missed.length > 0) {
+            holdPageForRetry()
+            setError(buildPartialRepositoryNotice(missed.length, requestRepos.length))
+            return
+          }
+          setGithubPagesShifted(false)
+        }
         const page = await readPage(targetPage)
         if (!isCurrent()) {
           return
-        }
-        if (lastLoaded) {
-          append(lastLoaded.items)
-          setGithubPagesShifted(lastLoaded.incompleteRepoIds.length > 0)
         }
         // A repo already missing rows on page one must not stall the rest.
         const newlyIncompleteRepoIds = page.incompleteRepoIds.filter(

@@ -539,9 +539,13 @@ it('keeps its place after a task closes, and the next page skips none', async ()
   // Four full pages once two close, so only an empty fifth says the list has ended.
   const total = 4 * 36 + 2
   let open = Array.from({ length: total }, (_, index) => total - index)
+  let failingPage: number | null = null
   const harness = mountTasksHarness([REPO], ({ method, params }) => {
     if (method !== 'github.listWorkItems') {
       return undefined
+    }
+    if (params?.page === failingPage) {
+      return FAILED_READ
     }
     const limit = Number(params?.limit)
     const start = (Number(params?.page) - 1) * limit
@@ -575,7 +579,13 @@ it('keeps its place after a task closes, and the next page skips none', async ()
   await close(numbers().at(-5)!)
   expect(numbers()).toEqual(open.slice(0, loaded - 2))
 
+  // The page that holds the row which moved up fails: no later page may load past it.
+  failingPage = 2
   await scroll()
+  expect(model().githubCanRetryPage).toBe(true)
+  expect(numbers()).toEqual(open.slice(0, loaded - 2))
+  failingPage = null
+  await act(() => model().retryGitHubPage())
   expect(numbers().length).toBeGreaterThan(loaded)
   expect(numbers()).toEqual(open.slice(0, numbers().length))
 

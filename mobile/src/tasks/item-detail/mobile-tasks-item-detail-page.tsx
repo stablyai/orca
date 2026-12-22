@@ -295,6 +295,7 @@ function StartWorkspaceBar({
         }
         icon={GitBranch}
         busy={creatingKey === item.key}
+        disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
         onPress={() => {
           if (workspace) {

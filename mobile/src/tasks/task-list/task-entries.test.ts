@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import { createLinearTask } from '../item-detail/mobile-tasks-item-mapping'
-import { mergeWithGitHub } from './task-entries'
+import { createGitLabTodoTask, createLinearTask } from '../item-detail/mobile-tasks-item-mapping'
+import { forYouSections, mergeWithGitHub } from './task-entries'
 
 const day = (n: number) => new Date(Date.UTC(2026, 0, n)).toISOString()
 
@@ -56,4 +56,29 @@ it("holds other sources' older rows until GitHub's pages reach them", () => {
   expect(onFirst).toEqual(['github-20', 'ENG-19', 'github-18'])
   expect(onSecond).toEqual([...onFirst, 'github-12', 'ENG-11', 'github-10'])
   expect(days(mergeWithGitHub(second, others, false))).toEqual([...onSecond, 'ENG-3'])
+})
+
+it('puts a merge request with several to-dos where it asks most of you', () => {
+  const todo = (id: number, actionName: string, target: number, n: number) =>
+    createGitLabTodoTask({
+      id,
+      actionName,
+      targetType: 'MergeRequest',
+      targetIid: target,
+      targetTitle: `!${target}`,
+      targetUrl: `https://gitlab.com/acme/web/-/merge_requests/${target}`,
+      projectPath: 'acme/web',
+      updatedAt: day(n)
+    })
+  const items = [
+    todo(1, 'mentioned', 7, 9),
+    todo(2, 'review_requested', 7, 3),
+    todo(3, 'ok_to_merge', 8, 8),
+    todo(4, 'build_failed', 9, 2)
+  ]
+  const rows = forYouSections([{ provider: 'gitlab', query: '', params: {}, items }], '')
+
+  expect(rows.review.map(({ title }) => title)).toEqual(['!7'])
+  expect(rows.mine.map(({ title }) => title)).toEqual(['!9', '!8'])
+  expect(rows.assigned).toEqual([])
 })

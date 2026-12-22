@@ -173,7 +173,17 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
               )
         const host = { hostId, client }
         const snapshot = await readTaskList(queryClient, host, stream.params, read, taskStreamQuery)
-        return snapshot.notice ?? ''
+        // A repo's issues can fail while the read succeeds; the section must not look merely empty.
+        const failed = snapshot.github?.sourceErrors[0]?.source
+        return failed
+          ? translate(
+              'tasks.legacySurface.loadIssuesFailed',
+              "Couldn't load issues from {{source}}.",
+              {
+                source: `${failed.owner}/${failed.repo}`
+              }
+            )
+          : (snapshot.notice ?? '')
       } catch (err) {
         return streamFailure(provider, err)
       }

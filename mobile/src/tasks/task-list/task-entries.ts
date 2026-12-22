@@ -19,6 +19,9 @@ const newestFirst = (items: readonly TaskItem[]): TaskItem[] =>
 
 /** A review its author has to act on: conflicts, failed checks or requested changes. */
 function reviewIsStuck(item: TaskItem): boolean {
+  if (item.provider === 'gitlabTodo') {
+    return STUCK_TODOS.has(item.source.actionName)
+  }
   if (item.provider !== 'github' && item.provider !== 'gitlab') {
     return false
   }
@@ -28,6 +31,8 @@ function reviewIsStuck(item: TaskItem): boolean {
     getHostedReviewSignalTone(item.source, 'review') === 'danger'
   )
 }
+
+const STUCK_TODOS: ReadonlySet<string> = new Set(['build_failed', 'unmergeable'])
 
 // GitLab's to-dos arrive as one list; what each asks says whose turn it is.
 const TODO_SECTIONS: Readonly<Record<string, TaskSection>> = {

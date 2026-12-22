@@ -28,6 +28,7 @@ const linkedOnServers = ({ worktrees }: ServerWorkspaces) => linkedTaskWorkspace
 export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
   const { connState, desktopClient, hostCapabilities, hostId, router } = model
   const { statusReadable } = useHostProtocolGates()
+  const relays = desktopClient !== null && relaysToServers(desktopClient, hostCapabilities)
   const subscribed = useRouteShown()
   const host = { hostId, client: connState === 'connected' ? desktopClient : null }
   const own = useHostQuery(hostWorktreeCatalogQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
@@ -41,7 +42,7 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
     HOST_LIST_TARGET,
     hostServerWorkspacesInput(statusReadable ? hostCapabilities : null),
     {
-      enabled: desktopClient !== null && relaysToServers(desktopClient, hostCapabilities),
+      enabled: relays,
       subscribed,
       refetchInterval: HOST_LIST_BACKSTOP_POLL_MS,
       select: linkedOnServers
@@ -51,6 +52,10 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
     () => [...(own.data ?? NO_WORKSPACES), ...(servers.data ?? NO_WORKSPACES)],
     [own.data, servers.data]
   )
+  // Until both lists are in, a task without a workspace may only look like one.
+  const workspacesRead =
+    (own.data !== undefined || own.isFetched) &&
+    (!relays || servers.data !== undefined || servers.isFetched)
   const workspaceFor = useCallback(
     (item: TaskItem) => workspaceForTask(item, workspaces),
     [workspaces]
@@ -63,7 +68,7 @@ export function useTaskWorkspaces(model: ProviderViewProjectionModel) {
     },
     [hostId, router]
   )
-  return { ...model, workspaceFor, openTaskWorkspace }
+  return { ...model, workspaceFor, workspacesRead, openTaskWorkspace }
 }
 
 export type TaskWorkspacesModel = ReturnType<typeof useTaskWorkspaces>
