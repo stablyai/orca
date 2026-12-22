@@ -952,6 +952,7 @@ import {
 import {
   QuiboDecideApprovalParams,
   QuiboGetOrgSnapshotParams,
+  QuiboGetRepeatedFailuresParams,
   QuiboGetUsageParams,
   QuiboLaunchTicketParams
 } from './quibo/control-room-params'
@@ -2444,6 +2445,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.decideApproval': QuiboDecideApprovalParams,
   'quibo.getMachineHealth': null,
   'quibo.getOrgSnapshot': QuiboGetOrgSnapshotParams,
+  'quibo.getRepeatedFailures': QuiboGetRepeatedFailuresParams,
   'quibo.getUsage': QuiboGetUsageParams,
   'quibo.launchTicket': QuiboLaunchTicketParams,
   'quibo.listCloudSessions': null,

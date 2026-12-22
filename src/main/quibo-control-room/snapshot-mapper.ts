@@ -53,6 +53,7 @@ export function mapOnlineSnapshot(input: {
   rawClaims: RawEngineClaim[]
   rawMachines: RawEngineMachine[]
   rawProjects: RawEngineProject[]
+  unread: string[]
   syncedAt: string
 }): QuiboOrgSnapshot {
   const canDecide = input.actorKind === 'person'
@@ -67,6 +68,7 @@ export function mapOnlineSnapshot(input: {
       status: t.status,
       reason: t.reason ?? null,
       workflowName: t.workflowName ?? null,
+      createdAt: t.createdAt ?? undefined,
       updatedAt: t.updatedAt,
       facts: t.facts ?? null
     }))
@@ -114,7 +116,9 @@ export function mapOnlineSnapshot(input: {
     kind: m.kind === 'computer' || m.kind === 'cloud' ? m.kind : null,
     runAgents: Boolean(m.runAgents),
     lastSeenAt: m.lastSeenAt ?? null,
-    online: Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS)
+    online: Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS),
+    maxConcurrent: m.maxConcurrent ?? null,
+    blockedReason: m.blockedReason ?? null
   }))
 
   const projects: QuiboProjectSummary[] = []
@@ -154,6 +158,7 @@ export function mapOnlineSnapshot(input: {
     claims,
     machines,
     projects,
+    unread: input.unread,
     syncedAt: input.syncedAt
   }
 }

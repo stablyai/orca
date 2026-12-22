@@ -3995,7 +3995,8 @@ var METHODS = {
     update: true,
     comment: true,
     comments: true,
-    history: true
+    history: true,
+    repeatedFailures: true
   },
   members: {
     list: true,

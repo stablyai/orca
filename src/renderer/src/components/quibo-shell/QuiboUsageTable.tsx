@@ -20,7 +20,7 @@ function formatUsd(amount: number, intlLocale: string): string {
   return amount > 0 && amount < 0.01 ? `< ${format(0.01)}` : format(amount)
 }
 
-function NotKnown(): React.JSX.Element {
+export function NotKnown(): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className="text-muted-foreground">{t('quibo.shell.factory.notKnown', 'Not known')}</span>

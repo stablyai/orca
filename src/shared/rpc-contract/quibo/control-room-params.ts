@@ -31,6 +31,12 @@ export const QuiboGetUsageParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboGetRepeatedFailuresParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1)
+  })
+)
+
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboLaunchTicketArgs = z.infer<typeof QuiboLaunchTicketParams>

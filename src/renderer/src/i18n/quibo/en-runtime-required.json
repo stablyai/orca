@@ -456,6 +456,24 @@
         "unknownStatus_one": "{{count}} ticket has a status this version does not know, so it is not shown.",
         "unknownStatus_other": "{{count}} tickets have a status this version does not know, so they are not shown."
       },
+      "factoryHealth": {
+        "approvalWait_one": "{{count}} ticket waits for an approval",
+        "approvalWait_other": "{{count}} tickets wait for an approval",
+        "budgetWait_one": "{{count}} ticket waits for budget",
+        "budgetWait_other": "{{count}} tickets wait for budget",
+        "heldWait_one": "The engine holds {{count}} ticket",
+        "heldWait_other": "The engine holds {{count}} tickets",
+        "keepFailing_one": "{{count}} ticket keeps failing",
+        "keepFailing_other": "{{count}} tickets keep failing",
+        "needsOwner_one": "{{count}} ticket stopped for a person",
+        "needsOwner_other": "{{count}} tickets stopped for a person",
+        "queueLength_one": "{{count}} ticket waiting",
+        "queueLength_other": "{{count}} tickets waiting",
+        "slotsFull_one": "All {{total}} agent slots are in use and {{count}} ticket waits for one",
+        "slotsFull_other": "All {{total}} agent slots are in use and {{count}} tickets wait for one",
+        "stuck_one": "{{count}} ticket waits although a slot is free",
+        "stuck_other": "{{count}} tickets wait although a slot is free"
+      },
       "fleet": {
         "hosts_one": "{{count}} host",
         "hosts_other": "{{count}} hosts"

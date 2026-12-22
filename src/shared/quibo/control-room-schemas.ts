@@ -47,6 +47,8 @@ export const QuiboEngineTicketSchema = lazyZodSchema(() =>
     status: z.string(),
     reason: z.string().nullable(),
     workflowName: z.string().nullable(),
+    // Older hosts do not send it.
+    createdAt: z.string().optional(),
     updatedAt: z.string(),
     // Older engines and hosts do not send it.
     facts: QuiboTicketFactsSchema.nullish().catch(null)
@@ -89,7 +91,10 @@ export const QuiboMachineSummarySchema = lazyZodSchema(() =>
     kind: z.enum(['computer', 'cloud']).nullish().catch(null),
     runAgents: z.boolean(),
     lastSeenAt: z.string().nullable(),
-    online: z.boolean()
+    online: z.boolean(),
+    // Null when the engine reports none; missing from older hosts.
+    maxConcurrent: z.number().nullable().optional(),
+    blockedReason: z.string().nullable().optional()
   })
 )
 
@@ -117,6 +122,8 @@ export const QuiboOrgSnapshotSchema = lazyZodSchema(() =>
     claims: z.array(QuiboAgentClaimSchema),
     machines: z.array(QuiboMachineSummarySchema),
     projects: z.array(QuiboProjectSummarySchema),
+    // Lists that are empty because reading them failed; older hosts do not send it.
+    unread: z.array(z.string()).optional(),
     syncedAt: z.string()
   })
 )
@@ -200,6 +207,27 @@ export const QuiboUsageReportSchema = lazyZodSchema(() =>
       model: QuiboUsageGroupsSchema,
       week: QuiboUsageGroupsSchema
     }),
+    /** The engine or the computer does not have this call yet. */
+    z.object({ status: z.literal('needs-update'), part: z.enum(['engine', 'computer']) }),
+    z.object({ status: z.literal('unavailable'), error: z.string() })
+  ])
+)
+
+export const QuiboRepeatedFailuresSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      ticketId: z.string(),
+      failures: z.number(),
+      lastFailedAt: z.string(),
+      lastStep: z.string().nullable(),
+      lastError: z.string().nullable()
+    })
+  )
+)
+
+export const QuiboFailureReportSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({ status: z.literal('ready'), failures: QuiboRepeatedFailuresSchema }),
     /** The engine or the computer does not have this call yet. */
     z.object({ status: z.literal('needs-update'), part: z.enum(['engine', 'computer']) }),
     z.object({ status: z.literal('unavailable'), error: z.string() })

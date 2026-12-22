@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   QuiboActionResultSchema,
+  QuiboFailureReportSchema,
   QuiboMachineHealthSchema,
   QuiboOrgSnapshotSchema,
   QuiboOrgSummarySchema,
@@ -13,6 +14,7 @@ import {
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   QuiboActionResult,
+  QuiboFailureReport,
   QuiboMachineHealth,
   QuiboOrgSnapshot,
   QuiboOrgSummary,
@@ -85,6 +87,22 @@ export async function getQuiboUsageRpc(
   try {
     return QuiboUsageReportSchema.parse(
       await callRuntimeRpc<unknown>(target, 'quibo.getUsage', args, READ_TIMEOUT)
+    )
+  } catch (error) {
+    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return { status: 'needs-update', part: 'computer' }
+    }
+    throw error
+  }
+}
+
+export async function getQuiboRepeatedFailuresRpc(
+  target: RuntimeClientTarget,
+  orgName: string
+): Promise<QuiboFailureReport> {
+  try {
+    return QuiboFailureReportSchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.getRepeatedFailures', { orgName }, READ_TIMEOUT)
     )
   } catch (error) {
     if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {

@@ -18,7 +18,8 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     update: [3, 3],
     comment: [2, 2],
     comments: [1, 1],
-    history: [1, 1]
+    history: [1, 1],
+    repeatedFailures: [1, 1]
   },
   members: {
     list: [0, 0],

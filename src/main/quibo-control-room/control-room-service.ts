@@ -148,14 +148,25 @@ export async function getQuiboOrgSnapshot(
       syncedAt
     )
   }
+  const unread: string[] = []
+  const emptyIfUnread = (list: string) => (): [] => {
+    unread.push(list)
+    return []
+  }
   try {
     const [connectInfo, rawTickets, rawApprovals, rawClaims, rawMachines, rawProjects] =
       await Promise.all([
         engineConnect(org.engineUrl, token),
         engineRpc(org.engineUrl, token, 'tickets.list', EngineTicketsSchema),
-        engineRpc(org.engineUrl, token, 'approvals.list', EngineApprovalsSchema).catch(() => []),
-        engineRpc(org.engineUrl, token, 'claims.list', EngineClaimsSchema).catch(() => []),
-        engineRpc(org.engineUrl, token, 'machines.list', EngineMachinesSchema).catch(() => []),
+        engineRpc(org.engineUrl, token, 'approvals.list', EngineApprovalsSchema).catch(
+          emptyIfUnread('approvals')
+        ),
+        engineRpc(org.engineUrl, token, 'claims.list', EngineClaimsSchema).catch(
+          emptyIfUnread('claims')
+        ),
+        engineRpc(org.engineUrl, token, 'machines.list', EngineMachinesSchema).catch(
+          emptyIfUnread('machines')
+        ),
         engineRpc(org.engineUrl, token, 'members.projects', EngineProjectsSchema).catch(() => [])
       ])
     return mapOnlineSnapshot({
@@ -168,6 +179,7 @@ export async function getQuiboOrgSnapshot(
       rawClaims,
       rawMachines,
       rawProjects,
+      unread,
       syncedAt
     })
   } catch (error) {
