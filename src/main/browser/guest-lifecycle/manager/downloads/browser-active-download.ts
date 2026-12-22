@@ -6,6 +6,23 @@ import type { BrowserClientDownloadRoute } from '../../../client-hosts/file-tran
 
 export type BrowserDownloadDoneState = 'completed' | 'cancelled' | 'interrupted'
 
+/** Where a tab's download goes when nothing claimed it, and who hears it finish. */
+export type StandingDownloadClaim = {
+  savePath: string
+  /** Where the person is told it went; savePath, and its file name, stay private. */
+  label: string
+  /** At completion, resolves to a refusal reason or null if the destination can receive the file. */
+  confirm?: () => Promise<string | null>
+  finish: (event: BrowserDownloadFinishedEvent) => void
+}
+
+export type StandingDownloadClaimResolver = (download: {
+  browserTabId: string
+  filename: string
+  /** The page (or popup) that started the download, so a claim can trust only its own document. */
+  documentUrl: string
+}) => StandingDownloadClaim | null
+
 export type ActiveDownload = {
   downloadId: string
   guestWebContentsId: number

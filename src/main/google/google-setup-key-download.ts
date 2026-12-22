@@ -12,7 +12,7 @@ import {
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
-import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
+import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-active-download'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
@@ -76,7 +76,11 @@ export type GoogleSetupKeyDownloadStart = {
   documentUrl: string
 }
 
-type ClaimingRun = { first: GoogleSetupRun; ids: string[] }
+type ClaimingRun = {
+  first: GoogleSetupRun
+  saved: () => Promise<GoogleSetupRun | null>
+  confirm: () => Promise<string | null>
+}
 
 // Capture the candidates now. A later restart in the same tab must not inherit this download.
 function claimingRun(
@@ -93,9 +97,30 @@ function claimingRun(
     return null
   }
   const [run] = onPage
-  return start.workspaceId !== null && deps.botWorkspace(run.botId) === start.workspaceId
-    ? { first: run, ids: onPage.map(({ id }) => id) }
-    : null
+  if (start.workspaceId === null || deps.botWorkspace(run.botId) !== start.workspaceId) {
+    return null
+  }
+  const ids = onPage.map(({ id }) => id)
+  // Confirm and import against one decision, once the download finishes and pending changes settle.
+  let owner: Promise<GoogleSetupRun | null> | undefined
+  const saved = (): Promise<GoogleSetupRun | null> => {
+    owner ??= deps
+      .saved(run.botId)
+      .then((candidate) =>
+        candidate && candidate.browserPageId === run.browserPageId && ids.includes(candidate.id)
+          ? candidate
+          : null
+      )
+    return owner
+  }
+  return {
+    first: run,
+    saved,
+    confirm: async () =>
+      (await saved())
+        ? null
+        : 'Google setup could not accept this download. Try again from the setup tab.'
+  }
 }
 
 /** The downloaded key's bytes in staging: read once, then always removed. */
@@ -131,6 +156,7 @@ export function googleSetupKeyDownloadClaim(
     return {
       savePath,
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
+      confirm: run.confirm,
       finish: (event) =>
         void takeKey(
           deps,
@@ -156,6 +182,7 @@ export function googleSetupClientDownloadClaimant(
       maxBytes: GOOGLE_CLIENT_FILE_MAX_BYTES,
       // The desktop shows where it went; the key itself is never saved in the workspace.
       label: GOOGLE_SETUP_DOWNLOAD_LABEL,
+      confirm: run.confirm,
       take: (download) => {
         const file: KeyFile = {
           read: async () => ('bytes' in download ? download.bytes.toString('utf8') : null),
@@ -208,8 +235,8 @@ async function takeKey(
       )
   let outcome: { ok: true } | { ok: false; reason: string } | null = null
   try {
-    const saved = await deps.saved(armed.botId)
-    if (!saved || saved.browserPageId !== armed.browserPageId || !claim.ids.includes(saved.id)) {
+    const saved = await claim.saved()
+    if (!saved) {
       return
     }
     armed = saved

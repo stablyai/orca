@@ -266,10 +266,13 @@ export abstract class BrowserManagerDownloadLifecycle extends BrowserManagerDown
     download.terminalEvent = event
     download.onFinished?.(event)
     if (download.browserTabId) {
-      this.sendDownloadStarted(downloadId)
-      this.sendDownloadFinished(download.browserTabId, event)
-      this.downloadsById.delete(downloadId)
-      this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
+      try {
+        this.sendDownloadStarted(downloadId)
+        this.sendDownloadFinished(download.browserTabId, event)
+      } finally {
+        this.downloadsById.delete(downloadId)
+        this.releaseRetiredDownloadRenderer(download.browserTabId, rendererOwner)
+      }
     }
   }
 

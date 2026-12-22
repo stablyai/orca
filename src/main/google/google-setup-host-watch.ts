@@ -3,7 +3,7 @@
 // installs this once with its own browser adapter (in-process Electron or out-of-process engine).
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { setPageTextWithheld } from '../browser/agent-browser/agent-browser-withheld-page-text'
-import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
+import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-active-download'
 import { setClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { resolveGoogleConnect } from './google-connect-slot'

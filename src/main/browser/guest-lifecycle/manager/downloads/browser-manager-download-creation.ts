@@ -8,7 +8,11 @@ import {
   takeClaimedBrowserDownloadRoute
 } from '../../../client-hosts/file-transfers/browser-client-download-routing'
 import { safeOrigin } from '../../browser-event-origin'
-import type { ActiveDownload, BrowserDownloadDoneState } from './browser-active-download'
+import type {
+  ActiveDownload,
+  BrowserDownloadDoneState,
+  StandingDownloadClaimResolver
+} from './browser-active-download'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import { BrowserManagerQueries } from '../browser-manager-queries'
 
@@ -17,21 +21,6 @@ export type BrowserDownloadClaim = {
   finished: Promise<BrowserDownloadFinishedEvent>
   release: () => void
 }
-
-/** Where a tab's download goes when nothing claimed it, and who hears it finish. */
-export type StandingDownloadClaim = {
-  savePath: string
-  /** Where the person is told it went; savePath, and its file name, stay private. */
-  label: string
-  finish: (event: BrowserDownloadFinishedEvent) => void
-}
-
-export type StandingDownloadClaimResolver = (download: {
-  browserTabId: string
-  filename: string
-  /** The page (or popup) that started the download, so a claim can trust only its own document. */
-  documentUrl: string
-}) => StandingDownloadClaim | null
 
 type PendingDownloadClaim = {
   clickedGuestWebContentsId: number
@@ -308,17 +297,23 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     const doneHandler = (_event: Electron.Event, state: BrowserDownloadDoneState): void => {
       const status: BrowserDownloadFinishedEvent['status'] =
         state === 'completed' ? 'completed' : state === 'cancelled' ? 'canceled' : 'failed'
-      const failure =
-        status === 'failed'
-          ? state === 'interrupted'
-            ? 'Download was interrupted.'
-            : 'Download failed.'
-          : null
+      const message = state === 'interrupted' ? 'Download was interrupted.' : 'Download failed.'
+      const failure = status === 'failed' ? message : null
       if (download.clientRoute) {
         void this.settleClientHostedDownload(download, status, failure)
-        return
+      } else if (status === 'completed' && standing?.confirm) {
+        void standing
+          .confirm()
+          .catch(() => 'Download failed.')
+          .then((reason) =>
+            this.finishDownloadInternal(downloadId, reason ? 'failed' : 'completed', reason)
+          )
+          .catch((error: unknown) =>
+            console.warn('[browser-download] Could not report the claimed download.', error)
+          )
+      } else {
+        this.finishDownloadInternal(downloadId, status, failure)
       }
-      this.finishDownloadInternal(download.downloadId, status, failure)
     }
     download.cleanup = (): void => {
       try {

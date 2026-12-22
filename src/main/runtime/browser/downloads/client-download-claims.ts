@@ -27,6 +27,8 @@ type ClientDownloadClaimBase = {
 }
 
 export type BufferedClientDownloadClaim = ClientDownloadClaimBase & {
+  /** A provisional destination can refuse the handoff while it is still cancelable. */
+  confirm?: () => Promise<string | null>
   /** Receives the whole download, or why it never arrived; called exactly once. */
   take(download: { bytes: Buffer } | { reason: string }): Promise<void>
 }
@@ -97,11 +99,7 @@ export function claimNextClientDownload(
 
 const SETTLED_ERROR = 'browser_client_download_transfer_settled'
 
-type ClaimOutcome =
-  | { bytes: Buffer }
-  | { committed: true }
-  | { error: unknown }
-  | { reason: string }
+type ClaimOutcome = Parameters<ClientDownloadClaim['take']>[0]
 
 const keyOf = (browserPageId: string, transferId: string): string =>
   `${browserPageId}\0${transferId}`
@@ -222,21 +220,19 @@ export function beginClientDownload(
   return true
 }
 
+type Chunk = { pageHostGeneration: number; contentBase64: string; offset: number; final: boolean }
+
 /** null when the transfer wasn't claimed; otherwise the write's acknowledgement. */
-export async function writeClaimedClientDownload(chunk: {
-  browserPageId: string
-  transferId: string
-  pageHostGeneration: number
-  contentBase64: string
-  offset: number
-  final: boolean
-}): Promise<{ workspaceRelativePath?: string } | null> {
+export async function writeClaimedClientDownload(
+  chunk: Chunk & { browserPageId: string; transferId: string },
+  isCurrent?: () => boolean
+): Promise<{ workspaceRelativePath?: string } | null> {
   const key = keyOf(chunk.browserPageId, chunk.transferId)
   if (settled.has(key)) {
     throw new Error(SETTLED_ERROR)
   }
   const entry = pending.get(key)
-  return entry ? serialize(entry, () => writeEntryChunk(entry, chunk)) : null
+  return entry ? serialize(entry, () => writeEntryChunk(entry, chunk, isCurrent)) : null
 }
 
 async function finish(
@@ -252,7 +248,8 @@ async function finish(
 
 async function writeEntryChunk(
   entry: Pending,
-  chunk: { pageHostGeneration: number; contentBase64: string; offset: number; final: boolean }
+  chunk: Chunk,
+  isCurrent?: () => boolean
 ): Promise<{ workspaceRelativePath?: string }> {
   assertLive(entry)
   if (
@@ -263,6 +260,15 @@ async function writeEntryChunk(
     await cleanupSink(entry)
     void handOver(entry, { reason: 'the download stream broke.' })
     throw new Error('browser_client_download_transfer_stale')
+  }
+  if (chunk.final && 'confirm' in entry.claim && entry.claim.confirm) {
+    const refusal = await entry.claim.confirm().catch(() => 'Download failed.')
+    assertLive(entry)
+    if (refusal || isCurrent?.() === false) {
+      const reason = refusal ?? 'the page closed before the download finished.'
+      void handOver(entry, { reason })
+      throw new Error(reason)
+    }
   }
   const bytes = Buffer.from(chunk.contentBase64, 'base64')
   const nextReceived = entry.received + bytes.byteLength

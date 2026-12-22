@@ -152,7 +152,14 @@ export const BROWSER_CLIENT_FILE_CHANNEL_METHODS = [
     params: BrowserClientFileChannelWriteParams,
     handler: async (params, context) => {
       const page = requireFileChannelPage(params, context)
-      const claimed = await writeClaimedClientDownload(params)
+      const claimed = await writeClaimedClientDownload(params, () => {
+        // A page can retire while a claim waits for a destination, before its abort can arrive.
+        try {
+          return requireFileChannelPage(params, context).workspaceId === page.workspaceId
+        } catch {
+          return false
+        }
+      })
       if (claimed) {
         return { accepted: true as const, ...claimed }
       }
