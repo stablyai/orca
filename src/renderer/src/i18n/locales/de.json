@@ -11401,12 +11401,10 @@
         "MobilePane": {
           "dd3cd78d04": "Mit Orca Mobile scannen",
           "ee56f1c7e4": "Terminalgröße nach Verlassen der mobilen App",
-          "3939fd062c": "Beim Widerrufen des Gerätezugriffs wird die Verbindung sofort getrennt.",
+          "3939fd062c": "Beim Entfernen eines Smartphones wird die Verbindung sofort getrennt.",
           "254a6d09e4": "Gekoppelt",
           "e778ecb209": "Oder diesen Code in die mobile App einfügen:",
           "310924ad2c": "Diesen Code mit der mobilen Orca-App scannen. Jeder Code erstellt einen eindeutigen Geräte-Token.",
-          "870e1b5ca5": "Gerätezugriff konnte nicht widerrufen werden",
-          "2e3dd0bc29": "Gerätezugriff widerrufen",
           "711231348f": "Kopplungscode konnte nicht kopiert werden",
           "e3c427e020": "Erstellen des QR-Codes fehlgeschlagen",
           "d714614dbf": "Aktualisieren der Netzwerkschnittstellen fehlgeschlagen",
@@ -11415,8 +11413,8 @@
           "c474aa09d8": "Nach 1 Minute",
           "aa1263e881": "Smartphone-Größe beibehalten (Standard)",
           "6436e56546": "QR-Code für die mobile Kopplung",
-          "1b1b70279a": "Noch keine Geräte gekoppelt.",
-          "1592afcc7a": "Noch keine Geräte gekoppelt. Den QR-Code mit der mobilen Orca-App scannen.",
+          "1b1b70279a": "Noch keine Smartphones gekoppelt.",
+          "1592afcc7a": "Noch keine Smartphones gekoppelt. Den QR-Code mit der mobilen Orca-App scannen.",
           "pairingQrError": "Dieser Kopplungscode konnte nicht als QR-Code dargestellt werden. Stattdessen in Orca Mobile kopieren.",
           "pairingCodeReady": "Kopplungscode bereit",
           "copyPairingCode": "Kopplungscode kopieren",
@@ -11425,7 +11423,7 @@
           "codeRefreshesAutomatically": "Der Code wird automatisch erneuert. Ein kopierter Code funktioniert bis zu 10 Minuten.",
           "legacyEncryption": "Verwendet ältere Verschlüsselung. Aktualisiere die Orca-App auf diesem Gerät.",
           "olderPairingMethod": "Verwendet eine ältere Kopplungsmethode. Aktualisiere die Orca-App auf diesem Telefon.",
-          "5f539ff331": "Gekoppelte Geräte"
+          "5f539ff331": "Gekoppelte Smartphones"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "App Store",
@@ -11436,7 +11434,9 @@
           "174f4a3c6d": "Terminals und Agenten vom Smartphone aus steuern.",
           "682293cadf": "Die Orca Mobile-Schaltfläche oben in der linken Seitenleiste anzeigen.",
           "d4f2b65f30": "Die Orca Mobile-Verknüpfung in der Seitenleiste anzeigen.",
-          "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen"
+          "49089c92b3": "Schaltfläche „Orca Mobile“ anzeigen",
+          "signInOutro": ", dann melde dich unten an oder kopple es.",
+          "accountAccessNote": "Smartphones, die bei deinem Konto angemeldet sind, können diesen Computer öffnen."
         },
         "NotificationsPane": {
           "2772d2f257": "Benachrichtigungen überspringen, wenn der auslösende Worktree bereits sichtbar ist.",
@@ -18878,8 +18878,8 @@
           "0d9b33299e": "App herunterladen.",
           "92ddfdfa1f": "Schritt 1 von 2",
           "ff48d9d520": "Weiteres Gerät koppeln",
-          "f9cbf4bb53": "Gerätezugriff widerrufen",
-          "34f878d04f": "Zugriff für {{value0}} widerrufen",
+          "f9cbf4bb53": "Smartphone entfernen",
+          "34f878d04f": "{{value0}} entfernen",
           "94829abdb1": "Gekoppelt",
           "266c18c105": "Orca Mobile öffnen, um die Arbeit fortzusetzen, oder ein weiteres Gerät koppeln.",
           "5410d55d79": "Orca Mobile",
@@ -18916,8 +18916,6 @@
           "6a66e38943": "Kopplungscode konnte nicht kopiert werden",
           "3c1f7168bb": "Kopplungscode kopiert",
           "4c8bd11c1a": "Kopplungscode konnte nicht generiert werden",
-          "4e1eb5d55c": "Gerätezugriff konnte nicht widerrufen werden",
-          "255372e6e8": "Gerätezugriff widerrufen",
           "diagnosticsCopyFailed": "Diagnosedaten konnten nicht kopiert werden"
         },
         "MobilePageToolbar": {
@@ -19046,32 +19044,38 @@
           "dismiss": "Schließen",
           "revokedTitle": "Zugriff widerrufen",
           "revokedOfferBody": "Dieser Kopplungslink kann nicht mehr verwendet werden.",
-          "revokedDeviceBody": "{{deviceName}} wurde getrennt und kann sich nicht mehr verbinden.",
           "cliMobileTitle": "Mobil-Kopplungslink erstellt",
           "cliRuntimeTitle": "Remote-Zugriffslink erstellt",
-          "pairedMobileTitle": "Smartphone gekoppelt",
+          "pairedMobileTitle": "Smartphone verbunden",
           "pairedRuntimeTitle": "Remote-Client gekoppelt",
-          "cliBadge": "CLI",
-          "localBadge": "Dieser Computer",
-          "relayBadge": "Relay",
           "cliBody": "Über die Befehlszeile auf diesem Computer erstellt. Widerrufe ihn, wenn du <code>orca pair</code> nicht ausgeführt hast.",
-          "pairedLoopbackBody": "{{deviceName}} hat sich von diesem Computer aus verbunden. Widerrufe den Zugriff, falls das unerwartet war.",
-          "pairedPublicBody": "{{deviceName}} hat sich über ein externes Netzwerk verbunden. Widerrufe den Zugriff, falls das unerwartet war.",
           "pairedRelayBody": "{{deviceName}} hat sich über Orca Relay verbunden.",
           "pairedLocalNetworkBody": "{{deviceName}} hat sich in deinem lokalen Netzwerk verbunden.",
           "revokeError": "Zugriff konnte nicht widerrufen werden. Öffne die Einstellungen, um verbundene Geräte zu prüfen.",
           "manage": "Verwalten",
           "revoking": "Wird widerrufen…",
           "revoke": "Widerrufen",
-          "publicBadge": "Externes Netzwerk",
           "defaultDeviceName": "Ein Gerät",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} hat sich über Tailnet verbunden.",
-          "okay": "Okay"
+          "okay": "Okay",
+          "accountPhoneBody": "{{deviceName}} hat sich über dein Orca-Konto verbunden.",
+          "cliManageBody": "Über die Befehlszeile auf diesem Computer erstellt. Wenn du <code>orca pair</code> nicht ausgeführt hast, wähle „Verwalten“.",
+          "loopbackManageBody": "{{deviceName}} hat sich von diesem Computer aus verbunden. Wenn du das nicht erwartet hast, wähle „Verwalten“.",
+          "publicManageBody": "{{deviceName}} hat sich aus einem externen Netzwerk verbunden. Wenn du das nicht erwartet hast, wähle „Verwalten“."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Lokale Verbindung",
           "relayOnly": "Nur Relay: Beim Koppeln wird dieser Computer nicht für dein WLAN oder Tailscale-Netzwerk geöffnet."
+        },
+        "phoneRemoval": {
+          "title": "{{deviceName}} entfernen?",
+          "description": "Es wird von Orca abgemeldet und kann deine Computer nicht mehr öffnen.",
+          "remove": "Entfernen",
+          "removedHere": "Von diesem Computer entfernt",
+          "stillSignedIn": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter.",
+          "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
+          "removed": "Smartphone entfernt",
+          "notRemoved": "Smartphone konnte nicht entfernt werden"
         }
       },
       "gitlab": {
