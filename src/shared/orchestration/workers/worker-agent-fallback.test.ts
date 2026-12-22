@@ -28,7 +28,7 @@ describe('parseWorkerFallbackAgents', () => {
     expect(parseWorkerFallbackAgents(['gemini:opus'])).toMatchObject({
       error: expect.stringContaining('no model "opus"')
     })
-    expect(parseWorkerFallbackAgents(['claude:haiku@high'])).toMatchObject({
+    expect(parseWorkerFallbackAgents(['gemini:gemini-2.5-pro@high'])).toMatchObject({
       error: expect.stringContaining('does not offer effort')
     })
     // A configured alias has no catalog until it resolves, so its effort is checked then.
