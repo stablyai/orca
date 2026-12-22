@@ -8,6 +8,7 @@ export type SessionState = {
   consecutiveTimeouts: number
   // Only routes confirmed by the current helper.
   activeInterceptPatterns: Set<string>
+  rawRoutes?: Set<string>
   // Only the last batch can lose its acknowledgement before a failed enable stops.
   unconfirmedRoutes?: Set<string>
   activeCapture: boolean

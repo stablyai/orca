@@ -36,8 +36,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     // Routes outlive a freed guest but not a closed page.
     this.retargetRouting(browserPageId, null)
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
-    await this.destroySession(sessionName)
     this.pageInterceptPatterns.delete(sessionName)
+    await this.destroySession(sessionName)
   }
 
   /** The agent routed requests or is capturing HAR on this page; freeing the page would drop both. */
@@ -47,69 +47,69 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     return session?.activeCapture === true || this.pageInterceptPatterns.has(sessionName)
   }
 
-  protected async syncRoutes(
-    name: string,
-    routes?: Set<string>,
-    signal?: AbortSignal
-  ): Promise<void> {
-    const session = this.requireLiveSession(name)
-    const assertCurrent = () => this.requireLiveSession(name, session)
-    const enabled = this.pageInterceptPatterns.get(name) ?? new Set<string>()
+  protected async syncRoutes(key: string, next?: Set<string>, signal?: AbortSignal): Promise<void> {
+    const session = this.requireLiveSession(key)
+    const assertCurrent = () => this.requireLiveSession(key, session)
+    const enabled = this.pageInterceptPatterns.get(key) ?? new Set<string>()
     const active = session.activeInterceptPatterns
     const run = (commands: string[][]): Promise<unknown> => {
       assertCurrent()
       throwIfSignalAborted(signal)
-      return this.execAgentBrowser(name, ['batch', '--bail'], {
+      return this.execAgentBrowser(key, ['batch', '--bail'], {
         cliArgv: true,
         signal,
         skipInterceptRestore: true,
         stdinText: agentBrowserBatchInput(...commands)
       })
     }
-    const prefix = routes ? '' : 'Route restore failed. Retry or run orca intercept disable. '
+    const prefix = 'Route update failed. Retry or run orca intercept disable. '
     const commandError = (message: string) =>
-      this.createCommandError(name, prefix + message, classifyErrorCode(message))
+      this.createCommandError(key, prefix + message, classifyErrorCode(message))
     if (session.unconfirmedRoutes?.size) {
       await applyInterceptPatterns('unroute', session.unconfirmedRoutes, run, commandError)
       session.unconfirmedRoutes = undefined
     }
     await applyInterceptPatterns(
       'route',
-      routes ?? enabled,
+      next ?? enabled,
       run,
       commandError,
       (pattern) => {
         assertCurrent()
         active.add(pattern)
         enabled.add(pattern)
-        this.pageInterceptPatterns.set(name, enabled)
+        this.pageInterceptPatterns.set(key, enabled)
       },
       active,
       (patterns) => {
-        session.unconfirmedRoutes = new Set(patterns.filter((pattern) => !enabled.has(pattern)))
+        const unknown = (p: string) => !enabled.has(p) && !session.rawRoutes?.has(p)
+        session.unconfirmedRoutes = new Set(patterns.filter(unknown))
       }
     )
-    if (routes && enabled.size > routes.size) {
+    if (next && enabled.size > next.size) {
       await applyInterceptPatterns(
         'unroute',
         enabled,
         run,
         commandError,
-        (pattern) => assertCurrent().activeInterceptPatterns.delete(pattern),
-        routes,
+        (pattern) => {
+          assertCurrent().activeInterceptPatterns.delete(pattern)
+          session.rawRoutes?.delete(pattern)
+        },
+        next,
         (patterns) => patterns.forEach((pattern) => active.delete(pattern))
       )
     }
     // A partial replay can cross the idle deadline after skipping previously installed globs.
-    if (assertCurrent().activeInterceptPatterns.size < (routes ?? enabled).size) {
+    if (assertCurrent().activeInterceptPatterns.size < (next ?? enabled).size) {
       throw this.createCommandError(
-        name,
+        key,
         'The browser helper restarted while installing routes. Retry the command or run orca intercept disable.',
         'browser_error'
       )
     }
-    if (routes) {
-      this.pageInterceptPatterns.set(name, routes)
+    if (next) {
+      this.pageInterceptPatterns.set(key, next)
     }
   }
 

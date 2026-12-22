@@ -162,7 +162,8 @@ export async function updateRoutesFromExec(
   active: Set<string>,
   assertCurrent: () => { unconfirmedRoutes?: Set<string> }
 ): Promise<{ enabled: Set<string>; active?: Set<string> } | undefined> {
-  const pending = assertCurrent().unconfirmedRoutes
+  const session = assertCurrent()
+  const pending = session.unconfirmedRoutes
   const operand = args[0] === 'network' ? args[2]?.toWellFormed() : undefined
   if (args[0] === 'network' && args[1] === 'route' && operand) {
     pending?.delete(operand)
@@ -183,6 +184,7 @@ export async function updateRoutesFromExec(
     removed.add(operand)
   } else if (args[0] === 'batch' && Array.isArray(result)) {
     const unconfirmed = new Set<string>()
+    const uncertainRoutes = new Set<string>()
     let unconfirmedAll = false
     // Read backwards so a later plain route protects its earlier unroute in the same batch.
     let batch: ReturnType<typeof extractBatchSteps> | undefined
@@ -223,7 +225,15 @@ export async function updateRoutesFromExec(
         continue
       }
       if (uncertain) {
-        if (action === 'unroute') {
+        if (action === 'route') {
+          if (
+            pattern &&
+            (enabled.has(pattern) || pending?.has(pattern)) &&
+            !reinstalled.has(pattern)
+          ) {
+            uncertainRoutes.add(pattern)
+          }
+        } else {
           if (pattern === undefined) {
             unconfirmedAll = true
             active.clear()
@@ -235,16 +245,25 @@ export async function updateRoutesFromExec(
         continue
       }
       pending?.delete(pattern)
-      if (action === 'route' && command.length === 3 && pattern && enabled.has(pattern)) {
+      if (action === 'route' && pattern) {
+        uncertainRoutes.delete(pattern)
+        if (command.length !== 3 || !enabled.has(pattern)) {
+          continue
+        }
         reinstalled.add(pattern)
         if (!unconfirmedAll && !unconfirmed.has(pattern)) {
           active.add(pattern)
         }
       } else if (action === 'unroute') {
         if (pattern === undefined) {
-          pending?.clear()
+          // A later route may have landed even though its reply was lost.
+          session.unconfirmedRoutes = uncertainRoutes
           cleared = true
           break
+        }
+        if (uncertainRoutes.has(pattern)) {
+          session.unconfirmedRoutes ??= new Set()
+          session.unconfirmedRoutes.add(pattern)
         }
         if (enabled.has(pattern) && !reinstalled.has(pattern)) {
           removed.add(pattern)

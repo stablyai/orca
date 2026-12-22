@@ -204,6 +204,7 @@ export abstract class AgentBrowserBridgeState {
     if (session?.proxy === proxy) {
       // Delayed acknowledgments may still write to the previous connection's set.
       session.activeInterceptPatterns = new Set()
+      session.rawRoutes = undefined
       session.hasDeltaBaseline = false
     }
   }

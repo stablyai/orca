@@ -1,3 +1,4 @@
+import { recordRawRoutes } from '../protocol/agent-browser-raw-routes'
 import { execFile } from 'node:child_process'
 import { forgetUnconfirmedUnroutes, isInterceptRecovery } from '../protocol/agent-browser-intercept'
 import type { WebContents } from 'electron'
@@ -125,6 +126,11 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
+    const rawRoutes =
+      !execOptions?.skipInterceptRestore &&
+      (commandArgs[0] === 'batch' || commandArgs[0] === 'network')
+        ? (session.rawRoutes ??= new Set<string>())
+        : undefined
     let translated: ReturnType<typeof translateResult>
     try {
       const stdout = await this.runAgentBrowserCommand(
@@ -155,6 +161,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    if (rawRoutes) {
+      await recordRawRoutes(commandArgs, translated.result, rawRoutes)
+    }
     session.offline =
       (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
