@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { WindowDrop } from '@/lib/workspace/ownership/window-drop-answer'
 import {
   isOutsideDropWindow,
   useWindowDropHighlightTracker
@@ -8,10 +9,7 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { DraggedWorktreeCopies } from '../../worktree-list/drag/dragged-worktree-copies'
-import {
-  dropWorkspacesOutsideWindow,
-  workspaceDropHighlightSource
-} from '../../worktree-list/drag/sidebar-window-drop'
+import { workspaceDropHighlightSource } from '../../worktree-list/drag/sidebar-window-drop'
 import type { SidebarDragPreview } from '../../worktree-list/drag/worktree-sidebar-pointer-drag-dom'
 
 export function workspaceCopiesOfKeys(worktreeKeys: readonly string[]): DraggedWorktreeCopies {
@@ -28,9 +26,7 @@ export function useWorkspaceKanbanCardWindowDrop(): {
     copies: DraggedWorktreeCopies,
     lifted: SidebarDragPreview | undefined
   ) => void
-  /** True when the release was outside, so no lane may take the cards. */
-  drop: (event: PointerEvent, copies: DraggedWorktreeCopies) => boolean
-  clear: () => void
+  clear: (drop?: WindowDrop) => void
 } {
   const tracker = useWindowDropHighlightTracker()
   return useMemo(
@@ -38,9 +34,9 @@ export function useWorkspaceKanbanCardWindowDrop(): {
       follow: (event, copies, lifted) => {
         // Between lanes the card stays in this window; its floating copy is made only once it leaves.
         const outside = isOutsideDropWindow(event.clientX, event.clientY)
-        if (outside && lifted) {
+        if (lifted) {
           // The card is see-through, which only reads well on a lane.
-          lifted.preview.style.background = 'var(--sidebar)'
+          lifted.preview.style.background = outside ? 'var(--sidebar)' : ''
         }
         tracker.update(
           event,
@@ -48,14 +44,7 @@ export function useWorkspaceKanbanCardWindowDrop(): {
           outside ? lifted : undefined
         )
       },
-      drop: (event, copies) => {
-        const windowDrop = dropWorkspacesOutsideWindow(event, copies)
-        if (windowDrop) {
-          tracker.clear(windowDrop)
-        }
-        return windowDrop !== false
-      },
-      clear: () => tracker.clear()
+      clear: (drop) => tracker.clear(drop)
     }),
     [tracker]
   )
