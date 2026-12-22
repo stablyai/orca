@@ -1,4 +1,5 @@
 import { worktreeRemovalLifetime } from '../../../workspaces/removal/worktree-removal-lifetime'
+import { assertWorktreeUnlockedForRemoval } from '../../../../shared/worktree/removal/removal'
 import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
 import { nativeWindowsMarkerMissing } from '../../../git/worktrees/removal/windows-worktree-removal'
 import { isCheckoutMarkerAbsentForArchiveHook } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
@@ -106,6 +107,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   publish: () => void
 }): Promise<RemoveWorktreeResult & { warning?: string }> {
   const { repo, registeredWorktree, localOptions } = args
+  assertWorktreeUnlockedForRemoval(registeredWorktree)
   const canonicalPath = registeredWorktree.path
   const hooks = await getEffectiveHooksAsync(repo)
   let warning: string | undefined
