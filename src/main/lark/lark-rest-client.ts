@@ -99,8 +99,8 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
-  authedGet(path: string): Promise<LarkRawRecord> {
-    return this.transport.authedJson('GET', path)
+  authedGet(path: string, options?: { maxRateLimitRetries?: number }): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path, undefined, options)
   }
   authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 

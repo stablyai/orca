@@ -5,6 +5,7 @@ import { SidebarBotsSectionContent } from './SidebarBotsSectionContent'
 export type SidebarBotsSectionProps = {
   onOpenBot: () => void
   reorderable?: boolean
+  standalone?: boolean
   /** True inside a popped-out bot or bot-tab window: scopes rows, search, options, and + to this window. */
   windowScoped?: boolean
   /** True when this window also renders a Projects section below or above Bots. */

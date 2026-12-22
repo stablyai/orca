@@ -96,7 +96,8 @@ describe('useBotSidebarReorder outside window drop batch snapshot', () => {
       (props: {
         selectedEntries: readonly BotSidebarSelectionEntry[]
         clearSelection: () => void
-      }) => useBotSidebarReorder(entries, { current: list }, true, true, undefined, props),
+      }) =>
+        useBotSidebarReorder(entries, { current: list }, true, true, () => {}, undefined, props),
       { initialProps: { selectedEntries: [entries[0], entries[1]], clearSelection: clearFirst } }
     )
 
