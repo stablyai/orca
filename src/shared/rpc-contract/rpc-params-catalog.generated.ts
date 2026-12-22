@@ -125,6 +125,7 @@ import {
   AddDataAccountParams,
   BeginClaudeSignInParams,
   ConsumeCodexResetCreditParams,
+  ContinueLimitedAgentsParams,
   FinishClaudeSignInParams,
   HostAccountSignInCodeParams,
   HostAccountSignInFlowParams,
@@ -138,6 +139,7 @@ import {
   SelectClaudeAccountParams,
   SelectCodexAccountForTargetParams,
   SelectDataAccountParams,
+  UsageLimitedAgentsParams,
   UseClaudeResetGrantParams
 } from './accounts/accounts-params'
 import { PrepareCodexForWslPaneParams } from './accounts/agent-hooks-params'
@@ -1453,6 +1455,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.beginClaudeSignIn': BeginClaudeSignInParams,
   'accounts.cancelClaudeSignIn': FinishClaudeSignInParams,
   'accounts.consumeCodexResetCredit': ConsumeCodexResetCreditParams,
+  'accounts.continueLimitedAgents': ContinueLimitedAgentsParams,
   'accounts.deepseekClearApiKey': null,
   'accounts.deepseekCredentialsStatus': null,
   'accounts.deepseekSaveApiKey': UsageCredentialApiKeyParams,
@@ -1481,6 +1484,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'accounts.setHostLaunchEnv': HostAccountLaunchEnvParams,
   'accounts.subscribe': null,
   'accounts.unsubscribe': AccountsUnsubscribeParams,
+  'accounts.usageLimitedAgents': UsageLimitedAgentsParams,
   'accounts.useClaudeResetGrant': UseClaudeResetGrantParams,
   'accounts.workerLoginClear': WorkerLoginClearParams,
   'accounts.workerLoginList': WorkerLoginListParams,

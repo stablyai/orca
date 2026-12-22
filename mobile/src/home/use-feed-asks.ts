@@ -6,7 +6,11 @@ import {
   type BotItem
 } from '../../../src/shared/bots/bot-items'
 import type { ActivityBotRow } from '../activity/activity-entries'
-import { isActivityItemCleared, useActivityItemClears } from '../activity/activity-item-clears'
+import {
+  botsWithClears,
+  isActivityItemCleared,
+  useActivityItemClears
+} from '../activity/activity-item-clears'
 import { useActivityBotItems } from '../activity/use-activity-bot-items'
 import { rowNeedsYou, type AgentListRow } from '../agents/agent-list-rows'
 import { itemQuestionLine } from '../bots/items/MobileBotItemRow'
@@ -27,10 +31,14 @@ export type FeedAsk =
       request: ConnectorAccessRequest
     }
 
+// One line each on Feed, so a glance holds them; Activity and the Bots tab read the rest.
+export const FEED_ASKS_SHOWN = 3
+
 /**
  * Everything waiting on you, newest first: chats stopped on a permission or a question, bot items that
- * need you, and people asking to use a bot. Home reads it once, so Feed, the Bots tab and its badge can
- * never disagree. `askingBotIds` are the bots with a row here: the strip marks exactly those.
+ * need you, and people asking to use a bot. On Feed, uncleared bot item-list reads are capped to
+ * `FEED_ASKS_SHOWN` while bots with phone-local clears share `useActivityBotCount`'s reads; passing
+ * `maxItemBots: null` reads every waiting bot (used while the Bots tab is active).
  */
 export function useFeedAsks(input: {
   agents: readonly AgentListRow[]
@@ -38,15 +46,30 @@ export function useFeedAsks(input: {
   clients: readonly { hostId: string; client: RpcClient }[]
   active: boolean
   now: number
-}): { asks: readonly FeedAsk[]; askingBotIds: ReadonlySet<string>; loading: boolean } {
+  /** Cap on uncleared bot item-list reads (`null` reads every waiting bot; defaults to `FEED_ASKS_SHOWN`). */
+  maxItemBots?: number | null
+}): {
+  asks: readonly FeedAsk[]
+  askingBotIds: ReadonlySet<string>
+  unfetchedAsks: number
+  unfetchedBots: number
+  loading: boolean
+} {
   const t = useMobileTranslation()
+  const clears = useActivityItemClears()
+  const alwaysRead = useMemo(() => botsWithClears(clears), [clears])
+  const maxItemBots = input.maxItemBots === undefined ? FEED_ASKS_SHOWN : input.maxItemBots
+  const itemsOptions = useMemo(
+    () => (maxItemBots === null ? undefined : { maxItemBots, alwaysRead }),
+    [maxItemBots, alwaysRead]
+  )
   const { askingBots, itemsByBot, loading } = useActivityBotItems(
     input.bots,
     input.clients,
     input.active,
-    null
+    null,
+    itemsOptions
   )
-  const clears = useActivityItemClears()
   const { agents, now } = input
   const listed = useMemo(() => {
     const asks: FeedAsk[] = []
@@ -78,7 +101,21 @@ export function useFeedAsks(input: {
         ask.kind === 'agent' ? (ask.row.entry.bot ? [ask.row.entry.bot.id] : []) : [ask.bot.bot.id]
       )
     )
-    return { asks, askingBotIds }
+    let unfetchedAsks = 0
+    let unfetchedBots = 0
+    for (const bot of askingBots) {
+      const count = bot.itemsNeedingYou ?? 0
+      // Any bot whose items have not landed yet (past cap, loading, failed, or idle) keeps its count
+      // and orange ring, matching useActivityBotCount without badge or face flicker.
+      if (count > 0 && itemsByBot.get(bot.key) === undefined) {
+        unfetchedAsks += count
+        if (!askingBotIds.has(bot.bot.id)) {
+          unfetchedBots += 1
+        }
+        askingBotIds.add(bot.bot.id)
+      }
+    }
+    return { asks, askingBotIds, unfetchedAsks, unfetchedBots }
   }, [agents, askingBots, itemsByBot, clears, now, t])
   return { ...listed, loading }
 }

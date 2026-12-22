@@ -210,7 +210,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       queriedRepos: RepoSummary[],
       taskPage = 0,
       isCurrent: () => boolean = () => true,
-      options?: { wakeWslDistro?: TasksWslWake }
+      options?: { wakeWslDistro?: TasksWslWake; query?: string }
     ): Promise<{
       items: Array<Extract<TaskItem, { provider: 'github' }>>
       failedRepoIds: string[]
@@ -238,7 +238,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
             const reply = await githubWorkItemSearchRead.request(requestClient, {
               repo: `id:${repo.id}`,
               limit: perRepoLimit,
-              query: scopeGitHubTaskSearch(appliedQuery, githubKind),
+              query: options?.query ?? scopeGitHubTaskSearch(appliedQuery, githubKind),
               page: taskPageToGitHubApiPage(taskPage),
               // Only a Tasks Refresh or Retry may start the host's stopped WSL distro (E9).
               ...(shouldWakeWslForRepo(options?.wakeWslDistro, repo.path)

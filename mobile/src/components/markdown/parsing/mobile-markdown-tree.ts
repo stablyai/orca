@@ -282,6 +282,15 @@ function withoutHtml(parent: Parent, nested: boolean, env: MathEnv, images: Imag
   })
 }
 
+/** Whether `source` parses a GFM table starting at `line` (block rules only, no inline parse). */
+function hasBlockTableAt(source: string, line: number): boolean {
+  const tokens: Token[] = []
+  markdown.block.parse(source, markdown, {}, tokens)
+  return tokens.some(
+    (token) => token.type === 'table_open' && token.map !== null && token.map[0] === line
+  )
+}
+
 /** `growing`: the text is still arriving, so markup its end leaves open is closed first, instead
  *  of flashing raw markers and half-written links. `chatMath`: chat's `\(` and `\[` math too.
  *  `parsed`: the source's tokens and their env, when the caller has read them already.
@@ -297,7 +306,7 @@ export function parseMobileMarkdownTree(
   let tokens = parsed?.tokens ?? markdown.parse(source, env)
   let text = source
   if (growing) {
-    text = withLastBlockClosed(source, tokens, chatMath)
+    text = withLastBlockClosed(source, tokens, chatMath, hasBlockTableAt)
     tokens = text === source ? tokens : markdown.parse(text, env)
   }
   const root = toTree(tokens, text, env)
