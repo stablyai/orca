@@ -74,7 +74,7 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
           )
         }))
     if (last.head !== head || last.branchName !== branchName || indexChanged) {
-      review.scheduleStatus?.()
+      review.scheduleStatus?.(last.branchName === branchName && staged.length === 0 ? head : null)
     }
   }, [gitStatusLoaded, head, branchName, staged, review, worktreePath, operationStore])
 

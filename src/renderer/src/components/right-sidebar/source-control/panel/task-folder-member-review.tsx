@@ -18,7 +18,7 @@ export type MemberProof = { token: string | undefined; refresh: () => Promise<st
 type MemberReviewActions = {
   memberRootPath: string
   capture?: () => MemberProof
-  scheduleStatus?: () => void
+  scheduleStatus?: (cleanHead: string | null) => void
   commit: (message: string, run?: MemberProof) => Promise<{ success: true }>
   push: (options: Parameters<typeof pushTaskFolderMember>[3], run?: MemberProof) => Promise<void>
   refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
@@ -92,6 +92,7 @@ function RoutedMemberReview({
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const proof = useRef({ snapshot, token: expected })
+  const committedHead = useRef<string | undefined>(undefined)
   useLayoutEffect(() => {
     if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
@@ -118,7 +119,14 @@ function RoutedMemberReview({
       run ? run.token : failure || stale ? undefined : proof.current.token
     return {
       memberRootPath: member.checkoutPath,
-      scheduleStatus,
+      scheduleStatus: (cleanHead) => {
+        // The commit already reloaded verification before the ordinary status arrived.
+        const committed = committedHead.current
+        committedHead.current = undefined
+        if (!committed || !cleanHead?.startsWith(committed)) {
+          scheduleStatus()
+        }
+      },
       capture: () => ({ token: token(), refresh }),
       commit: (message, run) => {
         invalidateStatus()
@@ -130,6 +138,7 @@ function RoutedMemberReview({
         })
           .then((result) => {
             invalidateStatus()
+            committedHead.current = result.commitHash
             proof.current.token = result.statusToken
             if (run) {
               run.token = result.statusToken
