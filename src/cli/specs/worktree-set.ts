@@ -31,7 +31,7 @@ export const WORKTREE_SET_COMMAND_SPEC: CommandSpec = {
     'Pass --comment "" (or --comment=) to clear the comment.',
     'Pass --display-name "" (or --display-name=) to return a worktree\'s name to automatic, following its branch.',
     'Pass --linear-issue null to clear the Linear issue link.',
-    "--base-ref sets this worktree's own base ref, which Source Control compares it with and rebases it onto; the repo default and other worktrees keep theirs. A ref that doesn't resolve in the worktree's repository is refused and nothing in the command is saved. --no-base-ref returns the worktree to the repo default (orca repo set-base-ref).",
+    "--base-ref sets this worktree's own base ref, which Source Control compares it with and rebases it onto; the repo default and other worktrees keep theirs. Pass a branch or tag: once the branch has a PR or MR, Source Control replaces a saved full commit id with the review's base. A ref that doesn't resolve in the worktree's repository is refused and nothing in the command is saved. --no-base-ref returns the worktree to the repo default (orca repo set-base-ref).",
     "--parent-worktree is looked up in the worktree's own environment; add --parent-environment <local|environment-id> for a parent in another environment. No other environment is searched.",
     'Pass --pr null, --gitlab-issue null, or --gitlab-mr null to clear only the matching link.',
     'Each link flag updates its own field and leaves unrelated links unchanged. GitLab URLs must match the stored source project or remote; they cannot select a foreign project.',

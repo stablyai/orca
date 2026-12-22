@@ -151,7 +151,7 @@ Pass `--branch DAT-111-fix-login` to name the Git branch yourself instead of app
 
 `worktree set --unread` puts the unread dot on the workspace in the sidebar, the same one Orca shows when an agent finishes; `--read` clears it.
 
-`worktree set --base-ref <ref>` sets one worktree's own base ref, the ref Source Control compares it with and rebases it onto. The repo default and other worktrees keep theirs, and the branch itself does not change. `--no-base-ref` drops it, so the worktree follows the repo default again. A ref that doesn't resolve in the worktree's repository is refused, and nothing in the command is saved.
+`worktree set --base-ref <ref>` sets one worktree's own base ref, the ref Source Control compares it with and rebases it onto. The repo default and other worktrees keep theirs, and the branch itself does not change. `--no-base-ref` drops it, so the worktree follows the repo default again. Pass a branch or tag: once the branch has a PR or MR, Source Control replaces a saved full commit id with the review's base. A ref that doesn't resolve in the worktree's repository is refused, and nothing in the command is saved.
 
 `worktree rm` exits 1 when Orca keeps the workspace because Git lists a checkout at its path or could not be checked; `--json` still reports `removed: false` with `replacementCheckoutAtPath: true`.
 
