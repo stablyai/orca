@@ -408,6 +408,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Душа обновлена",
+      "bothUpdated": "Душа и память обновлены",
+      "memoryUpdated": "Память обновлена"
+    },
     "tidyUp": {
       "tidiedMemory": "Память упорядочена",
       "changes_one": "{{count}} изменение",
@@ -2573,6 +2578,9 @@
         "tidiedMemory": "Память упорядочена",
         "changes_few": "{{count}} изменения",
         "changes_many": "{{count}} изменений"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Время сброса неизвестно."
       }
     },
     "pullDownMenu": {
@@ -8602,7 +8610,14 @@
         "offlineSave": "{{host}} не в сети. Введённый текст сохранится; кнопка «Сохранить» снова заработает, когда компьютер вернётся.",
         "count": "Элементов: {{count}}"
       },
-      "commentTextLimit": "Комментарий может содержать не более {{max}} символов. Сократите его и попробуйте ещё раз."
+      "commentTextLimit": "Комментарий может содержать не более {{max}} символов. Сократите его и попробуйте ещё раз.",
+      "commentWait": {
+        "working": "Работает над этим…",
+        "busy": "Завершает другое…",
+        "compacting": "Сжимает чат…",
+        "starting": "Запускается…",
+        "attention": "Ждёт вас в чате"
+      }
     },
     "needs": {
       "access": "{{person}} просит доступ",
@@ -9512,6 +9527,8 @@
     },
     "usageLimit": {
       "continuesAt": "Продолжит в {{time}}",
+      "reachedTitle": "Достигнут лимит использования",
+      "resetsDetail": "Сбросится: {{time}}",
       "continues": "Продолжит в {{time}}",
       "hitLimit": "Лимит исчерпан · сброс в {{time}}"
     },

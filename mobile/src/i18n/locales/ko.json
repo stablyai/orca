@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "소울 업데이트됨",
+      "bothUpdated": "소울과 메모리 업데이트됨",
+      "memoryUpdated": "메모리 업데이트됨"
+    },
     "tidyUp": {
       "tidiedMemory": "메모리 정리됨",
       "changes_one": "변경 {{count}}개",
@@ -2456,6 +2461,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "tidiedMemory": "메모리 정리됨"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "초기화 시각을 알 수 없습니다."
       }
     },
     "hostOfflineBanner": {
@@ -8804,7 +8812,14 @@
         "heldTextLimit": "답변은 댓글 하나로 보내지며, 최대 {{max}}자까지 담을 수 있습니다. 답변을 줄이고 다시 시도하세요.",
         "sending": "보내는 중…"
       },
-      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요."
+      "commentTextLimit": "댓글은 최대 {{max}}자까지 입력할 수 있습니다. 내용을 줄인 후 다시 시도하세요.",
+      "commentWait": {
+        "working": "이 댓글 처리 중…",
+        "busy": "다른 작업 마무리 중…",
+        "compacting": "채팅 압축 중…",
+        "starting": "시작 중…",
+        "attention": "채팅에서 답변 대기 중"
+      }
     },
     "needs": {
       "permission": "권한 필요",
@@ -9888,6 +9903,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
+      "reachedTitle": "사용 한도에 도달함",
+      "resetsDetail": "초기화: {{time}}",
       "continues": "{{time}}에 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화"
     },

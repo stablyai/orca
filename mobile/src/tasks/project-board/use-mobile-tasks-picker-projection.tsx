@@ -3,7 +3,7 @@ import type { PickerOption } from '../../components/sheets/PickerModal'
 import { View } from 'react-native'
 import { useMemo } from 'react'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
-import { orderGitHubTasks } from '../task-list/github-task-order'
+import { orderGitHubTasks, orderGitHubTasksByRepo } from '../task-list/github-task-order'
 import {
   forYouSections,
   groupByProject,
@@ -202,27 +202,49 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
         )
       ]
     }
-    const byRepository = taskSort === 'repository'
-    const project = (item: TaskItem) => taskProject(item, reposById)
-    const compareProjects = (a: TaskItem, b: TaskItem) =>
-      project(a).label.localeCompare(project(b).label, undefined, { sensitivity: 'base' })
-    const github = orderGitHubTasks(
-      items.filter((item) => item.provider === 'github'),
-      {
-        lastPage: githubPages.at(-1) ?? [],
-        perRepoLimit: githubPerRepoLimit,
-        more: githubHasMorePages,
-        compareRepos: byRepository ? compareProjects : null
-      }
-    )
+    const githubItems = items.filter((item) => item.provider === 'github')
     const others = otherSourceItems(streamRows, tasksView, taskState)
-    return byRepository
-      ? projectEntries(
-          // Other sources' groups follow GitHub's, once those are all in.
-          githubHasMorePages ? github : [...github, ...groupByProject(others, compareProjects)],
-          project
+    if (taskSort === 'repository') {
+      const project = (item: TaskItem) => {
+        const meta = taskProject(item, reposById)
+        // Site-qualify Jira project ids because separate Jira sites reuse numeric ids (e.g. 10000).
+        return item.provider === 'jira' && item.source.siteId
+          ? { key: `${item.source.siteId}:${meta.key}`, label: meta.label }
+          : meta
+      }
+      const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
+      const buckets = new Map<string, { meta: { key: string; label: string }; rows: TaskItem[] }>()
+      const addRows = (rows: readonly TaskItem[]) => {
+        for (const item of rows) {
+          const meta = project(item)
+          const bucket = buckets.get(meta.key)
+          if (bucket) {
+            bucket.rows.push(item)
+          } else {
+            buckets.set(meta.key, { meta, rows: [item] })
+          }
+        }
+      }
+      for (const repoRows of orderGitHubTasksByRepo(githubItems)) {
+        addRows(repoRows)
+      }
+      // Reuse groupByProject's newest-first ordering; buckets sort by project once below.
+      addRows(groupByProject(others, () => 0))
+      const sorted = [...buckets.values()]
+        .sort(
+          (left, right) =>
+            collator.compare(left.meta.label, right.meta.label) ||
+            (left.meta.key < right.meta.key ? -1 : left.meta.key > right.meta.key ? 1 : 0)
         )
-      : itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
+        .flatMap(({ rows }) => rows)
+      return projectEntries(sorted, project)
+    }
+    const github = orderGitHubTasks(githubItems, {
+      lastPage: githubPages.at(-1) ?? [],
+      perRepoLimit: githubPerRepoLimit,
+      more: githubHasMorePages
+    })
+    return itemEntries(mergeWithGitHub(github, others, githubHasMorePages))
   }, [
     githubHasMorePages,
     githubPages,
