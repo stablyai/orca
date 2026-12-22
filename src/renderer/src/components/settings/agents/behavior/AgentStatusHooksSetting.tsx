@@ -98,12 +98,13 @@ type HooksOnDisk = {
 function useHooksOnDisk(ids: string): HooksOnDisk {
   const [present, setPresent] = useState<HooksOnDisk['present']>(null)
   const refresh = useRef<(() => void) | null>(null)
-  const reading = useRef<Promise<void> | null>(null)
+  const reading = useRef<Promise<boolean> | null>(null)
   useEffect(() => {
     let live = true
     let started = 0
     let shown = 0
-    const load = async (): Promise<void> => {
+    /** False when the agent list changed meanwhile, so another read covers it. */
+    const load = async (): Promise<boolean> => {
       started += 1
       const ticket = started
       const rows = await window.api.settings.getAgentHookRows?.(ids.split(' ')).catch(() => null)
@@ -114,6 +115,7 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
           rows ? new Map(rows.map((row) => [row.agent, row.present])) : (current ?? new Map())
         )
       }
+      return live
     }
     const read = (): void => {
       const next = load().finally(() => {
@@ -136,9 +138,9 @@ function useHooksOnDisk(ids: string): HooksOnDisk {
     if (!reading.current) {
       refresh.current?.()
     }
-    // A click joins the read its own change started, and any newer one that replaces it.
-    while (reading.current) {
-      await reading.current
+    // A click joins the read its own change started, or the one for a list that changed meanwhile.
+    while (reading.current && !(await reading.current)) {
+      continue
     }
   }
   return { present, reread }
