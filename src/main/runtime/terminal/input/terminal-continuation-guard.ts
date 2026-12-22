@@ -1,8 +1,14 @@
 import type { OrcaRuntimeWithCreateAgentPromptRenderGate } from './terminal-agent-prompt-render'
-import { showsAgentDialog } from '../wait/claude-open-dialog-hold'
+import { isHeldAgentPromptDraft } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { selectFreshExplicitAgentStatusRow } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
+import { showsClaudeQuestion, showsAgentDialog } from '../wait/claude-open-dialog-hold'
 import { isPtyActivelyTyping } from '../wait/terminal-delivery-hold'
 import { readFreshComposerHold } from '../wait/launched-agent-composer-readiness'
-import { readAgentComposerDraftFromScreen } from './agent-composer-draft-reader'
+import {
+  isAntigravityProviderComposerEmpty,
+  readRecognizedAgentComposerDraftFromContext,
+  readAgentComposerDraftFromScreen
+} from './agent-composer-draft-reader'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithAgentPromptWriteGuards } from './terminal-agent-prompt-guards'
 
@@ -20,8 +26,65 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
       if (!screen || screen.sequence < this.getPtyOutputSequence(ptyId)) {
         return 'screen_unavailable' as const
       }
-      return this.composerDraft(ptyId, screen) ? ('draft' as const) : null
+      if (this.composerDraft(ptyId, screen)) {
+        return 'draft' as const
+      }
+      if (showsAgentDialog(screen.lines)) {
+        const typed = this.terminalRunFacts.readLastTypedInputAt(ptyId)
+        if (typed !== null) {
+          const join = this.readHookRowJoinForPty(ptyId)
+          const row = join && selectFreshExplicitAgentStatusRow(join, { ignoreStaleness: true })
+          if (
+            !row ||
+            (row.state !== 'waiting' && row.state !== 'blocked') ||
+            typed >= row.stateStartedAt
+          ) {
+            return 'draft' as const
+          }
+        }
+        // A restored free answer can predate this runtime's input history.
+        if (
+          showsClaudeQuestion(screen.lines) &&
+          !screen.lines
+            .slice(-14)
+            .some((line) => /^\s*(?:\u276f\s*)?\d+\. Type something\.?\s*$/.test(line))
+        ) {
+          return 'draft' as const
+        }
+        return null
+      }
+      const agent = this.getPtyAgent(ptyId)
+      if (agent === 'antigravity' && isAntigravityProviderComposerEmpty(screen)) {
+        return null
+      }
+      const context = this.providerSnapshotPreferredPtys.has(ptyId)
+        ? null
+        : (this.readWholeScreenModel(ptyId)?.emulator.getCursorLineContext() ?? null)
+      const draft = readRecognizedAgentComposerDraftFromContext(
+        context,
+        agent,
+        agent === 'antigravity'
+      )
+      return draft === '' ? null : draft ? ('draft' as const) : ('screen_unavailable' as const)
     }
+  }
+
+  protected async guardContinuationOrPrompt(
+    ...args: Parameters<OrcaRuntimeWithAgentPromptWriteGuards['guardAgentPromptSubmit']>
+  ) {
+    const [, ptyId, options] = args
+    const guard = await this.guardAgentPromptSubmit(...args)
+    if (!options.manualContinuation || guard.held) {
+      return guard
+    }
+    const { screen, checkNow } = guard
+    guard.checkNow = (current) =>
+      !screen ||
+      screen.sequence < this.getPtyOutputSequence(ptyId) ||
+      showsAgentDialog(screen.lines)
+        ? 'agent-interactive-prompt'
+        : (checkNow?.(current) ?? null)
+    return guard
   }
 
   protected retryContinuationOrPrompt(
@@ -79,7 +142,9 @@ export abstract class OrcaRuntimeWithContinuationGuard extends OrcaRuntimeWithAg
       this.readPtyDeliveryInputHold(ptyId) ||
       showsAgentDialog(screen.lines) ||
       readFreshComposerHold(screen.lines.join('\n'), screen.lines) ||
-      this.composerDraft(ptyId, screen) !== expected
+      (expected === undefined
+        ? !!this.composerDraft(ptyId, screen)
+        : !isHeldAgentPromptDraft(this.composerDraft(ptyId, screen), expected, 0))
     ) {
       throw new Error('pane_restart_input_held')
     }

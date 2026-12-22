@@ -170,7 +170,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             readLaunchWatch: () =>
               this.launchComposerReadyByPtyId.get(ptyId) ?? Promise.resolve(true),
             guardSubmit: (currentPastedAt) =>
-              this.guardAgentPromptSubmit(
+              this.guardContinuationOrPrompt(
                 handle,
                 ptyId,
                 { ...options, promptForSchedule: activeWrite.prompt },
