@@ -10,7 +10,7 @@ import { SidebarSectionsIntroCard } from './SidebarSectionsIntroCard'
 const noop = (): void => {}
 const row = { checked: true, disabled: false, onChange: noop }
 const rows = [
-  { ...row, id: 'projects', icon: FolderClosed, label: 'Projects' },
+  { ...row, id: 'projects', icon: FolderClosed, label: 'Projects and workspaces' },
   { ...row, id: 'bots', icon: Bot, label: 'Bots' },
   {
     ...row,

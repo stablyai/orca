@@ -1140,7 +1140,7 @@
       "open": "Sidebar settings",
       "intro": {
         "title": "Make the sidebar yours",
-        "body": "Show only the sections you use: Projects, Bots, or the new Threads view.",
+        "body": "Show only the sections you use: Projects and workspaces, Bots, or the new Threads view.",
         "notNow": "Not now",
         "preview": "Try it",
         "previewTitle": "Choose your sections",
