@@ -1,5 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
-import { readJsonObjectMembers } from '../../ai-vault/parsing/session-json-object'
+import { parseJsonObject, readJsonObjectMembers } from '../../ai-vault/parsing/session-json-object'
+import { RELAY_SPOOL_MEMORY_CAP_BYTES } from '../../daemon/provider-relay/provider-relay-spool-limits'
 import type { ProviderRelayRecordTaking } from '../../provider-relay/relayed-provider-consumption'
 
 const UUID_KEY = '"uuid":"'
@@ -16,9 +17,8 @@ const TAKEN_ON_READ = [
 const CONTROL_PREFIXES = TAKEN_ON_READ.map((type) => `{"type":"${type}"`)
 /** Marks a held line that counts as taken as soon as every line before it is. */
 const TAKEN_ON_REACH = ''
-// The SDK yields user frames in order. Their tool_use_result can put another uuid after the envelope's.
-const USER_FRAME = Symbol('user')
-type FrameKey = string | null | typeof USER_FRAME
+const UNNUMBERED_USER = Symbol('unnumbered-user')
+type FrameKey = string | null | typeof UNNUMBERED_USER
 const ENVELOPE = new Set(['type', 'uuid'])
 
 /** The CLI writes the id after the body for the remaining message types. */
@@ -29,7 +29,6 @@ function lineUuid(line: string): string | null {
   }
   const start = at + UUID_KEY.length
   const end = line.indexOf('"', start)
-  // Parsed, not sliced: a slice would keep the whole line alive for as long as its id is held.
   if (end === -1) {
     return null
   }
@@ -37,28 +36,34 @@ function lineUuid(line: string): string | null {
 }
 
 function frameKey(line: string): FrameKey {
-  if (!line.startsWith('{"type":"')) {
-    return unorderedKey(line)
-  }
-  if (line.startsWith('{"type":"user"')) {
-    return USER_FRAME
+  // On user lines a nested tool result can contain another uuid after the envelope's.
+  if (line.startsWith('{"type":"user"') || !line.startsWith('{"type":"')) {
+    return envelopeKey(line)
   }
   return CONTROL_PREFIXES.some((prefix) => line.startsWith(prefix))
     ? TAKEN_ON_REACH
     : lineUuid(line)
 }
 
-// A reordered control must never stand in for the next user message. Skip nested tool payloads.
-function unorderedKey(line: string): FrameKey {
+// Match the SDK's outer id without parsing a second copy of a large tool result.
+function envelopeKey(line: string): FrameKey {
   const fields = readJsonObjectMembers(line, ENVELOPE)
   if (!fields) {
     return null
   }
   const type = stringField(fields.get('type'))
-  if (type === 'user') {
-    return USER_FRAME
+  if (type && TAKEN_ON_READ.includes(type)) {
+    return TAKEN_ON_REACH
   }
-  return type && TAKEN_ON_READ.includes(type) ? TAKEN_ON_REACH : stringField(fields.get('uuid'))
+  const uuid = stringField(fields.get('uuid'))
+  if (uuid || type !== 'user') {
+    return uuid
+  }
+  // An invalid anonymous line must not consume the next anonymous message's slot.
+  // A line that fills the relay on its own already blocks the next one.
+  return line.length < RELAY_SPOOL_MEMORY_CAP_BYTES && !parseJsonObject(line)
+    ? null
+    : UNNUMBERED_USER
 }
 
 function stringField(raw: string | undefined): string | null {
@@ -123,8 +128,13 @@ export function claudeRelaySdkRecordTaking(records: ProviderRelayRecordTaking): 
       }
     },
     handled: (message) => {
-      const key = message.type === 'user' ? USER_FRAME : message.uuid
-      if (key !== USER_FRAME && (typeof key !== 'string' || !key)) {
+      const key =
+        typeof message.uuid === 'string' && message.uuid
+          ? message.uuid
+          : message.type === 'user'
+            ? UNNUMBERED_USER
+            : null
+      if (key === null) {
         return
       }
       const at = ids.indexOf(key, head)
