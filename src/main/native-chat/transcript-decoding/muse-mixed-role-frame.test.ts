@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { readForwardLocalWorkerTranscriptPage } from '../../runtime/orchestration/workers/transcripts/worker-transcript-local-read'
 import { readWorkerTranscript } from '../../runtime/orchestration/workers/transcripts/worker-transcript-read'
+import { MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES } from '../../runtime/orchestration/workers/transcripts/worker-transcript-payload'
 import { compareNativeChatTranscriptMessages } from '../../../shared/native-chat/transcript/native-chat-transcript-projection'
 import { decodeJsonlReplacementItems } from '../agent-session-journal/history-import/journal-jsonl-import'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../agent-session-journal/history-import/journal-transcript-import-limits'
@@ -166,6 +167,11 @@ describe('Muse retained frames with mixed-role children', () => {
       expect(result.messages.at(-1)?.id).toBe('big-449')
       expect(result.nextOffset).toBeGreaterThan(0)
       expect(result.limited).toBe(true)
+      const bytes = result.messages.reduce(
+        (sum, message) => sum + Buffer.byteLength(JSON.stringify(message), 'utf8') + 1,
+        2
+      )
+      expect(bytes).toBeLessThanOrEqual(MAX_WORKER_TRANSCRIPT_RESPONSE_BYTES)
     }
   })
 })

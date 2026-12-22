@@ -11,7 +11,7 @@ import { replaceDispatchCapabilities } from '../../terminal-authority/views/work
 export const DEFAULT_WORKER_TRANSCRIPT_MESSAGE_LIMIT = 40
 export const MAX_WORKER_TRANSCRIPT_MESSAGE_LIMIT = 50
 const MAX_WORKER_TRANSCRIPT_BLOCKS = 6
-const MAX_WORKER_TRANSCRIPT_BLOCK_CHARS = 1_200
+export const MAX_WORKER_TRANSCRIPT_BLOCK_CHARS = 1_200
 const MAX_WORKER_TRANSCRIPT_INPUT_ITEMS = 20
 const MAX_WORKER_TRANSCRIPT_INPUT_NODES = 100
 // Bound all metadata independently of roster limits so roster tuning cannot silently widen other fields.
