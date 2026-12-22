@@ -3,6 +3,11 @@ import { AgentTransitionDetector } from '../../../../agent-hooks/observations/ag
 import { AgentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
+import {
+  makeRow,
+  movedToDone,
+  NOW
+} from '../../../terminal/recovery/terminal-usage-limit.test-fixture'
 import { TerminalWorkerTurnStops } from './terminal-worker-turn-stops'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
@@ -17,7 +22,7 @@ let runId: string
 let quietTimers: Set<() => void>
 let stopOrca: () => void
 
-function startOrca(): void {
+function startOrca(row?: ReturnType<typeof makeRow>, incarnation: string | null = null) {
   const detector = new AgentTransitionDetector({
     resolveTabWorktreeId: () => 'repo::/w',
     subscribeToPtyExit: () => () => {},
@@ -27,13 +32,15 @@ function startOrca(): void {
     getDb: () => db,
     isWaitingForMail: () => false,
     notify: () => {},
-    readHookRow: (paneKey) => detector.latestRow(paneKey),
+    readHookRow: (paneKey) => row ?? detector.latestRow(paneKey),
     setTimer: (run) => {
       quietTimers.add(run)
       return { cancel: () => quietTimers.delete(run) }
     },
     getHandle: () => HANDLE,
-    getProcessIncarnation: () => null,
+    getProcessIncarnation: () => incarnation,
+    awaitLimitSwitch: () =>
+      row ? Promise.resolve({ outcome: 'unmoved', mayContinue: true }) : null,
     readScreen: async () => {
       throw new Error('disconnected')
     },
@@ -42,6 +49,7 @@ function startOrca(): void {
   })
   detector.subscribe((change) => stops.observe(change))
   stopOrca = detector.attach(server)
+  return stops
 }
 
 beforeEach(() => {
@@ -124,3 +132,41 @@ it.each<[string, string[], () => void]>([
   const escalations = db.getUnreadRunMailbox(runId, 10, ['escalation'])
   expect(escalations.map((mail) => mail.subject)).toEqual(alerts)
 })
+
+it.each(['child work', 'restart'])(
+  'reports each terminal usage limit once across %s',
+  async (via) => {
+    stopOrca()
+    const row = makeRow({ paneKey: PANE_KEY })
+    let stops = startOrca(row, 'pty:1')
+    await stops.reportRestingPane(PANE_KEY, true)
+    const reports = () => db.getUnreadRunMailbox(runId, 10, ['escalation'])
+    expect(reports()).toHaveLength(1)
+
+    if (via === 'child work') {
+      row.state = 'working'
+      row.stateStartedAt = NOW
+    } else {
+      stopOrca()
+      stops = startOrca(row)
+    }
+    await stops.reportRestingPane(PANE_KEY)
+    expect(reports()).toHaveLength(1)
+
+    const failure = row.mainAgent!
+    row.state = 'working'
+    row.mainAgent = { state: 'working', stateStartedAt: NOW }
+    stops.observe(movedToDone({ paneKey: PANE_KEY, from: 'done', to: 'working', transition: null }))
+    row.state = 'done'
+    row.stateStartedAt = NOW + 1
+    row.mainAgent = { ...failure, stateStartedAt: NOW + 1 }
+    await stops.reportRestingPane(PANE_KEY)
+    expect(reports()).toHaveLength(2)
+
+    // A restored pane can miss the working edge between two stops.
+    row.stateStartedAt = NOW + 2
+    row.mainAgent = { ...failure, stateStartedAt: NOW + 2 }
+    await stops.reportRestingPane(PANE_KEY)
+    expect(reports()).toHaveLength(3)
+  }
+)

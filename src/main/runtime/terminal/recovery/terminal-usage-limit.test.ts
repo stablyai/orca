@@ -294,7 +294,7 @@ describe('TerminalUsageLimit', () => {
         expect(failures).toEqual(reportExpected ? ['usageLimitReached'] : [])
         if (reportExpected) {
           expect(readWorkerPresence(db, dispatch.id)?.fence).toBe(
-            `incarnation:${PTY_ID}:${row.stateStartedAt}`
+            `failed-lead:${row.mainAgent!.stateStartedAt}`
           )
         }
       } finally {

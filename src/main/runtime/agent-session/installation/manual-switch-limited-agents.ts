@@ -1,5 +1,9 @@
 import { readWorkerPresence } from '../../orchestration/db/worker-presence/worker-presence-store'
-import { presenceReportId } from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
+import {
+  failedLeadTurnFence,
+  presenceReportId,
+  stopReportId
+} from '../../orchestration/workers/turn-stops/worker-turn-stop-report'
 import { chatWorkerDispatches } from '../../orchestration/workers/turn-stops/chat-worker-error-escalation'
 import { loadOrchestrationDbClassIfPresent } from '../../orchestration/db/orchestration-db-class'
 import { selectedAccountRoom } from './switch-target-hold'
@@ -124,8 +128,10 @@ async function stoppedTerminals(
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
               prior?.report &&
-              prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
-              db.getMessageById(presenceReportId(dispatch.id, prior.generation))
+              (prior.fence === failedLeadTurnFence(at)
+                ? db.getMessageById(stopReportId(dispatch.id, prior.fence))
+                : prior.fence === `${dispatch.process_incarnation}:${row.stateStartedAt}` &&
+                  db.getMessageById(presenceReportId(dispatch.id, prior.generation)))
             ) {
               return
             }

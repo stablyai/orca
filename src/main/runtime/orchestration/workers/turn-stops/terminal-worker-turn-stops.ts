@@ -12,7 +12,11 @@ import {
 } from '../../../push/notifications/terminal-agent-turn-news'
 import { readCoordinatorMailSnapshot } from '../../db/messages/dispatch-read-mail'
 import { redactWorkerTerminalView } from '../../terminal-authority/views/worker-terminal-redaction'
-import { workerTurnStopDispatchId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import {
+  failedLeadTurnFence,
+  workerTurnStopDispatchId,
+  type WorkerTurnStopReportDeps
+} from './worker-turn-stop-report'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import { observeWorker, type WorkerRest } from './worker-presence-report'
 import { firstWithin } from '../approvals/first-within'
@@ -212,7 +216,7 @@ export class TerminalWorkerTurnStops {
           ? 'errored'
           : 'finished'
     // A failure the agent typed is worded as chat workers word it; the screen adds nothing.
-    const at = stop.row.mainAgent?.stateStartedAt ?? Date.now()
+    const at = stop.row.mainAgent?.stateStartedAt ?? stop.row.stateStartedAt
     const requestError =
       reason === 'errored'
         ? terminalRequestError(stop.row, {
@@ -250,11 +254,13 @@ export class TerminalWorkerTurnStops {
     ) {
       return
     }
-    // A failed turn already reported while its children ran is the same failure once they settle.
-    const reportedFence =
+    // A limit can surface again under live children or before the process is known after restart.
+    const failureFence =
       source === 'rebound'
         ? null
-        : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+        : requestError?.kind === 'usageLimitReached'
+          ? failedLeadTurnFence(at)
+          : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
     const sent = observeWorker(
       resolved.db,
       resolved.target,
@@ -262,7 +268,7 @@ export class TerminalWorkerTurnStops {
         presence: 'at-rest',
         // An approval seen on a prompt already reported is news of its own.
         fence:
-          reportedFence ??
+          failureFence ??
           `${incarnation}:${stop.row.stateStartedAt}${approval ? `:approval:${approval.approvalId}` : ''}`,
         legacyStopKey: `${stop.paneKey}:${stop.row.stateStartedAt}`,
         rest: {
