@@ -225,7 +225,7 @@ export function MobileNativeChatWorkflowRows({
             <Text style={styles.title} numberOfLines={2}>
               {workflow.title}
             </Text>
-            <Text style={styles.meta} numberOfLines={1}>
+            <Text style={styles.meta} numberOfLines={2}>
               {progress}
               {failed ? <Text style={styles.red}> · {failed}</Text> : null}
             </Text>
