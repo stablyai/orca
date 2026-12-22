@@ -142,6 +142,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     bunAotRolloutEnrolledChannels?: Partial<Record<'next' | 'stable', boolean>>
     /** Experimental: bots post Slack question cards for qualifying Needs you items. Host-owned; default off. */
     experimentalSlackQuestionCards?: boolean
+    /** Experimental: programs that speak the Tern Surface Protocol (omp) draw their UI with Orca controls in the terminal pane. */
+    experimentalTspSurfaces?: boolean
   } & WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting & {

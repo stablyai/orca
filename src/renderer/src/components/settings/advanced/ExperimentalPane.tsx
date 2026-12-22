@@ -17,6 +17,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { AgentDashboardExperimentalSetting } from '../../dashboard/settings/AgentDashboardExperimentalSetting'
 import { EphemeralVmsExperimentalSetting } from '../virtual-machines/recipes/EphemeralVmsExperimentalSetting'
 import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSetting'
+import { TspSurfacesExperimentalSetting } from './TspSurfacesExperimentalSetting'
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
@@ -72,6 +73,9 @@ export function ExperimentalPane({
   const showAppRail = matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().appRail])
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
+  ])
+  const showTspSurfaces = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().tspSurfaces
   ])
   const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().slackQuestionCards
@@ -282,6 +286,10 @@ export function ExperimentalPane({
             />
           </div>
         </SearchableSetting>
+
+        {showTspSurfaces ? (
+          <TspSurfacesExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
 
         {showAppRail ? (
           <AppRailExperimentalSetting settings={settings} updateSettings={updateSettings} />
