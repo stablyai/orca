@@ -41,6 +41,15 @@ export class BotChangeNotices {
     if (!this.deps.hasBots()) {
       return
     }
+    this.enqueue(scope)
+  }
+
+  /** Connector settings have readers even when this host has no bots. */
+  connectorStatusChanged(): void {
+    this.enqueue({ kinds: ['settings'] })
+  }
+
+  private enqueue(scope: BotChangeScope): void {
     this.pending ??= pendingBotChanges()
     addBotChange(this.pending, scope)
     if (!this.timer) {

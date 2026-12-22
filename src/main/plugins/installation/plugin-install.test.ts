@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { lstat, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { lstat, mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -9,9 +9,13 @@ import {
   removeInstalledPlugin
 } from './plugin-install'
 import { PluginService } from '../plugin-service'
+import { PluginMarketplaceInstaller } from '../catalog/plugin-marketplace-installer'
+import { PluginMarketplaceService } from '../catalog/plugin-marketplace-service'
+import { updatePluginFromCli } from '../cli/plugin-cli-update'
 import { listPluginsForClients } from '../discovery/plugin-client-list'
 import { readPluginCurrentPointer } from './plugin-current-pointer'
 import { installStagedPluginTree } from './plugin-install-staging'
+import { stagePluginLocalInstall } from './plugin-staged-install'
 import { getRequiredTeamPlugins } from './plugin-team-install-policy'
 import { createDefaultLocalOrcaProfile } from '../../../shared/orca-profiles/orca-profiles'
 import { initializeActiveTeamProfile } from '../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -194,6 +198,50 @@ describe('installPluginFromLocalPath', () => {
     )
   })
 
+  it('refuses a local staged install modified after staging without publishing or pruning rollback', async () => {
+    const sourcePath = await tempRoot('orca-plugin-toctou-source-')
+    const pluginsDir = await tempRoot('orca-plugin-toctou-installs-')
+    await writePluginSource(sourcePath)
+    const first = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion: '1.4.0' })
+    expect(first.ok).toBe(true)
+    if (!first.ok) {
+      return
+    }
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v2</h1>')
+    const second = await installPluginFromLocalPath({
+      pluginsDir,
+      sourcePath,
+      hostVersion: '1.4.0'
+    })
+    expect(second.ok).toBe(true)
+    if (!second.ok) {
+      return
+    }
+
+    const pluginDir = join(pluginsDir, first.pluginKey)
+    const provenanceDir = join(pluginDir, '.install-provenance')
+    const pluginEntriesBefore = (await readdir(pluginDir)).sort()
+    const provenanceBefore = (await readdir(provenanceDir)).sort()
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v3-staged</h1>')
+    const staged = await stagePluginLocalInstall({
+      pluginsDir,
+      path: sourcePath,
+      hostVersion: '1.4.0'
+    })
+
+    await writeFile(join(sourcePath, 'panel.html'), '<h1>v4-changed</h1>')
+    await expect(staged.install()).resolves.toEqual({
+      ok: false,
+      error: 'the plugin folder changed while it was being installed; run again'
+    })
+    await expect(readPluginCurrentPointer(pluginDir)).resolves.toBe(second.contentHash)
+    expect((await readPluginLockfile(pluginsDir)).plugins[first.pluginKey]?.contentHash).toBe(
+      second.contentHash
+    )
+    expect((await readdir(pluginDir)).sort()).toEqual(pluginEntriesBefore)
+    expect((await readdir(provenanceDir)).sort()).toEqual(provenanceBefore)
+  })
+
   it('preserves legacy lock provenance during a same-content reinstall', async () => {
     const firstSource = await tempRoot('orca-plugin-source-')
     const secondSource = await tempRoot('orca-plugin-source-')
@@ -269,6 +317,52 @@ describe('installPluginFromLocalPath', () => {
     expect((await lstat(installedDir)).isDirectory()).toBe(true)
     await expect(readFile(join(installedDir, 'panel.html'), 'utf8')).resolves.toBe('<h1>Panel</h1>')
     expect(existsSync(join(installedDir, '.git'))).toBe(false)
+  })
+})
+
+describe('updatePluginFromCli', () => {
+  it('refuses to install a different plugin when an update source changes its id', async () => {
+    const userDataPath = await tempRoot('orca-plugin-update-')
+    const sourcePath = await tempRoot('orca-plugin-source-')
+    const pluginsDir = join(userDataPath, 'plugins')
+    const hostVersion = '1.4.0'
+    await writePluginSource(sourcePath)
+    const installed = await installPluginFromLocalPath({ pluginsDir, sourcePath, hostVersion })
+    expect(installed).toMatchObject({ ok: true, pluginKey: 'samples.demo' })
+    const before = await readPluginLockfile(pluginsDir)
+    await writePluginSource(sourcePath, { id: 'other' })
+
+    const service = new PluginService({
+      userDataPath,
+      hostVersion,
+      isPluginSystemEnabled: () => true,
+      getDisabledPlugins: () => [],
+      getPluginConsents: () => ({}),
+      getDevPluginPaths: () => []
+    })
+    const marketplace = new PluginMarketplaceService({ pluginsDataDir: userDataPath })
+    const installer = new PluginMarketplaceInstaller({
+      userDataPath,
+      hostVersion,
+      marketplace,
+      revokeConsent: () => async () => {}
+    })
+    try {
+      await service.initialize()
+      const deps = {
+        service,
+        catalogs: { marketplace, installer },
+        applyConsent: async () => {},
+        executionHost: 'local',
+        caller: undefined
+      }
+      await expect(updatePluginFromCli(deps, 'samples.demo', undefined)).rejects.toThrow(
+        /samples\.demo.*samples\.other/
+      )
+      expect(await readPluginLockfile(pluginsDir)).toEqual(before)
+    } finally {
+      await service.dispose()
+    }
   })
 })
 

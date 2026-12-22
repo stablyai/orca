@@ -36,11 +36,6 @@ vi.mock('../../configuration/toml/config-toml-atomic-write', async (importOrigin
   }
 })
 
-vi.mock('./codex-project-trust-worker-spawn', async () => ({
-  spawnCodexProjectTrustWorker: (await import('./codex-project-trust-worker.test-fixture'))
-    .codexProjectTrustTestWorker.factory
-}))
-
 const PROJECT = '/tmp/worktrees/feature-r1'
 const OTHER = '/tmp/worktrees/other-r1'
 

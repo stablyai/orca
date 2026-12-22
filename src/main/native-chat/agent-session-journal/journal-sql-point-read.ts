@@ -249,6 +249,7 @@ function read(
     case 'latest-prompt':
     case 'restart-progress':
     case 'outgrown-child':
+    case 'execution-output-matches':
       return readJournalDomainLifecycle(
         scope.db,
         { sessionId: scope.sessionId, epoch: scope.epoch },

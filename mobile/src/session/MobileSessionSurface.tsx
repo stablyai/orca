@@ -49,7 +49,8 @@ export function MobileSessionSurface({ controller }: { controller: MobileSession
     controller.connectionEscalated ||
     controller.showConnectionRetry
   const openItem = useMemo(
-    () => (itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid }) : null),
+    () =>
+      itemsOnPhone ? (itemUid: string) => openBotPanel({ item: itemUid, fromChat: true }) : null,
     [itemsOnPhone, openBotPanel]
   )
   const routeBotId = routeBot?.bot.id

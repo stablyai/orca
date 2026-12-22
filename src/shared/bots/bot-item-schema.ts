@@ -158,6 +158,7 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
     ),
     title: z.string(),
     description: z.string().nullable(),
+    descriptionSnippet: salvagedOptional('descriptionSnippet', z.string().nullable()),
     doneMeans: z.string().nullable(),
     status: statusSchema,
     chat: z.looseObject({
@@ -179,7 +180,8 @@ export const BotItemSchema: z.ZodType<BotItem, unknown> = lazyZodSchema(() =>
         images: salvagedOptional(
           'images',
           salvagingArray(z.looseObject({ path: z.string(), name: z.string(), bytes: z.number() }))
-        )
+        ),
+        partiallyAnswered: salvagedOptional('partiallyAnswered', z.literal(true))
       })
       .nullable(),
     closeNote: z.string().nullable(),

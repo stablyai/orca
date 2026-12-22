@@ -22,7 +22,7 @@ export type QuiescedTransferRecord = {
 
 export type QuiesceFailureRecord = {
   readonly sourceKey: string
-  readonly reason: 'release_timeout' | 'draft_flush_incomplete' | 'unsaved_browser_page'
+  readonly reason: 'release_timeout' | 'draft_flush_incomplete'
   readonly workspaces: readonly WorkspaceIdentity[]
 }
 
@@ -32,22 +32,12 @@ export async function quiesceAffectedSources(params: {
   readonly diff: WorkspaceOwnerDiff
   readonly quiesceTimeoutMs: number
   readonly skipWindows?: ReadonlySet<string>
-  readonly closingWindows?: ReadonlySet<string>
-  readonly discardUnsavedBrowserPages?: boolean
 }): Promise<{
   readonly heldInputByPty: Map<string, MainHeldPtyInputSegment[]>
   readonly quiescedTransfers: QuiescedTransferRecord[]
   readonly failedSources: QuiesceFailureRecord[]
 }> {
-  const {
-    state,
-    ports,
-    diff,
-    quiesceTimeoutMs,
-    skipWindows,
-    closingWindows,
-    discardUnsavedBrowserPages
-  } = params
+  const { state, ports, diff, quiesceTimeoutMs, skipWindows } = params
   const workspacesBySource = new Map<string, WorkspaceIdentity[]>()
   for (const change of diff.changes) {
     // Only quiesce changes whose target can actually receive them now.
@@ -72,23 +62,8 @@ export async function quiesceAffectedSources(params: {
   if (workspacesBySource.size === 0) {
     return { heldInputByPty, quiescedTransfers, failedSources }
   }
-  const checkProtected = discardUnsavedBrowserPages !== true
   await Promise.all(
     [...workspacesBySource.entries()].map(async ([sourceWindowKey, workspaces]) => {
-      const closing = closingWindows?.has(sourceWindowKey) === true
-      if (
-        checkProtected &&
-        closing &&
-        ports.windows.hasProtectedClientPages &&
-        (await ports.windows.hasProtectedClientPages(sourceWindowKey))
-      ) {
-        failedSources.push({
-          sourceKey: sourceWindowKey,
-          reason: 'unsaved_browser_page',
-          workspaces
-        })
-        return
-      }
       const transferId = randomUUID()
       quiescedTransfers.push({ sourceKey: sourceWindowKey, transferId, workspaces })
       try {
@@ -133,20 +108,6 @@ export async function quiesceAffectedSources(params: {
             reason: 'draft_flush_incomplete',
             workspaces
           })
-        } else if (checkProtected && closing && ports.windows.isLive(sourceWindowKey)) {
-          const syncProtected =
-            ports.windows.hasSyncProtectedClientPages?.(sourceWindowKey) === true
-          const asyncProtected =
-            !syncProtected &&
-            ports.windows.hasProtectedClientPages !== undefined &&
-            (await ports.windows.hasProtectedClientPages(sourceWindowKey))
-          if (syncProtected || asyncProtected) {
-            failedSources.push({
-              sourceKey: sourceWindowKey,
-              reason: 'unsaved_browser_page',
-              workspaces
-            })
-          }
         }
       } catch {
         // A crashed/disposing source window skips quiesce cleanly; a live source that fails aborts.

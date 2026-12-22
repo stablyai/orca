@@ -36,7 +36,7 @@ export function getChatBehaviorCompactionEntries() {
       ),
       description: translate(
         'components.settings.nativeChat.backgroundCompactionCopy',
-        'Prepare context summaries while the agent works in Codex, Claude, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.'
+        'Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.'
       ),
       keywords: [
         ...translateSearchKeyword(

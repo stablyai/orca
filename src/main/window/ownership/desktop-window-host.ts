@@ -31,10 +31,6 @@ import {
   createSecondaryWindowCrashWatcher,
   focusRegisteredDesktopWindow
 } from './secondary-window-crash-recovery'
-import {
-  hasProtectedClientPagesInRenderer,
-  hasSyncProtectedClientPagesInRenderer
-} from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { openMainWindowIfAvailable } from './workspace-selection'
 
 export type DesktopWindowHostDeps = {
@@ -104,10 +100,6 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       return entry ? entry.window.isFocused() : false
     },
     getWindowId: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null,
-    hasProtectedClientPages: (windowKey) =>
-      hasProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
-    hasSyncProtectedClientPages: (windowKey) =>
-      hasSyncProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
     openMainWindow: async () => {
       try {
         return await openMainWindowIfAvailable()

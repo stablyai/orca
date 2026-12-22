@@ -61,6 +61,7 @@ export function useAppChromeLayout() {
   const rawAppRailWidth = useAppStore(selectAppRailWidth)
   const appRailWidth = workspaceWindowMode ? 0 : rawAppRailWidth
   const activePendingCreationId = useAppStoreKey('activePendingCreationId')
+  const startupSessionHydrated = useAppStoreKey('startupSessionHydrated')
   // Booleans only: App owns this hook, and raw active ids would re-render the whole app on every workspace switch.
   const { hasActiveWorktree, hasTabBar, activeTabCanExpand, effectiveActiveTabExpanded } =
     useAppStore(
@@ -180,7 +181,14 @@ export function useAppChromeLayout() {
       // Tab strips start right of the rail, so they only reserve the header's overhang past it.
       collapsedSidebarHeaderWidth: effectiveCollapsedSidebarHeaderWidth,
       creationLayoutActive,
-      hasActiveWorktree,
+      // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.
+      showLanding:
+        activeView === 'terminal' &&
+        startupSessionHydrated &&
+        !hasActiveWorktree &&
+        !creationLayoutActive &&
+        !workspaceWindowMode &&
+        !botWindowMode,
       isFullScreen,
       leftSidebarStyle,
       leftTitlebarChromeLayout,
@@ -233,6 +241,7 @@ export function useAppChromeLayout() {
       sidebarOpen,
       sidebarWidth,
       stackedSidebarOpen,
+      startupSessionHydrated,
       statusBarShown,
       workspaceChromeActive,
       workspaceWindowMode

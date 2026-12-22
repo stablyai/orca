@@ -121,7 +121,6 @@ export async function executeWindowClaimBatch(params: {
       const { claims, evicted } = resolveBatchClaims(ports, validatedClaims)
       return {
         claims,
-        retryItems: validatedClaims,
         mutate: (current) => assignWindowClaims(current, targetWindowKey, claims, evicted),
         workspacesIn: (diff) => workspacesAffectedByBatch(diff, claims, evicted),
         parentWindowKey: (windows, roots) =>
