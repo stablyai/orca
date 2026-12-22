@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { watchBotCleanupWarnings } from '../../src/bots/bot-cleanup-warning'
+import {
+  takeBotCleanupWarning,
+  usePendingBotCleanupWarning
+} from '../../src/bots/bot-cleanup-warning'
 import { useAppActive } from '../../src/hooks/use-now'
 import { useMobileTranslation } from '../../src/i18n/use-mobile-translation'
 import { TransientToast, useTransientToast } from '../../src/components/feedback/TransientToast'
@@ -48,19 +51,17 @@ function BotCleanupWarning({ indexShown }: { indexShown: boolean }) {
   const { bottom } = useSafeAreaInsets()
   const t = useMobileTranslation()
   const { message, showToast } = useTransientToast()
-  useEffect(() => {
-    if (!ready || !hostId) {
-      return
-    }
-    return watchBotCleanupWarnings(hostId, () => {
+  const pending = usePendingBotCleanupWarning(hostId)
+  useLayoutEffect(() => {
+    if (ready && hostId && pending && takeBotCleanupWarning(hostId)) {
       showToast(
         t(
           'bots.google.cleanupUnconfirmed',
           'Bot deleted. Some Google setup details may still be saved on the host.'
         )
       )
-    })
-  }, [hostId, ready, showToast, t])
+    }
+  }, [hostId, pending, ready, showToast, t])
   return <TransientToast message={message} bottomInset={bottom} />
 }
 
