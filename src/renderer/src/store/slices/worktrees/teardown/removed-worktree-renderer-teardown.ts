@@ -1,3 +1,4 @@
+import { collectPtyIdsForTab } from '../../../terminals/retirement/terminal-tab-retirement'
 import { retireRemovedWorktreeTerminalNotices } from '../../../terminals/retirement/terminal-notice-removal'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
@@ -104,8 +105,18 @@ export async function tearDownRemovedWorktreeRendererState(args: {
     }
   })
   if (current()) {
-    retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
-    if (!args.preserveTwin()) {
+    if (args.preserveTwin()) {
+      const state = get()
+      const retained = new Set(
+        (state.tabsByWorktree[worktreeId] ?? []).flatMap((tab) =>
+          collectPtyIdsForTab(state, tab.id, tab.ptyId)
+        )
+      )
+      retireRemovedWorktreeTerminalNotices(
+        beforeRemoval.terminalNotices.filter((notice) => !retained.has(notice.ptyId))
+      )
+    } else {
+      retireRemovedWorktreeTerminalNotices(beforeRemoval.terminalNotices)
       disposeRemovedWorktreeParkedTerminalWatchers(worktreeId, beforeRemoval.terminalPtyIds)
     }
   }

@@ -59,7 +59,7 @@ type KillAllTerminalSurfaceDependencies = {
       precomputedCloseState: PrecomputedTerminalCloseState
     }
   ) => void
-  killPty: (ptyId: string) => Promise<void>
+  killPty: (ptyId: string) => Promise<void | false>
   now: () => number
   yieldToRenderer: () => Promise<void>
   reportSummary: (summary: KillAllTerminalSurfacesSummary) => void
@@ -211,7 +211,7 @@ export async function runKillAllTerminalSurfaces(
     daemon.status === 'fulfilled' ? (daemon.killedSessionIds ?? []) : []
   )
   const scheduledPtyOwners = new Set<string>()
-  const exactKillTasks: Promise<void>[] = []
+  const exactKillTasks: Promise<void | false>[] = []
   const attemptedTargetIds: string[] = []
   const failedCloseTargetIds = new Set<string>()
   const closeStartedAt = deps.now()

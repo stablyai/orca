@@ -157,7 +157,10 @@ export function createTerminalShutdownGuardController({
       ...(runtimeOwnsRemotePtys
         ? rendererShutdownPtyIds.filter((ptyId) => isRemoteRuntimePtyId(ptyId))
         : []),
-      ...localPtyIds.filter((_, index) => results[index]?.status === 'fulfilled')
+      ...localPtyIds.filter((_, index) => {
+        const result = results[index]
+        return result?.status === 'fulfilled' && result.value !== false
+      })
     ]
     disposeParkedTerminalWatchersForPtyIds(stoppedPtyIds)
     return {
@@ -188,7 +191,9 @@ export function createTerminalShutdownGuardController({
     }
     settleGuards(stopped, preserve)
     if (preserve === 'shared') {
-      releaseStoppedPtys(get, worktreeId, tabs, stopped)
+      // A concurrent shutdown still owns both the tab and its layout until it settles.
+      const released = new Set(stoppedPtyIds.filter((id) => !get().isPtyShutdownPending(id)))
+      releaseStoppedPtys(get, worktreeId, tabs, released)
     }
     const failedPtyIds = exitGuardPtyIds.filter((ptyId) => !stopped.has(ptyId))
     markCommittedPtyShutdowns(stoppedPtyIds)
