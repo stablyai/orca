@@ -102,12 +102,15 @@
   background-color: color-mix(
     in srgb,
     var(--chat-canvas)
-      calc(
-        max(
-            var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)),
-            0.8
-          ) *
-          100%
+      var(
+        --glass-tint,
+        calc(
+          max(
+              var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)),
+              0.8
+            ) *
+            100%
+        )
       ),
     transparent
   );

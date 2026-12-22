@@ -1462,6 +1462,10 @@
       "askAgentSwitchDescription": "Cambiar de agente en Home Chat también cambia el agente predeterminado del bot."
     },
     "windowMaterial": {
+      "liquidGlass": "Cristal líquido",
+      "glassOpacity": "Opacidad del cristal",
+      "glassHint": "Difumina el escritorio detrás de las barras laterales, las pestañas y los chats. La opacidad del terminal se ajusta por separado.",
+      "glassOpacityHint": "Los valores bajos dejan ver más el escritorio.",
       "description": "Lo que se ve detrás de los terminales translúcidos. Requiere reiniciar.",
       "off": "Opaco",
       "translucent": "Translúcido",

@@ -2425,6 +2425,74 @@ html.native-shell body > .status-bar-change-notice-card {
   background-color: var(--app-canvas);
 }
 
+/* Each fixed surface paints one tint over macOS vibrancy. Floating panels keep their own fill. */
+@media (forced-colors: none) and (prefers-contrast: no-preference) {
+  :root[data-window-material='blur'][data-interface-glass]:not(
+      [data-reduce-effects],
+      [data-theme-background]
+    )
+    body:not([data-modal-overlay-open], [data-onboarding-overlay-open]) {
+    --glass-tint: var(--interface-glass-preview, var(--interface-glass-opacity));
+    --shell-frame: color-mix(in srgb, var(--worktree-sidebar) var(--glass-tint), transparent);
+
+    &
+      :is(
+        [data-sidebar-content-shell],
+        .titlebar-left:not(.titlebar-left-floating),
+        [data-app-left-column] nav.bg-worktree-sidebar:not([data-paints-over-native-views])
+      ) {
+      background-color: color-mix(in srgb, var(--worktree-sidebar) var(--glass-tint), transparent);
+    }
+
+    &
+      :is(
+        .titlebar,
+        [data-orca-status-bar],
+        .side-activity-bar-windows-inset,
+        [data-tab-group-strip-id],
+        [data-creation-tab-strip]
+      ) {
+      background-color: var(--shell-frame);
+    }
+
+    & [data-tab-group-strip-id] {
+      --tab-active: color-mix(in srgb, var(--foreground) 12%, transparent);
+    }
+
+    & [data-right-sidebar-panel-column] {
+      background-color: color-mix(in srgb, var(--sidebar) var(--glass-tint), transparent);
+    }
+
+    &
+      :is(
+        [data-right-sidebar-panel-card],
+        [data-worktree-sticky-header],
+        [data-session-history-panel]
+      ) {
+      background-color: transparent;
+    }
+
+    & [data-native-chat-dock] .native-chat-composer-card {
+      background-color: color-mix(
+        in srgb,
+        var(--chat-composer-surface) max(55%, var(--glass-tint)),
+        transparent
+      );
+    }
+
+    & [data-worktree-sidebar] {
+      container-type: scroll-state;
+      container-name: glass-projects;
+    }
+
+    @container glass-projects scroll-state(scrollable: top) {
+      & [data-worktree-sticky-header-active] {
+        backdrop-filter: blur(12px);
+      }
+    }
+  }
+}
+
 /* Tab group splits draw a 1px line (pre-E′ thin seam). The invisible grab area reaches into one neighbor: right of a
    vertical line (the left pane's scrollbar is on its right edge) and above a horizontal line (the lower group's tab
    strip sits below it). */

@@ -2448,6 +2448,10 @@
       "queueFollowUpsDescription": "Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected."
     },
     "windowMaterial": {
+      "liquidGlass": "Liquid glass",
+      "glassOpacity": "Glass opacity",
+      "glassHint": "Blur the desktop behind sidebars, tabs and chats. Terminal opacity stays separate.",
+      "glassOpacityHint": "Lower values show more of the desktop.",
       "description": "What shows behind translucent terminals. Requires restart.",
       "off": "Opaque",
       "translucent": "Translucent",

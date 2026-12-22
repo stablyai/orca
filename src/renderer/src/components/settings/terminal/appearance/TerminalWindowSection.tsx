@@ -23,6 +23,7 @@ import { clampNumber } from '@/lib/terminal/appearance/terminal-theme'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { WindowMaterialSetting } from '../../appearance/WindowMaterialSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { glassSearchTerms } from './terminal-window-search'
 import { COLOR_OVERRIDE_GROUPS } from './terminal-window-color-groups'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
@@ -117,7 +118,8 @@ export function TerminalWindowSection({
                 fallback: 'transparency'
               },
               { key: 'auto.components.settings.terminal.search.6c2f9f05c8', fallback: 'vibrancy' },
-              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' }
+              { key: 'settings.windowMaterial.keywords.acrylic', fallback: 'acrylic' },
+              ...glassSearchTerms()
             ],
             t
           )}

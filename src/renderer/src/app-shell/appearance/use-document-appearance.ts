@@ -1,4 +1,9 @@
 import { useEffect, useMemo } from 'react'
+import {
+  interfaceGlassOpacity,
+  usesInterfaceGlass
+} from '../../../../shared/app-lifecycle/windows/window-material'
+import { getRendererAppPlatform } from '../platform/renderer-app-platform'
 import { useShallow } from '@/store/shallow'
 import { buildAppFontFamily } from '@/app-shell/appearance/app-font-family'
 import { applyCodeFontSmoothing } from '@/lib/editor/appearance/code-font-smoothing'
@@ -62,6 +67,20 @@ export function useDocumentAppearance(): void {
   const reduceEffects = useReduceVisualEffects(
     useAppStoreKey('settings', (settings) => settings?.reduceVisualEffects)
   )
+  const glassOpacity = useAppStoreKey('settings', (settings) =>
+    settings && usesInterfaceGlass(settings, getRendererAppPlatform())
+      ? interfaceGlassOpacity(settings.interfaceGlassOpacity)
+      : null
+  )
+  useEffect(() => {
+    const root = document.documentElement
+    root.toggleAttribute('data-interface-glass', glassOpacity !== null)
+    if (glassOpacity !== null) {
+      root.style.setProperty('--interface-glass-opacity', `${glassOpacity}%`)
+    } else {
+      root.style.removeProperty('--interface-glass-opacity')
+    }
+  }, [glassOpacity])
   const surfaceOpacity = useAppStoreKey(
     'settings',
     (settings) => settings?.terminalBackgroundOpacity ?? 1

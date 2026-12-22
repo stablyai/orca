@@ -2336,6 +2336,10 @@
       "askAgentSwitchDescription": "在 Home Chat 中切換代理程式，也會變更機器人的預設代理程式。"
     },
     "windowMaterial": {
+      "liquidGlass": "液態玻璃",
+      "glassOpacity": "玻璃不透明度",
+      "glassHint": "在側邊欄、分頁列和聊天區顯示模糊的桌面背景。終端機不透明度可單獨設定。",
+      "glassOpacityHint": "數值越低，透出的桌面越清晰。",
       "description": "半透明終端機後方顯示的內容。需要重新啟動。",
       "off": "不透明",
       "translucent": "半透明",
