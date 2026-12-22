@@ -112,6 +112,24 @@ describe('advanceIncrementalVisibleWorktrees', () => {
     ).toEqual([localRow])
   })
 
+  it('hides a merged SSH row that a paired HUB owns when another host shares its repo', () => {
+    const local = makeRepo('r1', 'Repo One')
+    const hub = { ...local, executionHostId: 'runtime:hub' } satisfies Repo
+    const row = makeWorktree({
+      id: 'hub-ssh',
+      repoId: local.id,
+      hostId: 'ssh:target',
+      runtimeOwnerEnvironmentId: 'hub'
+    })
+    const [key] = getGitHubPRCacheKeyCandidates(hub, 'feat')
+    const options = makeVisibleOptions(getIndexedRepoMap([local, hub]), {
+      hideMergedWorkspaces: true,
+      sortedByHostIdentity: false,
+      prCache: { [key]: { data: { state: 'merged' } } }
+    })
+    expect(computeVisibleWorktrees({ r1: [row] }, ['hub-ssh'], options)).toEqual([])
+  })
+
   it('recomputes merged visibility as cached reviews and workspace branches change', () => {
     const repo = makeRepo('r1', 'Repo One')
     const reviewed = makeWorktree({

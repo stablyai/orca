@@ -26,6 +26,8 @@ import {
 } from './worktree-jump-palette-worktree-maps'
 import type { WorktreeJumpPaletteWorktreesInput } from './worktree-jump-palette-worktrees-input'
 
+const NO_FALLBACK_REPOS = new Map<string, never>()
+
 export function useWorktreeJumpPaletteWorktrees({
   paletteSearchQuery,
   paletteSearchContext,
@@ -113,8 +115,9 @@ export function useWorktreeJumpPaletteWorktrees({
       },
       buildDesktopWorkspaceRowFactReader({
         repoMap,
+        // Why: another host's row for the same repo ID must not lend its cached review.
         reviewRepoOf: (worktree) =>
-          palette.resolvePaletteRepoForWorktree(worktree, repoMap, repoByHostIdentity),
+          palette.resolvePaletteRepoForWorktree(worktree, NO_FALLBACK_REPOS, repoByHostIdentity),
         hiddenProjects,
         defaultHostId,
         pairedDeviceIdsByEnvironment,

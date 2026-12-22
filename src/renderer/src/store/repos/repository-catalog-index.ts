@@ -1,6 +1,7 @@
 import {
   getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -59,12 +60,15 @@ export function getRepoRowsBehindMap(
 
 export function getIndexedWorktreeRepo(
   map: ReadonlyMap<string, Repo>,
-  worktree: Pick<Worktree, 'repoId' | 'hostId'>
+  worktree: Pick<Worktree, 'repoId' | 'hostId' | 'runtimeOwnerEnvironmentId'>
 ): Repo | undefined {
   const rows = getRepoRowsBehindMap(map, worktree.repoId)
   if (rows.length <= 1) {
     return rows[0]
   }
-  const hostId = worktree.hostId ?? LOCAL_EXECUTION_HOST_ID
+  // Why: a paired HUB projects its repos under the runtime host, also for a worktree that runs on SSH.
+  const hostId = worktree.runtimeOwnerEnvironmentId
+    ? toRuntimeExecutionHostId(worktree.runtimeOwnerEnvironmentId)
+    : (worktree.hostId ?? LOCAL_EXECUTION_HOST_ID)
   return rows.find((repo) => getRepoExecutionHostId(repo) === hostId)
 }
