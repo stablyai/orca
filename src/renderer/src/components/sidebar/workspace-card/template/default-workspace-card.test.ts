@@ -76,7 +76,7 @@ describe('default workspace card', () => {
         for (const hasRenameError of [false, true]) {
           const facts = {
             ws: { title: 'taniwha', name: 'taniwha', branch: 'b', identity: 'b', hasRenameError },
-            options: { style, show: allShown, detailsRow: true },
+            options: { style, show: allShown, detailsRow: true, compactHover: true },
             links: { count: linkCount },
             ports: { count: 0 },
             place: {},
