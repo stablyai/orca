@@ -638,11 +638,11 @@ it('treats every Orca data root, inherited custom root, SQLite-only entry, and s
   expect(readOrcaRootTrace(winRoots, [], false)).toBe('present')
 })
 
-it('uses the saved choice when progress wins, and cannot replay a settled Chat decision', async () => {
+it('uses the saved choice when setup closes first, and cannot replay a settled Chat decision', async () => {
   const store = createAsyncTestStore(makeTempDir('orca-birth-chat-'))
   const held = holdProof(store)
   store.updateSettings({ agentDefaultSurface: 'chat' })
-  store.updateOnboarding({ lastCompletedStep: 1 })
+  store.updateOnboarding({ closedAt: 1 })
   held.release('absent')
   await held.proof
   expect(store.getSettings()).toMatchObject({
@@ -675,7 +675,7 @@ it('holds a restarted waiting profile through a rejected decision and rolls the 
     agentStatusHooksEnabled: false,
     agentHookAdmission: { version: 3, phase: 'waiting', autoOff: true }
   })
-  store.updateOnboarding({ lastCompletedStep: 1 })
+  store.updateOnboarding({ closedAt: 1 })
   const proof = startProof(store)
   await gate.started
   expect(store.getSettings().agentStatusHooksEnabled).toBe(false)

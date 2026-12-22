@@ -43,7 +43,7 @@ export type BirthProofStore = {
   profileBornThisLoad: boolean
   isWritesFrozen?: () => boolean
   getSettings?: () => AdmissionSettings
-  getOnboarding?: () => Pick<OnboardingState, 'lastCompletedStep' | 'closedAt'>
+  getOnboarding?: () => Pick<OnboardingState, 'closedAt'>
   updateSettings?: (updates: AdmissionPatch) => unknown
   updateSettingsAndFlush: (
     updates: AdmissionPatch,
@@ -79,9 +79,9 @@ export function editsAgentHooks(edit: object): boolean {
   )
 }
 
-function reachedMilestone(store: BirthProofStore): boolean {
+function setupClosed(store: BirthProofStore): boolean {
   const state = store.getOnboarding?.()
-  return !!state && (state.lastCompletedStep >= 1 || state.closedAt !== null)
+  return state?.closedAt != null
 }
 
 const waiting: AdmissionPatch = {
@@ -105,7 +105,7 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
         ) {
           return false
         }
-        decided = reachedMilestone(store)
+        decided = setupClosed(store)
         if (decided) {
           const cli = current.agentDefaultSurface !== 'chat'
           patch.agentStatusHooksEnabled = cli
@@ -129,7 +129,7 @@ async function commitAdmission(store: BirthProofStore, birth: boolean): Promise<
     }
     throw error
   }
-  if (birth && !decided && reachedMilestone(store)) {
+  if (birth && !decided && setupClosed(store)) {
     await advanceAgentHookAdmission(store)
   }
 }
@@ -138,7 +138,7 @@ export function advanceAgentHookAdmission(store: BirthProofStore): Promise<void>
   if (
     pendingProof ||
     readAgentHookAdmissionPhase(store.getSettings?.()) !== 'waiting' ||
-    !reachedMilestone(store) ||
+    !setupClosed(store) ||
     isHookStartupQuitting(store)
   ) {
     return null
