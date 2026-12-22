@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import { open, writeFile } from 'node:fs/promises'
+import { open, rename, rm, writeFile } from 'node:fs/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
@@ -51,7 +52,17 @@ export async function markSecretProtectionReportSkipped({
       const { buffer, bytesRead } = await file.read({ buffer: Buffer.alloc(4096) })
       const previous = parseState(buffer.toString('utf-8', 0, bytesRead))
       if (previous?.lastReportedGap && !previous.skipped) {
-        await writeFile(path, JSON.stringify({ ...previous, skipped: true }))
+        const temp = `${path}.${randomUUID()}.tmp`
+        try {
+          await writeFile(temp, JSON.stringify({ ...previous, skipped: true }), {
+            flag: 'wx',
+            mode: 0o600
+          })
+          await rename(temp, path)
+        } catch (error) {
+          await rm(temp, { force: true }).catch(() => {})
+          throw error
+        }
       }
     } finally {
       await file.close()
