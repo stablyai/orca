@@ -49,6 +49,7 @@ import type { AgentMessageSource } from '../../../../shared/agent-session/journa
 import type * as Provider from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionChildEndCause,
+  StructuredAgentSessionEvictedBy,
   StructuredAgentSessionStopCause
 } from '../termination/structured-agent-session-stop-cause'
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
@@ -95,6 +96,7 @@ export type StructuredAgentSessionProviderChildIdentity = {
 export type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
   readonly cause: StructuredAgentSessionStopCause
+  readonly evictedBy?: StructuredAgentSessionEvictedBy
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
