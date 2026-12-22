@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { resolveRemoteFileUrlTarget } from '@/components/editor/monaco/remote-file-url-target'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -14,9 +15,11 @@ import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-o
 import type { TreeNode } from '../tree/file-explorer-types'
 
 type Props = { node: TreeNode; worktreeId: string }
-type PreparedLink = { href: string; isCurrent: () => boolean }
 
-async function prepareLink({ node, worktreeId }: Props): Promise<PreparedLink | null> {
+async function prepareLink(
+  { node, worktreeId }: Props,
+  signal: AbortSignal
+): Promise<string | null> {
   const guard = captureFileExplorerOperationGuard(worktreeId, node.operationOwner)
   const file = {
     worktreeId,
@@ -52,45 +55,39 @@ async function prepareLink({ node, worktreeId }: Props): Promise<PreparedLink | 
   if (!target) {
     return null
   }
+  const isCurrent = () => {
+    if (signal.aborted) {
+      return false
+    }
+    // A nested repo can take over this path while the same folder menu stays open.
+    const current = resolve()
+    return (
+      current !== null &&
+      current.git.worktreeId === target.git.worktreeId &&
+      current.git.worktreePath === target.git.worktreePath &&
+      current.git.connectionId === target.git.connectionId &&
+      current.relativePath === target.relativePath &&
+      current.head === target.head &&
+      current.branch === target.branch
+    )
+  }
   // The editor RPC requires a line. All supported hosts put it in the fragment.
-  const url = await getRuntimeGitRemoteFileUrl(target.git, {
-    relativePath: target.relativePath,
-    line: 1
-  })
-  if (!url) {
+  const lookup = () =>
+    getRuntimeGitRemoteFileUrl(target.git, { relativePath: target.relativePath, line: 1 })
+  const url = await lookup()
+  if (!url || !isCurrent()) {
     return null
   }
   const link = new URL(url)
   if (link.protocol !== 'https:' || link.username || link.password) {
     return null
   }
+  // Git reads the remote and its refspec separately. A config edit need not change HEAD.
+  if ((await lookup()) !== url || !isCurrent()) {
+    return null
+  }
   link.hash = ''
-  return {
-    href: link.href,
-    isCurrent: () => {
-      // A nested repo can take over this path while the same folder menu stays open.
-      const current = resolve()
-      return (
-        current !== null &&
-        current.git.worktreeId === target.git.worktreeId &&
-        current.git.worktreePath === target.git.worktreePath &&
-        current.git.connectionId === target.git.connectionId &&
-        current.relativePath === target.relativePath &&
-        current.head === target.head &&
-        current.branch === target.branch
-      )
-    }
-  }
-}
-
-async function copyRemoteLink(props: Props, signal: AbortSignal): Promise<boolean> {
-  // A remote or an unindexed child's ref can change under an open menu. Resolve only on selection.
-  const link = await prepareLink(props)
-  if (signal.aborted || !link?.isCurrent()) {
-    return false
-  }
-  await window.api.ui.writeClipboardText(link.href)
-  return true
+  return link.href
 }
 
 export function FileExplorerRemoteUrlItem({
@@ -114,23 +111,28 @@ export function FileExplorerRemoteUrlItem({
     pending.current = request
     setBusy(true)
     const { signal } = request
-    const cancel = () => {
+    const dismiss = () => {
       request.abort()
       closeMenu()
     }
-    window.addEventListener('blur', cancel, { signal })
-    window.addEventListener('copy', cancel, { signal, capture: true })
-    window.addEventListener('cut', cancel, { signal, capture: true })
-    const copied = await copyRemoteLink({ node, worktreeId }, signal).catch(() => false)
+    window.addEventListener('blur', dismiss, { signal })
+    window.addEventListener('copy', dismiss, { signal, capture: true })
+    window.addEventListener('cut', dismiss, { signal, capture: true })
+    const href = await prepareLink({ node, worktreeId }, signal).catch(() => null)
     if (signal.aborted) {
       return
     }
-    cancel()
-    if (!copied) {
-      toast.error(
-        t('auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed', 'Failed to copy link')
-      )
+    // End cancellation at dispatch. Report a failed write even after the menu unmounts.
+    dismiss()
+    const failureMessage = t(
+      'auto.components.editor.richMarkdownLinkClipboard.copyLinkFailed',
+      'Failed to copy link'
+    )
+    if (!href) {
+      toast.error(failureMessage)
+      return
     }
+    await copyClipboardText({ text: href, failureMessage })
   }
   return (
     <ContextMenuItem disabled={busy} aria-busy={busy} onSelect={(event) => void copy(event)}>
