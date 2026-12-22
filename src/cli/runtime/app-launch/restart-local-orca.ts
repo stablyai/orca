@@ -85,7 +85,11 @@ async function readStatusOrNull(readStatus: () => Promise<Status>): Promise<Stat
     return await readStatus()
   } catch (error) {
     // Between quit and relaunch the runtime is unreachable or announces its restart.
-    if (error instanceof RuntimeClientError && !(error instanceof RuntimeRpcFailureError)) {
+    if (
+      error instanceof RuntimeClientError &&
+      !(error instanceof RuntimeRpcFailureError) &&
+      error.code !== 'runtime_access_denied'
+    ) {
       return null
     }
     throw error
