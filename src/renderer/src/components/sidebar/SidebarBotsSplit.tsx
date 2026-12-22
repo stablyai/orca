@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
@@ -102,10 +102,15 @@ function startUserResize(section: HTMLElement): ResizeStart {
   }
 }
 
-function applySavedCap(section: HTMLElement): void {
+/** Gives a section its own cap back; one that is folded or fills the sidebar has none. */
+function applySavedCap(section: HTMLElement | undefined): void {
+  if (!section) {
+    return
+  }
   const { sidebarBotsHeight, sidebarThreadsHeight } = useAppStore.getState()
   const threads = section.hasAttribute('data-sidebar-threads-split')
-  applyBotsCap(section, (threads ? sidebarThreadsHeight : sidebarBotsHeight) ?? DEFAULT_CAP)
+  const saved = threads ? sidebarThreadsHeight : sidebarBotsHeight
+  applyBotsCap(section, (isOpen(section) && saved) || DEFAULT_CAP)
 }
 
 /** What a section would take if nothing squeezed it. */
@@ -277,25 +282,17 @@ export function SidebarSectionSplit({
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
 
-  useEffect(
-    () => () => {
-      // Removed mid-drag: the other section must not stay held.
-      const sibling = dragRef.current?.sibling?.section
-      if (sibling && isOpen(sibling)) {
-        applySavedCap(sibling)
-      }
-    },
-    []
-  )
+  // Removed mid-drag: the other section must not stay held.
+  useEffect(() => () => applySavedCap(dragRef.current?.sibling?.section), [])
 
   // Stable without the React Compiler too: a new callback would drop the other section's hold on this one.
-  const applyRenderedSize = useCallback((section: HTMLElement, size: number): void => {
-    if (dragRef.current) {
-      applyUserResize(section, size, dragRef.current)
-    } else {
-      applyBotsCap(section, size)
-    }
-  }, [])
+  const applyRenderedSize = useCallback(
+    (section: HTMLElement, size: number): void =>
+      dragRef.current
+        ? applyUserResize(section, size, dragRef.current)
+        : applyBotsCap(section, size),
+    []
+  )
 
   const { containerRef, onResizeStart, isResizing } = useSidebarResize<HTMLDivElement>({
     axis: 'y',
@@ -337,6 +334,9 @@ export function SidebarSectionSplit({
       height = searching ? resized.offsetHeight : height
     }
     const moved = movedTo !== null && !(searching && height === start.height)
+    if (!openSibling(resized)) {
+      applySavedCap(start.sibling?.section)
+    }
     const siblingHeight = endUserResize(resized, moved)
     if (!moved || height === null) {
       // Nothing moved, or the search floor hid it: put back the saved cap and the opening hold.
@@ -357,6 +357,13 @@ export function SidebarSectionSplit({
       applyBotsCap(resized, cap)
     }
   }
+
+  useLayoutEffect(() => {
+    // Folding an unsized section leaves its cap at 0, so the hook would not clear another drag's hold.
+    if (containerRef.current && !dragRef.current) {
+      applyBotsCap(containerRef.current, cap)
+    }
+  }, [cap, collapsed, fillsSidebar, containerRef])
 
   const startResize = useCallback(
     (event: React.MouseEvent) => {
