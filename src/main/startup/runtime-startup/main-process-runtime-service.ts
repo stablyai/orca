@@ -99,7 +99,8 @@ export function initializeMainProcessRuntime(
       }
     },
     accounts: {
-      prepareClaudeAuth: (target) => core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
+      prepareClaudeAuth: (target, accountId) =>
+        core.claudeRuntimeAuth!.prepareForClaudeLaunch(target, accountId),
       // Provide managed Codex homes here for desktop and headless session discovery; core IPC registration is window-only.
       getAdditionalAiVaultCodexHomePaths: () =>
         core.codexRuntimeHome?.getHostCodexHomePathsForSessionDiscovery() ?? [],

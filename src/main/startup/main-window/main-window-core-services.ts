@@ -155,7 +155,7 @@ async function installMainWindowCoreServices(
     nativeSettings,
     runtime,
     prepareCodexRuntimeHomeForLaunch,
-    (target) => claudeRuntimeAuth.prepareForClaudeLaunch(target),
+    (target, accountId) => claudeRuntimeAuth.prepareForClaudeLaunch(target, accountId),
     {
       prepareCodexSessionResume: async (...args) => {
         const { prepareCodexSessionResumeForLaunch } =

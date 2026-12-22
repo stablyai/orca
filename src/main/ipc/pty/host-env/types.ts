@@ -86,5 +86,7 @@ export function allocatePtyLifecycleSequence(): number {
 }
 
 export type PrepareClaudeAuth = (
-  target?: ClaudeAccountSelectionTarget
+  target?: ClaudeAccountSelectionTarget,
+  /** A bot's own saved account, in place of this computer's selection. */
+  accountId?: string | null
 ) => Promise<ClaudeRuntimeAuthPreparation>
