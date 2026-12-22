@@ -15,6 +15,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMcpTools } from '../session-mcp-tools'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type * as AuditLog from './orchestration-bridge-audit'
 import { dispatchApproved } from './orchestration-bridge-dispatch'
 import { sendOnceQuestion } from './orchestration-bridge-question'
 import {
@@ -57,12 +58,29 @@ vi.mock(
       .botChatStatusLineMock
 )
 
+// Runs right after a real line reaches the log, as a change made during the write would.
+const logged = vi.hoisted((): { run: () => void } => ({ run: () => {} }))
+vi.mock('./orchestration-bridge-audit', async (importOriginal) => {
+  const audit = await importOriginal<typeof AuditLog>()
+  return {
+    ...audit,
+    orchestrationBridgeAuditLog: (file: string): AuditLog.OrchestrationBridgeAudit => {
+      const write = audit.orchestrationBridgeAuditLog(file)
+      return async (event) => {
+        await write(event)
+        logged.run()
+      }
+    }
+  }
+})
+
 let f: ReturnType<typeof createBridgeFixture>
 beforeEach(() => {
   f = createBridgeFixture(home)
 })
 afterEach(async () => {
   vi.useRealTimers()
+  logged.run = () => {}
   await f.close()
   vi.restoreAllMocks()
   home.dir = ''
@@ -117,7 +135,9 @@ describe('what the model may send', () => {
     ['very wide characters', { body: '\u{1242b}'.repeat(100) }],
     ['accents piled up over the lines above', { body: `x${'\u033f\u030f\u030b\u0308'.repeat(4)}` }],
     ['one mark repeated', { body: 'ก่่' }],
-    ['more marks than a script stacks', { subject: 'กิ่้๊๋' }],
+    ['more marks than a script stacks', { subject: 'กิ่้๊๋์' }],
+    ['a pile parted by joiners', { body: `\u0628${'\u0610\u200c'.repeat(9)}` }],
+    ['wide Burmese letters', { body: '\u102a'.repeat(100) }],
     ['letters struck out', { body: 'd\u0336e\u0336l' }],
     ['a ring around a letter', { body: 'a\u20dd' }],
     ['a keycap ring on a letter', { body: 'a\u20e3' }],
@@ -169,6 +189,15 @@ it('fills the dialog to its last row and no further', () => {
     )
   expect(ask('W'.repeat(100)).message).toBe('Send this message to Que once?')
   expect(() => ask('W'.repeat(101))).toThrow('too long to show in full')
+})
+
+it("drops marks that would cover the dialog from another agent's subject", () => {
+  const { detail } = sendOnceQuestion(
+    { workspacePath: '/w' },
+    { bot: { name: 'Que' } },
+    { type: 'reply', subject: `Re${'\u033f\u030f\u030b'.repeat(9)}: hi`, body: 'Yes' }
+  )
+  expect(detail).toContain('Subject: Re: hi\n')
 })
 
 it.each(['Prêt\u00a0!', 'Prêt\u202f?', '請問\u3000多謝'])(
@@ -480,8 +509,22 @@ describe('the approval', () => {
     })
     const sending = call('orca_send_message', message())
     ;(await nextQuestion()).answer('allowed')
-    expect((await sending).isError).toBe(true)
+    expect((await sending).text).toMatch(/^session_not_live: /)
     expect(f.rows()).toHaveLength(0)
+    expect(outcomes()).toEqual(['authorized', 'refused'])
+  })
+
+  it.each([
+    ['switched off', () => f.setPolicy(false)],
+    ['narrowed', () => f.setPolicy(true, [])]
+  ])('sends nothing when the policy is %s while the approval is logged', async (_what, change) => {
+    const { call } = await open()
+    logged.run = change
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    expect((await sending).text).toMatch(/^(not_allowed|session_not_live): /)
+    expect(f.rows()).toHaveLength(0)
+    expect(outcomes()).toEqual(['authorized', 'refused'])
   })
 
   it('sends nothing it cannot log', async () => {

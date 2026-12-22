@@ -63,9 +63,12 @@ export async function codexBridgeLaunch(
           bridge.revokeSession(record.sessionId, record.lease.runtimeFence)
           return tools
         }
-        const withBridge = tools.withAppBoundServer(
-          await bridge.serverFor(record, launch.launchDirectory)
-        )
+        const server = await bridge.serverFor(record, launch.launchDirectory)
+        if (start?.current() === false) {
+          bridge.revokeSession(record.sessionId, record.lease.runtimeFence)
+          return tools
+        }
+        const withBridge = tools.withAppBoundServer(server)
         added = true
         return withBridge
       } catch {

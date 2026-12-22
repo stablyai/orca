@@ -9,7 +9,7 @@ afterEach(() => setCodexOrchestrationBridge(null))
 
 const install = (isServing: boolean) =>
   setCodexOrchestrationBridge({
-    offers: () => true,
+    offers: async () => true,
     serverFor: () => Promise.reject(new Error('unused')),
     isServing: () => isServing,
     revokeSession: () => {}

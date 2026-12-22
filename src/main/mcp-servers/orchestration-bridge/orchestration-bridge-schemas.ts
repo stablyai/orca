@@ -53,8 +53,15 @@ const COVERING_MARK =
 // any script stacks on one letter.
 const PILED_MARKS =
   // oxlint-disable-next-line no-misleading-character-class -- lone marks are what this refuses
-  /(\p{Mn})\1|[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3}|(?:\p{Mn}\p{Mc}*){5}/u
+  /(\p{Mn})\1|[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]{3}|(?:\p{Mn}\p{Mc}*){6}/u
 const BIDI_MARK = /[\u061c\u200e\u200f]/u
+
+/** Whether marks would hide a letter or the lines around it, as a reader sees them drawn. */
+export function marksCoverText(value: string): boolean {
+  // Composed, since an accent with its own letter is no mark; joiners don't part a pile.
+  const drawn = value.normalize('NFC').replace(/[\u200c\u200d]/g, '')
+  return COVERING_MARK.test(drawn) || PILED_MARKS.test(drawn)
+}
 
 /** Whether the text is free of characters the person approving it would not see. */
 const plainText = (value: string): boolean =>
@@ -64,13 +71,12 @@ const plainText = (value: string): boolean =>
   !SILENT_CODE.test(value) &&
   !NO_KNOWN_LOOK.test(value) &&
   !DIGIT_STYLE.test(value) &&
-  // Composed first, so an accent that has its own letter is no mark.
-  !COVERING_MARK.test(value.normalize('NFC')) &&
-  !PILED_MARKS.test(value.normalize('NFC')) &&
+  !marksCoverText(value) &&
   stripHiddenPromptCharacters(value).removed === null
 
-// Long dashes, Arabic phrase ligatures and cuneiform: one alone is up to nine columns wide.
-const VERY_WIDE = /[\u2e3a\u2e3b\ufdf0-\ufdfd\u{11fc0}-\u{11fff}\u{12000}-\u{1254f}]/u
+// Long dashes, Arabic ligatures, cuneiform and a few signs: one alone is up to nine columns wide.
+const VERY_WIDE =
+  /[\u0bf5\u0c60\u0f12\u0fd0\u102a\u2e3a\u2e3b\ua9c1-\ua9c5\ufd50-\ufdff\u{100cc}-\u{100ce}\u{11310}\u{131c0}\u{11fc0}-\u{11fff}\u{12000}-\u{1254f}]/u
 
 const columnsOf = (text: string): number =>
   Array.from(text).reduce(
@@ -114,7 +120,7 @@ const Subject = lazyZodSchema(() =>
     .min(1)
     .max(200)
     .refine((value) => plainText(value) && !/[\p{Cc}\u2028\u2029]/u.test(value), {
-      error: 'subject must be one line without control or invisible characters'
+      error: 'subject must be one line without control, invisible or overlapping characters'
     })
     .refine((value) => value.trim().length > 0, { error: 'subject must not be blank' })
     .refine((value) => toSafeDisplayLine(value) === value.replace(/[\u00a0\u202f\u3000]/g, ' '), {
@@ -130,7 +136,7 @@ const Body = lazyZodSchema(() =>
       error: `body must be at most ${MAX_BODY_CHARACTERS} characters, so the person can read all of it`
     })
     .refine((value) => plainText(value) && !/(?![\t\n\r])\p{Cc}/u.test(value), {
-      error: 'body must not contain control or invisible characters'
+      error: 'body must not contain control, invisible or overlapping characters'
     })
     .refine((value) => dialogRowsOf(value) <= MAX_BODY_ROWS, {
       error: `body must fit ${MAX_BODY_ROWS} lines of ${COLUMNS_PER_ROW} columns, so the person can read all of it`

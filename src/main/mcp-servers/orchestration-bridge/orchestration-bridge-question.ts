@@ -2,7 +2,7 @@
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 import type { SendOnceQuestion } from './orchestration-bridge-approval'
 import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
-import { BridgeRefusal, dialogRowsOf } from './orchestration-bridge-schemas'
+import { BridgeRefusal, dialogRowsOf, marksCoverText } from './orchestration-bridge-schemas'
 import type { BridgeTarget } from './orchestration-bridge-targets'
 
 const MAX_LINE = 200
@@ -11,7 +11,8 @@ const MAX_DIALOG_ROWS = 30
 
 /** A reply's subject is another agent's text and a path is the disk's, so neither may add a line. */
 function displayLine(value: string): string {
-  const characters = Array.from(toSafeDisplayLine(value))
+  const line = toSafeDisplayLine(value)
+  const characters = Array.from(marksCoverText(line) ? line.replace(/\p{M}/gu, '') : line)
   return characters.length > MAX_LINE
     ? `${characters.slice(0, MAX_LINE).join('')}…`
     : characters.join('')

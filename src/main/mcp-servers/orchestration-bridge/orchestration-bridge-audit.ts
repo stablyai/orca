@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { mkdir, open } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { ApprovalOutcome } from './orchestration-bridge-approval'
+import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
 
 export type OrchestrationBridgeAuditEvent = {
   eventId: string
@@ -32,6 +33,13 @@ export type OrchestrationBridgeAuditEvent = {
     | 'refused'
   errorCode?: string
 }
+
+export const who = (
+  grant: OrchestrationBridgeGrant
+): Pick<OrchestrationBridgeAuditEvent, 'sessionId' | 'workspacePath'> => ({
+  sessionId: grant.sessionId,
+  workspacePath: grant.workspacePath
+})
 
 export type OrchestrationBridgeAudit = (event: OrchestrationBridgeAuditEvent) => Promise<void>
 

@@ -7,9 +7,10 @@ import { botOfAddress, parseBotAddress } from '../../../shared/bot-roster'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { ApprovalOutcome, OrchestrationBridgeApprovals } from './orchestration-bridge-approval'
-import type {
-  OrchestrationBridgeAudit,
-  OrchestrationBridgeAuditEvent
+import {
+  who,
+  type OrchestrationBridgeAudit,
+  type OrchestrationBridgeAuditEvent
 } from './orchestration-bridge-audit'
 import { dispatchApproved } from './orchestration-bridge-dispatch'
 import type { OrchestrationBridgeGrant } from './orchestration-bridge-grants'
@@ -111,7 +112,7 @@ export class OrchestrationBridgeOperations {
     this.deps.assertMayAct(grant)
     const { bots } = this.deps.runtime
     const roster = bots.enabled() ? await bots.roster() : []
-    const listed = []
+    const listed: Record<string, unknown>[] = []
     for (const { name, specialty, paused } of roster) {
       const address = `bot:${name}`
       if (BotAddress.safeParse(address).success && (await this.targets.ruleFor(grant, name))) {
@@ -213,12 +214,25 @@ export class OrchestrationBridgeOperations {
       event.policyRuleId = target.ruleId
       const live = AbortSignal.any([signal, grant.signal])
       newestBefore = this.targets.newestMessage()
+      const digest = digestFor(target)
+      /** The disk is read first, so nothing can change between the last checks and what follows. */
+      const stillAllowed = async (): Promise<void> => {
+        const now = await of.target()
+        this.deps.assertMayAct(grant)
+        this.targets.assertTakesMail(now)
+        if (now.bot.id !== target.bot.id || digestFor(now) !== digest) {
+          throw approvalOutdated()
+        }
+        if (live.aborted) {
+          throw new BridgeRefusal('client_disconnected', 'The request ended, so nothing was sent.')
+        }
+      }
       const approve = async (): Promise<void> => {
         this.targets.assertTakesMail(target)
         const approval = await this.deps.approvals.request(
           {
             sessionId: grant.sessionId,
-            digest: digestFor(target),
+            digest,
             question: sendOnceQuestion(grant, target, of)
           },
           live
@@ -228,19 +242,13 @@ export class OrchestrationBridgeOperations {
         if (approval.outcome !== 'sent_once') {
           throw new BridgeRefusal(...REFUSED_APPROVALS[approval.outcome])
         }
-        this.deps.assertMayAct(grant)
-        const now = await of.target()
-        this.targets.assertTakesMail(now)
-        if (now.bot.id !== target.bot.id || !approval.consume(digestFor(now))) {
-          throw new BridgeRefusal(
-            'not_allowed',
-            'The approval no longer matches, so nothing was sent.'
-          )
+        await stillAllowed()
+        if (!approval.consume(digest)) {
+          throw approvalOutdated()
         }
         await this.record({ ...event, outcome: 'authorized' })
-        // The disk took time: the chat may have ended, or the bot changed, since the checks above.
-        this.deps.assertMayAct(grant)
-        this.targets.assertTakesMail(now)
+        // Writing the log took time, in which any of it may have changed.
+        await stillAllowed()
         authorized = true
       }
       const receipt = Receipt.parse(
@@ -309,9 +317,5 @@ export class OrchestrationBridgeOperations {
   }
 }
 
-const who = (
-  grant: OrchestrationBridgeGrant
-): Pick<OrchestrationBridgeAuditEvent, 'sessionId' | 'workspacePath'> => ({
-  sessionId: grant.sessionId,
-  workspacePath: grant.workspacePath
-})
+const approvalOutdated = (): BridgeRefusal =>
+  new BridgeRefusal('not_allowed', 'The approval no longer matches, so nothing was sent.')

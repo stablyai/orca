@@ -77,6 +77,9 @@ export class OrchestrationBridge implements CodexOrchestrationBridge {
       throw new Error('The workspace folder is gone')
     }
     await this.server.listen()
+    if (!(await this.policy()).enabled) {
+      throw new Error('The bridge was switched off')
+    }
     const { grant, token } = this.grants.mint({
       sessionId: record.sessionId,
       workspacePath: realPath,

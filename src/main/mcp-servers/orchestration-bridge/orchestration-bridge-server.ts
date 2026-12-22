@@ -40,6 +40,7 @@ export type BridgeToolCall = (
 
 export class OrchestrationBridgeServer {
   private listening: Promise<{ server: Server; origin: string }> | null = null
+  private closed = false
   private readonly sessions = new Map<string, McpSession>()
 
   constructor(
@@ -64,6 +65,7 @@ export class OrchestrationBridgeServer {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const listening = this.listening
     this.listening = null
     const server = (await listening?.catch(() => null))?.server
@@ -73,7 +75,10 @@ export class OrchestrationBridgeServer {
     }
   }
 
-  listen(): Promise<{ server: Server; origin: string }> {
+  async listen(): Promise<{ server: Server; origin: string }> {
+    if (this.closed) {
+      throw new Error('The orchestration bridge is closed')
+    }
     this.listening ??= new Promise((resolve, reject) => {
       const server = createServer((req, res) => void this.answer(req, res))
       server.headersTimeout = 10_000
@@ -91,7 +96,7 @@ export class OrchestrationBridgeServer {
         resolve({ server, origin: `http://127.0.0.1:${address.port}` })
       })
     })
-    return this.listening
+    return await this.listening
   }
 
   private async answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
