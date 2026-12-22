@@ -35,6 +35,25 @@ export type PullRequest = {
 
 export type PullRequestFacts = Omit<TicketFacts, 'sourceUrl' | 'revertedBy' | 'checkedAt'>
 
+export type ChangedFile = {
+  path: string
+  /** GitHub's word for it, such as `modified` or `renamed`. */
+  status: string
+  additions: number
+  deletions: number
+  /** Null for a binary file, or a diff GitHub finds too large to send. */
+  patch: string | null
+}
+
+/** What a merged pull request changed. */
+export type MergedChange = {
+  /** The commit it became on the base branch. */
+  commitSha: string
+  files: ChangedFile[]
+  /** False when it changes more files than were read. */
+  complete: boolean
+}
+
 export type PullRequestLookup = {
   /**
    * Those of the ticket behind `branch`, whichever `quibo/ticket-<n>-*` branch they come from.
@@ -49,6 +68,8 @@ export type PullRequestLookup = {
   ) => Promise<PullRequestFacts | null>
   /** Merged pull requests that revert another, by the number they revert. Null as in `find`. */
   reverts?: (repo: string) => Promise<Map<number, number> | null>
+  /** `not-merged` when GitHub says so. Null as in `find`. */
+  mergedChange?: (repo: string, number: number) => Promise<MergedChange | 'not-merged' | null>
 }
 
 /** A scripted comparison of engine state with reality. It never runs a model or an agent. */

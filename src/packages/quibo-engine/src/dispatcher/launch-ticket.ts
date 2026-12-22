@@ -60,7 +60,7 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
     const machines = await context.machines.list(engineActor())
     const name = machines.find((machine) => machine.id === claim.machineId)?.name ?? claim.machineId
     const holder = `run ${claim.claimNumber} on ${name}`
-    if (run?.awaitingApproval) {
+    if (run?.waitingOn === 'approval') {
       const advice = 'is waiting for approval. Approve it, or cancel the ticket.'
       return { claim, holder, advice }
     }
@@ -111,6 +111,12 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
     // Asked before the reopening below, so a launch that cannot run keeps the ticket's reason.
     const obstacle = await inTheWay(ticket)
     if (obstacle) {
+      const run = inFlight.get(ticketId)
+      // Its run waits for an answer and lets go once the ticket is open again.
+      const asks = ticket.status === 'needs-owner' && (!run || run.waitingOn === 'answer')
+      if (asks && mayReopenUnder(actor, obstacle.claim)) {
+        ticket = await reopen()
+      }
       if (!busy && ticket.status !== 'needs-approval') {
         if (!lastTry) {
           return { kind: 'held' }

@@ -17,7 +17,7 @@ import {
 } from '../contracts'
 import { SETTLED, createPullRequestCheck, type ObservedSession } from './check-pull-request'
 import { freeWorktrees } from './free-worktrees'
-import { createGhPullRequestLookup } from './github'
+import { configuredPullRequests } from './github'
 import { createFactsRefresh } from './refresh-facts'
 import { ticketBranch } from '../runner/orca/session-view'
 
@@ -43,12 +43,7 @@ export function createReconciler(
   hooks: ReconcilerHooks = {}
 ): Reconciler & { start: () => void; stop: () => Promise<void> } {
   const options = reconcilerSchema.parse(context.config.options.reconciler ?? {})
-  const remote = z
-    .object({ remote: z.string().optional() })
-    .safeParse(
-      context.config.options[context.config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner']
-    ).data?.remote
-  const pullRequests = hooks.pullRequests ?? createGhPullRequestLookup(undefined, remote)
+  const pullRequests = hooks.pullRequests ?? configuredPullRequests(context.config)
 
   const engineActor = (): Actor => ({
     kind: 'engine',

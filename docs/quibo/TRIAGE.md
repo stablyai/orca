@@ -17,8 +17,9 @@ The ticket is already in Needs you when triage starts. Triage only follows these
 | Dispatcher | The run threw (`error`)                                            | No                                             |
 | Recovery   | It cannot tell whether an earlier agent still runs (`cannot-tell`) | No                                             |
 
-A `blocked` step may requeue only when a command failed, such as a push. A question, a permission
-prompt or an interruption is a person's to answer, so triage only diagnoses it.
+A `blocked` step may requeue only when a command failed, such as a push. An interruption is a
+person's, so triage only diagnoses it. A question or a permission prompt starts no triage: the ticket
+[waits for its answer](WAITING-AGENTS.md).
 
 Known cases with their own way back never reach triage: usage limits, used-up budgets, rejected
 gates, lost claims, cancels and person reopens.

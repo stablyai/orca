@@ -81,3 +81,13 @@ export function requireManager(actor: Actor): void {
     forbid('Only an owner or admin can manage members and projects')
   }
 }
+
+/** Whether central accepts what an engine on this machine records about any ticket. */
+export async function mayRecordForTickets(db: Queryable, machineId: Id | null): Promise<boolean> {
+  const rows = await db.query(
+    `SELECT 1 FROM machines JOIN members ON members.id = machines.owner_id
+     WHERE machines.id = $1 AND members.role IN ('viewer', 'cloud-runner')`,
+    [machineId]
+  )
+  return rows.length === 0
+}

@@ -11,6 +11,7 @@ export type Records = {
   spend: Row[]
   usage: Row[]
   facts: Row[]
+  evaluations: Row[]
 }
 
 export const RECORD_TABLES =
@@ -32,7 +33,10 @@ export async function readRecords(tx: Queryable, ticketIds: (Id | null)[]): Prom
     doctorSettings: await all('doctor_settings t'),
     spend: await all('spend t WHERE ticket_id = ANY($1) ORDER BY id', [ticketIds]),
     usage: await all('session_usage t WHERE ticket_id = ANY($1) ORDER BY uid', [ticketIds]),
-    facts: await all('ticket_facts t WHERE ticket_id = ANY($1)', [ticketIds])
+    facts: await all('ticket_facts t WHERE ticket_id = ANY($1)', [ticketIds]),
+    evaluations: await all('ticket_evaluations t WHERE ticket_id = ANY($1) ORDER BY uid', [
+      ticketIds
+    ])
   }
 }
 
@@ -133,5 +137,11 @@ export async function writeRecords(tx: Queryable, records: Records): Promise<voi
     `INSERT INTO session_usage SELECT * FROM jsonb_populate_recordset(NULL::session_usage, $1)
      ON CONFLICT (uid) DO NOTHING`,
     [JSON.stringify(records.usage)]
+  )
+  await tx.query(
+    `INSERT INTO ticket_evaluations
+     SELECT * FROM jsonb_populate_recordset(NULL::ticket_evaluations, $1)
+     ON CONFLICT (uid) DO NOTHING`,
+    [JSON.stringify(records.evaluations)]
   )
 }

@@ -73,3 +73,10 @@ export async function readTail(
     .then((read) => read.tail.join('\n'))
     .catch(() => null)
 }
+
+/** Null while Orca cannot be reached. */
+export const agentRows = (cli: ReturnType<typeof createOrcaCli>) =>
+  cli.agents().then(
+    ({ worktrees }) => worktrees,
+    () => null
+  )

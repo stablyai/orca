@@ -147,6 +147,15 @@ export async function launchQuiboTicketRpc(
   )
 }
 
+export async function startQuiboEvaluationRpc(
+  target: RuntimeClientTarget,
+  args: { orgName: string; ticketId: string }
+): Promise<QuiboActionResult> {
+  return QuiboActionResultSchema.parse(
+    await callRuntimeRpc<unknown>(target, 'quibo.startEvaluation', args, WRITE_TIMEOUT)
+  )
+}
+
 export async function getQuiboMachineHealthRpc(
   target: RuntimeClientTarget
 ): Promise<QuiboMachineHealth> {

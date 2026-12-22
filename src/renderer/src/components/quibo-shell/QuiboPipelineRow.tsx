@@ -175,9 +175,11 @@ export function QuiboPipelineRowView({
   showComputer,
   onOpenUrl,
   onOpenWorkspace,
-  onOpenCloudSession
+  onOpenCloudSession,
+  onOpenTicket
 }: QuiboPipelineRowActions & {
   row: QuiboPipelineRow
+  onOpenTicket: (row: QuiboPipelineRow) => void
   showComputer: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -188,8 +190,16 @@ export function QuiboPipelineRowView({
       <td className="max-w-0 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 font-mono text-muted-foreground">{card.id}</span>
-          <span className="truncate text-[13px]" title={card.title}>
-            {card.title}
+          <span className="flex min-w-0 text-[13px]">
+            <Button
+              variant="link-quiet"
+              size="inlineInherit"
+              className="min-w-0 shrink"
+              title={card.title}
+              onClick={() => onOpenTicket(row)}
+            >
+              <span className="truncate">{card.title}</span>
+            </Button>
           </span>
           {showComputer && row.computerName ? (
             <span className="shrink-0 text-2xs text-muted-foreground">

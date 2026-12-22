@@ -1,3 +1,4 @@
+import type { EvaluationRun, TicketEvaluation } from './evaluations'
 import type { Queryable } from './platform'
 import type {
   Actor,
@@ -50,6 +51,9 @@ export type TicketOutcome = {
   /** Sessions `costUsd` leaves out, in whole or in part. */
   unknownSessions: number
   costUsd: number | null
+  /** The newest result, also while a new evaluation runs or after one failed. */
+  evaluation: TicketEvaluation | null
+  evaluationRun: EvaluationRun | null
 }
 
 /** A ticket whose runs failed more than once. */

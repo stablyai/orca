@@ -22,6 +22,8 @@ export type SessionRecord = {
   startedAt?: number
   /** The permission prompt the agent is waiting on, and when (epoch ms) it was first seen. */
   permissionWait?: { prompt: string; since: number }
+  /** What the agent asked its owner (null: it did not say), and when (epoch ms) that was first seen. */
+  waiting?: { question: string | null; since: number }
   result?: RunOutcome
   /** Set only after Orca confirmed the terminal closed. */
   closed?: boolean

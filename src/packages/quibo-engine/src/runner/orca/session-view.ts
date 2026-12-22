@@ -51,7 +51,12 @@ export function ticketBranch(ticket: { id: string; number: number }): string {
 }
 
 export function toSession(record: SessionRecord): RunSession {
-  return { id: record.id, ticketId: record.ticketId, workspacePath: record.workspacePath }
+  return {
+    id: record.id,
+    ticketId: record.ticketId,
+    workspacePath: record.workspacePath,
+    ...(record.waiting && !record.result ? { waiting: true } : {})
+  }
 }
 
 // Heredocs and zsh-only syntax make agents stop at permission prompts nobody is there to answer.

@@ -9,6 +9,7 @@ import type {
   TicketStatus
 } from '../contracts'
 import { ticketBranch } from '../runner/orca/session-view'
+import { mayRecordForTickets } from '../tickets/access'
 import {
   FACT_COLUMNS,
   FACTS_COLUMN,
@@ -73,17 +74,12 @@ export function createFactsRefresh(
     return incomplete && recent && age >= HOUR_MS
   }
 
-  /** Central refuses what these roles record about a ticket they do not hold. */
+  /** Central refuses what some roles record about a ticket they do not hold. */
   async function mayRecord(): Promise<boolean> {
     const { data } = z
       .object({ machineId: z.string() })
       .safeParse(context.config.options.dispatcher)
-    const rows = await context.db.query(
-      `SELECT 1 FROM machines JOIN members ON members.id = machines.owner_id
-       WHERE machines.id = $1 AND members.role IN ('viewer', 'cloud-runner')`,
-      [data?.machineId ?? null]
-    )
-    return rows.length === 0
+    return mayRecordForTickets(context.db, data?.machineId ?? null)
   }
 
   async function save(ticket: Candidate, next: TicketFacts): Promise<void> {

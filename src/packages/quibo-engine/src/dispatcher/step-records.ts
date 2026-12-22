@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { EngineContext, Id, RunOutcome } from '../contracts'
-import type { ClaimedRun } from './run-claimed-ticket'
+import type { ClaimedRun } from './claimed-run'
 import { throughOutage } from './through-outage'
 import { keepUnsent } from './unsent'
 
@@ -9,7 +9,7 @@ export function stepRecordId(
   ticketId: Id,
   claimNumber: number,
   index: number,
-  kind: 'comment' | 'spend'
+  kind: 'comment' | 'spend' | `question ${number | 'closed'}`
 ): string {
   const key = JSON.stringify([ticketId, claimNumber, index, kind])
   const hex = createHash('sha256').update(key).digest('hex')

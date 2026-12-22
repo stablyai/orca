@@ -1,6 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { stripVTControlCharacters } from 'node:util'
-import type { Actor, EngineContext, RunnerHost, RunOutcome, RunSession, Ticket } from '../contracts'
+import type {
+  Actor,
+  EngineContext,
+  RunFailure,
+  RunnerHost,
+  RunOutcome,
+  RunSession,
+  Ticket
+} from '../contracts'
 import { scrubText } from '../mcp/redaction'
 import { stripControls } from '../tickets/access'
 
@@ -59,8 +67,23 @@ export function stopReport(
 }
 
 /** Only a failed command blocks a run without a person: a question or an interruption is theirs. */
-export const waitsForPerson = (outcome: RunOutcome): boolean =>
+const waitsForPerson = (outcome: RunOutcome): boolean =>
   outcome.kind === 'blocked' && outcome.errorOutput === undefined
+
+/**
+ * What triage may look into, or null: usage limits have their own way back, and a question already
+ * says what it needs.
+ */
+export function unexplained(
+  outcome: RunOutcome,
+  { mayRequeue, ...run }: Omit<RunFailure, 'kind'>
+): RunFailure | null {
+  const { kind } = outcome
+  if (kind === 'done' || kind === 'usage-limit' || (kind === 'blocked' && outcome.question)) {
+    return null
+  }
+  return { ...run, kind, mayRequeue: mayRequeue && !waitsForPerson(outcome) }
+}
 
 /** Null when the runner cannot read it: a missing tail must not cost the ticket its result. */
 export async function outputOf(

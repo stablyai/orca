@@ -238,6 +238,32 @@ When GitHub cannot be reached, the last known facts stay. Engines owned by a vie
 
 `tickets.outcomes` on the engine API returns one row per done ticket, optionally only those done since `from`: these facts, when a machine first claimed it, when it was last set to done, and the agents, models and cost of its sessions. It only reads the database. A cloud runner cannot call it.
 
+## Evaluate done tickets
+
+`evaluations.start` on the engine API starts an agent that checks how well a done ticket's merged pull request follows its text. It answers at once; the result comes with `tickets.outcomes`. Only a person who may change tickets can call it. Set the options in `QUIBO_ENGINE_OPTIONS`; these are the defaults, and `model` has none:
+
+```json
+{
+  "evaluations": {
+    "automatic": false,
+    "command": "claude",
+    "timeoutMs": 300000,
+    "maxCostPerRun": 0.5,
+    "maxCost": 3,
+    "budgetWindowHours": 24,
+    "maxDiffChars": 150000
+  }
+}
+```
+
+- **Automatic:** with `automatic` on, the engine also evaluates each ticket that becomes done while it runs, once GitHub says its pull request is merged. It looks once a minute and tries each ticket once, on the machine that last worked on it. Tickets done before the engine started are never evaluated on their own.
+- **Limits:** as for [triage](TRIAGE.md#limits), each run passes `--max-budget-usd` (`maxCostPerRun`), and none starts when the spend of the last `budgetWindowHours` plus a full run would go over `maxCost`. A run that is at work, or ended without saying what it cost, counts as `maxCostPerRun`. The amounts are US dollars.
+- **Spend:** the cost is recorded as ordinary spend on the ticket and the engine's machine, so your budgets count it. It is not part of the ticket's cost in **Costs** or **Self-evals**, which cover its work sessions.
+- **Safety:** the agent is headless Claude Code with no tools. It gets the ticket, comments and diff on stdin as untrusted data, and the engine keeps only the agreed fields of its answer. An evaluation never changes the ticket or adds a comment.
+- **Stored:** `ticket_evaluations` keeps every result with its merge commit, model and cost, and syncs between linked databases. The newest one is shown. The ticket's history gets `evaluation.started`, `finished`, `failed` and `refused` events.
+
+The pull request is read with `gh`, as for the facts above.
+
 ## Back up and restore
 
 See [ENGINE-BACKUP-RESTORE.md](./ENGINE-BACKUP-RESTORE.md).

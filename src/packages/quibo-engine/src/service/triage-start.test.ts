@@ -9,7 +9,7 @@ import { ENV_KEYS, readEnvFile, writeEnvFile } from './env-file'
 import { runService } from './run-service'
 
 it.skipIf(!process.env[TEST_DSN_ENV])(
-  'triages with the machine the service registers at start, and never restarts a run that waits for a person',
+  'triages with the machine the service registers at start, and leaves a question to a person',
   async () => {
     const database = await createTemporaryDatabase()
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'quibo-triage-start-'))
@@ -59,8 +59,8 @@ it.skipIf(!process.env[TEST_DSN_ENV])(
 
       service = await runService({ envFile })
       await expect
-        .poll(async () => (await steps(asks.id)).at(-1)?.[0], { timeout: 15_000 })
-        .toMatch(/^triage\.(lead|refused)$/)
+        .poll(async () => (await client.tickets.get(actor, asks.id)).status, { timeout: 15_000 })
+        .toBe('needs-owner')
       await expect
         .poll(async () => (await steps(crashes.id)).at(-1)?.[0], { timeout: 15_000 })
         .toMatch(/^triage\.(lead|refused)$/)
@@ -72,16 +72,11 @@ it.skipIf(!process.env[TEST_DSN_ENV])(
         ['claim.claimed', null],
         ['triage.lead', null]
       ])
-      expect(await steps(asks.id)).toEqual([
-        ['claim.claimed', null],
-        ['triage.started', 'Allow Bash: rm -rf build?'],
-        ['triage.finished', 'diagnose'],
-        ['triage.lead', null]
-      ])
+      expect(await steps(asks.id)).toEqual([['claim.claimed', null]])
       expect((await client.tickets.get(actor, asks.id)).status).toBe('needs-owner')
       const spend = await client.budget.spend(actor, { kind: 'machine', id: machineId })
       // The fake runs themselves cost nothing.
-      expect(spend.map(({ amount }) => amount).filter(Boolean)).toEqual([0.25, 0.25])
+      expect(spend.map(({ amount }) => amount).filter(Boolean)).toEqual([0.25])
     } finally {
       await service.stop()
       await client.db.close()

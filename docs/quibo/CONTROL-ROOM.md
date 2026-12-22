@@ -82,6 +82,18 @@ session (PR only). Review needs an open workspace. A dash means there is no data
 these facts shows more of them. The row links to what is known: source card,
 branch, PR, CI run, and the terminal or cloud session.
 
+Click a ticket's title to open it. **Changes** shows what its branch or PR does, in three diagrams:
+
+- **Files by area** comes from the diff, without an agent. An open workspace is compared first, else the PR.
+- **Changed flow** and **Before and after** are written by the agent chosen for pull request text in
+  Settings. It starts only when you press **Make diagrams**. Check them against the code.
+- The page names the commit the diagrams describe, and says when the branch has moved since.
+- **Post to _owner/repo #number_** puts the diagrams in one PR comment, and updates it next time. Only
+  PRs on github.com.
+- A workspace on an SSH host is compared through its PR only.
+
+In **Tasks**, the **Changes** button of a ticket opens the same page.
+
 **Costs** shows the tokens and cost of agent sessions, for this week, the last 4 weeks or all time, by
 ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
 
@@ -93,13 +105,14 @@ ticket, agent, model or week. Click a ticket to find it in **Pipeline**.
 **Self-evals** shows how done tickets turned out, by week, agent, model or ticket. There is no overall
 score. Cancelled tickets are left out.
 
-| Measure            | How it is worked out                                                                           |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| **CI first pass**  | Tickets whose first finished CI run passed / tickets where that is known                       |
-| **Review rounds**  | Average number of pull request versions that someone other than its author reviewed            |
-| **Reverted**       | Tickets reverted / merged tickets                                                              |
-| **Cost**           | Average of the tickets' recorded sessions. A ticket with a session of unknown cost is left out |
-| **Start to merge** | Average time from the first agent taking the ticket to the merge                               |
+| Measure                | How it is worked out                                                                           |
+| ---------------------- | ---------------------------------------------------------------------------------------------- |
+| **CI first pass**      | Tickets whose first finished CI run passed / tickets where that is known                       |
+| **Review rounds**      | Average number of pull request versions that someone other than its author reviewed            |
+| **Reverted**           | Tickets reverted / merged tickets                                                              |
+| **Cost**               | Average of the tickets' recorded sessions. A ticket with a session of unknown cost is left out |
+| **Start to merge**     | Average time from the first agent taking the ticket to the merge                               |
+| **Follows the ticket** | Average score of the tickets an agent evaluated. See below                                     |
 
 - **Covers 8 of 10** means 2 tickets are left out because the fact is not known. It is never counted as 0.
 - A first CI run that a newer push cancelled is skipped, even if a job had already failed. The real share
@@ -107,6 +120,20 @@ score. Cancelled tickets are left out.
 - Only reverts made with GitHub's **Revert** button are seen.
 - A ticket counts in the week it was last set to done. One that several agents or models worked on counts
   in full under each.
+
+**Follows the ticket** needs an agent, so it costs money and is off until you start it. Group by **Ticket**,
+open a ticket in the last column and press **Evaluate**. The agent compares the ticket and its comments with
+the merged pull request and lists each requirement it finds as met, partly, not met or cannot tell.
+
+- **Score**: worked out by code, never by the agent. Met counts 1, partly 0.5 and not met 0, then the average.
+  "Cannot tell" is left out of the score and shown.
+- **Evaluate again** replaces the result, once the new one is there.
+- **Over budget** means the engine's evaluation budget, or a full budget for a cloud machine, refused it. The
+  limits, and how to evaluate newly done tickets automatically, are in
+  [ENGINE-SETUP.md](ENGINE-SETUP.md#evaluate-done-tickets).
+- **Partial evaluation** means the ticket or its diff was too long, so the agent saw only a part.
+- A ticket that Quibo knows no merged pull request of cannot be evaluated.
+- The agent can be wrong. Read its evidence before you act on a score.
 
 **Health** shows whether the factory can work. Problems come first, each with what to do. Below them:
 

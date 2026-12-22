@@ -15,6 +15,11 @@ import type {
   NormalizedTaskItem,
   TaskPreviewData
 } from '../task-page/split-list/types'
+import { Workflow } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { checkedHttpsUrl } from './quibo-https-url'
+import { QuiboTicketDetail } from './QuiboTicketDetail'
+import { taskLaunchTicket, type QuiboWorkItems } from './quibo-work-items'
 import { QuiboLaunchTicketButton } from './QuiboLaunchTicketButton'
 import { NO_TASK_SELECTION, resolveTaskSelection } from './quibo-task-selection'
 
@@ -22,6 +27,7 @@ type QuiboTasksViewProps = {
   target: RuntimeClientTarget
   activeOrg: QuiboOrgSummary | null
   snapshot: QuiboOrgSnapshot | null
+  workItems: QuiboWorkItems
   busyActionId: string | null
   actionNotice: string | null
   onLaunchTicket: (ticketId: string) => void
@@ -77,6 +83,7 @@ export function QuiboTasksView({
   target,
   activeOrg,
   snapshot,
+  workItems,
   busyActionId,
   actionNotice,
   onLaunchTicket,
@@ -164,6 +171,15 @@ export function QuiboTasksView({
     ? snapshot?.tickets.find((ticket) => `engine:${ticket.id}` === selectedId)
     : undefined
 
+  const [openTicketId, setOpenTicketId] = useState<string | null>(null)
+  // A Notion card and its engine ticket share a title; the list shows only the card.
+  const engineTicket =
+    selectedTicket ??
+    snapshot?.tickets.find(
+      ({ title }) => title.trim().toLowerCase() === selectedItem?.title.trim().toLowerCase()
+    )
+  const openTicket = openTicketId ? taskLaunchTicket(workItems, openTicketId) : null
+
   const preview = useMemo<TaskPreviewData>(() => {
     if (!selectedItem) {
       return { state: 'idle' }
@@ -219,6 +235,19 @@ export function QuiboTasksView({
   const friendlyError =
     !useNotionSource && items.length === 0 && snapshot?.error ? snapshot.error : null
 
+  if (openTicket) {
+    return (
+      <QuiboTicketDetail
+        key={openTicket.key}
+        ticket={openTicket}
+        status={engineStatusLabel(openTicket.status)}
+        prUrl={checkedHttpsUrl(openTicket.facts?.prUrl)}
+        onOpenUrl={onOpenExternal}
+        onBack={() => setOpenTicketId(null)}
+      />
+    )
+  }
+
   return (
     <div
       data-testid="quibo-tasks-view"
@@ -254,14 +283,27 @@ export function QuiboTasksView({
         onLoadMore={useNotionSource ? notionList.loadMore : undefined}
         preview={preview}
         previewAction={
-          selectedTicket ? (
-            <QuiboLaunchTicketButton
-              ticket={selectedTicket}
-              actorRole={snapshot?.actorRole ?? null}
-              busyActionId={busyActionId}
-              onLaunch={onLaunchTicket}
-            />
-          ) : null
+          <>
+            {engineTicket ? (
+              <Button
+                variant="outline"
+                size="xs"
+                className="h-7"
+                onClick={() => setOpenTicketId(engineTicket.id)}
+              >
+                <Workflow className="size-3" />
+                {t('quibo.ticket.tabChanges', 'Changes')}
+              </Button>
+            ) : null}
+            {selectedTicket ? (
+              <QuiboLaunchTicketButton
+                ticket={selectedTicket}
+                actorRole={snapshot?.actorRole ?? null}
+                busyActionId={busyActionId}
+                onLaunch={onLaunchTicket}
+              />
+            ) : null}
+          </>
         }
         onClosePreview={() => setSelection(NO_TASK_SELECTION)}
         onReloadPreview={useNotionSource ? notionDetail.reload : onRefreshEngine}

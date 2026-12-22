@@ -1,6 +1,7 @@
 import { z } from 'zod'
-import type { PullRequest, PullRequestLookup } from '../contracts'
+import type { EngineConfig, PullRequest, PullRequestLookup } from '../contracts'
 import { execProcess, type Exec } from '../runner/orca/orca-cli'
+import { createMergedChangeReader } from './merged-change'
 import { createPullRequestFactsReader } from './pull-request-facts'
 
 const STATES = { OPEN: 'open', MERGED: 'merged', CLOSED: 'closed' } as const
@@ -82,5 +83,18 @@ export function createGhPullRequestLookup(
       return null
     }
   }
-  return { find, ...createPullRequestFactsReader(exec, slugOf) }
+  return {
+    find,
+    ...createPullRequestFactsReader(exec, slugOf),
+    ...createMergedChangeReader(exec, slugOf)
+  }
+}
+
+/** Reads the git remote the engine's runner uses. */
+export function configuredPullRequests(config: EngineConfig): Required<PullRequestLookup> {
+  const remote = z
+    .object({ remote: z.string().optional() })
+    .safeParse(config.options[config.runner === 'herdr' ? 'herdrRunner' : 'orcaRunner'])
+    .data?.remote
+  return createGhPullRequestLookup(undefined, remote)
 }

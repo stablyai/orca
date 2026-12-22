@@ -1,4 +1,10 @@
-import type { ModelUsage, RunOutcome, RunUsage, SessionUsage } from '../contracts'
+import {
+  isAsking,
+  type ModelUsage,
+  type RunOutcome,
+  type RunUsage,
+  type SessionUsage
+} from '../contracts'
 import { readClaudeUsage, unknownUsage } from './claude/claude-usage'
 import type { createSessionRecords, SessionRecord } from './orca/session-records'
 
@@ -58,6 +64,9 @@ export async function keepResult(
   runner: string,
   launchedAgent: string
 ): Promise<RunOutcome> {
+  if (isAsking(outcome)) {
+    return outcome
+  }
   const latest = (await records.read(record.id)) ?? record
   if (latest.result) {
     return latest.result

@@ -19,9 +19,11 @@ import { replayUnsent } from './dispatcher/unsent'
 import { createDoctor } from './doctor'
 import { createDoctorAgent } from './doctor/agents'
 import { createDoctorSettings } from './doctor/settings'
+import { createEvaluations } from './evaluations'
 import { createGoalService } from './goals'
 import { createAuthenticator, createMachineService } from './machines'
 import { createReconciler } from './reconciler'
+import { configuredPullRequests } from './reconciler/github'
 import { createRecovery } from './recovery'
 import { createTriage, createTriageAgent } from './triage'
 import { createFakeRunner } from './runner/fake'
@@ -85,6 +87,8 @@ export function createEngine(
   context.dispatcher = createDispatcher(context)
   const triage = createTriage(context, createTriageAgent(context))
   context.triage = triage
+  const evaluations = createEvaluations(context, configuredPullRequests(config))
+  context.evaluations = evaluations
   const recovery = createRecovery(context)
   context.recovery = recovery
   const doctor = createDoctor(context, createDoctorAgent(context))
@@ -108,6 +112,7 @@ export function createEngine(
       const url = await context.api.listen()
       await context.dispatcher.start()
       reconciler.start()
+      evaluations.watch()
       return url
     },
     stop() {
@@ -120,6 +125,7 @@ export function createEngine(
           await doctor.stop()
           await context.dispatcher.stop()
           await triage.stop()
+          await evaluations.stop()
           await stopSync?.()
         } finally {
           await central?.close()
