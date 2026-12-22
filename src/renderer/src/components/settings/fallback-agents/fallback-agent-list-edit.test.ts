@@ -50,8 +50,9 @@ it('picks a row model, keeps an effort it offers, clears one it does not, refuse
     model: 'fable',
     effort: 'high'
   })
-  // Haiku offers no effort.
-  expect(setFallbackEntryModel(list, 0, 'haiku')[0]).toEqual({ agent: 'claude', model: 'haiku' })
+  // Cursor's Auto offers no effort.
+  const cursor = [{ agent: 'cursor' as const, model: 'gpt-5.3-codex', effort: 'high' }]
+  expect(setFallbackEntryModel(cursor, 0, 'auto')[0]).toEqual({ agent: 'cursor', model: 'auto' })
   expect(setFallbackEntryModel(list, 0, undefined)[0]).toEqual({ agent: 'claude' })
   // Agent, model and effort together make an entry, so only an exact repeat is refused.
   expect(setFallbackEntryModel(list, 0, 'sonnet')[0]).toEqual({
