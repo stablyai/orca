@@ -1,5 +1,8 @@
 import { ipcMain } from 'electron'
 import {
+  BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
   BROWSER_EXTENSION_INVOKE_CHANNEL,
   type BrowserExtensionInvokeResult
 } from '../../../../shared/browser/extensions/browser-extension-channels'
@@ -18,17 +21,20 @@ import {
   forgetExtensionContexts,
   forgetHostSession,
   getHostSessionState,
+  readBrowserExtensionActiveTabIds,
+  setFrameListening,
   type HostSessionState,
   type WorkerContext
 } from './browser-extension-contexts'
-import type {
-  BrowserExtensionEventArgs,
-  BrowserExtensionEventTarget
+import {
+  eventKey,
+  type BrowserExtensionEventArgs,
+  type BrowserExtensionEventTarget
 } from './browser-extension-event-dispatch'
 import { handleBrowserExtensionApiRequest } from './browser-extension-api-request'
 import { handleBrowserExtensionWorkerRequest } from './browser-extension-worker-api-host'
 
-function resolveFrameCaller(event: Electron.IpcMainInvokeEvent): {
+function resolveFrameCaller(event: Pick<Electron.IpcMainInvokeEvent, 'sender' | 'senderFrame'>): {
   caller: BrowserExtensionCaller
   state: HostSessionState
   frame: Electron.WebFrameMain
@@ -83,6 +89,20 @@ export function installBrowserExtensionApiHost(): void {
       })
     }
   )
+  ipcMain.removeHandler(BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL)
+  ipcMain.handle(BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL, (event) => {
+    const resolved = resolveFrameCaller(event)
+    if (!resolved) {
+      return null
+    }
+    const { caller, state, frame } = resolved
+    const key = eventKey(
+      BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+      BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+    )
+    setFrameListening(state, caller.extension.id, event.sender, frame, key, true)
+    return readBrowserExtensionActiveTabIds(caller.session)
+  })
 }
 
 /** Tracks the running worker so calls and events can extend its lifetime with startTask(). */
