@@ -196,6 +196,8 @@ export type ClaudeSession = {
   mcpSkills?: ClaudeMcpSkills
   /** Monotonic fence advanced when a dispatch starts, including unresolved dispatches. */
   dispatchSequence: number
+  /** Latest dispatch Claude echoed or answered; stdin is ordered, so it has read every earlier one. */
+  latestReadDispatchSequence: number
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number

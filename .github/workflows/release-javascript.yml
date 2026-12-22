@@ -166,6 +166,7 @@ jobs:
         env:
           ORCA_SKIP_WEBKIT_INSTALL: '1'
 
+      # The Azure twin checks this step for support while its Windows job runs in parallel.
       - name: Archive release JavaScript
         if: steps.source.outputs.supported == 'true'
         env: *javascript-env

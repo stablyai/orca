@@ -1,3 +1,5 @@
+import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
 import {
   heldStructuredAgentSessionAttachLock,
@@ -27,6 +29,7 @@ import type {
 import '../providers/structured-agent-session-adapter'
 import {
   AgentSessionPreSpawnError,
+  launchAccountFencedError,
   isAgentSessionPreSpawnError
 } from '../providers/structured-agent-session-adapter-errors'
 import { rethrowAfterAgentSessionAcquisitionCleanup } from '../termination/structured-agent-session-provider-exit-proof'
@@ -83,6 +86,16 @@ export async function acquireOwner(
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
+    const target = input.targetAccount
+    if (
+      target &&
+      (record.provider !== 'claude' ||
+        record.location.wslDistro !== null ||
+        input.restartAccountCurrent ||
+        !target.current())
+    ) {
+      throw launchAccountFencedError()
+    }
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: journalIdentityFor(record, input.params),
@@ -99,6 +112,7 @@ export async function acquireOwner(
     const acquired = await input.adapter
       .acquire({
         ...attempt,
+        ...(target ? { targetAccount: target } : {}),
         restartAccountCurrent: input.restartAccountCurrent,
         startedFor: input.startedFor,
         passiveRelayRebind: input.passiveRelayRebind,
@@ -133,6 +147,29 @@ export async function acquireOwner(
       record.location.wslDistro === null
     ) {
       noteAgentProcessChat(acquired.process.pid, record.sessionId)
+    }
+    if (target) {
+      const proof = acquired.launchAccount
+      const recipe = proof.kind === 'fresh' ? proof.accountAcquisition?.recipe : undefined
+      if (!recipe) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      try {
+        await checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        input.acquireSignal?.throwIfAborted()
+      } catch {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      if (
+        proof.kind !== 'fresh' ||
+        !target.current() ||
+        proof.route !== recipe.route ||
+        !proof.accountHome ||
+        !('path' in proof.accountHome) ||
+        proof.accountHome.path !== recipe.home
+      ) {
+        throw new Error('agent_session_ownership_unknown')
+      }
     }
     const proved = await input.store.proveOwner({
       sessionId: record.sessionId,

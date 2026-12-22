@@ -9,7 +9,8 @@ export const LOOK_AROUND_MAX_INTERVAL_MINUTES = 12 * 60
 /** The intervals Settings offers; the CLI takes any whole number of minutes in range. */
 export const LOOK_AROUND_INTERVAL_CHOICES = [30, 60, 120, 180, 240, 360, 720] as const
 
-/** Looks start at `from`, then every `intervalMinutes`, the last no later than `to`. A window ends
+/** Looks fall at `from`, then every `intervalMinutes`, the last no later than `to`; each bot starts
+ *  a little after those times (see the schedule's spread). A window ends
  *  by midnight (`to` after `from`) and never runs across it. */
 export type LookAroundCustom = {
   /** Whether these hours run, rather than the preset in `every`; kept while a preset is picked. */

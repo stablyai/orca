@@ -81,7 +81,7 @@ export function BotLookAroundCustomRows({
         label={t('settings.bots.lookAround.window', 'Between')}
         description={t(
           'settings.bots.lookAround.windowDescription',
-          'Looks start at the first time and stop after the second, the same day.'
+          'From the first time to the second, the same day. Each look may start up to 20 minutes later.'
         )}
         control={
           <div className="flex flex-wrap items-center gap-2 text-sm">

@@ -4,7 +4,11 @@ import {
   automationScheduleCalendar,
   type ScheduleCalendar
 } from '../../shared/automations/scheduling/automation-schedule-calendar'
+import { idFraction } from '../../shared/automations/scheduling/automation-schedule-spread'
+import type { Bot } from '../../shared/bot-types'
 import {
+  botLookAround,
+  lookAroundCustomOf,
   lookAroundIntervalMs,
   lookAroundSlotMinutes,
   type BotLookAround
@@ -16,14 +20,35 @@ import { ASLEEP_RETRY_AFTER_MS } from './bot-background-run-history'
 /** A look started this soon before a slot, e.g. Look now, stands in for it. */
 export const LOOK_RECENT_MS = 60 * 60 * 1000
 
+/** Look around hours fall on :00 for every bot at once; each bot starts up to this much later. */
+const MAX_LOOK_SPREAD_MINUTES = 20
+/** Custom hours spread as the presets do; false starts them exactly on the slot. */
+const SPREAD_CUSTOM_HOURS = true
+
 const DAY_MS = 24 * 60 * 60 * 1000
 // A weekday-only schedule has a slot within a week.
 const NEXT_SLOT_SCAN_DAYS = 14
+
+/** How long after each slot the bot's look starts, fixed by its id: whole minutes, as its time is shown. */
+export function lookAroundSpreadMs(botId: string): number {
+  return Math.floor(idFraction(botId) * MAX_LOOK_SPREAD_MINUTES) * 60_000
+}
+
+/** How long after each slot of this setting the look starts. */
+function startDelayMs(setting: BotLookAround, botId: string): number {
+  return lookAroundCustomOf(setting) && !SPREAD_CUSTOM_HOURS ? 0 : lookAroundSpreadMs(botId)
+}
 
 /** A look this soon before a slot stands in for it; half an interval at most, so a short
  *  interval still looks at each slot. */
 function recentLookMs(setting: BotLookAround): number {
   return Math.min(LOOK_RECENT_MS, lookAroundIntervalMs(setting) / 2)
+}
+
+/** What `recentLookMs` is measured to, after the slot. Custom hours can be 30 minutes apart, so a
+ *  late start would take the next slot too: theirs is the start. The presets' stays the slot. */
+function recentLookLeadMs(setting: BotLookAround, delay: number): number {
+  return lookAroundCustomOf(setting) ? delay : 0
 }
 
 function firstAllowedAt(setting: BotLookAround, armedAt: number): number {
@@ -37,7 +62,8 @@ function lookAroundCalendar(setting: Pick<BotLookAround, 'timeZone'>): ScheduleC
 
 function slotsOn(
   setting: Pick<BotLookAround, 'every' | 'custom' | 'weekdaysOnly'>,
-  calendar: ScheduleCalendar
+  calendar: ScheduleCalendar,
+  delay: number
 ): (day: number) => number[] {
   const minutes = lookAroundSlotMinutes(setting)
   return (day) => {
@@ -45,15 +71,19 @@ function slotsOn(
     if (setting.weekdaysOnly && (weekday === 0 || weekday === 6)) {
       return []
     }
-    return minutes.map((at) => calendar.atTime(day, Math.floor(at / 60), at % 60))
+    // A start carried past midnight is a day old by then (see `lookAroundDueAt`), so never a slot.
+    return minutes
+      .map((at) => calendar.atTime(day, Math.floor(at / 60), at % 60))
+      .filter((slot) => slot >= calendar.startOfDay(slot + delay))
   }
 }
 
 /** The latest slot at or before `now`, no earlier than `armedAt`; null when there is none. */
-export function latestLookAroundSlotAtOrBefore(
+function latestLookAroundSlotAtOrBefore(
   setting: BotLookAround,
   armedAt: number,
-  now: number
+  now: number,
+  delay: number
 ): number | null {
   if (now < armedAt) {
     return null
@@ -61,35 +91,34 @@ export function latestLookAroundSlotAtOrBefore(
   const calendar = lookAroundCalendar(setting)
   // Back to armedAt and no further; the two spare days cover partial ends and short DST days.
   const days = Math.ceil((now - armedAt) / DAY_MS) + 2
-  const slot = scanDayCandidates(calendar, now, -1, days, slotsOn(setting, calendar))
+  const slot = scanDayCandidates(calendar, now, -1, days, slotsOn(setting, calendar, delay))
   return slot !== null && slot >= armedAt ? slot : null
 }
 
-/** The first slot after `after`, never before `armedAt`. */
-export function nextLookAroundSlotAfter(
+/** The first slot after `after`, never before `armedAt`; null when none can ever start. */
+function nextLookAroundSlotAfter(
   setting: BotLookAround,
   armedAt: number,
-  after: number
-): number {
+  after: number,
+  delay: number
+): number | null {
   const calendar = lookAroundCalendar(setting)
-  const slot = scanDayCandidates(
+  return scanDayCandidates(
     calendar,
     Math.max(armedAt - 1, after),
     1,
     NEXT_SLOT_SCAN_DAYS,
-    slotsOn(setting, calendar)
+    slotsOn(setting, calendar, delay)
   )
-  if (slot === null) {
-    throw new Error('Unable to compute the next look.')
-  }
-  return slot
 }
 
-/** The slot due now, or null: before its first interval, already looked, or from an earlier day.
+/** The slot due now, as its hour on the clock whatever the bot's spread, so a look from before the
+ *  spread or inside it still takes its slot. Null: before its start, before its first interval,
+ *  already looked, or from an earlier day.
  *  A slot the host slept through is caught up on its first awake tick until the next slot, the
  *  same day; a look the host's sleep cut short leaves its slot to be tried again. */
 export function lookAroundDueAt(
-  setting: BotLookAround,
+  bot: Pick<Bot, 'id' | 'lookAround'>,
   state: BotLookState,
   now: number,
   /** False reads a slot waiting out its retry after a look sleep cut short as due, for Up next. */
@@ -100,14 +129,17 @@ export function lookAroundDueAt(
   if (state.armedAt === undefined) {
     return null
   }
-  const slot = latestLookAroundSlotAtOrBefore(setting, state.armedAt, now)
+  const setting = botLookAround(bot)
+  const delay = startDelayMs(setting, bot.id)
+  const slot = latestLookAroundSlotAtOrBefore(setting, state.armedAt, now - delay, delay)
   if (
     slot === null ||
     slot < firstAllowedAt(setting, state.armedAt) ||
     slot < lookAroundCalendar(setting).startOfDay(now) ||
-    slot < (setting.since ?? 0) ||
+    slot + delay < (setting.since ?? 0) ||
     now < usageLimitedUntil(state.runs, selectedAccount) ||
-    slot - lastRunStartedAt(state.runs) < recentLookMs(setting) ||
+    slot + recentLookLeadMs(setting, delay) - lastRunStartedAt(state.runs) <
+      recentLookMs(setting) ||
     slotTaken(state.runs, slot, retrySpacing ? now : Number.POSITIVE_INFINITY)
   ) {
     return null
@@ -117,7 +149,7 @@ export function lookAroundDueAt(
 
 /** When the next look starts, for Up next's "Next look"; undefined before the first conversation. */
 export function lookAroundNextAt(
-  setting: BotLookAround,
+  bot: Pick<Bot, 'id' | 'lookAround'>,
   state: BotLookState,
   now: number,
   selectedAccount?: string
@@ -125,16 +157,24 @@ export function lookAroundNextAt(
   if (state.armedAt === undefined) {
     return undefined
   }
+  const setting = botLookAround(bot)
+  const delay = startDelayMs(setting, bot.id)
   // A usage limit holds looks until its reset, which then catches up a slot still owed that day.
   const until = usageLimitedUntil(state.runs, selectedAccount)
-  // A slot within `recentLookMs` of the last look is skipped (see `lookAroundDueAt`), so it is never next.
+  // A slot the last look takes or stands in for (see `lookAroundDueAt`) is never next: it takes
+  // every slot up to its own start, and stands in for those `recent` after it.
+  const recent = recentLookMs(setting) - recentLookLeadMs(setting, delay)
   const after = Math.max(
-    now,
+    now - delay,
     firstAllowedAt(setting, state.armedAt) - 1,
-    until,
-    lastRunStartedAt(state.runs) + recentLookMs(setting) - 1
+    until - delay,
+    lastRunStartedAt(state.runs) + Math.max(recent, 1) - 1
   )
-  const next = nextLookAroundSlotAfter(setting, state.armedAt, after)
+  const slot = nextLookAroundSlotAfter(setting, state.armedAt, after, delay)
+  if (slot === null) {
+    return undefined
+  }
+  const next = slot + delay
   if (until === 0) {
     return next
   }
@@ -146,7 +186,7 @@ export function lookAroundNextAt(
       at > now &&
       at >= until &&
       at < next &&
-      lookAroundDueAt(setting, state, at, true, selectedAccount) !== null
+      lookAroundDueAt(bot, state, at, true, selectedAccount) !== null
   )
   return catchUp ?? next
 }
