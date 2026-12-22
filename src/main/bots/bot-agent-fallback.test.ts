@@ -241,31 +241,26 @@ describe('bot agent fallback on a usage limit', () => {
     )
   })
 
-  it.each(['sent first', 'switched first'] as const)(
-    'records a move to another agent once, with the switch it causes (%s)',
-    async (order) => {
-      const { agentFallback, updates } = fakeFallback()
-      const from = { agent: 'claude', model: 'opus' } as const
-      agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'move', from)
-      const sent = () => agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
-      if (order === 'sent first') {
-        sent()
-      }
-      expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'move')).toBe(true)
-      sent()
-      expect(updates).toEqual([
-        {
-          lastFallback: {
-            from: 'claude',
-            to: 'codex',
-            at: 7,
-            sessionId: 'owner-home',
-            fromModel: 'opus'
-          }
+  it('records a move to another agent once, when its switch commits', async () => {
+    const { agentFallback, updates } = fakeFallback()
+    const from = { agent: 'claude', model: 'opus' } as const
+    agentFallback.fallback.begin('owner-home', { agent: 'codex' }, 'move', from)
+    agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
+    expect(updates).toEqual([])
+    expect(await agentFallback.switched(homeRecord('codex'), 'claude', 'move')).toBe(true)
+    agentFallback.fallback.sent!(homeRecord('claude', 'opus'), 'move')
+    expect(updates).toEqual([
+      {
+        lastFallback: {
+          from: 'claude',
+          to: 'codex',
+          at: 7,
+          sessionId: 'owner-home',
+          fromModel: 'opus'
         }
-      ])
-    }
-  )
+      }
+    ])
+  })
 
   it('claims only the switch its own send commits, however late it lands', async () => {
     let now = 0

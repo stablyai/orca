@@ -389,3 +389,18 @@ it.each('ended,changed,provider changed,replacement,refused,lost,Pi settling,Pi 
     expect(rig!.host.collaboratorsForTests().sessions.get(SESSION)!.child).toBe(child)
   }
 )
+
+it('marks a bare target on the chat’s own agent as no pick, as an immediate send does', async () => {
+  const finish = await seedQueue(
+    ['one', 'two'].map(hostTestMessage),
+    () => ({ targetSelection: { agent: 'claude' } }),
+    { agent: 'claude' }
+  )
+  await finish()
+  const clientMessageId = hostTestOperationId()
+  expect(await sendAll(await snapshot(), clientMessageId)).toMatchObject({ ok: true })
+  expect(await journal().reads.submission(clientMessageId)).toMatchObject({
+    targetSelection: { agent: 'claude' },
+    defaultTarget: true
+  })
+})

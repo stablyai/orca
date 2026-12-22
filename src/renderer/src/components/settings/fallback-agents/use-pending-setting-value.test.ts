@@ -32,7 +32,7 @@ it('builds a second quick edit on the first, not on the stored list', async () =
   expect(result.current[0]).toEqual(list('grok'))
 })
 
-it('never shows one host’s pending edit on another host', () => {
+it('keeps each host’s pending edit to that host', () => {
   const writes: (() => void)[] = []
   const write = () => new Promise<void>((settle) => void writes.push(settle))
   let host = 'host-a'
@@ -48,4 +48,9 @@ it('never shows one host’s pending edit on another host', () => {
   host = 'host-b'
   rerender()
   expect(result.current[0]).toEqual(['gemini'])
+  act(() => result.current[1](['grok']))
+  // Back on the first host, its own edit still shows until its write settles.
+  host = 'host-a'
+  rerender()
+  expect(result.current[0]).toEqual([])
 })

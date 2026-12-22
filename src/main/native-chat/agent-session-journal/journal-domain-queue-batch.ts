@@ -37,6 +37,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
+import { clientTargetFields } from './journal-sql-turn-pick'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -292,7 +293,8 @@ export function admitJournalQueueBatch(
       ? firstRun.cards[0]!.fingerprint
       : agentSessionSendBodyFingerprint(target.sessionId, body),
     ...(firstRun.options ? { options: firstRun.options } : {}),
-    ...(firstRun.targetSelection ? { targetSelection: firstRun.targetSelection } : {})
+    // A bare target naming the agent the chat runs only pins it, as on an immediate send.
+    ...clientTargetFields(firstRun.targetSelection, work.record.provider)
   }
   return { input, rows: firstRun.rows }
 }

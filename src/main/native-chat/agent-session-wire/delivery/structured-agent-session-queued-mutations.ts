@@ -197,6 +197,7 @@ export async function sendQueuedStructuredAgentMessage(
           expect: row.state,
           owed,
           switchesAgent: prepared.switchesAgent,
+          provider: record?.provider,
           receipt: ctx.operationReceipt
         })
       } catch (error) {
