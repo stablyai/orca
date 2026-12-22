@@ -88,10 +88,15 @@ function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
 export async function readWorkspaceCleanupScanSnapshot(
   snapshotDirectory: string
 ): Promise<WorkspaceCleanupScanResult | null> {
+  const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  const saved = await readSnapshot(file)
+  return saved && excludeRowsPrunedDuringScan(file, saved)
+}
+
+// A pruning write needs the actual disk contents even while its tombstones hide stale rows.
+async function readSnapshot(file: string): Promise<WorkspaceCleanupScanResult | null> {
   try {
-    return parseSnapshot(
-      await readSidecarSnapshot(sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME))
-    )
+    return parseSnapshot(await readSidecarSnapshot(file))
   } catch {
     return null
   }
@@ -219,7 +224,7 @@ export async function persistWorkspaceCleanupScanResult(
       if (broad) {
         let knownScannedAt = lastPersistedScannedAtByFile.get(file)
         if (knownScannedAt === undefined) {
-          const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+          const existing = await readSnapshot(file)
           knownScannedAt = existing?.scannedAt
         }
         if (knownScannedAt !== undefined && knownScannedAt > filteredResult.scannedAt) {
@@ -228,9 +233,7 @@ export async function persistWorkspaceCleanupScanResult(
           return
         }
         // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
-        const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () =>
-          readWorkspaceCleanupScanSnapshot(snapshotDirectory)
-        )
+        const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () => readSnapshot(file))
         const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
         if (withKeptRows !== filteredResult) {
           shown = persisted
@@ -244,7 +247,7 @@ export async function persistWorkspaceCleanupScanResult(
       if (filteredResult.candidates.length === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = await readSnapshot(file)
       // A focused scan cannot establish a fleet-wide baseline.
       if (!existing) {
         return
@@ -280,7 +283,7 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (coalescedTargetKeys.size === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = await readSnapshot(file)
       if (!existing) {
         return
       }

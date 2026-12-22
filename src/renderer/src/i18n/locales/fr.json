@@ -33038,6 +33038,13 @@
         "label": "Rechercher des éléments",
         "placeholder": "Rechercher des éléments…",
         "noMatches": "Aucun élément ne correspond à « {{query}} »."
+      },
+      "commentWait": {
+        "working": "Travaille dessus…",
+        "busy": "Termine autre chose…",
+        "compacting": "Compacte le chat…",
+        "starting": "Démarre…",
+        "attention": "Vous attend dans le chat"
       }
     },
     "search": {
