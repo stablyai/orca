@@ -57,7 +57,9 @@ export const ShareAcceptDelivery = lazyZodSchema(() =>
       accountId: Id,
       devicePublicKey: PublicKey,
       sealKey: PublicKey,
-      deviceName: Name.optional()
+      deviceName: Name.optional(),
+      // Asked by a phone's own sign-in, as the cloud read its token: this device gets chat only.
+      phone: z.literal(true).optional()
     })
     .refine(isOnItsShare)
 )

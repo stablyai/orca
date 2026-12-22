@@ -19,8 +19,16 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
       return t('sidebar.revealCurrent.fullPageView', 'This page has no row in the sidebar')
     case 'archived':
       return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
+    case 'projects-hidden':
+      return t(
+        'sidebar.revealCurrent.projectsHidden',
+        'Show Projects and workspaces to reveal this workspace'
+      )
     case 'bots-off':
-      return t('sidebar.revealCurrent.botsOff', 'Bots are turned off, so this bot isn’t listed')
+      return t(
+        'sidebar.revealCurrent.botsOff',
+        'Bots aren’t shown in the sidebar, so this bot isn’t listed'
+      )
     case 'bot-hidden':
       return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
   }

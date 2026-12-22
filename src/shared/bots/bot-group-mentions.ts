@@ -154,6 +154,7 @@ function roomMemberIds(group: RoomRoster): string[] {
   ]
 }
 
+/** Every mention in `text` that could address the room; code, quotes and file paths address no one. */
 export function roomMentions(
   text: string,
   group: RoomRoster,

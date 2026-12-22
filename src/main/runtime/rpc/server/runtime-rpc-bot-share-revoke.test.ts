@@ -162,6 +162,8 @@ describe('revoking a teammate’s share devices', () => {
       mintBotShareOffer: vi.fn(),
       getE2EEPublicKey: vi.fn(),
       createAccountPhoneOffer: vi.fn(),
+      endAccountPhones: vi.fn(),
+      forgetAccountPhones: vi.fn(),
       discardPendingMobilePairingDevice: vi.fn(),
       deliverBotShareHeldMessage: vi.fn(),
       provisionBotSharePhone: vi.fn(),
