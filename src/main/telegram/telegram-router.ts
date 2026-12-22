@@ -22,7 +22,7 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
-import { listTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -163,6 +163,10 @@ export class TelegramRouter {
       if (rawText === '/start') {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
+      // An album can hold more files than one request takes; the rest are fetched from here.
+      if (msg.album) {
+        this.deps.recentContext.pushMessage(botId, threadId, msg, author)
+      }
       const target: TelegramConversationTarget = threadId
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId }
         : { telegramBotId: botId, chatId: msg.chat.id, kind: 'dm' }
@@ -195,19 +199,10 @@ export class TelegramRouter {
         ? msg.message_thread_id || undefined
         : undefined
     const isTopic = topicId !== undefined
-    const attachments = listTelegramAttachments(msg)
     // A paused bot keeps nothing, so no paused message reaches a later request's context.
     if (!bot.paused) {
-      this.deps.recentContext.push(botId, msg.chat.id, topicId, {
-        messageId: msg.message_id,
-        senderId: author.id,
-        senderName: author.name,
-        text: rawText,
-        attachments,
-        timestampSec: msg.date
-      })
+      this.deps.recentContext.pushMessage(botId, topicId, msg, author)
     }
-    const addressed = isBotAddressed(msg, botId, botRef.botUsername)
     const reply = getRealReply(msg)
     const bound =
       isTopic && topicId !== undefined
@@ -215,7 +210,7 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    const hasMedia = attachments.length > 0
+    const hasMedia = hasTelegramAttachments(msg)
     if (
       !rawText &&
       !hasMedia &&
@@ -232,7 +227,7 @@ export class TelegramRouter {
         author,
         text: rawText || null,
         hasContent: Boolean(rawText || hasMedia),
-        mentioned: addressed,
+        mentioned: isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         bufferTeammate: isTopic
       },
@@ -244,6 +239,7 @@ export class TelegramRouter {
     if (decision.kind !== 'admit') {
       return IGNORE
     }
+    const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
     const target: TelegramConversationTarget =
       isTopic && topicId !== undefined
@@ -258,7 +254,7 @@ export class TelegramRouter {
         kind: target.kind,
         threadId: target.threadId,
         rootMessageId: target.rootMessageId,
-        messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
+        messageIds: [...new Set([rootMessageId, ...itemIds])],
         updatedAt: now
       })
     } catch (error) {

@@ -9,7 +9,8 @@ import {
   localSenderRole
 } from '../local-connectors/admission'
 import { formatTelegramMessageRef } from './telegram-action-refs'
-import type { TelegramAttachmentEntry } from './telegram-media'
+import type { TelegramMessage } from './telegram-api-types'
+import { listTelegramAttachments, type TelegramAttachmentEntry } from './telegram-media'
 
 export const TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES = 20
 export const TELEGRAM_RECENT_CONTEXT_MAX_RINGS = 256
@@ -37,6 +38,22 @@ export class TelegramRecentContext {
   constructor(options?: { maxMessages?: number; maxRings?: number }) {
     this.maxMessages = options?.maxMessages ?? TELEGRAM_RECENT_CONTEXT_MAX_MESSAGES
     this.maxRings = options?.maxRings ?? TELEGRAM_RECENT_CONTEXT_MAX_RINGS
+  }
+
+  pushMessage(
+    telegramBotId: string,
+    topicId: number | undefined,
+    msg: TelegramMessage,
+    sender: { id: string; name: string }
+  ): void {
+    this.push(telegramBotId, msg.chat.id, topicId, {
+      messageId: msg.message_id,
+      senderId: sender.id,
+      senderName: sender.name,
+      text: msg.text ?? msg.caption ?? '',
+      attachments: listTelegramAttachments(msg),
+      timestampSec: msg.date
+    })
   }
 
   push(

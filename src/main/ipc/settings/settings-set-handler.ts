@@ -37,6 +37,8 @@ export type SettingsSetHostEffects = {
   onThemeChanged?: (theme: GlobalSettings['theme']) => void
   applySideEffects?: (args: {
     store: Store
+    managedHooksDispatched?: boolean
+    heldProof?: Promise<void> | null
     sanitizedArgs: Partial<GlobalSettings>
     before: GlobalSettings
     result: GlobalSettings
