@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.quibo.orcad.lh-prod.watch-only</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ORCA_PROFILE_ID</key>
+    <string>lh-prod</string>
+    <key>ORCA_CLOUD_DISABLED</key>
+    <string>1</string>
+    <key>QUIBO_RUNTIME_MODE</key>
+    <string>watch-only</string>
+    <key>QUIBO_LH_RUN_AGENTS</key>
+    <string>0</string>
+    <key>QUIBO_NOTION_READ_ONLY</key>
+    <string>1</string>
+    <key>QUIBO_LH_NOTION_DATABASE_ID</key>
+    <string>2efbd3bd-193b-80e9-9e79-e978fb4b28d4</string>
+    <key>QUIBO_SLACK_SOCKET_MODE</key>
+    <string>0</string>
+    <key>QUIBO_ORCAD_PORT</key>
+    <string>17741</string>
+  </dict>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+</dict>
+</plist>

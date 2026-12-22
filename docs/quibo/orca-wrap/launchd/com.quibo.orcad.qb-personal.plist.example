@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.quibo.orcad.qb-personal</string>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ORCA_PROFILE_ID</key>
+    <string>qb-personal</string>
+    <key>ORCA_CLOUD_DISABLED</key>
+    <string>1</string>
+    <key>QUIBO_ENGINE_URL</key>
+    <string>http://127.0.0.1:7741</string>
+    <key>QUIBO_ORCAD_PORT</key>
+    <string>17742</string>
+  </dict>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>ThrottleInterval</key>
+  <integer>30</integer>
+</dict>
+</plist>
