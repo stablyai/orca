@@ -30,7 +30,6 @@ import { MobileRelayHostCatalog } from '../../mobile-desktop-relay/mobile-relay-
 import { OnDemandServerWorktreeRows } from '../../mobile-desktop-relay/on-demand-server-worktree-rows'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { relayedPhoneRoster } from './relayed-device-roster'
 import { allocateTerminalSubscriptionStreamId } from '../methods/terminal/terminal-subscription-stream-id'
 import { isStructuredNativeChatDefaultFor } from '../methods/structured-sessions/structured-agent-session-policy'
 import {
@@ -215,10 +214,6 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       ? () => detachers.forEach((detach) => detach())
       : null
     this.runtime.setPairedWorkspaceContextSource(this.mobileRelayHostCatalog)
-  }
-
-  protected listRelayedPhones(): DelegatedPhone[] | null {
-    return relayedPhoneRoster(this.deviceRegistry, this.runtime.readMachineName())
   }
 
   // Phones first, so the sync cap never drops a phone for a relayed desktop/web client.

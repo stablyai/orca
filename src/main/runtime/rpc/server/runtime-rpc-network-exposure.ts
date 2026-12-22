@@ -2,6 +2,8 @@ import { WebSocketTransport } from '../transports/websocket/ws-transport'
 import { writeWsFallbackPort } from '../transports/websocket/ws-fallback-port-store'
 import { RuntimeRpcLifecycle } from './runtime-rpc-lifecycle'
 import { WS_BIND_HOST_ALL_INTERFACES, WS_BIND_HOST_LOOPBACK } from './runtime-rpc-pairing-types'
+import type { DelegatedPhone } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { relayedPhoneRoster } from './relayed-device-roster'
 
 export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
   // Advertise addresses the widened listener will answer, not its current loopback bind.
@@ -133,5 +135,9 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcLifecycle {
         persistError
       )
     }
+  }
+
+  protected listRelayedPhones(): DelegatedPhone[] | null {
+    return relayedPhoneRoster(this.deviceRegistry, this.runtime.readMachineName())
   }
 }
