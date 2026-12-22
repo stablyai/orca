@@ -23,11 +23,15 @@ export type GoogleSetupHostBrowser =
       /** This host's own browser (a desktop window or an offscreen one) saves its downloads here. */
       setStandingDownloadClaim(resolver: StandingDownloadClaimResolver | null): void
       getWorktreeIdForTab(browserPageId: string): string | undefined
+      /** True when this desktop is executing a browser command on behalf of a remote host. */
+      isRemoteHostedPage?: (browserPageId?: string) => boolean
       /** Orca's own folder for a key while it's imported; never a workspace. */
       keyStagingDir: string
     }
   | {
       getWorktreeIdForTab(browserPageId: string): string | undefined
+      /** Subscribes to out-of-process engine tab changes so Downloads watches tear down and re-arm. */
+      onTabsChanged?: (listener: () => void) => () => void
       /** Where this host's out-of-process browser engine (orcad sidecar/Chromium) saves downloads. */
       engineDownloadsDir: () => string
     }
@@ -83,10 +87,15 @@ export function installGoogleSetupHostWatch(
     const alreadyLoaded = runs.isLoaded()
     stopEngineDownloadWatch = watchGoogleSetupEngineDownloads(
       deps,
-      { downloadsDir: browser.engineDownloadsDir, workspaceOfPage: workspaceOfPage! },
+      {
+        downloadsDir: browser.engineDownloadsDir,
+        workspaceOfPage: workspaceOfPage!,
+        onTabsChanged: browser.onTabsChanged
+      },
       {
         onChange: (listener) => runs.onChange(listener, 'on-load'),
         onForget: (listener) => runs.onForget(listener),
+        isLoaded: () => runs.isLoaded(),
         syncOnInstall: alreadyLoaded
       }
     )
@@ -100,8 +109,20 @@ export function installGoogleSetupHostWatch(
   setClientDownloadClaimant(googleSetupClientDownloadClaimant(deps))
   setOwnBrowserPageWorkspace(workspaceOfPage)
   // Keeps Google's OAuth client page out of click effects on in-process and out-of-process tabs.
-  const pageRuns = () => googleSetupRuns().list('with-pending')
-  setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, deps.botWorkspace))
+  const pageRuns = (scope: 'all' | 'active') =>
+    scope === 'active'
+      ? googleSetupRuns().listActive('with-pending')
+      : googleSetupRuns().list('with-pending')
+  const isRemoteHostedPage =
+    browser && 'isRemoteHostedPage' in browser ? browser.isRemoteHostedPage : undefined
+  const withheldOptions = {
+    botWorkspace: deps.botWorkspace,
+    workspaceOfPage: workspaceOfPage ?? undefined,
+    isLoaded: () => googleSetupRuns().isLoaded(),
+    load: () => googleSetupRuns().tryLoad(),
+    isRemoteHostedPage
+  }
+  setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, withheldOptions))
   return () => {
     if (browser && 'setStandingDownloadClaim' in browser) {
       browser.setStandingDownloadClaim(null)

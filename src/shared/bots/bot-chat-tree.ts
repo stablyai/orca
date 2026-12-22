@@ -107,6 +107,15 @@ export type BotChatTreeRead = {
   workspaceChats: Record<string, string>
   /** Host-qualified Dispatch placement (`${hostId}\0${worktreeId}` -> chatId), unpaginated; absent from older hosts. */
   workspaceChatsByHost?: Record<string, string>
+  /** What each existing workspace's worker was asked to do, by the same host-qualified key; absent from older hosts. */
+  workspaceTasks?: Record<string, BotWorkspaceTask>
+}
+
+export type BotWorkspaceTask = {
+  /** The first task of the newest worker there: a follow-up ("one more round") rarely says what the work is. */
+  title: string
+  /** The newest task, when it is not the first. */
+  latest?: string
 }
 
 export const CHAT_TREE_CAPS = {

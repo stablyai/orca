@@ -11,7 +11,7 @@ import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-a
 import { LIST_FACE_INSET, LIST_FACE_SLOT, ListRow } from '../components/list/ListGroup'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
-import { HomeBotIcon } from '../home/tabs/home-tab-icons'
+import { MobileBotFaceIcon } from '../components/icons/MobileBotFaceIcon'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { PrCommentAvatar } from '../source-control/review/pull-request/comments/PrCommentAvatar'
 import { radii, type } from '../theme/mobile-theme'
@@ -38,7 +38,7 @@ export function MobilePersonFace(props: {
   id: string
   name: string
   picture?: string
-  mark?: LucideIcon | typeof HomeBotIcon
+  mark?: LucideIcon
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -76,7 +76,7 @@ export function MobileWhoCanAskMemberFace({ member }: { member: BotMember }) {
       id={member.id}
       name={whoCanAskName(member)}
       picture={botMemberAvatarUrl(member) ?? undefined}
-      mark={member.kind === 'app' ? HomeBotIcon : undefined}
+      mark={member.kind === 'app' ? MobileBotFaceIcon : undefined}
     />
   )
 }

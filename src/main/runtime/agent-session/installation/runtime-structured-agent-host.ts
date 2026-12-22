@@ -227,7 +227,7 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       paneMover,
       accountSources,
       recovery,
-      readCooldowns: (p: AutomaticSwitchProvider) => recovery.readCooldowns(p)
+      readCooldowns: (p: AutomaticSwitchProvider, now: number) => recovery.readCooldowns(p, now)
     }
   }
 
