@@ -23,7 +23,7 @@ export function computerUseErrorRecoveryData(
       // Why anchored: the message also quotes the app's own name. Hosts that send no reason get the generic step.
       if (message && /: a window title matches blocked password manager "[^"]*"$/.test(message)) {
         return recoverWith(
-          'The app itself may be fine: one of its window titles names a password manager, often because of the active browser tab. Ask the user to switch to another tab or close it.',
+          'The app itself may be fine: one of its window titles names a password manager, often because of a browser tab. Ask the user to find the tab whose title names it, in any window of the app, and switch that window to another tab or close the tab.',
           'Then run `orca computer get-app-state --app <app> --json` and check whether an earlier action already took effect before retrying it. If you cannot tell, ask the user before repeating it.',
           'If that window is the password manager itself, do not continue with it; ask the user to handle it manually.'
         )
