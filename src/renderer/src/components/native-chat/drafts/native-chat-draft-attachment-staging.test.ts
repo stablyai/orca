@@ -30,6 +30,8 @@ import {
   resetStructuredAgentSessionSendsForTests,
   sendStructuredAgentSessionMessage
 } from '../session/structured/delivery/structured-agent-session-message-sender'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { toRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 const OWNER = {
   kind: 'runtime-session' as const,
@@ -57,8 +59,28 @@ vi.mock('../attachments/uploads/native-chat-session-attachment-upload', () => ({
   abortNativeChatSessionAttachmentUpload: uploadMocks.abort
 }))
 
+const currentOwnerState = vi.hoisted(() => ({
+  pairingRevision: 1,
+  notReady: false
+}))
+
+const ownerMocks = vi.hoisted(() => ({
+  // Faithful to production: echoes the requested identity, stamps the registry's revision.
+  resolve: vi.fn(
+    (session: { sessionId: string; runtimeEnvironmentId: string }) =>
+      ({
+        kind: 'runtime-session',
+        sessionId: session.sessionId,
+        environmentId: session.runtimeEnvironmentId,
+        pairingRevision: 1
+      }) as const
+  ),
+  resolveScope: vi.fn(() => undefined as unknown)
+}))
+
 vi.mock('../attachments/uploads/native-chat-attachment-owner', () => ({
-  resolveNativeChatRuntimeSessionAttachmentOwner: () => OWNER
+  resolveNativeChatRuntimeSessionAttachmentOwner: ownerMocks.resolve,
+  resolveNativeChatStructuredDraftAttachmentOwner: ownerMocks.resolveScope
 }))
 
 const host = vi.hoisted((): { state: string; regained: Map<string, Set<() => void>> } => ({
@@ -98,6 +120,21 @@ describe('native-chat staged remote uploads', () => {
   let progressListener: ((event: AgentSessionAttachmentUploadProgressEvent) => void) | null = null
 
   beforeEach(() => {
+    currentOwnerState.pairingRevision = 1
+    currentOwnerState.notReady = false
+    ownerMocks.resolve.mockReset().mockImplementation(
+      (session: { sessionId: string; runtimeEnvironmentId: string }) =>
+        (currentOwnerState.notReady
+          ? { kind: 'not-ready' }
+          : {
+              kind: 'runtime-session',
+              sessionId: session.sessionId,
+              environmentId: session.runtimeEnvironmentId,
+              pairingRevision: currentOwnerState.pairingRevision
+            }) as never
+    )
+    ownerMocks.resolveScope.mockReset().mockReturnValue(undefined)
+    replaceRuntimeEnvironmentRevisions([{ id: 'env-1', createdAt: 1, pairingRevision: 1 }])
     host.state = 'connected'
     uploadMocks.prepare.mockReset().mockResolvedValue({ ok: true, target: TARGET })
     uploadMocks.upload.mockReset()
@@ -119,6 +156,43 @@ describe('native-chat staged remote uploads', () => {
 
   afterEach(() => {
     releaseNativeChatStagedFiles(scope)
+    replaceRuntimeEnvironmentRevisions([])
+  })
+
+  const failStagedUpload = async (
+    path: string,
+    owner = OWNER,
+    message = 'Link dropped'
+  ): Promise<void> => {
+    uploadMocks.upload.mockRejectedValueOnce(new Error(message))
+    stageNativeChatDraftFile(scope, path)
+    await startNativeChatStagedUploads(scope, owner, [path])
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState(path)).toMatchObject({ status: 'failed' })
+    )
+  }
+
+  const publishRevision = (id: string, revision: number, sameHost: boolean): void =>
+    replaceRuntimeEnvironmentRevisions([{ id, createdAt: 1, pairingRevision: revision }], {
+      retired: sameHost ? [] : [id],
+      sameHost: sameHost ? [{ id, fromRevision: revision - 1, toRevision: revision }] : []
+    })
+
+  const prepareFromOwner =
+    (runtimeId: (pairingRevision: number) => string) => async (owner: typeof OWNER) => ({
+      ok: true as const,
+      target: {
+        environmentId: owner.environmentId,
+        sessionId: owner.sessionId,
+        expectedEnvironmentPairingRevision: owner.pairingRevision,
+        expectedEnvironmentRuntimeId: runtimeId(owner.pairingRevision)
+      }
+    })
+
+  const uploadedResult = (sourcePath: string, path: string) => ({
+    uploaded: [{ sourcePath, path }],
+    skipped: [],
+    failed: []
   })
 
   it('starts on attach, tracks progress, joins at send, and clears on settle', async () => {
@@ -222,6 +296,216 @@ describe('native-chat staged remote uploads', () => {
     retryNativeChatStagedUpload('/tmp/shot.png')
     await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/shot.png')).toBeUndefined())
     expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('resolves the current runtime owner at retry after a same-host reconnect rotates the pairing', async () => {
+    // Endpoint A (pairing revision 1, runtime rt-a) drops mid-upload.
+    uploadMocks.prepare.mockImplementation(
+      prepareFromOwner((revision) => (revision === 1 ? 'rt-a' : 'rt-b'))
+    )
+    await failStagedUpload(
+      '/tmp/reconnect.png',
+      OWNER,
+      'Could not connect to the remote Orca runtime'
+    )
+    uploadMocks.upload.mockResolvedValueOnce(
+      uploadedResult('/tmp/reconnect.png', '/host/agent-session-attachments/u3/reconnect.png')
+    )
+    expect(uploadMocks.upload.mock.calls[0]?.[1]).toMatchObject({
+      expectedEnvironmentPairingRevision: 1,
+      expectedEnvironmentRuntimeId: 'rt-a'
+    })
+
+    // The SSH tunnel reconnects on a new local port: same host, pairing revision 2.
+    currentOwnerState.pairingRevision = 2
+    publishRevision('env-1', 2, true)
+
+    retryNativeChatStagedUpload('/tmp/reconnect.png')
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/reconnect.png')).toBeUndefined()
+    )
+
+    // The retry prepared against the current owner, so its upload rides endpoint B's identity.
+    expect(ownerMocks.resolve.mock.calls.at(-1)?.[0]).toEqual({
+      sessionId: 'session-1',
+      runtimeEnvironmentId: 'env-1'
+    })
+    expect(uploadMocks.prepare.mock.calls[1]?.[0]).toMatchObject({ pairingRevision: 2 })
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+    expect(uploadMocks.upload.mock.calls[1]?.[1]).toMatchObject({
+      environmentId: 'env-1',
+      sessionId: 'session-1',
+      expectedEnvironmentPairingRevision: 2,
+      expectedEnvironmentRuntimeId: 'rt-b'
+    })
+    expect(uploadMocks.upload.mock.calls[1]?.[0]).toEqual(['/tmp/reconnect.png'])
+  })
+
+  it('does not retry onto an environment whose pairing rotated without proven same-host continuity', async () => {
+    await failStagedUpload('/tmp/rotated.png')
+
+    // The environment re-paired to an unproven different machine: revision 2, retired.
+    currentOwnerState.pairingRevision = 2
+    publishRevision('env-1', 2, false)
+
+    retryNativeChatStagedUpload('/tmp/rotated.png')
+    await vi.waitFor(() => expect(ownerMocks.resolve).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    expect(getNativeChatStagedUploadState('/tmp/rotated.png')).toMatchObject({ status: 'failed' })
+  })
+
+  it('does not retry into a replaced session on the same host', async () => {
+    await failStagedUpload('/tmp/replaced.png')
+
+    // Same host and pairing, but the scope's live chat is a different session now.
+    ownerMocks.resolveScope.mockReturnValue({
+      kind: 'runtime-session',
+      sessionId: 'session-2',
+      environmentId: 'env-1',
+      pairingRevision: 1
+    })
+
+    retryNativeChatStagedUpload('/tmp/replaced.png')
+    await vi.waitFor(() => expect(ownerMocks.resolveScope).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    expect(uploadMocks.upload.mock.calls[0]?.[1]).toMatchObject({ sessionId: 'session-1' })
+    expect(getNativeChatStagedUploadState('/tmp/replaced.png')).toMatchObject({ status: 'failed' })
+  })
+
+  it('does not retry while the environment has no current owner', async () => {
+    await failStagedUpload('/tmp/notready.png')
+
+    currentOwnerState.notReady = true
+    retryNativeChatStagedUpload('/tmp/notready.png')
+    await vi.waitFor(() => expect(ownerMocks.resolve).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    expect(getNativeChatStagedUploadState('/tmp/notready.png')).toMatchObject({ status: 'failed' })
+  })
+
+  it('follows a paired-machine rotation for a relayed WSL host, keyed by the paired id', async () => {
+    const relayedId = toRelayedWslHostEnvironmentId({
+      pairedEnvironmentId: 'q10',
+      hostEnvironmentId: 'wsl:orca-qa'
+    })
+    const relayedOwner = {
+      kind: 'runtime-session' as const,
+      sessionId: 'session-1',
+      environmentId: relayedId,
+      pairingRevision: 4
+    }
+    uploadMocks.prepare.mockImplementation(
+      prepareFromOwner((revision) => (revision === 4 ? 'rt-a' : 'rt-b'))
+    )
+    await failStagedUpload(
+      '/tmp/relayed.png',
+      relayedOwner,
+      'Could not connect to the remote Orca runtime'
+    )
+    uploadMocks.upload.mockResolvedValueOnce(
+      uploadedResult('/tmp/relayed.png', '/host/agent-session-attachments/u4/relayed.png')
+    )
+
+    // The paired machine re-pairs (revision 4 -> 5, same host); the relayed host follows it.
+    currentOwnerState.pairingRevision = 5
+    publishRevision('q10', 5, true)
+
+    retryNativeChatStagedUpload('/tmp/relayed.png')
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/relayed.png')).toBeUndefined()
+    )
+    expect(ownerMocks.resolve.mock.calls.at(-1)?.[0]).toEqual({
+      sessionId: 'session-1',
+      runtimeEnvironmentId: relayedId
+    })
+    expect(uploadMocks.prepare.mock.calls[1]?.[0]).toMatchObject({
+      environmentId: relayedId,
+      pairingRevision: 5
+    })
+    expect(uploadMocks.upload.mock.calls[1]?.[1]).toMatchObject({
+      environmentId: relayedId,
+      expectedEnvironmentPairingRevision: 5,
+      expectedEnvironmentRuntimeId: 'rt-b'
+    })
+  })
+
+  it('re-arms the regain watch when a retry is refused for unproven continuity', async () => {
+    host.state = 'reconnecting'
+    await failStagedUpload('/tmp/rearm.png')
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/rearm.png')).toMatchObject({
+        status: 'failed',
+        unreachable: true
+      })
+    )
+    currentOwnerState.pairingRevision = 2
+    publishRevision('env-1', 2, false)
+    const regain = () => host.regained.get('env-1')?.forEach((listener) => listener())
+    host.state = 'connected'
+    regain()
+    await vi.waitFor(() => expect(ownerMocks.resolve).toHaveBeenCalledTimes(1))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    // The refusal re-armed the watch: a second regain attempts the retry again.
+    regain()
+    await vi.waitFor(() => expect(ownerMocks.resolve).toHaveBeenCalledTimes(2))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    // Once continuity is proven, the next regain dispatches and succeeds.
+    uploadMocks.upload.mockResolvedValueOnce(
+      uploadedResult('/tmp/rearm.png', '/host/agent-session-attachments/u5/rearm.png')
+    )
+    publishRevision('env-1', 2, true)
+    regain()
+    await vi.waitFor(() => expect(getNativeChatStagedUploadState('/tmp/rearm.png')).toBeUndefined())
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a late failure from the superseded attempt once a retry is uploading', async () => {
+    const first = deferred<AgentSessionAttachmentPathUploadResult>()
+    const second = deferred<AgentSessionAttachmentPathUploadResult>()
+    uploadMocks.upload.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise)
+    stageNativeChatDraftFile(scope, '/tmp/late.mov')
+    await startNativeChatStagedUploads(scope, OWNER, ['/tmp/late.mov'])
+
+    const captured = captureNativeChatStagedInput(scope, {
+      text: '@/tmp/late.mov',
+      attachments: []
+    })
+    reconcileNativeChatStagedDraft(scope, { text: '', images: [] })
+    const stallAbort = new AbortController()
+    const attempt1 = captured.prepare(
+      { text: '@/tmp/late.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' },
+      { signal: stallAbort.signal }
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    stallAbort.abort('stalled')
+    await expect(attempt1).rejects.toThrow('Upload stalled.')
+    await vi.waitFor(() =>
+      expect(getNativeChatStagedUploadState('/tmp/late.mov')).toMatchObject({ status: 'failed' })
+    )
+
+    const attempt2 = captured.prepare(
+      { text: '@/tmp/late.mov', attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
+    )
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    const uploading = getNativeChatStagedUploadState('/tmp/late.mov')
+    expect(uploading).toMatchObject({ status: 'uploading' })
+
+    // The first attempt's transport finally answers with failure: it must not clobber attempt 2.
+    first.reject(new Error('Aborted'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(getNativeChatStagedUploadState('/tmp/late.mov')).toEqual(uploading)
+
+    second.resolve(uploadedResult('/tmp/late.mov', '/host/agent-session-attachments/u9/late.mov'))
+    await expect(attempt2).resolves.toMatchObject({
+      text: '@/host/agent-session-attachments/u9/late.mov'
+    })
+    captured.release()
   })
 
   it('retries an upload that failed while its host was down on the reconnect edge, and no other failure', async () => {

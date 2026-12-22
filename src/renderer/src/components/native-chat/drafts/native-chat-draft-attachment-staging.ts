@@ -4,6 +4,7 @@ import type { NativeChatComposerDraft } from './native-chat-composer-draft-stora
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import * as stagedUploads from './native-chat-staged-uploads'
 import * as queue from './native-chat-staged-upload-queue'
+import { registerStagedUploadRetry } from './native-chat-staged-upload-retry-owner'
 
 export {
   addRestoredNativeChatDraftImages,
@@ -239,9 +240,7 @@ export function startNativeChatStagedUploads(
     : Promise.resolve()
 }
 
-stagedUploads.setNativeChatStagedUploadRetryHandler(
-  (s, o, p) => void startNativeChatStagedUploads(s, o, [p])
-)
+registerStagedUploadRetry(startNativeChatStagedUploads)
 
 /** Keep the submitted files across draft moves, and retain successful uploads after a partial failure. */
 export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
