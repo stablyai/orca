@@ -40,7 +40,7 @@ export function selectBareRecipientOwner(params: {
   /** Whether a former owner Run still has a coordinator that reads its mailbox. */
   ownerRunReadable?: (runId: string) => boolean
   /** The handle is a chat: while `fallback` can reach it, its former Runs only get mail sent in them;
-   *  once it cannot, only former Runs another chat still coordinates keep their mail. */
+   *  once it cannot, only still-coordinated former Runs keep mail sent to their own Run. */
   chatRecipient: boolean
   /** Whether the sender coordinates the named Run. */
   senderCoordinates?: (runId: string) => boolean
@@ -84,11 +84,23 @@ export function selectBareRecipientOwner(params: {
     params.senderCoordinates?.(senderRunId)
       ? { ...chatReach, runId: undefined }
       : undefined
-  const ownerRunIds = chatReach?.ok
-    ? owners.filter((id) => id === params.explicitRunId || (id === senderRunId && !handBack))
-    : chatReach
-      ? owners.filter((id) => params.ownerRunReadable?.(id) ?? true)
-      : owners
+  let ownerRunIds: string[]
+  if (chatReach?.ok) {
+    ownerRunIds = owners.filter(
+      (id) => id === params.explicitRunId || (id === senderRunId && !handBack)
+    )
+  } else if (chatReach) {
+    ownerRunIds = owners.filter((id) => params.ownerRunReadable?.(id) ?? true)
+    const targetReadable =
+      (params.explicitRunId !== undefined && ownerRunIds.includes(params.explicitRunId)) ||
+      (senderRunId !== undefined && ownerRunIds.includes(senderRunId))
+    // Never move mail addressed to a filtered Run into a surviving former Run's mailbox.
+    if (ownerRunIds.length !== owners.length && !targetReadable) {
+      return chatReach
+    }
+  } else {
+    ownerRunIds = owners
+  }
   const selectedRunId = selectHistoricalRun(ownerRunIds, params)
   if (ownerRunIds.length > 0 && !selectedRunId) {
     return ambiguous(

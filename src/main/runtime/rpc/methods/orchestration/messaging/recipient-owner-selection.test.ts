@@ -56,6 +56,38 @@ describe('mail to a closed chat', () => {
   it('follows its former Run when another chat now coordinates it', () => {
     expect(select(() => true)).toEqual({ ok: true, to: 'run:run-r', runId: 'run-r' })
   })
+
+  const selectOwners = (
+    ownerRunIds: string[],
+    readable: (runId: string) => boolean,
+    senderRunId: string | undefined
+  ) =>
+    selectBareRecipientOwner({
+      handle: CHAT,
+      senderRunId,
+      boundRuns: () => [],
+      dispatches: () => [],
+      ownerRunIds: () => ownerRunIds,
+      ownerRunReadable: readable,
+      chatRecipient: true,
+      fallback: () => closed
+    })
+
+  it("does not move a reply about an unreadable Run into another Run's mailbox", () => {
+    expect(selectOwners(['run-a', 'run-b'], (id) => id === 'run-b', 'run-a')).toEqual(closed)
+  })
+
+  it('refuses instead of guessing among a closed chat’s mixed readable and unreadable Runs', () => {
+    expect(selectOwners(['run-a', 'run-b'], (id) => id === 'run-b', undefined)).toEqual(closed)
+  })
+
+  it('keeps the original Run when it is the readable one', () => {
+    expect(selectOwners(['run-a', 'run-b'], (id) => id === 'run-a', 'run-a')).toEqual({
+      ok: true,
+      to: 'run:run-a',
+      runId: 'run-a'
+    })
+  })
 })
 
 describe('ownerRunHasReader', () => {

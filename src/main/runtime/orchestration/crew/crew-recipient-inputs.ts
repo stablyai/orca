@@ -18,7 +18,10 @@ import {
   activeDispatchMailboxBranch,
   equivalentDispatchMailboxOwners
 } from '../db/dispatch-mailbox-selection'
-import { selectBareRecipientOwner } from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
+import {
+  ownerRunHasReader,
+  selectBareRecipientOwner
+} from '../../rpc/methods/orchestration/messaging/recipient-owner-selection'
 import { deriveStructuredSessionMailReach } from '../mailbox/routing/structured-session-mail-address'
 
 import { createCrewRecipientMailboxSelection } from './crew-recipient-mailbox-selection'
@@ -223,6 +226,7 @@ export function createCrewRecipientInputs(
         return [...ids].sort()
       },
       chatRecipient: key.terminalHandle === null && Boolean(key.orcaSessionId) && records !== null,
+      ownerRunReadable: (runId) => ownerRunHasReader(db.getRunRaw(runId), key.orcaSessionId),
       fallback: () => {
         const reachable = key.orcaSessionId ? fallback(key.orcaSessionId) : Boolean(key.paneKey)
         if (reachable === undefined) {
