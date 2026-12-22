@@ -2,7 +2,7 @@ import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import assert from 'node:assert/strict'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, realpath, stat, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
 import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
 import { privateEntry, readPrivateBytes } from '../antigravity-private-file'
@@ -104,6 +104,33 @@ async function managedAgyBinary(
   return { ...result, unified }
 }
 
+export const sharedAgyHistory = (home = homedir()) =>
+  join(home, '.gemini', ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME)
+
+async function linkTerminalHistory(profile: string, home: string) {
+  const links = []
+  for (const name of ['conversations', 'brain']) {
+    const shared = join(sharedAgyHistory(home), name)
+    await mkdir(shared, { recursive: true, mode: 0o700 })
+    const target = await realpath(shared)
+    assert((await stat(target)).isDirectory(), `Expected a history folder at ${shared}.`)
+    const link = join(antigravityProfileAppDataDir(profile), name)
+    const entry = await privateEntry(link)
+    if (entry?.isSymbolicLink() && (await realpath(link).catch(() => null)) === target) {
+      continue
+    }
+    const occupied = entry && !entry.isSymbolicLink()
+    if (occupied && (!entry.isDirectory() || (await readdir(link)).length)) {
+      throw new Error(`${link} is not empty. Move it aside and try again.`)
+    }
+    links.push({ link, target })
+  }
+  for (const { link, target } of links) {
+    await linkAntigravityFolder(link, target, process.platform)
+    assert((await privateEntry(link))?.isSymbolicLink())
+  }
+}
+
 export async function resolveAgyProfileLaunch(
   data: string,
   pin: string,
@@ -188,14 +215,8 @@ export async function resolveAgyProfileLaunch(
   await pinAgyWorkerPath(env, capability.binaryPath)
   const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
   if (profileIdentity) {
-    for (const name of ['conversations', 'brain']) {
-      const shared = join(user, '.gemini', app, name)
-      await mkdir(shared, { recursive: true, mode: 0o700 })
-      assert((await privateEntry(shared))?.isDirectory())
-      const link = join(profile, app, name)
-      await linkAntigravityFolder(link, shared, process.platform)
-      assert((await privateEntry(link))?.isSymbolicLink())
-    }
+    env.ORCA_AGY_HOST_HOME = inherited.ORCA_AGY_HOST_HOME || homedir()
+    await linkTerminalHistory(profile, env.ORCA_AGY_HOST_HOME)
   }
   await pinnedProfile(data, basename(profile), user, false)
   return {

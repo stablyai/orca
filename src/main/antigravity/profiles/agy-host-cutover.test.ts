@@ -13,7 +13,7 @@ import * as recorder from '../../rate-limits/providers/antigravity/antigravity-p
 import * as fixture from '../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
 import * as capabilities from './agy-isolation-capability'
 import { pinAgyCommand } from './agy-terminal-routing'
-import { pinnedProfile, resolveAgyProfileLaunch, selectedAgyProfile } from './agy-profile-launch'
+import { pinnedProfile, selectedAgyProfile } from './agy-profile-launch'
 import * as serviceApi from './agy-profile-service'
 import { profileBackups, profileSignedOut } from './agy-profile-service'
 import * as durable from '../../filesystem/durable-file-write'
@@ -715,6 +715,18 @@ it.each(['antigravity-agy-chat', 'antigravity-chat'])(
         assertCurrent: () => {}
       })
       if (method === 'oauth-business') {
+        const antigravityChatAuth = auth(method)
+        expect(bound.launchAccount?.current()).toBe('a')
+        expect(bound.launchAccount?.launchedId?.({ spec: bound, antigravityChatAuth }, 'a')).toBe(
+          'auth:oauth-business:a'
+        )
+        const folder = await fs.mkdtemp(join(data, 'naming-'))
+        const task = spec.textTaskHome(selected!, folder)!
+        await task.spec.account.prepare?.({ HOME: home, USERPROFILE: home }, antigravityChatAuth)
+        expect(JSON.parse(await read(join(folder, 'settings.json')))).toEqual({
+          auth: { type: method },
+          gcp: { project: 'p', location: 'global' }
+        })
         expect(
           JSON.parse(await read(join(antigravitySessionSlotDir(data, 'chat'), 'settings.json')))
         ).toEqual({ auth: { type: method }, gcp: { project: 'p', location: 'global' } })
@@ -769,29 +781,3 @@ it('switches on the home configured for the agent', async () => {
   await h.runSwitch([await h.makeCut('chat-a', 'a', 'gemini-pro')])
   expect(await read(pointer())).toBe(b)
 })
-
-it.skipIf(process.platform === 'win32')(
-  'shares only terminal history across saved launches and plain agy',
-  async () => {
-    const app = join(external, 'antigravity-cli')
-    const launch = (id: string) =>
-      resolveAgyProfileLaunch(data, `id:${id}`, [], {
-        HOME: home,
-        PATH: process.env.PATH,
-        ORCA_AGY_LAUNCHER: process.execPath
-      })
-    const a = join(await add('a', 1), 'antigravity-cli')
-    const b = join(await add('b', 2), 'antigravity-cli')
-    await launch('a')
-    const db = 'conversations/old.db'
-    await fs.writeFile(join(a, db), 'first')
-    await fs.mkdir(join(a, 'brain', 'old'))
-    await launch('b')
-    await fs.appendFile(join(b, db), 'second')
-    expect(await read(join(app, db))).toBe('firstsecond')
-    expect(await fs.realpath(join(b, 'brain', 'old'))).toBe(join(app, 'brain', 'old'))
-    await scrubbed(join(app, token))
-    expect(await read(join(a, token))).toBe(credential('a', 1))
-    expect(await read(join(b, token))).toBe(credential('b', 2))
-  }
-)

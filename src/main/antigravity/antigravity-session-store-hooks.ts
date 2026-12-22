@@ -1,3 +1,4 @@
+import { sharedAgyHistory } from './profiles/agy-profile-launch'
 import { forceFileStorage, hostEnv } from './agy-discovery-home'
 import { removeAgyLoginFromAppDataDir } from './agy-login-copy'
 import { isLiveStore } from './antigravity-default-store'
@@ -229,10 +230,14 @@ export async function prepareAntigravityCopySlot(input: {
         finalized = true
         return
       }
-      await slots.withAntigravitySlotTurn(canonical, async () => {
+      const destination =
+        agyProfileRoutingEnabled() && profiles.isProfilePath(input.geminiDir)
+          ? sharedAgyHistory()
+          : canonical
+      await slots.withAntigravitySlotTurn(destination, async () => {
         const children = await migration.collectChildBrainIds(join(slotDir, 'brain'), childId)
-        await stage(slotDir, canonical, childId, false, plat, input.assertCurrent, children)
-        if (!(await committed(canonical, childId))) {
+        await stage(slotDir, destination, childId, false, plat, input.assertCurrent, children)
+        if (!(await committed(destination, childId))) {
           throw new Error('Missing Antigravity fork database')
         }
       })
