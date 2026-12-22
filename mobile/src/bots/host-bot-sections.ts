@@ -196,11 +196,16 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   // The paired computer's Bot options order and filter every computer's bots: Manual keeps this
   // computer's, then each server's, in their saved orders. Show paused lifts its filter for a search.
   const saved = local?.kind === 'listed' ? local.view : DEFAULT_BOT_SIDEBAR_VIEW
+  const pinnedKeys =
+    local?.kind === 'listed' && local.pinnedKeys?.length ? new Set(local.pinnedKeys) : null
   const view = searching && inputs.showPaused ? { ...saved, hidePausedBots: false } : saved
   const arranged = arrangeBotSidebarEntries(
     drawn.map((entry) => ({ ...entry.entry, drawn: entry })),
     view,
-    ({ drawn: entry }) => entry.activity
+    ({ drawn: entry }) => entry.activity,
+    pinnedKeys
+      ? ({ drawn: entry }) => entry.entryKey !== undefined && pinnedKeys.has(entry.entryKey)
+      : undefined
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does.
   const pausedMatches =

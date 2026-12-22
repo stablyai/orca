@@ -42,6 +42,7 @@ export function drawHostBotGroupEntry(
     homeActivityAt: number
   }
 ): {
+  entryKey: string
   entry: { kind: 'group'; group: BotGroup }
   items: WorkspaceListItem[]
   live: boolean
@@ -50,6 +51,7 @@ export function drawHostBotGroupEntry(
   const groupRow = hostBotGroupRow(input)
   const dot = groupRow.view.botGroupFacts?.dot
   return {
+    entryKey: `${input.hostId}/${input.group.id}`,
     entry: { kind: 'group', group: input.group },
     items: [groupRow],
     live: !input.offline && (dot === 'working' || dot === 'permission'),

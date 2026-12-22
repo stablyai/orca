@@ -217,3 +217,22 @@ it('snapshots visible order and switches to Manual when dragging a folder among 
     ).rows.map((row) => row.id)
   ).toEqual(['folder:home', 'local/b', 'local/d', 'folder:work', 'local/a', 'local/c'])
 })
+
+it('keeps pinned loose entries at the top and pinned members first inside folders', () => {
+  const layout = readFolderLayout(
+    JSON.stringify({
+      folders: [{ id: 'work', name: 'Work', keys: ['local/a', 'local/b'] }],
+      loose: ['local/c', 'local/d']
+    })
+  )
+  const entries = ['local/a', 'local/b', 'local/c', 'local/d'].map((id) => ({ id }))
+  const pinned = new Set(['local/d', 'local/b'])
+  const { rows } = arrangeFolders(entries, layout, true, (entry) => pinned.has(entry.id))
+  expect(rows.map((row) => row.id)).toEqual([
+    'local/d',
+    'folder:work',
+    'local/b',
+    'local/a',
+    'local/c'
+  ])
+})

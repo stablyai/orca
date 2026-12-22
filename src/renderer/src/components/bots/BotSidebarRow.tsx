@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Pin } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
@@ -8,7 +9,8 @@ import { WorktreeCardNotificationsMutedBadge } from '@/components/sidebar/worksp
 import { WorktreeTitleInlineRename } from '@/components/sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -313,6 +315,7 @@ export function BotSidebarRow({
                   {renaming ? null : (
                     <>
                       {nameMark}
+                      <BotRowPinnedBadge entryKey={entryKey} />
                       <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
                     </>
                   )}
@@ -353,5 +356,24 @@ export function BotSidebarRow({
         />
       )}
     </ContextMenu>
+  )
+}
+function BotRowPinnedBadge({ entryKey }: { entryKey: string }): React.JSX.Element | null {
+  const t = useTranslate()
+  const pinned = useAppStoreKey('botSidebarPinnedKeys', (keys) => keys.includes(entryKey))
+  if (!pinned) {
+    return null
+  }
+  const label = t('bots.row.pinned', 'Pinned')
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      data-bot-pinned-indicator=""
+      className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/70"
+    >
+      <Pin className="size-3" aria-hidden="true" />
+    </span>
   )
 }

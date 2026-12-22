@@ -140,13 +140,18 @@ export function setBotSidebarSearchHasQuery(hasQuery: boolean): void {
  * Whether Cmd+K may reveal this entry: the sidebar shows an unfolded Bots section, the entry is listed under
  * the current view options, and the sidebar's own search isn't showing results. When false, nothing changes.
  */
-export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
+export function canRevealBotSidebarEntry(entry: RevealableEntry, sidebarKey?: string): boolean {
   const state = useAppStore.getState()
   return (
     state.sidebarOpen &&
     !botsFolded(state) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
     selectBotsListed(state) &&
+    !(
+      state.botSidebarView.pinnedOnly &&
+      sidebarKey !== undefined &&
+      !state.botSidebarPinnedKeys.includes(sidebarKey)
+    ) &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(
       entry.kind === 'bot' &&
@@ -213,7 +218,7 @@ export function revealBotSidebarRowAfterOpen({
     generation === currentBotPaletteGeneration() && performance.now() < deadline
   const eligible = (): boolean => {
     const entry = readEntry()
-    return entry !== null && canRevealBotSidebarEntry(entry)
+    return entry !== null && canRevealBotSidebarEntry(entry, sidebarKey)
   }
   const wait = (): void => {
     if (!live()) {

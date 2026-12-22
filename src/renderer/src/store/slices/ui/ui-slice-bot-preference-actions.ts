@@ -4,7 +4,10 @@ import {
   normalizeSidebarThreadsPosition,
   swapSidebarSections
 } from '../../../../../shared/sidebar-section-order'
-import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../../shared/bots/bot-sidebar-view'
+import {
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  withBotSidebarPinnedKeys
+} from '../../../../../shared/bots/bot-sidebar-view'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
 import { botChatFoldKey, withBotChatFold } from '../../../../../shared/bots/bot-chat-tree'
 import { BOT_ITEM_ACTIVITY_MARKS_MAX } from '../../../../../shared/bots/bot-item-activity-marks'
@@ -24,6 +27,25 @@ export function createUiBotPreferenceActions(set: UISliceSet, get: UISliceGet): 
       const botSidebarView = { ...get().botSidebarView, ...patch }
       set({ botSidebarView })
       window.api.ui.set({ botSidebarView }).catch(console.error)
+    },
+    botSidebarPinnedKeys: [],
+    setBotSidebarPinned: (keys, pinned) => {
+      const current = get().botSidebarPinnedKeys
+      const botSidebarPinnedKeys = withBotSidebarPinnedKeys(current, keys, pinned)
+      if (botSidebarPinnedKeys === current) {
+        return
+      }
+      set({ botSidebarPinnedKeys })
+      window.api.ui.set({ botSidebarPinnedKeys: [...botSidebarPinnedKeys] }).catch(console.error)
+    },
+    toggleBotSidebarPinned: (key) => {
+      const current = get().botSidebarPinnedKeys
+      const botSidebarPinnedKeys = withBotSidebarPinnedKeys(current, [key], !current.includes(key))
+      if (botSidebarPinnedKeys === current) {
+        return
+      }
+      set({ botSidebarPinnedKeys })
+      window.api.ui.set({ botSidebarPinnedKeys: [...botSidebarPinnedKeys] }).catch(console.error)
     },
     botsVisibleHostIds: null,
     setBotsVisibleHostIds: (ids) => {

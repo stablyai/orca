@@ -1,6 +1,17 @@
 import { MoveToBotFolder } from './BotFolderMenu'
 import React, { useMemo } from 'react'
-import { BellMinus, BellRing, Mail, MailOpen, Pause, Play, Trash2, X } from 'lucide-react'
+import {
+  BellMinus,
+  BellRing,
+  Mail,
+  MailOpen,
+  Pause,
+  Pin,
+  PinOff,
+  Play,
+  Trash2,
+  X
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
@@ -66,6 +77,8 @@ export function BotBatchContextMenuContent({
     'notificationsMutedByWorktree',
     (notificationsMutedByWorktree) => notificationsMutedByWorktree ?? EMPTY_MUTED_MAP
   )
+  const pinnedKeys = useAppStoreKey('botSidebarPinnedKeys')
+  const setBotSidebarPinned = appStoreActions.setBotSidebarPinned
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   const thisWindowKey = currentWindowKey()
@@ -102,6 +115,17 @@ export function BotBatchContextMenuContent({
     deletableBots
   } = plan
 
+  const entryKeys = useMemo(() => entries.map((entry) => entry.id), [entries])
+  const unpinnedCount = useMemo(() => {
+    const pinned = new Set(pinnedKeys)
+    return entryKeys.filter((key) => !pinned.has(key)).length
+  }, [entryKeys, pinnedKeys])
+  const shouldPin = unpinnedCount > 0
+
+  const handlePinToggle = (): void => {
+    setBotSidebarPinned(entryKeys, shouldPin)
+    onClearSelection?.()
+  }
   const handleSetPaused = (bots: readonly Bot[], paused: boolean): void => {
     onClearSelection?.()
     void Promise.allSettled(bots.map((bot) => updateBot(bot, { paused }))).then((results) => {
@@ -182,7 +206,13 @@ export function BotBatchContextMenuContent({
         onClearSelection={onClearSelection}
       />
 
-      <MoveToBotFolder keys={entries.map((e) => e.id)} />
+      <ContextMenuItem onSelect={handlePinToggle}>
+        {shouldPin ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
+        {shouldPin
+          ? t('bots.batchMenu.pinCount', 'Pin {{count}}', { count: unpinnedCount })
+          : t('bots.batchMenu.unpinCount', 'Unpin {{count}}', { count: entryKeys.length })}
+      </ContextMenuItem>
+      <MoveToBotFolder keys={entryKeys} />
       {pausableBots.length === 0 && resumableBots.length === 0 ? (
         <ContextMenuItem disabled>
           <Pause className="size-3.5" />

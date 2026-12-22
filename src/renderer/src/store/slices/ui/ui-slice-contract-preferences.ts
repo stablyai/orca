@@ -69,6 +69,10 @@ export type UISlicePreferences = {
   setHideBotCreatedWorkspaces: (v: boolean) => void
   botSidebarView: BotSidebarView
   setBotSidebarView: (patch: Partial<BotSidebarView>) => void
+  /** Pinned Bots sidebar entry keys (`<hostId>/<id>`). */
+  botSidebarPinnedKeys: readonly string[]
+  setBotSidebarPinned: (keys: readonly string[], pinned: boolean) => void
+  toggleBotSidebarPinned: (key: string) => void
   /** The Bots section's host filter, this client's own; null lists every host's bots. */
   botsVisibleHostIds: VisibleWorkspaceHostIds
   setBotsVisibleHostIds: (ids: VisibleWorkspaceHostIds) => void

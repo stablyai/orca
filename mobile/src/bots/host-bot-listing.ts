@@ -48,6 +48,8 @@ export type ListedHostBots = {
   hideBotCreated: boolean
   /** The host's Bot options, so the phone lists its bots as its sidebar does. */
   view: BotSidebarView
+  /** Pinned entry keys (`<hostId>/<id>`) from the host's sidebar; absent from older hosts. */
+  pinnedKeys?: readonly string[]
   workspaceLineage: Readonly<Record<string, WorkspaceLineage>>
   worktreeLineage: Readonly<Record<string, WorktreeLineage>>
   unseen?: Readonly<Record<string, number>>

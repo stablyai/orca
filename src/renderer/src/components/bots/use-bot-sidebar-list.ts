@@ -70,6 +70,8 @@ export function useBotSidebarList(
       hidesPoppedOut ? withoutFoldersElsewhere(layout, savedEntries, poppedOutEntryKeys) : layout,
     [hidesPoppedOut, layout, savedEntries, poppedOutEntryKeys]
   )
+  const pinnedKeys = useAppStoreKey('botSidebarPinnedKeys')
+  const pinnedSet = useMemo(() => new Set(pinnedKeys), [pinnedKeys])
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
@@ -128,9 +130,14 @@ export function useBotSidebarList(
   const grouped = useMemo(
     () =>
       layout.folders.length || layout.loose.length
-        ? arrangeFolders(arranged, shownLayout, manual)
+        ? arrangeFolders(
+            arranged,
+            shownLayout,
+            manual,
+            pinnedSet.size > 0 ? (entry) => pinnedSet.has(entry.id) : undefined
+          )
         : null,
-    [arranged, layout, shownLayout, manual]
+    [arranged, layout, shownLayout, manual, pinnedSet]
   )
   const all = grouped?.all ?? arranged
   const entries = grouped?.visible ?? arranged

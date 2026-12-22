@@ -17,6 +17,7 @@ import { normalizeUsageMachine } from '../../../shared/agent-usage/display/usage
 import { normalizeStatusBarUsageFormat } from '../../../shared/status-bar/status-bar-usage-format'
 import { clampMarkdownTocPanelWidth } from '../../../shared/editor/markdown/markdown-toc-panel-width'
 import { normalizeSidebarBotsHeight } from '../../../shared/sidebar-bots-height'
+import { normalizeBotSidebarPinnedKeys } from '../../../shared/bots/bot-sidebar-view'
 import { normalizeSidebarThreadsPosition } from '../../../shared/sidebar-section-order'
 import { clampCombinedDiffFileTreeWidth } from '../../../shared/source-control/diff/combined-diff-file-tree-width'
 import {
@@ -222,6 +223,10 @@ export function updatePersistedUI(
       sanitizedUpdates.botsVisibleHostIds !== undefined
         ? normalizeVisibleExecutionHostIds(sanitizedUpdates.botsVisibleHostIds)
         : previousUI.botsVisibleHostIds,
+    botSidebarPinnedKeys:
+      sanitizedUpdates.botSidebarPinnedKeys !== undefined
+        ? normalizeBotSidebarPinnedKeys(sanitizedUpdates.botSidebarPinnedKeys)
+        : previousUI.botSidebarPinnedKeys,
     workspaceHostOrder:
       sanitizedUpdates.workspaceHostOrder !== undefined
         ? normalizeExecutionHostOrder(sanitizedUpdates.workspaceHostOrder)

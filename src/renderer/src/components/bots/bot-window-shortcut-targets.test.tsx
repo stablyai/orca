@@ -168,6 +168,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       collapsedGroups: new Set<string>(),
       botSidebarView: {
         sortBy: 'manual',
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSleepingWorkers: true,
@@ -317,6 +318,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       collapsedGroups: new Set<string>(),
       botSidebarView: {
         sortBy: 'manual',
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSleepingWorkers: true,
@@ -475,6 +477,7 @@ describe('bot window shortcut targets match rendered rows (renderer#4)', () => {
       },
       botSidebarView: {
         sortBy: 'manual',
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSleepingWorkers: true,

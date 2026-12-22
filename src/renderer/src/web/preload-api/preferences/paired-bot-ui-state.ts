@@ -3,6 +3,7 @@ import type { PersistedUIState } from '../../../../../shared/orca-profiles/persi
 type BotUiKey =
   | 'hideBotCreatedWorkspaces'
   | 'botSidebarView'
+  | 'botSidebarPinnedKeys'
   | 'botSidebarFolders'
   | 'botsVisibleHostIds'
   | 'botChatFolds'
@@ -15,6 +16,7 @@ export function pinnedBotUiState(local: PersistedUIState): BotUiState {
   return {
     hideBotCreatedWorkspaces: local.hideBotCreatedWorkspaces,
     botSidebarView: local.botSidebarView,
+    botSidebarPinnedKeys: local.botSidebarPinnedKeys,
     botSidebarFolders: local.botSidebarFolders,
     botsVisibleHostIds: local.botsVisibleHostIds,
     botChatFolds: local.botChatFolds,

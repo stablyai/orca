@@ -5,7 +5,10 @@ import { defineMethod } from '../core'
 import { itemsSeenForViewer, itemsViewerOf } from './bots-items-owner-person'
 import { listedBotsFacts, listedNeedsYouFacts, needsLegacyBotCounts } from './bots-list-facts'
 import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
-import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
+import {
+  normalizeBotSidebarPinnedKeys,
+  normalizeBotSidebarView
+} from '../../../../shared/bots/bot-sidebar-view'
 import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 
 export const BOT_LIST_METHOD = defineMethod({
@@ -52,6 +55,7 @@ export const BOT_LIST_METHOD = defineMethod({
       })),
       // The host's Bot options, so a phone lists its bots as this sidebar does.
       botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
+      botSidebarPinnedKeys: normalizeBotSidebarPinnedKeys(ui.botSidebarPinnedKeys),
       botSidebarFolders: normalizeBotFolderMirror(ui.botSidebarFolders),
       ...(listing.bots.length > 0 ? await listedBotsFacts(runtime, legacy) : {}),
       ...(webhooks ? { webhooks: webhooks.advertised() } : {}),

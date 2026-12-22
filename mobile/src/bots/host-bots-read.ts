@@ -47,6 +47,7 @@ export type HostBotsRead =
       bots: PhoneBot[]
       hideBotCreated: boolean
       view: BotSidebarView
+      pinnedKeys?: readonly string[]
       folders?: BotFolderMirror
       /** The host's Bots switch: off, it lists none and takes no new bot. */
       enabled: boolean

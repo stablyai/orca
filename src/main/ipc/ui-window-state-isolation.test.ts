@@ -284,6 +284,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       key: 'botSidebarView',
       initialValue: {
         sortBy: 'manual',
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: false,
         hideSharedBots: false,
@@ -292,6 +293,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       },
       nextValue: {
         sortBy: 'smart',
+        pinnedOnly: true,
         hidePausedBots: true,
         hideSleepingBots: true,
         hideSharedBots: false,
@@ -358,6 +360,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       hideBotCreatedWorkspaces: undefined,
       botSidebarView: {
         sortBy: 'recent',
+        pinnedOnly: false,
         hidePausedBots: true,
         hideSleepingBots: false,
         hideSharedBots: false,
@@ -388,6 +391,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(initialB.botChatFolds).toEqual({})
     expect(initialB.botSidebarView).toEqual({
       sortBy: 'recent',
+      pinnedOnly: false,
       hidePausedBots: true,
       hideSleepingBots: false,
       hideSharedBots: false,
@@ -418,6 +422,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       rightSidebarTab: 'checks',
       botSidebarView: {
         sortBy: 'name',
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: true,
         hideSharedBots: false,
@@ -464,6 +469,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(bPush.rightSidebarTab).toBe('checks')
     expect(bPush.botSidebarView).toEqual({
       sortBy: 'name',
+      pinnedOnly: false,
       hidePausedBots: false,
       hideSleepingBots: true,
       hideSharedBots: false,

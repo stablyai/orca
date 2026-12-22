@@ -31250,7 +31250,10 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
-      "permissionNeeded": "Permission needed"
+      "permissionNeeded": "Permission needed",
+      "unpin": "Unpin",
+      "pin": "Pin",
+      "pinned": "Pinned"
     },
     "new": {
       "agentClaude": "Claude Code",
@@ -33474,7 +33477,11 @@
       "hideSleepingBotsAria": "Hide bots with nothing running, waiting on you, or unread",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
-      "noneMatch": "No bots match these filters."
+      "noneMatch": "No bots match these filters.",
+      "noPinned": "No pinned bots.",
+      "showAll": "Show all bots",
+      "pinnedOnly": "Pinned only",
+      "pinnedOnlyAria": "Show only pinned bots"
     },
     "share": {
       "shareBot": "Share bot…",
@@ -34794,7 +34801,9 @@
       "deleteConfirm_other": "Delete {{count}} bots",
       "andMore": "{{names}} and {{count}} more",
       "muteCount": "Mute Notifications for {{count}}",
-      "unmuteCount": "Unmute Notifications for {{count}}"
+      "unmuteCount": "Unmute Notifications for {{count}}",
+      "pinCount": "Pin {{count}}",
+      "unpinCount": "Unpin {{count}}"
     },
     "discord": {
       "connect": {

@@ -119,6 +119,8 @@ export type PersistedUIState = {
   hideBotCreatedWorkspaces?: boolean
   /** The Bots section's Bot options. Absent means Manual order, nothing hidden. */
   botSidebarView?: BotSidebarView
+  /** Pinned Bots sidebar entries, keyed by `<hostId>/<id>`. Absent means none pinned. */
+  botSidebarPinnedKeys?: string[]
   botSidebarFolders?: BotFolderMirror
   /** The Bots section's host filter; null means all hosts. Separate from the projects' and Agents'. */
   botsVisibleHostIds?: VisibleWorkspaceHostIds

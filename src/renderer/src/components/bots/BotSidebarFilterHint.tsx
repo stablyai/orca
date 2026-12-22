@@ -2,6 +2,7 @@ import type React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 
 type SearchHint = {
@@ -20,12 +21,23 @@ export function BotSidebarFilterHint({
   search?: SearchHint
 }): React.JSX.Element {
   const t = useTranslate()
+  const onlyPinnedFilter = useAppStoreFields(
+    ['botSidebarView', 'botsVisibleHostIds'],
+    (s) =>
+      s.botSidebarView.pinnedOnly &&
+      !s.botSidebarView.hidePausedBots &&
+      !s.botSidebarView.hideSleepingBots &&
+      !s.botSidebarView.hidePoppedOutBots &&
+      !s.botSidebarView.hideSharedBots &&
+      s.botsVisibleHostIds === null
+  )
   const paused = search && search.pausedMatches > 0
   const clearFilters = !search || search.hasOtherFilters
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
     if (!search || search.hasOtherFilters) {
       // Leave the sort order and worker visibility alone.
       appStoreActions.setBotSidebarView({
+        pinnedOnly: false,
         hidePausedBots: false,
         hideSleepingBots: false,
         hidePoppedOutBots: false,
@@ -55,7 +67,9 @@ export function BotSidebarFilterHint({
     >
       <span className="min-w-0 break-words">
         {!search
-          ? t('bots.options.noneMatch', 'No bots match these filters.')
+          ? onlyPinnedFilter
+            ? t('bots.options.noPinned', 'No pinned bots.')
+            : t('bots.options.noneMatch', 'No bots match these filters.')
           : paused
             ? t('bots.search.pausedMatches', '{{count}} paused matches', {
                 count: search.pausedMatches,
@@ -71,7 +85,9 @@ export function BotSidebarFilterHint({
         onClick={recover}
       >
         {clearFilters
-          ? t('bots.items.filter.clearAll', 'Clear filters')
+          ? !search && onlyPinnedFilter
+            ? t('bots.options.showAll', 'Show all bots')
+            : t('bots.items.filter.clearAll', 'Clear filters')
           : paused
             ? t('bots.search.showPaused', 'Show paused bots')
             : t('bots.search.clear', 'Clear search')}

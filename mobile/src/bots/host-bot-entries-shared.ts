@@ -55,6 +55,8 @@ export type HostBotSectionInputs = {
 
 /** One bot or group of one host, drawn, before the one list arranges them. */
 export type DrawnBotEntry = {
+  /** Host-qualified sidebar entry key (`<hostId>/<id>`), for matching pinned entries. */
+  entryKey?: string
   entry:
     | { kind: 'bot'; bot: { name: string; paused: boolean } }
     | { kind: 'group'; group: { name: string } }

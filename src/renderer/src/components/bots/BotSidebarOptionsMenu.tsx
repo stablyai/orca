@@ -1,5 +1,5 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { FunnelX, GitBranch, Moon, Pause, Pin, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { FilterToggleRow } from '@/components/sidebar/worktree-list/controls/FilterToggleRow'
@@ -132,6 +132,13 @@ export function BotSidebarOptionsMenu({
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow
+        icon={<Pin className="size-3.5" />}
+        label={t('bots.options.pinnedOnly', 'Pinned only')}
+        ariaLabel={t('bots.options.pinnedOnlyAria', 'Show only pinned bots')}
+        checked={view.pinnedOnly}
+        onChange={(pinnedOnly) => setView({ pinnedOnly })}
+      />
+      <FilterToggleRow
         icon={<Moon className="size-3.5" />}
         label={t('bots.options.hideSleepingBots', 'Hide sleeping bots')}
         ariaLabel={t(
@@ -179,6 +186,7 @@ export function BotSidebarOptionsMenu({
           <DropdownMenuItem
             onSelect={() => {
               setView({
+                pinnedOnly: false,
                 hidePausedBots: false,
                 hideSleepingBots: false,
                 hideSleepingWorkers: false,

@@ -18,6 +18,8 @@ export type BotSidebarSortBy = (typeof BOT_SIDEBAR_SORT_CHOICES)[number]['id']
 /** The Bots section's "Bot options": how this computer's bots list, on desktop and on a paired phone. */
 export type BotSidebarView = {
   sortBy: BotSidebarSortBy
+  /** Unpinned bots and groups drop off; pinned entries stay. */
+  pinnedOnly: boolean
   hidePausedBots: boolean
   /** Bots with nothing running, waiting on the owner, or unread drop off; groups stay. */
   hideSleepingBots: boolean
@@ -31,11 +33,69 @@ export type BotSidebarView = {
 
 export const DEFAULT_BOT_SIDEBAR_VIEW: BotSidebarView = {
   sortBy: 'manual',
+  pinnedOnly: false,
   hidePausedBots: false,
   hideSleepingBots: false,
   hideSharedBots: false,
   hidePoppedOutBots: false,
   hideSleepingWorkers: false
+}
+
+const BOT_SIDEBAR_PINNED_KEYS_MAX = 2000
+const BOT_SIDEBAR_PINNED_KEY_MAX_LENGTH = 512
+
+/** Saved or relayed pinned entry keys (`<hostId>/<id>`), deduplicated and bounded. */
+export function normalizeBotSidebarPinnedKeys(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const keys: string[] = []
+  for (const item of value) {
+    if (keys.length >= BOT_SIDEBAR_PINNED_KEYS_MAX) {
+      break
+    }
+    if (
+      typeof item === 'string' &&
+      item.length > 0 &&
+      item.length <= BOT_SIDEBAR_PINNED_KEY_MAX_LENGTH &&
+      !seen.has(item)
+    ) {
+      seen.add(item)
+      keys.push(item)
+    }
+  }
+  return keys
+}
+
+/** Adds or removes pinned entry keys, returning `current` unchanged when nothing changes. */
+export function withBotSidebarPinnedKeys(
+  current: readonly string[],
+  keys: readonly string[],
+  pinned: boolean
+): readonly string[] {
+  if (keys.length === 0) {
+    return current
+  }
+  if (pinned) {
+    const existing = new Set(current)
+    const added: string[] = []
+    for (const key of keys) {
+      if (
+        key.length > 0 &&
+        key.length <= BOT_SIDEBAR_PINNED_KEY_MAX_LENGTH &&
+        !existing.has(key) &&
+        current.length + added.length < BOT_SIDEBAR_PINNED_KEYS_MAX
+      ) {
+        existing.add(key)
+        added.push(key)
+      }
+    }
+    return added.length > 0 ? [...current, ...added] : current
+  }
+  const removing = new Set(keys)
+  const next = current.filter((key) => !removing.has(key))
+  return next.length === current.length ? current : next
 }
 
 /** Saved or relayed options, any missing or unknown field at its default. */
@@ -45,6 +105,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
   const sortBy = BOT_SIDEBAR_SORT_CHOICES.find((choice) => choice.id === saved.sortBy)?.id
   return {
     sortBy: sortBy ?? DEFAULT_BOT_SIDEBAR_VIEW.sortBy,
+    pinnedOnly: saved.pinnedOnly === true,
     hidePausedBots: saved.hidePausedBots === true,
     hideSleepingBots: saved.hideSleepingBots === true,
     hideSharedBots: saved.hideSharedBots === true,
@@ -56,6 +117,7 @@ export function normalizeBotSidebarView(value: unknown): BotSidebarView {
 /** How many options differ from the default, for the button's badge. */
 export function countActiveBotSidebarFilters(view: BotSidebarView): number {
   return (
+    Number(view.pinnedOnly) +
     Number(view.hidePausedBots) +
     Number(view.hideSleepingBots) +
     Number(view.hideSharedBots) +
@@ -103,11 +165,32 @@ export function botSidebarEntryRecency(entry: ArrangedEntry, activityAt: number)
   return typeof createdAt === 'number' && createdAt > activityAt ? createdAt : activityAt
 }
 
+/** Stable partition putting pinned items first while keeping each side's relative order. */
+export function partitionPinnedEntries<T>(
+  items: readonly T[],
+  isPinned?: (item: T) => boolean
+): T[] {
+  if (!isPinned || items.length < 2) {
+    return [...items]
+  }
+  const pinned: T[] = []
+  const unpinned: T[] = []
+  for (const item of items) {
+    if (isPinned(item)) {
+      pinned.push(item)
+    } else {
+      unpinned.push(item)
+    }
+  }
+  return pinned.length > 0 && unpinned.length > 0 ? [...pinned, ...unpinned] : [...items]
+}
+
 /** The Bots section's rows as the options list them; entries come in saved (Manual) order, which breaks ties. */
 export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   entries: readonly E[],
   view: BotSidebarView,
-  activityOf: (entry: E) => BotSidebarEntryActivity
+  activityOf: (entry: E) => BotSidebarEntryActivity,
+  isPinned?: (entry: E) => boolean
 ): E[] {
   // Groups are rooms the owner made on purpose; only bots pause or sleep.
   const activities = new Map<E, BotSidebarEntryActivity>()
@@ -119,23 +202,38 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     }
     return read
   }
+  const pinnedMap = isPinned ? new Map<E, boolean>() : null
+  const pinned = (entry: E): boolean => {
+    if (!isPinned || !pinnedMap) {
+      return false
+    }
+    let read = pinnedMap.get(entry)
+    if (read === undefined) {
+      read = isPinned(entry)
+      pinnedMap.set(entry, read)
+    }
+    return read
+  }
   const shown = entries.filter(
     (entry) =>
-      entry.kind !== 'bot' ||
-      ((!view.hidePausedBots || !entry.bot.paused) &&
-        (!view.hideSleepingBots || !activity(entry).asleep))
+      (!view.pinnedOnly || pinned(entry)) &&
+      (entry.kind !== 'bot' ||
+        ((!view.hidePausedBots || !entry.bot.paused) &&
+          (!view.hideSleepingBots || !activity(entry).asleep)))
   )
   if (view.sortBy === 'manual') {
-    return shown
+    return isPinned ? partitionPinnedEntries(shown, pinned) : shown
   }
   const name = (entry: E): string => (entry.kind === 'bot' ? entry.bot.name : entry.group.name)
   if (view.sortBy === 'name') {
     const collator = new Intl.Collator(undefined, { sensitivity: 'base' })
     return shown
-      .map((entry, index) => ({ entry, index }))
+      .map((entry, index) => ({ entry, index, isPinned: pinned(entry) }))
       .sort(
         (left, right) =>
-          collator.compare(name(left.entry), name(right.entry)) || left.index - right.index
+          Number(right.isPinned) - Number(left.isPinned) ||
+          collator.compare(name(left.entry), name(right.entry)) ||
+          left.index - right.index
       )
       .map(({ entry }) => entry)
   }
@@ -145,6 +243,7 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
     return {
       entry,
       index,
+      isPinned: pinned(entry),
       priority: view.sortBy === 'smart' ? botPreviewSignalPriority(signal) : 0,
       activityAt: botSidebarEntryRecency(entry, activityAt)
     }
@@ -152,6 +251,7 @@ export function arrangeBotSidebarEntries<E extends ArrangedEntry>(
   return ranked
     .sort(
       (left, right) =>
+        Number(right.isPinned) - Number(left.isPinned) ||
         left.priority - right.priority ||
         right.activityAt - left.activityAt ||
         left.index - right.index
