@@ -30,6 +30,7 @@ export async function revealRecoveredHandoff(
   const leafId = createdTerminalLeafId(terminal)
   const visibleTab = () => resolveWebSessionVisibleTabId(useAppStore.getState(), worktreeId)
   const activated = await activateWebRuntimeSessionTab({
+    isCurrent: current,
     worktreeId,
     tabId,
     leafId,

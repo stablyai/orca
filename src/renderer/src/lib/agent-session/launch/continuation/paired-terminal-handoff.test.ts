@@ -73,7 +73,8 @@ it.each([
   ['available with masked admission before retry', 'unconfirmed', 1],
   ['available with masked refusal', false, 0],
   ['available but timed out before dispatch', false, 0],
-  ['available but timed out before retry', 'unconfirmed', 1],
+  ['available but timed out before retry', 'unconfirmed', 1, true],
+  ['available after lookup when timed out before retry', true, 1, true],
   ['available but rejected on retry', false, 0],
   ['available but refused', false, 0],
   ['still available', true, 1]
@@ -139,6 +140,7 @@ it.each([
       }
       if (method === 'terminal.createAgentSession') {
         if (destination.endsWith('before retry') && !terminals.size) {
+          firstRevision = expectedEnvironmentPairingRevision
           terminals.add(params.clientOperationId)
           throw new Error('Lost create response')
         }
@@ -178,7 +180,7 @@ it.each([
         }
         if (
           destination.includes('disconnected before') ||
-          destination.includes('timed out before')
+          (destination.includes('timed out before') && !params.clientOperationReplayOnly)
         ) {
           return {
             ok: false,
@@ -239,7 +241,11 @@ it.each([
             }
           }
         }
-        if (destination.includes('unknown create') || destination.includes('unsupported lookup')) {
+        if (
+          destination.includes('unknown create') ||
+          destination.includes('unsupported lookup') ||
+          destination === 'available but timed out before retry'
+        ) {
           return {
             ok: false,
             error: { code: 'agent_session_operation_unknown', message: 'Unknown' }

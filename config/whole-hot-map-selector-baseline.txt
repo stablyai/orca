@@ -329,7 +329,7 @@
 1 src/renderer/src/components/sidebar/chrome/use-workspace-board-moved-hint.ts:wildcard
 1 src/renderer/src/components/sidebar/hidden-projects/HiddenProjectsSectionSurface.tsx:wildcard
 2 src/renderer/src/components/sidebar/host-lifecycle/HostRemoveDialogSurface.tsx:wildcard
-4 src/renderer/src/components/sidebar/index.tsx:wildcard
+3 src/renderer/src/components/sidebar/index.tsx:wildcard
 1 src/renderer/src/components/sidebar/sidebar-reveal-target-state.ts:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/WorktreeRemoveParentMenuItem.tsx:wildcard
 1 src/renderer/src/components/sidebar/workspace-actions/context-menu/use-worktree-menu-data.ts:wildcard

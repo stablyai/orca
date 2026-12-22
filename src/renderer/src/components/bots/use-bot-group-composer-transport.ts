@@ -107,7 +107,7 @@ export function useBotGroupComposerTransport(props: {
     messageId: string,
     text: string,
     images: readonly string[]
-  ): Promise<boolean> => {
+  ): Promise<BotGroupMessage | null> => {
     try {
       const { message } = await callBotRpc<{ message: BotGroupMessage }>(
         sendGroup,
@@ -124,11 +124,24 @@ export function useBotGroupComposerTransport(props: {
       )
       onSent(message)
       onError(null)
-      return true
+      return message
     } catch (error) {
       onError(botErrorText(error))
-      return false
+      return null
     }
+  }
+
+  /** Posts to the room and shows any refusal itself; the composer's send also mutes its follow-up error. */
+  const post = async (text: string, images: string[] = []): Promise<BotGroupMessage | null> => {
+    if (!group || activeRef.current !== null) {
+      return null
+    }
+    const messageId = createBrowserUuid()
+    activeRef.current = { id: messageId, decide: null }
+    setPendingPost({ id: messageId, text, images })
+    const message = await postToGroup(group, threadId, messageId, text, images)
+    clearPending(messageId)
+    return message
   }
 
   const target = group ? botTarget(group) : null
@@ -188,6 +201,7 @@ export function useBotGroupComposerTransport(props: {
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
+    contextUsage: chosen?.contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
@@ -201,20 +215,15 @@ export function useBotGroupComposerTransport(props: {
         return false
       }
       suppressNextSyntheticErrorRef.current = false
-      const messageId = createBrowserUuid()
       const images = attachments.map(({ path }) => path)
       const prepareAttachments = request?.prepareAttachments
       if (!prepareAttachments) {
-        activeRef.current = { id: messageId, decide: null }
-        setPendingPost({ id: messageId, text, images })
-        const ok = await postToGroup(group, threadId, messageId, text, images)
-        clearPending(messageId)
-        if (!ok) {
-          suppressNextSyntheticErrorRef.current = true
-        }
+        const ok = (await post(text, images)) !== null
+        suppressNextSyntheticErrorRef.current = !ok
         return ok
       }
 
+      const messageId = createBrowserUuid()
       const sendGroup = group
       const sendThreadId = threadId
       registerBotItemPendingUpload(messageId, {
@@ -253,14 +262,14 @@ export function useBotGroupComposerTransport(props: {
             text: outcome.text,
             images: [...outcome.paths]
           })
-          const ok = await postToGroup(
+          const message = await postToGroup(
             sendGroup,
             sendThreadId,
             messageId,
             outcome.text,
             outcome.paths
           )
-          if (!ok) {
+          if (!message) {
             return abortPending(messageId)
           }
           request.onSettled?.('recorded')
@@ -310,5 +319,5 @@ export function useBotGroupComposerTransport(props: {
     }
   }
 
-  return { transport, pendingPost, retryPendingPost, discardPendingPost }
+  return { transport, post, pendingPost, retryPendingPost, discardPendingPost }
 }

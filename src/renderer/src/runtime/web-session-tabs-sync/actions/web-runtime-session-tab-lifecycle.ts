@@ -49,6 +49,7 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
+  isCurrent?: () => boolean
 }): Promise<boolean> {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
@@ -56,6 +57,9 @@ export async function activateWebRuntimeSessionTab(args: {
   // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
   const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
     await import('../../../components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes')
+  if (args.isCurrent?.() === false) {
+    return false
+  }
   const leafId =
     args.leafId ??
     (hasLegacyRelayBridgedPane(args.tabId)
@@ -157,6 +161,7 @@ async function callWebRuntimeSessionTabMethod(
     leafId?: string | null
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
+    isCurrent?: () => boolean
     force?: boolean
     replay?: true
   }
@@ -208,6 +213,9 @@ async function callWebRuntimeSessionTabMethod(
   try {
     const { resolveHostSessionTabIdForWebSessionTab } =
       await import('../identity/tracking-mappings')
+    if (!isClose && args.isCurrent?.() === false) {
+      return 'failed'
+    }
     const hostTabId =
       resolveHostSessionTabIdForWebSessionTab({
         environmentId,

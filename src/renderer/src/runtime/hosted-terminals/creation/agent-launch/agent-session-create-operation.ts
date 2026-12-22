@@ -1,7 +1,4 @@
-import {
-  agentCreateFailureStatus,
-  type RuntimeCreateAgentSessionRequest
-} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { RuntimeCreateAgentSessionRequest } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { createAgentSessionOperationId } from './agent-session-operation-id'
 import { RuntimeRpcCallError } from '../../../rpc/calls/runtime-rpc-result'
 
@@ -33,12 +30,8 @@ export function createAgentSessionCreateOperation(): AgentSessionCreateOperation
         try {
           return await invoke(clientOperationId)
         } catch (error) {
-          // A lookup cannot spawn a terminal, even after the last create attempt.
-          if (
-            recover &&
-            error instanceof RuntimeRpcCallError &&
-            agentCreateFailureStatus(error.response.error) === 'unconfirmed'
-          ) {
+          // The handoff receipt also tracks earlier attempts that a pre-dispatch failure cannot settle.
+          if (recover && error instanceof RuntimeRpcCallError) {
             return recover(error)
           }
           lastError = error

@@ -31,6 +31,7 @@ import {
 import { revokeTokens } from './bot-tool-oauth-revoke'
 import {
   authorizableScope,
+  declaresNoScope,
   registrationCovers,
   scopeTokens,
   withRegisteredScope
@@ -159,6 +160,7 @@ export async function beginBotToolSignIn(
   const fetchFn = fetchFor(entry.url, signal)
   const stored = entry.record
   const wanted = requestedScope(need)
+  const declaresNone = declaresNoScope(need.metadata)
   // A registration is reused only for the issuer and exact redirect it was made for, and only if it
   // holds every scope now wanted.
   let client: OAuthClientInformationMixed | undefined =
@@ -166,11 +168,11 @@ export async function beginBotToolSignIn(
     stored.issuer &&
     sameIssuer(stored.issuer, need.issuer) &&
     stored.redirectUri === redirectUri &&
-    registrationCovers(stored.client, wanted)
+    registrationCovers(stored.client, wanted, declaresNone)
       ? stored.client
       : undefined
   const { startAuthorization } = await import('@modelcontextprotocol/sdk/client/auth.js')
-  client ??= await registerOrcaClient(need, redirectUri, wanted, fetchFn)
+  client ??= await registerOrcaClient(need, redirectUri, declaresNone ? undefined : wanted, fetchFn)
   const scope = authorizableScope(client, wanted)
   const state = randomBytes(32).toString('base64url')
   let started: Awaited<ReturnType<typeof StartAuthorizationFn>>

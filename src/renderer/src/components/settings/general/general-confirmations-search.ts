@@ -90,7 +90,6 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
     ]
   },
   chat: {
-    id: 'general-skip-delete-chat-confirm',
     title: translate('settings.general.confirmations.chat', 'Deleting a chat'),
     keywords: [
       ...translateSearchKeyword('settings.general.search.keywords.confirmations', 'confirmations'),
@@ -104,7 +103,6 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
     ]
   },
   artifact: {
-    id: 'general-skip-delete-artifact-confirm',
     title: translate('settings.general.confirmations.artifact', 'Deleting an artifact'),
     description: translate(
       'settings.general.confirmations.artifactHelp',
@@ -125,6 +123,17 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
         'auto.components.settings.GeneralWorkspaceSettingsSection.2ffd7c4fc8',
         'Ask before deleting artifacts'
       )
+    ]
+  },
+  phone: {
+    title: translate('settings.general.confirmations.phone', 'Removing a phone'),
+    keywords: [
+      ...translateSearchKeyword('settings.general.search.keywords.confirmations', 'confirmations'),
+      ...translateSearchKeyword('auto.components.settings.general.search.9f8558233a', 'confirm'),
+      ...translateSearchKeyword('auto.components.settings.general.search.ca86dd6e27', 'dialog'),
+      ...translateSearchKeyword('auto.components.settings.general.search.7e9b556873', 'skip'),
+      ...translateSearchKeyword('auto.components.settings.general.search.0efc9d96ad', 'prompt'),
+      ...translateSearchKeyword('settings.general.search.keywords.ask_before', 'ask before')
     ]
   }
 }))
