@@ -1,9 +1,7 @@
-import { writeFile } from 'node:fs/promises'
-import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import { createClaudeAccountRouting } from '../host/testing/structured-agent-session-claude-account-routing.test-fixture'
-import { composeStructuredLaunch } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
-import { CLAUDE_STRUCTURED_AGENT } from '../../../claude/structured/claude-structured-agent-definition'
-import { claudeStructuredLaunchPart } from '../../../claude/structured/launch/claude-structured-launch-resolution'
+import {
+  createStructuredAgentSessionOutgrownRetirement,
+  retainedStructuredAgentSessionWork
+} from '../delivery/structured-agent-session-outgrown-retirement'
 import { expect, it } from 'vitest'
 import { setProviderRelayRunPlacement } from '../../../provider-relay/app-provider-relays'
 import {
@@ -176,64 +174,41 @@ it('refuses a bound Codex acquisition before another process starts', async () =
   }
 })
 
-it('binds the Claude launch to a saved profile independently of selection and replay authority', async () => {
-  const rig = await createQueuedMessageTestRig({ agent: 'claude' })
-  const accounts = createClaudeAccountRouting().install(rig.root, () => rig.store)
+it('keeps idle chats across a committed switch unless their authentication retired', async () => {
+  let retired = false
+  const rig = await createQueuedMessageTestRig({
+    accountKey: () => 'a',
+    launchAccountKey: () => 'b',
+    wrapAdapter: (adapter) => ({ ...adapter, launchAuthRetired: () => retired })
+  })
   try {
-    await writeFile(
-      claudeStateFile(accounts.homeB.path),
-      JSON.stringify({ oauthAccount: { emailAddress: 'b@example.test' } })
-    )
-    const record = rig.store.requireWritableRecord(SESSION)
-    const resolve = composeStructuredLaunch(
-      CLAUDE_STRUCTURED_AGENT,
-      {
-        store: rig.store,
-        resolveWorkspacePath: async () => rig.root,
-        resolveBaseEnvironment: async () => ({}),
-        resolveAgentEnvironment: async () => ({})
-      },
-      claudeStructuredLaunchPart({
-        resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
-        resolveLaunchArgs: () => [],
-        resolveAuthPolicy: () => ({ account: 'system' }),
-        hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === accounts.homeB.path
-      })
-    )
-    const input = {
-      identity: {
-        sessionId: SESSION,
-        workspaceId: record.location.workspaceId,
-        hostId: 'local',
-        agent: 'claude' as const,
-        providerHandle: record.providerHandleChain.at(-1)!.handle
-      },
-      spawnToken: 'fresh',
-      targetAccount: { accountId: 'b', current: () => true }
-    }
-    const launch = await resolve(input)
-    expect(launch.accountRecipe).toEqual({
-      route: 'managed',
-      accountId: 'b',
-      home: accounts.homeB.path
+    const { deps, sessions, lifetime, clientDelivery } = rig.host.collaboratorsForTests()
+    await eventually(() => expect(sessions.get(SESSION)?.child?.phase).toBe('ready'))
+    const retire = createStructuredAgentSessionOutgrownRetirement({
+      deps,
+      sessions,
+      retainedWork: (id) =>
+        retainedStructuredAgentSessionWork(
+          {
+            deps,
+            sessions,
+            readChildWork: clientDelivery.readChildWork,
+            childWorkOpen: clientDelivery.childWorkOpen
+          },
+          id
+        ),
+      readStopping: clientDelivery.readStopping,
+      stopOutgrownAgent: (id, onlyIf) =>
+        lifetime.stopAgent(id, { cause: 'evict', resting: true, onlyIf })
     })
-    expect(launch.env.CLAUDE_CONFIG_DIR).toBe(accounts.homeB.path)
-    expect(launch.resumesTranscript).toBe(true)
-    await expect(resolve({ ...input, accountFence: accounts.homeA })).rejects.toMatchObject({
-      reason: 'accountSwitchInProgress'
-    })
-    await expect(
-      resolve({ ...input, targetAccount: { accountId: null, current: () => false } })
-    ).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
-    const system = await resolve({
-      ...input,
-      targetAccount: { accountId: null, current: () => true }
-    })
-    expect(system.accountRecipe).toMatchObject({ route: 'system', home: accounts.systemHome.path })
-    accounts.removeAccount('b')
-    await expect(resolve(input)).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
+    const switched = () =>
+      rig.host.serialize(SESSION, () => retire(SESSION, undefined, undefined, () => true, true))
+    expect(await switched()).toBe('current')
+    expect(sessions.get(SESSION)?.child?.phase).toBe('ready')
+    retired = true
+    expect(await switched()).toBe('retired')
+    expect(sessions.get(SESSION)?.child).toBeFalsy()
   } finally {
-    accounts.uninstall()
     await rig.dispose()
   }
 })

@@ -1,7 +1,8 @@
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { checkClaudeTarget } from './claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../lifecycle/claude-structured-acquisition-message'
+import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from '../startup/claude-external-auth'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AgentSessionAcquisitionExitUnprovenError } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
@@ -160,34 +161,38 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     }
     if (target) {
       const recipe = launch.accountRecipe
-      if (
-        !recipe ||
-        recipe.home !== launch.claudeConfigDir ||
-        (recipe.route === 'managed' ? recipe.accountId : null) !== target.accountId
-      ) {
+      if (!recipe || recipe.home !== launch.claudeConfigDir) {
         throw launchAccountFencedError()
       }
-      const check = (env: Record<string, string>) => {
+      const configDir = recipe.route === 'managed' ? recipe.home : recipe.configDir
+      const check = (env: Record<string, string>, expectedDir: string | null) => {
         input.signal?.throwIfAborted()
         acquisitions.assertCurrent(sessionId, attempt)
-        checkClaudeTarget(target, getClaudeProfileRouter(), recipe.home)
+        checkClaudeTarget(target, getClaudeProfileRouter(), recipe)
+        if ((readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR') ?? null) !== expectedDir) {
+          throw launchAccountFencedError()
+        }
         if (
           launch.configuredProgram ||
-          CLAUDE_NON_SUBSCRIPTION_ENV.some((key) =>
-            readEnvironmentVariable(env, key, process.platform)?.trim()
-          )
+          claudeUsesExternalAuth({ launch: claudeLaunchExternalAuth(env) })
         ) {
           throw new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
             reason: 'managedAccountEnvOverride'
           })
         }
       }
-      check(launch.env ?? {})
+      check(launch.env ?? {}, configDir)
+      const spawnDir =
+        configDir ??
+        claudeConfigDirEnvPatch(recipe.home, { env: launch.env }).CLAUDE_CONFIG_DIR ??
+        null
       const beforeSpawn = launch.beforeSpawn
       launch.beforeSpawn = async (cwd, env) => {
-        check(env)
-        await beforeSpawn?.(cwd, env)
-        check(env)
+        check(env, spawnDir)
+        if (beforeSpawn) {
+          await beforeSpawn(cwd, env)
+          check(env, spawnDir)
+        }
       }
     }
     return {
