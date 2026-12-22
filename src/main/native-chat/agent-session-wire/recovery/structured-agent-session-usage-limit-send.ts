@@ -65,6 +65,7 @@ export async function sendUsageLimitContinue(args: {
   eligible: (id: string, cut: HostUsageLimitCut) => cut is UsageLimitContinueSendCut
   id: string
   cut: UsageLimitContinueSendCut
+  selected?: () => boolean
   switched?: boolean
   onAccepted?: () => void
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
@@ -83,7 +84,11 @@ export async function sendUsageLimitContinue(args: {
     return
   }
   // The reading is live: one that arrived during earlier sends holds this one.
-  if (!holds.ready(id, cut, deps.now())) {
+  const ready = (current: UsageLimitContinueSendCut) =>
+    args.selected
+      ? args.selected() && holds.movedAndDue(id, current, deps.now())
+      : holds.ready(id, current, deps.now())
+  if (!ready(cut)) {
     deps.publish(id)
     return
   }
@@ -113,7 +118,7 @@ export async function sendUsageLimitContinue(args: {
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||
-          !holds.ready(id, current, deps.now())
+          !ready(current)
         ) {
           throw new RestartContinuationSupersededError()
         }
@@ -158,7 +163,13 @@ export async function sendUsageLimitContinue(args: {
 }
 
 export type UsageLimitDueEntry =
-  | { kind: 'continue'; id: string; cut: UsageLimitContinueSendCut; at: number }
+  | {
+      kind: 'continue'
+      id: string
+      cut: UsageLimitContinueSendCut
+      at: number
+      send?: () => Promise<void>
+    }
   | {
       kind: 'mail'
       id: string

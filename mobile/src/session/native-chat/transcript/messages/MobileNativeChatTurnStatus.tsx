@@ -1,4 +1,5 @@
 import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { MobileNativeChatWaitingOnYouContext } from '../turn-state/mobile-native-chat-waiting-on-you'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -74,7 +75,9 @@ export function MobileNativeChatTurnStatus({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const bot = useContext(MobileNativeChatBotIdentityContext)
-  const settled = workedSeconds != null || Boolean(pendingLabel)
+  const waitingOnYou = useContext(MobileNativeChatWaitingOnYouContext) && workedSeconds == null
+  const waitingLabel = waitingOnYou ? t('chat.turnStatus.waitingForYou', 'Waiting for you') : null
+  const settled = workedSeconds != null || Boolean(pendingLabel ?? waitingLabel)
   const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
@@ -89,6 +92,7 @@ export function MobileNativeChatTurnStatus({
   const inline = !bot?.showName
   const label =
     pendingLabel ??
+    waitingLabel ??
     (inline ? null : said?.words) ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
   const words = label
@@ -131,7 +135,7 @@ export function MobileNativeChatTurnStatus({
     ) : null
 
   // A settled chat line is words alone, on the prose's edge; the live one keeps its spinner in the glyph slot.
-  const identity = bot ? (
+  const identity = bot?.showName ? (
     <View style={styles.identity} accessibilityRole="image" accessibilityLabel={bot.name}>
       <MobileBotAvatar avatar={bot.avatar} size={TRANSCRIPT_GLYPH_SLOT} />
     </View>
@@ -186,7 +190,7 @@ export function MobileNativeChatTurnStatus({
   return (
     <View style={styles.row}>
       {identity}
-      {bot ? spinner : null}
+      {bot?.showName ? spinner : null}
       {bot?.showName ? (
         <Text style={[styles.name, nameScale]} numberOfLines={1}>
           {bot.name}

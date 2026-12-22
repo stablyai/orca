@@ -92,6 +92,8 @@ export type GitHubWorkItemDetails = {
   // Main lacks Orca Repo.id; renderer stamps it when storing details.
   item: Omit<GitHubWorkItem, 'repoId'>
   body: string
+  /** True when the description could not be read, so `body` is not known to be empty. */
+  bodyUnavailable?: boolean
   bodyImageUrls?: Record<string, string>
   comments: PRComment[]
   /** Issue-only provider activity such as assignment, references, project moves, and state changes. */

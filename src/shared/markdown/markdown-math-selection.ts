@@ -5,6 +5,7 @@ import {
   isClosedDetails,
   isHiddenLeaf,
   isOwnSubtreeHidden,
+  isSelectableElement,
   type StyleCaches
 } from '../native-chat/input/quotes/selection-dom-visibility'
 import {
@@ -206,7 +207,12 @@ function appendSelectionText(
 ): void {
   if (node instanceof Text) {
     const parent = node.parentElement
-    if (parent && (isClosedDetails(parent) || isHiddenLeaf(parent, out.caches))) {
+    if (
+      parent &&
+      (isClosedDetails(parent) ||
+        isHiddenLeaf(parent, out.caches) ||
+        !isSelectableElement(parent, out.caches))
+    ) {
       return
     }
     const end = node === range.endContainer ? range.endOffset : undefined

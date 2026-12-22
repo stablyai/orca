@@ -16,6 +16,7 @@ import {
 } from '../../../../../shared/bots/bot-item-activity'
 import { showsBotItemSenderHeader } from '../../../../../shared/bots/bot-item-actor-name'
 import { BotItemCommentCard } from './BotItemCommentCard'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { WorkerStateIcon } from '../BotChatTreeWorkerRow'
 import { botItemWorkerState } from '../../../../../shared/bots/bot-item-link-rows'
 import { BotItemWaitCard } from './BotItemWaitCard'
@@ -168,6 +169,7 @@ export function BotItemActivityList({
   onWindowDrawn?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const entries = botItemActivity(item, events)
   const waitKey = botItemWaitEntryKey(item, entries)
   const waitEntry = waitKey === null ? undefined : entries.find((entry) => entry.key === waitKey)
@@ -299,6 +301,7 @@ export function BotItemActivityList({
               item={item}
               entry={row.entry}
               notice={row.notice}
+              offline={offline}
               onRetry={() => pending.retry(comment.event.id)}
               onDiscard={() => pending.discard(comment.event.id)}
             />
