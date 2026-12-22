@@ -53,3 +53,41 @@ it.skipIf(process.platform === 'win32')(
     )
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'does not bring back a removed agent when the scan that saw it ends last',
+  async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'agent-commands-'))
+    const healthy = path.join(root, 'healthy')
+    const mount = path.join(root, 'mount')
+    await mkdir(healthy)
+    await mkdir(mount)
+    const agent = path.join(healthy, 'removed-agent')
+    await writeFile(agent, '#!/bin/sh\n', { mode: 0o755 })
+    vi.stubEnv('PATH', `${healthy}:${mount}`)
+    vi.stubEnv('HOME', root)
+    const scan = (silentFolders: PathFolderGuard) =>
+      detectAgentCommandsOnHost(['removed-agent', 'missing-agent'], { silentFolders })
+
+    const atMount = Promise.withResolvers<void>()
+    const mountGivenUp = Promise.withResolvers<void>()
+    const silent = guardWithSilentFolder(mount)
+    const heldUp = scan({
+      ...silent,
+      answers: async (folder) => {
+        if (folder === mount) {
+          atMount.resolve()
+          await mountGivenUp.promise
+        }
+        return silent.answers(folder)
+      }
+    })
+    await atMount.promise
+    await rm(agent)
+    await expect(scan(createSilentFolderGuard())).resolves.toEqual(new Set())
+    mountGivenUp.resolve()
+    await expect(heldUp).resolves.toEqual(new Set(['removed-agent']))
+
+    await expect(scan(silent)).resolves.toEqual(new Set())
+  }
+)

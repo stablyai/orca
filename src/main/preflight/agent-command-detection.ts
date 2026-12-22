@@ -13,22 +13,31 @@ import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { readGuestWindowsDriveMounts } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 
-/** What agent scans last found on this computer. */
-const lastFoundCommands = new Set<string>()
+/** Whether each command was on this computer, by the newest agent scan that could tell. */
+const lastAnswers = new Map<string, { scan: number; found: boolean }>()
+let startedScans = 0
 
 /** A folder that stopped answering says nothing about its commands, so they stay as last found. */
-function keepUnansweredCommands(
-  commands: readonly string[],
-  found: Set<string>,
+function keepUnansweredCommands({
+  commands,
+  found,
+  scan,
+  sawSilence
+}: {
+  commands: readonly string[]
+  found: Set<string>
+  scan: number
   sawSilence: boolean
-): void {
+}): void {
   for (const command of commands) {
-    if (found.has(command)) {
-      lastFoundCommands.add(command)
-    } else if (!sawSilence) {
-      lastFoundCommands.delete(command)
-    } else if (lastFoundCommands.has(command)) {
-      found.add(command)
+    const last = lastAnswers.get(command)
+    if (!found.has(command) && sawSilence) {
+      if (last?.found) {
+        found.add(command)
+      }
+    } else if (!last || last.scan < scan) {
+      // A scan held up by a silent folder can end after a newer one, with older answers.
+      lastAnswers.set(command, { scan, found: found.has(command) })
     }
   }
 }
@@ -46,6 +55,7 @@ export async function detectAgentCommandsOnHost(
   if (options.connectionId) {
     throw new SshHostNotServedError(options.connectionId)
   }
+  const scan = ++startedScans
   const context = options.context
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
@@ -83,7 +93,8 @@ export async function detectAgentCommandsOnHost(
     commands.filter((cmd) => onPathCommands.has(cmd) || installDirCommands.has(cmd))
   )
   if (options.silentFolders) {
-    keepUnansweredCommands(commands, foundCommands, options.silentFolders.sawSilence)
+    const { sawSilence } = options.silentFolders
+    keepUnansweredCommands({ commands, found: foundCommands, scan, sawSilence })
   }
   return foundCommands
 }
