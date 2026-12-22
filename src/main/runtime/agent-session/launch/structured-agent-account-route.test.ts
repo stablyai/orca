@@ -1,5 +1,5 @@
 import { claudeUsesHostCredentials } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
-import { consumeAccountMove } from '../records/agent-session-account-move'
+import { reconcileAccountMove } from '../records/agent-session-account-move'
 import { commitAgentSessionProviderSwitch } from '../records/agent-session-record-provider-switch'
 import { expect, it } from 'vitest'
 import { agentSessionRecordFixture } from '../../../native-chat/testing/agent-session-record-test-fixture'
@@ -81,7 +81,7 @@ it('leaves unsupported or ambiguous starts alone and ignores stale assignments',
 it('preserves a move on the same proof and drops it with a provider change', () => {
   const pendingAccountMove = { accountId: 'b', launchFence: 1 }
   const assigned = { ...record, pendingAccountMove }
-  expect(consumeAccountMove(assigned, { ...assigned }).pendingAccountMove).toEqual(
+  expect(reconcileAccountMove(assigned, { ...assigned }, 'fresh').pendingAccountMove).toEqual(
     pendingAccountMove
   )
   const switched = commitAgentSessionProviderSwitch(assigned, {

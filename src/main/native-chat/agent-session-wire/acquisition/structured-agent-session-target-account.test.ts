@@ -1,6 +1,7 @@
 import { setup, captureSpawn } from './structured-agent-session-target-account.test-fixture'
 import { verifyClaudeTargetAuth } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { writeFile } from 'node:fs/promises'
+import * as folder from '../../../claude-accounts/sign-in/claude-account-folder'
 import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { homedir } from 'node:os'
@@ -22,6 +23,7 @@ beforeEach(() => {
   }
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
@@ -118,6 +120,14 @@ it('rechecks authority, login and outside credentials in the final spawn environ
     current = false
     await expect(check()).rejects.toMatchObject({ reason: 'accountSwitchInProgress' })
     current = true
+    const read = folder.readClaudeFolderLoginAsync
+    vi.spyOn(folder, 'readClaudeFolderLoginAsync').mockImplementationOnce(async (file) => {
+      const earlier = await read(file)
+      await writeFile(file, login('other@example.test'))
+      return earlier
+    })
+    await expect(check()).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
+    await writeFile(claudeStateFile(accounts.homeB.path), login('b@example.test'))
     accounts.removeAccount('b')
     await expect(check()).rejects.toMatchObject({ reason: 'claudeAccountFolderMissing' })
   } finally {

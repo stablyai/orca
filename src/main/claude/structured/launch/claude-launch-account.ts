@@ -1,7 +1,8 @@
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isAbsolute } from 'node:path'
 import {
-  claudeStateFile,
-  readClaudeFolderLogin
+  claudeStateFileAsync,
+  readClaudeFolderLoginAsync
 } from '../../../claude-accounts/sign-in/claude-account-folder'
 import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { readUserClaudeConfigDirAsSet } from '../../../claude-accounts/profiles/claude-profile-paths'
@@ -102,40 +103,52 @@ export async function claudeLaunchAccountHome(
   return followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome
 }
 
-function claudeTargetId(
+async function claudeTargetId(
   router: ClaudeProfileRouter,
   accountId: string | null,
   configDir: string | null
-): string | null {
+): Promise<string | null> {
   if (accountId === null) {
     return null
   }
-  const saved = router.savedAccount(accountId)
-  if (!saved || saved.managedAuthRuntime === 'wsl' || saved.signedOutAt !== undefined) {
-    throw claudeProfileMissing()
+  const requireSaved = () => {
+    const saved = router.savedAccount(accountId)
+    if (!saved || saved.managedAuthRuntime === 'wsl' || saved.signedOutAt !== undefined) {
+      throw claudeProfileMissing()
+    }
+    return saved
   }
-  const managed = router.accountLogin(accountId)
+  requireSaved()
+  const read = async (dir: string | null) => {
+    const observe = async () =>
+      readClaudeFolderLoginAsync(await claudeStateFileAsync(dir ?? undefined, router.userHome))
+    // A replaced file can finish an older read. Recheck its revision through the login cache.
+    return (await observe()) && observe()
+  }
+  const managed = await read(router.accountHome(accountId))
   if (!managed && configDir && !isAbsolute(configDir)) {
     throw claudeProfileMissing()
   }
-  const login =
-    managed ?? readClaudeFolderLogin(claudeStateFile(configDir ?? undefined, router.userHome))
-  if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), saved, login)) {
+  const login = managed ?? (await read(configDir))
+  if (!login || !isClaudeFolderLoginForAccount(router.savedAccounts(), requireSaved(), login)) {
     throw claudeProfileMissing()
   }
   return managed ? accountId : null
 }
 
-export function checkClaudeTarget(
+export async function checkClaudeTarget(
   target: TargetAccount,
   router: ClaudeProfileRouter | undefined,
   recipe: ClaudeAccountRecipe
-): void {
+): Promise<void> {
   if (!target.current() || !router || !recipe.home.trim()) {
     throw launchAccountFencedError()
   }
   const configDir = recipe.route === 'system' ? recipe.configDir : null
-  const accountId = claudeTargetId(router, target.accountId, configDir)
+  const accountId = await claudeTargetId(router, target.accountId, configDir)
+  if (!target.current() || router !== getClaudeProfileRouter()) {
+    throw launchAccountFencedError()
+  }
   if (
     recipe.route === 'system'
       ? accountId !== null || recipe.home !== (configDir ?? router.systemDefaultHome())
@@ -172,7 +185,10 @@ export async function prepareClaudeTarget(
     readUserClaudeConfigDirAsSet(sources.inheritedEnv) ||
     router.userConfigDir() ||
     null
-  const accountId = claudeTargetId(router, target.accountId, configDir)
+  const accountId = await claudeTargetId(router, target.accountId, configDir)
+  if (!target.current() || router !== getClaudeProfileRouter()) {
+    throw launchAccountFencedError()
+  }
   const home =
     accountId === null ? (configDir ?? router.systemDefaultHome()) : router.accountHome(accountId)
   if (
@@ -196,7 +212,7 @@ export async function prepareClaudeTarget(
     accountId === null
       ? { route: 'system', home, configDir }
       : { route: 'managed', accountId, home }
-  checkClaudeTarget(target, router, recipe)
+  await checkClaudeTarget(target, router, recipe)
   return recipe
 }
 

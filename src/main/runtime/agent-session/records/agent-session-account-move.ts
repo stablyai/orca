@@ -1,3 +1,4 @@
+import type { AgentSessionLaunchAccountProof } from '../ownership/agent-session-owner-proof'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { isAgentSessionLaunchedAccount } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -110,9 +111,10 @@ export async function commitAccountMove(
   return record.pendingAccountMove
 }
 
-export function consumeAccountMove(
+export function reconcileAccountMove(
   previous: AgentSessionRecord,
-  proved: AgentSessionRecord
+  proved: AgentSessionRecord,
+  kind: AgentSessionLaunchAccountProof['kind']
 ): AgentSessionRecord {
   const move = pendingAccountMove(previous)
   if (
@@ -123,6 +125,9 @@ export function consumeAccountMove(
     proved.pendingAccountMove.accountId !== move.accountId
   ) {
     return proved
+  }
+  if (kind === 'kept') {
+    return { ...proved, pendingAccountMove: { ...move, launchFence: proved.launchedAccount.fence } }
   }
   const { pendingAccountMove: _consumed, ...rest } = proved
   return rest
