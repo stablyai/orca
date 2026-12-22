@@ -2213,7 +2213,8 @@
         "automation": "Suppression d'une automatisation",
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
-        "chat": "Suppression d'un chat"
+        "chat": "Suppression d'un chat",
+        "phone": "Retrait d'un téléphone"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -3049,10 +3050,6 @@
           "bots": "bots",
           "items": "éléments"
         }
-      },
-      "threadsView": {
-        "title": "Vue des fils",
-        "description": "Afficher dans la barre latérale les conversations avec les agents de tous les espaces de travail."
       }
     },
     "recoverServer": {
@@ -10823,8 +10820,8 @@
             "shellEnvTitle": "Partager les variables du shell avec les chats",
             "shellEnvCopy": "Claude et Codex héritent de toutes les variables exportées du shell de connexion. Désactivez pour choisir celles à partager.",
             "shellEnvToggleLabel": "Activer l'utilisation de l'environnement de votre shell",
-            "resumeTitle": "Reprendre les chats en cours au redémarrage",
-            "resumeCopy": "Reprenez les chats qui étaient en cours lorsque Orca a été fermé ou mis à jour.",
+            "resumeTitle": "Reprendre les agents en cours au redémarrage",
+            "resumeCopy": "Reprenez les chats interrompus au redémarrage d’Orca. Au redémarrage de cet ordinateur, rouvrez aussi les agents de terminal compatibles et demandez à ceux qui travaillaient de continuer.",
             "resumeToggleLabel": "Activer la reprise automatique après un redémarrage"
           },
           "agentDashboard": {
@@ -11187,12 +11184,10 @@
         "MobilePane": {
           "dd3cd78d04": "Scanner avec Orca Mobile",
           "ee56f1c7e4": "Taille du terminal après utilisation sur mobile",
-          "3939fd062c": "La révocation d'un appareil le déconnecte immédiatement.",
+          "3939fd062c": "Retirer un téléphone le déconnecte immédiatement.",
           "254a6d09e4": "Appairé",
           "e778ecb209": "Ou collez ce code dans l'app mobile :",
           "310924ad2c": "Scannez ce code avec l'app mobile Orca. Chaque code crée un jeton d'appareil unique.",
-          "870e1b5ca5": "Échec de la révocation de l'appareil",
-          "2e3dd0bc29": "Appareil révoqué",
           "711231348f": "Échec de la copie du code d'appairage",
           "e3c427e020": "Échec de la génération du QR code",
           "d714614dbf": "Échec de l'actualisation des interfaces réseau",
@@ -11201,8 +11196,8 @@
           "c474aa09d8": "Après 1 minute",
           "aa1263e881": "Conserver à la taille téléphone (par défaut)",
           "6436e56546": "QR code pour l'appairage mobile",
-          "1b1b70279a": "Aucun appareil appairé pour le moment.",
-          "1592afcc7a": "Aucun appareil appairé pour le moment. Scannez le QR code avec l'app mobile Orca.",
+          "1b1b70279a": "Aucun téléphone appairé pour le moment.",
+          "1592afcc7a": "Aucun téléphone appairé pour le moment. Scannez le QR code avec l'app mobile Orca.",
           "pairingQrError": "Ce code d'appairage n'a pas pu être rendu sous forme de QR code. Copiez-le plutôt dans Orca Mobile.",
           "pairingCodeReady": "Code d'appairage prêt",
           "copyPairingCode": "Copier le code d'appairage",
@@ -11211,7 +11206,7 @@
           "codeRefreshesAutomatically": "Le code se renouvelle automatiquement. Un code copié fonctionne jusqu’à 10 minutes.",
           "legacyEncryption": "Utilise un ancien chiffrement. Mettez à jour l’app Orca sur cet appareil.",
           "olderPairingMethod": "Utilise une ancienne méthode d’association. Mettez à jour l’app Orca sur ce téléphone.",
-          "5f539ff331": "Appareils appairés"
+          "5f539ff331": "Téléphones appairés"
         },
         "MobileSettingsPane": {
           "b5a2ed83ff": "App Store",
@@ -11222,7 +11217,9 @@
           "174f4a3c6d": "Contrôlez les terminaux et les agents depuis votre téléphone.",
           "682293cadf": "Afficher le bouton Orca Mobile en haut de la barre latérale gauche.",
           "d4f2b65f30": "Afficher le raccourci Orca Mobile dans la barre latérale.",
-          "49089c92b3": "Afficher le bouton Orca Mobile"
+          "49089c92b3": "Afficher le bouton Orca Mobile",
+          "signInOutro": ", puis connectez-vous ou appairez ci-dessous.",
+          "accountAccessNote": "Les téléphones connectés à votre compte peuvent ouvrir cet ordinateur."
         },
         "NotificationsPane": {
           "2772d2f257": "Ignorer les notifications quand le worktree déclencheur est déjà visible.",
@@ -18735,8 +18732,8 @@
           "0d9b33299e": "Téléchargez l’app.",
           "92ddfdfa1f": "Étape 1 sur 2",
           "ff48d9d520": "Appairer un autre appareil",
-          "f9cbf4bb53": "Révoquer l'appareil",
-          "34f878d04f": "Révoquer {{value0}}",
+          "f9cbf4bb53": "Retirer le téléphone",
+          "34f878d04f": "Retirer {{value0}}",
           "94829abdb1": "Appairé",
           "266c18c105": "Ouvrez Orca Mobile pour reprendre là où vous en étiez, ou appairez un autre appareil.",
           "5410d55d79": "Orca Mobile",
@@ -18773,8 +18770,6 @@
           "6a66e38943": "Échec de la copie du code d'appairage",
           "3c1f7168bb": "Code d'appairage copié",
           "4c8bd11c1a": "Échec de la génération du code d'appairage",
-          "4e1eb5d55c": "Échec de la révocation de l'appareil",
-          "255372e6e8": "Appareil révoqué",
           "diagnosticsCopyFailed": "Échec de la copie des diagnostics"
         },
         "MobilePageToolbar": {
@@ -18903,32 +18898,38 @@
           "dismiss": "Ignorer",
           "revokedTitle": "Accès révoqué",
           "revokedOfferBody": "Ce lien d’appairage ne peut plus être utilisé.",
-          "revokedDeviceBody": "{{deviceName}} a été déconnecté et ne peut plus se connecter.",
           "cliMobileTitle": "Lien d’appairage mobile créé",
           "cliRuntimeTitle": "Lien d’accès à distance créé",
-          "pairedMobileTitle": "Téléphone appairé",
+          "pairedMobileTitle": "Téléphone connecté",
           "pairedRuntimeTitle": "Client distant appairé",
-          "cliBadge": "CLI",
-          "localBadge": "Cet ordinateur",
-          "relayBadge": "Relay",
           "cliBody": "Créé depuis la ligne de commande sur cet ordinateur. Révoquez-le si vous n’avez pas exécuté <code>orca pair</code>.",
-          "pairedLoopbackBody": "{{deviceName}} s’est connecté depuis cet ordinateur. Révoquez l’accès si vous ne vous y attendiez pas.",
-          "pairedPublicBody": "{{deviceName}} s’est connecté depuis un réseau externe. Révoquez l’accès si vous ne vous y attendiez pas.",
           "pairedRelayBody": "{{deviceName}} s’est connecté via Orca Relay.",
           "pairedLocalNetworkBody": "{{deviceName}} s’est connecté sur votre réseau local.",
           "revokeError": "Impossible de révoquer l’accès. Ouvrez les Paramètres pour vérifier les appareils connectés.",
           "manage": "Gérer",
           "revoking": "Révocation…",
           "revoke": "Révoquer",
-          "publicBadge": "Réseau externe",
           "defaultDeviceName": "Un appareil",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} s’est connecté via Tailnet.",
-          "okay": "OK"
+          "okay": "OK",
+          "accountPhoneBody": "{{deviceName}} s’est connecté avec votre compte Orca.",
+          "cliManageBody": "Créé depuis la ligne de commande sur cet ordinateur. Si vous n’avez pas exécuté <code>orca pair</code>, choisissez Gérer.",
+          "loopbackManageBody": "{{deviceName}} s’est connecté depuis cet ordinateur. Si vous ne vous y attendiez pas, choisissez Gérer.",
+          "publicManageBody": "{{deviceName}} s’est connecté depuis un réseau externe. Si vous ne vous y attendiez pas, choisissez Gérer."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Connexion locale",
           "relayOnly": "Relay uniquement : l’appairage n’ouvrira pas cet ordinateur à votre réseau Wi‑Fi ou Tailscale."
+        },
+        "phoneRemoval": {
+          "title": "Retirer {{deviceName}} ?",
+          "description": "Il sera déconnecté d’Orca et ne pourra plus ouvrir vos ordinateurs.",
+          "remove": "Retirer",
+          "removedHere": "Retiré de cet ordinateur",
+          "stillSignedIn": "Orca n’a pas encore pu déconnecter le téléphone de votre compte, il peut donc toujours ouvrir vos autres ordinateurs. Orca continuera d’essayer.",
+          "pairedDescription": "Il ne pourra pas se connecter tant que vous ne l’aurez pas appairé à nouveau.",
+          "removed": "Téléphone retiré",
+          "notRemoved": "Impossible de retirer le téléphone"
         }
       },
       "gitlab": {
@@ -21187,9 +21188,6 @@
           "4c22bc9913": "Automatisation externe supprimée.",
           "3a4c476aa0": "Échec de la nouvelle exécution de l'automatisation.",
           "a1bdb57008": "Exécution de l'automatisation en file d'attente.",
-          "8a3226f172": "Ouvrir les paramètres",
-          "d2a01b0b6f": "Vous pouvez changer cela dans les paramètres.",
-          "690b94da54": "Cette confirmation sera ignorée la prochaine fois.",
           "b11170a008": "Échec de l'enregistrement de l'automatisation.",
           "2a20596d6b": "Automatisation enregistrée.",
           "244727e655": "Automatisation mise à jour.",
@@ -27840,57 +27838,17 @@
   },
   "sourceControl": {
     "multiRepo": {
-      "otherReposUnreadable": "Impossible de lire les autres dépôts de ce dossier de tâches : {{reason}}",
-      "statusReadFailed": "Impossible de lire les dépôts de ce dossier de tâches. Les actions Commit et Push restent indisponibles jusqu’à ce que l’actualisation réussisse.",
-      "updateHost": "Mettez Orca à jour sur {{host}} et sur l’ordinateur par lequel vous accédez à cet hôte pour voir ici tous les dépôts de ce dossier de tâches.",
       "heading": "Dépôts de l’espace de travail ({{count}})",
       "clean": "Copie de travail propre",
-      "emptyDiff": "Aucun diff textuel disponible",
-      "includeRepo": "Inclure {{name}} dans le lot",
-      "excluded": "Exclu",
-      "pushPr": "Push & PR",
-      "loadingDiff": "Chargement du diff…",
-      "allRepos": "Tous",
       "refresh": "Actualiser les dépôts",
-      "prSummaryTooltip": "Pull requests sur l’ensemble des dépôts",
-      "prCountSummary": "{{open}}/{{total}} PR",
-      "prPopoverTitle": "Pull requests",
-      "refreshPrs": "Actualiser les pull requests",
-      "noPr": "Aucune PR",
-      "prRefreshFailed": "Impossible d’actualiser l’état des pull requests.",
-      "batchCommitted": "{{summary}} commité",
-      "batchPushed": "{{repos}} poussé(s)",
-      "commit": "Commiter",
-      "batchCommit": "Commiter ({{count}})",
-      "commitPlaceholder": "Message de commit",
-      "batchPushPr": "Push & PR ({{count}})",
-      "includedSummary": "{{included}} dépôts sur {{total}} inclus",
-      "includeAll": "Tout inclure",
       "unavailable": "Indisponible",
       "projectOverview": "Checkouts d’origine",
       "projectHint": "Vue en lecture seule. Créez un espace de travail pour travailler sur des branches distinctes.",
       "createWorkspace": "Créer un espace de travail",
       "missingMember": "{{name}} est indisponible",
       "loadingOverview": "Vérification des dépôts…",
-      "detachedHead": "HEAD détaché",
-      "includeFile": "Inclure {{path}} dans le commit",
-      "changedDraft": "Les fichiers ou les branches ont changé. Vérifiez la sélection avant de commiter.",
-      "reviewed": "Confirmer la sélection",
-      "selectedCount_one": "{{count}} fichier sélectionné",
-      "selectedCount_many": "{{count}} fichiers sélectionnés",
-      "selectedCount_other": "{{count}} fichiers sélectionnés",
-      "upgradeActions": "Mettez à jour Orca sur l’hôte pour commiter et pousser en toute sécurité.",
-      "unavailableWarning": "Actualisez ou excluez les dépôts indisponibles pour continuer.",
-      "detached": "Basculez sur une branche avant de commiter ou de pousser.",
-      "hasConflicts": "Résolvez les conflits de fusion avant de commiter ou de pousser.",
-      "mixedBranches": "Les branches diffèrent. Sélectionnez un seul dépôt ou alignez les branches pour continuer.",
-      "missingCheckout": "Restaurez le checkout d’origine à {{path}}, puis actualisez.",
-      "stagedCount": "{{count}} uniquement indexés",
-      "stagedCount_one": "{{count}} uniquement indexé",
-      "stagedCount_many": "{{count}} uniquement indexés",
-      "stagedCount_other": "{{count}} uniquement indexés",
-      "unavailableDiff": "Fichier ou checkout indisponible. Restaurez-le ou actualisez la liste des dépôts.",
-      "retryDiff": "Réessayer le diff"
+      "selectRepo": "Sélectionner un dépôt",
+      "repoNotLoaded": "Le checkout de ce dépôt n’est pas encore chargé dans Orca."
     },
     "sectionAgentStarted": "Démarré dans {{value0}}",
     "actionSaveFailed": "Impossible d’enregistrer cette action. Réessayez dans les paramètres.",
@@ -31749,6 +31707,7 @@
       "emptySubtitle": "Posez n’importe quelle question à {{name}}. Il se souvient de l’essentiel d’un chat à l’autre.",
       "nothingToReport": "Rien à signaler",
       "mentionPaused": "En pause",
+      "mentionUnreachable": "Injoignable",
       "mentionPlaceholder": "Posez une question, @ ou /",
       "mentionLabel": "Bot mentionné : {{name}}",
       "mentionMissing": "Ce bot n’existe plus ; ce message ne lui parviendra pas",
@@ -31884,9 +31843,7 @@
     },
     "page": {
       "serverDownTitle": "Impossible de joindre {{host}}",
-      "serverReconnectingTitle": "Reconnexion à {{host}}",
       "serverDownBody": "Vérifiez qu’Orca s’exécute sur {{host}}, puis reconnectez-vous.",
-      "serverReconnectingBody": "La connexion au serveur a été interrompue. Orca réessaie automatiquement.",
       "serverReconnect": "Reconnecter"
     },
     "templates": {
@@ -34247,8 +34204,9 @@
       "groupAttachFailed": "Impossible de joindre les fichiers. Renvoyez dans un instant.",
       "groupMentionAmbiguous": "Corrigez la mention de bot ambiguë avant d’envoyer.",
       "groupMentionUnavailable": "Corrigez la mention de bot indisponible ou ambiguë avant d’envoyer.",
-      "groupReplierNotMember": "Choisissez un membre actuel du salon dans Réponses du salon.",
+      "groupReplierNotMember": "Choisissez d’abord un membre du salon sous « Réponses : ».",
       "groupMailNeverStarted": "Ce message n’a jamais lancé de tour.",
+      "groupRemoteCompact": "{{name}} s’exécute sur {{host}}, il est donc impossible de le compacter d’ici.",
       "groupRemoteUnreachable": "Impossible de joindre {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Impossible de joindre {{host}}. {{detail}} Publiez à nouveau pour réessayer.",
       "googleAccountsChanged": "Ses comptes Google ont changé depuis que vous les avez ouverts. Vérifiez-les et enregistrez à nouveau.",
@@ -34747,7 +34705,7 @@
         "settingUp": "Configuration de votre app Slack…",
         "create": "Créer l’app Slack",
         "waiting": "En attente de Slack…",
-        "waitingDetail": "Terminez dans Slack. Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingDetail": "Terminez dans Slack. Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici.",
         "close": "Fermer",
         "installAgain": "Installer à nouveau",
         "uncertain": "Slack a peut-être créé une app nommée {{name}} qu’Orca ne peut pas utiliser. Si elle existe, supprimez-la dans les paramètres de l’app Slack, puis relancez la configuration.",
@@ -34760,7 +34718,7 @@
         "ready": "Votre app Slack est prête. Approuvez-la dans Slack pour terminer.",
         "approve": "Approuver dans Slack",
         "approveAsYourself": "Approuvez dans Slack avec votre propre compte. Vous approuvez dans un autre navigateur ?",
-        "waitingAdmin": "Si votre espace de travail exige l’approbation d’un administrateur pour les nouvelles apps, {{name}} le rejoindra après cette approbation. En cas de refus, cliquez sur « Installer à nouveau » pour réutiliser la même app.",
+        "waitingAdmin": "Slack peut demander qu’un administrateur approuve d’abord {{name}}. Une fois que c’est fait, revenez ici pour terminer.",
         "newLink": "Obtenir un nouveau lien",
         "linkCopied": "Lien copié",
         "copyLink": "Copier le lien",
@@ -35525,7 +35483,9 @@
         "noMatchWithGroupsDetail": "Vous trouverez ici les groupes dont {{name}} fait partie et les personnes que le bot a vues dans {{org}}.",
         "outsidersWithGroups": "Les autres personnes de {{org}} qui ne font pas partie de {{groups}} sont informées que seuls le propriétaire et les personnes invitées peuvent solliciter le bot.",
         "groupNoteOne": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ce groupe. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
-        "groupNoteMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions."
+        "groupNoteMany": "Les membres de {{groups}} peuvent solliciter {{name}} en le mentionnant avec @ dans ces groupes. Ils ne peuvent ni lui envoyer de messages privés ni approuver des actions.",
+        "hearAppsFeishu": "Pour recevoir les mentions de {{names}}, activez « Receive mentions from other bots and users » dans les <permissions>autorisations de Feishu</permissions>",
+        "hearAppsLark": "Pour recevoir les mentions de {{names}}, activez « Receive mentions from other bots and users » dans les <permissions>autorisations de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copiés dans le presse-papiers",
@@ -35992,8 +35952,14 @@
     "remindHelp": "Afficher les rappels de mise à jour",
     "auto": "Mise à jour auto",
     "policy": "Votre équipe gère les mises à jour",
-    "invite": "Mettre à jour automatiquement les CLI des agents ?",
-    "keep": "Garder les rappels",
+    "defaultOn": "Profitez plus tôt des derniers modèles",
+    "defaultOnBody": "Orca installe les mises à jour des agents quand c’est possible, ou vous les rappelle.",
+    "gotIt": "Compris",
+    "turnOff": "Désactiver la mise à jour auto",
+    "turnedOff": "La mise à jour auto est désactivée",
+    "turnedOffBody": "Vous recevrez toujours des rappels de mise à jour.",
+    "latestModel": "Dernier modèle",
+    "newBadge": "Nouveau",
     "updating": "Mise à jour…",
     "tryAgain": "Réessayer",
     "update": "Mettre à jour",
@@ -36187,10 +36153,10 @@
       "keep": "Conserver",
       "keepFailed": "Impossible d’enregistrer la Barre d'application. Réessayez.",
       "keptTitle": "La Barre d'application et le Centre d'activité sont activés",
-      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres › Expérimental.",
+      "keptDescription": "Vous pouvez les modifier ou les désactiver à tout moment dans Paramètres.",
       "openSettings": "Ouvrir les paramètres",
       "declinedTitle": "La Barre d'application reste désactivée",
-      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Expérimental."
+      "declinedDescription": "Vous pouvez activer la Barre d'application à tout moment dans Paramètres › Apparence."
     }
   },
   "chats": {
@@ -36715,7 +36681,9 @@
     "expand": "Développer les fils",
     "collapse": "Réduire les fils",
     "reopen": "Rouvrir le fil",
-    "markDone": "Marquer comme terminé",
+    "moveToDone": "Déplacer vers Terminés",
+    "finished": "Agent terminé",
+    "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
     "deleteTitle": "Supprimer le fil « {{title}} » ?",
     "deleteClosed": "Le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
@@ -36755,5 +36723,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "La distribution WSL « {{distro}} » n’est pas en cours d’exécution.",
     "startAndRetry": "Démarrer et réessayer"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Impossible de supprimer les hooks CLI pour {{agent}}",
+    "removeFailedTitleCount": "Impossible de supprimer les hooks CLI pour {{n}} agents",
+    "tryAgain": "Réessayer",
+    "copyPath": "Copier le chemin",
+    "copyPaths": "Copier les chemins",
+    "liveStatusFailedTitle": "Impossible d’activer le statut en direct pour {{agent}}",
+    "liveStatusFailedTitleCount": "Impossible d’activer le statut en direct pour {{n}} agents",
+    "liveStatusFailedBody": "Corrigez l’erreur de syntaxe dans le <file>fichier de paramètres {{agent}}</file>, puis réessayez.",
+    "liveStatusFailedBodyMany": "Corrigez les erreurs de syntaxe dans leurs <file>fichiers de paramètres</file>, puis réessayez.",
+    "failedPermission": "Orca n’est pas autorisé à modifier le <file>fichier de paramètres {{agent}}</file>.",
+    "failedPermissionMany": "Orca n’est pas autorisé à modifier leurs <file>fichiers de paramètres</file>.",
+    "failedRead": "Orca n’a pas pu lire le <file>fichier de paramètres {{agent}}</file>.",
+    "failedReadMany": "Orca n’a pas pu lire leurs <file>fichiers de paramètres</file>.",
+    "failedDiskFull": "Votre disque est plein.",
+    "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
+    "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
+    "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
+    "noticeTitle": "Le statut en direct des agents est activé",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeSettingsLink": "Paramètres › Agents",
+    "turnOff": "Désactiver",
+    "gotIt": "Compris"
   }
 }

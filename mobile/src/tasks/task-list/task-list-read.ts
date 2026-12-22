@@ -117,7 +117,8 @@ export async function readTaskListRows(
       live,
       input.wakeWslDistro ? { wakeWslDistro: input.wakeWslDistro } : undefined
     )
-    if (page.failedCount === repos.length) {
+    const failedCount = page.failedRepoIds.length
+    if (failedCount === repos.length) {
       throw new Error(
         page.firstError ??
           translate('tasks.listErrors.loadGitHubTasksFailed', 'Failed to load GitHub tasks')
@@ -131,8 +132,8 @@ export async function readTaskListRows(
         sourceFallbacks: page.sourceFallbacks,
         countedTotalPages: null
       },
-      notice:
-        page.failedCount > 0 ? buildPartialRepositoryNotice(page.failedCount, repos.length) : ''
+      incompleteRepoIds: page.incompleteRepoIds,
+      notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
     }
   }
   if (input.gitlabView === 'todos') {
@@ -193,7 +194,9 @@ export async function readTaskListRows(
   return {
     items: results
       .flatMap((result) => result.items)
-      .sort((a, b) => taskTime(b.updatedAt) - taskTime(a.updatedAt)),
+      .map((item) => ({ item, updatedAt: taskTime(item.updatedAt) }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+      .map(({ item }) => item),
     notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
   }
 }

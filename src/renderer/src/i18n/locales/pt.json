@@ -42,57 +42,17 @@
   },
   "sourceControl": {
     "multiRepo": {
-      "otherReposUnreadable": "Não foi possível ler os outros repositórios desta pasta de tarefas: {{reason}}",
-      "statusReadFailed": "Não foi possível ler os repositórios desta pasta de tarefas. As ações Commit e Push ficam desativadas até que a atualização seja concluída com sucesso.",
-      "updateHost": "Atualize o Orca em {{host}} e no computador usado para acessar esse host para ver aqui todos os repositórios desta pasta de tarefas.",
       "heading": "Repositórios do espaço de trabalho ({{count}})",
       "clean": "Árvore de trabalho limpa",
-      "emptyDiff": "Nenhum diff textual disponível",
-      "includeRepo": "Incluir {{name}} no lote",
-      "excluded": "Excluído",
-      "pushPr": "Push e PR",
-      "loadingDiff": "Carregando diff...",
-      "allRepos": "Todos",
       "refresh": "Atualizar repositórios",
-      "prSummaryTooltip": "Pull requests entre repositórios",
-      "prCountSummary": "{{open}}/{{total}} PRs",
-      "prPopoverTitle": "Pull requests",
-      "refreshPrs": "Atualizar pull requests",
-      "noPr": "Sem PR",
-      "prRefreshFailed": "Não foi possível atualizar o status dos pull requests.",
-      "batchCommitted": "Commit realizado em {{summary}}",
-      "batchPushed": "Push realizado em {{repos}}",
-      "commit": "Commit",
-      "batchCommit": "Commit ({{count}})",
-      "commitPlaceholder": "Mensagem de commit",
-      "batchPushPr": "Push e PR ({{count}})",
-      "includedSummary": "{{included}} de {{total}} repositórios incluídos",
-      "includeAll": "Incluir todos",
       "unavailable": "Indisponível",
       "projectOverview": "Checkouts originais",
       "projectHint": "Visualização somente leitura. Crie um espaço de trabalho para trabalhar em branches separadas.",
       "createWorkspace": "Criar espaço de trabalho",
       "missingMember": "{{name}} está indisponível",
       "loadingOverview": "Verificando repositórios…",
-      "detachedHead": "HEAD destacado",
-      "includeFile": "Incluir {{path}} no commit",
-      "changedDraft": "Os arquivos ou branches mudaram. Revise a seleção antes de fazer commit.",
-      "reviewed": "Confirmar seleção",
-      "selectedCount_one": "{{count}} arquivo selecionado",
-      "selectedCount_many": "{{count}} arquivos selecionados",
-      "selectedCount_other": "{{count}} arquivos selecionados",
-      "upgradeActions": "Atualize o Orca no host para fazer commit e push com segurança.",
-      "unavailableWarning": "Atualize ou exclua os repositórios indisponíveis para continuar.",
-      "detached": "Faça checkout de uma branch antes de fazer commit ou push.",
-      "hasConflicts": "Resolva os conflitos de mesclagem antes de fazer commit ou push.",
-      "mixedBranches": "As branches são diferentes. Selecione um repositório ou alinhe as branches para continuar.",
-      "missingCheckout": "Restaure o checkout original em {{path}} e atualize.",
-      "stagedCount": "{{count}} apenas em stage",
-      "stagedCount_one": "{{count}} apenas em stage",
-      "stagedCount_many": "{{count}} apenas em stage",
-      "stagedCount_other": "{{count}} apenas em stage",
-      "unavailableDiff": "Arquivo ou checkout indisponível. Restaure-o ou atualize a lista de repositórios.",
-      "retryDiff": "Tentar diff novamente"
+      "selectRepo": "Selecionar repositório",
+      "repoNotLoaded": "O checkout deste repositório ainda não foi carregado no Orca."
     },
     "sectionAgentStarted": "Iniciado em {{value0}}",
     "unlinkedPr": {
@@ -3113,7 +3073,8 @@
         "automation": "Excluir uma automação",
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
-        "chat": "Excluir um chat"
+        "chat": "Excluir um chat",
+        "phone": "Remover um celular"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -4519,10 +4480,6 @@
           "bots": "bots",
           "items": "itens"
         }
-      },
-      "threadsView": {
-        "title": "Visualização de threads",
-        "description": "Mostrar na barra lateral as conversas com agentes de todos os espaços de trabalho."
       }
     },
     "recoverServer": {
@@ -9033,8 +8990,8 @@
           "dd6f0a1d45": "Bichinho",
           "0e89a574ae": "Bichinho animado flutuante no canto inferior direito.",
           "nativeChat": {
-            "resumeTitle": "Retomar chats em execução ao reiniciar",
-            "resumeCopy": "Retome chats que estavam trabalhando quando o Orca foi fechado ou atualizado.",
+            "resumeTitle": "Retomar agentes em execução ao reiniciar",
+            "resumeCopy": "Retome os chats interrompidos ao reiniciar o Orca. Ao reiniciar este computador, reabra também os agentes de terminal compatíveis e peça aos que estavam trabalhando que continuem.",
             "resumeToggleLabel": "Alternar reconexão automática após reiniciar",
             "shellEnvNamesLabel": "Variáveis a passar do seu shell",
             "shellEnvNamePlaceholder": "Nome da variável",
@@ -10336,12 +10293,10 @@
         "MobilePane": {
           "dd3cd78d04": "Escanear com o Orca Mobile",
           "ee56f1c7e4": "Tamanho do terminal após sair do celular",
-          "3939fd062c": "Revogar um dispositivo o desconecta imediatamente.",
+          "3939fd062c": "Remover um celular o desconecta imediatamente.",
           "254a6d09e4": "Pareado",
           "e778ecb209": "Ou cole este código no app mobile:",
           "310924ad2c": "Escaneie este código com o app mobile do Orca. Cada código cria um token de dispositivo único.",
-          "870e1b5ca5": "Falha ao revogar o dispositivo",
-          "2e3dd0bc29": "Dispositivo revogado",
           "711231348f": "Falha ao copiar o código de pareamento",
           "e3c427e020": "Falha ao gerar o código QR",
           "d714614dbf": "Falha ao atualizar as interfaces de rede",
@@ -10350,8 +10305,8 @@
           "c474aa09d8": "Após 1 minuto",
           "aa1263e881": "Manter no tamanho do celular (padrão)",
           "6436e56546": "Código QR para pareamento mobile",
-          "1b1b70279a": "Nenhum dispositivo pareado ainda.",
-          "1592afcc7a": "Nenhum dispositivo pareado ainda. Escaneie o código QR com o app mobile do Orca.",
+          "1b1b70279a": "Nenhum celular pareado ainda.",
+          "1592afcc7a": "Nenhum celular pareado ainda. Escaneie o código QR com o app mobile do Orca.",
           "pairingQrError": "Este código de pareamento não pôde ser renderizado como código QR. Em vez disso, cole-o no Orca Mobile.",
           "pairingCodeReady": "Código de pareamento pronto",
           "copyPairingCode": "Copiar código de pareamento",
@@ -10360,7 +10315,7 @@
           "codeRefreshesAutomatically": "O código é atualizado automaticamente. Um código copiado funciona por até 10 minutos.",
           "legacyEncryption": "Usa uma criptografia mais antiga. Atualize o app Orca neste dispositivo.",
           "olderPairingMethod": "Usa um método de pareamento antigo. Atualize o app Orca neste telefone.",
-          "5f539ff331": "Dispositivos Pareados"
+          "5f539ff331": "Celulares pareados"
         },
         "SshPane": {
           "c0f1c80166": "Nenhum destino SSH configurado.",
@@ -11293,7 +11248,9 @@
           "174f4a3c6d": "Controle terminais e agentes a partir do seu celular.",
           "682293cadf": "Mostra o botão do Orca Mobile no topo da barra lateral esquerda.",
           "d4f2b65f30": "Mostra o atalho do Orca Mobile na barra lateral.",
-          "49089c92b3": "Mostrar Botão do Orca Mobile"
+          "49089c92b3": "Mostrar Botão do Orca Mobile",
+          "signInOutro": ", depois entre na sua conta ou pareie abaixo.",
+          "accountAccessNote": "Celulares conectados à sua conta podem abrir este computador."
         },
         "PrivacyDiagnosticBundleControls": {
           "dc8404a930": "Criar arquivo de diagnóstico",
@@ -18093,9 +18050,6 @@
           "4c22bc9913": "Automação externa excluída.",
           "3a4c476aa0": "Falha ao executar a automação novamente.",
           "a1bdb57008": "Execução da automação na fila.",
-          "8a3226f172": "Abrir Configurações",
-          "d2a01b0b6f": "Você pode alterar isso nas Configurações.",
-          "690b94da54": "Vamos pular esta confirmação na próxima vez.",
           "b11170a008": "Falha ao salvar a automação.",
           "2a20596d6b": "Automação salva.",
           "244727e655": "Automação atualizada.",
@@ -20810,8 +20764,8 @@
           "0d9b33299e": "Baixe o app.",
           "92ddfdfa1f": "Etapa 1 de 2",
           "ff48d9d520": "Parear outro dispositivo",
-          "f9cbf4bb53": "Revogar dispositivo",
-          "34f878d04f": "Revogar {{value0}}",
+          "f9cbf4bb53": "Remover celular",
+          "34f878d04f": "Remover {{value0}}",
           "94829abdb1": "Pareado",
           "266c18c105": "Abra o Orca Mobile para continuar de onde você parou, ou pareie outro dispositivo.",
           "5410d55d79": "Orca Mobile",
@@ -20864,8 +20818,6 @@
           "6a66e38943": "Falha ao copiar o código de pareamento",
           "3c1f7168bb": "Código de pareamento copiado",
           "4c8bd11c1a": "Falha ao gerar o código de pareamento",
-          "4e1eb5d55c": "Falha ao revogar o dispositivo",
-          "255372e6e8": "Dispositivo revogado",
           "diagnosticsCopyFailed": "Falha ao copiar os diagnósticos"
         },
         "MobileRelayMintFailureNotice": {
@@ -20933,32 +20885,38 @@
           "dismiss": "Dispensar",
           "revokedTitle": "Acesso revogado",
           "revokedOfferBody": "Este link de pareamento não pode mais ser usado.",
-          "revokedDeviceBody": "{{deviceName}} foi desconectado e não pode mais se conectar.",
           "cliMobileTitle": "Link de pareamento móvel criado",
           "cliRuntimeTitle": "Link de acesso remoto criado",
-          "pairedMobileTitle": "Telefone pareado",
+          "pairedMobileTitle": "Celular conectado",
           "pairedRuntimeTitle": "Cliente remoto pareado",
-          "cliBadge": "CLI",
-          "localBadge": "Este computador",
-          "relayBadge": "Relay",
           "cliBody": "Criado pela linha de comando neste computador. Revogue-o se você não executou <code>orca pair</code>.",
-          "pairedLoopbackBody": "{{deviceName}} conectou-se a partir deste computador. Revogue o acesso se você não esperava isso.",
-          "pairedPublicBody": "{{deviceName}} conectou-se de uma rede externa. Revogue o acesso se você não esperava isso.",
           "pairedRelayBody": "{{deviceName}} conectou-se via Orca Relay.",
           "pairedLocalNetworkBody": "{{deviceName}} conectou-se na sua rede local.",
           "revokeError": "Não foi possível revogar o acesso. Abra Configurações para revisar os dispositivos conectados.",
           "manage": "Gerenciar",
           "revoking": "Revogando…",
           "revoke": "Revogar",
-          "publicBadge": "Rede externa",
           "defaultDeviceName": "Um dispositivo",
-          "tailnetBadge": "Tailnet",
           "pairedTailnetBody": "{{deviceName}} conectou-se pela Tailnet.",
-          "okay": "Ok"
+          "okay": "Ok",
+          "accountPhoneBody": "{{deviceName}} conectou-se com sua conta do Orca.",
+          "cliManageBody": "Criado pela linha de comando neste computador. Se você não executou <code>orca pair</code>, escolha Gerenciar.",
+          "loopbackManageBody": "{{deviceName}} conectou-se a partir deste computador. Se você não esperava por isso, escolha Gerenciar.",
+          "publicManageBody": "{{deviceName}} conectou-se a partir de uma rede externa. Se você não esperava por isso, escolha Gerenciar."
         },
         "MobilePairingLocalPathSwitch": {
           "label": "Conexão local",
           "relayOnly": "Somente Relay: o pareamento não abrirá este computador para sua rede Wi‑Fi ou Tailscale."
+        },
+        "phoneRemoval": {
+          "title": "Remover {{deviceName}}?",
+          "description": "Ele será desconectado do Orca e não poderá mais abrir seus computadores.",
+          "remove": "Remover",
+          "removedHere": "Removido deste computador",
+          "stillSignedIn": "O Orca ainda não conseguiu encerrar a sessão do celular, então ele ainda pode abrir seus outros computadores. O Orca continuará tentando.",
+          "pairedDescription": "Ele não poderá se conectar até que você o pareie novamente.",
+          "removed": "Celular removido",
+          "notRemoved": "Não foi possível remover o celular"
         }
       },
       "PullRequestConfirmation": {
@@ -33377,7 +33335,7 @@
         "settingUp": "Configurando seu app do Slack…",
         "create": "Criar app do Slack",
         "waiting": "Aguardando o Slack…",
-        "waitingDetail": "Conclua no Slack. Se seu workspace exigir que um admin aprove novos apps, {{name}} entra assim que ele aprovar. Se ele recusar, Instalar de novo reaproveita o mesmo app.",
+        "waitingDetail": "Conclua no Slack. O Slack pode pedir que um admin aprove {{name}} primeiro. Depois da aprovação, volte aqui.",
         "close": "Fechar",
         "installAgain": "Instalar de novo",
         "uncertain": "O Slack pode ter criado um app chamado {{name}} que o Orca não consegue usar. Exclua-o nas configurações de apps do Slack se ele estiver lá e configure de novo.",
@@ -33390,7 +33348,7 @@
         "ready": "Seu app do Slack está pronto. Aprove-o no Slack para concluir.",
         "approve": "Aprovar no Slack",
         "approveAsYourself": "Aprove no Slack com a sua própria conta. Vai aprovar em outro navegador?",
-        "waitingAdmin": "Se seu workspace exigir que um admin aprove novos apps, {{name}} entra assim que ele aprovar. Se ele recusar, Instalar de novo reaproveita o mesmo app.",
+        "waitingAdmin": "O Slack pode pedir que um admin aprove {{name}} primeiro. Depois da aprovação, volte aqui para concluir.",
         "newLink": "Gerar link novo",
         "linkCopied": "Link copiado",
         "copyLink": "Copiar link",
@@ -34379,8 +34337,9 @@
       "groupAttachFailed": "Não foi possível anexar os arquivos. Envie novamente daqui a pouco.",
       "groupMentionAmbiguous": "Corrija a menção de bot ambígua antes de enviar.",
       "groupMentionUnavailable": "Corrija a menção de bot indisponível ou ambígua antes de enviar.",
-      "groupReplierNotMember": "Escolha um membro atual da sala em Respostas da sala.",
+      "groupReplierNotMember": "Primeiro, escolha um membro da sala em “Respostas:”.",
       "groupMailNeverStarted": "Esta mensagem nunca iniciou um turno.",
+      "groupRemoteCompact": "{{name}} é executado em {{host}}, então não dá para compactá-lo daqui.",
       "groupRemoteUnreachable": "Não foi possível alcançar {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Não foi possível alcançar {{host}}. {{detail}} Publique de novo para tentar outra vez.",
       "googleAccountsChanged": "As contas do Google dele mudaram desde que você as abriu. Verifique-as e salve novamente.",
@@ -34869,6 +34828,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
       "mentionMissing": "Este bot não existe mais; esta mensagem não o alcançará",
@@ -34992,9 +34952,7 @@
     },
     "page": {
       "serverDownTitle": "Não é possível acessar {{host}}",
-      "serverReconnectingTitle": "Reconectando a {{host}}",
       "serverDownBody": "Verifique se o Orca está em execução em {{host}} e reconecte.",
-      "serverReconnectingBody": "A conexão com o servidor caiu. O Orca está tentando reconectar automaticamente.",
       "serverReconnect": "Reconectar"
     },
     "search": {
@@ -35441,7 +35399,9 @@
         "noMatchWithGroupsDetail": "Aqui aparecem os grupos dos quais {{name}} participa e as pessoas que o bot já viu em {{org}}.",
         "outsidersWithGroups": "As demais pessoas de {{org}} que não fazem parte de {{groups}} são informadas de que só o proprietário e as pessoas convidadas podem fazer pedidos.",
         "groupNoteOne": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesse grupo. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
-        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações."
+        "groupNoteMany": "Os membros de {{groups}} podem fazer pedidos a {{name}} usando uma menção com @ nesses grupos. Não podem enviar mensagens diretas ao bot nem aprovar ações.",
+        "hearAppsFeishu": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Feishu</permissions>",
+        "hearAppsLark": "Para receber as menções de {{names}}, ative “Receive mentions from other bots and users” nas <permissions>permissões de Lark</permissions>"
       },
       "connection": {
         "diagnosticsCopied": "Diagnóstico copiado para a área de transferência",
@@ -36002,8 +35962,14 @@
     "remindHelp": "Mostrar lembretes de atualização",
     "auto": "Atualização automática",
     "policy": "Sua equipe gerencia as atualizações",
-    "invite": "Atualizar as CLIs dos agentes automaticamente?",
-    "keep": "Manter lembretes",
+    "defaultOn": "Receba antes os modelos mais recentes",
+    "defaultOnBody": "O Orca instala as atualizações dos agentes quando possível ou lembra você.",
+    "gotIt": "Entendi",
+    "turnOff": "Desativar atualização automática",
+    "turnedOff": "A atualização automática está desativada",
+    "turnedOffBody": "Você ainda receberá lembretes de atualização.",
+    "latestModel": "Modelo mais recente",
+    "newBadge": "Novo",
     "updating": "Atualizando…",
     "tryAgain": "Tentar novamente",
     "update": "Atualizar",
@@ -36197,10 +36163,10 @@
       "keep": "Manter",
       "keepFailed": "Não foi possível salvar a Barra de apps. Tente novamente.",
       "keptTitle": "A Barra de apps e a Central de atividades estão ativadas",
-      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações › Experimental.",
+      "keptDescription": "Você pode alterá-las ou desativá-las a qualquer momento em Configurações.",
       "openSettings": "Abrir Configurações",
       "declinedTitle": "A Barra de apps continua desativada",
-      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Experimental."
+      "declinedDescription": "Você pode ativar a Barra de apps a qualquer momento em Configurações › Aparência."
     }
   },
   "chats": {
@@ -36725,7 +36691,9 @@
     "expand": "Expandir threads",
     "collapse": "Recolher threads",
     "reopen": "Reabrir thread",
-    "markDone": "Marcar como concluída",
+    "moveToDone": "Mover para Concluídas",
+    "finished": "Agente concluído",
+    "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
     "deleteTitle": "Excluir a thread “{{title}}”?",
     "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
@@ -36765,5 +36733,29 @@
   "repoBaseRefPicker": {
     "wslDistroStopped": "A distribuição WSL '{{distro}}' não está em execução.",
     "startAndRetry": "Iniciar e tentar novamente"
+  },
+  "agentHooks": {
+    "removeFailedTitle": "Não foi possível remover os hooks de CLI para {{agent}}",
+    "removeFailedTitleCount": "Não foi possível remover os hooks de CLI para {{n}} agentes",
+    "tryAgain": "Tentar novamente",
+    "copyPath": "Copiar caminho",
+    "copyPaths": "Copiar caminhos",
+    "liveStatusFailedTitle": "Não foi possível ativar o status ao vivo para {{agent}}",
+    "liveStatusFailedTitleCount": "Não foi possível ativar o status ao vivo para {{n}} agentes",
+    "liveStatusFailedBody": "Corrija o erro de sintaxe no <file>arquivo de configurações do {{agent}}</file> e tente novamente.",
+    "liveStatusFailedBodyMany": "Corrija os erros de sintaxe nos <file>arquivos de configurações</file> deles e tente novamente.",
+    "failedPermission": "O Orca não tem permissão para alterar o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedPermissionMany": "O Orca não tem permissão para alterar os <file>arquivos de configurações</file> deles.",
+    "failedRead": "O Orca não conseguiu ler o <file>arquivo de configurações do {{agent}}</file>.",
+    "failedReadMany": "O Orca não conseguiu ler os <file>arquivos de configurações</file> deles.",
+    "failedDiskFull": "Seu disco está cheio.",
+    "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
+    "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
+    "failedSave": "O Orca não conseguiu salvar suas configurações.",
+    "noticeTitle": "O status ao vivo dos agentes está ativado",
+    "noticeBody": "O Orca configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram.",
+    "noticeSettingsLink": "Configurações › Agentes",
+    "turnOff": "Desativar",
+    "gotIt": "Entendi"
   }
 }
