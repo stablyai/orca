@@ -1,15 +1,14 @@
-import { checkNamedReturn, changeLoginDuringLookup } from './codex-named-return.test-fixture'
+import { checkInterruptedMove, changeLoginDuringLookup } from './codex-named-return.test-fixture'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { OrcaRuntimeWithStructuredSessionAccountHome as AccountRuntime } from '../../../runtime/session-tabs/chat/structured-session-account-home'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
 import {
   createCodexAccountRecord,
   createCodexAuthJson,
-  createManagedAuth,
-  createStore
+  createManagedAuth
 } from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { createSettings } from '../../../codex-accounts/runtime-home/runtime-home-settings-test-fixtures'
-import type { Store } from '../../../persistence/loading-store/store'
+import { Store } from '../../../persistence/loading-store/store'
 import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
 import { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../configuration/homes/codex-runtime-home-launch-preparation'
@@ -164,26 +163,24 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
     prepareLaunch(resolve, { ...input, accountFence }, undefined)
   if (mode === 'named') {
     const c = managed('C')
-    const store = createStore(
-      createSettings({
-        codexShareHistoryAcrossAccounts: false,
-        codexManagedAccounts: ['A', 'B', 'C'].map((id) =>
-          createCodexAccountRecord(
-            id,
-            `${id}@synthetic.test`,
-            id,
-            id === 'A' ? from : id === 'C' ? c : managed('B')
-          )
-        ),
-        activeCodexManagedAccountId: 'B',
-        activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
-      })
-    )
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this service only uses settings.
-    const service = new CodexRuntimeHomeService(store as unknown as Store)
+    const settings = createSettings({
+      codexShareHistoryAcrossAccounts: false,
+      codexManagedAccounts: ['A', 'B', 'C'].map((id) =>
+        createCodexAccountRecord(
+          id,
+          `${id}@synthetic.test`,
+          id,
+          id === 'A' ? from : id === 'C' ? c : managed('B')
+        )
+      ),
+      activeCodexManagedAccountId: 'B',
+      activeCodexManagedAccountIdsByRuntime: { host: 'B', wsl: {} }
+    })
+    const store = new Store({ serializedState: JSON.stringify({ settings }) })
+    const service = new CodexRuntimeHomeService(store)
     const prepare = createCodexRuntimeHomeLaunchPreparation({
       getRuntimeHome: () => service,
-      getSettings: store.getSettings
+      getSettings: () => store.getSettings()
     })
     named = ({ targetAccount, launchEnv, ...context }) =>
       prepare(undefined, launchEnv, { ...context, pollWindowsSandboxMarker: false }, targetAccount)
@@ -227,10 +224,12 @@ it.each(['rules', 'reauth', 'named'])('fences replay before home writes: %s', as
       fence: record.lease.runtimeFence,
       accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, c)
     }
-    await checkNamedReturn(from, c, rollout, contents, (current) => start('A', undefined, current))
     await writeFile(
       join(systemHome, 'auth.json'),
       createCodexAuthJson('system@synthetic.test', 'system', 'synthetic')
+    )
+    await checkInterruptedMove(c, systemHome, rollout, contents, (current) =>
+      start(null, undefined, current)
     )
     const systemLaunch = await start(null)
     expect(systemLaunch.env?.CODEX_HOME).toBe(systemHome)

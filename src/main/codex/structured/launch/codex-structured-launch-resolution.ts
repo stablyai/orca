@@ -27,6 +27,7 @@ import {
 // follows the selection, as Claude chats do.
 
 import {
+  agentSessionAccountHomePath,
   agentSessionAccountHomesEqual,
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
@@ -211,29 +212,21 @@ export function codexStructuredLaunchPart(
     if (!current()) {
       throw new Error('Codex launch superseded')
     }
-    const previous = record.launchedAccount?.accountHome
-    const lastHome = previous ? requireLegacyAgentSessionAccountHome(previous) : recordHome
-    const changed = !agentSessionAccountHomesEqual(accountHome, lastHome)
-    const moved = !agentSessionAccountHomesEqual(accountHome, recordHome)
-    if (!kept && !basis.start?.passive && resumeThreadId && (changed || moved)) {
-      if (await waitForConfirmedCodexThreadUnload(resumeThreadId)) {
-        await checkNamed?.()
-        await moveCodexThreadIntoAccountHome({
-          checkNamed,
-          threadId: resumeThreadId,
-          fromHome: changed ? lastHome.path : recordHome.path,
-          toHome: accountHome.path,
-          mode: !moved ? 'return' : !changed || !previous ? 'fill' : 'move',
-          current
-        })
-      } else if (moved) {
+    const moving = !agentSessionAccountHomesEqual(accountHome, recordHome)
+    if (!kept && !basis.start?.passive && resumeThreadId && moving) {
+      if (!(await waitForConfirmedCodexThreadUnload(resumeThreadId))) {
         throw new KeptProviderRelayUnreachableError(record.sessionId, 'tree-close-unproven')
-      } else {
-        console.warn('[codex-account-move] Unconfirmed unload, keeping existing history')
       }
       if (!current()) {
         throw new Error('Codex launch superseded')
       }
+      await moveCodexThreadIntoAccountHome({
+        checkNamed,
+        threadId: resumeThreadId,
+        fromHome: recordHome.path,
+        lastHome: agentSessionAccountHomePath(record.launchedAccount?.accountHome ?? null),
+        toHome: accountHome.path
+      })
     }
     const linkedSkills = await basis.linkedSkills()
     const developerInstructions = await basis.instructions(
