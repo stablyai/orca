@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { COMMAND_SPECS } from '../specs/index'
-import { normalizeCommandPositionals, parseArgs } from '../arguments/args'
+import { normalizeCommandPositionals, parseArgs, validateCommandAndFlags } from '../arguments/args'
 import { specPaths } from '../discovery/command-spec'
 import type { RuntimeClient } from '../runtime/client'
 import { BOTS_ITEM_WAITING_CAPABILITY } from '../../shared/bot-runtime-capabilities'
@@ -92,6 +92,7 @@ describe('automations watch-pr', () => {
         COMMAND_SPECS
       )
     )
+    validateCommandAndFlags(COMMAND_SPECS, parsed)
     const calls: [string, Record<string, unknown> | undefined][] = []
     const call = vi.fn(async (method: string, params?: Record<string, unknown>) => {
       calls.push([method, params])
@@ -127,6 +128,10 @@ describe('automations watch-pr', () => {
       json: true
     })
 
+    const methods = calls.map(([method]) => method)
+    const createIndex = methods.indexOf('automation.create')
+    expect(methods.indexOf('bots.items.link')).toBeLessThan(createIndex)
+    expect(methods.lastIndexOf('bots.items.link')).toBeGreaterThan(createIndex)
     expect(calls.filter(([method]) => method === 'bots.items.link')).toEqual([
       [
         'bots.items.link',
