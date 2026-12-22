@@ -17,10 +17,10 @@
 1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index.ts
 1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-row-selectors.ts
 2 src/renderer/src/components/status-bar/accounts/codex-restart-status-summary.ts
-5 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
+4 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
 1 src/renderer/src/components/status-bar/resources/session-actions/resource-session-navigation.ts
 1 src/renderer/src/components/status-bar/resources/workspace-attribution/merge-snapshot-and-sessions.ts
-4 src/renderer/src/components/status-bar/resources/workspace-attribution/resource-session-bindings.ts
+5 src/renderer/src/components/status-bar/resources/workspace-attribution/resource-session-bindings.ts
 2 src/renderer/src/components/tab-bar/pane-actions/tab-move-to-pane-column.ts
 1 src/renderer/src/components/terminal-pane/account-restart/detached/codex-detached-pane-restart.ts
 1 src/renderer/src/components/terminal-pane/context-menu/open-terminal-beside-tab.ts
