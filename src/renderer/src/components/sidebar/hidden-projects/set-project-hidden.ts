@@ -1,11 +1,7 @@
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import {
-  getRepoExecutionHostId,
-  getRepoExecutionHostIdOrDefault,
-  getSettingsFocusedExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { userManagedRepos } from '../../../../../shared/project/catalog/hidden-projects'
@@ -108,8 +104,5 @@ export async function showHiddenProjectInSidebar(repo: Repo): Promise<void> {
   }
   const state = useAppStore.getState()
   revealRepoInProjectFilter(state, repo.id)
-  revealHostInHostFilter(
-    state,
-    getRepoExecutionHostIdOrDefault(repo, getSettingsFocusedExecutionHostId(state.settings))
-  )
+  revealHostInHostFilter(state, getRepoExecutionHostId(repo))
 }

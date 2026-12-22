@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import {
   indexHiddenProjects,
   withoutHiddenFilterRepoIds
@@ -7,7 +7,7 @@ import {
 
 export type ProjectFilterRevealState = Pick<
   AppState,
-  'filterRepoIds' | 'setFilterRepoIds' | 'repos' | 'settings'
+  'filterRepoIds' | 'setFilterRepoIds' | 'repos'
 >
 
 export function revealRepoInProjectFilter(state: ProjectFilterRevealState, repoId: string): void {
@@ -15,7 +15,7 @@ export function revealRepoInProjectFilter(state: ProjectFilterRevealState, repoI
     return
   }
   // Why: a filter that selects nothing listed is ignored, so adding one id would narrow the unfiltered view.
-  const hidden = indexHiddenProjects(state.repos, getSettingsFocusedExecutionHostId(state.settings))
+  const hidden = indexHiddenProjects(state.repos, LOCAL_EXECUTION_HOST_ID)
   if (withoutHiddenFilterRepoIds(state.filterRepoIds, hidden).length === 0) {
     return
   }
