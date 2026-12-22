@@ -285,7 +285,7 @@ export function profileAccountState(state: ProfileAccounts): AntigravityAccountS
   const a = !s || s.needsReauth ? null : s
   return {
     accounts: state.accounts.map(
-      ({ grant: _g, retiring: _r, usage: _u, pending: _p, ...row }) => row
+      ({ grant: _g, retiring: _r, usage: _u, pending: _p, importedName: _n, ...row }) => row
     ),
     selectedAccountId: state.selectedAccountId,
     activeAccountId: a?.id ?? null,
