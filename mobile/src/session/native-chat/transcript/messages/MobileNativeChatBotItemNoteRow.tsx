@@ -7,6 +7,7 @@ import { ListTodo, MessageSquare } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isKeptBotItemTrigger } from '../../../../../../src/shared/bots/bot-item-mail-trigger'
 import { isBotItemMail } from '../../../../../../src/shared/bots/bot-item-note-runs'
 import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/bot-item-owner'
 import type {
@@ -24,6 +25,7 @@ import { BotChatOpenContext, BotItemOpenContext } from '../../../../bots/bot-ite
 import { MobileBotItemCommentImages } from '../../../../bots/items/MobileBotItemCommentAttachments'
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import { MobileNativeChatBotItemAskPreview } from './MobileNativeChatBotItemAskPreview'
+import { MobileNativeChatBotTriggerRow } from './MobileNativeChatBotTriggerRow'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing, typography } from '../../../../theme/mobile-theme'
@@ -392,8 +394,8 @@ export function MobileNativeChatBotItemNoteRow({
   )
 }
 
-/** A note's row; an empty one for item mail (its note shows the change) and a note folded into another,
- *  as on the desktop; null for any other message. */
+/** A note's row, or the line item mail that started a turn draws; an empty one for hidden item mail and
+ *  a note folded into another, as on the desktop; null for any other message. */
 export function mobileNativeChatBotItemRow(
   message: NativeChatMessage,
   rowId: string,
@@ -407,6 +409,9 @@ export function mobileNativeChatBotItemRow(
         fontScale={fontScale}
       />
     )
+  }
+  if (isKeptBotItemTrigger(message)) {
+    return <MobileNativeChatBotTriggerRow message={message} rowId={rowId} fontScale={fontScale} />
   }
   const folded =
     message.role === 'system' && message.blocks.length === 0 && !isNativeChatOrcaCard(message)

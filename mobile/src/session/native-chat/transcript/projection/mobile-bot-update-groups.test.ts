@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AutomationRunMessage } from '../../../../../../src/shared/automations/automation-run-message'
+import { foldBotItemNotes } from '../../../../../../src/shared/bots/bot-item-note-runs'
+import { seededItemMailRow } from '../../../../../../src/shared/bots/bot-item-mail.test-fixture'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { mobileNativeChatQuietTurns } from '../turn-state/mobile-native-chat-quiet-turns'
 import type { MobileNativeChatTurnRow } from './use-mobile-native-chat-row-props'
@@ -251,5 +253,23 @@ describe('mobileBotUpdateGroups', () => {
     expect(groups.get('m1')?.updates.map((row) => row.id)).toEqual(['m1', 'w-rec'])
     expect(groups.get('fail-only')).toBeUndefined()
     expect(groups.get('m2')).toBeUndefined()
+  })
+
+  it('splits an update group at item mail that opened a turn, not at hidden item mail', () => {
+    const itemMail = seededItemMailRow('woke', [{ items: [ITEM], wake: { by: 'owner' } }])
+    const grouped = (turnKey: string) => {
+      const rows = foldBotItemNotes([mail('m1'), itemMail, mail('m2')], ['m1', turnKey, 'm2'])
+      const groups = mobileBotUpdateGroups(
+        rows,
+        NO_TURN_CHROME,
+        null,
+        [],
+        undefined,
+        () => undefined
+      )
+      return groups.get('m1')?.updates.map((row) => row.id)
+    }
+    expect(grouped('m1')).toEqual(['m1', 'm2'])
+    expect(grouped('woke')).toBeUndefined()
   })
 })

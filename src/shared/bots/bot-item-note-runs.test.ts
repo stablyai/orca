@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatMessage } from '../native-chat/native-chat-types'
 import { BOT_ITEM_MAIL_SENDER } from './bot-item-mail-sender'
+import { seededItemMailRow } from './bot-item-mail.test-fixture'
 import type { BotItemNoteView } from './bot-item-note'
 import { foldBotItemNotes } from './bot-item-note-runs'
 
@@ -131,5 +132,27 @@ describe('foldBotItemNotes', () => {
     expect(rows[0]?.agentStartItems).toEqual([{ ...ITEM, status: 'working' }])
     expect(rows[1]).toBe(created)
     expect(rows[2]).toMatchObject({ id: 'link-1', blocks: [], botItemNote: undefined })
+  })
+
+  it('keeps item mail only where it opened its turn and says who woke the bot', () => {
+    const answered = [
+      {
+        items: [ITEM],
+        wake: { by: 'owner' as const, kind: 'answered' as const },
+        ownerSourced: true as const
+      }
+    ]
+    const opener = seededItemMailRow('opener', answered)
+    const steered = seededItemMailRow('steered', answered)
+    const unplaced = seededItemMailRow('unplaced', answered)
+    const queued = seededItemMailRow('queued', answered, { queued: true })
+    const byABot = seededItemMailRow('by-a-bot', [{ items: [ITEM] }])
+    const rows = [opener, steered, unplaced, queued, byABot]
+
+    const shown = foldBotItemNotes(rows, ['opener', 'opener', undefined, 'queued', 'by-a-bot'])
+    expect(shown.map((row) => row.blocks.length > 0)).toEqual([true, false, false, false, false])
+    expect(shown[0]).toBe(opener)
+
+    expect(foldBotItemNotes(rows).every((row) => row.blocks.length === 0)).toBe(true)
   })
 })

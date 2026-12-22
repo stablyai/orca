@@ -9,7 +9,9 @@ import {
   type BotItemNoteEntry,
   type BotItemNoteView
 } from '../../../bots/bot-item-note'
+import { isKeptBotItemTrigger } from '../../../bots/bot-item-mail-trigger'
 import { botAct } from '../../../bots/bot-item-note-acts'
+import { isBotItemMailSource } from '../../../bots/bot-item-owner'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,
@@ -17,7 +19,8 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 
-export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
+/** `trigger`: kept, but a quiet turn can hide it, so on its own it splits no merged events. */
+export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept' | 'trigger'
 
 /** Fold rule for every card kind: reports fold as updates; cards asking the owner to act stay. */
 export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
@@ -106,6 +109,9 @@ export function nativeChatBotChatRowKind(message: NativeChatMessage): NativeChat
   }
   if (message.queued || message.automationRunNotStarted) {
     return 'kept'
+  }
+  if (isBotItemMailSource(message.from)) {
+    return isKeptBotItemTrigger(message) ? 'trigger' : 'update'
   }
   if (message.role === 'user') {
     if (message.from?.senders.some((sender) => sender.toConversation)) {

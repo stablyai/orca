@@ -3,6 +3,7 @@
 // anything else (a bubble, the agent's words, a turn's bar or diff, a boxed card) keeps the
 // transcript's row gap. This is the one place that says which rows are one-line rows.
 import type { NativeChatMessage, NativeChatTextBlock } from '../../native-chat-types'
+import { isKeptBotItemTrigger } from '../../../bots/bot-item-mail-trigger'
 import { botItemNoteIsQuiet } from '../../../bots/bot-item-note-lines'
 import { rowDrawsNothing } from '../../../bots/bot-item-note-runs'
 import {
@@ -27,6 +28,10 @@ export function nativeChatActivityEdges(message: NativeChatMessage): NativeChatA
     return botItemNoteIsQuiet(note)
       ? BOTH_EDGES
       : { top: note.entries.some((entry) => entry.event === 'status'), bottom: false }
+  }
+  if (isKeptBotItemTrigger(message)) {
+    // It opens a turn, so it never joins the last one's rows.
+    return { top: false, bottom: true }
   }
   return nativeChatMessageDrawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
 }
@@ -56,7 +61,7 @@ export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): bo
   if (notice) {
     return noticeDrawsOneLine(notice)
   }
-  // Item mail draws nothing, so it is no update row.
+  // Hidden item mail draws nothing, so it is no update row.
   return (
     message.from !== undefined &&
     (message.role === 'user' || message.agentStart === true) &&

@@ -1,4 +1,5 @@
 import { isQuietBotResult, quietBotSaysNothingToReport } from '../../../bot-quiet-result'
+import { isBotItemMailSource } from '../../../bots/bot-item-owner'
 import { isAgentSessionReplyBoundary } from '../../../agent-session/journal/agent-session-reply-boundary'
 import {
   extendTaskTeardown,
@@ -30,12 +31,13 @@ function opensWithoutAsking(message: NativeChatMessage): boolean {
   )
 }
 
-/** A row a quiet turn still draws: Orca's cards, another agent's message and the automation run. */
+/** A row a quiet turn still draws: Orca's cards, another agent's message (not item mail) and the
+ *  automation run. */
 function staysInQuietTurn(message: NativeChatMessage): boolean {
   return (
     (isNativeChatOrcaCard(message) && message.orcaNotice !== 'card-answer') ||
     message.automationRun !== undefined ||
-    fromOtherAgent(message)
+    (fromOtherAgent(message) && !isBotItemMailSource(message.from))
   )
 }
 

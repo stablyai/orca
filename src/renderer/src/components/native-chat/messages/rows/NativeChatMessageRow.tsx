@@ -20,7 +20,9 @@ import { NativeChatWaitEndedRow, NativeChatWaitRow } from '../../automation-run/
 import { NativeChatAutomationSavedRow } from '../../automation-run/NativeChatAutomationSavedRow'
 import { NativeChatBotItemNoteRow } from '../../bot-items/NativeChatBotItemNoteRow'
 import { NativeChatBotItemStatusRow } from '../../bot-items/NativeChatBotItemStatusRow'
+import { NativeChatBotItemTriggerRow } from '../../bot-items/NativeChatBotItemTriggerRow'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import { botItemMailTrigger } from '../../../../../../shared/bots/bot-item-mail-trigger'
 import { isAgentOwnItemStatusNote } from '../../../../../../shared/bots/bot-item-note'
 import { nativeChatBotNoteAskedItems } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-chat-rows'
 import { NativeChatAutomationRunRow } from '../../automation-run/NativeChatAutomationRunRow'
@@ -271,6 +273,11 @@ function MessageRowContent(props: MessageRowProps): React.JSX.Element | null {
         />
       </div>
     )
+  }
+
+  const trigger = botItemMailTrigger(message)
+  if (trigger) {
+    return <NativeChatBotItemTriggerRow message={message} trigger={trigger} rowRef={rowRef} />
   }
 
   const messageCard = nativeChatBotMessageCardOf(message)
