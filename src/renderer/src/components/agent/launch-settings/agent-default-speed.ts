@@ -54,7 +54,7 @@ export function withoutUnofferedSpeed(
   const speed = speedOf(input.agent)
   return speed &&
     patch.model !== undefined &&
-    patch.model !== (input.saved?.model ?? null) &&
+    patch.model !== input.saved?.model &&
     input.saved?.options?.[speed.id] !== undefined &&
     !offeredSpeed(input, patch.model)
     ? { ...patch, options: { ...patch.options, [speed.id]: null } }
