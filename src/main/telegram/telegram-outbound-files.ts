@@ -1,6 +1,6 @@
 // Telegram outbound file delivery: drains queued words, streams via openAsBlob, and sends photos or documents.
 import { openAsBlob } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
 import type {
   OutboundFileItem,
   OutboundFileRefusalReason,
@@ -8,7 +8,12 @@ import type {
 } from '../local-connectors/outbound-files'
 import { parseTelegramConversationExternalId } from './telegram-addressing'
 import { TelegramApiError, redactTelegramTokenFromText } from './telegram-api-types'
-import { TELEGRAM_UPLOAD_TIMEOUT_MS, type TelegramBotApiClient } from './telegram-bot-api'
+import {
+  TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES,
+  TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES,
+  TELEGRAM_UPLOAD_TIMEOUT_MS,
+  type TelegramBotApiClient
+} from './telegram-bot-api'
 import { isTelegramFileRefusedError } from './telegram-bridge-delivery'
 import type { TelegramStateStore } from './telegram-state-store'
 
@@ -56,15 +61,59 @@ function classify(err: unknown): TelegramFileFailure {
     : { failed: 'unknown_outcome' }
 }
 
-async function openFileBlob(path: string, mime?: string): Promise<Blob | null> {
+type OpenedFileBlob = { ok: true; blob: Blob } | { ok: false; failure: TelegramFileFailure }
+
+async function readBoundedFileBlob(
+  path: string,
+  maxBytes: number,
+  options?: { type: string }
+): Promise<Blob | 'too_large' | null> {
+  let handle: Awaited<ReturnType<typeof open>>
+  try {
+    handle = await open(path, 'r')
+  } catch {
+    return null
+  }
+  try {
+    const chunks: Uint8Array[] = []
+    let total = 0
+    const chunk = Buffer.allocUnsafe(64 * 1024)
+    for (;;) {
+      const budget = Math.min(chunk.length, maxBytes + 1 - total)
+      const { bytesRead } = await handle.read(chunk, 0, budget, null)
+      if (bytesRead === 0) break
+      total += bytesRead
+      if (total > maxBytes) return 'too_large'
+      chunks.push(new Uint8Array(chunk.subarray(0, bytesRead)))
+    }
+    return new Blob(chunks, options)
+  } catch {
+    return null
+  } finally {
+    await handle.close()
+  }
+}
+
+async function openFileBlob(path: string, maxBytes: number, mime?: string): Promise<OpenedFileBlob> {
   const options = mime ? { type: mime } : undefined
   try {
-    return await openAsBlob(path, options)
+    return { ok: true, blob: await openAsBlob(path, options) }
   } catch {
-    try {
-      return new Blob([await readFile(path)], options)
-    } catch {
-      return null
+    const fallback = await readBoundedFileBlob(path, maxBytes, options)
+    if (fallback === 'too_large') {
+      const limit = maxBytes / (1024 * 1024)
+      return {
+        ok: false,
+        failure: {
+          failed: 'too_large',
+          failedDetail: `the file exceeds Telegram's ${limit} MB limit`
+        }
+      }
+    }
+    if (fallback) return { ok: true, blob: fallback }
+    return {
+      ok: false,
+      failure: { failed: 'rejected', failedDetail: 'the file could not be opened' }
     }
   }
 }
@@ -92,10 +141,12 @@ export async function sendTelegramFiles(
     const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
     const sendAs = async (photo: boolean): Promise<TelegramFileFailure | null> => {
       const mime = photo ? file.imageMimeType : undefined
-      const blob = await openFileBlob(file.path, mime)
-      if (!blob) {
-        return { failed: 'rejected', failedDetail: 'the file could not be opened' }
-      }
+      const maxBytes = photo
+        ? TELEGRAM_MAX_OUTBOUND_PHOTO_BYTES
+        : TELEGRAM_MAX_OUTBOUND_DOCUMENT_BYTES
+      const opened = await openFileBlob(file.path, maxBytes, mime)
+      if (!opened.ok) return opened.failure
+      const blob = opened.blob
       const post = (id: number, data: Blob, reply?: number) => {
         const opts = {
           chatId: id,
@@ -119,11 +170,9 @@ export async function sendTelegramFiles(
           }
           chatId = moved
           replyToMessageId = undefined
-          const reopened = await openFileBlob(file.path, mime)
-          if (!reopened) {
-            return { failed: 'rejected', failedDetail: 'the file could not be opened' }
-          }
-          msg = await post(chatId, reopened)
+          const reopened = await openFileBlob(file.path, maxBytes, mime)
+          if (!reopened.ok) return reopened.failure
+          msg = await post(chatId, reopened.blob)
         }
         await deps.stateStore
           .addMessageToThread(target.telegramBotId, externalId, msg.message_id)
