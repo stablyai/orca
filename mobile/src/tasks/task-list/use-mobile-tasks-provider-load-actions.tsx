@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { translate } from '../../i18n/mobile-i18n'
 import type { RuntimeHydrationModel } from '../screen-state/use-mobile-tasks-runtime-hydration'
 import {
@@ -29,6 +30,10 @@ import {
 } from './mobile-task-list-operations'
 import { TrackerAccountDestinationError, trackerAccountWriteClient } from './tracker-account-host'
 import { taskSettingsWrite } from '../screen-state/mobile-task-runtime-operations'
+import {
+  resolveLinearStatusWorkspaceId,
+  syncTaskHydrationLinearWorkspace
+} from '../screen-state/task-queries'
 import {
   fetchGitHubItemsBatchRequest,
   fetchGitHubItemsPageRequest,
@@ -86,6 +91,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     taskUiReady,
     tasksSupported
   } = model
+  const queryClient = useQueryClient()
   // Mobile needs explicit status refreshes to observe desktop connection changes.
   // Untagged like the issue lists, so both follow the same host; only a fresh connect reads its own.
   const refreshJiraConnection = useCallback(
@@ -157,13 +163,14 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
       setLinearTeams([])
       setSelectedLinearTeamIds(new Set())
       setSelectedLinearWorkspaceId(null)
+      syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
       return
     }
     const workspaces = status.workspaces ?? []
-    const workspaceId =
-      status.selectedWorkspaceId ?? status.activeWorkspaceId ?? workspaces[0]?.id ?? null
+    const workspaceId = resolveLinearStatusWorkspaceId(status)
     setLinearWorkspaces(workspaces)
     setSelectedLinearWorkspaceId(workspaceId)
+    syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
 
     const teamsReply = await linearWorkspaceTeamListRead.request(client, {
       workspaceId: workspaceId ?? undefined
@@ -171,7 +178,7 @@ export function useMobileTasksProviderLoadActions<Model extends ProviderLoadActi
     const teams = linearWorkspaceTeamListRead.interpret(teamsReply)
     setLinearTeams(teams)
     setSelectedLinearTeamIds(reconcileTeamSelection(teams, defaultLinearTeamSelectionRef.current))
-  }, [client, connState, tasksSupported])
+  }, [client, connState, hostId, queryClient, tasksSupported])
 
   const persistLinearTeamSelection = useCallback(
     (teamIds: Set<string>, allTeams: LinearTeam[]) => {

@@ -119,6 +119,7 @@ export function installGoogleSetupHostWatch(
     botWorkspace: deps.botWorkspace,
     workspaceOfPage: workspaceOfPage ?? undefined,
     isLoaded: () => googleSetupRuns().isLoaded(),
+    load: () => googleSetupRuns().load(),
     isRemoteHostedPage
   }
   setPageTextWithheld((page) => googleSetupWithholdsPageText(pageRuns, page, withheldOptions))

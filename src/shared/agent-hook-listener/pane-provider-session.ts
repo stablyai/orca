@@ -64,6 +64,11 @@ export function readPaneSessionContext(
             antigravityTranscriptPath,
             readFirstTranscriptRecord(antigravityTranscriptPath)
           )))
+  const continuesOwnerSession =
+    source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'clear'
+  const continuesProviderMetadata =
+    continuesOwnerSession ||
+    (source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'compact')
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -71,7 +76,8 @@ export function readPaneSessionContext(
       paneKey,
       hookPayloadRecord,
       eventName,
-      antigravityTranscriptOrigin
+      antigravityTranscriptOrigin,
+      continuesProviderMetadata
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(
@@ -81,7 +87,8 @@ export function readPaneSessionContext(
             : hookPayloadRecord
         )?.id
       : undefined,
-    antigravityTranscriptOrigin
+    antigravityTranscriptOrigin,
+    continuesOwnerSession: continuesOwnerSession ? (true as const) : undefined
   }
 }
 
@@ -92,7 +99,8 @@ function readPaneProviderSession(
   paneKey: string,
   hookPayload: Record<string, unknown>,
   eventName: unknown,
-  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown'
+  antigravityTranscriptOrigin: AntigravityTranscriptOrigin = 'unknown',
+  continuesOwnerSession = false
 ): AgentProviderSessionMetadata | null {
   if (
     source === 'copilot' &&
@@ -158,7 +166,7 @@ function readPaneProviderSession(
     source,
     paneKey,
     providerSession.id,
-    hookPayload
+    continuesOwnerSession
   )
   const cwd = readAgentCwd(source, hookPayload, continued)
   const effort =
@@ -194,14 +202,10 @@ function continuedProviderSession(
   source: AgentHookSource,
   paneKey: string,
   sessionId: string,
-  hookPayload: Record<string, unknown>
+  continuesOwnerSession: boolean
 ): AgentProviderSessionMetadata | undefined {
   const previous = state.lastStatusByPaneKey.get(paneKey)
-  const continues =
-    previous?.providerSession?.id === sessionId ||
-    (source === 'claude' &&
-      hookPayload.hook_event_name === 'SessionStart' &&
-      (hookPayload.source === 'clear' || hookPayload.source === 'compact'))
+  const continues = previous?.providerSession?.id === sessionId || continuesOwnerSession
   // Launch seeds and terminal status rows carry Claude's session without a hook `source`.
   const sameAgent =
     previous?.source === source || (source === 'claude' && previous?.source === undefined)
@@ -249,7 +253,11 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   incoming: T,
   fromHook: boolean
 ) {
-  const { statusAdmissionSession: _statusAdmissionSession, ...event } = incoming
+  const {
+    statusAdmissionSession: _statusAdmissionSession,
+    continuesOwnerSession,
+    ...event
+  } = incoming
   // Relays use scoped session bytes only to compare this hook, never to initialize ownership.
   const ownershipEvent =
     fromHook && event.agentPresence && hasSeparateHookSessionAdmission(event.agentPresence.agent)
@@ -268,7 +276,8 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
     statusAdmissionSession:
       fromHook && hasSeparateHookSessionAdmission(incoming.payload.agentType)
         ? readHookStatusSession(incoming)
-        : rootEvent.providerSession?.id
+        : rootEvent.providerSession?.id,
+    continuesOwnerSession: fromHook && continuesOwnerSession === true
   }
 }
 

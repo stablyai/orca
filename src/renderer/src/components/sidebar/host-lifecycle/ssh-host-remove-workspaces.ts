@@ -4,6 +4,7 @@ import { nativeChatComposerDraftWritesSettled } from '@/components/native-chat/d
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { toSshExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { useAppStore } from '@/store'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import type { SshHostRemoveResolution } from './ssh-host-remove-resolution'
@@ -45,7 +46,7 @@ export async function clearSshHostWorkspaces(
       ({ failedIds }) => {
         const ids = new Set(hostRepoIds)
         for (const failed of failedIds) {
-          ids.delete(failed)
+          ids.delete(getRepoIdFromWorktreeId(failed))
         }
         return ids
       },

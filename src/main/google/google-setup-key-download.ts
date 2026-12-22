@@ -41,6 +41,7 @@ export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
   workspaceOfPage?: (browserPageId: string) => string | null
   isLoaded?: () => boolean
+  load?: () => Promise<void>
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
 }
@@ -48,16 +49,22 @@ export type GoogleSetupWithheldPageOptions = {
 /** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's
  *  tab or workspace. The Create dialog shows the client secret until it's closed, and saving the key
  *  doesn't close it, so this holds whatever the run's state rather than until the key arrives. */
-export function googleSetupWithholdsPageText(
+export async function googleSetupWithholdsPageText(
   runs: (scope: 'all' | 'active') => readonly GoogleSetupRun[],
   page: PageTextWithheldTarget,
   options?: GoogleSetupWithheldPageOptions
-): boolean {
+): Promise<boolean> {
   if (page.url && !isGoogleClientsPage(page.url)) {
     return false
   }
   if (page.url && options?.isRemoteHostedPage?.(page.browserPageId)) {
     return true
+  }
+  if (options?.load && !options.isLoaded?.()) {
+    await options.load().catch(() => undefined)
+    if (options.isLoaded && !options.isLoaded()) {
+      return true
+    }
   }
   const activeOnly = !page.url
   const list = runs(activeOnly ? 'active' : 'all')

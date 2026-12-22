@@ -165,9 +165,9 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
                   jiraFilter: stream.jiraFilter,
                   linearFilter: stream.linearFilter ?? 'all',
                   linearOrderBy: 'updated',
-                  // Yours are yours in any team; the team and workspace filters narrow Issues.
+                  // Yours are yours in any team; the team filter narrows Issues.
                   selectedLinearTeamIds: section ? NO_TEAMS : now.selectedLinearTeamIds,
-                  selectedLinearWorkspaceId: section ? null : now.selectedLinearWorkspaceId,
+                  selectedLinearWorkspaceId: now.selectedLinearWorkspaceId,
                   ...options
                 },
                 signal
