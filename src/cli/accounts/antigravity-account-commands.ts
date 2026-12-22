@@ -1,16 +1,27 @@
+import { createInterface } from 'node:readline'
 import {
   ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS,
+  ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS,
   type AntigravityAccountSelectResult,
   type AntigravityAccountState,
-  type AntigravityAccountTarget
+  type AntigravityAccountTarget,
+  type AntigravityChatSignInStartResult,
+  type AntigravityChatSignInState,
+  type AntigravityChatSignInStatus
 } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import {
+  ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
+  ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY
+} from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
+import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { formatAntigravityAccounts } from './account-list-format'
 import { getWslAccountTarget } from './account-wsl-location'
+import { processInterrupts } from './auth-interrupts'
+import { assertHostCapability, driveHostSignInAs, type HostSignInFlow } from './host-sign-in-driver'
 
 async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<boolean> {
   const status = await client.call<RuntimeStatus>('status.get')
@@ -102,6 +113,122 @@ export function antigravityAccounts(ctx: HandlerContext) {
         formatAntigravityAccounts
       )
   }
+}
+
+type AgySignIn = HostSignInFlow & { url?: string }
+// Wait answers with the host's status, Cancel with the flow alone.
+type AgyAnswer = AntigravityChatSignInStatus | AntigravityChatSignInState | null
+
+/** The host's sign-in in the driver's words; an expired page is a failure. */
+function agySignIn(flowId: string, answer: AgyAnswer): AgySignIn {
+  const { revision, flow } = answer && 'auth' in answer ? answer : { revision: 0, flow: answer }
+  if (!flow) {
+    return { flowId, revision, phase: 'failed' }
+  }
+  if (flow.phase === 'expired') {
+    return {
+      flowId,
+      revision,
+      phase: 'failed',
+      error: 'The sign-in timed out. Run the command again.'
+    }
+  }
+  const verify = flow.verificationUrl ? ` Verify the account at ${flow.verificationUrl}` : ''
+  return {
+    flowId,
+    revision,
+    phase: flow.phase,
+    url: flow.url,
+    ...(flow.error ? { error: `${flow.error}${verify}` } : {})
+  }
+}
+
+/** Sends the first pasted line agy takes; a refused one prints why and keeps listening. */
+function relayPastedCode(ctx: HandlerContext, flowId: string): () => void {
+  const lines = createInterface({ input: process.stdin, terminal: false })
+  let sent = false
+  lines.on('line', (line) => {
+    if (sent || !line.trim()) {
+      return
+    }
+    sent = true
+    void ctx.client
+      .call('accounts.antigravityChatSignInComplete', { flowId, callbackUrl: line.trim() })
+      .then(() => process.stderr.write('Got it. Finishing…\n'))
+      .catch((error: unknown) => {
+        sent = false
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+      })
+  })
+  return () => lines.close()
+}
+
+/** Signs this host's agy in to another Google account and saves it beside the one agy had. */
+export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> {
+  if (getWslAccountTarget(ctx.cwd)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      "This signs in the host's agy, not WSL's. Run it from a folder outside WSL."
+    )
+  }
+  await assertHostCapability(
+    ctx,
+    ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY,
+    'Update or restart this Orca host to add Antigravity accounts from the terminal.'
+  )
+  const deadline = new Date(Date.now() + ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS)
+  // changeAccount saves agy's current login first and the new one after, as Settings' Add account does.
+  const started = await ctx.client.call<AntigravityChatSignInStartResult>(
+    'accounts.antigravityChatSignInStart',
+    { intent: 'changeAccount' },
+    { timeoutMs: ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
+  )
+  const { flowId } = started.result
+  const cli = resolveInvokedCliCommand()
+  const done = await driveHostSignInAs(ctx, {
+    flow: agySignIn(flowId, started.result.status ?? null),
+    read: (answer: AgyAnswer) => agySignIn(flowId, answer),
+    methods: {
+      wait: 'accounts.antigravityChatSignInWait',
+      cancel: 'accounts.antigravityChatSignInCancel'
+    },
+    interrupts: processInterrupts,
+    onWaiting: async ({ url }) => {
+      const until = deadline.toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZoneName: 'short'
+      })
+      process.stderr.write(
+        [
+          'Open this link in a browser on any device and sign in to Google:',
+          '',
+          `  ${url}`,
+          '',
+          'Then paste the code Google shows, or the address of the page you land on, here.',
+          `The link works for ${ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS / 60_000} minutes, until ${until}.`,
+          'Waiting… (Ctrl+C to cancel)',
+          ''
+        ].join('\n')
+      )
+      return relayPastedCode(ctx, flowId)
+    },
+    interrupted: {
+      finished: `Interrupted, but the sign-in had already finished. See it with \`${cli} account list --agent antigravity\`.`,
+      unconfirmed: `Interrupted, and the host didn't confirm the sign-in stopped. Run \`${cli} account list --agent antigravity\` to check.`
+    }
+  })
+  if (done.phase !== 'signedIn') {
+    throw new RuntimeClientError(
+      'sign_in_failed',
+      done.error ?? (done.phase === 'cancelled' ? 'The sign-in was cancelled.' : 'Sign-in failed.')
+    )
+  }
+  printResult(
+    await ctx.client.call<AntigravityAccountState>('accounts.antigravityList', { runtime: 'host' }),
+    ctx.json,
+    formatAntigravityAccounts
+  )
 }
 
 /** The Antigravity block for the full `orca account list`, or null on a host that cannot read it. */

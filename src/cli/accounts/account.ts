@@ -48,7 +48,10 @@ import {
 } from './account-list-format'
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
-import { readAntigravityAccountsForList } from './antigravity-account-commands'
+import {
+  addAntigravityAccount,
+  readAntigravityAccountsForList
+} from './antigravity-account-commands'
 import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 
 type AccountsListSnapshot = {
@@ -247,14 +250,20 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agentFlag !== undefined && typeof agentFlag !== 'string') {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, or `--agent devin`.'
+        'Missing a value for --agent. Use `--agent claude`, `--agent codex`, `--agent opencode`, `--agent devin`, or `--agent antigravity`.'
       )
     }
     const agent = agentFlag ?? 'claude'
-    if (agent !== 'claude' && agent !== 'codex' && agent !== 'opencode' && agent !== 'devin') {
+    if (
+      agent !== 'claude' &&
+      agent !== 'codex' &&
+      agent !== 'opencode' &&
+      agent !== 'devin' &&
+      agent !== 'antigravity'
+    ) {
       throw new RuntimeClientError(
         'invalid_argument',
-        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", or "devin".`
+        `Unsupported --agent "${agent}". Use "claude", "codex", "opencode", "devin", or "antigravity".`
       )
     }
     rejectAccountRemoteSelectionFlags(ctx, 'orca account add')
@@ -262,6 +271,9 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     if (agent === 'opencode' || agent === 'devin') {
       await addDataAccount(ctx, agent, runAgentLoginInTerminal)
       return
+    }
+    if (agent === 'antigravity') {
+      return addAntigravityAccount(ctx)
     }
     // Check runtime support before spending an OAuth round trip.
     await assertAccountImportSupported(ctx, agent)

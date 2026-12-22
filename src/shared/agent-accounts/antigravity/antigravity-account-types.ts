@@ -80,6 +80,9 @@ export const ANTIGRAVITY_CHAT_SIGN_IN_PHASES = [
 
 export type AntigravityChatSignInIntent = 'signIn' | 'changeAccount'
 
+/** Google's sign-in page stays usable about this long; a chat sign-in then ends `expired`. */
+export const ANTIGRAVITY_CHAT_SIGN_IN_DEADLINE_MS = 300_000
+
 /** Where a chat sign-in flow on the execution host stands; `url` is the Google page to open. */
 export type AntigravityChatSignInState = {
   /** Null, with no `url`, for every client but the one that started the flow: only it can act. */
