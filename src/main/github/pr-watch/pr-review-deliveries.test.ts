@@ -69,23 +69,40 @@ it('observes published bot posts including paginated replies in unresolved threa
   ])
 })
 
-it('keeps one outbox entry per owning chat across polling and database reopen', () => {
-  const root = mkdtempSync(join(tmpdir(), 'orca-pr-review-outbox-'))
-  const path = join(root, 'journal.sqlite')
+it('keeps one outbox entry per owning chat after editing a post and reopening the database', async () => {
   const prKey = 'github.com/example/orca#12'
+  const readComment = (body: string, lastEditedAt: string | null) =>
+    readPRReviewObservations(async () =>
+      JSON.stringify({
+        data: {
+          repository: {
+            pullRequest: {
+              comments: page([
+                {
+                  ...post('comment-id'),
+                  url: 'https://github.com/example/orca/pull/12#issuecomment-123',
+                  body,
+                  lastEditedAt
+                }
+              ]),
+              reviews: page([]),
+              reviewThreads: page([])
+            }
+          }
+        }
+      })
+    )
   const observation = {
     kind: 'review-posts' as const,
     prKey,
-    posts: [
-      {
-        id: 'comment-id',
-        kind: 'comment' as const,
-        author: 'review-bot',
-        url: 'https://github.com/example/orca/pull/12#issuecomment-123',
-        postedAt: postTime
-      }
-    ]
+    posts: await readComment('Original comment', null)
   }
+  const edited = {
+    ...observation,
+    posts: await readComment('Edited comment', '2026-01-03T00:00:00Z')
+  }
+  const root = mkdtempSync(join(tmpdir(), 'orca-pr-review-outbox-'))
+  const path = join(root, 'journal.sqlite')
   const oldest = { kind: 'oldest-delivery' as const, chatId: 'owner-chat' }
   try {
     const first = new SyncDatabase(path)
@@ -135,9 +152,9 @@ it('keeps one outbox entry per owning chat across polling and database reopen', 
           reviewPost: true
         })
       )
-      expect(
-        runJournalTransaction(reopened, () => applyPRWatchStorage(reopened, observation))
-      ).toEqual([])
+      expect(runJournalTransaction(reopened, () => applyPRWatchStorage(reopened, edited))).toEqual(
+        []
+      )
       expect(readPRWatchStorage(reopened, oldest)).toBeNull()
       expect(readPRWatchStorage(reopened, { kind: 'owed-chats' })).toEqual([])
     } finally {
