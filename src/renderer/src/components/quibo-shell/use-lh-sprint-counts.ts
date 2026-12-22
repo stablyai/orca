@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
 import type { QuiboSprintCounts } from './quibo-shell-types'
+import { countSprintTasks } from './quibo-sprint-counts'
 
 export function useLhSprintCounts(
   target: RuntimeClientTarget,
@@ -54,21 +55,6 @@ export function useLhSprintCounts(
     ) {
       return null
     }
-    let inProgress = 0
-    let review = 0
-    let notStarted = 0
-    let done = 0
-    for (const task of homeNotion.tasks) {
-      if (task.bucket === 'in_progress') {
-        inProgress += 1
-      } else if (task.bucket === 'done') {
-        done += 1
-      } else if (task.status?.toLowerCase().includes('review')) {
-        review += 1
-      } else {
-        notStarted += 1
-      }
-    }
-    return { total: homeNotion.tasks.length, inProgress, review, notStarted, done }
+    return countSprintTasks(homeNotion.tasks)
   }, [isLearningHeroes, homeNotion.unmapped, homeNotion.error, homeNotion.tasks])
 }
