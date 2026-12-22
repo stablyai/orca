@@ -10,6 +10,12 @@ describe('htmlToText', () => {
       )
     ).toBe('Outlook’s — dash — � — &x &nbsp;')
   })
+
+  it('turns only the valid lowercase nbsp entity into a space', () => {
+    expect(htmlToText('<p>A&nbsp;B</p>')).toBe('A B')
+    expect(htmlToText('<p>A&Nbsp;B</p>')).toBe('A&Nbsp;B')
+    expect(htmlToText('<p>A&NBSP;B</p>')).toBe('A&NBSP;B')
+  })
 })
 
 describe('htmlToText tag boundaries', () => {

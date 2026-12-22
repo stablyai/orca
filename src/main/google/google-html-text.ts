@@ -76,7 +76,7 @@ export function htmlToText(html: string): string {
     decodeHtmlEntities(
       markupToText(html)
         // A plain space, not U+00A0, so the line-end trim below strips it.
-        .replace(/&nbsp;/gi, ' ')
+        .replace(/&nbsp;/g, ' ')
     )
       // One space between cells' visible text; empty spacer cells and cells that end a line add none.
       .replace(/(?<=[^\s\0])\0+(?=[^\s\0])/g, ' ')
