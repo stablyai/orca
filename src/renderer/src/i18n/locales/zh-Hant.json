@@ -134,6 +134,7 @@
       "fullPageView": "此頁面在側邊欄中沒有對應的列",
       "archived": "封存的工作區不會列在側邊欄中",
       "botsOff": "Bots 已關閉，因此不會列出此 bot",
+      "projectsHidden": "請先顯示「專案」區塊，才能找到此工作區",
       "botHidden": "此 bot 已暫停，並被 Bot 選項隱藏",
       "renameBotPage": "bot 或群組的頁面不是工作樹。若要重新命名，請使用其列選單中的「重新命名」。",
       "renameUnlisted": "此工作區目前未列在側邊欄中，因此無法在那裡重新命名。"
@@ -1109,6 +1110,27 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "sidebarSections": {
+      "title": "側邊欄區塊",
+      "hide": "隱藏此區塊",
+      "customize": "自訂側邊欄",
+      "open": "側邊欄設定",
+      "intro": {
+        "title": "打造你專屬的側邊欄",
+        "body": "只顯示你會用到的區塊：專案、Bots，或全新的討論串檢視。",
+        "notNow": "稍後再說",
+        "preview": "試試看",
+        "previewTitle": "選擇要顯示的區塊",
+        "previewBody": "切換開關時，側邊欄會立即更新。按「返回」即可復原變更。",
+        "failed": "無法儲存側邊欄設定。請再試一次。",
+        "laterTitle": "側邊欄維持原樣",
+        "laterDescription": "你可以隨時到「設定 › 外觀」顯示或隱藏區塊。",
+        "keptTitle": "側邊欄區塊設定已儲存",
+        "keptDescription": "你可以隨時到「設定 › 外觀」變更。"
+      },
+      "description": "至少要顯示一個區塊。",
+      "botsUnavailable": "Bots 已關閉。"
+    },
     "pages": {
       "groups": {
         "agents": "代理程式",
@@ -1296,7 +1318,8 @@
         "gitBlameToggleDescription": "查看目前這一行最後由誰在何時變更。點選即可開啟提交。",
         "antigravityToggleDescription": "目前工作區的訂閱用量。",
         "deepseekToggleDescription": "預付 API 餘額。",
-        "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。"
+        "copilotToggleDescription": "你的 Copilot CLI 帳戶剩餘的 AI 額度。",
+        "mistralVibeToggleDescription": "Vibe CLI 的每月額度。"
       },
       "menuBarIcon": {
         "description": "從 macOS 選單列開啟 Orca 並查看活動。",
@@ -3069,6 +3092,9 @@
         "remoteHostUnsupported": "請更新此主機上的 Orca 或設定 <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> 以設定 Gitea 伺服器 URL。",
         "loadFailed": "無法載入此主機儲存的 Gitea 伺服器 URL。",
         "retryLoad": "重試"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "若使用自行架設的 Azure DevOps Server，還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL。"
       }
     },
     "shareSkills": {
@@ -6572,6 +6598,9 @@
       "worktree": {
         "creation": {
           "WorktreeCreationPanel": {
+            "openInTerminal": "正在終端機中開啟 {{agent}}",
+            "queueInChat": "等待時，可以先在聊天中排入訊息。",
+            "switchToChat": "切換到聊天",
             "dabd226118": "關閉",
             "34dd5ee38b": "重試",
             "ed2a664f8b": "無法建立工作樹",
@@ -7557,7 +7586,8 @@
             "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重設中的 1 次",
             "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重設中的 1 次",
             "claudeLimitResetsAvailable_one": "可重設 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重設 {{count}} 次"
+            "claudeLimitResetsAvailable_other": "可重設 {{count}} 次",
+            "mistralVibeUsageMenu": "Mistral Vibe 用量"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "連結帳戶",
@@ -7795,6 +7825,12 @@
             "copilot": {
               "cached": {
                 "label": "快取的用量"
+              }
+            },
+            "mistralVibe": {
+              "refresh": {
+                "label": "執行 Vibe 以重新整理",
+                "message": "請在執行 Orca 的電腦上開啟終端機，執行 vibe 並等待它啟動，然後重新整理用量。"
               }
             }
           },
@@ -12961,7 +12997,11 @@
                 "github": "github",
                 "aic": "AI 額度"
               }
-            }
+            },
+            "mistralVibeUsage": "Mistral Vibe 用量",
+            "mistralVibeUsageDescription": "在狀態列中顯示 Mistral Vibe 的每月額度。",
+            "mistral": "mistral",
+            "vibe": "vibe"
           }
         },
         "auto": {
@@ -23428,6 +23468,7 @@
         "forkedFrom": "分支來源",
         "forkedFromUnknown": "分支來源：另一個聊天",
         "antigravityOutdated": "你的 Antigravity CLI 版本低於 1.5.15。當此對話進入閒置狀態時，背景子代理程式可能會被停止；已完成的背景命令可能要在你傳送下一則訊息後才會顯示。請執行「agy update」，然後開始新的對話。",
+        "dshSandboxKept": "此聊天儲存時已開啟 DeepSeek Harness 沙箱，因此命令和檔案變更一開始都會在沙箱中執行。若使用「完整存取權」，Orca 會自動核准在沙箱外執行的請求。若不想使用沙箱，請開始新的聊天。",
         "antigravityUpdated": "Antigravity CLI 已更新。開始新對話即可使用新版本。",
         "orcaStopReboot": "{{machine}} 在此回覆進行期間重新啟動了。",
         "orcaStopRebootUnnamed": "遠端伺服器在此回覆進行期間重新啟動了。",
@@ -23868,6 +23909,7 @@
         "terminalChanged": "執行 {{agent}} 的終端機在關閉前已變更，因此 Orca 讓它保持開啟。請再試一次。",
         "terminalExitUnproven": "Orca 已關閉 {{agent}} 的終端機，但無法確認它已停止，因此未開啟聊天。請檢查主機連線，然後從工作階段歷史記錄開啟此對話。",
         "resumeFailed": "{{agent}} 無法在聊天中繼續。請檢查此終端機和主機連線，然後重試。",
+        "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。",
         "exitUnconfirmed": "{{agent}} 正在另一個終端機中執行此對話。請在該處結束它或關閉該終端機，然後重試。"
       },
       "state": {
@@ -24194,6 +24236,22 @@
         "checks_other": "{{count}} 次檢查",
         "last-check": "最近一次目標檢查",
         "checks_one": "{{count}} 次檢查"
+      },
+      "piGoal": {
+        "label": "目標",
+        "statusLabel": "狀態",
+        "objectiveLabel": "目標",
+        "usageLabel": "用量",
+        "tokenUsage": "{{used}} / {{budget}} token",
+        "status": {
+          "active": "進行中",
+          "continuation": "繼續進行中",
+          "paused": "已暫停",
+          "resumed": "已恢復",
+          "cleared": "已清除",
+          "budgetLimited": "已達 token 上限",
+          "complete": "已達成"
+        }
       },
       "fileLinks": {
         "notFound": "未找到檔案：{{value0}}",
@@ -25410,6 +25468,7 @@
         "draftOnly": "註記會加入草稿，不會自動傳送。",
         "savedToDraft": "影片註記已儲存至草稿",
         "closeAdds": "關閉時會加入你的訊息",
+        "copyToRecover": "請複製備註並貼到安全的地方，再按「捨棄」關閉。",
         "closeAndAdd": "關閉並將備註加入訊息",
         "openInEditor": "在編輯器中開啟",
         "pause": "暫停",
@@ -25533,6 +25592,9 @@
         "phaseTitle": "階段 {{index}}",
         "phasePosition": "階段 {{position}}/{{phases}}",
         "notListed": "另有 {{count}} 個未列出"
+      },
+      "groupMember": {
+        "sendInRoom": "請在群組聊天中傳送訊息。"
       }
     },
     "tab": {
@@ -27365,6 +27427,9 @@
     },
     "pull": {
       "pending": "正在拉取…"
+    },
+    "summaryOnly": {
+      "viewOnProvider": "詳細的檢查結果和留言請到 {{provider}} 查看。"
     }
   },
   "sourceControl": {
@@ -27453,7 +27518,9 @@
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
       "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中，於「設定 > 整合」設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL（或 ORCA_GITEA_API_BASE_URL）。",
       "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL",
-      "baseAndTitleRequired": "必須提供基底分支和標題。"
+      "baseAndTitleRequired": "必須提供基底分支和標題。",
+      "authRequiredAzureDevOps": "Azure DevOps 尚未通過身分驗證。下一步：在此環境中設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）。",
+      "signInHintAzureDevOps": "設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）"
     },
     "model": {
       "auto": "自動",
@@ -28535,6 +28602,27 @@
       "unsupportedSignIn": "僅 Google 登入會顯示用量",
       "oldAgy": "請更新 agy 以讀取此帳號的用量",
       "notReadInactive": "此帳號處於使用中狀態時更新"
+    },
+    "mistralVibe": {
+      "title": "Mistral Vibe",
+      "description": "使用 vibe CLI 的登入資訊，顯示你的每月 Vibe Code 額度。",
+      "docs": "Vibe CLI 文件",
+      "loading": "載入中…",
+      "signedIn": "已登入",
+      "disabled": "用量追蹤已關閉。若要查看用量，請啟用 Mistral Vibe 及其狀態列項目。",
+      "notSignedIn": "尚未登入 Mistral Vibe",
+      "signInHint": "請在主機上執行 vibe 並登入，或設定 MISTRAL_API_KEY，然後重新整理用量。",
+      "refresh": "重新整理用量",
+      "monthlyTitle": "每月額度已用",
+      "resets": "重設日期：{{when}}",
+      "searchTitle": "Mistral Vibe 用量",
+      "searchDescription": "透過 vibe CLI 登入或 MISTRAL_API_KEY 取得的每月 Vibe Code 額度。",
+      "source": {
+        "env": "API 金鑰來自 MISTRAL_API_KEY",
+        "dotenv": "API 金鑰來自 Vibe 的 .env 檔案",
+        "keyring": "API 金鑰由 Vibe 儲存在系統金鑰環中",
+        "oidc": "透過瀏覽器登入 Vibe"
+      }
     },
     "directory": {
       "active": "使用中",
@@ -31043,6 +31131,7 @@
       "emptySubtitle": "有問題儘管問 {{name}}。它會在各個聊天之間記住重要的事。",
       "nothingToReport": "沒有需要回報的內容",
       "mentionPaused": "已暫停",
+      "mentionUnreachable": "無法聯絡",
       "mentionPlaceholder": "有問題儘管問，@ 或 /",
       "mentionLabel": "已提及機器人：{{name}}",
       "mentionMissing": "這個機器人已不存在，此訊息不會送達它",
@@ -31085,6 +31174,10 @@
         "failedFor": "無法為 {{name}} 產生圖片。",
         "cancel": "取消",
         "cancelRunning": "取消產生",
+        "tryAgain": "再試一次",
+        "discard": "捨棄",
+        "unsaved": "新圖片，尚未儲存：{{description}}",
+        "readyFor": "{{name}} 的新圖片已準備好",
         "signedOut": "{{agent}} 尚未登入。請先登入，然後再試一次。",
         "signIn": "登入",
         "signInAgent": "登入 {{agent}}",
@@ -31096,7 +31189,8 @@
         "face": "產生圖片",
         "agent": "使用 {{agent}} 產生",
         "setupAgents": "設定 Codex、Grok 或 Antigravity 以產生圖片。",
-        "signInForPicture": "登入以產生圖片"
+        "signInForPicture": "登入以產生圖片",
+        "checking": "正在檢查…"
       }
     },
     "linear": {
@@ -31406,9 +31500,7 @@
     },
     "page": {
       "serverDownTitle": "無法連線至 {{host}}",
-      "serverReconnectingTitle": "正在重新連線至 {{host}}",
       "serverDownBody": "請確認 {{host}} 上的 Orca 正在執行，然後重新連線。",
-      "serverReconnectingBody": "與伺服器的連線已中斷。Orca 正在自動重試。",
       "serverReconnect": "重新連線"
     },
     "templates": {
@@ -31853,6 +31945,7 @@
       "sortName": "名稱",
       "sortManualDescription": "拖曳機器人即可調整順序。新機器人會放在最上面。",
       "sortSmartDescription": "先顯示需要你處理的機器人，再依最近活動排序。",
+      "manualSortSwitchDescription": "手動排序會將 bots 保留在你拖放的位置。",
       "hidePaused": "隱藏已暫停的機器人",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
       "hideSleepingWorkersAria": "隱藏機器人底下未在執行工作的工作者工作區",
@@ -32688,7 +32781,7 @@
         "settingUp": "正在設定你的 Slack 應用程式…",
         "create": "建立 Slack 應用程式",
         "waiting": "正在等待 Slack…",
-        "waitingDetail": "請在 Slack 中完成設定。如果你的工作區需要管理員核准新應用程式，管理員核准後 {{name}} 就會加入。如果管理員拒絕，點選「重新安裝」會沿用同一個應用程式。",
+        "waitingDetail": "請在 Slack 中完成設定。Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處。",
         "close": "關閉",
         "installAgain": "重新安裝",
         "uncertain": "Slack 可能已建立一個名為 {{name}} 的應用程式，但 Orca 無法使用它。如果該應用程式存在，請在 Slack 應用程式設定中將其刪除，然後重新設定。",
@@ -32701,7 +32794,7 @@
         "ready": "你的 Slack 應用程式已就緒。請在 Slack 中核准以完成設定。",
         "approve": "在 Slack 中核准",
         "approveAsYourself": "請以你自己的身分在 Slack 中核准。要在其他瀏覽器中核准嗎？",
-        "waitingAdmin": "如果你的工作區需要管理員核准新應用程式，管理員核准後 {{name}} 就會加入。如果管理員拒絕，點選「重新安裝」會沿用同一個應用程式。",
+        "waitingAdmin": "Slack 可能會要求管理員先核准 {{name}}。管理員核准後，請返回此處完成設定。",
         "newLink": "取得新連結",
         "linkCopied": "已複製連結",
         "copyLink": "複製連結",
@@ -35490,10 +35583,10 @@
       "keep": "保留",
       "keepFailed": "無法儲存「應用程式導覽列」的設定。請再試一次。",
       "keptTitle": "已開啟「應用程式導覽列」和「活動中心」",
-      "keptDescription": "你可以隨時到「設定 › 實驗性」調整或關閉這兩項功能。",
+      "keptDescription": "你可以隨時到「設定」調整或關閉這兩項功能。",
       "openSettings": "開啟設定",
       "declinedTitle": "「應用程式導覽列」維持關閉",
-      "declinedDescription": "你可以隨時到「設定 › 實驗性」開啟「應用程式導覽列」。"
+      "declinedDescription": "你可以隨時到「設定 › 外觀」開啟「應用程式導覽列」。"
     }
   },
   "chats": {
@@ -36098,6 +36191,11 @@
     "failedDiskFull": "你的磁碟已滿。",
     "failedNotFound": "Orca 在這台電腦上找不到 {{agent}}。",
     "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
-    "failedSave": "Orca 無法儲存你的設定。"
+    "failedSave": "Orca 無法儲存你的設定。",
+    "noticeTitle": "代理程式即時狀態已開啟",
+    "noticeBody": "Orca 已設定 CLI 掛鉤，讓你查看代理程式何時正在工作、等待你的輸入或已完成。",
+    "noticeSettingsLink": "設定 › 代理程式",
+    "turnOff": "關閉",
+    "gotIt": "知道了"
   }
 }
