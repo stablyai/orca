@@ -32395,6 +32395,13 @@
         "label": "搜索事项",
         "placeholder": "搜索事项…",
         "noMatches": "没有与“{{query}}”匹配的事项"
+      },
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
       }
     },
     "usageLimit": {

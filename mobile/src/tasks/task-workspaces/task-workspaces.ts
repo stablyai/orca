@@ -71,69 +71,188 @@ export function linkedTaskWorkspaces(rows: readonly Worktree[]): TaskWorkspace[]
   })
 }
 
-const sameText = (a: string | undefined, b: string | undefined): boolean =>
-  a !== undefined && a.toLowerCase() === b?.toLowerCase()
-
-/** The same number in another repository is another task: the page address decides, else the repository. */
-function sameRepository(
-  attachment: WorkspaceAttachment,
-  workspace: TaskWorkspace,
-  source: { url: string; repoId: string }
-): boolean {
-  const linked = getWorkspaceAttachmentUrlScope(attachment)
-  const listed = getWorkspaceAttachmentUrlScope({ ...attachment, url: source.url })
-  return linked && listed
-    ? sameText(linked, listed)
-    : (attachment.repoId ?? workspace.repoId) === source.repoId
-}
-
-function attachmentNames(
-  attachment: WorkspaceAttachment,
-  workspace: TaskWorkspace,
-  item: TaskItem
-): boolean {
-  if (attachment.provider !== item.provider) {
-    return false
-  }
-  if (item.provider === 'github' || item.provider === 'gitlab') {
-    return (
-      attachment.type === item.source.type &&
-      attachment.number === item.source.number &&
-      sameRepository(attachment, workspace, item.source)
-    )
-  }
-  const key = attachment.identifier ?? attachment.linearIdentifier ?? attachment.jiraIdentifier
-  if (item.provider === 'linear') {
-    const { workspaceId, identifier } = item.source
-    return (
-      sameText(key, identifier) &&
-      (!attachment.linearWorkspaceId ||
-        !workspaceId ||
-        attachment.linearWorkspaceId === workspaceId)
-    )
-  }
-  if (item.provider !== 'jira' || !sameText(key, item.source.key)) {
-    return false
-  }
-  // Two sites can use the same key.
-  const site = getWorkspaceAttachmentUrlScope(attachment)
-  return !site || site === getWorkspaceAttachmentUrlScope({ ...attachment, url: item.source.url })
-}
-
 const AGENT_RANK = { 'needs-you': 2, working: 1 } as const
 
-/** The workspace working on a task; of several, the one whose agent needs you, then one still working. */
-export function workspaceForTask(
-  item: TaskItem,
+type RankedWorkspace = {
+  workspace: TaskWorkspace
+  rank: number
+  index: number
+}
+
+type RepoTaskBucket = {
+  byUrlScope?: Map<string, RankedWorkspace>
+  byRepoWithoutUrl?: Map<string, RankedWorkspace>
+  byRepoAny: Map<string, RankedWorkspace>
+}
+
+type LinearTaskBucket = {
+  any: RankedWorkspace
+  withoutWorkspace?: RankedWorkspace
+  byWorkspace?: Map<string, RankedWorkspace>
+}
+
+type JiraTaskBucket = {
+  withoutSite?: RankedWorkspace
+  bySite?: Map<string, RankedWorkspace>
+}
+
+const urlScope = (url: string): string =>
+  getWorkspaceAttachmentUrlScope({ provider: 'github', type: 'issue', number: 0, url })
+
+function isBetter(candidate: RankedWorkspace, current: RankedWorkspace | undefined): boolean {
+  if (!current) {
+    return true
+  }
+  return (
+    candidate.rank > current.rank ||
+    (candidate.rank === current.rank && candidate.index < current.index)
+  )
+}
+
+function pickBetter(
+  left: RankedWorkspace | undefined,
+  right: RankedWorkspace | undefined
+): RankedWorkspace | undefined {
+  if (!left) {
+    return right
+  }
+  if (!right) {
+    return left
+  }
+  return isBetter(right, left) ? right : left
+}
+
+function putBest(map: Map<string, RankedWorkspace>, key: string, candidate: RankedWorkspace): void {
+  if (isBetter(candidate, map.get(key))) {
+    map.set(key, candidate)
+  }
+}
+
+const noWorkspace = (): TaskWorkspace | null => null
+
+/** Build an O(1)-per-row lookup for the best workspace working on each task. */
+export function indexTaskWorkspaces(
   workspaces: readonly TaskWorkspace[]
-): TaskWorkspace | null {
-  const rank = ({ agent }: TaskWorkspace) => (agent ? AGENT_RANK[agent] : 0)
-  return workspaces
-    .filter((workspace) =>
-      workspace.attachments.some((attachment) => attachmentNames(attachment, workspace, item))
-    )
-    .reduce<TaskWorkspace | null>(
-      (best, workspace) => (best && rank(best) >= rank(workspace) ? best : workspace),
-      null
-    )
+): (item: TaskItem) => TaskWorkspace | null {
+  if (workspaces.length === 0) {
+    return noWorkspace
+  }
+  const repoTasks = new Map<string, RepoTaskBucket>()
+  const linearTasks = new Map<string, LinearTaskBucket>()
+  const jiraTasks = new Map<string, JiraTaskBucket>()
+
+  for (let index = 0; index < workspaces.length; index += 1) {
+    const workspace = workspaces[index]!
+    const ranked: RankedWorkspace = {
+      workspace,
+      rank: workspace.agent ? AGENT_RANK[workspace.agent] : 0,
+      index
+    }
+    for (const attachment of workspace.attachments) {
+      if (attachment.provider === 'github' || attachment.provider === 'gitlab') {
+        const taskKey = `${attachment.provider}:${attachment.type}:${attachment.number}`
+        let bucket = repoTasks.get(taskKey)
+        if (!bucket) {
+          bucket = { byRepoAny: new Map() }
+          repoTasks.set(taskKey, bucket)
+        }
+        const repoId = attachment.repoId ?? workspace.repoId
+        putBest(bucket.byRepoAny, repoId, ranked)
+        const scope = getWorkspaceAttachmentUrlScope(attachment).toLowerCase()
+        if (scope) {
+          bucket.byUrlScope ??= new Map()
+          putBest(bucket.byUrlScope, scope, ranked)
+        } else {
+          bucket.byRepoWithoutUrl ??= new Map()
+          putBest(bucket.byRepoWithoutUrl, repoId, ranked)
+        }
+        continue
+      }
+      const key = attachment.identifier ?? attachment.linearIdentifier ?? attachment.jiraIdentifier
+      if (key === undefined) {
+        continue
+      }
+      const keyLower = key.toLowerCase()
+      if (attachment.provider === 'linear') {
+        let bucket = linearTasks.get(keyLower)
+        if (!bucket) {
+          bucket = { any: ranked }
+          linearTasks.set(keyLower, bucket)
+        } else if (isBetter(ranked, bucket.any)) {
+          bucket.any = ranked
+        }
+        if (attachment.linearWorkspaceId) {
+          bucket.byWorkspace ??= new Map()
+          putBest(bucket.byWorkspace, attachment.linearWorkspaceId, ranked)
+        } else if (isBetter(ranked, bucket.withoutWorkspace)) {
+          bucket.withoutWorkspace = ranked
+        }
+        continue
+      }
+      if (attachment.provider === 'jira') {
+        let bucket = jiraTasks.get(keyLower)
+        if (!bucket) {
+          bucket = {}
+          jiraTasks.set(keyLower, bucket)
+        }
+        const site = getWorkspaceAttachmentUrlScope(attachment)
+        if (site) {
+          bucket.bySite ??= new Map()
+          putBest(bucket.bySite, site, ranked)
+        } else if (isBetter(ranked, bucket.withoutSite)) {
+          bucket.withoutSite = ranked
+        }
+      }
+    }
+  }
+
+  return (item: TaskItem): TaskWorkspace | null => {
+    if (item.provider === 'github' || item.provider === 'gitlab') {
+      const bucket = repoTasks.get(`${item.provider}:${item.source.type}:${item.source.number}`)
+      if (!bucket) {
+        return null
+      }
+      // The same number in another repository is another task: the page address decides, else the repository.
+      const listedScope = urlScope(item.source.url).toLowerCase()
+      const best = listedScope
+        ? pickBetter(
+            bucket.byUrlScope?.get(listedScope),
+            bucket.byRepoWithoutUrl?.get(item.source.repoId)
+          )
+        : bucket.byRepoAny.get(item.source.repoId)
+      return best?.workspace ?? null
+    }
+    if (item.provider === 'linear') {
+      const identifier = item.source.identifier?.toLowerCase()
+      if (identifier === undefined) {
+        return null
+      }
+      const bucket = linearTasks.get(identifier)
+      if (!bucket) {
+        return null
+      }
+      const { workspaceId } = item.source
+      const best = workspaceId
+        ? pickBetter(bucket.byWorkspace?.get(workspaceId), bucket.withoutWorkspace)
+        : bucket.any
+      return best?.workspace ?? null
+    }
+    if (item.provider === 'jira') {
+      const key = item.source.key?.toLowerCase()
+      if (key === undefined) {
+        return null
+      }
+      const bucket = jiraTasks.get(key)
+      if (!bucket) {
+        return null
+      }
+      // Two sites can use the same key.
+      const listedSite = urlScope(item.source.url)
+      const best = listedSite
+        ? pickBetter(bucket.bySite?.get(listedSite), bucket.withoutSite)
+        : bucket.withoutSite
+      return best?.workspace ?? null
+    }
+    return null
+  }
 }

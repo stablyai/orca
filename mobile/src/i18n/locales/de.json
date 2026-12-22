@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "botContext": {
+      "soulUpdated": "Seele aktualisiert",
+      "bothUpdated": "Seele und Gedächtnis aktualisiert",
+      "memoryUpdated": "Gedächtnis aktualisiert"
+    },
     "tidyUp": {
       "tidiedMemory": "Gedächtnis aufgeräumt",
       "changes_one": "{{count}} Änderung",
@@ -2504,6 +2509,9 @@
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "tidiedMemory": "Gedächtnis aufgeräumt"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Zeitpunkt des Zurücksetzens unbekannt."
       }
     },
     "hostOfflineBanner": {
@@ -8357,7 +8365,14 @@
         "unsnoozedMany": "Zurückstellung von {{count}} Einträgen aufgehoben",
         "snoozedMany": "{{count}} Einträge bis {{when}} zurückgestellt"
       },
-      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut."
+      "commentTextLimit": "Ein Kommentar darf bis zu {{max}} Zeichen lang sein. Kürze ihn und versuche es erneut.",
+      "commentWait": {
+        "working": "Arbeitet daran…",
+        "busy": "Beendet noch etwas…",
+        "compacting": "Komprimiert den Chat…",
+        "starting": "Startet…",
+        "attention": "Wartet im Chat auf dich"
+      }
     },
     "needs": {
       "permission": "Genehmigung erforderlich",
@@ -9410,6 +9425,8 @@
     },
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
+      "reachedTitle": "Nutzungslimit erreicht",
+      "resetsDetail": "Wird zurückgesetzt: {{time}}",
       "continues": "Fortsetzung um {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}"
     },

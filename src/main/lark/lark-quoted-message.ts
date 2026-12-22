@@ -1,6 +1,8 @@
 // Resolves a top-level Feishu/Lark reply's quoted parent into fenced context and admitted attachments.
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { formatInboundPromptWithAttachments } from '../external-conversations/connector-inbound-attachments'
+import { quotedAuthorAccess } from '../local-connectors/sender-role'
+import { isOwnLarkMessage } from './lark-action-context'
 import {
   canIncludeLarkMessageAttachments,
   hasLarkMessageAttachments,
@@ -38,8 +40,15 @@ async function resolveLarkQuotedParent(input: LarkInboundExpandInput, parentId: 
   }
 
   const { senderName, text, attachments } = await readLarkFetchedMessage(input, items, parent)
+  const { app, bot, event } = routed
+  const access = isOwnLarkMessage(parent, app.appId, app.botOpenId)
+    ? {}
+    : quotedAuthorAccess(bot, 'lark', app.appId, app.ownerOpenId, event.chatId, {
+        id: parent.senderId,
+        fromBot: parent.senderType !== 'user'
+      })
   const extraContext: ConnectorContextItem[] = [
-    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), text }
+    { kind: 'quoted', ...(senderName ? { name: senderName } : {}), ...access, text }
   ]
   if (
     attachments.length > 0 &&

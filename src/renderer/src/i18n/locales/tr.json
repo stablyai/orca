@@ -32009,6 +32009,13 @@
         "label": "Öğelerde ara",
         "placeholder": "Öğelerde ara…",
         "noMatches": "“{{query}}” ile eşleşen öğe yok."
+      },
+      "commentWait": {
+        "working": "Bununla ilgileniyor…",
+        "busy": "Başka bir işi bitiriyor…",
+        "compacting": "Sohbeti sıkıştırıyor…",
+        "starting": "Başlatılıyor…",
+        "attention": "Sohbette sizi bekliyor"
       }
     },
     "hover": {
