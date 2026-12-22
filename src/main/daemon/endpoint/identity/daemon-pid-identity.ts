@@ -10,7 +10,7 @@ import {
 } from './daemon-process-start-time'
 import { readDaemonProcessIncarnation } from './daemon-ready-identity'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { recordedInAnotherBoot } from '../../../system/system-boot'
+import { recordedInAnotherBoot } from './daemon-pid-record-boot'
 import {
   isStartupDiagnosticsEnabled,
   logStartupDiagnostic

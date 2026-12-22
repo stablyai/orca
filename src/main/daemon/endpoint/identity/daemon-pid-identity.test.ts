@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { commandLineMatchesDaemon, inspectDaemonProcessIdentity } from './daemon-pid-identity'
 import * as processIdentityQuery from './daemon-process-identity-query'
 import * as readyIdentity from './daemon-ready-identity'
-import { readSystemBootId } from '../../../system/system-boot'
+import * as systemBoot from '../../../system/system-boot'
 
 describe('commandLineMatchesDaemon', () => {
   const winPipe = '\\\\?\\pipe\\orca-terminal-host-v72-0123456789ab'
@@ -129,7 +129,7 @@ it.skipIf(process.platform === 'win32')(
     const tokenPath = '/run/orca/daemon-v74.token'
     const startedAtMs = 1_797_569_329_307
     using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
-    const bootNow = (await readSystemBootId()) ?? 'boot-a'
+    using _boot = vi.spyOn(systemBoot, 'readSystemBootId').mockResolvedValue('boot-a')
     // WSL2 btime drift moved the computed start 20 minutes away from the recorded one.
     using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
       commandLine: `node /opt/orca/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
@@ -137,43 +137,33 @@ it.skipIf(process.platform === 'win32')(
     })
     using _incarnation = vi
       .spyOn(readyIdentity, 'readDaemonProcessIncarnation')
-      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: bootNow })
+      .mockResolvedValue({ linuxStartTicks: '45466592', bootId: 'boot-a' })
     const inspect = (recorded: { linuxStartTicks?: string; bootId?: string }) =>
       inspectDaemonProcessIdentity(2_147_483_647, socketPath, tokenPath, {
         startedAtMs,
         ...recorded
       })
 
-    expect(await inspect({ linuxStartTicks: '45466592', bootId: bootNow })).toBe('match')
-    expect(await inspect({ linuxStartTicks: '45466593', bootId: bootNow })).toBe('mismatch')
+    expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-a' })).toBe('match')
+    expect(await inspect({ linuxStartTicks: '45466593', bootId: 'boot-a' })).toBe('mismatch')
     expect(await inspect({ linuxStartTicks: '45466592', bootId: 'boot-b' })).toBe('mismatch')
-    expect(await inspect({ bootId: bootNow })).toBe('unknown')
+    expect(await inspect({ bootId: 'boot-a' })).toBe('unknown')
   }
 )
 
 // After a power cut the old daemon's PID often belongs to another user's process, which only answers EPERM.
-it.skipIf(process.platform === 'win32')(
-  'reads a record from another boot as gone even when its PID now answers EPERM',
-  async () => {
-    const bootNow = await readSystemBootId()
-    // Without a readable boot id there is no proof to test; fail loudly rather than pass vacuously.
-    expect(bootNow).toEqual(expect.any(String))
-    using _kill = vi.spyOn(process, 'kill').mockImplementation(() => {
-      throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+it('reads a record from another boot as gone even when its PID now answers EPERM', async () => {
+  using _kill = vi.spyOn(process, 'kill').mockImplementation(() => {
+    throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
+  })
+  using _boot = vi.spyOn(systemBoot, 'readSystemBootId').mockResolvedValue('boot-now')
+  const inspect = (bootId: string) =>
+    inspectDaemonProcessIdentity(4327, '/run/orca/daemon-v75.sock', '/run/orca/daemon-v75.token', {
+      startedAtMs: 1_797_975_000_000,
+      linuxStartTicks: '19300',
+      bootId
     })
-    const inspect = (bootId: string) =>
-      inspectDaemonProcessIdentity(
-        4327,
-        '/run/orca/daemon-v75.sock',
-        '/run/orca/daemon-v75.token',
-        {
-          startedAtMs: 1_797_975_000_000,
-          linuxStartTicks: '19300',
-          bootId
-        }
-      )
 
-    expect(await inspect('boot-before-power-cut')).toBe('mismatch')
-    expect(await inspect(bootNow!)).toBe('unknown')
-  }
-)
+  expect(await inspect('boot-before-power-cut')).toBe('mismatch')
+  expect(await inspect('boot-now')).toBe('unknown')
+})

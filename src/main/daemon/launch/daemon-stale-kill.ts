@@ -11,7 +11,7 @@ import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { recordedInAnotherBoot } from '../../system/system-boot'
+import { recordedInAnotherBoot } from '../endpoint/identity/daemon-pid-record-boot'
 
 const KILL_WAIT_MS = 3_000
 const KILL_POLL_MS = 100
