@@ -6,9 +6,11 @@ import {
   getOwnerNotSetUpNote
 } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
 import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import { getLastResetSection, type UsageSection } from './usage-headline-sections'
 import { formatApiSpendText } from './usage-chip-title'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 
@@ -19,6 +21,8 @@ export type UsageRosterRowState = {
   detail?: string | null
   /** Longer explanation shown behind an info icon after the status label. */
   note?: string | null
+  /** The limit to name in place of numbers, once every one in the row has reset. */
+  lastReset?: UsageSection
 }
 
 const CONFIRMED_SIGN_OUT_PATTERNS = [
@@ -120,4 +124,21 @@ export function getUsageRosterRowState(
     kind: 'empty',
     statusLabel: t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')
   }
+}
+
+/** The row for what is still current in `observed`: "loading" and "no data" give way to a reading that
+ *  has only reset, while failures and billing keep their own words. */
+export function getCurrentRosterRowState(
+  current: ProviderRateLimits,
+  observed: ProviderRateLimits,
+  now: number,
+  t: Translate,
+  mode: StatusBarUsageMode
+): UsageRosterRowState {
+  const state = getUsageRosterRowState(current, hasUsageData(current), t, mode)
+  const lastReset =
+    state.kind === 'empty' || state.kind === 'loading'
+      ? getLastResetSection(observed, now, t)
+      : null
+  return lastReset ? { kind: 'usage', statusLabel: null, lastReset } : state
 }

@@ -17,7 +17,7 @@ const editCounts = new Map<string, number>()
 export function recordPluginDevEdit(root: string, changedPaths: number): void {
   bumpPluginDevRevision(root)
   const key = resolve(root)
-  editCounts.set(key, (editCounts.get(key) ?? 0) + Math.max(1, changedPaths))
+  editCounts.set(key, (editCounts.get(key) ?? 0) + changedPaths)
 }
 
 /** File changes the dev watcher reported under `root` this run. */

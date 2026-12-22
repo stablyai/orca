@@ -7,6 +7,7 @@ import type { Delivery } from '../external-conversations/external-conversation-t
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { buildConnectorAsker, openLarkGroupThread } from './lark-bridge-delivery'
+import { larkNamesAt, NAMES_WAIT_MS } from './lark-mentions'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -14,6 +15,7 @@ import type { LarkStateStore } from './lark-state-store'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
 
 const loggedHistoryFailure = new Set<string>()
+const groupNameWaits = new Map<string, Promise<void>>()
 
 export function clearLarkTopicState(appId?: string): void {
   clearLarkTopicHistoryCache(appId)
@@ -24,17 +26,20 @@ export function clearLarkTopicState(appId?: string): void {
   loggedHistoryFailure.delete(appId)
 }
 
-export async function runSerializedByKey(
+export async function runSerializedByKey<T>(
   queues: Map<string, Promise<void>>,
   key: string,
-  work: () => Promise<void>
-): Promise<void> {
+  work: () => Promise<T>
+): Promise<T> {
   const prev = queues.get(key)
   const run = (prev ? prev.catch(() => undefined) : Promise.resolve()).then(work)
-  const settled = run.catch(() => undefined)
+  const settled = run.then(
+    () => undefined,
+    () => undefined
+  )
   queues.set(key, settled)
   try {
-    await run
+    return await run
   } finally {
     if (queues.get(key) === settled) {
       queues.delete(key)
@@ -107,6 +112,7 @@ export async function resolveLarkTopicTurnContext(params: {
   stateStore: LarkStateStore
   resolveLocalBotName?: (appId: string) => string | undefined
   timeoutMs?: number
+  startedAt: number
   now: () => number
 }): Promise<{
   text: string
@@ -172,6 +178,12 @@ export async function resolveLarkTopicTurnContext(params: {
       ]
     }
   }
+  if (routed.isGroup && !senderName) {
+    // Shares one limit with the history read above, so a slow Lark never holds a message for both.
+    const waitMs = Math.max(0, NAMES_WAIT_MS - (performance.now() - params.startedAt))
+    const names = await larkNamesAt(params.client, { chatId: routed.event.chatId }, waitMs)
+    senderName = names.get(routed.event.senderOpenId) || undefined
+  }
   if (params.extraContext?.length) {
     const base =
       context ?? routed.teammateContext.map((line) => localConnectorContextItem(line, null))
@@ -234,8 +246,12 @@ export async function deliverLarkTopicTurn(params: {
     },
     ...(images.length > 0 ? { images } : {})
   })
-  const ctxParams = { ...params, hasImages: images.length > 0 }
-  let topicTurn = await resolveLarkTopicTurnContext(ctxParams)
+  const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
+  const resolve = () => resolveLarkTopicTurnContext(ctxParams)
+  // Only the wait is queued: past it, the conversation keeps the order and Stop still reaches it.
+  let topicTurn = await (routed.isGroup
+    ? runSerializedByKey(groupNameWaits, externalId, resolve)
+    : resolve())
   const delivery = await deliverLocalMessage(
     seam,
     host,

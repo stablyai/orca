@@ -18,6 +18,7 @@ import {
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import {
   getProviderDisplayName,
+  isSpendWithoutLimit,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
@@ -31,6 +32,7 @@ import {
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
 import {
   currentUsageForMode,
+  getLastResetSection,
   getTightestUsageSection,
   getUsageHeadlineSection
 } from './usage-headline-sections'
@@ -267,9 +269,16 @@ export function ProviderSegment({
     ? 'inline-flex items-center gap-[5px]'
     : 'inline-flex items-center gap-1.5'
   const hasData = p ? hasUsageData(p) || Boolean(p.apiSpend) : false
+  const lastReset =
+    observed && sections.length === 0 ? getLastResetSection(observed, expiryNow, t) : null
 
   // Why static: unfocused windows never poll, so a pending chip's pulse would redraw the compositor indefinitely.
-  if (!p || !summary || p.status === 'idle' || (p.status === 'fetching' && !hasData)) {
+  if (
+    !p ||
+    !summary ||
+    p.status === 'idle' ||
+    (p.status === 'fetching' && !hasData && !lastReset)
+  ) {
     return (
       <span className={`${chipClass} text-muted-foreground`}>
         <ProviderIcon provider={provider} size={12} />
@@ -351,7 +360,8 @@ export function ProviderSegment({
     p.status === 'error' &&
     !isUsageStatusNotice(p) &&
     (!calm || calmClock - p.updatedAt > CALM_STALE_USAGE_MAX_AGE_MS)
-  const showBalance = isExtraUsageActive(p)
+  const showBalance =
+    isExtraUsageActive(p) || (sections.length > 0 && isSpendWithoutLimit(p.extraUsage))
   const showGroupedPools =
     mode === 'verbose' && groupedBuckets.length > 0 && groupedBuckets.length === sections.length
   const sectionPoolLabels =
@@ -359,7 +369,12 @@ export function ProviderSegment({
       ? createPoolGroupLabelIndex(p.buckets)
       : undefined
 
-  const balanceLabel = sections.length === 0 ? formatBalanceOnlyLabel(p, t) : ''
+  const balanceLabel = sections.length === 0 && !lastReset ? formatBalanceOnlyLabel(p, t) : ''
+  const standInLabel = lastReset
+    ? t('auto.components.status.bar.StatusBar.periodReset', '{{period}} reset', {
+        period: lastReset.label
+      })
+    : balanceLabel
 
   // Why the form, not barMode: a narrow Detailed chip is a bare percent too, so it needs the name.
   const compactTitle =
@@ -388,12 +403,10 @@ export function ProviderSegment({
           display={display}
           now={activeNow}
         />
-      ) : balanceLabel ? (
+      ) : standInLabel ? (
         <span className={compactBar ? 'tabular-nums text-foreground' : 'tabular-nums'}>
-          {balanceLabel}
+          {standInLabel}
         </span>
-      ) : sections.length === 0 && p !== observed ? (
-        <span className="text-muted-foreground">--</span>
       ) : (
         sections.map((section, index) => (
           <React.Fragment key={section.key}>

@@ -313,7 +313,6 @@
 1 src/renderer/src/components/settings/appearance/fonts/FontAutocomplete.tsx
 1 src/renderer/src/components/settings/bots/BotMemoryList.tsx
 1 src/renderer/src/components/settings/bots/use-bot-picture-setting.ts
-1 src/renderer/src/components/settings/browser/BrowserPane.tsx
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsSection.tsx
 1 src/renderer/src/components/settings/browser/extensions/BrowserExtensionsWebStoreInstall.tsx
 1 src/renderer/src/components/settings/browser/profiles/BrowserNewProfileDialog.tsx

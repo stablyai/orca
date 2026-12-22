@@ -15,6 +15,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { getLastResetWindow } from '../../../../../shared/agent-usage/display/last-reset-window'
 import {
   usageSummaryWithoutResetWindows,
   withoutResetWindows
@@ -130,6 +131,17 @@ export function shortUsageLabel(
   return useRemainingDuration
     ? formatRateLimitWindowChipLabel(section.window, undefined, t)
     : formatWindowLabel(section.window.windowMinutes)
+}
+
+/** The limit to name once every one shown has reset, labeled for a chip or row. */
+export function getLastResetSection(
+  p: ProviderRateLimits,
+  now: number,
+  t?: Translate
+): UsageSection | null {
+  const window = getLastResetWindow(p, now)
+  const section = window && usedSections(p, t).find((candidate) => candidate.window === window)
+  return section ? { ...section, label: shortUsageLabel(p, section, false, t) } : null
 }
 
 /**

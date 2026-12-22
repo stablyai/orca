@@ -61,7 +61,7 @@ function forYouStreams(input: StreamInput): TaskStream[] {
             section: 'assigned' as const,
             query: '',
             linearFilter: 'assigned' as const,
-            params: { provider: 'linear', filter: 'assigned' }
+            params: { provider: 'linear', filter: 'assigned', workspace: input.linearWorkspace }
           }
         ]
       : []),

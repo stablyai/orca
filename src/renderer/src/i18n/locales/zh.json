@@ -9506,9 +9506,7 @@
           "apiKeyInstructions": "从“MiniMax → API 密钥”复制密钥。它优先于 Cookie，直到你选择“忘记密钥”。",
           "endpointOverseas": "海外 (platform.minimax.io)",
           "endpointChina": "中国 (platform.minimax.cn / minimaxi.com)",
-          "d5267cce63": "），身份验证 Cookie 仍可用于发现工作区，仅有 auth 不足以查询用量，OpenCode Go 的身份验证基于网页，并由 Windows 与 WSL 终端共享",
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
-          "37b4b4a3f7": "auth=…; __Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
           "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
           "codexLoginLinkCopy": "复制链接",
@@ -32331,6 +32329,13 @@
         "label": "搜索事项",
         "placeholder": "搜索事项…",
         "noMatches": "没有与“{{query}}”匹配的事项"
+      },
+      "commentWait": {
+        "working": "正在处理…",
+        "busy": "正在完成其他工作…",
+        "compacting": "正在压缩聊天…",
+        "starting": "正在启动…",
+        "attention": "在聊天中等你回复"
       }
     },
     "usageLimit": {
