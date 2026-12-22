@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,7 +30,10 @@ import type {
   GitLabMRFileContents,
   MRComment
 } from '../../../../shared/gitlab/gitlab-types'
-import { getGitLabCommentableNewLines } from '../../../../shared/gitlab/mr-inline-comment-position'
+import {
+  getGitLabCommentableNewLines,
+  getGitLabSingleCommentLine
+} from '../../../../shared/gitlab/mr-inline-comment-position'
 import { GitLabFileDiffFallback } from './gitlab-file-diff-fallback'
 import { loadGitLabMRFileDiff, type GitLabMRFileContentsRequest } from './gitlab-mr-file-diff-load'
 
@@ -308,9 +312,23 @@ function GitLabMRFilesDiffSections({
   }, [mrUrl])
 
   const handleAddLineComment = useCallback(
-    (section: DiffSection, { lineNumber, body }: { lineNumber: number; body: string }) =>
-      onAddLineComment(section.path, lineNumber, body),
-    [onAddLineComment]
+    async (
+      section: DiffSection,
+      target: { lineNumber: number; startLine?: number; body: string }
+    ): Promise<boolean> => {
+      const line = getGitLabSingleCommentLine(target)
+      if (line === null) {
+        toast.error(
+          t(
+            'auto.components.GitLabItemDialog.multiLineCommentUnsupported',
+            'GitLab comments in Orca cover one line. Select a single line and try again.'
+          )
+        )
+        return false
+      }
+      return onAddLineComment(section.path, line, target.body)
+    },
+    [onAddLineComment, t]
   )
 
   const renderSection = useCallback(

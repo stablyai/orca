@@ -50,3 +50,13 @@ export function getGitLabCommentableNewLines(diff: string | undefined): number[]
   }
   return lines
 }
+
+/** GitLab diff notes anchor to one line; a range would silently post on its last line only. */
+export function getGitLabSingleCommentLine(target: {
+  lineNumber: number
+  startLine?: number
+}): number | null {
+  return target.startLine === undefined || target.startLine === target.lineNumber
+    ? target.lineNumber
+    : null
+}

@@ -5280,6 +5280,7 @@
         "diffRefsMissing": "Diff unavailable because the merge request commit SHAs are missing.",
         "filesChanged_one": "{{count}} file changed",
         "filesChanged_other": "{{count}} files changed",
+        "multiLineCommentUnsupported": "GitLab comments in Orca cover one line. Select a single line and try again.",
         "openFilesOnGitLab": "Open files on GitLab"
       },
       "JiraIssueWorkspace": {
