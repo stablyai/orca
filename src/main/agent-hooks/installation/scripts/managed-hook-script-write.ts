@@ -20,52 +20,44 @@ export function writeManagedScript(
   options: { moveLockedTargetAside?: boolean } = {}
 ): void {
   try {
-    publishManagedScript(scriptPath, content, options.moveLockedTargetAside === true)
+    const dir = dirname(scriptPath)
+    mkdirSync(dir, { recursive: true })
+
+    if (existsSync(scriptPath)) {
+      try {
+        if (readFileSync(scriptPath).equals(Buffer.from(content))) {
+          // chmod bumps ctime, so only repair the mode when it is actually wrong.
+          if (process.platform !== 'win32' && (statSync(scriptPath).mode & 0o7777) !== 0o755) {
+            chmodSync(scriptPath, 0o755)
+          }
+          return
+        }
+      } catch {
+        // Fall through to the atomic write path.
+      }
+    }
+
+    const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
+    try {
+      writeScriptWithAclRetry(tmpPath, content)
+      // Publish with execute permission so POSIX guards never skip a newly installed script.
+      if (process.platform !== 'win32') {
+        chmodSync(tmpPath, 0o755)
+      }
+      renameOverLockedTarget(tmpPath, scriptPath, options.moveLockedTargetAside === true)
+      observeFilePublication(scriptPath, content)
+    } finally {
+      if (existsSync(tmpPath)) {
+        try {
+          unlinkSync(tmpPath)
+        } catch {
+          // best effort
+        }
+      }
+    }
   } catch (error) {
     // Orca's own script is not a settings file the user can fix.
     rethrowFileWriteError(error, '')
-  }
-}
-
-function publishManagedScript(
-  scriptPath: string,
-  content: string | Buffer,
-  moveLockedTargetAside: boolean
-): void {
-  const dir = dirname(scriptPath)
-  mkdirSync(dir, { recursive: true })
-
-  if (existsSync(scriptPath)) {
-    try {
-      if (readFileSync(scriptPath).equals(Buffer.from(content))) {
-        // chmod bumps ctime, so only repair the mode when it is actually wrong.
-        if (process.platform !== 'win32' && (statSync(scriptPath).mode & 0o7777) !== 0o755) {
-          chmodSync(scriptPath, 0o755)
-        }
-        return
-      }
-    } catch {
-      // Fall through to the atomic write path.
-    }
-  }
-
-  const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
-  try {
-    writeScriptWithAclRetry(tmpPath, content)
-    // Publish with execute permission so POSIX guards never skip a newly installed script.
-    if (process.platform !== 'win32') {
-      chmodSync(tmpPath, 0o755)
-    }
-    renameOverLockedTarget(tmpPath, scriptPath, moveLockedTargetAside)
-    observeFilePublication(scriptPath, content)
-  } finally {
-    if (existsSync(tmpPath)) {
-      try {
-        unlinkSync(tmpPath)
-      } catch {
-        // best effort
-      }
-    }
   }
 }
 
