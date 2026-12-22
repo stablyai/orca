@@ -1,3 +1,8 @@
+import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
+import { lstat, realpath } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import { doesLinkedWorktreeAdminMatchPath } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { ArchiveHookOverride } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { ArchiveProjectStore } from '../../../workspace-hooks/archive-project-env'
@@ -25,6 +30,10 @@ import {
   assertWorktreeCleanForRemoval,
   WorktreeStatusRefusal
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
+import {
+  getErrorCode,
+  type WorktreeRemovalPreflightOptions
+} from '../../../git/worktrees/worktree-operation-options'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -43,6 +52,38 @@ import {
   isOrphanCompatiblePreflightError
 } from '../paths/worktree-logic'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
+
+// The initial listing can outlive a lock change. Check just this checkout on the common path.
+export async function canReuseUnlockedListing(
+  repo: Repo,
+  checkout: GitWorktreeInfo,
+  marker?: string
+): Promise<boolean> {
+  if (!marker || checkout.locked || wslDistroForPath(repo.path)) {
+    return false
+  }
+  const admin = resolve(checkout.path, marker.slice(0, marker.lastIndexOf('#')))
+  try {
+    if (dirname(admin) !== join(repo.path, '.git', 'worktrees')) {
+      const common = await resolveGitCommonDirectory(repo.path)
+      if (
+        !common ||
+        (await realpath(dirname(admin))) !== (await realpath(join(common, 'worktrees')))
+      ) {
+        return false
+      }
+    }
+    if (!(await doesLinkedWorktreeAdminMatchPath(admin, checkout.path))) {
+      return false
+    }
+  } catch {
+    return false
+  }
+  return lstat(join(admin, 'locked')).then(
+    () => false,
+    (error: unknown) => getErrorCode(error) === 'ENOENT'
+  )
+}
 
 export async function runRegisteredArchiveHook(args: {
   repo: Repo
@@ -89,6 +130,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
   registeredWorktree: GitWorktreeInfo
   force: boolean
+  discardSubmoduleWork?: boolean
   localOptions: LocalProjectWorktreeGitOptions
   hasLocalOptions: boolean
   checkoutGuard?: Pick<AcceptedCheckoutGuard, 'gitdir'>
@@ -163,7 +205,8 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     hasLocalOptions,
     ignoredLinkedPaths,
     markerMissing,
-    guard.markerOptions
+    guard.markerOptions,
+    args.discardSubmoduleWork ?? false
   )
   return {
     refreshed,
@@ -189,13 +232,14 @@ export async function assertRegisteredLocalWorktreePreflight(
   hasLocalOptions: boolean,
   ignoredLinkedPaths: readonly string[],
   markerMissing: boolean,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
+  discardSubmoduleWork = false
 ): Promise<void> {
   try {
     if (markerOptions.forbidAnyMarker) {
       // A dead markerless worktree's admin directory can still hold initialized submodule repositories.
       if (
-        !force &&
+        !discardSubmoduleWork &&
         (await hasLinkedWorktreeSubmoduleStore(repoPath, canonicalWorktreePath, localOptions))
       ) {
         throw new Error(SUBMODULE_REMOVAL_REFUSAL)
@@ -211,21 +255,20 @@ export async function assertRegisteredLocalWorktreePreflight(
           ...localOptions,
           ...markerOptions,
           knownRemovedWorktree: worktree,
-          ignoredUntrackedPaths: ignoredLinkedPaths
+          ignoredUntrackedPaths: ignoredLinkedPaths,
+          discardSubmoduleWork
         },
         true
       )
     } else if (!markerMissing) {
-      await (hasLocalOptions
-        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, {
-            ...localOptions,
-            ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {})
-          })
-        : ignoredLinkedPaths.length > 0
-          ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, {
-              ignoredUntrackedPaths: ignoredLinkedPaths
-            })
-          : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
+      const preflightOptions: WorktreeRemovalPreflightOptions = {
+        ...(hasLocalOptions ? localOptions : {}),
+        ...(ignoredLinkedPaths.length > 0 ? { ignoredUntrackedPaths: ignoredLinkedPaths } : {}),
+        ...(discardSubmoduleWork ? { discardSubmoduleWork: true } : {})
+      }
+      await (Object.keys(preflightOptions).length > 0
+        ? assertWorktreeCleanForRemoval(canonicalWorktreePath, force, preflightOptions)
+        : assertWorktreeCleanForRemoval(canonicalWorktreePath, force))
     }
   } catch (error) {
     // A refusal names the path, which may itself contain text the orphan classifier matches.

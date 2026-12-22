@@ -51,7 +51,8 @@ export async function buildSkillDeleteRootSet(input: {
           distro,
           homeDir,
           cwd,
-          providerRootOverrides: input.providerRootOverrides
+          providerRootOverrides: input.providerRootOverrides,
+          includeManifestNames: false
         }).catch(() => []))
       ],
       // A WSL runtime is POSIX and case-sensitive even though the process is win32.

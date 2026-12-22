@@ -13,6 +13,7 @@ import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/executi
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
+  canReuseUnlockedListing,
   runRegisteredArchiveHook,
   prepareRegisteredLocalWorktreeRemoval
 } from '../../../ipc/worktrees/removal/registered-local-worktree-preflight'
@@ -55,13 +56,16 @@ export function removeRuntimeRegisteredLocalWorktree(
 ): Promise<RemoveWorktreeResult & { warning?: string }> {
   return runSerializedWorktreeRemovalAcceptance(
     args.repo.path,
-    async (): Promise<RemoveWorktreeResult & { warning?: string }> => {
+    async ({ waited }): Promise<RemoveWorktreeResult & { warning?: string }> => {
       // Recheck after queue wait: another client may already have accepted this deletion.
       if (waitForPendingWorktreeRemoval(args.target.id, undefined, args.requestedDeleteBranch)) {
         await waitForWorktreeRemovalAcceptance(args.target.id)
         return { removing: true }
       }
-      return acceptRuntimeRegisteredLocalWorktreeRemoval(args)
+      // Drop prelisted rows whenever this request waited behind another removal in the same repo.
+      return acceptRuntimeRegisteredLocalWorktreeRemoval(
+        waited ? { ...args, prelistedWorktrees: undefined } : args
+      )
     }
   )
 }
@@ -70,6 +74,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
   target: RuntimeWorktreeRemovalTarget
   registeredWorktree: GitWorktreeInfo
+  prelistedWorktrees?: readonly GitWorktreeInfo[]
   removedPushTarget: GitPushTarget | undefined
   store: RuntimeStore
   localOptions: LocalProjectWorktreeGitOptions
@@ -150,15 +155,22 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     getRepoExecutionHostId(repo)
   )
   const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
-  // The queue, hook lookup and companion checks can all outlive the initial lock state.
+  const reuse =
+    args.prelistedWorktrees &&
+    !args.isArchive &&
+    !(hooks?.scripts.archive && args.runHooks) &&
+    !localOptions.wslDistro &&
+    (await canReuseUnlockedListing(repo, registeredWorktree, args.target.checkoutGuard?.gitdir))
   const prepared = await prepareRegisteredLocalWorktreeRemoval({
     repo,
     registeredWorktree,
     force: args.force,
+    discardSubmoduleWork: args.allowUnverifiedPtyStop === true,
     localOptions,
     hasLocalOptions: args.hasLocalOptions,
     checkoutGuard: args.target.checkoutGuard,
     linkedPaths,
+    prelistedWorktrees: reuse ? args.prelistedWorktrees : undefined,
     canSkipLocked: !archiveHookRan && !archiveHookOverride
   })
   assertRuntimeWorktreeRemovalInstanceUnchanged(args.store, args.target)

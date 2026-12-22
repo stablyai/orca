@@ -9,7 +9,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import type { Bot } from '../../shared/bot-types'
 import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
-import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
 import {
@@ -39,6 +39,12 @@ import { isBotBackgroundRun, type BotBackgroundRuns } from './bot-background-run
 import { BotDispatchPlacement } from './bot-chat-dispatches'
 import { chatPaneKey } from '../../shared/agent-session/view/structured-agent-session-projection'
 import { terminalRunChatId } from './bot-chat-tree-rows'
+import {
+  automationChatOrigin,
+  automationOriginsWithoutRuns,
+  recordedAutomationChatOrigins,
+  type BotChatOriginOf
+} from './bot-chat-automation-origin'
 
 // As the chat tabs name an unnamed chat; a host string, like the tab titles it stands beside.
 const NEW_CHAT_TITLE = 'New chat'
@@ -80,6 +86,7 @@ export function botChatInputsKey(inputs: BotChatInputs): string {
     botHomes(bot).map((home) => home.sessionId),
     // Teammate Homes are titled at read time; a title change must rebuild what was built from it.
     [...teammateHomeTitlesBySession(bot)],
+    [...automationOriginsWithoutRuns(inputs.automationById)],
     activeRuns.map((run) => [
       run.id,
       run.automationId,
@@ -129,11 +136,16 @@ export type BotChatBaseBuild = {
   placement: BotDispatchPlacement
   rootOf: (sessionId: string) => string
   homeRoots: ReadonlyMap<string, BotHomeOf>
-  originBySessionId: ReadonlyMap<string, { origin: BotChatOrigin; label?: string; title?: string }>
+  originBySessionId: ReadonlyMap<string, BotChatOriginOf>
+  /** How a chat no saved run names is named by its recorded automation. */
+  originByAutomationId: ReadonlyMap<string, BotChatOriginOf>
 }
 
 type BotChatRecordRow = NonNullable<ReturnType<typeof botChatRecordRow>>
-type BotChatBasePartial = Pick<BotChatBaseBuild, 'rootOf' | 'homeRoots' | 'originBySessionId'>
+type BotChatBasePartial = Pick<
+  BotChatBaseBuild,
+  'rootOf' | 'homeRoots' | 'originBySessionId' | 'originByAutomationId'
+>
 
 /** The row a record lists as, or null for none of the bot's (another home, cleared into a successor, a
  *  background run). */
@@ -162,7 +174,8 @@ export function botChatBaseChat(
     return null
   }
   const running = resolveLineageRunningSession(store, row.id)
-  return botChatBaseChatOfRow(ctx.db, store, record, row, running, build)
+  const recorded = recordedAutomationChatOrigins(ctx.db, build, [row.id])
+  return botChatBaseChatOfRow(ctx.db, store, record, row, running, build, recorded)
 }
 
 function botChatBaseChatOfRow(
@@ -172,7 +185,8 @@ function botChatBaseChatOfRow(
   row: BotChatRecordRow,
   /** The chat's lineage walked once, for its live session and its end. */
   running: LineageRunningSession,
-  build: BotChatBasePartial
+  build: BotChatBasePartial,
+  recorded: ReadonlyMap<string, BotChatOriginOf>
 ): BotChatBaseChat {
   const party = localSessionParty(running, parties, store)
   const worker = party !== undefined && party?.terminalHandle !== null
@@ -187,7 +201,9 @@ function botChatBaseChatOfRow(
   // Only the owner's Home is the Home row here; a teammate's lists by its own name until a viewer's
   // projection makes it theirs.
   const ownerHome = row.homeOf === 'owner'
-  const origin = ownerHome ? { origin: 'home' as const } : build.originBySessionId.get(row.id)
+  const origin = ownerHome
+    ? { origin: 'home' as const }
+    : (build.originBySessionId.get(row.id) ?? recorded.get(row.id))
   const preview = botChatPreviewText(row.lastSaid ?? row.lastAsked ?? '')
   return {
     chatId: row.id,
@@ -222,19 +238,13 @@ export function buildBotChatBase(
   const root = store ? createCanonicalOrcaSessionResolver(store) : (id: string) => id
   const rootOf = (id: string): string => (isOrcaSessionId(id) ? root(id) : id)
   const homeRoots = botHomeRoots(inputs.bot, rootOf)
-  const originBySessionId = new Map<
-    string,
-    { origin: BotChatOrigin; label?: string; title?: string }
-  >()
+  const originByAutomationId = automationOriginsWithoutRuns(inputs.automationById)
+  const originBySessionId = new Map<string, BotChatOriginOf>()
   const terminalChats = new Set<string>()
   for (const run of inputs.runs) {
     const automation = inputs.automationById.get(run.automationId)
     if (run.chatSessionId && automation) {
-      originBySessionId.set(rootOf(run.chatSessionId), {
-        origin: 'automation',
-        label: automation.name,
-        title: automation.name
-      })
+      originBySessionId.set(rootOf(run.chatSessionId), automationChatOrigin(automation))
     } else if (automation) {
       terminalChats.add(terminalRunChatId(run.id))
     }
@@ -251,7 +261,7 @@ export function buildBotChatBase(
   )
   const chats = new Map<string, BotChatBaseChat>()
   const sessionOfChat = new Map<string, string>()
-  const partial = { rootOf, homeRoots, originBySessionId }
+  const partial = { rootOf, homeRoots, originBySessionId, originByAutomationId }
   if (store) {
     const rows = homeRecords.flatMap((record) => {
       const row = botChatBaseRow(ctx, inputs.bot, record, partial)
@@ -265,8 +275,10 @@ export function buildBotChatBase(
         running.kind === 'here' && isOrcaSessionId(running.sessionId) ? [row.id] : []
       )
     )
+    const chatIds = rows.map(({ row }) => row.id)
+    const recorded = recordedAutomationChatOrigins(ctx.db, partial, chatIds)
     for (const { record, row, running } of rows) {
-      const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial)
+      const chat = botChatBaseChatOfRow(parties, store, record, row, running, partial, recorded)
       chats.set(chat.chatId, chat)
       sessionOfChat.set(chat.chatId, record.sessionId)
     }
@@ -315,9 +327,7 @@ export function buildBotChatBase(
     sessionOfChat,
     sessionByPaneKey,
     placement,
-    rootOf,
-    homeRoots,
-    originBySessionId
+    ...partial
   }
 }
 

@@ -185,9 +185,8 @@ export function readDesktopWorktreeCatalog(
     runtimeKey,
     {
       kind: 'desktop',
-      // Keep the adaptive TTL when there is no fingerprint to verify, especially for large repos.
-      maxAgeMs: verifyNow && known?.observation.adminFingerprint ? 0 : maxAgeMs,
-      failureMaxAgeMs: maxAgeMs,
+      maxAgeMs,
+      verifyNow,
       ...(verifier ? { verifier } : {}),
       ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
     },
@@ -197,7 +196,7 @@ export function readDesktopWorktreeCatalog(
           repo.path,
           gitOptions,
           { family: 'catalog', reason: 'desktop-catalog', cache: 'refresh' },
-          () => listRepoWorktreesForDetectedScan(repo, gitOptions)
+          () => listRepoWorktreesForDetectedScan(repo, gitOptions, verifyNow)
         )
         return worktrees.length > 0 ? { kind: 'rows', worktrees } : { kind: 'true-empty' }
       },

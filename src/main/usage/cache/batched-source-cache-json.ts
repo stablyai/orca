@@ -32,7 +32,8 @@ function appendBatch(sources: unknown[], text: string): boolean {
 
 export async function parseBatchedSourceCacheJson<T>(
   chunks: AsyncIterable<string>,
-  ref: Pick<UsageSourceCacheRef, 'schemaVersion' | 'worktreeFingerprint'>
+  ref: Pick<UsageSourceCacheRef, 'schemaVersion' | 'worktreeFingerprint'>,
+  getIntegrityHeader?: () => string | undefined
 ): Promise<T | null> {
   const assembler = new Assembler<T>()
   const reader = createJsonTokenReader((token) => assembler.consume(token))
@@ -52,8 +53,11 @@ export async function parseBatchedSourceCacheJson<T>(
       }
       if (!sources) {
         const fingerprint = JSON.stringify(ref.worktreeFingerprint)
-        const header = `{"schemaVersion":${ref.schemaVersion},"worktreeFingerprint":${fingerprint},"sources":[`
-        if (pending.startsWith(header)) {
+        const prefix = getIntegrityHeader ? getIntegrityHeader() : '{'
+        const header =
+          prefix &&
+          `${prefix}"schemaVersion":${ref.schemaVersion},"worktreeFingerprint":${fingerprint},"sources":[`
+        if (header && pending.startsWith(header)) {
           reader.write(header)
           pending = pending.slice(header.length)
           if (Array.isArray(assembler.current)) {

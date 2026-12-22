@@ -1,10 +1,10 @@
-import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import {
+  listWorktreeGraph,
+  listWorktreesStrict
+} from '../../git/worktrees/catalog/worktree-listing'
 import { preserveFolderUpgradeWorktreePathAsync } from '../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import {
-  listRepoWorktreeGraph,
-  createFolderWorktree
-} from '../../workspaces/catalog/repo-worktrees'
+import { createFolderWorktree } from '../../workspaces/catalog/repo-worktrees'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { composeWorktreeId } from '../../../shared/worktree/id'
@@ -77,15 +77,16 @@ export async function listCleanupGitWorktrees(
     gitWorktrees: await withWorkspaceCleanupTimeout(
       async (signal) => {
         const options = { ...localGitOptions, signal }
-        if (catalogCheck === 'fresh') {
-          // A removal must not join a listing that began before this recheck.
-          const rows = await listWorktreesStrict(repo.path, options)
-          return preserveFolderUpgradeWorktreePathAsync(repo, rows)
+        if (catalogCheck !== 'fresh') {
+          const rows = await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)
+          if (rows) {
+            return rows
+          }
         }
-        return (
-          (await readSharedLocalCatalog(store, repo, localGitOptions, catalogCheck)) ??
-          listRepoWorktreeGraph(repo, options)
-        )
+        // Never join a raw listing started before this lock check.
+        const list = catalogCheck === 'fresh' ? listWorktreesStrict : listWorktreeGraph
+        const rows = await list(repo.path, options)
+        return preserveFolderUpgradeWorktreePathAsync(repo, rows)
       },
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
       'Timed out listing worktrees.',
