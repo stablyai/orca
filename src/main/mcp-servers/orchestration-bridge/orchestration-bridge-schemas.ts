@@ -41,20 +41,33 @@ const ODD_BLANK = /[\u1680\u2000-\u200a\u2028\u2029\u205f\u2800]/u
 // Egyptian format controls draw nothing alone. Only the emoji and text styles (VS15, VS16) stay.
 // oxlint-disable-next-line no-misleading-character-class -- lone selectors are what this refuses
 const SILENT_CODE = /[\u180b-\u180d\u180f\ufe00-\ufe0d\u{13430}-\u{1345f}\u{e0100}-\u{e01ef}]/u
+// Private-use, unassigned and object-replacement characters: fonts draw many of them as nothing.
+const NO_KNOWN_LOOK = /[\p{Co}\p{Cn}\ufffc]/u
+// A digit's style selector shows only in a keycap.
+const DIGIT_STYLE = /[0-9#*](?:\ufe0e|\ufe0f(?!\u20e3))/u
 const BIDI_MARK = /[\u061c\u200e\u200f]/u
 
-/** Whether the person approving the text sees all of what the bot will read. */
+/** Whether the text is free of characters the person approving it would not see. */
 const plainText = (value: string): boolean =>
   value.isWellFormed() &&
   !ODD_BLANK.test(value) &&
   !BIDI_MARK.test(value) &&
   !SILENT_CODE.test(value) &&
+  !NO_KNOWN_LOOK.test(value) &&
+  !DIGIT_STYLE.test(value) &&
   stripHiddenPromptCharacters(value).removed === null
 
 const columnsOf = (text: string): number =>
   Array.from(text).reduce(
     (sum, character) =>
-      sum + (character === '\t' ? 8 : character > '~' ? 2 : /[A-Zmw@%]/.test(character) ? 1.5 : 1),
+      sum +
+      (character === '\t'
+        ? 8
+        : character > '~' || /[MWm@%]/.test(character)
+          ? 2
+          : /[A-Zw]/.test(character)
+            ? 1.5
+            : 1),
     0
   )
 

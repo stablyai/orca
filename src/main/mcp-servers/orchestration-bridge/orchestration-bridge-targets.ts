@@ -42,10 +42,14 @@ export class OrchestrationBridgeTargets {
     if (!bot || ruleId === null) {
       throw new BridgeRefusal('not_allowed', 'This workspace may not message that bot.')
     }
+    return { bot, ruleId }
+  }
+
+  /** Asked only of a new message: one already sent still returns its receipt. */
+  assertNotPaused({ bot }: BridgeTarget): void {
     if (bot.paused) {
       throw new BridgeRefusal('not_allowed', 'That bot is paused, so it takes no messages now.')
     }
-    return { bot, ruleId }
   }
 
   newestMessage(): number {

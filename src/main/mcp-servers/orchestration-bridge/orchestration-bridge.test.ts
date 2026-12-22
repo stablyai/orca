@@ -110,6 +110,11 @@ describe('what the model may send', () => {
     ['words that wrap past the dialog', { body: `${'a'.repeat(21)} `.repeat(50) }],
     ['selectors riding on Chinese text', { body: '你\u{E0121}好\u{E0122}' }],
     ['a selector on an ideograph', { body: '你\uFE00' }],
+    ['object replacements in the body', { body: 'Build is green.\ufffc' }],
+    ['object replacements in the subject', { subject: 'Spawn\ufffc' }],
+    ['private-use characters', { body: 'Build is green.\uf871' }],
+    ['unassigned characters', { subject: 'Spawn\u0378' }],
+    ['a style selector on a digit', { body: 'Wave 1\ufe0e' }],
     ['Egyptian format controls', { body: 'a\u{13430}b' }],
     ['a subject the dialog would tidy', { subject: 'Spawn  point' }],
     ['blank braille', { body: 'a\u2800b' }],
@@ -309,6 +314,34 @@ describe('the approval', () => {
     ;(await nextQuestion()).answer('allowed')
     expect(JSON.parse((await sending).text)).toMatchObject({ duplicate: true })
     expect(outcomes()).toEqual(['authorized', 'duplicate'])
+  })
+
+  it('returns the receipt of a sent message after its bot is paused', async () => {
+    const { call } = await open()
+    const sending = call('orca_send_message', message())
+    ;(await nextQuestion()).answer('allowed')
+    const { messageId } = JSON.parse((await sending).text)
+    vi.spyOn(f.runtime.bots, 'list').mockReturnValue(
+      f.runtime.bots.list().map((bot) => ({ ...bot, paused: true }))
+    )
+    expect(JSON.parse((await call('orca_send_message', message())).text).messageId).toBe(messageId)
+  })
+
+  it('never tells a retry that joined a stored send that nothing was sent', async () => {
+    const { call } = await open()
+    vi.spyOn(f.runtime, 'notifyMessageArrived').mockImplementation(() => {
+      throw new Error('no waiter')
+    })
+    const begin = vi.spyOn(f.db, 'beginMutationReceipt')
+    const sending = call('orca_send_message', message())
+    const { answer } = await nextQuestion()
+    const joined = call('orca_send_message', message())
+    await vi.waitFor(() => expect(begin).toHaveBeenCalledTimes(2))
+    answer('allowed')
+    expect((await sending).text).toMatch(/^outcome_unknown: /)
+    expect((await joined).text).toMatch(/^outcome_unknown: /)
+    expect(f.asked).toHaveLength(1)
+    expect(f.rows()).toHaveLength(1)
   })
 
   it('refuses a paused bot without asking anyone', async () => {

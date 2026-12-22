@@ -194,15 +194,17 @@ export class OrchestrationBridgeOperations {
     }
     const digestFor = ({ bot }: BridgeTarget): string =>
       approvalDigest({ sessionId: grant.sessionId, resolvedTo: `bot:${bot.name}`, ...of })
-    /** The newest message before the approved send; null until the person said yes. */
-    let authorizedAfter: number | null = null
+    let authorized = false
+    let newestBefore: number | null = null
     try {
       this.deps.assertMayAct(grant)
       const target = of.target()
       event.resolvedTo = `bot:${target.bot.name}`
       event.policyRuleId = target.ruleId
       const live = AbortSignal.any([signal, grant.signal])
+      newestBefore = this.targets.newestMessage()
       const approve = async (): Promise<void> => {
+        this.targets.assertNotPaused(target)
         const approval = await this.deps.approvals.request(
           {
             sessionId: grant.sessionId,
@@ -218,15 +220,15 @@ export class OrchestrationBridgeOperations {
         }
         this.deps.assertMayAct(grant)
         const now = of.target()
+        this.targets.assertNotPaused(now)
         if (now.bot.id !== target.bot.id || !approval.consume(digestFor(now))) {
           throw new BridgeRefusal(
             'not_allowed',
             'The approval no longer matches, so nothing was sent.'
           )
         }
-        const newest = this.targets.newestMessage()
         this.record({ ...event, outcome: 'authorized' })
-        authorizedAfter = newest
+        authorized = true
       }
       const receipt = Receipt.parse(
         await dispatchApproved(this.deps.runtime, grant, {
@@ -240,11 +242,7 @@ export class OrchestrationBridgeOperations {
       event.messageId = receipt.message?.id
       this.recordAfterEffect({
         ...event,
-        outcome: receipt.duplicate
-          ? 'duplicate'
-          : authorizedAfter === null
-            ? 'replayed'
-            : 'completed'
+        outcome: receipt.duplicate ? 'duplicate' : authorized ? 'completed' : 'replayed'
       })
       return {
         messageId: receipt.message?.id ?? null,
@@ -253,15 +251,21 @@ export class OrchestrationBridgeOperations {
         ...(receipt.duplicate ? { duplicate: true } : {})
       }
     } catch (error) {
-      const refusal =
-        authorizedAfter !== null && this.targets.mayHaveStored(of.body, authorizedAfter)
-          ? new BridgeRefusal(
-              'outcome_unknown',
-              'Orca failed after the person approved, and the bot may already have the message. Do not send it again.'
-            )
-          : error instanceof BridgeRefusal
-            ? error
-            : new BridgeRefusal('send_failed', 'Orca could not send the message.')
+      const cause =
+        error instanceof BridgeRefusal
+          ? error
+          : new BridgeRefusal('send_failed', 'Orca could not send the message.')
+      // `send_failed` before any yes here can be a retry that joined the approved call.
+      const mayHaveSent =
+        newestBefore !== null &&
+        (authorized || cause.code === 'send_failed') &&
+        this.targets.mayHaveStored(of.body, newestBefore)
+      const refusal = mayHaveSent
+        ? new BridgeRefusal(
+            'outcome_unknown',
+            'Orca failed after the person approved, and the bot may already have the message. Do not send it again.'
+          )
+        : cause
       this.recordAfterEffect({
         ...event,
         outcome: refusal.code === 'outcome_unknown' ? 'unknown' : 'refused',
