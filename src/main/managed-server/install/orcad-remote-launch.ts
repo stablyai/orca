@@ -128,7 +128,7 @@ export function orcadLaunchCommand(
       '{ { command mv -f "$orcad_pbt" "$orcad_pid-boot" && { rm -f "$orcad_dbb" || :; }; } || { if [ -e "$orcad_dbb" ]; then command mv -f "$orcad_dbb" "$orcad_data_boot"; else rm -f "$orcad_data_boot"; fi; false; }; }; } 2>&1 ) || ' +
       'orcad_launch_fail "could not write launch markers under $orcad_ud: ${orcad_we:-unknown error}"; ' +
       'else orcad_we=$( { rm -f "$orcad_pid-boot" "$orcad_data_boot"; } 2>&1 ) || orcad_launch_fail "could not remove launch markers under $orcad_ud: $orcad_we"; fi; } &&',
-    `: > ${readiness} || orcad_launch_fail "could not write $orcad_sd/${ORCAD_READINESS_FILENAME}"; chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
+    `{ orcad_we=$( { : > ${readiness}; } 2>&1 ) || orcad_launch_fail "could not write $orcad_sd/${ORCAD_READINESS_FILENAME}: \${orcad_we:-unknown error}"; } && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
     // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),

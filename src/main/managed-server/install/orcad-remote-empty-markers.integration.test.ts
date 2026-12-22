@@ -118,14 +118,25 @@ describeOnPosix('PID marker writes', () => {
     expect(readFileSync(pidFile, 'utf8')).toBe('4242\n')
   })
 
+  const localHost = getRemoteHostPlatform(
+    process.platform === 'darwin'
+      ? process.arch === 'arm64'
+        ? 'darwin-arm64'
+        : 'darwin-x64'
+      : process.arch === 'arm64'
+        ? 'linux-arm64'
+        : 'linux-x64'
+  )
+
   const launch = (
     detach: 'nohup' | 'setsid',
     slot: string,
-    userDataDir = join(root, '.orca')
+    userDataDir = join(root, '.orca'),
+    launchHost = host
   ): string => {
     writeFileSync(join(versionDir, 'orcad.js'), slot)
     return orcadLaunchCommand(
-      host,
+      launchHost,
       {
         remoteInstallDir: versionDir,
         nodePath: process.execPath,
@@ -165,7 +176,7 @@ describeOnPosix('PID marker writes', () => {
     const blocker = join(root, 'not-a-dir')
     const userDataDir = join(blocker, 'profile')
     writeFileSync(blocker, 'x')
-    const command = launch('nohup', 'process.exit(0)', userDataDir)
+    const command = launch('nohup', 'process.exit(0)', userDataDir, localHost)
     const result = spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
     expect(result.status).not.toBe(0)
     expect(result.stderr).toContain(`could not write launch markers under ${userDataDir}`)
