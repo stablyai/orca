@@ -8,16 +8,11 @@ import {
   type WindowOwnershipView,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
-import { splitSelectionOf } from '../../../shared/window-ownership/window-split-selection'
 import { getActiveSidebarWorkspaceId } from '../../../shared/workspace/identity/workspace-scope'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
-import {
-  resolveWorkspaceShareForKey,
-  type SplitWorkspaceShareContext
-} from './browser-workspace-ownership-predicate'
 import { buildCanDropHelpers } from './runtime-rehydration-write-gate'
 import type { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import {
@@ -30,6 +25,7 @@ import {
   mergeOwnedWorkspaceMaps,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 export { type WorkspaceOwnerLookup } from './window-view-record-fence'
@@ -56,28 +52,6 @@ export type FencedWindowViewUpdate = {
   readonly activeWorkspace?: WindowOwnershipView['activeWorkspace']
   readonly activeRepoId?: WindowOwnershipView['activeRepoId']
   readonly split?: WindowOwnershipView['split']
-}
-
-/** A window sharing a workspace keeps its own split in front; the desktop record holds the owner's. */
-export function withSharedSplitSelection(
-  update: FencedWindowViewUpdate | null,
-  activeGroups: Readonly<Record<string, unknown>> | undefined,
-  splitShare: SplitWorkspaceShareContext | undefined,
-  ownsWorkspace: (ws: string) => boolean
-): FencedWindowViewUpdate | null {
-  if (!splitShare || !activeGroups) {
-    return update
-  }
-  for (const [ws, groupId] of Object.entries(activeGroups)) {
-    if (typeof groupId !== 'string' || ownsWorkspace(ws)) {
-      continue
-    }
-    const share = resolveWorkspaceShareForKey(splitShare, ws)
-    if (share.kind === 'groups' && share.groupIds.has(groupId)) {
-      return { ...update, split: splitSelectionOf(groupId) }
-    }
-  }
-  return update
 }
 
 export function extractWindowSelectionUpdate(

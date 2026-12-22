@@ -310,5 +310,9 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
     fencer.fencePatch(stored, { activeGroupIdByWorktree: { [WS]: mainSplit } }, null, tabWindow)
     expect(restoredSplit(tabWindow)).toBe(left)
     expect(restoredSplit(MAIN_WINDOW_KEY)).toBe(mainSplit)
+
+    // Nor handed back to the owner while the desktop record still names one that moved out.
+    stored.activeGroupIdByWorktree = { [WS]: left }
+    expect(restoredSplit(MAIN_WINDOW_KEY)).toBeUndefined()
   })
 })

@@ -1,7 +1,6 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId,
-  type ExecutionHostId
+  normalizeExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
@@ -27,6 +26,7 @@ import {
 } from './window-view-record-fence'
 import { projectScopedWorkspacesForRead } from './window-view-session-scoped-read'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
+import { projectSplitsInFront } from './window-view-shared-split'
 
 function filterRecordByEntries<T>(
   record: Readonly<Record<string, T>> | undefined,
@@ -79,22 +79,6 @@ function projectWorkspaceTabRowsByShare<T extends { readonly id: string }>(
     }
   }
   return projected
-}
-
-/** A window sharing a workspace has its own split in front, kept in its view record. */
-function sharedSplitInFront(
-  view: WindowOwnershipView | undefined,
-  partition: ExecutionHostId,
-  ownsWorkspace: (ws: string) => boolean
-): Record<string, string> {
-  const workspace = view?.activeWorkspace
-  const groupId = view?.split?.activeGroupId
-  return workspace &&
-    groupId &&
-    workspace.hostId === partition &&
-    !ownsWorkspace(workspace.workspaceKey)
-    ? { [workspace.workspaceKey]: groupId }
-    : {}
 }
 
 /**
@@ -276,10 +260,13 @@ export function projectWindowSessionForRead(
     ...(stored.tabGroupLayouts !== undefined
       ? { tabGroupLayouts: filterRecordByKeys(stored.tabGroupLayouts, ownsWorkspace) }
       : {}),
-    activeGroupIdByWorktree: {
-      ...filterRecordByKeys(stored.activeGroupIdByWorktree, ownsWorkspace),
-      ...sharedSplitInFront(windowView, partition, ownsWorkspace)
-    },
+    activeGroupIdByWorktree: projectSplitsInFront(
+      stored.activeGroupIdByWorktree,
+      windowView,
+      partition,
+      ownsWorkspace,
+      splitShare
+    ),
     ...(stored.remoteSessionIdsByTabId !== undefined
       ? { remoteSessionIdsByTabId: filterRecordByKeys(stored.remoteSessionIdsByTabId, ownsTab) }
       : {}),

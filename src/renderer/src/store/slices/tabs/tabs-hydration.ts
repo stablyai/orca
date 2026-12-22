@@ -249,8 +249,8 @@ export function buildHydratedTabState(
 
   adoptGrouplessTabs(tabsByWorktree, groupsByWorktree, activeGroupIdByWorktree, layoutByWorktree)
 
-  // A window sharing a workspace gets its splits with main's first frame; keep the one in front for it.
-  for (const worktreeId of validWorktreeIds) {
+  // A window sharing a workspace gets its splits with main's first frame; keep the saved one in front for it.
+  for (const worktreeId of keepsEmptyGroups ? [] : validWorktreeIds) {
     const savedGroupId = session.activeGroupIdByWorktree?.[worktreeId]
     if (savedGroupId && !session.tabGroups?.[worktreeId]) {
       activeGroupIdByWorktree[worktreeId] ??= savedGroupId

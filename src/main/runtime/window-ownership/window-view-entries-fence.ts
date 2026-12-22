@@ -28,10 +28,10 @@ import {
 } from './window-view-record-fence'
 import {
   fenceWindowSessionPatch,
-  withSharedSplitSelection,
   WORKSPACE_KEYED_FIELD_SET,
   type FencedWindowViewUpdate
 } from './window-view-save-fence'
+import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
