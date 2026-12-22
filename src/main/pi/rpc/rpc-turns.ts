@@ -195,7 +195,7 @@ export class PiRpcTurns {
         return
       case 'auto_retry_end':
         this.deps.lane.apply([piRpcRetryActivity(frame)])
-        this.failure = piRpcRetryFailure(frame)
+        this.failure = piRpcRetryFailure(frame, this.failure)
         break
     }
   }
