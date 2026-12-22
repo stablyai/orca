@@ -1,10 +1,14 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type {
+  AgentJournalItemBody,
+  AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { localBotHomeFilesystem } from './bot-home'
+import { createBotMemoryRecord } from './bot-memory-record'
 import { createBotTurnContext } from './bot-turn-context'
 import { TAKEN } from './bot-turn-rules.test-fixture'
 
@@ -151,4 +155,85 @@ it.each(['emptied', 'deleted'])('a SOUL.md %s in a home that is there is sent', 
   await (how === 'emptied' ? writeFile(join(home, 'SOUL.md'), '') : rm(join(home, 'SOUL.md')))
   expect(await send()).toContain('Your SOUL.md was updated')
   expect(await send()).toBeNull()
+})
+
+describe('a turn that starts while MEMORY.md cannot be read', () => {
+  /** Its chat, one turn in; `unread` starts the next turn unread, then puts `text` in the file. */
+  async function memoryChat(memory: string) {
+    const path = join(home, 'MEMORY.md')
+    await writeFile(path, memory)
+    const record = createBotMemoryRecord(localBotHomeFilesystem)
+    const context = createBotTurnContext(
+      localBotHomeFilesystem,
+      undefined,
+      undefined,
+      undefined,
+      record
+    )
+    const rules = { block: '', name: 'Ada', delivered: true, rebuilt: false, recorded: null }
+    context.launched('chat', 'assistant', home, { soul: SOUL, memory }, true, rules, false)
+    const start = async () => {
+      context.handedOver?.('chat', HELLO)
+      const plan = await context.plan('chat', HELLO, undefined)
+      plan?.given(TAKEN)
+      return plan?.text || null
+    }
+    let sequence = 0
+    const end = async () => {
+      const turnId = `t${sequence}`
+      const edit = { file_path: path, new_string: '' }
+      const bodies: AgentJournalItemBody[] = [
+        {
+          kind: 'turn',
+          turnId,
+          state: 'completed',
+          startedAt: sequence + 1,
+          completedAt: sequence + 2
+        },
+        { kind: 'tool-call', name: 'Edit', input: edit, state: 'completed' }
+      ]
+      const items = bodies.map((body) => {
+        sequence += 1
+        return { itemId: `i${sequence}`, revision: 1, sequence, observedAt: sequence, body }
+      })
+      context.turnEnded?.('chat', turnId, async () => ({ items, openerIds: new Map() }))
+      await record.after('assistant', async () => undefined)
+    }
+    const unread = async (text: string) => {
+      await rm(path)
+      await mkdir(path)
+      const sent = await start()
+      await rm(path, { recursive: true })
+      await writeFile(path, text)
+      return sent
+    }
+    await start()
+    await end()
+    return { path, record, start, end, unread }
+  }
+
+  it('keeps a forgotten line the turn writes back', async () => {
+    const { path, record, end, unread } = await memoryChat(MEMORY)
+    expect(await record.forget('assistant', home, 'ships on Fridays', { kind: 'owner' })).toBe(true)
+    expect(await unread(MEMORY)).toBeNull()
+    await end()
+    expect(await readFile(path, 'utf8')).toContain('ships on Fridays')
+  })
+
+  it('tells the next turn of a change made meanwhile, not taking it for its own', async () => {
+    const { start, end, unread } = await memoryChat(MEMORY)
+    await unread(`${MEMORY}\n- 2026-11-02 likes tea`)
+    await end()
+    expect(await start()).toContain('likes tea')
+  })
+
+  it('still knows the lines it had, so a later change sends only its own', async () => {
+    const lines = Array.from({ length: 30 }, (_, i) => `- 2026-11-01 invented fact ${i}`).join('\n')
+    const { start, unread } = await memoryChat(lines)
+    await writeFile(join(home, 'SOUL.md'), 'Watch the invented releases.')
+    expect(await unread(`${lines}\n- 2026-11-02 likes tea`)).toContain('invented releases')
+    const sent = await start()
+    expect(sent).toContain('likes tea')
+    expect(sent).not.toContain('invented fact')
+  })
 })

@@ -47,7 +47,8 @@ export type BotTurnGiven = BotTurnSkills & {
   personTurns: string | null
   /** True once a turn carrying first-run rules was actually taken in this conversation. */
   firstRunRulesGiven: boolean
-  /** The record's version when `memory` was set: a change since by another writer is outside. */
+  /** The record's version when `memory` was set, or when a turn started that could not read the file: a
+   *  change since by another writer is outside. */
   memoryRecord: number
   /** MEMORY.md when the running turn started; null: unchecked, so nothing it holds is the turn's. */
   memoryAtStart: string | null
@@ -213,7 +214,8 @@ export function botTurnHomeUpdate(
           ? null
           : { memory: files.memory, topics: topicsRead, version: memoryRecord },
       topicsAtStart: files.memory === undefined ? null : botMemoryTopicsKey(topicsRead),
-      ...(entry.topics ? {} : { topics })
+      ...(entry.topics ? {} : { topics }),
+      ...(files.memory === undefined ? { memoryRecord } : {})
     },
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
