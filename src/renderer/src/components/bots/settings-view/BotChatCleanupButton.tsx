@@ -11,8 +11,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import { getIntlLocale } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ClosedBotChat } from '../../../../../shared/rpc-contract/bots-params'
@@ -21,6 +20,7 @@ type Preview = { previewId: string; chats: ClosedBotChat[] }
 
 export function BotChatCleanupButton({ bot, disabled }: { bot: Bot; disabled: boolean }) {
   const t = useTranslate()
+  const locale = useIntlLocale()
   const [open, setOpen] = useState(false)
   const [hours, setHours] = useState('24')
   const [busy, setBusy] = useState(false)
@@ -170,7 +170,7 @@ export function BotChatCleanupButton({ bot, disabled }: { bot: Bot; disabled: bo
                     <span className="min-w-0">
                       <span className="block truncate">{row.title || row.id}</span>
                       <span className="block break-all text-xs text-muted-foreground">
-                        {new Date(row.lastActivityAt).toLocaleString(getIntlLocale())} · {row.id}
+                        {new Date(row.lastActivityAt).toLocaleString(locale)} · {row.id}
                       </span>
                     </span>
                   </label>
