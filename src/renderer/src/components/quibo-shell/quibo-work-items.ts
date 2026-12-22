@@ -1,7 +1,8 @@
 import type {
   QuiboApprovalItem,
   QuiboEngineTicket,
-  QuiboOrgSnapshot
+  QuiboOrgSnapshot,
+  QuiboOrgSummary
 } from '../../../../shared/quibo/control-room-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
@@ -58,59 +59,122 @@ function sourceOf(
     : null
 }
 
-export function collectQuiboWorkItems({
-  allMachines,
-  fleet,
-  loaded,
-  physicalComputers
-}: {
+type WorkItemsInput = {
   allMachines: boolean
   fleet: readonly QuiboMachineOverview[]
   loaded: QuiboLoadedSnapshot | null
   physicalComputers: readonly QuiboComputerOption[]
-}): QuiboWorkItems {
-  const origins: SnapshotOrigin[] =
-    // Until a machine's snapshot arrives, the selected computer's own snapshot is the best known.
-    allMachines && fleet.some((entry) => entry.snapshot)
-      ? fleet.flatMap(({ snapshot, computer, health }) =>
-          snapshot ? [{ snapshot, computerId: computer.id, hostname: health?.hostname }] : []
-        )
-      : loaded
-        ? [loaded]
-        : []
+}
 
-  const perOrigin = origins.map((origin) => {
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+// Why: engine ids are UUIDs that computers sharing or syncing an engine report alike; any other id is only unique per engine.
+function itemIdentity({ computerId, snapshot }: SnapshotOrigin, id: string): string {
+  return UUID.test(id) ? id.toLowerCase() : JSON.stringify([computerId, snapshot.org.name, id])
+}
+
+function dedupe<T>(
+  entries: readonly { identity: string; item: T }[],
+  isBetter: (candidate: T, current: T) => boolean
+): T[] {
+  const byIdentity = new Map<string, T>()
+  for (const { identity, item } of entries) {
+    const current = byIdentity.get(identity)
+    if (current === undefined || isBetter(item, current)) {
+      byIdentity.set(identity, item)
+    }
+  }
+  return [...byIdentity.values()]
+}
+
+function listOrigins({ allMachines, fleet, loaded }: WorkItemsInput): SnapshotOrigin[] {
+  // Until a machine's snapshot arrives, the selected computer's own snapshot is the best known.
+  if (allMachines && fleet.some((entry) => entry.snapshot)) {
+    return fleet.flatMap(({ snapshot, computer, health }) =>
+      snapshot ? [{ snapshot, computerId: computer.id, hostname: health?.hostname }] : []
+    )
+  }
+  return loaded ? [loaded] : []
+}
+
+function collectFromOrigins(
+  origins: readonly SnapshotOrigin[],
+  physicalComputers: readonly QuiboComputerOption[]
+): QuiboWorkItems {
+  const ticketEntries: { identity: string; item: QuiboSourcedTicket }[] = []
+  const approvalEntries: { identity: string; item: QuiboSourcedApproval }[] = []
+  const coveredTickets = new Set<string>()
+  const identityByTicket = new Map<QuiboSourcedTicket, string>()
+
+  for (const origin of origins) {
     const source = sourceOf(origin, physicalComputers)
     const keyFor = (id: string): string => `${origin.computerId}:${id}`
-    const tickets = origin.snapshot.tickets.map((ticket) => ({
-      ...ticket,
-      key: keyFor(ticket.id),
-      source
-    }))
-    const approvals = origin.snapshot.approvals.map((approval) => ({
-      ...approval,
-      key: keyFor(approval.id),
-      source,
-      ticket: tickets.find((ticket) => ticket.id === approval.ticketId) ?? null
-    }))
-    const needsHumanTickets = tickets.filter(
-      (ticket) => ticket.status === 'needs-approval' || ticket.status === 'needs-owner'
-    )
-    const approvalTicketIds = new Set(approvals.map((approval) => approval.ticketId))
-    return {
-      tickets,
-      approvals,
-      needsHumanTickets,
-      gateTickets: needsHumanTickets.filter((ticket) => !approvalTicketIds.has(ticket.id))
+    const ticketById = new Map<string, QuiboSourcedTicket>()
+    for (const ticket of origin.snapshot.tickets) {
+      const item = { ...ticket, key: keyFor(ticket.id), source }
+      const identity = itemIdentity(origin, ticket.id)
+      ticketById.set(ticket.id, item)
+      identityByTicket.set(item, identity)
+      ticketEntries.push({ identity, item })
     }
-  })
-
-  return {
-    tickets: perOrigin.flatMap((o) => o.tickets),
-    approvals: perOrigin.flatMap((o) => o.approvals),
-    needsHumanTickets: perOrigin.flatMap((o) => o.needsHumanTickets),
-    gateTickets: perOrigin.flatMap((o) => o.gateTickets)
+    for (const approval of origin.snapshot.approvals) {
+      coveredTickets.add(itemIdentity(origin, approval.ticketId))
+      approvalEntries.push({
+        identity: itemIdentity(origin, approval.id),
+        item: {
+          ...approval,
+          key: keyFor(approval.id),
+          source,
+          ticket: ticketById.get(approval.ticketId) ?? null
+        }
+      })
+    }
   }
+
+  const tickets = dedupe(ticketEntries, (a, b) => Date.parse(a.updatedAt) > Date.parse(b.updatedAt))
+  // Why: keep the copy the user can act on, since one computer's token may be read-only.
+  const approvals = dedupe(approvalEntries, (a, b) => a.canDecide && !b.canDecide)
+  const needsHumanTickets = tickets.filter(
+    (ticket) => ticket.status === 'needs-approval' || ticket.status === 'needs-owner'
+  )
+  return {
+    tickets,
+    approvals,
+    needsHumanTickets,
+    gateTickets: needsHumanTickets.filter(
+      (ticket) => !coveredTickets.has(identityByTicket.get(ticket) ?? '')
+    )
+  }
+}
+
+export function collectQuiboWorkItems(input: WorkItemsInput): QuiboWorkItems {
+  return collectFromOrigins(listOrigins(input), input.physicalComputers)
+}
+
+/** How many rows the Needs you list shows for these items. */
+export function countNeedsYou({ approvals, gateTickets }: QuiboWorkItems): number {
+  return approvals.length + gateTickets.length
+}
+
+/** All Machines org summaries, with badges counted from the same items as the Needs you list. */
+export function withFleetNeedsYouCounts(
+  orgs: readonly QuiboOrgSummary[],
+  input: WorkItemsInput
+): QuiboOrgSummary[] {
+  if (!input.allMachines || input.fleet.length === 0) {
+    return [...orgs]
+  }
+  const otherOrgs = input.fleet.flatMap(({ computer, otherOrgSnapshots }) =>
+    otherOrgSnapshots.map((snapshot) => ({ snapshot, computerId: computer.id }))
+  )
+  const items = collectFromOrigins([...listOrigins(input), ...otherOrgs], input.physicalComputers)
+  const counts = new Map<string, number>()
+  for (const { source } of [...items.approvals, ...items.gateTickets]) {
+    if (source) {
+      counts.set(source.orgName, (counts.get(source.orgName) ?? 0) + 1)
+    }
+  }
+  return orgs.map((org) => ({ ...org, needsYouCount: counts.get(org.name) ?? 0 }))
 }
 
 /** The ticket Tasks launches by id; without one owning computer it has no source, so it is not acted on. */

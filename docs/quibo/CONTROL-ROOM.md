@@ -98,9 +98,9 @@ tickets and approvals, and shows one health card per computer. Click a card titl
 
 ![Home with All Machines selected](images/control-room-all-machines.png)
 
-Only Home and the Fleet Tree combine computers. **Needs you**, **Tasks** and the buttons use a single
-computer: the first remote one, or this one if there is none. Pick the computer itself before you
-approve or resume.
+Home, **Needs you**, its badges and the Fleet Tree combine computers. An item that two computers get
+from the same engine is listed and counted once. Approve and Resume act on the computer the item came
+from. **Tasks** uses a single computer: the first remote one, or this one if there is none.
 
 ## Status bar and health
 

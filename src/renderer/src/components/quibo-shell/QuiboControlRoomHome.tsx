@@ -9,7 +9,7 @@ import type {
 } from '../../../../shared/quibo/control-room-types'
 import { ControlRoomBottomCards } from './ControlRoomBottomCards'
 import { QuiboSourceActionButton } from './QuiboSourceActionButton'
-import type { QuiboSourcedApproval, QuiboWorkItems } from './quibo-work-items'
+import { countNeedsYou, type QuiboSourcedApproval, type QuiboWorkItems } from './quibo-work-items'
 import type {
   QuiboAutomationSummary,
   QuiboClaudeLimits,
@@ -85,7 +85,9 @@ export function QuiboControlRoomHome({
   const t = useTranslate()
   const { tickets, approvals, needsHumanTickets, gateTickets } = workItems
   const showComputer = Boolean(activeComputer.isAllMachines) && (fleet?.length ?? 0) > 1
-  const needsYouCount = Math.max(approvals.length, needsHumanTickets.length)
+  const needsYouCount = activeComputer.isAllMachines
+    ? countNeedsYou(workItems)
+    : Math.max(approvals.length, needsHumanTickets.length)
   const shownApprovals = approvals.slice(0, 3)
   const shownGateTickets = gateTickets.slice(0, 3 - shownApprovals.length)
   const hostDisplay = activeComputer.isAllMachines

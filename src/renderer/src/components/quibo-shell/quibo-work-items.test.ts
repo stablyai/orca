@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { QuiboOrgSnapshot } from '../../../../shared/quibo/control-room-types'
 import type { QuiboComputerOption, QuiboMachineOverview } from './quibo-shell-types'
-import { collectQuiboWorkItems, taskLaunchTicket } from './quibo-work-items'
+import {
+  collectQuiboWorkItems,
+  countNeedsYou,
+  taskLaunchTicket,
+  withFleetNeedsYouCounts
+} from './quibo-work-items'
 
 function computer(id: string): QuiboComputerOption {
   return {
@@ -74,6 +79,7 @@ function overview(id: string, orgName: string): QuiboMachineOverview {
     health: null,
     orgs: [],
     snapshot: snapshot(orgName),
+    otherOrgSnapshots: [],
     claudeLimits: {
       fiveHourPercent: null,
       fiveHourReset: null,
@@ -126,6 +132,37 @@ describe('collectQuiboWorkItems', () => {
     })
     expect(items.approvals.map((a) => a.source)).toEqual([null])
     expect(items.gateTickets.map((ticket) => ticket.source)).toEqual([null])
+  })
+
+  it('counts an engine shared by two computers once, and separate engines apart', () => {
+    const uuid = (n: number): string => `00000000-0000-4000-8000-00000000000${n}`
+    const shared = (canDecide: boolean): QuiboOrgSnapshot => {
+      const base = snapshot('Acme')
+      return {
+        ...base,
+        tickets: base.tickets.map((ticket, i) => ({ ...ticket, id: uuid(i) })),
+        approvals: base.approvals.map((a) => ({ ...a, id: uuid(9), ticketId: uuid(0), canDecide }))
+      }
+    }
+    const input = {
+      allMachines: true,
+      fleet: [
+        { ...overview('local', 'Acme'), snapshot: shared(false) },
+        {
+          ...overview('mini', 'Acme'),
+          snapshot: shared(true),
+          otherOrgSnapshots: [snapshot('Side')]
+        },
+        overview('studio', 'Acme')
+      ],
+      loaded: null,
+      physicalComputers
+    }
+    const items = collectQuiboWorkItems(input)
+    expect(items.approvals.map((a) => a.source?.computerId)).toEqual(['mini', 'studio'])
+    expect(countNeedsYou(items)).toBe(4)
+    const orgs = [snapshot('Acme').org, snapshot('Side').org]
+    expect(withFleetNeedsYouCounts(orgs, input).map((org) => org.needsYouCount)).toEqual([4, 2])
   })
 })
 

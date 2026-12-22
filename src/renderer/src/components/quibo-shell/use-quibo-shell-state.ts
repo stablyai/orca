@@ -16,7 +16,12 @@ import type { QuiboComputerOption, QuiboSectionId } from './quibo-shell-types'
 import { buildAllMachinesOption, mergeFleetOrgs, useQuiboFleet } from './use-quibo-fleet'
 import { useQuiboMachineDetails } from './use-quibo-machine-details'
 import { useQuiboShellActions } from './use-quibo-shell-actions'
-import { collectQuiboWorkItems, type QuiboLoadedSnapshot } from './quibo-work-items'
+import {
+  collectQuiboWorkItems,
+  countNeedsYou,
+  withFleetNeedsYouCounts,
+  type QuiboLoadedSnapshot
+} from './quibo-work-items'
 
 const POLL_MS = 10_000
 const LOCAL_ID = 'local'
@@ -241,20 +246,23 @@ export function useQuiboShellState() {
     [connection, health, orgs, snapshot]
   )
 
-  const workItems = useMemo(
-    () =>
-      collectQuiboWorkItems({
-        allMachines: Boolean(activeComputer.isAllMachines),
-        fleet,
-        loaded: live.snapshot ? loaded : null,
-        physicalComputers
-      }),
+  const workItemsInput = useMemo(
+    () => ({
+      allMachines: Boolean(activeComputer.isAllMachines),
+      fleet,
+      loaded: live.snapshot ? loaded : null,
+      physicalComputers
+    }),
     [activeComputer.isAllMachines, fleet, loaded, live.snapshot, physicalComputers]
   )
+  const workItems = useMemo(() => collectQuiboWorkItems(workItemsInput), [workItemsInput])
 
   const effectiveOrgs = useMemo<QuiboOrgSummary[]>(
-    () => (activeComputer.isAllMachines ? mergeFleetOrgs(live.orgs, fleet) : live.orgs),
-    [activeComputer.isAllMachines, live.orgs, fleet]
+    () =>
+      activeComputer.isAllMachines
+        ? withFleetNeedsYouCounts(mergeFleetOrgs(live.orgs, fleet), workItemsInput)
+        : live.orgs,
+    [activeComputer.isAllMachines, live.orgs, fleet, workItemsInput]
   )
 
   const activeOrg = useMemo(
@@ -281,6 +289,9 @@ export function useQuiboShellState() {
     setSection,
     snapshot: live.snapshot,
     workItems,
+    needsYouCount: activeComputer.isAllMachines
+      ? countNeedsYou(workItems)
+      : (activeOrg?.needsYouCount ?? 0),
     health: live.health,
     healthChecking: connection === 'connected' ? healthChecking : connection === 'connecting',
     fleet,

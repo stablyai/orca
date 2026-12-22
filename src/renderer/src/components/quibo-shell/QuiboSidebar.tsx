@@ -20,6 +20,7 @@ type QuiboSidebarProps = {
   health: QuiboMachineHealth | null
   healthChecking: boolean
   lastSyncedAt: number | null
+  needsYouCount: number
   runningSessionsCount: number
   openTasksCount: number
 }
@@ -47,11 +48,11 @@ export function QuiboSidebar({
   health,
   healthChecking,
   lastSyncedAt,
+  needsYouCount,
   runningSessionsCount,
   openTasksCount
 }: QuiboSidebarProps): React.JSX.Element {
   const t = useTranslate()
-  const needsYouCount = activeOrg?.needsYouCount ?? 0
   const agentsCount = Math.max(activeOrg?.runningAgentsCount ?? 0, runningSessionsCount)
   const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
   const subtitleParts: string[] = []
