@@ -163,7 +163,9 @@ export function createInitialTerminalThroughLayoutOwner(
   worktreeId: string,
   create: () => void
 ): boolean {
-  if (runtimeEnvironmentIdUnlessTwin(getState(), worktreeId) !== null) {
+  const initial = getState()
+  const executionHostId = initial.activeWorkspaceExecutionHostId
+  if (runtimeEnvironmentIdUnlessTwin(initial, worktreeId) !== null) {
     return false
   }
   const tabId = createBrowserUuid()
@@ -173,13 +175,14 @@ export function createInitialTerminalThroughLayoutOwner(
     const state = getState()
     if (
       state.activeWorktreeId !== worktreeId ||
+      state.activeWorkspaceExecutionHostId !== executionHostId ||
       state.tabsByWorktree[worktreeId]?.length ||
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
       findPendingWorktreeCreationId(
         state.pendingWorktreeCreations,
         worktreeId,
-        state.activeWorkspaceExecutionHostId ?? undefined
+        executionHostId ?? undefined
       ) !== null ||
       hasStructuredAgentLaunchInWorktree(worktreeId)
     ) {

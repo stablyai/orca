@@ -273,20 +273,22 @@ export function pendingCreationOpensNativeChat(
 export function findPendingWorktreeCreationId(
   pendingCreations: Readonly<Record<string, PendingWorktreeCreation>> | undefined,
   worktreeId: string | null,
-  executionHostId?: ExecutionHostId
+  target?: ExecutionHostId | ((host: ExecutionHostId) => boolean)
 ): string | null {
   if (!pendingCreations || !worktreeId) {
     return null
   }
   return (
     Object.values(pendingCreations).find((entry) => {
+      if (
+        entry.status !== 'creating' ||
+        !entry.worktreeId ||
+        !worktreeIdsEqual(entry.worktreeId, worktreeId)
+      ) {
+        return false
+      }
       const host = entry.request.workspaceRunContext?.hostId ?? entry.request.executionHostId
-      return (
-        entry.status === 'creating' &&
-        entry.worktreeId !== undefined &&
-        (!executionHostId || !host || host === executionHostId) &&
-        worktreeIdsEqual(entry.worktreeId, worktreeId)
-      )
+      return !target || !host || (typeof target === 'function' ? target(host) : host === target)
     })?.creationId ?? null
   )
 }
