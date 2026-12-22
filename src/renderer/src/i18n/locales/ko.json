@@ -2306,7 +2306,8 @@
           "downloadTitle": "Bun AOT 런타임 다운로드 중",
           "disableDesc": "다시 시작하면 Orca가 표준 Electron 도우미 런타임으로 전환됩니다.",
           "readyDesc": "컴파일된 Bun AOT 런타임으로 백그라운드 도우미를 실행하려면 Orca를 다시 시작하세요.",
-          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다."
+          "downloadDesc": "이 기기용 네이티브 Bun AOT 도우미 바이너리를 가져오는 중입니다. 언제든지 취소하고 표준 런타임을 계속 사용할 수 있습니다.",
+          "pausedTitle": "Bun AOT 런타임 일시 중지됨"
         },
         "verifying": "체크섬 확인 중…",
         "stalled": "다운로드가 멈췄습니다 — {{seconds}}초 동안 수신된 데이터가 없습니다.",
@@ -2323,7 +2324,11 @@
           "memory": "메모리",
           "performance": "성능",
           "startup": "시작"
-        }
+        },
+        "bundledCopy": "내장된 네이티브 Bun AOT 런타임으로 백그라운드 도우미를 실행해 시작 속도를 높이고 메모리 사용량을 줄입니다. 다시 시작하면 적용됩니다. 끄면 Electron으로 돌아갑니다.",
+        "killSwitched": "원격 안전 정책에 따라 일시적으로 중지되었습니다. Orca는 표준 Electron 런타임을 사용합니다.",
+        "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
+        "stayOnStandard": "표준 런타임 계속 사용"
       },
       "slackQuestionCards": {
         "title": "Bots용 Slack 질문 카드",

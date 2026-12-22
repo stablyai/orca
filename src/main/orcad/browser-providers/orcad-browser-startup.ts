@@ -205,6 +205,10 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
           ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
           : () => []
       },
+      getWorktreeIdForTab: (browserPageId) =>
+        !controller.signal.aborted && provider?.isAvailable()
+          ? provider.getWorktreeIdForTab?.(browserPageId)
+          : undefined,
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,

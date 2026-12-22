@@ -93,6 +93,20 @@ describe('mirrored connector constants', () => {
     ])
     same(ComputerRegisterSchema, CloudComputerRegisterSchema, [
       register([ask, { ...ask, sealKey: 'x' }], ['s']),
+      register(
+        [
+          { ...ask, phonePass: 'a.b.c' },
+          { ...ask, phonePass: many(9, 1) }
+        ],
+        []
+      ),
+      register(
+        [
+          { ...ask, phonePass: 'x'.repeat(4096) },
+          { ...ask, phonePass: 'x'.repeat(4097) }
+        ],
+        []
+      ),
       register([], undefined),
       register([], many(200, 's')),
       register([], many(201, 's')),
