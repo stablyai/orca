@@ -207,9 +207,15 @@ export function formatMessagesForInjection(messages: MessageRow[]): string {
   return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
 }
 
-/** A Run mailbox's `check` must name its Run: a plain check reads only the terminal's newest Run. */
-export function orchestrationCheckRunFlag(mailboxHandle: string | undefined): string {
-  return mailboxHandle?.startsWith('run:') ? ` --run ${mailboxHandle.slice('run:'.length)}` : ''
+/** A `check` must name its mailbox: a plain check reads only the terminal's newest Run. */
+export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined): string {
+  if (mailboxHandle?.startsWith('run:')) {
+    return ` --run ${mailboxHandle.slice('run:'.length)}`
+  }
+  if (mailboxHandle?.startsWith('dispatch:')) {
+    return ` --dispatch ${mailboxHandle.slice('dispatch:'.length)}`
+  }
+  return ''
 }
 
 export function formatMessagePointer(
@@ -222,8 +228,8 @@ export function formatMessagePointer(
   messageIds?: readonly string[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
-  const runFlag = orchestrationCheckRunFlag(mailboxHandle)
-  const checkCommand = `${cliCommand} orchestration check${runFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
+  const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
+  const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
     return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }

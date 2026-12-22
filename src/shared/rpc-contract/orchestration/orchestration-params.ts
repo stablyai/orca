@@ -76,6 +76,8 @@ export const CheckParams = lazyZodSchema(() =>
       compatibilityQuestionAck: OptionalString,
       compatibilityCliCommand: z.enum(['orca', 'orca-ide', 'orca-dev']).optional(),
       run: OptionalString,
+      /** The worker Dispatch to read when the caller also coordinates a helper Run. */
+      dispatch: OptionalString,
       wait: OptionalBoolean,
       timeoutMs: OptionalFiniteNumber
     })
@@ -90,6 +92,12 @@ export const CheckParams = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'Choose at most one message read mode: --unread, --peek, or --all.'
+        })
+      }
+      if (params.dispatch && params.run) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose either --dispatch or --run.'
         })
       }
     })

@@ -54,6 +54,10 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
     const timeoutMs = getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms')
     const types = getPresentNonBlankStringFlag(flags, 'types')
     const run = getPresentNonBlankStringFlag(flags, 'run')
+    const dispatch = getPresentNonBlankStringFlag(flags, 'dispatch')
+    if (run && dispatch) {
+      throw new RuntimeClientError('invalid_argument', 'Choose either --dispatch or --run.')
+    }
     const ack = getPresentNonBlankStringFlag(flags, 'ack')
     await refuseAgentServerRoute('check', ctx)
     const terminal = await resolveOrchestrationTerminalHandle(flags, cwd, client, 'terminal')
@@ -76,6 +80,7 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         inject: flags.has('inject') ? true : undefined,
         compatibilityCliCommand: resolveCompatibilityCliCommand(),
         run,
+        dispatch,
         ack,
         wait: wait ? true : undefined,
         timeoutMs

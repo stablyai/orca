@@ -28,6 +28,7 @@ import { resolveWorkerReporterIdentity } from '../../../../orchestration/workers
 import {
   callerHoldsDispatchPane,
   dispatchFenced,
+  findCheckedDispatch,
   isSupersededDispatch
 } from './dispatch-mailbox-fence'
 
@@ -38,7 +39,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
       kind: 'writes',
       caller: 'terminal',
       callerPane: 'terminalPaneKey',
-      targets: { run: 'run', ack: 'message' },
+      targets: { run: 'run', dispatch: 'dispatch', ack: 'message' },
       collection: true
     },
     permission: 'workspace',
@@ -135,7 +136,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         signal
       )
       try {
-        if (!unboundOnly && (params.run || boundRun)) {
+        if (!unboundOnly && !params.dispatch && (params.run || boundRun)) {
           const result = await checkRunMailbox({
             params,
             runtime,
@@ -179,7 +180,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
           )
         }
 
-        const activeDispatch = db.getActiveDispatchForIdentity(handle, paneKey)
+        const activeDispatch = findCheckedDispatch(db, { handle, paneKey, named: params.dispatch })
         // Why: reading another pane's Dispatch mail is wrong in every mode, so peek is fenced too.
         if (activeDispatch && !callerHoldsDispatchPane(activeDispatch, paneKey)) {
           throw dispatchFenced()
@@ -193,6 +194,14 @@ export const ORCHESTRATION_CHECK_METHODS = [
         }
         const remoteAttachment =
           !activeDispatch && paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+        // A named Dispatch is read only by the worker that holds it, never replaced by another inbox.
+        if (
+          params.dispatch &&
+          !activeDispatch &&
+          remoteAttachment?.dispatch_id !== params.dispatch
+        ) {
+          throw dispatchFenced()
+        }
         if (
           remoteAttachment &&
           ((recovered && remoteAttachment.dispatch_id !== recovered.dispatchId) ||

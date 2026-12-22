@@ -1,4 +1,5 @@
 import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
+import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
 
@@ -26,6 +27,18 @@ export function callerHoldsDispatchPane(
     dispatch.assignee_pane_key === null ||
     isEquivalentPaneKey(dispatch.assignee_pane_key, paneKey)
   )
+}
+
+/** The local Dispatch a check reads: the one it named, or the caller's newest. */
+export function findCheckedDispatch(
+  db: OrchestrationDb,
+  caller: { handle: string; paneKey: string | undefined; named: string | undefined }
+): DispatchContextRow | undefined {
+  return caller.named === undefined
+    ? db.getActiveDispatchForIdentity(caller.handle, caller.paneKey)
+    : db
+        .getActiveDispatchMailboxOwners(caller.handle, caller.paneKey)
+        .find((dispatch) => dispatch.id === caller.named)
 }
 
 /** Refuse consuming reads after abandoned/stopped/failed Attempts; an empty checkpoint would let the loser keep working.
