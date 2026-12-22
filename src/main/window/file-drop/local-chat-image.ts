@@ -13,19 +13,24 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { streamCheckedDragTempSource } from './checked-drag-temp-source'
-import { DRAG_TEMP_COPY_TIMEOUT_MS, rejectOnDropAbort } from './dropped-path-preparation'
+import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../shared/file-import/native-file-drop-preparation'
+import { rejectOnDropAbort } from './dropped-path-preparation'
 
 export async function storeLocalChatImage(
   path: string,
   store: RuntimeStore,
   getAttachments: () => Promise<AgentSessionAttachmentStore | null>,
-  renderer: AbortSignal
+  renderer: AbortSignal,
+  remainingMs = DRAG_TEMP_COPY_TIMEOUT_MS
 ): Promise<string> {
   if (typeof path !== 'string' || !isAgentInlineImagePath(path)) {
     throw new Error('Expected a local chat image')
   }
   renderer.throwIfAborted()
-  const signal = AbortSignal.any([renderer, AbortSignal.timeout(DRAG_TEMP_COPY_TIMEOUT_MS)])
+  const signal = AbortSignal.any([
+    renderer,
+    AbortSignal.timeout(Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS))
+  ])
   const copy = guardWslUncPathAccess(path, async () => {
     const approved = await resolveUserNamedRegularFile(path, store)
     signal.throwIfAborted()
@@ -40,8 +45,7 @@ export async function storeLocalChatImage(
       signal.throwIfAborted()
       const attachments = await rejectOnDropAbort(getAttachments(), signal)
       if (!attachments) {
-        // Pending workspaces can accept local paths before a session store exists.
-        return path
+        throw new Error('Chat attachment storage is unavailable')
       }
       const original = parseAgentSessionAttachmentStorePath(attachments.rootDir, path)
       if (original) {

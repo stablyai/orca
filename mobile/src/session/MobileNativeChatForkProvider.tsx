@@ -1,7 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { mapWithConcurrency } from '../../../src/shared/concurrency/map-with-concurrency'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
-import { saveMobileChatImage } from './native-chat/composer/attachments/mobile-native-chat-image-attachment'
+import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
+import {
+  saveMobileChatImage,
+  NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+} from './native-chat/composer/attachments/mobile-native-chat-image-attachment'
 import { useOptionalRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_PHONE_ATTACHMENTS_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { translate } from '../i18n/mobile-i18n'
@@ -64,6 +68,7 @@ async function prepareMessageDraft(
   const attachmentSessionId =
     phoneAttachments && tab?.type === 'agent-session' ? tab.sessionId : null
   let connId: Promise<string | null> | null = null
+  let reconnectDeadline: number | undefined
   let uncopyableImages = 0
   // A message can contain more images than the host has upload slots.
   const blocks = await mapWithConcurrency(rawBlocks, 2, async (block) => {
@@ -73,16 +78,24 @@ async function prepareMessageDraft(
     if (block.type !== 'image-ref' || block.path) {
       return block
     }
-    if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && controller.client) {
+    const client = controller.client
+    if (block.url && MOBILE_DATA_IMAGE_URL_RE.test(block.url) && client) {
       try {
         if (!attachmentSessionId) {
           connId ??= controller.getActiveWorktreeConnectionId()
         }
         return {
           ...block,
-          path: await saveMobileChatImage(controller.client, block.url, {
+          path: await saveMobileChatImage(client, block.url, {
             attachmentSessionId,
-            connectionId: await connId
+            connectionId: await connId,
+            waitForReconnect: () => {
+              reconnectDeadline ??= Date.now() + NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+              return waitForRpcClientReconnected(
+                client,
+                Math.max(0, reconnectDeadline - Date.now())
+              )
+            }
           })
         }
       } catch {}

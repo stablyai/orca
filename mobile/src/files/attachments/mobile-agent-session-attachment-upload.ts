@@ -60,7 +60,8 @@ type MobileAgentSessionAttachmentRpcSender = Parameters<typeof attachmentUploadS
 
 export async function uploadMobileAgentSessionAttachment(
   client: MobileAgentSessionAttachmentRpcSender,
-  args: { sessionId: string; name: string; base64: string }
+  args: { sessionId: string; name: string; base64: string },
+  onAbortFailure?: (abort: () => Promise<unknown>) => void
 ): Promise<AgentSessionAttachmentUploadCommitResult> {
   const { uploadId } = attachmentUploadStart.interpret(
     await attachmentUploadStart.request(client, {
@@ -79,7 +80,8 @@ export async function uploadMobileAgentSessionAttachment(
       await attachmentUploadCommit.request(client, { uploadId })
     )
   } catch (error) {
-    await attachmentUploadAbort.request(client, { uploadId }).catch(() => {})
+    const abort = () => attachmentUploadAbort.request(client, { uploadId })
+    await abort().catch(() => onAbortFailure?.(abort))
     throw error
   }
 }

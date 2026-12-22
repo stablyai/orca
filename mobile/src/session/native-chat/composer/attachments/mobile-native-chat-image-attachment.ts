@@ -19,6 +19,9 @@ import type {
   PickedMobileImage
 } from '../../../../platform/media-picking/media-picker-contract'
 
+// Covers a Wi-Fi to cellular handoff or relay redial; a longer outage still ends the pick with the images already uploaded.
+export const NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS = 20_000
+
 // path belongs to the host for sending; previewUri belongs to the phone for display.
 export type PendingNativeChatImage = {
   readonly id: string
@@ -64,8 +67,20 @@ export async function saveMobileChatImage(
   const base64 = content.padEnd(Math.ceil(content.length / 4) * 4, '=')
   const extension = detectImageFileExtension(decodeBase64Bytes(base64.slice(0, 64)))
   const name = agentSessionPastedImageName(Date.now(), createNonSecureContextUuid(), extension)
+  let retryAbort: (() => Promise<unknown>) | undefined
   return withMobileImageUploadRetry(async () => {
-    const uploaded = await uploadMobileAgentSessionAttachment(client, { sessionId, name, base64 })
+    // A suspended client couldn't free its upload slot until the connection came back.
+    if (retryAbort) {
+      await retryAbort().catch(() => {})
+      retryAbort = undefined
+    }
+    const uploaded = await uploadMobileAgentSessionAttachment(
+      client,
+      { sessionId, name, base64 },
+      (abort) => {
+        retryAbort = abort
+      }
+    )
     return uploaded.path
   }, waitForReconnect)
 }

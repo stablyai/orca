@@ -59,7 +59,7 @@ export function registerDroppedPathPreparation(store: RuntimeStore, load: LoadCh
   }
   installed = true
   ipcMain.removeHandler('fs:storeLocalChatImage')
-  ipcMain.handle('fs:storeLocalChatImage', async (event, path: string) => {
+  ipcMain.handle('fs:storeLocalChatImage', async (event, path: string, remainingMs: number) => {
     if (!isFullTrustWindowSender(event.sender)) {
       throw new Error('Chat images must come from a full app window')
     }
@@ -67,7 +67,7 @@ export function registerDroppedPathPreparation(store: RuntimeStore, load: LoadCh
     const lifetime = abortWhenRendererGone(event.sender)
     try {
       const { storeLocalChatImage } = await import('./local-chat-image')
-      return await storeLocalChatImage(path, store, load, lifetime.signal)
+      return await storeLocalChatImage(path, store, load, lifetime.signal, remainingMs)
     } finally {
       lifetime.dispose()
     }

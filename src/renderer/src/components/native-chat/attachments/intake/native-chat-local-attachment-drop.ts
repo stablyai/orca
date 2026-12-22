@@ -24,6 +24,7 @@ import {
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
 } from '../../drafts/native-chat-draft-scope'
+import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -98,6 +99,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     const readable: typeof pending = []
     const refused: Exclude<IntakeRefusalInput, { kind: 'old-host' }>[] = []
     const failedNames: string[] = []
+    let imageDeadline: number | undefined
     for (const entry of pending) {
       if (isAbandoned()) {
         return
@@ -131,7 +133,12 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
           continue
         }
         if (localImage) {
-          const path = await window.api.fs.storeLocalChatImage(entry.path).catch(() => null)
+          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+          const remainingMs = Math.ceil(imageDeadline - performance.now())
+          const path =
+            remainingMs > 0
+              ? await window.api.fs.storeLocalChatImage(entry.path, remainingMs).catch(() => null)
+              : null
           if (!path) {
             failedNames.push(basename(entry.path))
             chips.drop(entry.chipId)

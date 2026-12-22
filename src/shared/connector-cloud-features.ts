@@ -105,6 +105,11 @@ export const CONNECTOR_CLOUD_BOT_SHARES_FEATURE = 'bots.shares'
  *  contract keeps it. */
 export const CONNECTOR_SHARE_NAMES_FEATURE = 'shareNames'
 
+/** Listed by an Orca that keeps a phone's own share_accept to chat, and connected only while its signed
+ *  pass counts; the cloud takes such an accept only for a machine that lists it. Its own constant, as
+ *  the cloud's contract keeps it. */
+export const CONNECTOR_SHARE_PHONES_FEATURE = 'shares.phones'
+
 /** Listed by this Orca, which keeps a reply outbox, and by a cloud that takes its `reply` events
  *  (design item 125). Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_REPLIES_OUTBOX_FEATURE = 'replies.outbox'
