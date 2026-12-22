@@ -132,7 +132,7 @@ it('writes nothing while reading, and sends only visible rows whose identity is 
     const save = (repoId: string, path: string) =>
       store.setWorktreeMeta(
         hostWorktreeTarget({ id: composeWorktreeId(repoId, path), hostId: 'local' }),
-        { displayName: repoId }
+        { displayName: repoId, instanceId: `${repoId}-identity` }
       )
     // Rows only an older build wrote: no identity, or another spelling of the listed path.
     const legacy = (repoId: string, path: string) => {
@@ -158,8 +158,11 @@ it('writes nothing while reading, and sends only visible rows whose identity is 
       repos.map((repo) => repo.id)
     )
     expect(
-      known.map((result) => [result.repoId, result.worktrees.map((worktree) => worktree.path)])
-    ).toEqual([['saved', [paths.saved]]])
+      known.map((result) => [
+        result.repoId,
+        result.worktrees.map((worktree) => [worktree.path, worktree.instanceId])
+      ])
+    ).toEqual([['saved', [[paths.saved, 'saved-identity']]]])
     expect(listKnownLocalWorktrees(store, ['legacy'])).toEqual([])
     expect(store.getAllWorktreeMeta()).toEqual(before)
     expect(written).not.toHaveBeenCalled()
