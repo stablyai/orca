@@ -139,6 +139,7 @@ export class CodexAccountRegistration {
         ? {
             ...entry,
             email: identity.email!,
+            chatgptUserId: identity.chatgptUserId,
             providerAccountId: identity.providerAccountId,
             workspaceLabel: identity.workspaceLabel,
             workspaceAccountId: identity.workspaceAccountId,
@@ -241,6 +242,7 @@ export class CodexAccountRegistration {
     const account: CodexManagedAccount = {
       id: accountId,
       email: identity.email,
+      chatgptUserId: identity.chatgptUserId,
       managedHomePath: managedHome.managedHomePath,
       managedHomeRuntime: managedHome.managedHomeRuntime,
       wslDistro: managedHome.wslDistro,

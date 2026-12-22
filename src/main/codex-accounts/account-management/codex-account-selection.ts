@@ -12,7 +12,10 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
-import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
+import {
+  hasStoredCodexSubscription,
+  matchesNamedCodexIdentity
+} from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
 import {
@@ -231,7 +234,8 @@ export class CodexAccountSelection {
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
   private adoptManagedHomeIdentities(): void {
     const settings = this.dependencies.store.getSettings()
-    let changed = false
+    let learnedUserId = false
+    let labelChanged = false
     const accounts = settings.codexManagedAccounts.map((account) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
@@ -243,13 +247,22 @@ export class CodexAccountSelection {
       } catch {
         return account
       }
+      if (
+        !account.chatgptUserId &&
+        account.signedOutAt === undefined &&
+        identity.chatgptUserId &&
+        matchesNamedCodexIdentity(identity, account)
+      ) {
+        learnedUserId = true
+        return { ...account, chatgptUserId: identity.chatgptUserId }
+      }
       if (!identity.email || !codexAuthIdentityContradictsAccount(identity, account)) {
         return account
       }
       console.warn(
         '[codex-accounts] Managed home holds a different Codex login; updating its label'
       )
-      changed = true
+      labelChanged = true
       return {
         ...account,
         email: identity.email,
@@ -259,8 +272,11 @@ export class CodexAccountSelection {
         updatedAt: Date.now()
       }
     })
-    if (changed) {
-      this.saveSettings({ codexManagedAccounts: accounts })
+    if (labelChanged || learnedUserId) {
+      this.dependencies.store.updateSettings(
+        { codexManagedAccounts: accounts },
+        { notifyListeners: labelChanged }
+      )
     }
   }
 
