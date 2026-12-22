@@ -282,6 +282,17 @@ export function dropMobileNativeChatOfflineSends(scope: string): void {
   write(scope, () => NO_SENDS)
 }
 
+/** The agent may come back in a new conversation, so what waits for it goes only when the person sends it there. */
+export function pauseMobileNativeChatOfflineSendsForGoneAgent(scope: string): void {
+  write(scope, (current) =>
+    current.some((send) => !send.paused && !send.sending)
+      ? current.map((send) =>
+          send.paused || send.sending ? send : { ...send, paused: 'agent-gone' as const }
+        )
+      : current
+  )
+}
+
 export function resumeMobileNativeChatOfflineSends(scope: string): void {
   write(scope, (current) =>
     current.some((send) => send.paused)

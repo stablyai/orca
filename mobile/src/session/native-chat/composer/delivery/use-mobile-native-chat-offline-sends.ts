@@ -18,6 +18,7 @@ import {
   beginMobileNativeChatOfflineSend,
   queueMobileNativeChatOfflineSend,
   settleMobileNativeChatOfflineSend,
+  pauseMobileNativeChatOfflineSendsForGoneAgent,
   readMobileNativeChatOfflineSends,
   removeMobileNativeChatOfflineSends,
   resumeMobileNativeChatOfflineSends,
@@ -114,6 +115,14 @@ export function useMobileNativeChatOfflineQueue(args: {
     []
   )
 
+  const agentGone = inputLockReason === 'agent-exited' || args.agentExited === true
+  useEffect(() => {
+    // Queued before the exit was known: held as one queued after it is.
+    if (agentGone && scope) {
+      pauseMobileNativeChatOfflineSendsForGoneAgent(scope)
+    }
+  }, [agentGone, scope])
+
   const head = sends[0]
   useEffect(() => {
     if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
@@ -157,9 +166,7 @@ export function useMobileNativeChatOfflineQueue(args: {
         skillOrigin: own ? own.skillOrigin : readMobileNativeChatSkillOrigin(scope),
         ...(targetSelection ? { targetSelection } : {}),
         // The agent may come back in a new conversation, so it goes only when the person sends it there.
-        ...(inputLockReason === 'agent-exited' || args.agentExited
-          ? { paused: 'agent-gone' as const }
-          : {})
+        ...(agentGone ? { paused: 'agent-gone' as const } : {})
       })
       if (!own) {
         updateMobileNativeChatDraftInputs(scope, (current) => ({
@@ -173,7 +180,7 @@ export function useMobileNativeChatOfflineQueue(args: {
       recordTerminalInputHistory(text, 'chat')
       return true
     },
-    [holding, inputLockReason, args.agentExited, readTargetSelection, scope, send]
+    [holding, agentGone, readTargetSelection, scope, send]
   )
 
   const sendNow = useCallback(

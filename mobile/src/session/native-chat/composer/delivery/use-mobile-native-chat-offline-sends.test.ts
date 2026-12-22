@@ -88,6 +88,21 @@ describe('useMobileNativeChatOfflineQueue', () => {
     expect(readMobileNativeChatOfflineSends(SCOPE)).toEqual([])
   })
 
+  it('pauses a message queued before the agent exit was known, so a new session gets it only on Resume', async () => {
+    const send = vi.fn<Send>().mockResolvedValue(true)
+    await mount('disconnected', send)
+    await act(async () => {
+      await queue?.send('before exit')
+    })
+    await act(async () => renderer?.update(createElement(Harness, { lock: 'agent-exited', send })))
+    await reconnect(send)
+
+    expect(send).not.toHaveBeenCalled()
+    expect(
+      readMobileNativeChatOfflineSends(SCOPE).map(({ text, paused }) => ({ text, paused }))
+    ).toEqual([{ text: 'before exit', paused: 'agent-gone' }])
+  })
+
   it('pauses a queued message whose send fails and holds later sends behind it until Resume', async () => {
     const send = vi.fn<Send>().mockResolvedValue(false)
     await mount('disconnected', send)
