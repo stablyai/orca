@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises'
+import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
 import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
@@ -7,6 +8,8 @@ import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
+import { parseGitLfsPointer } from '../../objects/git-lfs-pointer'
+import { readCachedLfsImage } from './git-lfs-image'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
@@ -19,7 +22,8 @@ import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
-export type GitDiffReadOptions = GitRuntimeOptions & GitDiffEncodingOptions
+export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
+export type GitDiffReadOptions = GitRuntimeOptions & GitDiffContentOptions
 
 export type GitBlobReadResult = {
   content: string
@@ -28,6 +32,8 @@ export type GitBlobReadResult = {
   utf8DiskSignature?: () => Promise<string>
   /** Unknown presence: never cache a diff whose empty side came from an incomplete read. */
   failed?: boolean
+  /** Fetching or pruning an object changes the preview without changing the index or HEAD. */
+  lfsPointer?: string
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
 }
@@ -172,7 +178,27 @@ async function readGitBlob(
   }
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
-  if (!(await hasDriver)) {
+  const useDriver = await hasDriver
+  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  if (
+    pointer &&
+    !pointer.hasExtensions &&
+    pointer.size > 0n &&
+    pointer.size <= MAX_GIT_SHOW_BYTES
+  ) {
+    const fallback = await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    const maxBytes = options.maxContentBytes
+    const image =
+      maxBytes === undefined || 4 * Math.ceil(Number(pointer.size) / 3) <= maxBytes
+        ? await readCachedLfsImage(worktreePath, pointer, options)
+        : null
+    return {
+      ...fallback,
+      lfsPointer: fallback.content,
+      ...(image ? { content: image.toString('base64'), isBinary: true } : {})
+    }
+  }
+  if (!useDriver) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }
   try {

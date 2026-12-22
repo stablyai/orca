@@ -52,8 +52,13 @@ export function codexHookEventForEphemeralThread(
     }
     state.codexHeldEphemeralStartByPaneKey.delete(paneKey)
     const prompt = readString(hookPayload, 'prompt')
+    const legacyRecap =
+      prompt?.startsWith(
+        'Write a brief catch-up for a user returning to this Codex task. In at most 40 words'
+      ) && prompt.includes('\n\nRecent conversation:\n')
     // Replay the held start so every receiver lets the new conversation take the pane.
-    return CODEX_HIDDEN_THREAD_PROMPT_PREFIXES.some((prefix) => prompt?.startsWith(prefix))
+    return legacyRecap ||
+      CODEX_HIDDEN_THREAD_PROMPT_PREFIXES.some((prefix) => prompt?.startsWith(prefix))
       ? recordFork()
       : 'SessionStart'
   }

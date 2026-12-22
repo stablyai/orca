@@ -69,8 +69,15 @@ function session(split: boolean, pinned: boolean): WorkspaceSessionState {
 }
 
 export async function setupMainOwnedWorkspace(
-  opts: { split?: boolean; pinned?: boolean; mobileAutoRestoreFitMs?: number } = {}
+  opts: {
+    split?: boolean
+    pinned?: boolean
+    mobileAutoRestoreFitMs?: number
+    canRecoverPersistentLocalPtys?: () => boolean
+    awaitLocalPtyProviderStartup?: () => Promise<void>
+  } = {}
 ) {
+  let mobileAutoRestoreFitMs = opts.mobileAutoRestoreFitMs ?? null
   let current = session(opts.split === true, opts.pinned === true)
   const written = new Set<(hostId: string | null) => void>()
   const write = (next: WorkspaceSessionState): void => {
@@ -85,6 +92,7 @@ export async function setupMainOwnedWorkspace(
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
+      getAllWorkspaceSessionPartitionIds: () => ['local'],
       onWorkspaceSessionWritten: (listener: (hostId: string | null) => void) => {
         written.add(listener)
         return () => written.delete(listener)
@@ -132,13 +140,27 @@ export async function setupMainOwnedWorkspace(
           }
           return { value: refused, persist: false }
         }),
-      getSettings: () => ({ mobileAutoRestoreFitMs: opts.mobileAutoRestoreFitMs ?? null }),
+      getSettings: () => ({ mobileAutoRestoreFitMs }),
+      updateSettings: (updates: { mobileAutoRestoreFitMs?: number | null }) => {
+        if (updates.mobileAutoRestoreFitMs !== undefined) {
+          mobileAutoRestoreFitMs = updates.mobileAutoRestoreFitMs
+        }
+      },
       persistPtyBinding: () => true,
       flushOrThrow: () => undefined
     })
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fake carries every store method a close, rename and sleep reach.
-  const runtime = new OrcaRuntimeService(store as never)
+  const runtime = new OrcaRuntimeService(
+    store as never,
+    undefined,
+    opts.canRecoverPersistentLocalPtys
+      ? { canRecoverPersistentLocalPtys: opts.canRecoverPersistentLocalPtys }
+      : undefined
+  )
+  if (opts.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(opts.awaitLocalPtyProviderStartup)
+  }
   const stopped: string[] = []
   runtime.setPtyController({
     write: () => true,
@@ -173,6 +195,7 @@ export async function setupMainOwnedWorkspace(
     handleOf,
     ptyRecord: (ptyId: string) => internals.ptysById.get(ptyId),
     session: () => current,
+    setSession: write,
     /** Binds a pane in the layout as the real spawn does, before its terminal registers. */
     bindPane: (tabId: string, leafId: string, ptyId: string) => {
       const layout = current.terminalLayoutsByTabId[tabId]!

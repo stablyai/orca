@@ -5,11 +5,10 @@ const SOCKS_VERSION = 5
 const SOCKS_NO_AUTH = 0
 const SOCKS_CONNECT = 1
 const SOCKS_DOMAIN = 3
-const MAX_HANDSHAKE_BYTES = 512
 
 export class SystemSshSocksClientSocket extends ProxyHandshakeSocket {
   private readonly connectRequest: Uint8Array
-  private handshake: Uint8Array<ArrayBufferLike> = new Uint8Array()
+  private handshake: Buffer = Buffer.alloc(0)
   private phase: 'method' | 'connect' = 'method'
 
   /** `openTransport` reaches a no-auth SOCKS5 server, such as the local end of `ssh -D`. */
@@ -27,11 +26,8 @@ export class SystemSshSocksClientSocket extends ProxyHandshakeSocket {
   }
 
   protected onHandshakeData(bytes: Buffer): void {
-    this.handshake = appendBytes(this.handshake, bytes)
-    if (this.handshake.byteLength > MAX_HANDSHAKE_BYTES) {
-      this.fail(new Error('system_ssh_socks_handshake_overflow'))
-      return
-    }
+    // The one-byte domain length bounds a partial reply. A complete reply can share a read with tunnel data.
+    this.handshake = this.handshake.length ? Buffer.concat([this.handshake, bytes]) : bytes
     if (this.phase === 'method') {
       if (this.handshake.byteLength < 2) {
         return
@@ -40,7 +36,7 @@ export class SystemSshSocksClientSocket extends ProxyHandshakeSocket {
         this.fail(new Error('system_ssh_socks_auth_rejected'))
         return
       }
-      this.handshake = this.handshake.slice(2)
+      this.handshake = this.handshake.subarray(2)
       this.phase = 'connect'
       this.send(this.connectRequest)
     }
@@ -61,8 +57,8 @@ export class SystemSshSocksClientSocket extends ProxyHandshakeSocket {
       this.fail(new Error('system_ssh_socks_connect_rejected'))
       return
     }
-    const remaining = this.handshake.slice(replyLength)
-    this.handshake = new Uint8Array()
+    const remaining = this.handshake.subarray(replyLength)
+    this.handshake = Buffer.alloc(0)
     this.finishHandshake(remaining)
   }
 }
@@ -100,14 +96,4 @@ function socksReplyLength(bytes: Uint8Array<ArrayBufferLike>): number | null {
     return bytes.byteLength >= 22 ? 22 : null
   }
   return -1
-}
-
-function appendBytes(
-  left: Uint8Array<ArrayBufferLike>,
-  right: Uint8Array<ArrayBufferLike>
-): Uint8Array<ArrayBufferLike> {
-  const combined = new Uint8Array(left.byteLength + right.byteLength)
-  combined.set(left)
-  combined.set(right, left.byteLength)
-  return combined
 }

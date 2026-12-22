@@ -11,6 +11,8 @@ import {
 } from '../automations/bot-automation-launch'
 import { createAutomationLaunchGate } from '../automations/launch/automation-launch-gate'
 import type { Automation } from '../../shared/automations/automation-definition'
+import { parseAgentSessionOperationTimestamp } from '../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { automationRunOperationId } from '../automations/launch/automation-run-operation'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
@@ -38,6 +40,15 @@ function harness(overrides?: Partial<BotRunDeliveryDependencies>) {
       runNotes.push(text)
     },
     replyInThread: async () => ({ ok: true, value: {} }),
+    postToOwner: async () => ({
+      ok: true,
+      target: {
+        source: 'lark',
+        externalId: 'cli_1:open_id:ou_owner',
+        label: 'your Feishu / Lark DM',
+        lastUsedAt: 0
+      }
+    }),
     turnForOf: async () => 'owner',
     notify: (notice) => {
       notices.push(notice)
@@ -61,7 +72,7 @@ function makeResult(overrides?: {
       bot: { botId: BOT.id, runsIn: 'new', resultsTo: { channel: 'C123' } },
       ...overrides?.automation
     },
-    run: { id: 'run-1', trigger: 'scheduled', ...overrides?.run },
+    run: { id: 'run-1', trigger: 'scheduled', createdAt: 1_700_000_000_000, ...overrides?.run },
     bot: BOT,
     target: {
       runsIn: 'new',
@@ -284,6 +295,35 @@ describe('deliverBotRunResult status table', () => {
       homeNote: null
     },
     {
+      name: 'owner delivery succeeds even when Orca Cloud is signed out',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
+      }),
+      deps: { cloudSignedOut: () => true },
+      status: 'completed',
+      alert: false,
+      homeNote: null
+    },
+    {
+      name: 'owner delivery failure fails the run and alerts owner',
+      result: makeResult({
+        automation: { bot: { botId: BOT.id, runsIn: 'new', resultsTo: 'owner' } },
+        target: { runsIn: 'new', resultsTo: 'owner', letBotReact: false }
+      }),
+      deps: {
+        postToOwner: async () => ({
+          ok: false,
+          reason: 'no_owner_connector',
+          message: 'No paired owner DM is connected.'
+        })
+      },
+      status: 'dispatch_failed',
+      alert: true,
+      homeNote: 'couldNotFinish',
+      errorMatch: /No paired owner DM is connected/
+    },
+    {
       name: 'runsIn chat with resultsTo chat and empty reply completes silently',
       result: makeResult({
         target: { runsIn: 'chat', resultsTo: 'chat', letBotReact: false },
@@ -370,5 +410,26 @@ describe('deliverBotRunResult status table', () => {
     const completion = await launched.completion
     expect(completion?.status).toBe('dispatch_failed')
     expect(released).toEqual([{ succeeded: false }])
+  })
+
+  it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
+    const messageIds: string[] = []
+    const h = harness({
+      sendToChat: async (_bot, _home, _text, _from, messageId) => {
+        messageIds.push(messageId)
+      }
+    })
+    const run = { id: 'run-chat-42', createdAt: 1_700_000_000_000 }
+    const completion = await deliverBotRunResult(
+      h.deps,
+      makeResult({
+        run,
+        target: { runsIn: 'new', resultsTo: 'chat', letBotReact: true }
+      })
+    )
+    expect(completion.status).toBe('completed')
+    const expectedId = automationRunOperationId(run, 'run-result')
+    expect(messageIds).toEqual([expectedId])
+    expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
   })
 })

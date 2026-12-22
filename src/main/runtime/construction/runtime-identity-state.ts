@@ -52,6 +52,7 @@ import { MailPointerRepointScheduler } from '../orchestration/mailbox/notificati
 import { RuntimeTerminalWaiterRegistry } from '../terminal/wait/terminal-waiter-registry'
 import { writeRefused } from '../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { TerminalIntentionalStops } from '../terminal/stop/terminal-intentional-stops'
+import { WorktreeSleepStateMap } from '../terminal/stop/worktree-terminal-sleep-key'
 import {
   TerminalRunFactsRegister,
   type TerminalSpawnCommit
@@ -206,10 +207,8 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
 
   protected readonly terminalMutationLock = new WorktreeTerminalMutationLock()
 
-  protected terminalSleepStateByHostWorktree = new Map<
-    HostScopedWorktreeKey,
-    RuntimeWorktreeTerminalSleepState
-  >()
+  protected terminalSleepStateByHostWorktree =
+    new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
 
   protected terminalSleepGeneration = 0
 
@@ -366,6 +365,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
     {
       ...this.tuiIdleEvidenceSource,
       intervalMs: TUI_IDLE_POLL_INTERVAL_MS,
+      getOutputSequence: (ptyId) => this.getPtyOutputSequence(ptyId),
       getForegroundProcess: (ptyId) => this.ptyController?.getForegroundProcess(ptyId) ?? null,
       hasCommandPainted: (ptyId) => hasTerminalCommandPainted(this.ptysById.get(ptyId) ?? {}),
       awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),
