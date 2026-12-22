@@ -90,27 +90,48 @@ it.each([
   }
 )
 
-it('rebases a queued addition on the revision recovered from another window', async () => {
+it('keeps a queued addition and revisions another window saved on both sides of the move', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+  storage.drafts.set(to, { text: 'Previously here', images: [], savedAt: 1 })
   setNativeChatComposerDraftStorageForTests(storage)
   await hydrateNativeChatComposerDrafts()
   storage.drafts.set(from, { text: 'Edited elsewhere', images: [], savedAt: 2 })
+  storage.drafts.set(to, { text: 'Destination', images: [], savedAt: 3 })
   moveNativeChatPaneDraft(move)
   appendToNativeChatComposerDraft(to, { text: 'Local' })
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
-    [to, 'Edited elsewhere\n\nLocal']
+    [to, 'Destination\n\nEdited elsewhere\n\nLocal']
   ])
-  expect(readNativeChatComposerDraft(to).text).toBe('Edited elsewhere\n\nLocal')
+  expect(readNativeChatComposerDraft(to).text).toBe('Destination\n\nEdited elsewhere\n\nLocal')
+})
+
+it('retains edits made between moves when the first transfer could not be saved', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  storage.drafts.set(from, { text: 'First', images: [], savedAt: 1 })
+  setNativeChatComposerDraftStorageForTests(storage)
+  await hydrateNativeChatComposerDrafts()
+  storage.refuseWrites = true
+  moveNativeChatPaneDraft(move)
+  appendToNativeChatComposerDraft(to, { text: 'Local' })
+  await nativeChatComposerDraftWritesSettled()
+  storage.drafts.set(from, { text: 'Edited elsewhere', images: [], savedAt: 2 })
+  storage.refuseWrites = false
+  moveNativeChatPaneDraft({ ...move, sourceTabId: 'new', targetTabId: 'third' })
+  await nativeChatComposerDraftWritesSettled()
+  expect([...storage.drafts].map(([scope, draft]) => [scope, draft.text])).toEqual([
+    ['third:11111111-1111-4111-8111-111111111111', 'Edited elsewhere\n\nLocal']
+  ])
 })
 
 it('does not revive a saved draft already moved and cleared by another window', async () => {
   const storage = createMemoryNativeChatComposerDraftStorage()
   storage.drafts.set(from, { text: 'Sent', images: [], savedAt: 1 })
+  storage.drafts.set(to, { text: 'Cleared', images: [], savedAt: 2 })
   setNativeChatComposerDraftStorageForTests(storage)
   await hydrateNativeChatComposerDrafts()
-  storage.drafts.delete(from)
+  storage.drafts.clear()
   moveNativeChatPaneDraft(move)
   await nativeChatComposerDraftWritesSettled()
   expect([...storage.drafts]).toEqual([])

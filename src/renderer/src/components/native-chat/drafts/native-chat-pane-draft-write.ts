@@ -1,11 +1,7 @@
-import { appendPromptDocumentText } from '../composer/editor/native-chat-prompt-document-text'
+import { joinPaneDrafts, rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
-  nativeChatComposerDraftLeftAfterSend,
-  sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
-} from './native-chat-composer-draft-comparison'
-import {
+  deferredRemovals,
   dirtyScopes,
   installNativeChatDraftRecord,
   nextSavedAt,
@@ -24,91 +20,46 @@ import {
 
 // The next queued edit is relative to what the user saw before the previous transaction settled.
 const written = new WeakMap<
-  CopiedPaneDraft,
-  { scope: string; input: Draft; at: number | undefined }
+  CopiedPaneDraft['origin'],
+  { scope: string; input: Draft | null; at: number | undefined }
 >()
 
-function rebase(base: Draft, input: Draft, latest: Draft | null): Draft | null {
-  if (
-    base === latest ||
-    (latest &&
-      base.text === latest.text &&
-      sameNativeChatComposerDraftDocument(base.document, latest.document) &&
-      sameNativeChatComposerDraftImages(base.images, latest.images) &&
-      base.targetSelection === latest.targetSelection)
-  ) {
-    return input
-  }
-  const extra = nativeChatComposerDraftLeftAfterSend(input, base)
-  if (!extra) {
-    return input
-  }
-  const added = extra.images.filter((image) => !latest?.images.some(({ id }) => id === image.id))
-  const kept =
-    latest?.images.filter(
-      (image) =>
-        !base.images.some(({ id }) => id === image.id) ||
-        input.images.some(({ id }) => id === image.id)
-    ) ?? []
-  const targetSelection =
-    input.targetSelection === base.targetSelection ? latest?.targetSelection : input.targetSelection
-  const before = latest?.text ?? ''
-  const text = before ? before + extra.text : extra.text.replace(/^\n\n/, '')
-  const images = [...kept, ...added]
-  if (!text && !images.length && !targetSelection) {
-    return null
-  }
-  return {
-    ...latest,
-    owner: input.owner ?? latest?.owner,
-    text,
-    images,
-    targetSelection,
-    document: appendPromptDocumentText(latest?.document, before, text),
-    pastedTextFiles: { ...latest?.pastedTextFiles, ...extra.pastedTextFiles },
-    savedAt: nextSavedAt(latest?.savedAt)
-  }
+function latestDraft(stored: Draft | null, local?: Draft): Draft | null {
+  return local && (!stored || local.savedAt > stored.savedAt) ? local : stored
 }
 
-function applyLatest(copy: CopiedPaneDraft, input: Draft, latest: Draft | null): Draft | null {
-  if (input.savedAt === copy.installedAt && !copy.merged) {
-    return (
-      latest && {
-        ...latest,
-        owner: input.owner ?? latest.owner,
-        savedAt: nextSavedAt(latest.savedAt)
-      }
-    )
-  }
-  return rebase(copy.draft, input, latest)
-}
-
-/** Only a local edit may recreate a saved source that another window already moved and cleared. */
 function resolveTransfer(
   scope: string,
-  input: Draft,
+  input: Draft | null,
   destination: Draft | null,
   sources: ReadonlyMap<string, unknown>,
   retire: ReadonlyMap<string, CopiedPaneDraft>
 ): Draft | null {
-  let confirmed: CopiedPaneDraft | undefined
-  let found = false
+  const last = [...retire.values()].at(-1)
+  if (!last) {
+    return input
+  }
+  const previous = written.get(last.origin)
+  const stored =
+    previous && previous.scope !== scope
+      ? parseStoredNativeChatComposerDraft(sources.get(previous.scope))
+      : destination
+  const committed = previous && previous.at === stored?.savedAt
+  let incoming: Draft | null = null
+  let pending: Draft | undefined
   for (const [key, copy] of retire) {
     const source = parseStoredNativeChatComposerDraft(sources.get(key))
-    const previous = written.get(copy)
-    if (!source && previous?.scope === scope && previous.at === destination?.savedAt) {
-      return rebase(previous.input, input, destination)
+    const local = key === copy.origin.scope ? copy.origin.pending : pending
+    const latest = committed ? source : latestDraft(source, local)
+    if (latest) {
+      incoming = incoming ? joinPaneDrafts(latest, incoming) : latest
     }
-    if (source) {
-      found = true
-      if (source.savedAt > copy.draft.savedAt) {
-        return applyLatest(copy, input, source)
-      }
-    } else if (copy.durable) {
-      confirmed = copy
-    }
+    pending = copy.pendingDestination
   }
-  return found || !confirmed ? input : applyLatest(confirmed, input, destination)
+  const local = last.origin.scope === scope ? last.origin.pending : last.pendingDestination
+  const held = committed ? destination : latestDraft(destination, local)
+  const latest = incoming ? joinPaneDrafts(held, incoming) : held
+  return rebasePaneDraft(committed ? previous.input : last.installed, input, latest)
 }
 
 export async function writeMovedPaneDraft(
@@ -121,34 +72,35 @@ export async function writeMovedPaneDraft(
   await nativeChatComposerDraftStorage().update(
     scope,
     (stored, sources) => {
-      if (input) {
-        result = resolveTransfer(
-          scope,
-          input,
-          parseStoredNativeChatComposerDraft(stored),
-          sources,
-          retire
-        )
-        for (const copy of retire.values()) {
-          written.set(copy, { scope, input, at: result?.savedAt })
-        }
+      result = resolveTransfer(
+        scope,
+        input,
+        parseStoredNativeChatComposerDraft(stored),
+        sources,
+        retire
+      )
+      if (result && result !== input) {
+        result = { ...result, savedAt: nextSavedAt(result.savedAt) }
+      }
+      for (const copy of retire.values()) {
+        written.set(copy.origin, { scope, input, at: result?.savedAt })
       }
       return result
     },
     retire.keys()
   )
-  if (!input || result === input || unconfirmed.get(scope) !== change) {
+  if (result === input || unconfirmed.get(scope) !== change) {
     return
   }
   const current = records.get(scope)
-  if (!current) {
+  if (deferredRemovals.has(scope) || (!current && input && !dirtyScopes.has(scope))) {
     return
   }
-  const next = dirtyScopes.has(scope) ? rebase(input, current, result) : result
+  const next = dirtyScopes.has(scope) ? rebasePaneDraft(input, current ?? null, result) : result
   if (next) {
     noteRestoredNativeChatDraft(scope, next)
   }
-  reconcileRestoredImageChecks(scope, next?.images ?? [], current.images)
+  reconcileRestoredImageChecks(scope, next?.images ?? [], current?.images ?? [])
   installNativeChatDraftRecord(scope, next ?? undefined)
   notifyScope(scope)
 }

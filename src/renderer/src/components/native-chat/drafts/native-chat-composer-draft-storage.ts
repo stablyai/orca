@@ -52,10 +52,10 @@ export type StoredNativeChatComposerDraft = NativeChatComposerDraft & {
 }
 
 export type CopiedPaneDraft = {
-  readonly draft: StoredNativeChatComposerDraft
-  readonly durable: boolean
-  readonly installedAt: number
-  readonly merged: boolean
+  readonly sourceAt: number
+  readonly origin: { scope: string; pending?: StoredNativeChatComposerDraft }
+  readonly installed: StoredNativeChatComposerDraft
+  readonly pendingDestination?: StoredNativeChatComposerDraft
 }
 
 export type DeferredDraftRemoval = {

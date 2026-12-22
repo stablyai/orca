@@ -1,5 +1,7 @@
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { rebasePaneDraft } from './native-chat-pane-draft-rebase'
 import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory'
 import {
   withNativeChatComposerDraftAddition,
@@ -19,7 +21,11 @@ export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
 const THIS_RUN = `${Date.now()}-${Math.random()}`
 
 type EntryBase = { readonly scopeKey: string; readonly at: number; readonly run?: string }
-type DraftEntry = EntryBase & { readonly draft: StoredNativeChatComposerDraft | null }
+type PaneTransfer = { from: string[]; shown: StoredNativeChatComposerDraft }
+type DraftEntry = EntryBase & {
+  readonly draft: StoredNativeChatComposerDraft | null
+  transfer?: PaneTransfer
+}
 type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
 type JournalEntry = DraftEntry | AdditionEntry
 
@@ -41,7 +47,27 @@ function parseEntry(entry: unknown): JournalEntry[] {
   }
   const run = typeof entry.run === 'string' ? entry.run : undefined
   if (!isRecord(addition)) {
-    return [{ scopeKey, draft: parseStoredNativeChatComposerDraft(draft), at, run }]
+    const parsed = parseStoredNativeChatComposerDraft(draft)
+    const transfer = entry.transfer
+    const source = isRecord(transfer) && transfer.from
+    const leaf = parsePaneKey(scopeKey)?.leafId
+    const shown = parsed && isRecord(transfer) && parseStoredNativeChatComposerDraft(transfer.shown)
+    const valid =
+      Array.isArray(source) &&
+      source.length > 0 &&
+      leaf &&
+      source.every(
+        (key) => typeof key === 'string' && key !== scopeKey && parsePaneKey(key)?.leafId === leaf
+      )
+    return [
+      {
+        scopeKey,
+        draft: parsed,
+        at,
+        run,
+        ...(valid && shown ? { transfer: { from: source, shown } } : {})
+      }
+    ]
   }
   const parsed = parseStoredNativeChatComposerDraft({
     text: typeof addition.text === 'string' ? addition.text : '',
@@ -116,19 +142,29 @@ export function replayNativeChatComposerDraftJournal(
     if (isAddition(entry)) {
       continue
     }
-    const stored = drafts.get(entry.scopeKey)
-    if ((removedAt.get(entry.scopeKey) ?? -Infinity) >= entry.at) {
+    // An interrupted move may still be at its original address. The layout will move that record once.
+    const { transfer } = entry
+    const scope = transfer?.from.find((key) => drafts.get(key)) ?? entry.scopeKey
+    const stored = drafts.get(scope)
+    if ((removedAt.get(scope) ?? -Infinity) >= entry.at) {
       continue
     }
-    if (stored && (stored.savedAt > entry.at || (entry.draft && stored.savedAt === entry.at))) {
+    if (
+      stored &&
+      ((scope === entry.scopeKey && stored.savedAt > entry.at) ||
+        (entry.draft && stored.savedAt === entry.at))
+    ) {
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
-    drafts.set(entry.scopeKey, entry.draft)
-    if (!entry.draft) {
-      removedAt.set(entry.scopeKey, entry.at)
+    const draft = transfer
+      ? rebasePaneDraft(transfer.shown, entry.draft, stored ?? null)
+      : entry.draft
+    drafts.set(scope, transfer && draft ? { ...draft, savedAt: entry.at } : draft)
+    if (!draft) {
+      removedAt.set(scope, entry.at)
     }
-    changed.add(entry.scopeKey)
+    changed.add(scope)
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
   for (const { scopeKey, at, addition } of additions) {
@@ -157,15 +193,23 @@ export function journalNativeChatComposerDraftChanges(
     return
   }
   // A move checkpoint suffices for an unchanged saved draft. Replaying a copy could undo a clear.
-  const edits = new Map(
-    [...changes].filter(
-      ([, { retire, at }]) =>
-        !retire ||
-        ![...retire.values()].every(
-          (source) => source.durable && !source.merged && source.installedAt === at
-        )
-    )
-  )
+  const edits = new Map<string, DraftEntry>()
+  for (const [scopeKey, { draft, at, retire }] of changes) {
+    const entry: DraftEntry = { scopeKey, draft, at, run: THIS_RUN }
+    if (retire) {
+      const copies = [...retire.values()]
+      const shown = copies.at(-1)?.installed
+      if (shown && !copies.some((copy) => copy.origin.pending || copy.pendingDestination)) {
+        if (shown.savedAt === at) {
+          continue
+        }
+        if (draft && !('unsavedText' in shown)) {
+          entry.transfer = { from: [...retire.keys()], shown }
+        }
+      }
+    }
+    edits.set(scopeKey, entry)
+  }
   if (!edits.size) {
     return
   }
@@ -174,9 +218,9 @@ export function journalNativeChatComposerDraftChanges(
   )
   let used = JSON.stringify(kept.filter((entry) => !isAddition(entry) && entry.draft)).length
   const added: JournalEntry[] = []
+  const transferred = new Map<string, DraftEntry>()
   const retired = new Map<string, number>()
-  const bySize = [...edits]
-    .map(([scopeKey, { draft, at }]) => ({ scopeKey, draft, at, run: THIS_RUN }))
+  const bySize = [...edits.values()]
     .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
     .sort((left, right) => left.size - right.size)
   for (const { entry, size } of bySize) {
@@ -187,14 +231,27 @@ export function journalNativeChatComposerDraftChanges(
     if (entry.draft) {
       used += size
     }
-    for (const [source, { draft }] of changes.get(entry.scopeKey)?.retire ?? []) {
-      retired.set(source, Math.max(draft.savedAt, retired.get(source) ?? 0))
+    if (entry.transfer) {
+      for (const scope of [entry.scopeKey, ...entry.transfer.from]) {
+        if ((transferred.get(scope)?.at ?? -Infinity) < entry.at) {
+          transferred.set(scope, entry)
+        }
+      }
+      continue
+    }
+    for (const [source, { sourceAt }] of changes.get(entry.scopeKey)?.retire ?? []) {
+      retired.set(source, Math.max(sourceAt, retired.get(source) ?? 0))
     }
   }
   if (added.length > 0) {
-    const entries = [...kept, ...added].filter(
-      (entry) => !retired.has(entry.scopeKey) || entry.at > retired.get(entry.scopeKey)!
-    )
+    const entries = [...kept, ...added].filter((entry) => {
+      // An earlier hide may have journaled this input at an intermediate address.
+      const moved = transferred.get(entry.scopeKey)
+      if (entry.run === THIS_RUN && moved && moved !== entry && entry.at <= moved.at) {
+        return false
+      }
+      return !retired.has(entry.scopeKey) || entry.at > retired.get(entry.scopeKey)!
+    })
     for (const [scopeKey, at] of retired) {
       entries.push({ scopeKey, draft: null, at, run: THIS_RUN })
     }
@@ -223,7 +280,12 @@ export function pruneNativeChatComposerDraftJournal(scopeKey: string, confirmedA
     return
   }
   const entries = readEntries()
-  const kept = entries.filter((entry) => entry.scopeKey !== scopeKey || entry.at > confirmedAt)
+  const kept = entries.filter(
+    (entry) =>
+      entry.at > confirmedAt ||
+      (entry.scopeKey !== scopeKey &&
+        (isAddition(entry) || !entry.transfer?.from.includes(scopeKey)))
+  )
   if (kept.length !== entries.length) {
     writeEntries(kept)
   }

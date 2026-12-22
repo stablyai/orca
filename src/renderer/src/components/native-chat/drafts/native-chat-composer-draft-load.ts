@@ -1,7 +1,7 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
-import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
 import {
   forgetPaneDraftMove,
   noteSavedPaneDraft,
@@ -38,6 +38,7 @@ import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
   removeLegacyLocalStorageNativeChatComposerDrafts,
+  type CopiedPaneDraft,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
@@ -176,23 +177,33 @@ function applyLoaded(
 }
 
 /** Carry the full record, including a selection or an unsaved launch seed with no typed text. */
-export function installMovedPaneDraft(from: string, to: string, draft: DraftRecord): void {
+export function installMovedPaneDraft(
+  from: string,
+  to: string,
+  draft: DraftRecord,
+  previous?: CopiedPaneDraft
+): void {
   const current = records.get(to)
   const savedAt = nextSavedAt(draft.savedAt)
   const owner = ownerForDraftSave(to, current?.owner ?? draft.owner)
-  const merged = current
-    ? {
-        ...draft,
-        ...current,
-        ...withNativeChatComposerDraftAddition(current, draft),
-        savedAt,
-        owner
-      }
-    : { ...draft, savedAt, owner }
+  const merged = { ...joinPaneDrafts(current ?? null, draft), savedAt, owner }
+  // Until a move commits, input typed at an intermediate address is still an edit.
+  const installed =
+    previous && previous.installed.savedAt !== draft.savedAt
+      ? { ...joinPaneDrafts(current ?? null, previous.installed), owner }
+      : merged
   deferredRemovals.set(from, {
     destinationScope: to,
     savedAt,
-    pane: { draft, installedAt: savedAt, durable: !hasLocalChange(from), merged: !!current }
+    pane: {
+      sourceAt: draft.savedAt,
+      origin: previous?.origin ?? {
+        scope: from,
+        pending: hasLocalChange(from) ? draft : undefined
+      },
+      installed,
+      pendingDestination: hasLocalChange(to) ? current : undefined
+    }
   })
   dirtyScopes.add(from)
   dirtyScopes.add(to)

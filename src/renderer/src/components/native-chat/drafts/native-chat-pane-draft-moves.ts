@@ -168,24 +168,27 @@ export function preparePaneDraftMove(
   return undefined
 }
 
-export function rememberPaneDraftMove(from: string, to: string): void {
+export function rememberPaneDraftMove(from: string, to: string): CopiedPaneDraft | undefined {
   if (moves.has(from)) {
     return
   }
-  if (moves.has(to)) {
-    forgetPaneDraftMove(to)
-    deferredRemovals.delete(to)
-  }
+  let previous: CopiedPaneDraft | undefined
   for (const [source, destination] of moves) {
     if (destination === from) {
       moves.set(source, to)
       const removal = deferredRemovals.get(source)
       if (removal) {
+        previous = removal.pane
         removal.destinationScope = to
       }
     }
   }
+  if (moves.has(to)) {
+    forgetPaneDraftMove(to)
+    deferredRemovals.delete(to)
+  }
   moves.set(from, to)
+  return previous
 }
 
 /** Only retire a source after its contents have been folded into this exact write. */
@@ -226,7 +229,7 @@ export function confirmDraftRemovals(
       }
       dirtyScopes.delete(source)
       refusedScopes.delete(source)
-      pruneNativeChatComposerDraftJournal(source, retired.draft.savedAt)
+      pruneNativeChatComposerDraftJournal(source, retired.sourceAt)
       forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
     } else {

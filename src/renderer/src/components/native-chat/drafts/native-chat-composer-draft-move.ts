@@ -23,6 +23,7 @@ import {
   type NativeChatDraftPosition
 } from './native-chat-composer-draft-memory'
 import type {
+  CopiedPaneDraft,
   NativeChatComposerDraft,
   NativeChatComposerDraftOwner
 } from './native-chat-composer-draft-storage'
@@ -91,9 +92,10 @@ export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest): void {
   }
   const awaitingDraft = !load.hydrated || load.gaveUp
   const draft = records.get(from)
+  let previous: CopiedPaneDraft | undefined
   if (awaitingDraft || draft) {
     preparePaneDraftMove(from, move.worktreeId, move.ptyId, to)
-    rememberPaneDraftMove(from, to)
+    previous = rememberPaneDraftMove(from, to)
   }
   if (awaitingDraft) {
     void hydrateNativeChatComposerDrafts()
@@ -111,7 +113,7 @@ export function moveNativeChatPaneDraft(move: TerminalLeafMoveRequest): void {
   installNativeChatDraftRecord(from)
   reconcileRestoredImageChecks(from, [])
   if (load.hydrated || load.editedBeforeLoad.has(from)) {
-    installMovedPaneDraft(from, to, draft)
+    installMovedPaneDraft(from, to, draft, previous)
     persistNativeChatComposerDraft(to, 'immediate')
   }
   notifyScope(from)
