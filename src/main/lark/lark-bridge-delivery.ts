@@ -79,6 +79,7 @@ export function buildConnectorAsker(
     userId: routed.event.senderOpenId,
     ...(name ? { name } : {}),
     role: routed.role,
+    ...(routed.via ? { via: routed.via } : {}),
     ...(routed.event.senderType === 'user' ? {} : { app: true as const }),
     text: routed.text,
     place: { kind: routed.isGroup ? 'channel' : 'direct_message', id: routed.event.chatId },
