@@ -188,6 +188,7 @@ export function useBotGroupComposerTransport(props: {
     worktreeId: group && folderWorkspaceKey(group.folderWorkspaceId),
     optionsSurface: chosen?.optionSurface ?? NO_OPTIONS,
     optionSnapshot: chosen?.optionSnapshot ?? [],
+    contextUsage: chosen?.contextUsage,
     sendOut,
     ...(sendBlockedReason !== null ? { sendBlockedReason } : {}),
     send: async (text, attachments, request) => {
@@ -288,8 +289,9 @@ export function useBotGroupComposerTransport(props: {
         setPendingIfActive(messageId, { id: messageId, text, images, upload: 'uploading' })
       }
     },
+    // A second slash in the first token indicates a path. Command arguments may contain paths too.
     dispatchCommand: async (text) =>
-      text.startsWith('/')
+      /^\/[^\s/]*(?:\s|$)/.test(text)
         ? {
             handled: true,
             accepted: false,

@@ -52,21 +52,24 @@ export function orcadClientPageCommand<
   name: K,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream?: () => boolean
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): RuntimeBrowserCommands[K] | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream?: () => boolean
+  engineCanStream?: () => boolean,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined
 export function orcadClientPageCommand(
   host: RuntimeBrowserCommandHost,
   name: string,
   forward: Forward,
   engineAvailable: () => boolean,
-  engineCanStream: () => boolean = () => false
+  engineCanStream: () => boolean = () => false,
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): ((...args: never[]) => unknown) | undefined {
   const logicalTabs = (): BrowserClientPageQueries =>
     new BrowserClientPageQueries(
@@ -91,7 +94,8 @@ export function orcadClientPageCommand(
         forward,
         engineAvailable,
         engineCanStream,
-        requireCreatedPage
+        requireCreatedPage,
+        getEngineDefaultProfileId
       )
   }
   if (name === 'browserScreencast') {

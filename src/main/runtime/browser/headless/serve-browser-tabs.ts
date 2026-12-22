@@ -311,7 +311,8 @@ export class ServeBrowserTabs {
       browserPageId: page.pageId,
       url: page.url,
       worktreeId: page.worktreeId,
-      ...(page.profileId ? { profileId: page.profileId } : {})
+      // A saved tab with no profileId belongs to built-in 'default', even after the default profile changes.
+      profileId: page.profileId ?? 'default'
     })
     return true
   }

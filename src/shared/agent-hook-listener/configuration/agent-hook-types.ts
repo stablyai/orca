@@ -27,13 +27,20 @@ export const AGENT_HOOK_TARGETS = [
 ] as const
 export type AgentHookTarget = (typeof AGENT_HOOK_TARGETS)[number]
 
+export function isAgentHookTarget(value: unknown): value is AgentHookTarget {
+  return typeof value === 'string' && AGENT_HOOK_TARGETS.some((agent) => agent === value)
+}
+
 export type AgentHookInstallState = 'installed' | 'not_installed' | 'partial' | 'error' | 'skipped'
+
+export type AgentHookInstallFailureKind = 'parse' | 'read' | 'write' | 'race' | 'version'
 
 export type AgentHookInstallSkipReason =
   | 'agent_disabled'
   | 'cli_not_found'
   | 'cli_presence_unknown'
   | 'hooks_disabled'
+  | 'not_consented'
 
 export type AgentHookInstallStatus = {
   agent: AgentHookTarget
@@ -42,8 +49,12 @@ export type AgentHookInstallStatus = {
   /** Other files carrying this agent's managed hooks; configPath is the one state and detail describe. */
   additionalConfigPaths?: string[]
   managedHooksPresent: boolean
+  /** Overrides artifact presence when the provider also counts support files. */
+  hasManagedEntries?: boolean
   detail: string | null
   skipReason?: AgentHookInstallSkipReason
+  errorCode?: string
+  failureKind?: AgentHookInstallFailureKind
 }
 
 export function getAgentHookConfigPaths(

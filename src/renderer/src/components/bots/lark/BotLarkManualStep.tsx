@@ -179,7 +179,7 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} />
+      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} manual />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button

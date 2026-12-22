@@ -44,6 +44,28 @@ export const devicePairedMobileLocal = defineFixture({
   )
 })
 
+export const phoneSignedIn = defineFixture({
+  width: 416,
+  render: () => (
+    <div className="notification-card-stack p-4">
+      <DesktopPairingNotificationCard
+        notification={{
+          kind: 'device-paired',
+          deviceId: 'dev-phone-2',
+          deviceName: 'Alex’s iPhone',
+          scope: 'mobile',
+          source: 'relay',
+          pairedAt: 1_760_000_000_000,
+          viaAccount: true
+        }}
+        onManage={noop}
+        onRevoke={resolveTrue}
+        onDismiss={noop}
+      />
+    </div>
+  )
+})
+
 export const devicePairedRuntimeLoopback = defineFixture({
   width: 416,
   render: () => (

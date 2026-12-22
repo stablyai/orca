@@ -246,7 +246,7 @@ export function TerminalQuickCommandContentSection({
             {commandFieldLabel}
           </span>
           {isAgentAction ? (
-            <span className="shrink-0 text-[11px] text-muted-foreground">
+            <span className="min-w-0 text-2xs text-muted-foreground">
               {t(
                 'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.agent_toolbar_hint',
                 'Supports /goal, skills, paths'
@@ -296,12 +296,12 @@ export function TerminalQuickCommandContentSection({
           spellCheck={isAgentAction}
           rows={14}
           className={cn(
-            'min-h-[21rem] w-full resize-y border-0 bg-transparent px-3.5 py-3 text-sm outline-none focus-visible:ring-0',
+            'h-[clamp(8rem,calc(90dvh-26rem),21rem)] min-h-28 w-full resize-y border-0 bg-transparent px-3.5 py-3 text-sm outline-none focus-visible:ring-0',
             !isAgentAction && 'font-mono text-[13px]'
           )}
         />
 
-        <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/50 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border bg-muted/50 px-3 py-2">
           {!isTerminalAgentQuickCommand(draft) ? (
             <TerminalQuickCommandAppendEnterSwitch
               appendEnter={draft.appendEnter}
@@ -317,7 +317,7 @@ export function TerminalQuickCommandContentSection({
             </span>
           )}
           {showBodyLength ? (
-            <span className="flex shrink-0 items-center gap-2 text-[11px]">
+            <span className="flex min-w-0 flex-wrap items-center gap-x-2 text-2xs">
               {/* Why static text in the alert: a live count would re-announce on every keystroke. */}
               {bodyTooLong ? (
                 <span id={refusalId} role="alert" className="text-destructive">
@@ -335,7 +335,7 @@ export function TerminalQuickCommandContentSection({
               </span>
             </span>
           ) : (
-            <span className="shrink-0 text-[11px] text-muted-foreground">
+            <span className="min-w-0 text-2xs text-muted-foreground">
               {t(
                 'auto.components.terminal.quick.commands.TerminalQuickCommandDialog.resize_hint',
                 'Drag corner to resize'

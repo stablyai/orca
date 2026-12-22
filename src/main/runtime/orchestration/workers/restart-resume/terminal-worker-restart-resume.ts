@@ -12,7 +12,7 @@ import {
   WORKER_RESTART_OFFERED_STAGE,
   WORKER_RESTART_RESUMED_STAGE
 } from '../../db/worker-dispatch/worker-restart-resume'
-import { RestartResumeHolds, type HeldWorker } from './restart-resume-holds'
+import { RestartResumeHolds, type HeldWorker, type PaneRestartOwner } from './restart-resume-holds'
 
 export {
   RESTART_RESUME_REOPEN_WAIT_MS,
@@ -92,6 +92,7 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     const worker = this.held.get(dispatchId)!
     if (options.restart) {
       worker.restart = options.restart
+      worker.settled = options.restart.owner?.settled
     }
     worker.inPlace = { paneKey, lostIncarnation, timer: this.inPlaceExpiry(dispatchId, worker) }
     this.indexInPlaceHold(dispatchId, worker)
@@ -108,18 +109,26 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     dispatchId: string,
     paneKey: string,
     lostIncarnation: string,
-    fail: () => void
-  ): () => void {
+    fail: () => void,
+    owner?: PaneRestartOwner
+  ): (() => void) | null {
     const worker = this.held.get(dispatchId)
     if (worker) {
-      return worker.restart && worker.inPlace?.paneKey === paneKey
+      return !owner &&
+        worker.restart &&
+        !worker.restart.owner &&
+        worker.inPlace?.paneKey === paneKey
         ? this.restartAgain(dispatchId, worker, worker.restart, lostIncarnation, fail)
-        : () => {}
+        : null
     }
-    const restart = { stopped: new Set([lostIncarnation]), startPending: true }
+    const restart = { stopped: new Set([lostIncarnation]), startPending: true, owner }
     return this.holdInPlace(dispatchId, paneKey, lostIncarnation, fail, { replaced: true, restart })
-      ? () => this.forget(dispatchId)
-      : () => {}
+      ? () => {
+          if (this.held.get(dispatchId)?.restart === restart) {
+            this.forget(dispatchId)
+          }
+        }
+      : null
   }
 
   /** The exit of a process whose stop already handed its worker to a hold: the hold reports the
@@ -129,6 +138,9 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
     for (const dispatchId of this.heldByLostProcess.get(processIncarnation) ?? []) {
       const worker = this.held.get(dispatchId)
       if (worker) {
+        if (worker.restart?.owner) {
+          worker.restart.owner.exited = true
+        }
         worker.fail = fail
         taken = true
       }
@@ -139,10 +151,14 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
   /** Main's start of a pane a restart stopped resumed `resumedSessionId` (null: none): a worker held
    *  for that restart comes back only in its own conversation, so any other is lost now, not after
    *  the wait. Holds no pending restart start waits on are left alone. */
-  releaseReplacedPane(paneKey: string, resumedSessionId: string | null): void {
+  releaseReplacedPane(
+    paneKey: string,
+    resumedSessionId: string | null,
+    owner?: PaneRestartOwner
+  ): void {
     for (const dispatchId of this.heldByPaneKey.get(paneKey) ?? []) {
       const worker = this.held.get(dispatchId)
-      if (!worker?.restart?.startPending) {
+      if (!worker?.restart?.startPending || worker.restart.owner !== owner) {
         continue
       }
       if (worker.claim.session.providerSession.id === resumedSessionId) {
@@ -254,6 +270,14 @@ export class TerminalWorkerRestartResume extends RestartResumeHolds {
           authority.processIncarnation === inPlace.lostIncarnation ||
           worker.restart?.stopped.has(authority.processIncarnation)
         ) {
+          continue
+        }
+        const allowed = worker.restart?.owner?.canBind(authority.processIncarnation)
+        if (allowed === 'pending') {
+          continue
+        }
+        if (allowed === false) {
+          this.giveUp(dispatchId)
           continue
         }
         inPlace.timer.cancel()

@@ -54,6 +54,7 @@ import type {
   PairingListDevicesResult,
   PairingRevokeDeviceResult
 } from '../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
+import type { RenewPhonePassResult } from '../../../shared/phone-pass-contract'
 import type {
   ExchangePairingTicketParams,
   ExchangePairingTicketResult
@@ -63,6 +64,7 @@ import type {
 export type DeviceSelfRpcContext = {
   registerDeviceKey(params: RegisterDeviceKeyParams): RegisterDeviceKeyResult
   exchangePairingTicket(params: ExchangePairingTicketParams): ExchangePairingTicketResult
+  renewPhonePass(phonePass: string): Promise<RenewPhonePassResult>
   /** A paired desktop's claimed Orca account; ignored for any other device. */
   declareOrcaAccount(
     account: DeclareOrcaAccountParams['account'],

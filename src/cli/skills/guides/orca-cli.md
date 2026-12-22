@@ -169,7 +169,7 @@ ORCA worktree rm --worktree id:<repoId>::<worktreePath> --force --json
 
 Ports: `ORCA ports --json` lists the listening ports Orca tied to the current workspace (`--worktree <selector>` for another one, `--all` for every listener on that workspace's host). Each row has `port`, `pid`, `processName`, `connectHost`, `protocol`, and `kind` (`workspace`, `container`, or `external`). Only `workspace` rows have `owner` (with `owner.confidence`: `cwd` or `command`) and, when the dev server printed one in an Orca terminal, `advertisedUrl`. Use this to find a dev server's port instead of running `lsof` yourself. If `unavailableReason` is set, the scan could not run on that host. Native folder workspaces need `--all`, because Orca does not tie ports to them. SSH workspaces opened directly from this app report `unavailableReason` for now; a workspace on a managed Orca server is scanned on that server.
 
-Workspace cleanup: `ORCA workspace cleanup preview --json` shows what the user's cleanup rules would remove now and why each other workspace stays (`rows[].evaluation`). `ORCA workspace cleanup run --json` runs the rules now, on the same path as the scheduled runner (every workspace is re-checked right before removal, nothing is forced), and prints the finished run's rows. `ORCA workspace cleanup report --json` lists recent runs; `nextRunAt` is null when no rule is on. Rules live in Orca settings; these commands never change them. Run `run` only when the user asks for cleanup.
+Workspace cleanup: `ORCA workspace cleanup preview --json` shows what the user's cleanup rules would remove now and why each other workspace stays (`rows[].evaluation`). `ORCA workspace cleanup run --json` runs the rules now, on the same path as the scheduled runner (every workspace is re-checked right before removal, nothing is forced), and prints the finished run's rows. `ORCA workspace cleanup report --json` lists recent runs; `nextRunAt` is null when no rule is on. `ORCA workspace cleanup rules --json` reads the host-wide rules (on older 5-rule hosts, `botWorkspaces` is omitted from `--json` output and shown as unsupported in text). `ORCA workspace cleanup rules set --rule bot-workspaces --off` turns one rule off while keeping other settings; `--on` turns it on. Project overrides still apply. Saving can schedule automatic cleanup under enabled rules; disabling does not undo removals or cancel an already-running deletion. Target another host with `--environment`. Run cleanup or change rules only when the user explicitly asks.
 
 Use `repo set --external-worktree-visibility show` to show a repo's non-Orca worktrees.
 `hide` hides them; `inherit` clears the repo override and follows the global default.
@@ -332,13 +332,13 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Orca by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Orca by name, and
 otherwise deliver the file as your Orca session rules say, locally, or through the provider they
 chose.
 
-On a headless Orca server, artifact commands fail with `sharing_unavailable_on_host`: no
-Orca cloud sign-in exists there. Do not retry or ask the user to change settings; deliver the
-file as your Orca session rules say, or tell them to share from the Orca desktop app.
+On an Orca server, artifacts publish under the Orca account signed in on that server. A host
+too old to publish fails with `sharing_unavailable_on_host`. Do not retry; deliver the file as
+your Orca session rules say, or tell the user to update Orca on that host.
 
 The `artifacts` commands are in `references/artifacts.md`. Load it before publishing.
 

@@ -17,7 +17,7 @@ import {
   type SourceControlPanelActions
 } from './header-overflow-menu'
 import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
-import { useSourceControlScope } from './worktree-scope'
+import { useIsSourceControlCard } from './worktree-scope'
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import {
   SourceControlFilterRow,
@@ -69,7 +69,7 @@ export function SourceControlHeaderToolbar({
   graphControl,
   toolsInFileListHeader
 }: SourceControlHeaderToolbarProps): React.JSX.Element | null {
-  const embedded = useSourceControlScope() !== null
+  const embedded = useIsSourceControlCard()
   const actionsSlot = useSourceControlHeaderActionsSlot()
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }

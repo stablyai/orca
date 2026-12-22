@@ -35,7 +35,11 @@ function id(value: string): string {
 }
 
 export class SkillCloudService {
-  constructor(private readonly userDataPath: string) {}
+  constructor(
+    private readonly userDataPath: string,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    readonly publishingServerName: () => string | null = () => null
+  ) {}
 
   async publish(
     request: SkillCloudPublishRequest
@@ -50,10 +54,13 @@ export class SkillCloudService {
       : share
   }
 
+  /** `beforeWrite` runs after sign-in refresh, before the write's first request. */
   publishVersion(
-    request: SkillCloudPublishRequest
+    request: SkillCloudPublishRequest,
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudVersion>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       let upload: {
         upload: {
           id: string
@@ -94,18 +101,13 @@ export class SkillCloudService {
         phase: 'upload',
         compressedBytes: request.compressedBytes
       })
+      request.onProgress?.({ phase: 'uploading' })
       try {
         await uploadSkillPackageToSignedPolicy({
           policy: upload.upload.policy,
           archivePath: request.archivePath,
           expectedBytes: request.compressedBytes,
-          signal: request.signal,
-          onProgress: (bytesSent) =>
-            request.onProgress?.({
-              phase: 'uploading',
-              bytesSent,
-              totalBytes: request.compressedBytes
-            })
+          signal: request.signal
         })
         uploadOperation.complete({
           status: 'complete',
@@ -115,11 +117,7 @@ export class SkillCloudService {
         uploadOperation.fail(error)
         throw error
       }
-      request.onProgress?.({
-        phase: 'finalizing',
-        bytesSent: request.compressedBytes,
-        totalBytes: request.compressedBytes
-      })
+      request.onProgress?.({ phase: 'finalizing' })
       const finalizationOperation = startSkillPhaseOperation({
         phase: 'finalization',
         compressedBytes: request.compressedBytes
@@ -153,9 +151,11 @@ export class SkillCloudService {
       pinnedVersionId?: string
       idempotencyKey?: string
       signal?: AbortSignal
-    }
+    },
+    beforeWrite?: () => Promise<void>
   ): Promise<SkillCloudOperation<SkillCloudShare>> {
     return this.withAuth(request, async (token, apiUrl) => {
+      await beforeWrite?.()
       const shared = await skillCloudRequest<{ share: SkillCloudShare }>({
         apiUrl,
         authToken: token,
