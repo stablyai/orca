@@ -21,6 +21,7 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useSharedNow } from '../hooks/use-now'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
@@ -294,6 +295,8 @@ export function MobileBotRowView({
   const colors = useMobileColors()
   const reduceMotion = useReduceMotion()
   const t = useMobileTranslation()
+  // A match's bold ranges count into the text as sent, so a search result keeps it.
+  const line = previewBold ? preview : markdownPreviewLine(preview)
   return (
     <Pressable
       onPress={onPress}
@@ -319,7 +322,7 @@ export function MobileBotRowView({
       accessibilityLabel={[
         title,
         accessibilityContext,
-        preview,
+        line,
         unread ? t('bots.chats.unread', 'Unread') : ''
       ]
         .filter(Boolean)
@@ -366,7 +369,7 @@ export function MobileBotRowView({
                   asking && styles.previewAsking
                 ]}
               >
-                {previewBold ? <BoldMatches text={preview} ranges={previewBold} /> : preview}
+                {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
               </Text>
               {age ? <Text style={styles.age}>{age}</Text> : null}
             </View>
