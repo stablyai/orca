@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "Diff kopieren",
       "diffGap": "Nicht angezeigte Zeilen",
-      "diffTruncated": "Diff gekürzt"
+      "diffTruncated": "Diff gekürzt",
+      "linesAdded": "Hinzugefügte Zeilen",
+      "linesRemoved": "Entfernte Zeilen"
     },
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
@@ -8357,6 +8359,9 @@
       "confirmMaySkipApprovals": "Kann handeln, ohne vorher zu fragen",
       "confirmApproveOne": "{{person}} kann die Anfragen des Bots genehmigen",
       "confirmApproveMany": "Sie können seine Anfragen genehmigen",
+      "confirmApproveOwnerOnly": "Nur du kannst Anfragen des Bots genehmigen",
+      "confirmApproveOnlyOne": "Nur du und {{person}} könnt Anfragen des Bots genehmigen",
+      "confirmApproveOnlyInvited": "Nur du und eingeladene Personen könnt Anfragen des Bots genehmigen",
       "confirmGoogle": "Dein Google-Konto verwenden",
       "confirmGitHub": "Auf GitHub in deinem Namen kommentieren und pushen",
       "confirmLinear": "Linear-Issues in deinem Namen aktualisieren",
@@ -9058,8 +9063,9 @@
       "groupAttachFailed": "Die Dateien konnten nicht angehängt werden. Sende gleich noch einmal.",
       "groupMentionAmbiguous": "Korrigiere die mehrdeutige Bot-Erwähnung vor dem Senden.",
       "groupMentionUnavailable": "Korrigiere die nicht verfügbare oder mehrdeutige Bot-Erwähnung vor dem Senden.",
-      "groupReplierNotMember": "Wähle unter Antworten im Raum ein aktuelles Raummitglied.",
+      "groupReplierNotMember": "Wähle zuerst unter „Antworten:“ ein Raummitglied aus.",
       "groupMailNeverStarted": "Diese Nachricht hat nie einen Durchgang gestartet.",
+      "groupRemoteCompact": "{{name}} läuft auf {{host}} und kann deshalb von hier aus nicht komprimiert werden.",
       "groupRemoteUnreachable": "{{host}} war nicht erreichbar. {{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} war nicht erreichbar. {{detail}} Poste erneut, um es noch einmal zu versuchen.",
       "composioKeyCantCreateSessions": "Dieser Composio-Schlüssel kann keine Sitzungen erstellen. Er benötigt {{permission}}.",
@@ -9489,7 +9495,7 @@
         "readyTitle": "Deine Slack-App ist bereit",
         "prepare": "Fahre fort, um die Slack-App dieses Bots einzurichten, und genehmige sie dann in Slack.",
         "continue": "Einrichtung fortsetzen",
-        "readyDetail": "Genehmige sie in Slack, um abzuschließen. Wenn in deinem Workspace ein Admin neue Apps genehmigen muss, kommt {{name}} dazu, sobald die Genehmigung erteilt ist.",
+        "readyDetail": "Genehmige sie in Slack, um abzuschließen. Slack verlangt eventuell, dass zuerst ein Admin {{name}} genehmigt. Komm nach der Genehmigung hierher zurück und genehmige sie erneut.",
         "approve": "In Slack genehmigen",
         "waiting": "Warten auf Slack…",
         "newLink": "Neuen Link holen",

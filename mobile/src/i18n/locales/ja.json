@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "差分をコピー",
       "diffGap": "行を省略",
-      "diffTruncated": "差分切り捨て"
+      "diffTruncated": "差分切り捨て",
+      "linesAdded": "追加行数",
+      "linesRemoved": "削除行数"
     },
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
@@ -8353,6 +8355,9 @@
       "confirmMaySkipApprovals": "事前に確認せずに操作する場合があります",
       "confirmApproveOne": "{{person}} がボットからのリクエストを承認できます",
       "confirmApproveMany": "アクセスを許可した人がボットからのリクエストを承認できます",
+      "confirmApproveOwnerOnly": "bot のリクエストを承認できるのはあなただけです",
+      "confirmApproveOnlyOne": "bot のリクエストを承認できるのはあなたと {{person}} さんだけです",
+      "confirmApproveOnlyInvited": "bot のリクエストを承認できるのはあなたと招待された人だけです",
       "confirmGoogle": "あなたの Google アカウントを使う",
       "confirmGitHub": "あなたとして GitHub でコメントやプッシュをする",
       "confirmLinear": "あなたとして Linear の Issue を更新する",
@@ -9054,8 +9059,9 @@
       "groupAttachFailed": "ファイルを添付できませんでした。少ししてからもう一度送信してください。",
       "groupMentionAmbiguous": "送信する前に、あいまいなボットのメンションを修正してください。",
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
-      "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
+      "groupReplierNotMember": "先に「返信:」でルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
+      "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",
       "groupRemoteUnreachableRetry": "{{host}} に接続できませんでした。{{detail}} もう一度投稿すると再試行します。",
       "composioKeyCantCreateSessions": "この Composio のキーではセッションを作成できません。{{permission}} が必要です。",
@@ -9485,7 +9491,7 @@
         "readyTitle": "Slack アプリの準備ができました",
         "prepare": "続行してこのボットの Slack アプリをセットアップし、Slack で承認してください。",
         "continue": "セットアップを続行",
-        "readyDetail": "Slack で承認すると完了します。ワークスペースで新規アプリに管理者の承認が必要な場合は、承認後に {{name}} が参加します。",
+        "readyDetail": "Slack で承認すると完了します。Slack で、先に管理者による {{name}} の承認を求められる場合があります。承認されたら、ここに戻ってもう一度承認してください。",
         "approve": "Slack で承認",
         "waiting": "Slack を待っています…",
         "newLink": "新規リンクを取得",

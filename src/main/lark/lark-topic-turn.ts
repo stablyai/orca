@@ -50,12 +50,10 @@ export async function openOrReuseLarkContainer(params: {
   now: number
 }) {
   const { client, routed, stateStore, replyInThreadDisabled, now } = params
+  const existingThreadId = routed.existingThreadId ?? routed.event.threadId
   const existingThread =
-    routed.isGroup && (routed.existingThreadId || routed.event.threadId || routed.event.rootId)
-      ? stateStore.findThread(routed.app.appId, {
-          threadId: routed.existingThreadId ?? routed.event.threadId,
-          rootMessageId: routed.event.rootId
-        })
+    routed.isGroup && existingThreadId
+      ? stateStore.findThread(routed.app.appId, { threadId: existingThreadId })
       : null
   let containerId = routed.event.chatId
   let statusMessageId: string | undefined

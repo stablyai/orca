@@ -463,7 +463,9 @@
     "diffCard": {
       "copyDiff": "复制差异",
       "diffGap": "部分行未显示",
-      "diffTruncated": "差异被截断"
+      "diffTruncated": "差异被截断",
+      "linesAdded": "新增行数",
+      "linesRemoved": "删除行数"
     },
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
@@ -8352,6 +8354,9 @@
       "confirmMaySkipApprovals": "可能不先询问就执行操作",
       "confirmApproveOne": "{{person}} 可以批准它的权限请求",
       "confirmApproveMany": "他们可以批准它的权限请求",
+      "confirmApproveOwnerOnly": "只有你能批准 bot 的权限请求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 能批准 bot 的权限请求",
+      "confirmApproveOnlyInvited": "只有你和受邀者能批准 bot 的权限请求",
       "confirmGoogle": "使用你的 Google 账户",
       "confirmGitHub": "以你的身份在 GitHub 上评论和推送",
       "confirmLinear": "以你的身份更新 Linear 议题",
@@ -8923,7 +8928,7 @@
         "createShort": "创建",
         "settingUp": "正在设置你的 Slack 应用…",
         "readyTitle": "你的 Slack 应用已就绪",
-        "readyDetail": "在 Slack 中批准即可完成。如果你的工作区需要管理员批准新应用，{{name}} 会在管理员批准后加入",
+        "readyDetail": "在 Slack 中批准即可完成。Slack 可能会要求管理员先批准 {{name}}。管理员批准后，请返回此处再次批准",
         "approve": "在 Slack 中批准",
         "waiting": "正在等待 Slack…",
         "newLink": "获取新链接",
@@ -9224,8 +9229,9 @@
       "groupAttachFailed": "无法附加文件。请稍后再发送",
       "groupMentionAmbiguous": "请先修正有歧义的机器人提及，再发送",
       "groupMentionUnavailable": "请先修正不可用或有歧义的机器人提及，再发送",
-      "groupReplierNotMember": "请在“房间回复”中选择一位当前的房间成员",
+      "groupReplierNotMember": "请先在“回复：”中选择一位房间成员",
       "groupMailNeverStarted": "这封邮件从未开始一轮对话",
+      "groupRemoteCompact": "{{name}} 在 {{host}} 上运行，无法从此处压缩",
       "groupRemoteUnreachable": "无法连接 {{host}}。{{detail}}",
       "groupRemoteUnreachableRetry": "无法连接 {{host}}。{{detail}} 重新发布即可重试",
       "composioKeyCantCreateSessions": "这个 Composio 密钥无法创建会话。它需要 {{permission}}",

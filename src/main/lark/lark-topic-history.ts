@@ -1,8 +1,9 @@
 // Bounded Feishu/Lark group-topic history reader.
 import { botMemberSource } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { localSenderRole } from '../local-connectors/admission'
+import { localSenderRole } from '../local-connectors/sender-role'
 import { formatLarkTopicAttachmentLines } from './lark-attachments'
+import { clearLarkChatMembers, loadLarkChatMembers } from './lark-chat-members'
 import { formatLarkListedMessage } from './lark-message-text'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage } from './lark-router-types'
@@ -13,10 +14,8 @@ export const TOPIC_HISTORY_TIMEOUT_MS = 2_000
 export const TOPIC_HISTORY_MAX_MESSAGE_CHARS = 2_000
 const PAGE_SIZE = 50
 const MAX_SENT_REPLIES = 500
-const MAX_MEMBER_PAGES = 5
 
 const sentReplies = new Map<string, string>()
-const chatMembers = new Map<string, Promise<Map<string, string>>>()
 
 export const clipTopicText = (
   text: string,
@@ -54,60 +53,8 @@ export function lookupLarkSentReply(messageId: string): string | undefined {
 export function clearLarkTopicHistoryCache(appId?: string): void {
   if (!appId) {
     sentReplies.clear()
-    chatMembers.clear()
-    return
   }
-  const prefix = `${appId}:`
-  for (const key of chatMembers.keys()) {
-    if (key.startsWith(prefix)) {
-      chatMembers.delete(key)
-    }
-  }
-}
-
-function loadChatMembers(
-  client: LarkRestClient,
-  appId: string,
-  chatId: string
-): Promise<Map<string, string>> {
-  const key = `${appId}:${chatId}`
-  const existing = chatMembers.get(key)
-  if (existing) {
-    return existing
-  }
-  const fetchAll = async () => {
-    const result = new Map<string, string>()
-    let pageToken: string | undefined
-    try {
-      for (let page = 0; page < MAX_MEMBER_PAGES; page += 1) {
-        const res = await client.listChatMembers(chatId, {
-          pageSize: 100,
-          pageToken,
-          maxRateLimitRetries: 0
-        })
-        for (const m of res.items) {
-          if (m.name && m.name !== m.openId) {
-            result.set(m.openId, m.name)
-          }
-        }
-        if (!res.hasMore || !res.pageToken) {
-          return { result, incomplete: false }
-        }
-        pageToken = res.pageToken
-      }
-      return { result, incomplete: false }
-    } catch {
-      return { result, incomplete: true }
-    }
-  }
-  const pending: Promise<Map<string, string>> = fetchAll().then(({ result, incomplete }) => {
-    if (incomplete && chatMembers.get(key) === pending) {
-      chatMembers.delete(key)
-    }
-    return result
-  })
-  chatMembers.set(key, pending)
-  return pending
+  clearLarkChatMembers(appId)
 }
 
 export type LarkTopicHistoryResult =
@@ -260,7 +207,7 @@ async function fetchHistory(
     )
   ]
   if (humanIds.some((id) => !names.has(id))) {
-    const fetched = await loadChatMembers(client, app.appId, event.chatId)
+    const fetched = await loadLarkChatMembers(client, event.chatId)
     fetched.forEach((name, id) => addName(id, name))
   }
 

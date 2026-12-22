@@ -5,6 +5,9 @@ const FILE_ID = /^[A-Za-z0-9_-]{1,64}$/
 const FILE_TYPE = /^[a-z0-9.+-]{1,64}\/[a-z0-9.+-]{1,64}$/i
 export const MAX_HISTORY_FILES_PER_MESSAGE = 10
 
+export const isConnectorFileId = (id: string | undefined): id is string =>
+  Boolean(id && FILE_ID.test(id))
+
 export type ConnectorHistoryFile = { id?: string; name?: string; type?: string; kind?: string }
 
 // A name keeps letters, digits and a few separators, so it can't end the line or bracket a role.
@@ -38,4 +41,20 @@ export function formatConnectorFileLine(
   }
   const label = name ?? (prefix ? 'a file' : undefined)
   return `[${prefix}${kind} ${file.id}${label ? `: ${label}${type}` : type}; \`orca ${command} read ${ref} --download ${file.id}\` saves it]`
+}
+
+/** Formats up to MAX_HISTORY_FILES_PER_MESSAGE placeholder lines, noting overflow. */
+export function formatConnectorFileLines(
+  files: readonly ConnectorHistoryFile[],
+  ref: string | null,
+  command = 'slack'
+): string {
+  const lines = files
+    .slice(0, MAX_HISTORY_FILES_PER_MESSAGE)
+    .map((f) => formatConnectorFileLine(f, ref, command))
+  return (
+    files.length > MAX_HISTORY_FILES_PER_MESSAGE
+      ? [...lines, '[more files on this message than are listed here]']
+      : lines
+  ).join('\n')
 }
