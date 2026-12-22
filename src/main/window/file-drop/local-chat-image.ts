@@ -1,29 +1,56 @@
+import type { Stats } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import {
+  DRAG_TEMP_COPY_TIMEOUT_MS,
+  type LocalChatImageRefusalReason,
+  type StoreLocalChatImageResult
+} from '../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
 import {
   lstatWithoutArchiveLock,
-  realpathWithoutArchiveLock
+  realpathWithoutArchiveLock,
+  statWithoutArchiveLock
 } from '../../filesystem/asar-transparent-fs'
 import {
+  NOT_A_REGULAR_FILE_MESSAGE,
   openLocalRegularFile,
   readImageFileSignature
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { resolveUserNamedRegularFile } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
-import {
-  DropCopyError,
-  isSameSnapshot,
-  streamCheckedDragTempSource
-} from './checked-drag-temp-source'
-import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../shared/file-import/native-file-drop-preparation'
+import { errorCode, isSameSnapshot, streamCheckedDragTempSource } from './checked-drag-temp-source'
 import { MAX_PENDING_DRAG_TEMP_COPIES, rejectOnDropAbort } from './dropped-path-preparation'
 
 let pendingImageCopies = 0
+
+async function classifyOpenFailure(
+  approvedPath: string,
+  error: unknown
+): Promise<LocalChatImageRefusalReason | 'failed'> {
+  if (error instanceof Error && error.message === NOT_A_REGULAR_FILE_MESSAGE) {
+    return 'failed'
+  }
+  const code = errorCode(error)
+  if (code === 'EISDIR') {
+    return 'failed'
+  }
+  if (code === 'ENOENT' || code === 'ENOTDIR') {
+    return 'missing'
+  }
+  if (process.platform === 'win32' && (code === 'EPERM' || code === 'EACCES')) {
+    const stats = await statWithoutArchiveLock(windowsFsPath(approvedPath)).catch(() => null)
+    if (stats?.isDirectory()) {
+      return 'failed'
+    }
+  }
+  return 'permission-denied'
+}
 
 export async function storeLocalChatImage(
   path: string,
@@ -31,34 +58,51 @@ export async function storeLocalChatImage(
   getAttachments: () => Promise<AgentSessionAttachmentStore | null>,
   renderer: AbortSignal,
   remainingMs = DRAG_TEMP_COPY_TIMEOUT_MS
-): Promise<string> {
+): Promise<StoreLocalChatImageResult> {
   if (typeof path !== 'string' || !isAgentInlineImagePath(path)) {
     throw new Error('Expected a local chat image')
   }
   renderer.throwIfAborted()
-  if (pendingImageCopies >= MAX_PENDING_DRAG_TEMP_COPIES) {
-    throw new Error('Too many pending file copies')
+  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+    return { ok: false, reason: 'failed' }
   }
-  const signal = AbortSignal.any([
-    renderer,
-    AbortSignal.timeout(Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS))
-  ])
+  if (pendingImageCopies >= MAX_PENDING_DRAG_TEMP_COPIES) {
+    return { ok: false, reason: 'failed' }
+  }
+  const timeoutSignal = AbortSignal.timeout(Math.min(remainingMs, DRAG_TEMP_COPY_TIMEOUT_MS))
+  const signal = AbortSignal.any([renderer, timeoutSignal])
   pendingImageCopies += 1
-  const copy = guardWslUncPathAccess(path, async () => {
-    const approved = await resolveUserNamedRegularFile(path, store)
-    signal.throwIfAborted()
-    const { handle, stats: snapshot } = await openLocalRegularFile(approved)
+  const copy = guardWslUncPathAccess(path, async (): Promise<StoreLocalChatImageResult> => {
+    let approved: string
     try {
-      if (
-        snapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES ||
-        !(await readImageFileSignature(handle))
-      ) {
-        throw new Error('Cannot store this chat image')
+      approved = await resolveLocalFileRequestPath(path, { kind: 'user-file' }, store)
+    } catch {
+      signal.throwIfAborted()
+      return { ok: false, reason: 'permission-denied' }
+    }
+    signal.throwIfAborted()
+    let opened: { handle: FileHandle; stats: Stats }
+    try {
+      opened = await openLocalRegularFile(approved)
+    } catch (error) {
+      signal.throwIfAborted()
+      return { ok: false, reason: await classifyOpenFailure(approved, error) }
+    }
+    const { handle, stats: snapshot } = opened
+    try {
+      if ((snapshot.mode & 0o444) === 0) {
+        return { ok: false, reason: 'permission-denied' }
+      }
+      if (snapshot.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+        return { ok: false, reason: 'over-limit' }
+      }
+      if (!(await readImageFileSignature(handle))) {
+        return { ok: false, reason: 'failed' }
       }
       signal.throwIfAborted()
       const attachments = await rejectOnDropAbort(getAttachments(), signal)
       if (!attachments) {
-        throw new Error('Chat attachment storage is unavailable')
+        return { ok: false, reason: 'failed' }
       }
       const original = parseAgentSessionAttachmentStorePath(attachments.rootDir, path)
       if (original && snapshot.ino !== 0) {
@@ -75,16 +119,16 @@ export async function storeLocalChatImage(
             current.ctimeMs !== snapshot.ctimeMs ||
             !isSameSnapshot(snapshot, current)
           ) {
-            throw new DropCopyError('changed')
+            return { ok: false, reason: 'failed' }
           }
-          return path
+          return { ok: true, path }
         }
       }
       const leaf = basename(path)
       const name = /^\.+[^.]+$/.test(leaf) ? `image${leaf}` : leaf
       const source = { sourcePath: path, name, handle, snapshot, size: snapshot.size }
       signal.throwIfAborted()
-      return await attachments.storeWith(
+      const saved = await attachments.storeWith(
         name,
         async (part) => {
           await streamCheckedDragTempSource(source, part, signal)
@@ -92,14 +136,32 @@ export async function storeLocalChatImage(
         },
         signal
       )
+      return { ok: true, path: saved }
+    } catch (error) {
+      if (renderer.aborted) {
+        throw error
+      }
+      return { ok: false, reason: 'failed' }
     } finally {
       if (handle.fd !== -1) {
         await handle.close()
       }
     }
-  }).finally(() => {
-    // Even if the caller times out, count the copy until its handle closes.
-    pendingImageCopies -= 1
   })
-  return rejectOnDropAbort(copy, signal)
+    .catch((error): StoreLocalChatImageResult => {
+      if (renderer.aborted) {
+        throw error
+      }
+      return { ok: false, reason: timeoutSignal.aborted ? 'failed' : 'permission-denied' }
+    })
+    .finally(() => {
+      // Even if the caller times out, count the copy until its handle closes.
+      pendingImageCopies -= 1
+    })
+  return rejectOnDropAbort(copy, signal).catch((error): StoreLocalChatImageResult => {
+    if (renderer.aborted) {
+      throw error
+    }
+    return { ok: false, reason: 'failed' }
+  })
 }

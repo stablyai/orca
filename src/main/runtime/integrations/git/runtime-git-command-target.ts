@@ -1,3 +1,7 @@
+import { basename, dirname } from 'node:path'
+import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { resolveGitCommonDirectory } from '../../../../shared/git/metadata/git-common-directory'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { SourceControlAiSettingsInput } from '../../../../shared/source-control/ai/source-control-ai-operation-resolution'
 import {
@@ -8,6 +12,7 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import type { GitRuntimeOptions } from '../../../git/command-runner/git-runtime-options'
+import { findExistingWorktreeSymlinkPaths } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   ExecutionHostNotDispatchableError,
@@ -88,6 +93,8 @@ export function requireLocalRuntimeGitRoute(
   return route
 }
 
+const localCommonDirs = new InFlightPromiseDedupe<string | null>()
+
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
@@ -98,13 +105,35 @@ export function requireRuntimeGitProvider(
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),
     ...options,
-    getSharedLinkPaths: (purpose) => {
+    getSharedLinkPaths: async (purpose) => {
       if (!repo) {
-        return Promise.resolve([])
+        return []
       }
-      const path =
-        getRepoExecutionHostId(repo) === target.executionHostId ? repo.path : target.worktree.path
-      return getWorktreeSharedLinkPathsAsync({ path, symlinkPaths: repo.symlinkPaths }, purpose)
+      if (getRepoExecutionHostId(repo) === target.executionHostId) {
+        return getWorktreeSharedLinkPathsAsync(repo, purpose)
+      }
+      const { wslDistro } = localGitOptionsForTarget(target)
+      const path = resolveWorktreeHostPath(target.worktree.path, { wslDistro })
+      const stored = repo.symlinkPaths ?? []
+      if (!path || target.worktree.git?.isMainWorktree) {
+        return stored
+      }
+      const configured = await getWorktreeSharedLinkPathsAsync({ path }, purpose)
+      if (!configured.length) {
+        return stored
+      }
+      // Only a pointer to the local primary checkout can confirm a checkout-only declaration.
+      const common = await localCommonDirs
+        .run(`${wslDistro ?? ''}\0${path}`, () => resolveGitCommonDirectory(path, { wslDistro }))
+        .catch(() => null)
+      if (!common || basename(common) !== '.git' || dirname(common) === path) {
+        return stored
+      }
+      const verified = await findExistingWorktreeSymlinkPaths(path, configured, {
+        wslDistro,
+        primaryPath: dirname(common)
+      })
+      return [...stored, ...verified]
     }
   })
 }

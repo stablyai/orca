@@ -48,7 +48,7 @@ export type WorktreeSymlinkDetectionOptions = {
 function linkPathKey(path: string): string {
   const guest = process.platform === 'win32' ? parseWslUncPath(path) : null
   const drive = guest && toWindowsWslDrivePath(guest.linuxPath)
-  return gitRepositoryPathKey(toNamespacedPath(drive ?? path))
+  return gitRepositoryPathKey(toNamespacedPath(resolve(drive ?? path)))
 }
 
 // A configured name alone cannot authorize removing a user's link.

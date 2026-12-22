@@ -15,6 +15,7 @@ type SharedDirectoryRead = {
   directories: Promise<readonly string[]>
   expiresAt: number
   settled?: readonly string[] | null
+  removable?: readonly string[]
 }
 const configuredByRepoPath = new Map<string, SharedDirectoryRead>()
 
@@ -40,8 +41,8 @@ function configuredSharedDirectories(
   })
   const expiresAt = now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
   const entry: SharedDirectoryRead =
-    cached && cached.expiresAt > now && cached.settled === undefined
-      ? Object.assign(cached, { directories, expiresAt })
+    cached && cached.expiresAt > now
+      ? Object.assign(cached, { directories, settled: undefined })
       : { directories, expiresAt }
   configuredByRepoPath.set(repoPath, entry)
   if (configuredByRepoPath.size > MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES) {
@@ -63,12 +64,13 @@ export async function getWorktreeSharedLinkPathsAsync(
     // An edit can revoke an exclusion, but must not make a link that status showed disposable.
     const cached = configuredByRepoPath.get(repo.path)
     const visible = cached && cached.expiresAt > Date.now() ? cached.directories : null
-    const [previous, hooks] = await Promise.all([
-      // A stalled status cannot authorize deleting an untracked link.
-      visible && cached?.settled === undefined ? withTimeout(visible, 250, []) : visible,
-      loadHooksAsync(repo.path)
-    ])
-    const active = previous && new Set(previous)
+    const hooks = await loadHooksAsync(repo.path)
+    // Give an overlapping status the full read time, but never trust it if it stalls.
+    const previous = visible ? await withTimeout(visible, 250, []) : null
+    const active =
+      previous && cached && cached.expiresAt > Date.now()
+        ? new Set(cached.removable ?? previous)
+        : null
     const current = hooks?.worktree?.sharedDirectories ?? []
     configured = active ? current.filter((path) => active.has(path)) : current
   } else {
@@ -91,10 +93,21 @@ export async function resolveWorktreeSharedDirectories(
     const configured = hooks?.worktree?.sharedDirectories ?? []
     // Publish even an empty list, without replacing a newer status or Stage All read.
     const cached = configuredByRepoPath.get(repoPath)
-    if (cached && cached.directories === previous) {
-      cached.directories = Promise.resolve(configured)
-      cached.settled = configured
-      cached.expiresAt = Date.now() + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS
+    if (cached && cached.directories === previous && cached.expiresAt > Date.now()) {
+      const old = cached.settled
+      const names = new Set(configured)
+      const removed = old?.filter((name) => !names.has(name)) ?? []
+      // A sibling checkout can still contain the old shared link until the cache expires.
+      const retained = removed.length
+        ? await checkIgnoredPaths(repoPath, removed, options).catch(() => removed)
+        : []
+      if (cached.directories === previous) {
+        if (old !== undefined) {
+          cached.removable = (cached.removable ?? old ?? []).filter((name) => names.has(name))
+        }
+        cached.settled = [...configured, ...retained]
+        cached.directories = Promise.resolve(cached.settled)
+      }
     }
     if (configured.length === 0) {
       return []
