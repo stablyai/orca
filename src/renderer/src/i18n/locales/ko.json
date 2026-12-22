@@ -22790,7 +22790,6 @@
         "otherDevice": "다른 기기"
       },
       "notices": {
-        "pullRequestClosedUnmerged": "{{pr}}이(가) 병합되지 않고 닫혔습니다.",
         "contextCleared": "컨텍스트 지워짐",
         "compaction": "컨텍스트가 압축됨",
         "details": "세부 정보",

@@ -23302,7 +23302,6 @@
         "showDiff": "Mostrar diff: {{path}}"
       },
       "notices": {
-        "pullRequestClosedUnmerged": "{{pr}} se cerró sin fusionarse.",
         "contextCleared": "Contexto borrado",
         "compaction": "Contexto compactado",
         "details": "Detalles",

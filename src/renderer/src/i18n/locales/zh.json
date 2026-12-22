@@ -22697,7 +22697,6 @@
         "otherDevice": "其他设备"
       },
       "notices": {
-        "pullRequestClosedUnmerged": "{{pr}} 已关闭，未合并。",
         "contextCleared": "上下文已清除",
         "compaction": "上下文已压缩",
         "details": "详情",

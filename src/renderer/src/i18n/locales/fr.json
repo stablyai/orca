@@ -23729,7 +23729,6 @@
         "otherDevice": "un autre appareil"
       },
       "notices": {
-        "pullRequestClosedUnmerged": "{{pr}} a été fermée sans être fusionnée.",
         "contextCleared": "Contexte effacé",
         "compaction": "Contexte compacté",
         "details": "Détails",
