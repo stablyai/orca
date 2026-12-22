@@ -4,7 +4,12 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import type { BotLinkComputerAnswer } from './bot-link-host-reads'
 import { readHostBots } from './host-bots-read'
-import type { AccessRequestRedeemOutcome } from '../../../src/shared/bots/bot-link-resolution'
+import {
+  resolveBotLink,
+  type AccessRequestRedeemOutcome
+} from '../../../src/shared/bots/bot-link-resolution'
+
+type RedeemedBot = { botId: string; answer: BotLinkComputerAnswer['answer'] }
 
 const redeemOutcomeSchema = z.discriminatedUnion('kind', [
   z.looseObject({ kind: z.literal('redeemed'), botId: z.string().min(1) }),
@@ -32,7 +37,7 @@ export async function redeemBotAccessRequest(
   signal: AbortSignal,
   computer: BotLinkComputerAnswer,
   current: () => boolean
-): Promise<AccessRequestRedeemOutcome<{ botId: string; answer: BotLinkComputerAnswer['answer'] }>> {
+): Promise<AccessRequestRedeemOutcome<RedeemedBot>> {
   let botId: string
   try {
     const reply = accessRequestRedeem.interpret(
@@ -67,4 +72,27 @@ export async function redeemBotAccessRequest(
     botId,
     answer: current() ? answer : { kind: 'unreachable' }
   }
+}
+
+export function resolveRedeemedBot(
+  { botId, hostId, answer }: RedeemedBot & { hostId: string },
+  computers: ReadonlyMap<string, BotLinkComputerAnswer>,
+  clientFor: (pairedHostId: string) => RpcClient | null
+) {
+  // The token is spent. A failed read may use a live route to the same installation.
+  const id = computers.get(hostId)?.installationId
+  if (id && answer.kind === 'unreadable') {
+    for (const entry of computers.values()) {
+      if (
+        entry.installationId === id &&
+        entry.key !== hostId &&
+        entry.answer.kind === 'bots' &&
+        entry.answer.bots.some((bot) => bot.id === botId) &&
+        clientFor(entry.pairedHostId)?.getState() === 'connected'
+      ) {
+        return resolveBotLink(botId, [{ hostId: entry.key, answer: entry.answer }])
+      }
+    }
+  }
+  return resolveBotLink(botId, [{ hostId, answer }])
 }

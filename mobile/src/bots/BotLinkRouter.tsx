@@ -16,7 +16,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../new-workspace/NewWorkspaceLoadingDrawer'
 import type { HostProfile } from '../host-catalog/host-profile'
-import { redeemBotAccessRequest } from './bot-access-request-redeem'
+import { redeemBotAccessRequest, resolveRedeemedBot } from './bot-access-request-redeem'
 import {
   accessRequestRefusalLine,
   botItemLinkNotOwnerLine,
@@ -264,10 +264,7 @@ function BotLinkResolver({
         onDone()
         return
       }
-      // The request names the bot; open it on the host that took the request.
-      setRedeemed(
-        resolveBotLink(redemption.botId, [{ hostId: redemption.hostId, answer: redemption.answer }])
-      )
+      setRedeemed(resolveRedeemedBot(redemption, computers, clientFor))
     })
   })
   const readyToRedeem = target.kind === 'access-request' && answers !== null

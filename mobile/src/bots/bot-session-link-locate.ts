@@ -42,31 +42,28 @@ export async function locateBotSessionLink(
   clientFor: (pairedHostId: string) => RpcClient | null,
   signal?: AbortSignal
 ): Promise<BotSessionLocation | { kind: 'missing' | 'ambiguous' }> {
-  const primary = withoutRelayedTwins(computers, target.botId)
-  const answers = await locateOnComputers(primary, target, clientFor, signal)
-  const active = (answer: BotSessionLocation | null): answer is BotSessionLocation =>
-    answer !== null && (answer.kind === 'open' ? answer.session : answer.home).current()
-  if (primary.length < computers.length && !signal?.aborted) {
-    // A preferred route can drop after discovery. Ask its other route only when needed.
-    const answered = new Set(
-      primary.flatMap((entry, i) => (active(answers[i]) ? [entry.installationId] : []))
+  const location = (answer: BotSessionLocation) =>
+    answer.kind === 'open' ? answer.session : answer.home
+  let remaining = computers
+  let next = withoutRelayedTwins(remaining, target.botId)
+  let matches: BotSessionLocation[] = []
+  while (next.length && !signal?.aborted) {
+    const answers = await locateOnComputers(next, target, clientFor, signal)
+    matches = [...matches, ...answers].filter(
+      (answer): answer is BotSessionLocation => answer !== null && location(answer).current()
     )
-    const tried = new Set(primary)
-    const remaining = computers.filter(
-      (entry) => entry.installationId && !answered.has(entry.installationId) && !tried.has(entry)
-    )
-    if (remaining.length) {
-      answers.push(
-        ...(await locateOnComputers(
-          withoutRelayedTwins(remaining, target.botId),
-          target,
-          clientFor,
-          signal
-        ))
-      )
+    if (next.length === remaining.length) {
+      break
     }
+    // A different route may have dropped while we waited. Only try each route once.
+    const tried = new Set(next)
+    remaining = remaining.filter((entry) => !tried.has(entry))
+    const answered = new Set(matches.map((answer) => location(answer).computer.installationId))
+    next = withoutRelayedTwins(
+      remaining.filter((entry) => !answered.has(entry.installationId)),
+      target.botId
+    )
   }
-  const matches = answers.filter(active)
   const [match] = matches
   return matches.length === 1 && match
     ? match
