@@ -271,10 +271,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   capturePendingOutput: SessionAdapter['capturePendingOutput'] = (input) =>
     this.children.capturePendingOutput?.(input)
 
-  holdsDispatch = (id: string): boolean => {
-    const s = this.session(id)
-    return s ? childState.isAcpReadySession(s) && s.turns.running : false
-  }
+  holdsDispatch = (id: string): boolean => childState.holdsDispatch(this.session(id))
 
   steeringMode: SessionAdapter['steeringMode'] = (sessionId) => {
     const session = this.children.sessions.get(sessionId)

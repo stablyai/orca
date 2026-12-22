@@ -17,7 +17,6 @@ import type {
 
 import type { AcpDialect, AcpDialectNotification, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
-import type { AcpPromptTurn } from './acp-prompt-turns'
 import { ACP_SUBSTANTIVE_UPDATES } from './acp-session-update'
 import {
   AcpProvisionalFailureNotices,
@@ -34,7 +33,7 @@ import {
 /** Deduplicate failure rows by turn, accepting later reasons when earlier reports lacked one. */
 export class AcpTurnFailures {
   private readonly rows = new BoundedMap<string, AcpTurnFailureEvidence>({ maxEntries: 128 })
-  quotaRequest?: { prompt: AcpPromptTurn; lookup: () => void }
+  quotaRequest?: { turn: string; stopped: boolean; lookup: () => void }
   readonly provisional: AcpProvisionalFailureNotices
   private retryRun?: { item: string; turn: string | undefined; attempt: number }
   private retryRuns = 0
@@ -51,6 +50,16 @@ export class AcpTurnFailures {
 
   has(turn: string): boolean {
     return this.rows.has(turn)
+  }
+
+  /** An unanswered prompt is no longer work once its turn has ended at the usage limit. */
+  get endedAtUsageLimit(): boolean {
+    const request = this.quotaRequest
+    if (!request || request.stopped || this.activeTurn()) {
+      return false
+    }
+    const row = this.rows.peek(request.turn)
+    return row?.usageLimited === true && row.usageLimit !== undefined
   }
 
   /** The agent's notice, once, that it dropped the session although its prompt then ended. */
@@ -166,6 +175,14 @@ export class AcpTurnFailures {
 
   /** A failure reported mid-turn still fails a turn the agent closes with end_turn. */
   ending(turn: string, reported: AcpTurnEnding): AcpTurnEnding {
+    if (
+      this.quotaRequest?.turn === turn &&
+      this.quotaRequest.stopped &&
+      !reported.hookBlock &&
+      (acpStopReasonFailed(reported.stopReason) || this.rows.has(turn))
+    ) {
+      return { ...reported, stopReason: 'cancelled', cancel: 'stop' }
+    }
     return reported.stopReason === 'end_turn' && this.rows.has(turn)
       ? { ...reported, stopReason: 'error' }
       : reported
@@ -177,12 +194,12 @@ export class AcpTurnFailures {
 
   row(turn: string, report: AcpTurnFailureReport): ProviderTimelineEvent[] {
     const previous = this.rows.peek(turn)
-    const request = this.quotaRequest?.prompt.turn === turn ? this.quotaRequest : undefined
-    // Once the prompt and turn have ended, later notices can add detail but cannot schedule work.
+    const request = this.quotaRequest?.turn === turn ? this.quotaRequest : undefined
+    // A late reply can add a diagnostic but cannot turn a reported failure into a retry.
     if (
       this.dialect.usageLimitReset &&
       report.stopReason === 'rate_limit' &&
-      (request ? request.prompt.stopped : this.activeTurn() !== turn)
+      (request?.stopped || (report.usageLimit && this.activeTurn() !== turn))
     ) {
       report = { ...report, stopReason: 'error', usageLimit: undefined }
     }
@@ -192,15 +209,29 @@ export class AcpTurnFailures {
       evidence.usageLimit = previous.usageLimit
     }
     const events = this.write(turn, evidence, { thread: this.sessionId, turn }, report.stopReason)
-    if (request && !previous?.usageLimit && this.needsReset(turn)) {
+    if (
+      request &&
+      !request.stopped &&
+      !previous?.usageLimit &&
+      evidence.usageLimited &&
+      evidence.usageLimit &&
+      evidence.usageLimit.resetsAt === undefined
+    ) {
       request.lookup()
     }
     return events
   }
 
-  needsReset(turn: string): boolean {
+  /** Billing may fill a time only for a limit already identified by the agent. */
+  confirmReset(
+    turn: string,
+    usageLimit: NonNullable<AcpTurnEnding['usageLimit']>
+  ): ProviderTimelineEvent[] {
     const row = this.rows.peek(turn)
-    return !!row?.usageLimited && !!row.usageLimit && row.usageLimit.resetsAt === undefined
+    if (!row?.usageLimited || !row.usageLimit || row.usageLimit.resetsAt !== undefined) {
+      return []
+    }
+    return this.write(turn, { ...row, usageLimit }, { thread: this.sessionId, turn }, 'rate_limit')
   }
 
   /** Render already merged evidence; a host command passes its thread-only join. */

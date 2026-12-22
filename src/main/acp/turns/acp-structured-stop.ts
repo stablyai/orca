@@ -40,7 +40,7 @@ export function interruptAcpTurn(
   // A failure notice can close the timeline turn while its prompt RPC is still in flight.
   const request = session.lane.translator.failures.quotaRequest
   if (reason === 'stop' && request) {
-    request.prompt.stopped = true
+    request.stopped = true
   }
   // An open request means the agent's own work is waiting on the person.
   if (!acpTurnInFlight(session) && session.prompts.size === 0) {

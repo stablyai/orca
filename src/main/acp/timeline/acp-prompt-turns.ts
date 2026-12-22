@@ -7,7 +7,6 @@ import {
 } from '../turns/acp-compaction-turn'
 import type { AcpDialect, AcpPromptCancel, AcpTurnEnding } from '../acp-dialects/acp-dialect'
 import { acpPromptFailureEnding } from '../turns/acp-prompt-failure'
-import { acpStopReasonFailed } from '../turns/acp-turn-failure-evidence'
 import type { AcpTurnFailures } from './acp-turn-failures'
 import { hookOutcomeRowBody } from '../../../shared/agent-session/journal/agent-session-hook-outcome'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
@@ -19,8 +18,6 @@ export type AcpPromptTurn = {
   requestedAt: number
   opened: boolean
   durationMs?: number
-  reportedFailure?: string
-  stopped?: true
   compaction?: AcpCompaction
 }
 
@@ -37,7 +34,6 @@ export const acpPromptTurnId = (clientMessageId: string): string =>
 
 export class AcpPromptTurns {
   current?: AcpPromptTurn
-  awaitFailedPrompt?: () => boolean
   /** Retain the ended prompt so its reply can supply a late failure reason. */
   last?: AcpPromptTurn
 
@@ -98,50 +94,20 @@ export class AcpPromptTurns {
     return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
   }
 
-  /** Publish diagnostics now. A worker's matching RPC owns the outcome until the session ends. */
-  beforeReply(
+  /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
+  awaitsReply(
     turn: string,
-    end: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>,
-    failures: AcpTurnFailures
-  ): ProviderTimelineEvent[] | undefined {
-    if (this.current?.turn !== turn || end.hookBlock) {
-      return undefined
-    }
+    end: Pick<AcpTurnEnding, 'stopReason' | 'durationMs' | 'hookBlock'>
+  ): boolean {
     if (
-      acpStopReasonFailed(end.stopReason) &&
-      (this.current.stopped || this.current.reportedFailure || this.awaitFailedPrompt?.())
+      this.current?.turn !== turn ||
+      !['end_turn', 'cancelled'].includes(end.stopReason) ||
+      end.hookBlock
     ) {
-      this.current.durationMs = end.durationMs
-      this.current.reportedFailure = end.stopReason
-      return failures.row(turn, end)
-    }
-    if (!['end_turn', 'cancelled'].includes(end.stopReason)) {
-      return undefined
+      return false
     }
     this.current.durationMs = end.durationMs
-    return []
-  }
-
-  /** A provider cancellation cannot undo the reported failure. A host Stop, close or steer can. */
-  replyEnding(ending: AcpTurnEnding, failed: boolean): AcpTurnEnding {
-    const reported = this.current?.reportedFailure
-    if (
-      this.current?.stopped &&
-      !ending.hookBlock &&
-      (failed || acpStopReasonFailed(ending.stopReason))
-    ) {
-      return {
-        stopReason: 'cancelled',
-        cancel: 'stop',
-        at: ending.at,
-        durationMs: this.current.durationMs
-      }
-    }
-    const stopReason =
-      reported && ending.stopReason === 'cancelled' && !ending.cancel && !ending.hookBlock
-        ? reported
-        : ending.stopReason
-    return { ...ending, stopReason, durationMs: this.current?.durationMs }
+    return true
   }
 
   compacting(turn: string | undefined): AcpPromptTurn | undefined {

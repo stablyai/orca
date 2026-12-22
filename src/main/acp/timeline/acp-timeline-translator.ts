@@ -51,7 +51,7 @@ export class AcpTimelineTranslator {
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
   private readonly dialect: AcpDialect
-  readonly prompts: AcpPromptTurns
+  private readonly prompts: AcpPromptTurns
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */
   readonly subagents = new AcpSubagents()
@@ -167,14 +167,13 @@ export class AcpTimelineTranslator {
     return this.prompts.refuse(clientMessageId) ? acpPromptErrorDetail(this.dialect, error) : null
   }
 
-  finishPrompt(clientMessageId: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
+  private finishPrompt(clientMessageId: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
     const prompt = this.prompts.current
     if (prompt?.clientMessageId !== clientMessageId) {
       return []
     }
     const events = this.start(prompt.turn, ending.at)
-    const reply = this.prompts.replyEnding(ending, this.failures.has(prompt.turn))
-    events.push(...this.endTurn(prompt.turn, reply))
+    events.push(...this.endTurn(prompt.turn, { ...ending, durationMs: prompt.durationMs }))
     return events
   }
 
@@ -263,8 +262,9 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      const notice = this.prompts.beforeReply(turn, end, this.failures)
-      events.push(...(notice ?? this.endTurn(turn, { ...end, at })))
+      if (!this.prompts.awaitsReply(turn, end)) {
+        events.push(...this.endTurn(turn, { ...end, at }))
+      }
       return events
     }
     if (standard) {

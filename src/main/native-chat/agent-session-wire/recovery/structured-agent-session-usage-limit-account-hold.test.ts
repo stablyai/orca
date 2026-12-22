@@ -277,6 +277,14 @@ it("a person's Stop withdraws the continue a switch gives an unknown-reset cut",
   expect(cancelsCut(withdrawal, holds.withSwitchReset('chat', CUT))).toBe(true)
 })
 
+it('keeps Stop on the same turn when billing supplies a previously unknown reset', () => {
+  const stopped = usageLimitStopWithdrawal(CUT)
+  const updated = { ...CUT, resetsAt: SWITCHED }
+  expect(cancelsCut(stopped, updated)).toBe(true)
+  expect(cancelsCut(stopped, { ...updated, turnItemId: 'turn-2' })).toBe(false)
+  expect(cancelsCut({ ...updated, resetsAt: SWITCHED + 1 }, updated)).toBe(false)
+})
+
 it('asks once for 100 resetless relaunched chats on the same account', async () => {
   const holds = new UsageLimitAccountHolds()
   let asked = 0

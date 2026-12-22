@@ -31,7 +31,7 @@ import {
   type AcpTurnFlightContext
 } from './acp-turn-flight-context'
 import { AcpQueueBoundary } from './acp-queue-boundary'
-import { withAcpPromptUsageLimit } from './acp-prompt-usage-limit'
+import { trackAcpPromptUsageLimit } from './acp-prompt-usage-limit'
 
 /** Owns the active prompt and the steers sent behind it, oldest first. The agent reads waiting
  *  steers together, so they share one turn: the first's, ended by the last one's answer. */
@@ -144,10 +144,11 @@ export class AcpTurnFlight {
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {
-    const handlers = withAcpPromptUsageLimit(this.ctx.deps, promptId, {
-      onResult: (result) => this.onResult(entry, result),
-      onError: (error) => this.onError(entry, error)
-    })
+    trackAcpPromptUsageLimit(this.ctx.deps, promptId)
+    const handlers = {
+      onResult: (result: PromptResponse) => this.onResult(entry, result),
+      onError: (error: unknown) => this.onError(entry, error)
+    }
     sendAcpTurnPrompt(this.ctx.deps, entry, promptId, handlers, earlier)
   }
 

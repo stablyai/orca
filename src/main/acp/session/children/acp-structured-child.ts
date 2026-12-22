@@ -87,6 +87,17 @@ export function acpKeepsSessionAfterLoss(child: AcpStructuredChild, error: Error
   return !child.resumed && child.spec.dialect.sessionLossNeedsResume?.(error) === true
 }
 
+/** A closed quota turn can be resumed on a fresh child even if the old RPC never answers. */
+export function holdsDispatch(session: AcpStructuredChild | undefined): boolean {
+  if (!isAcpReadySession(session) || !session.turns.running) {
+    return false
+  }
+  const { turns, lane } = session
+  return (
+    turns.holdsSteers || lane.openTurnId !== null || !lane.translator.failures.endedAtUsageLimit
+  )
+}
+
 /** A ready child whose agent takes a send now, reading it with the messages already waiting. */
 export function takesSteer(session: AcpStructuredChild | undefined): boolean {
   return isAcpReadySession(session) && session.turns.takesPromptSteer

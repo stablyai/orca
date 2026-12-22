@@ -59,8 +59,9 @@ export async function acquireAcpStructuredSession(input: {
 }> {
   const { acquire, deps, generation } = input
   const agentName = acpAgentName(deps.spec.agent)
-  const { logger = createStructuredAgentSessionLogger(), now = Date.now } = deps
+  const logger = deps.logger ?? createStructuredAgentSessionLogger()
   const sessionId = acquire.identity.sessionId
+  const now = deps.now ?? Date.now
   const events = acquire.events
   const sink = events ? providerTimelineSink(events) : null
   if (!sink) {
@@ -85,6 +86,7 @@ export async function acquireAcpStructuredSession(input: {
     () => slot.lane,
     () => childState.isAcpReadySession(session) && session.turns?.acceptsRequests === true
   )
+  const whenLane = (deliver: () => void): void => slot.whenReady(deliver)
   const {
     connection,
     launch: spawnedLaunch,
@@ -102,7 +104,7 @@ export async function acquireAcpStructuredSession(input: {
     abandoned: input.abandoned,
     closedBeforeSpawn,
     slot,
-    whenLane: (deliver) => slot.whenReady(deliver),
+    whenLane,
     options,
     prompts,
     getSession: () => session,
@@ -113,7 +115,7 @@ export async function acquireAcpStructuredSession(input: {
   })
   stopAtToolWork(launch, connection, (reason) => input.interrupt(sessionId, reason))
   connection.subscribe((event: AcpSessionEvent) =>
-    slot.whenReady(() => {
+    whenLane(() => {
       const update = event.kind === 'known' ? event.notification : event.raw
       relayed?.turns.observeSessionUpdate(update)
       let steeringChanged = false
@@ -204,8 +206,6 @@ export async function acquireAcpStructuredSession(input: {
           `Orca stopped ${agentName} after its chat journal refused a write (${reason})`
         )
     })
-    lane.translator.prompts.awaitFailedPrompt = () =>
-      spec.agent === 'grok' && !!session?.hasActiveWorkerDispatch?.()
     slot.open({
       launch: spawnedLaunch,
       lane,
