@@ -102,7 +102,7 @@ export function useResetExpiryClock(resetTimes: readonly (number | null | undefi
       }
       const next = times.find((resetAt) => resetAt > now)
       if (next !== undefined) {
-        timeout = window.setTimeout(wake, Math.min(next - now, MAX_TIMEOUT_MS))
+        timeout = window.setTimeout(() => wake(), Math.min(next - now, MAX_TIMEOUT_MS))
       }
     }
     wake()
