@@ -352,8 +352,8 @@ export function SidebarSectionSplit({
     appStoreActions.setSidebarSectionHeights(
       threads ? { threads: height, bots: siblingHeight } : { bots: height, threads: siblingHeight }
     )
-    if (collapsed) {
-      // Folded mid-drag: the height is for when it opens again.
+    if (collapsed || fillsSidebar) {
+      // Folded, or left to fill the sidebar, mid-drag: the height is for later.
       applyBotsCap(resized, cap)
     }
   }
