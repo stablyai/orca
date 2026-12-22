@@ -1,3 +1,4 @@
+import * as agyGate from '../../shared/shell/launch/agents/agy-shell-function'
 import {
   chmodSync,
   existsSync,
@@ -5,7 +6,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync
@@ -42,6 +42,7 @@ const { AcpListingRefused } = await import('../acp/discovery/acp-listing-account
 
 const folders: string[] = []
 afterEach(() => {
+  vi.restoreAllMocks()
   folders.splice(0).forEach((path) => rmSync(path, { recursive: true, force: true }))
 })
 
@@ -170,27 +171,46 @@ it("gives a Google method agy's login file and every other method none", async (
   expect(readFileSync(login, 'utf8')).toBe('{"refresh_token":"r"}')
 })
 
-it("brings the user's ~/.gemini rules and skills to agy's layout in the home", async () => {
+it('copies ~/.gemini rules and user skills privately into Orca home without writable symlinks', async () => {
+  vi.spyOn(agyGate, 'agyProfileRoutingEnabled').mockReturnValue(true)
   const home = folder()
   const user = folder()
+  const outside = folder()
+  writeFileSync(join(outside, 'secret.md'), 'outside')
   for (const skills of [['config', 'skills'], ['skills'], ['antigravity-cli', 'skills']]) {
-    mkdirSync(join(user, '.gemini', ...skills, 'mine'), { recursive: true })
+    const dir = join(user, '.gemini', ...skills, 'mine')
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'SKILL.md'), `skill-${skills[0]}`)
   }
   writeFileSync(join(user, '.gemini', 'GEMINI.md'), 'be brief')
+  if (process.platform !== 'win32') {
+    symlinkSync(outside, join(user, '.gemini', 'config', 'skills', 'linked'), 'junction')
+    symlinkSync(join(user, '.gemini', 'skills'), join(home, 'skills'), 'junction')
+  }
   const env = { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' }
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(readFileSync(join(home, 'GEMINI.md'), 'utf8')).toBe('be brief')
-  expect(realpathSync(join(home, 'config', 'skills'))).toBe(
-    realpathSync(join(user, '.gemini', 'config', 'skills'))
-  )
-  expect(realpathSync(join(home, 'skills'))).toBe(realpathSync(join(user, '.gemini', 'skills')))
-  // agy's app data folder here is antigravity-acp, where ~/.gemini's is antigravity-cli.
-  expect(realpathSync(join(home, 'antigravity-acp', 'skills'))).toBe(
-    realpathSync(join(user, '.gemini', 'antigravity-cli', 'skills'))
+  for (const [dest, label] of [
+    [['config', 'skills'], 'config'],
+    [['skills'], 'skills'],
+    [['antigravity-acp', 'skills'], 'antigravity-cli']
+  ] as const) {
+    const copiedDir = join(home, ...dest)
+    expect(lstatSync(copiedDir).isSymbolicLink()).toBe(false)
+    expect(lstatSync(copiedDir).isDirectory()).toBe(true)
+    expect(readFileSync(join(copiedDir, 'mine', 'SKILL.md'), 'utf8')).toBe(`skill-${label}`)
+  }
+  expect(existsSync(join(home, 'config', 'skills', 'linked'))).toBe(false)
+  // Mutating the private copy never writes back to ~/.gemini.
+  writeFileSync(join(home, 'config', 'skills', 'mine', 'SKILL.md'), 'mutated')
+  expect(readFileSync(join(user, '.gemini', 'config', 'skills', 'mine', 'SKILL.md'), 'utf8')).toBe(
+    'skill-config'
   )
   rmSync(join(user, '.gemini', 'GEMINI.md'))
+  rmSync(join(user, '.gemini', 'skills'), { recursive: true, force: true })
   await antigravityAgyOrcaAccount.prepare!(env, { method: 'gemini-api-key' })
   expect(existsSync(join(home, 'GEMINI.md'))).toBe(false)
+  expect(existsSync(join(home, 'skills'))).toBe(false)
 })
 
 it.skipIf(process.platform === 'win32')(

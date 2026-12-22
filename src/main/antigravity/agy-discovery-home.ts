@@ -21,6 +21,7 @@ import {
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { ANTIGRAVITY_ACP_HOME } from '../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { copyAntigravityUserSkills } from './antigravity-private-skills-copy'
 import { shareAntigravityInstallationId } from './antigravity-installation-id'
 import {
   hasCrossProcessAntigravityCredentialSwitch,
@@ -147,20 +148,36 @@ export async function agyDiscoveryHomeArgs(
   await mkdir(join(home, 'config'), { mode: 0o700 })
   if (sourceHome) {
     const from = join(sourceHome, appData)
-    for (const path of route ? [] : [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
-      const directory = join(sourceHome, path)
-      try {
-        if ((await stat(directory)).isDirectory()) {
-          await symlink(
-            directory,
-            join(home, path),
-            process.platform === 'win32' ? 'junction' : 'dir'
-          )
-        }
-      } catch (error) {
-        // A junction cannot target a network home; the probe still answers without those skills.
-        if (!isMissing(error)) {
-          console.warn('[antigravity] user skills not linked into the discovery home:', error)
+    if (route) {
+      if (probe || !personal) {
+        await copyAntigravityUserSkills(home, sourceHome, [
+          [
+            ['config', 'skills'],
+            ['config', 'skills']
+          ],
+          [['skills'], ['skills']],
+          [
+            [appData, 'skills'],
+            [appData, 'skills']
+          ]
+        ])
+      }
+    } else {
+      for (const path of [join('config', 'skills'), 'skills', join(appData, 'skills')]) {
+        const directory = join(sourceHome, path)
+        try {
+          if ((await stat(directory)).isDirectory()) {
+            await symlink(
+              directory,
+              join(home, path),
+              process.platform === 'win32' ? 'junction' : 'dir'
+            )
+          }
+        } catch (error) {
+          // A junction cannot target a network home; the probe still answers without those skills.
+          if (!isMissing(error)) {
+            console.warn('[antigravity] user skills not linked into the discovery home:', error)
+          }
         }
       }
     }

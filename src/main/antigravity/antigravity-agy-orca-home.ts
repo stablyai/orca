@@ -53,6 +53,7 @@ import {
   copyAntigravityUserRules,
   linkAntigravityUserSkills
 } from './antigravity-chat-user-skills'
+import { copyAntigravityUserSkills } from './antigravity-private-skills-copy'
 
 /** Under Orca's data folder: new chats on any method but a Google account run here. */
 export const ANTIGRAVITY_AGY_CHAT_HOME_FOLDER = 'antigravity-agy-chat'
@@ -155,9 +156,9 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
       const user = antigravityUserHome(env)
       const personalChat = role === 'chat' && auth.method === 'oauth-personal'
       if (role === 'chat') {
-        if (!agyProfileRoutingEnabled()) {
-          await linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS)
-        }
+        await (agyProfileRoutingEnabled()
+          ? copyAntigravityUserSkills(home, join(user, '.gemini'), AGY_HOME_SKILL_FOLDERS)
+          : linkAntigravityUserSkills(home, user, process.platform, AGY_HOME_SKILL_FOLDERS))
         // agy reads the user's rules from its home, as from ~/.gemini.
         await copyAntigravityUserRules(home, user)
       }
