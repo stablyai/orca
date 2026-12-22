@@ -259,6 +259,8 @@
       "predictiveEchoAlwaysDetail": "Предсказывать ввод, как только приглашение командной строки подтвердит эхо.",
       "predictiveEchoStyleUnderline": "Подчёркивание",
       "predictiveEchoStyleDim": "Приглушённый",
+      "dimFileSizes": "Приглушать размеры файлов",
+      "dimFileSizesFooter": "Приглушает размеры вроде 1.4K в конце списков файлов. Копируемый текст не меняется.",
       "predictiveEchoStyleNone": "Нет",
       "typingHeading": "Ввод",
       "predictiveEchoFooter": "Показывает ввод до ответа хоста.",

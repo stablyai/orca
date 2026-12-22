@@ -55,6 +55,7 @@ export type TerminalWebViewCommand =
   | { type: 'do-select-all'; id?: number }
   | { type: 'set-theme'; id?: number; terminalTheme?: RuntimeMobileTerminalTheme }
   | { type: 'set-chrome'; id?: number; chrome: TerminalChromeColors }
+  | { type: 'set-dim-dir-listing-sizes'; id?: number; enabled: boolean }
   | {
       type: 'set-predictive-echo'
       id?: number

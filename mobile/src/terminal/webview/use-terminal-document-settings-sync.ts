@@ -5,6 +5,7 @@ import {
   DEFAULT_PREDICTIVE_ECHO_STYLE
 } from '../../../../src/shared/terminal/predictive-echo/settings'
 import { useTerminalPredictiveEchoSettings } from '../preferences/use-terminal-predictive-echo-settings'
+import { useTerminalDirListingSizeDim } from '../preferences/use-terminal-dir-listing-size-dim'
 import type { TerminalFontStyle } from '../preferences/terminal-font-style'
 import type {
   TerminalChromeColors,
@@ -82,6 +83,17 @@ export function useTerminalDocumentSettingsSync(args: {
     }
   }, [isWebReadyRef, sendToDocument, interactionActive])
 
+  const { dimmed } = useTerminalDirListingSizeDim()
+  const dimmedRef = useRef(dimmed)
+  useLayoutEffect(() => {
+    dimmedRef.current = dimmed
+  }, [dimmed])
+  useEffect(() => {
+    if (isWebReadyRef.current) {
+      sendToDocument({ type: 'set-dim-dir-listing-sizes', enabled: dimmed })
+    }
+  }, [isWebReadyRef, sendToDocument, dimmed])
+
   const { mode, style } = useTerminalPredictiveEchoSettings()
   const echoRef = useRef({ mode, style })
   const predictiveDirtyRef = useRef(false)
@@ -127,6 +139,7 @@ export function useTerminalDocumentSettingsSync(args: {
       sendToDocument({ type: 'set-interaction-active', active: interactionActive })
       sendToDocument({ type: 'set-theme', terminalTheme })
       sendToDocument({ type: 'set-chrome', chrome: terminalChromeColors() })
+      sendToDocument({ type: 'set-dim-dir-listing-sizes', enabled: dimmedRef.current })
       if (reloaded) {
         resetSyncedPredictiveEcho()
       }

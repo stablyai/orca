@@ -245,6 +245,8 @@
       "predictiveEchoAlwaysDetail": "在提示符确认回显后预测输入。",
       "predictiveEchoStyleUnderline": "下划线",
       "predictiveEchoStyleDim": "变暗",
+      "dimFileSizes": "淡化文件大小",
+      "dimFileSizesFooter": "淡化文件列表末尾的 1.4K 等大小信息。复制的文本保持不变。",
       "predictiveEchoStyleNone": "无",
       "typingHeading": "输入",
       "predictiveEchoFooter": "在主机响应前显示输入内容。",
