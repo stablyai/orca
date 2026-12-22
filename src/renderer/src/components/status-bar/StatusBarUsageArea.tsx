@@ -10,6 +10,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { resolveStatusBarUsageTemplate } from '../../../../shared/status-bar/status-bar-usage-format'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -24,7 +26,8 @@ import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { currentUsageForMode, sortUsageRosterProviders } from './usage/usage-headline-sections'
 import {
   usageResetTimes,
-  usageSummaryWithoutResetWindows
+  usageSummaryWithoutResetWindows,
+  withoutResetWindows
 } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
@@ -85,8 +88,16 @@ export function StatusBarUsageArea({
   )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
+  const usageFormat = useAppStoreKey('statusBarUsageFormat')
+  // Custom text can list every live limit in any mode, so its chip never uses the one-number summary.
   const showsPercentage = (p: ProviderRateLimits, mode: StatusBarUsageMode) =>
-    usageChipShowsPercentage(currentUsageForMode(p, mode, now), mode, t)
+    usageChipShowsPercentage(
+      resolveStatusBarUsageTemplate(usageFormat, p.provider)
+        ? withoutResetWindows(p, now)
+        : currentUsageForMode(p, mode, now),
+      mode,
+      t
+    )
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
     urgent: isUsageUrgent(usageSummaryWithoutResetWindows(p, now)),
