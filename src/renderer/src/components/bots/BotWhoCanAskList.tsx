@@ -9,7 +9,7 @@ import { refreshAccessRequests, type HostAccessRequest } from '@/lib/bot-access-
 import type { Bot, BotMember } from '../../../../shared/bot-types'
 import type { BotSlackResult } from '../../../../shared/connector-bot-slack-contract'
 import { BOT_ACCESS_COPY } from '../../../../shared/bots/bot-access-copy'
-import { botSharedApproves } from '../../../../shared/bots/bot-access-grant'
+import { botMemberApproves, botSharedApproves } from '../../../../shared/bots/bot-access-grant'
 import { BotConnectorSection, BotPeopleChips } from './bot-connector-people'
 import { BotAccessControlLine, BotAccessDetails } from './BotAccessReach'
 import { BotAccessWarningLine } from './BotAccessWarningLine'
@@ -184,12 +184,13 @@ export function BotWhoCanAskList({
     decline
   } = useBotWhoCanAsk(bot, service)
   const others = listed.map((member) => member.name || member.id)
-  // An app can't press the button, and a group or role invites nobody by name.
-  const people = listed.filter((member) => member.kind === undefined).length
+  const answering = listed.filter(
+    (member) => botMemberApproves(member) && !service.roleMeta?.(member.id)?.deleted
+  ).length
   const approvers: BotAccessApprovers =
-    people === listed.length
+    answering === listed.length
       ? 'asker'
-      : people > 0 || botSharedApproves(bot, service.kind)
+      : answering > 0 || botSharedApproves(bot, service.kind)
         ? 'people-only'
         : 'owner'
   const [confirmOnlyMe, setConfirmOnlyMe] = useState(false)

@@ -34459,7 +34459,6 @@
       "whoCanAsk": {
         "deletedRole": "Gelöschte Rolle",
         "roleTag": "Discord-Rolle",
-        "roleNote": "Wer auf {{server}} über {{roles}} verfügt, kann {{name}} etwas fragen und die Tools des Bots verwenden. Freigaben erfordern weiterhin die Zustimmung von {{owner}}.",
         "addOneRole": "1 Rolle hinzufügen",
         "addSelected": "{{count}} hinzufügen",
         "searchIn": "Auf {{server}} nach Discord-Rollen oder Personen suchen",
@@ -34469,8 +34468,7 @@
         "noMatch": "Keine Rolle oder Person für „{{query}}“ gefunden",
         "noMatchDetail": "Du kannst Discord-Rollen und Personen hinzufügen, die Orca auf {{server}} gesehen hat. Alle anderen erhalten den Hinweis, sich an dich zu wenden.",
         "outsiders": "Alle anderen auf {{server}} erhalten den Hinweis, sich an dich zu wenden.",
-        "needsSetup": "Schließe die Einrichtung ab, um Discord zu verknüpfen und Orca auf {{server}} zu installieren. Wähle dann hier Rollen oder Personen aus.",
-        "you": "dir"
+        "needsSetup": "Schließe die Einrichtung ab, um Discord zu verknüpfen und Orca auf {{server}} zu installieren. Wähle dann hier Rollen oder Personen aus."
       },
       "account": {
         "title": "Discord",

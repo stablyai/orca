@@ -264,16 +264,11 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     .map((member) => member.name || member.id)
   const scopeNote =
     liveRoleNames.length > 0
-      ? t(
-          'bots.discord.whoCanAsk.roleNote',
-          'Anyone with {{roles}} in {{server}} can ask {{name}} and use its tools. Approvals still need {{owner}}.',
-          {
-            roles: liveRoleNames.join(', '),
-            server: service.workspace || service.connector,
-            name: bot.name,
-            owner: onOwnAccount ? t('bots.discord.whoCanAsk.you', 'you') : owner
-          }
-        )
+      ? t('bots.access.confirmRoleScope', BOT_ACCESS_COPY.confirmRoleScope, {
+          roles: liveRoleNames.join(', '),
+          server: service.workspace || service.connector,
+          name: bot.name
+        })
       : groupNames.length === 1
         ? t(
             'bots.lark.whoCanAsk.groupNoteOne',

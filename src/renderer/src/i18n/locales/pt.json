@@ -35139,7 +35139,6 @@
       "whoCanAsk": {
         "deletedRole": "Cargo excluído",
         "roleTag": "Cargo do Discord",
-        "roleNote": "Quem tiver {{roles}} em {{server}} pode fazer perguntas a {{name}} e usar as ferramentas do bot. As aprovações ainda dependem de {{owner}}.",
         "addOneRole": "Adicionar 1 cargo",
         "addSelected": "Adicionar {{count}}",
         "searchIn": "Buscar cargos do Discord ou pessoas em {{server}}",
@@ -35149,8 +35148,7 @@
         "noMatch": "Nenhum cargo ou pessoa corresponde a “{{query}}”",
         "noMatchDetail": "Você pode adicionar cargos do Discord e pessoas que o Orca viu em {{server}}. As demais pessoas receberão uma resposta orientando-as a falar com você.",
         "outsiders": "As demais pessoas em {{server}} receberão uma resposta orientando-as a falar com você.",
-        "needsSetup": "Conclua a configuração para vincular o Discord e instalar o Orca em {{server}}. Depois, escolha os cargos ou as pessoas aqui.",
-        "you": "você"
+        "needsSetup": "Conclua a configuração para vincular o Discord e instalar o Orca em {{server}}. Depois, escolha os cargos ou as pessoas aqui."
       },
       "account": {
         "title": "Discord",
