@@ -66,6 +66,8 @@ function mapMRFile(raw: RawMRFile): GitLabMRFile {
     additions: counts.additions,
     deletions: counts.deletions,
     isBinary: Boolean(raw.binary || raw.too_large || !diff),
+    ...(raw.binary ? { binary: true as const } : {}),
+    ...(raw.too_large ? { tooLarge: true as const } : {}),
     ...(diff ? { diff } : {})
   }
 }
