@@ -30,11 +30,12 @@ import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/re
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { leaveActiveWorktreeBeingDeleted } from '@/lib/workspace/activation/active-worktree-removal-successor'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { resolveQualifiedIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
 import { resolveExactWorktreeRoute } from '@/lib/workspace/ownership/worktree-owner-route'
 import {
   canonicalExecutionHostId,
   getRepoSshConnectionId,
-  getRepoExecutionHostId,
+  parseExecutionHostId,
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -118,15 +119,11 @@ export function DeleteNestedWorktreesDialog({
     const listingHost = via
       ? toRuntimeExecutionHostId(via)
       : canonicalExecutionHostId(owner.hostId ?? LOCAL_EXECUTION_HOST_ID)
-    const owners = state.repos.filter(
-      (repo) =>
-        repo.id === repoId && canonicalExecutionHostId(getRepoExecutionHostId(repo)) === listingHost
-    )
     const serverRepo =
-      owners.length === 1 ? owners[0] : owners.find((repo) => getRepoSshConnectionId(repo) === null)
+      listingHost && resolveQualifiedIndexedRepoOwnerForHost(state.repos, repoId, listingHost)
     const connectionId =
       getSshTargetIdForExecutionHost(owner.hostId) ??
-      (serverRepo && getRepoSshConnectionId(serverRepo))
+      (serverRepo?.kind === 'resolved' ? getRepoSshConnectionId(serverRepo.owner) : null)
     const nestedRows = plan.slice(0, -1).flatMap((item) => {
       const row = getWorktreeOnHostFromState(state, `${repoId}::${item.path}`, hostId)
       return row ? [row] : []
@@ -190,7 +187,15 @@ export function DeleteNestedWorktreesDialog({
             }
             if (description && description !== removalError) {
               toast.error(
-                t('worktree.nestedRemoval.refreshFailed', 'Could not refresh the workspace list'),
+                parseExecutionHostId(listingHost)?.kind === 'runtime'
+                  ? t(
+                      'worktree.nestedRemoval.pairedRefreshFailed',
+                      'Could not refresh a workspace list on this host'
+                    )
+                  : t(
+                      'worktree.nestedRemoval.refreshFailed',
+                      'Could not refresh the workspace list'
+                    ),
                 { description }
               )
             }

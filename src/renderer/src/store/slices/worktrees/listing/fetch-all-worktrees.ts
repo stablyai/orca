@@ -141,20 +141,23 @@ export function createFetchAllWorktrees(
           })
           const reason = !refresh.result.authoritative && refresh.result.unavailableReason
           if (outcome !== 'applied') {
-            // Paired scans cannot attribute fallback metadata to one of two copies on the same server.
-            return reason &&
-              outcome === 'not-current' &&
-              authority.runtimeAuthority &&
-              resolveQualifiedIndexedRepoOwnerForHost(get().repos, repo.id, hostId).kind ===
-                'ambiguous' &&
-              !isStaleWorktreeCatalogPublication(
+            if (
+              !reason ||
+              outcome !== 'not-current' ||
+              !authority.runtimeAuthority ||
+              isStaleWorktreeCatalogPublication(
                 get(),
                 repo.id,
                 hostId,
                 refresh.result.catalogVersion
               )
+            ) {
+              return failed
+            }
+            const owner = resolveQualifiedIndexedRepoOwnerForHost(get().repos, repo.id, hostId)
+            return owner.kind === 'ambiguous'
               ? rejected(getWorktreeRemovalAmbiguousError())
-              : failed
+              : rejected(reason)
           }
           metadata.settle((id, fetchOptions) => get().fetchWorktrees(id, fetchOptions))
           return reason ? rejected(reason, refresh) : { repoId: repo.id, hostId, refresh }
