@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, nativeTheme, type WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -153,13 +153,28 @@ export function registerSettingsHandlers(
   )
 
   ipcMain.handle('settings:set', async (event, args: Partial<GlobalSettings>) => {
-    const { handleSettingsSet } = await import('./settings-set-handler')
+    const [{ handleSettingsSet }, { applySettingsUpdateSideEffects }] = await Promise.all([
+      import('./settings-set-handler'),
+      import('./settings-update-side-effects')
+    ])
     const { sanitizedArgs, before, result } = await handleSettingsSet(
       store,
       agentAwakeService,
       event,
       args,
-      pendingRailSaves
+      pendingRailSaves,
+      {
+        confirmDisablePasswordReauth: async () =>
+          (
+            await import('../../browser-passwords/browser-password-reauth')
+          ).confirmBrowserPasswordOwner('turn off saved password fill authentication', {
+            always: true
+          }),
+        onThemeChanged: (theme) => {
+          nativeTheme.themeSource = theme
+        },
+        applySideEffects: applySettingsUpdateSideEffects
+      }
     )
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')

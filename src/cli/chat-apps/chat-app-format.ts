@@ -20,7 +20,7 @@ export type ActionResult = {
     url?: string
     files?: MessageFile[]
   })[]
-  download?: MessageFile & { data?: string; url?: string; ticket?: string }
+  download?: MessageFile & { data?: string; url?: string; ticket?: string; filePath?: string }
   upload?: { url: string }
   before?: string
   matches?: (RefView & { text?: string })[]
