@@ -57,7 +57,7 @@ function eventItem(delivery: NonNullable<PRWatchReadValues['oldest-delivery']>) 
 }
 
 /** Lines go between turns, never into one: a turn running or about to start waits for its end. */
-async function canAppendBetweenTurns(journal: DeliveryInput['journal']): Promise<boolean> {
+async function canAppendBetweenTurns(journal: AgentSessionJournal): Promise<boolean> {
   const [turn, pending] = await Promise.all([
     journal.reads.newestTurn(),
     journal.reads.pendingSubmissions()
