@@ -23,7 +23,7 @@ export type BotAccessGrant = {
 export type BotAccessGrantFacts = {
   /** The one person being added; null when several are. */
   person: string | null
-  /** The one person's first name, so a long name can't wrap the confirm's title; null when several. */
+  /** What the title calls the one being added: a person's first name, else the whole name; null when several. */
   firstName: string | null
   /** Everyone being added, by name, in order. */
   names: string[]
@@ -36,7 +36,7 @@ export function botAccessGrantFacts(grant: BotAccessGrant): BotAccessGrantFacts 
   const one = grant.people.length === 1 ? grant.people[0] : undefined
   return {
     person: one?.name ?? null,
-    firstName: one ? (one.role || one.group ? one.name : firstName(one.name)) : null,
+    firstName: one ? (one.app || one.role || one.group ? one.name : firstName(one.name)) : null,
     names: grant.people.map((person) => person.name),
     count: grant.people.length,
     identity: one?.identity ?? null
