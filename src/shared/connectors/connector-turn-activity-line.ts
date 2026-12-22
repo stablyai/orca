@@ -62,12 +62,18 @@ export function connectorTurnActivityStepTitle(content: string): string {
 
 /** One line without mentions or the markup any chat app reads. */
 function plainWords(text: string): string {
-  return withoutUnsafeText(text)
+  return text
     .replaceAll('@', ' ')
     .replace(/[<>`*~|[\]]|(?<![a-z0-9])_+|_+(?![a-z0-9])/gi, '')
     .replace(/\s+/g, ' ')
     .replace(/^[\s#+-]+/, '')
     .trim()
+}
+
+/** The agent's words for a command, read for secrets again once markup no longer splits them. */
+function commandWords(description: string): string {
+  const line = withoutUnsafeText(description).replace(/\s+/g, ' ')
+  return shareableText(plainWords(shareableText(line)))
 }
 
 /** A shell command a call runs, with what the agent said it is for. */
@@ -90,15 +96,9 @@ export function connectorTurnCommand(
   }
   const description = nativeChatToolInputText(input, 'description')
   return description &&
-    summarizeToolInput(plainWords(description)) !== summarizeToolInput(plainWords(command))
+    summarizeToolInput(commandWords(description)) !== summarizeToolInput(commandWords(command))
     ? { description }
     : {}
-}
-
-/** The agent's words for a command; read for secrets again once markup no longer splits them. */
-function commandLine(description = ''): string {
-  const words = plainWords(shareableText(withoutUnsafeText(description).replace(/\s+/g, ' ')))
-  return clipActivityText(shareableText(words)) || 'Running a command'
 }
 
 /**
@@ -116,7 +116,7 @@ export function connectorTurnActivityLine(
     return undefined
   }
   if (command || isCommandToolName(name)) {
-    return commandLine(command?.description)
+    return clipActivityText(commandWords(command?.description ?? '')) || 'Running a command'
   }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
