@@ -9054,7 +9054,7 @@
       "groupAttachFailed": "ファイルを添付できませんでした。少ししてからもう一度送信してください。",
       "groupMentionAmbiguous": "送信する前に、あいまいなボットのメンションを修正してください。",
       "groupMentionUnavailable": "送信する前に、利用できないかあいまいなボットのメンションを修正してください。",
-      "groupReplierNotMember": "ルームの返信で現在のルームメンバーを選択してください。",
+      "groupReplierNotMember": "先に「返信:」でルームメンバーを選択してください。",
       "groupMailNeverStarted": "このメールはターンを開始しませんでした。",
       "groupRemoteCompact": "{{name}} は {{host}} で動作しているため、ここからは圧縮できません。",
       "groupRemoteUnreachable": "{{host}} に接続できませんでした。{{detail}}",

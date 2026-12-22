@@ -90,7 +90,7 @@ export const BOT_FAILURE_COPY = {
     "Bots on another computer's WSL host can only be in a group with bots on that same host.",
   groupMentionAmbiguous: 'Correct the ambiguous bot mention before sending.',
   groupMentionUnavailable: 'Correct the unavailable or ambiguous bot mention before sending.',
-  groupReplierNotMember: 'Choose a current room member in Room replies.',
+  groupReplierNotMember: 'Choose a room member under Replies: first.',
   groupMailNeverStarted: 'This mail never started a turn.',
   groupRemoteUnreachable: "Couldn't reach {{host}}. {{detail}}",
   groupRemoteUnreachableRetry: "Couldn't reach {{host}}. {{detail}} Post again to retry.",
