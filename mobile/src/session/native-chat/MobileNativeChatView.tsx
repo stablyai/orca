@@ -390,7 +390,7 @@ export function MobileNativeChatView({
                       {...{ tail, rowKeys, footer, emptyStateView, onScroll, layoutKey }}
                       {...{ header, hasHeader: hasMore === true, onNearTop: loadEarlierNearTop }}
                       {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                      {...{ itemJump, pinchGesture, promptCardState }}
+                      {...{ itemJump, pinchGesture, promptCardState, status, olderPages }}
                     />
                   </MobileNativeChatWaitingOnYouContext>
                 </MobileWorkerApprovalReceiptsContext>

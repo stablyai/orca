@@ -1,6 +1,9 @@
 import { useMemo } from 'react'
 import type { AgentSessionModPlacedRow } from '../../../../../shared/agent-session/mod-panes/agent-session-mod-panes'
-import { modPlacedRowTime } from '../../../../../shared/agent-session/mod-panes/mod-placed-row-time'
+import {
+  modPlacedRowTime,
+  modRowsStartLoaded
+} from '../../../../../shared/agent-session/mod-panes/mod-placed-row-time'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import { NativeChatModSite } from './NativeChatModSite'
@@ -38,11 +41,17 @@ function withOwnRows(own: TimedRows): (rows: TimedRows) => TimedRows {
 export function useNativeChatModPlacedRows(
   placed: readonly AgentSessionModPlacedRow[] = NONE,
   messages: readonly NativeChatMessage[],
-  hasOlder: boolean
+  history: { status: string; hasOlder: boolean }
 ): (rows: TimedRows) => TimedRows {
   // Only a row the host could not date reads the messages.
   const unseen = placed.some((row) => row.at === null)
   const dates = unseen ? messages : NO_MESSAGES
+  const noOlder =
+    placed.length > 0 &&
+    modRowsStartLoaded(messages, {
+      ready: history.status === 'ready',
+      hasOlder: history.hasOlder
+    })
   return useMemo(() => {
     const own = placed.flatMap((row): NativeChatTimedRow[] => {
       const at = modPlacedRowTime(row, dates)
@@ -52,11 +61,11 @@ export function useNativeChatModPlacedRows(
             {
               key: `mod-placed:${row.requestId}`,
               at,
-              noOlder: !hasOlder,
+              noOlder,
               node: <ModPlacedRow row={row} />
             }
           ]
     })
     return withOwnRows(own)
-  }, [dates, hasOlder, placed])
+  }, [dates, noOlder, placed])
 }

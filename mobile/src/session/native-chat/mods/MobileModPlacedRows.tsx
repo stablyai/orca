@@ -1,6 +1,9 @@
 import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
 import type { AgentSessionModPlacedRow } from '../../../../../src/shared/agent-session/mod-panes/agent-session-mod-panes'
-import { modPlacedRowTime } from '../../../../../src/shared/agent-session/mod-panes/mod-placed-row-time'
+import {
+  modPlacedRowTime,
+  modRowsStartLoaded
+} from '../../../../../src/shared/agent-session/mod-panes/mod-placed-row-time'
 import { anchorNativeChatTimedRows } from '../../../../../src/shared/native-chat/transcript/native-chat-timed-row-anchors'
 import type { NativeChatMessage } from '../../../../../src/shared/native-chat/native-chat-types'
 import { useThemedStyles } from '../../../theme/themed-styles'
@@ -16,10 +19,12 @@ const PlacementContext = createContext<ReadonlyMap<
 /** Finds the shown message each placed row follows, by time. */
 export function MobileModPlacement({
   messages,
+  ready,
   hasOlder,
   children
 }: {
   messages: readonly NativeChatMessage[]
+  ready: boolean
   hasOlder: boolean
   children: ReactNode
 }): React.JSX.Element {
@@ -27,24 +32,28 @@ export function MobileModPlacement({
   const placement = useMemo(() => {
     const timed = (rows ?? []).flatMap((row) => {
       const at = modPlacedRowTime(row, messages)
-      return at === null ? [] : [{ key: row.requestId, at, noOlder: !hasOlder, row }]
+      return at === null ? [] : [{ key: row.requestId, at, row }]
     })
     if (timed.length === 0) {
       return null
     }
+    const noOlder = modRowsStartLoaded(messages, { ready, hasOlder })
     const dated = messages.flatMap((message) =>
       message.timestamp === null ? [] : [{ id: message.id, at: message.timestamp }]
     )
     const byKey = new Map(timed.map(({ key, row }) => [key, row]))
     const placed = new Map<string, AgentSessionModPlacedRow[]>()
-    for (const [key, messageId] of anchorNativeChatTimedRows(dated, timed)) {
+    for (const [key, messageId] of anchorNativeChatTimedRows(
+      dated,
+      timed.map((row) => ({ ...row, noOlder }))
+    )) {
       const row = byKey.get(key)
       if (row && messageId !== null) {
         placed.set(messageId, [...(placed.get(messageId) ?? []), row])
       }
     }
     return placed
-  }, [rows, messages, hasOlder])
+  }, [rows, messages, ready, hasOlder])
   return <PlacementContext value={placement}>{children}</PlacementContext>
 }
 

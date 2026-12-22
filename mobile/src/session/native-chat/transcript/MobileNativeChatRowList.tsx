@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { FlatList, Platform } from 'react-native'
 import type { LegacyComposedGesture } from 'react-native-gesture-handler'
+import type { MobileNativeChatViewProps } from '../mobile-native-chat-view-props'
 import { MobileModPlacement } from '../mods/MobileModPlacedRows'
 import { MobileNativeChatPinchZoom } from './viewport/mobile-native-chat-pinch-zoom'
 import type { MobileNativeChatRowKeys } from './projection/mobile-native-chat-row-keys'
@@ -56,6 +57,8 @@ type Props = Pick<
   rowKeys: MobileNativeChatRowKeys
   /** With a header, the row below it anchors the native list's visible content. */
   hasHeader: boolean
+  status: MobileNativeChatViewProps['status']
+  olderPages: NonNullable<MobileNativeChatViewProps['olderPages']>
   pinchGesture: LegacyComposedGesture
   /** The answer card's state, for the rows that would repeat its question. */
   promptCardState: MobileNativeChatPromptCardState | null
@@ -64,7 +67,11 @@ type Props = Pick<
 export function MobileNativeChatRowList(props: Props): ReactElement {
   return (
     <MobileNativeChatPromptCardStateContext value={props.promptCardState}>
-      <MobileModPlacement messages={props.rows} hasOlder={props.hasHeader}>
+      <MobileModPlacement
+        messages={props.rows}
+        ready={props.status === 'ready' && props.olderPages !== 'unavailable'}
+        hasOlder={props.hasHeader}
+      >
         <MobileNativeChatRows {...props} />
       </MobileModPlacement>
     </MobileNativeChatPromptCardStateContext>
