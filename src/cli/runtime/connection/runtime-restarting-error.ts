@@ -68,3 +68,18 @@ export function runtimeNotRunningError(): RuntimeClientError {
     { requestSent: false }
   )
 }
+
+/** A Unix socket refuses connects once its accept queue is full, which means a stalled Orca, not a dead one. */
+export function runtimeBacklogFullError(): RuntimeClientError {
+  return new RuntimeClientError(
+    'runtime_unavailable',
+    'Orca is running but refused the connection: too many requests are already queued while its main thread is busy, often from heavy load on this machine. Nothing was sent.',
+    {
+      requestSent: false,
+      nextSteps: [
+        'Wait about 30 seconds, then run the same command again; nothing was sent, so it cannot apply twice.',
+        "Do not run 'orca open'; Orca is not down."
+      ]
+    }
+  )
+}

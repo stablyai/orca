@@ -160,7 +160,14 @@ export class UnixSocketTransport implements RpcTransport {
         const rawMessage = buffer.slice(0, newlineIndex).trim()
         buffer = buffer.slice(newlineIndex + 1)
         if (rawMessage) {
-          this.dispatchMessage(socket, connectionId, rawMessage, inflight, rearmIdleTimer)
+          // Callers that timed out during a stall leave requests queued; two loop turns read their EOF so main skips work nobody awaits.
+          setImmediate(() =>
+            setImmediate(() => {
+              if (!socket.destroyed && !socket.readableEnded) {
+                this.dispatchMessage(socket, connectionId, rawMessage, inflight, rearmIdleTimer)
+              }
+            })
+          )
         }
         newlineIndex = buffer.indexOf('\n')
       }
