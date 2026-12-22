@@ -1,8 +1,11 @@
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { observe, observeResolvedPathEntry } from '../codex-path-observation'
+import { codexHomeStateKey } from './codex-home-state'
 
 // A recorded link must still point at its original source. A copied instruction must still match its digest.
 function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
@@ -24,11 +27,50 @@ export function markCopiedResource(
 }
 
 type Marker = { sourcePath: string; link: boolean; digest?: string }
+type ResourceMarker = Marker | null | 'indeterminate'
+export type CodexResourceCopyPaths = {
+  sourcePath: string
+  targetPath: string
+  managedHomePath: string
+  entryName: string
+}
+export type CodexResourceCopyOwnership = boolean | { digest: string } | null
+
+export function resourceMarkerOwnsLink(marker: ResourceMarker, linkTarget: string): boolean {
+  return (
+    !!marker &&
+    marker !== 'indeterminate' &&
+    marker.link &&
+    linkTargetsMatch(linkTarget, marker.sourcePath)
+  )
+}
+
+export function assertInstructionMigration(changing: boolean, complete: boolean): void {
+  if (changing && !complete) {
+    throw new Error('Cannot verify global instructions after a CODEX_HOME switch')
+  }
+}
 
 export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
   const normalize = (target: string) =>
     process.platform === 'win32' ? target.replace(/^\\\\\?\\/, '').toLowerCase() : target
   return normalize(actualTarget) === normalize(expectedTarget)
+}
+
+export function legacyResourceLinkMatches(
+  linkTarget: string,
+  entryName: string,
+  previousSourceKey?: string
+): boolean {
+  if (previousSourceKey === undefined || !isAbsolute(linkTarget)) {
+    return false
+  }
+  const target = process.platform === 'win32' ? linkTarget.replace(/^\\\\\?\\/, '') : linkTarget
+  const sourceHome = resolve(target, relative(entryName, '.'))
+  return (
+    codexHomeStateKey(sourceHome) === previousSourceKey &&
+    linkTargetsMatch(linkTarget, join(sourceHome, entryName))
+  )
 }
 
 function parseMarker(text: string): Marker | null {
@@ -51,11 +93,11 @@ function parseMarker(text: string): Marker | null {
   }
 }
 
-export function readResourceMarker(managedHomePath: string, entryName: string): Marker | null {
+export function readResourceMarker(managedHomePath: string, entryName: string): ResourceMarker {
   try {
     return parseMarker(readFileSync(getResourceCopyMarkerPath(managedHomePath, entryName), 'utf-8'))
-  } catch {
-    return null
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? null : 'indeterminate'
   }
 }
 
@@ -80,23 +122,45 @@ export function clearCopiedResourceMarker(managedHomePath: string, entryName: st
 }
 
 export function targetIsOwnedFallbackCopy(
-  targetPath: string,
-  managedHomePath: string,
-  entryName: string,
-  sourcePath: string
-): boolean {
-  const recorded = readResourceMarker(managedHomePath, entryName)
+  paths: CodexResourceCopyPaths,
+  recorded: ResourceMarker,
+  previousSourceKey?: string
+): CodexResourceCopyOwnership {
+  const { targetPath, entryName, sourcePath } = paths
+  if (recorded === 'indeterminate') {
+    return null
+  }
   if (!recorded || recorded.link) {
     return false
   }
+  const target = observe(() => lstatSync(targetPath))
+  if (target.kind !== 'present') {
+    return target.kind === 'absent' ? false : null
+  }
   try {
-    const stat = lstatSync(targetPath)
-    if (recorded.digest && entryName === 'AGENTS.md') {
-      return stat.isFile() && digestFileContent(readFileSync(targetPath)) === recorded.digest
+    if (entryName === 'AGENTS.md') {
+      if (!target.value.isFile()) {
+        return false
+      }
+      if (!recorded.digest) {
+        if (
+          !isSameCopySource(recorded.sourcePath, sourcePath) &&
+          !legacyResourceLinkMatches(recorded.sourcePath, entryName, previousSourceKey)
+        ) {
+          return false
+        }
+        const source = observeResolvedPathEntry(recorded.sourcePath)
+        if (source.kind !== 'present' || !source.value.isFile()) {
+          return null
+        }
+      }
+      const paths = recorded.digest ? [targetPath] : [targetPath, recorded.sourcePath]
+      const digests = paths.map((path) => digestFileContent(readFileSync(path)))
+      return digests[0] === (recorded.digest ?? digests[1]) ? { digest: digests[0] } : false
     }
-    return !stat.isSymbolicLink() && isSameCopySource(recorded.sourcePath, sourcePath)
+    return !target.value.isSymbolicLink() && isSameCopySource(recorded.sourcePath, sourcePath)
   } catch {
-    return false
+    return null
   }
 }
 

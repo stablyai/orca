@@ -12,16 +12,21 @@ import {
   unlinkSync
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { digestFileContent } from '../../../filesystem/file-content-observation'
 import { codexHomeStateKey, codexRuntimeHomePath } from './codex-home-state'
 import { getSystemCodexHomePath } from './codex-home-override'
 import {
+  assertInstructionMigration,
   clearCopiedResourceMarker,
+  legacyResourceLinkMatches,
   linkTargetsMatch,
   markCopiedResource,
   readResourceMarker,
-  targetIsOwnedFallbackCopy
+  resourceMarkerOwnsLink,
+  targetIsOwnedFallbackCopy,
+  type CodexResourceCopyPaths,
+  type CodexResourceCopyOwnership
 } from './codex-managed-home-resource-copy-marker'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
 import { observe, observeResolvedPathEntry } from '../codex-path-observation'
@@ -127,38 +132,38 @@ function linkSystemCodexResource(
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
+  const copyPaths = { sourcePath, targetPath, managedHomePath, entryName }
+  const changingInstructions =
+    entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY &&
+    previousSourceKey !== undefined &&
+    previousSourceKey !== codexHomeStateKey(systemHomePath)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = observeResolvedPathEntry(sourcePath)
   if (sourceObservation.kind === 'indeterminate') {
-    if (
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY &&
-      previousSourceKey !== undefined &&
-      previousSourceKey !== codexHomeStateKey(systemHomePath)
-    ) {
-      throw new Error('Cannot verify global instructions after a CODEX_HOME switch')
-    }
+    assertInstructionMigration(changingInstructions, false)
     return
   }
   const link = observe(() => readlinkSync(targetPath))
+  const current = link.kind === 'present' && linkTargetsMatch(link.value, sourcePath)
+  if (
+    current &&
+    !preferCopy &&
+    sourceObservation.kind === 'present' &&
+    (entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY || sourceObservation.value.isFile())
+  ) {
+    return
+  }
+  const marker = readResourceMarker(managedHomePath, entryName)
+  const ownsCopy = (): Exclude<CodexResourceCopyOwnership, null> => {
+    const owned = targetIsOwnedFallbackCopy(copyPaths, marker, previousSourceKey)
+    assertInstructionMigration(changingInstructions, owned !== null)
+    return owned ?? false
+  }
   if (link.kind === 'present') {
-    const current = linkTargetsMatch(link.value, sourcePath)
-    if (
-      current &&
-      !preferCopy &&
-      sourceObservation.kind === 'present' &&
-      (entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY || sourceObservation.value.isFile())
-    ) {
-      return
-    }
-    const marker = readResourceMarker(managedHomePath, entryName)
-    const owned = marker?.link && linkTargetsMatch(link.value, marker.sourcePath)
+    assertInstructionMigration(changingInstructions, marker !== 'indeterminate')
+    const owned = resourceMarkerOwnsLink(marker, link.value)
     const legacyOwned =
-      !marker &&
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY &&
-      previousSourceKey !== undefined &&
-      isAbsolute(link.value) &&
-      basename(link.value) === entryName &&
-      codexHomeStateKey(dirname(link.value)) === previousSourceKey
+      !marker && legacyResourceLinkMatches(link.value, entryName, previousSourceKey)
     if (!current && !owned && !legacyOwned) {
       return
     }
@@ -171,7 +176,7 @@ function linkSystemCodexResource(
     (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile())
   ) {
     if (link.kind !== 'present') {
-      if (!targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)) {
+      if (!ownsCopy()) {
         return
       }
       rmSync(targetPath, { recursive: true, force: true })
@@ -182,10 +187,11 @@ function linkSystemCodexResource(
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
   if (targetObservation.kind === 'indeterminate') {
+    assertInstructionMigration(changingInstructions, false)
     return
   }
   if (targetObservation.kind === 'present') {
-    const owned = targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)
+    const owned = ownsCopy()
     const isReplaceable =
       owned ||
       (entryName === CODEX_SKILLS_ENTRY &&
@@ -197,12 +203,9 @@ function linkSystemCodexResource(
     // Avoid rewriting unchanged instructions across UNC on every WSL launch.
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
       const contentsMatch = copiedFileContentsMatch(sourcePath, targetPath)
-      if (
-        contentsMatch === 'indeterminate' &&
-        previousSourceKey !== undefined &&
-        previousSourceKey !== codexHomeStateKey(systemHomePath)
-      ) {
-        throw new Error('Cannot verify copied global instructions after a CODEX_HOME switch')
+      assertInstructionMigration(changingInstructions, contentsMatch !== 'indeterminate')
+      if (contentsMatch === 'match' && typeof owned === 'object') {
+        markCopiedResource(managedHomePath, entryName, sourcePath, owned)
       }
       if (contentsMatch === 'match' || contentsMatch === 'indeterminate') {
         // Failed comparisons must preserve the potentially only readable copy.
@@ -224,7 +227,7 @@ function linkSystemCodexResource(
   clearCopiedResourceMarker(managedHomePath, entryName)
   mkdirSync(dirname(targetPath), { recursive: true })
   if (preferCopy) {
-    copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
+    copySystemCodexResourceAsOwnedFallback(copyPaths, changingInstructions)
     return
   }
 
@@ -241,7 +244,7 @@ function linkSystemCodexResource(
     // Windows may reject file symlinks. Only a successful fallback copy can own the target.
     clearCopiedResourceMarker(managedHomePath, entryName)
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
-      copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
+      copySystemCodexResourceAsOwnedFallback(copyPaths, changingInstructions)
     }
   }
 }
@@ -258,11 +261,10 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
 }
 
 function copySystemCodexResourceAsOwnedFallback(
-  sourcePath: string,
-  targetPath: string,
-  managedHomePath: string,
-  entryName: string
+  paths: CodexResourceCopyPaths,
+  changingInstructions: boolean
 ): void {
+  const { sourcePath, targetPath, managedHomePath, entryName } = paths
   try {
     cpSync(sourcePath, targetPath, {
       recursive: true,
@@ -279,6 +281,7 @@ function copySystemCodexResourceAsOwnedFallback(
   } catch (copyError) {
     const code = copyError instanceof Error && 'code' in copyError ? copyError.code : undefined
     if (code === 'EEXIST' || code === 'ERR_FS_CP_EEXIST') {
+      assertInstructionMigration(changingInstructions, false)
       return
     }
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
@@ -292,6 +295,7 @@ function copySystemCodexResourceAsOwnedFallback(
       )
     }
     console.warn('[codex-home] Resource sync failed:', entryName, copyError)
+    assertInstructionMigration(changingInstructions, false)
   }
 }
 

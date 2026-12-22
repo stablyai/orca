@@ -49,6 +49,11 @@ export class CodexHistoryPassQueue {
   }
 }
 
+type CodexHistoryPassOwner = {
+  pass?: Promise<void>
+  successor?: CodexHistoryPassOwner
+}
+
 /**
  * One pass per home at a time, queued per store: a request joins the pass already queued for that
  * home in that mode, unless a launch needs it and that one would wait behind others. The newest
@@ -61,7 +66,7 @@ export class CodexHistoryPassRequests {
     { shared: boolean; forLaunch: boolean; pass: Promise<void> }
   >()
   private readonly queues = new Map<string, CodexHistoryPassQueue>()
-  private readonly newest = new Map<string, { pass?: Promise<void> }>()
+  private readonly newest = new Map<string, CodexHistoryPassOwner>()
 
   /** Whether a pass for the home is queued or running. */
   has(home: string): boolean {
@@ -93,7 +98,11 @@ export class CodexHistoryPassRequests {
     const forLaunch = target.forLaunch || previous?.forLaunch === true
     const queue = this.queues.get(target.queue) ?? new CodexHistoryPassQueue()
     this.queues.set(target.queue, queue)
-    const owner: { pass?: Promise<void> } = {}
+    const owner: CodexHistoryPassOwner = {}
+    const superseded = this.newest.get(home)
+    if (superseded) {
+      superseded.successor = owner
+    }
     // Set before queueing: an idle queue starts the job at once.
     this.newest.set(home, owner)
     const isNewest = (): boolean => this.newest.get(home) === owner
@@ -108,7 +117,7 @@ export class CodexHistoryPassRequests {
       { forLaunch }
     )
     // Chained outside the queue: a skipped pass waiting inside it would block the newer one.
-    const pass = ran.then((done) => (done ? undefined : this.newest.get(home)?.pass))
+    const pass = ran.then((done) => (done ? undefined : owner.successor?.pass))
     owner.pass = pass
     this.latest.set(home, { shared, forLaunch, pass })
     void pass

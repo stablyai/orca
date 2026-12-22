@@ -1,0 +1,199 @@
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
+import type * as NodeFs from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { digestFileContent } from '../../../filesystem/file-content-observation'
+import { codexHomeStateKey } from '../homes/codex-home-state'
+import { syncSystemConfigIntoManagedCodexHome } from './codex-config-mirror'
+import { assertCodexLaunchSource, readCodexSettingsBaseline } from './config-settings-baseline'
+
+const deniedSymlink = vi.hoisted(() => ({ target: '' }))
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFs>()
+  return {
+    ...actual,
+    symlinkSync(...args: Parameters<typeof actual.symlinkSync>) {
+      if (args[1] === deniedSymlink.target) {
+        throw Object.assign(new Error('File symlink privilege unavailable'), { code: 'EPERM' })
+      }
+      return actual.symlinkSync(...args)
+    }
+  }
+})
+
+let root: string
+let runtime: string
+let first: string
+let second: string
+const sync = (systemHomePath: string) =>
+  syncSystemConfigIntoManagedCodexHome({
+    runtimeHomePath: runtime,
+    systemHomePath,
+    syncResources: true
+  })
+const markerPath = (entry = 'AGENTS.md') => join(runtime, '.orca-resource-copies', `${entry}.json`)
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'orca-codex-resource-handoff-'))
+  runtime = join(root, 'managed')
+  first = join(root, 'first')
+  second = join(root, 'second')
+  for (const home of [runtime, first, second]) {
+    mkdirSync(home)
+  }
+  writeFileSync(join(first, 'config.toml'), 'model = "A"\n')
+  writeFileSync(join(second, 'config.toml'), 'model = "B"\n')
+})
+
+afterEach(() => {
+  deniedSymlink.target = ''
+  rmSync(root, { recursive: true, force: true })
+})
+
+function seedInstructionCopy(digest: boolean): void {
+  writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+  writeFileSync(join(second, 'AGENTS.md'), 'instructions B')
+  expect(sync(first)).toBe(true)
+  rmSync(join(runtime, 'AGENTS.md'))
+  writeFileSync(join(runtime, 'AGENTS.md'), 'instructions A')
+  writeFileSync(
+    markerPath(),
+    JSON.stringify({
+      sourcePath: join(first, 'AGENTS.md'),
+      ...(digest && { digest: digestFileContent('instructions A') })
+    })
+  )
+}
+
+it('migrates unmarked previous-home resource links without replacing unrelated links', () => {
+  const entries = ['skills', 'hooks', 'plugins', join('.tmp', 'bundled-marketplaces')]
+  for (const home of [first, second]) {
+    for (const entry of entries) {
+      mkdirSync(join(home, entry), { recursive: true })
+      writeFileSync(join(home, entry, 'source'), home === first ? 'A' : 'B')
+    }
+  }
+  expect(sync(first)).toBe(true)
+  for (const entry of entries) {
+    rmSync(markerPath(entry))
+  }
+  const external = join(root, 'user-plugins')
+  mkdirSync(external)
+  writeFileSync(join(external, 'source'), 'private')
+  rmSync(join(runtime, 'plugins'))
+  symlinkSync(external, join(runtime, 'plugins'), 'junction')
+  expect(sync(second)).toBe(true)
+  for (const entry of ['skills', 'hooks', join('.tmp', 'bundled-marketplaces')]) {
+    expect(realpathSync(join(runtime, entry))).toBe(realpathSync(join(second, entry)))
+    expect(readFileSync(join(runtime, entry, 'source'), 'utf8')).toBe('B')
+  }
+  expect(realpathSync(join(runtime, 'plugins'))).toBe(realpathSync(external))
+  expect(readFileSync(join(runtime, 'plugins', 'source'), 'utf8')).toBe('private')
+})
+
+it.each([false, true])(
+  'verifies legacy instruction copies and preserves private edits: %s',
+  (edited) => {
+    seedInstructionCopy(false)
+    if (edited) {
+      writeFileSync(join(runtime, 'AGENTS.md'), 'private instructions')
+    }
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe(
+      edited ? 'private instructions' : 'instructions B'
+    )
+    expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+      codexHomeStateKey(second)
+    )
+  }
+)
+
+it('keeps a legacy copy migration pending until its original source can be verified', async () => {
+  seedInstructionCopy(false)
+  rmSync(join(first, 'AGENTS.md'))
+  expect(sync(second)).toBe(false)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+  expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(codexHomeStateKey(first))
+  await expect(
+    assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: second })
+  ).rejects.toThrow('global instructions')
+  writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+  expect(sync(second)).toBe(true)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions B')
+})
+
+it('advances legacy copy ownership even when instructions are unchanged between homes', () => {
+  seedInstructionCopy(false)
+  writeFileSync(join(second, 'AGENTS.md'), 'instructions A')
+  expect(sync(second)).toBe(true)
+  writeFileSync(join(second, 'AGENTS.md'), 'refreshed instructions')
+  expect(sync(second)).toBe(true)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('refreshed instructions')
+  writeFileSync(join(first, 'AGENTS.md'), 'returned instructions')
+  expect(sync(first)).toBe(true)
+  expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('returned instructions')
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0).each(['marker', 'copy'])(
+  'does not acknowledge indeterminate instruction ownership: %s',
+  async (denied) => {
+    seedInstructionCopy(true)
+    const path = denied === 'marker' ? markerPath() : join(runtime, 'AGENTS.md')
+    chmodSync(path, 0o000)
+    try {
+      expect(sync(second)).toBe(false)
+      expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+        codexHomeStateKey(first)
+      )
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: second })
+      ).rejects.toThrow('global instructions')
+    } finally {
+      chmodSync(path, 0o600)
+    }
+    expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions A')
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(join(runtime, 'AGENTS.md'), 'utf8')).toBe('instructions B')
+  }
+)
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'does not acknowledge a failed fallback instruction installation and retries the copy',
+  async () => {
+    writeFileSync(join(first, 'AGENTS.md'), 'instructions A')
+    const source = join(second, 'AGENTS.md')
+    const target = join(runtime, 'AGENTS.md')
+    writeFileSync(source, 'instructions B')
+    expect(sync(first)).toBe(true)
+    deniedSymlink.target = target
+    chmodSync(source, 0o000)
+    try {
+      expect(sync(second)).toBe(false)
+      expect(existsSync(target)).toBe(false)
+      expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+        codexHomeStateKey(first)
+      )
+      await expect(
+        assertCodexLaunchSource({ runtimeHomePath: runtime, systemHomePath: second })
+      ).rejects.toThrow('global instructions')
+    } finally {
+      chmodSync(source, 0o600)
+    }
+    expect(sync(second)).toBe(true)
+    expect(readFileSync(target, 'utf8')).toBe('instructions B')
+    expect(readCodexSettingsBaseline(runtime)?.resourceSourceHomeKey).toBe(
+      codexHomeStateKey(second)
+    )
+  }
+)
