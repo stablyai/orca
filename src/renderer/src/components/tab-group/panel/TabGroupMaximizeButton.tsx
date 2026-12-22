@@ -37,7 +37,7 @@ export function TabGroupMaximizeButton({
             appStoreActions.toggleTabGroupMaximize(worktreeId, groupId)
           }}
           className={cn(
-            'my-auto flex size-6 shrink-0 items-center justify-center rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+            'my-auto flex size-6 shrink-0 items-center justify-center rounded-md transition-[color,background-color,transform] duration-150 ease-out active:scale-95 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
             isMaximized
               ? 'bg-accent/60 text-foreground hover:bg-accent/80'
               : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground'

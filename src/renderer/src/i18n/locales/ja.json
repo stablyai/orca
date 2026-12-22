@@ -24574,6 +24574,10 @@
         "chatTab": {
           "newChat": "新しいチャット"
         }
+      },
+      "group": {
+        "restoreSplit": "分割を元に戻す",
+        "maximizePane": "ペインを最大化"
       }
     },
     "workspace": {
@@ -29745,7 +29749,8 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "tabGroupToggleMaximize": "タブグループを最大化 / 元に戻す"
     },
     "group": {
       "global": "グローバル",

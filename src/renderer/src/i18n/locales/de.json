@@ -25705,6 +25705,10 @@
         "chatTab": {
           "newChat": "Neuer Chat"
         }
+      },
+      "group": {
+        "restoreSplit": "Teilung wiederherstellen",
+        "maximizePane": "Bereich maximieren"
       }
     },
     "workspace": {
@@ -30218,7 +30222,8 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "tabGroupToggleMaximize": "Tab-Gruppe maximieren / wiederherstellen"
     },
     "group": {
       "global": "Global",

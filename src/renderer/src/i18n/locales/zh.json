@@ -24481,6 +24481,10 @@
         "chatTab": {
           "newChat": "新聊天"
         }
+      },
+      "group": {
+        "restoreSplit": "还原分屏",
+        "maximizePane": "最大化窗格"
       }
     },
     "workspace": {
@@ -29881,7 +29885,8 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "tabGroupToggleMaximize": "最大化/还原标签组"
     },
     "group": {
       "global": "全局",
