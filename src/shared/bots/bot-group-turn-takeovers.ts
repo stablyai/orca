@@ -137,11 +137,12 @@ export function rowsOfTurn(snapshot: GroupJournal, turnItemId: string): AgentJou
   )
 }
 
-/** Index only turns that accepted steers. Match the first non-steer by turn or anchor in journal order. */
+/** Index only turns that accepted steers, or every turn. Match the first non-steer by turn or anchor in journal order. */
 export function indexTurnTakeovers(
   snapshot: GroupJournal,
   anchors: ReadonlyMap<string, string>,
-  takesOver?: BotGroupTakesOver
+  takesOver: BotGroupTakesOver | undefined,
+  everyTurn: boolean
 ) {
   const steers = new Map<string, AgentJournalSubmission[]>()
   if (takesOver) {
@@ -155,9 +156,9 @@ export function indexTurnTakeovers(
     }
   }
   const openers = new Map<string, AgentJournalSubmission>()
-  if (steers.size) {
+  if (steers.size || everyTurn) {
     const byAnchor = new Map<string, string[]>()
-    for (const id of steers.keys()) {
+    for (const id of (everyTurn ? anchors : steers).keys()) {
       const anchor = anchors.get(id)
       if (anchor) {
         const ids = byAnchor.get(anchor) ?? []
@@ -175,14 +176,14 @@ export function indexTurnTakeovers(
         ...(send.providerItemId ? (byAnchor.get(send.providerItemId) ?? []) : [])
       ]
       for (const id of ids) {
-        if (id && steers.has(id) && !openers.has(id)) {
+        if (id && (everyTurn || steers.has(id)) && !openers.has(id)) {
           openers.set(id, send)
         }
       }
     }
   }
   const partitions = new Map<string, TurnTakeover[]>()
-  return (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
+  const takeoversOf = (turnId: string, rows: readonly AgentJournalRenderItem[]) => {
     const sends = steers.get(turnId)
     if (!sends) {
       return []
@@ -194,4 +195,5 @@ export function indexTurnTakeovers(
     }
     return result
   }
+  return { openers, takeoversOf }
 }

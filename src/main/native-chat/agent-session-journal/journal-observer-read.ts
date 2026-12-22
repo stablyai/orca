@@ -89,7 +89,8 @@ export function copyJournalWorkAuthority(authority: JournalWorkAuthority): Journ
     reopenFloor: authority.reopenFloor && {
       epoch: authority.reopenFloor.epoch,
       sequence: authority.reopenFloor.sequence,
-      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held })
+      ...(authority.reopenFloor.held === undefined ? {} : { held: authority.reopenFloor.held }),
+      ...(authority.reopenFloor.lost === undefined ? {} : { lost: authority.reopenFloor.lost })
     },
     stopRevision: authority.stopRevision,
     stop: structuredClone(authority.stop)
@@ -239,7 +240,8 @@ export function sameJournalWorkAuthority(
       b.reopenFloor === null ||
       a.reopenFloor.epoch !== b.reopenFloor.epoch ||
       a.reopenFloor.sequence !== b.reopenFloor.sequence ||
-      a.reopenFloor.held !== b.reopenFloor.held
+      a.reopenFloor.held !== b.reopenFloor.held ||
+      a.reopenFloor.lost !== b.reopenFloor.lost
     ) {
       return false
     }
