@@ -236,9 +236,7 @@ export function MobileTidyUpPage(props: {
           <SettingsSection
             first
             footer={
-              setting.timezone
-                ? undefined
-                : t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')
+              setting.timezone ?? t('bots.tidyUp.usesComputerClock', 'Uses the computer’s clock.')
             }
           >
             <PickerRow
