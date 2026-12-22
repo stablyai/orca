@@ -48,6 +48,7 @@ export function agySessionModelDiscovery(
         ? await prepareProbe(folder)
         : await agyDiscoveryHomeArgs(folder, pinnedHome ?? join(userHome, '.gemini'), {
             ...(includeUserGatewayConfig === undefined ? {} : { includeUserGatewayConfig }),
+            auth: options?.antigravityChatAuth,
             env: resolveProviderChildEnv({ env }, process.env),
             google:
               options?.antigravityChatAuth === undefined

@@ -1,3 +1,7 @@
+import * as capabilities from './agy-isolation-capability'
+import { resolveAgyProfileLaunch } from './agy-profile-launch'
+import { ANTIGRAVITY_SESSION_STORE_HOOKS as hooks } from '../antigravity-session-store-hooks'
+import { credential } from '../native-account-test-fixtures'
 import * as adoptionApi from '../../runtime/agent-session/ownership/structured-agent-session-create-adoption'
 import { reserveRequestFor } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach'
 import { applyAgentSessionReservation } from '../../runtime/agent-session/ownership/agent-session-reservation-admission'
@@ -488,18 +492,21 @@ it('reserves a fork until cleanup, rolls back failed DB copy, and protects targe
   await putAll(dir, { [sub]: '{}', 'brain/C/note': 'child' })
   const forkDb = 'conversations/P.db'
   await w(dir, forkDb, 'new')
-  const brain = join(a.appDataDir, 'brain')
+  const dest = gate.agyProfileRoutingEnabled()
+    ? join(userHome, '.gemini', 'antigravity-cli')
+    : a.appDataDir
+  const brain = join(dest, 'brain')
   await put(join(brain, 'C/local'), 'keep')
   await expect(temp.finalize('P')).rejects.toThrow()
   expect(await read(brain, 'C/local')).toBe('keep')
   await fs.rm(join(brain, 'C'), { recursive: true })
   vi.mocked(fs.copyFile).mockRejectedValueOnce(new Error('db-copy-failed'))
   await expect(temp.finalize('P')).rejects.toThrow('db-copy-failed')
-  expect(await fs.readdir(brain)).toEqual([])
-  await interruptCopy(dir, a.appDataDir, true)
-  await missing(join(a.appDataDir, forkDb))
+  expect(await fs.readdir(brain)).toEqual(gate.agyProfileRoutingEnabled() ? ['old'] : [])
+  await interruptCopy(dir, dest, true)
+  await missing(join(dest, forkDb))
   await temp.finalize('P')
-  expect(await readAll(a.appDataDir, forkDb, sub, 'brain/C/note')).toEqual(['new', '{}', 'child'])
+  expect(await readAll(dest, forkDb, sub, 'brain/C/note')).toEqual(['new', '{}', 'child'])
   await temp.cleanup()
 })
 it('removes newly copied login files when initial preparation fails verification', async () => {
@@ -515,3 +522,103 @@ it('removes newly copied login files when initial preparation fails verification
   await expect(a.start('failed')).rejects.toThrow('login changed')
   expect((await fs.readdir(slot)).filter((n) => n.startsWith(token) || n === mcp)).toEqual([])
 })
+
+async function terminalFixture() {
+  vi.spyOn(gate, 'agyProfileRoutingEnabled').mockReturnValue(true)
+  vi.spyOn(capabilities, 'probeAgyIsolationCapability').mockResolvedValue({
+    status: 'supported',
+    binaryPath: await fs.realpath(process.execPath),
+    version: '1.6.2',
+    supportsUnified: true
+  })
+  const add = async (id: string, generation: number) => {
+    const { profileDir, appDataDir } = await ensureAntigravityProfileDir(dataDirectory, id)
+    await fs.writeFile(join(appDataDir, token), credential(id, generation), { mode: 0o600 })
+    await profileAccounts().edit(({ accounts }) => ({
+      accounts: [
+        ...accounts,
+        {
+          id,
+          subject: id,
+          email: null,
+          authMethod: 'consumer',
+          needsReauth: false,
+          createdAt: 1,
+          updatedAt: 1
+        }
+      ],
+      selectedAccountId: id
+    }))
+    return profileDir
+  }
+  return { data: dataDirectory, home: userHome, external: join(userHome, '.gemini'), add }
+}
+it.skipIf(process.platform === 'win32')(
+  'shares only terminal history across saved launches and plain agy',
+  async () => {
+    const { data, home, external, add } = await terminalFixture()
+    const app = join(external, 'antigravity-cli')
+    const launch = (id: string, user = home) =>
+      resolveAgyProfileLaunch(data, `id:${id}`, [], {
+        HOME: user,
+        PATH: process.env.PATH,
+        ORCA_AGY_LAUNCHER: process.execPath
+      })
+    const a = join(await add('a', 1), 'antigravity-cli')
+    const b = join(await add('b', 2), 'antigravity-cli')
+    await fs.mkdir(app, { recursive: true })
+    await fs.mkdir(join(data, 'disk'))
+    await fs.symlink(join(data, 'disk'), join(app, 'brain'))
+    await launch('a')
+    const before = await fs.lstat(join(a, 'conversations'))
+    await launch('a', join(data, 'alternate'))
+    expect((await fs.lstat(join(a, 'conversations'))).ino).toBe(before.ino)
+    expect(await fs.realpath(join(a, 'conversations'))).toBe(join(app, 'conversations'))
+    const db = 'conversations/old.db'
+    await fs.writeFile(join(a, db), 'first')
+    await fs.mkdir(join(a, 'brain', 'old'))
+    await fs.mkdir(join(b, 'brain'))
+    await fs.writeFile(join(b, 'brain', 'keep'), 'user data')
+    await expect(launch('b')).rejects.toThrow(/brain.*not empty/)
+    await expect(fs.lstat(join(b, 'conversations'))).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(await fs.readFile(join(b, 'brain', 'keep'), 'utf8')).toBe('user data')
+    await fs.unlink(join(b, 'brain', 'keep'))
+    await launch('b')
+    await fs.appendFile(join(b, db), 'second')
+    expect(await fs.readFile(join(app, db), 'utf8')).toBe('firstsecond')
+    expect(await fs.realpath(join(b, 'brain', 'old'))).toBe(join(data, 'disk', 'old'))
+    await missing(join(app, token))
+    expect(await fs.readFile(join(a, token), 'utf8')).toBe(credential('a', 1))
+    expect(await fs.readFile(join(b, token), 'utf8')).toBe(credential('b', 2))
+  }
+)
+it.skipIf(process.platform === 'win32')(
+  'publishes a chat copy before or after the first terminal launch',
+  async () => {
+    const { data, home, external, add } = await terminalFixture()
+    const path = await add('a', 1)
+    const accountHome = { variable: 'GEMINI_HOME', path }
+    const env = { HOME: home, PATH: process.env.PATH!, ORCA_AGY_LAUNCHER: process.execPath }
+    const parent = antigravitySessionSlotDir(data, 'chat')
+    await fs.mkdir(join(parent, 'conversations'), { recursive: true, mode: 0o700 })
+    await fs.writeFile(join(parent, 'conversations/old.db'), 'original')
+    for (const id of ['first', 'second']) {
+      const copy = await hooks.prepareCopyStore!({
+        env,
+        accountHome,
+        dataDirectory: data,
+        sourceSessionId: 'chat',
+        providerSessionId: 'old',
+        assertCurrent: () => {}
+      })
+      const db = `conversations/${id}.db`
+      const slot = join(copy.args[1], copy.args[3])
+      await fs.writeFile(join(slot, db), id)
+      await copy.finalize(id)
+      await copy.cleanup()
+      expect(await fs.readFile(join(external, 'antigravity-cli', db), 'utf8')).toBe(id)
+      await resolveAgyProfileLaunch(data, 'id:a', [], env)
+      expect(await fs.readFile(join(path, 'antigravity-cli', db), 'utf8')).toBe(id)
+    }
+  }
+)

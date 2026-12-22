@@ -1,7 +1,9 @@
+import { homedir } from 'node:os'
+import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import { isSafeAntigravityConversationId as valid } from '../antigravity-brain-paths'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { stat, mkdir, rename, rm, readFile } from 'node:fs/promises'
+import { realpath, stat, mkdir, rename, rm, readFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import { lstatIfPresent as has } from '../../filesystem/merged-directory-link'
 import { openPinnedSubdirectory as openPin } from '../antigravity-orca-home-config-sync'
@@ -87,17 +89,31 @@ export async function withHistoryDestination<T>(
       fail('Unsafe Antigravity destination')
     }
   }
-  for (const p of [dirname(target), ...roots.map((n) => join(target, n))]) {
-    check(await has(p))
+  const shared =
+    agyProfileRoutingEnabled() && target === join(homedir(), '.gemini', 'antigravity-cli')
+  const parent = shared
+    ? await realpath(dirname(target)).catch(() => dirname(target))
+    : dirname(target)
+  check(await has(parent))
+  const folders = []
+  for (const name of roots) {
+    const path = join(target, name)
+    const entry = await has(path)
+    const linked = shared && name && entry?.isSymbolicLink()
+    const folder = linked ? await realpath(path) : path
+    check(linked ? await has(folder) : entry)
+    folders.push({ name, folder, linked })
   }
   const pins: NonNullable<Awaited<ReturnType<typeof openPin>>>[] = []
   const opts = { create: false, rejectLinks: true }
-  const [parent, base] = [dirname(target), basename(target)]
+  const base = basename(target)
   try {
-    for (const n of roots) {
-      await mkdir(join(target, n), { recursive: true, mode: 0o700 })
+    for (const { name, folder, linked } of folders) {
+      await mkdir(folder, { recursive: true, mode: 0o700 })
       const pin =
-        (await openPin(parent, n ? [base, n] : [base], opts)) ??
+        (await (linked
+          ? openPin(dirname(folder), [basename(folder)], opts)
+          : openPin(parent, name ? [base, name] : [base], opts))) ??
         fail('Missing Antigravity destination')
       pins.push(pin)
       check(await stat(pin.dirPath, { bigint: true }))

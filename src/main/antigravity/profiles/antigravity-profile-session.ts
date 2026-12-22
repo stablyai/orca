@@ -1,3 +1,6 @@
+import { antigravityBillingAccountId } from '../agy-usage-limit-accounts'
+import { writeAntigravityChatSettings } from '../antigravity-chat-account'
+import type { AntigravityChatAuthConfig } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { privateEntry } from '../antigravity-private-file'
 import { AGY_HOST_SELECTION } from '../agy-account-selection'
@@ -107,11 +110,13 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       ? fail('Antigravity needs a folder on the profile drive')
       : ['--gemini-dir', profile, '--app-data-dir', dir]
   }
-  const probe = async (target: string) => {
+  const probe = async (target: string, auth?: AntigravityChatAuthConfig) => {
     const a = args(target)
     await copyProfileLogin(profile, target)
     const no = (e: unknown) => (isENOENT(e) ? undefined : Promise.reject(e))
-    await copyFile(settings, join(target, 'settings.json')).catch(no)
+    await (agyProfileRoutingEnabled() && auth?.method === 'oauth-business'
+      ? writeAntigravityChatSettings(profile, auth, {}, undefined, target)
+      : copyFile(settings, join(target, 'settings.json')).catch(no))
     return a
   }
   const fn = () => id
@@ -139,6 +144,7 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       ...AGY_FILE_STORAGE,
       GEMINI_HOME: profile,
       ORCA_AGY_PIN: `id:${id}`,
+      ORCA_AGY_HOST_HOME: homedir(),
       ORCA_AGY_USER_DATA: dirname(dirname(profile))
     },
     readsAntigravityChatAuth: false,
@@ -151,17 +157,20 @@ export function profileAcpSpec(base: AcpLaunchSpec, profile: string, name?: stri
       current: fn,
       target: fn,
       spawned: agyProfileRoutingEnabled() ? AGY_HOST_SELECTION.spawned : undefined,
-      launchedId: fn
+      launchedId: (launch) =>
+        agyProfileRoutingEnabled()
+          ? antigravityBillingAccountId(launch.antigravityChatAuth, id, false)
+          : id
     },
     account: {
       pin: { accountHomeVariable: home.variable },
       resolve: async () => home,
       environment: (_home, e) => ({ ...e, GEMINI_HOME: profile }),
-      prepare: async (env, _cfg, assertCurrent, purpose) => {
+      prepare: async (env, auth, assertCurrent, purpose) => {
         try {
           await checkProfile(profile, getProfileUserDataPath(), antigravityUserHome(env))
           assertCurrent?.()
-          await (name ? probe(name) : profileCredential(profile))
+          await (name ? probe(name, auth) : profileCredential(profile))
         } catch (cause) {
           const refused = new AcpListingRefused('Antigravity profile is unavailable', { cause })
           throw purpose === 'listing' ? refused : cause

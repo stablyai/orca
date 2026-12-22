@@ -216,8 +216,10 @@ function orcaHomeAccount(folderName: string, namingSource?: string): AcpAccountB
       // Google chats here use agy's login too, so they (and their listings) follow the selected
       // account like terminals; naming runs have their own home and leave agy's login alone.
       const login =
-        !agyProfileRoutingEnabled() && role === 'chat' && isGoogle(auth.method)
-          ? await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
+        role === 'chat' && isGoogle(auth.method)
+          ? agyProfileRoutingEnabled()
+            ? { key: '', target: '' }
+            : await restoreSelectedAntigravityAccount(env, envToDelete, invocation)
           : undefined
       await check()
       const childEnv = resolveProviderChildEnv({ env: hostEnv(env), envToDelete }, process.env)
