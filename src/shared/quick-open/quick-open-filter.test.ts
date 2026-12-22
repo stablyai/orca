@@ -7,8 +7,10 @@ import { bundledRipgrepCommand } from '../../main/ripgrep/bundled-ripgrep-path'
 import {
   buildExcludePathPrefixes,
   buildRgArgsForQuickOpen,
+  buildHiddenDirExcludeGlobs,
   normalizeQuickOpenRgLine,
-  shouldExcludeQuickOpenRelPath
+  shouldExcludeQuickOpenRelPath,
+  shouldIncludeQuickOpenPath
 } from './quick-open-filter'
 
 describe('buildExcludePathPrefixes', () => {
@@ -48,6 +50,19 @@ describe('buildRgArgsForQuickOpen', () => {
     } finally {
       rmSync(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe('shouldIncludeQuickOpenPath', () => {
+  it('indexes hand-written .vscode/.husky files but prunes generated .husky/_', () => {
+    expect(shouldIncludeQuickOpenPath('.vscode/settings.json')).toBe(true)
+    expect(shouldIncludeQuickOpenPath('.husky/pre-commit')).toBe(true)
+    expect(shouldIncludeQuickOpenPath('.husky/_/pre-commit')).toBe(false)
+    expect(shouldIncludeQuickOpenPath('packages/app/.husky/_/husky.sh')).toBe(false)
+    const globs = buildHiddenDirExcludeGlobs()
+    expect(globs).not.toContain('!**/.vscode')
+    expect(globs).not.toContain('!**/.husky')
+    expect(globs).toContain('!**/.husky/_')
   })
 })
 

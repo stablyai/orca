@@ -14,21 +14,19 @@ export const HIDDEN_DIR_BLOCKLIST: ReadonlySet<string> = new Set([
   '.nuxt',
   '.cache',
   '.stably',
-  '.vscode',
   '.idea',
   '.yarn',
   '.pnpm-store',
   '.terraform',
   '.docker',
-  '.husky',
   // Home-dir cache/install/runtime state; caused the original $HOME-root 10s-timeout bug.
   '.npm',
   '.npm-global',
   '.gvfs'
 ])
 
-// `.local` may hold user files; block only the generated `.local/share` runtime subtree.
-const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share']
+// `.local`/`.husky` may hold user files; block only their generated subtrees.
+const HIDDEN_PATH_BLOCKLIST: readonly string[] = ['.local/share', '.husky/_']
 
 // Separate from HIDDEN_DIR_BLOCKLIST: node_modules isn't a dotdir but must still be pruned.
 const NON_DOTTED_PRUNE = 'node_modules'
