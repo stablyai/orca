@@ -4,10 +4,7 @@ import type {
 } from '../journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
-import {
-  CODEX_ASYNC_QUESTION_TOOL,
-  parseCodexAsyncQuestionsInput
-} from '../../native-chat/input/questions/codex-async-question-input'
+import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
 import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
@@ -22,9 +19,10 @@ function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undef
     return undefined
   }
   for (const block of body.blocks) {
-    if (block.type === 'tool-call' && block.name === CODEX_ASYNC_QUESTION_TOOL) {
-      const questions = parseCodexAsyncQuestionsInput(block.input)?.questions ?? []
-      return questions
+    const ask =
+      block.type === 'tool-call' ? parseAskFromToolInput(block.name, block.input) : undefined
+    if (ask?.replyAsMessage) {
+      return ask.questions
         .map(({ question }) => question)
         .join('\n\n')
         .trim()
