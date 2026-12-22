@@ -1,4 +1,6 @@
 import { shallow } from '@/store/shallow'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { buildExecutionHostRegistry } from '../../../../../shared/execution-host/execution-host-registry'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -12,7 +14,11 @@ import { useSettingsNavigationWindowsHost } from './use-settings-navigation-wind
 import { useWindowsTerminalCapabilityOwnerKey } from '../../../runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKey
+} from '@/store/use-app-store-keys'
 import { hasDefaultWorktreeHostChoice } from '@/components/settings/general/default-worktree-host-search'
 import {
   isWorktreeCardStyleInSettings,
@@ -112,6 +118,23 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const browserHost = useAppStoreKey('browserSessionHostIdOverride')
+  // A removed host falls back to the default even before Browser settings mounts.
+  const showLocalBrowserSettings = useAppStoreFieldsWhen(
+    enabled &&
+      runtimeTarget.kind === 'local' &&
+      browserHost !== null &&
+      browserHost !== LOCAL_EXECUTION_HOST_ID,
+    ['repos', 'runtimeEnvironments', 'sshTargetLabels'],
+    ({ repos, runtimeEnvironments, sshTargetLabels }) =>
+      !buildExecutionHostRegistry({
+        repos,
+        runtimeEnvironments,
+        sshTargetLabels,
+        settings: null
+      }).some((host) => host.id === browserHost),
+    browserHost ? browserHost === LOCAL_EXECUTION_HOST_ID : runtimeTarget.kind === 'local'
+  )
   const showLocalNotifications = isLocalNotificationsPaneVisible({
     isWebClient,
     pickedHost,
@@ -171,6 +194,7 @@ export function useSettingsNavigationMetadata(
               promptCacheTimerEnabled,
               showZcodeCliSetup,
               showLocalNotifications,
+              showLocalBrowserSettings,
               showUpdateDelay,
               showRemoteServerUpdates,
               repos,
@@ -212,6 +236,7 @@ export function useSettingsNavigationMetadata(
       promptCacheTimerEnabled,
       showZcodeCliSetup,
       showLocalNotifications,
+      showLocalBrowserSettings,
       showUpdateDelay,
       showRemoteServerUpdates,
       repos,
