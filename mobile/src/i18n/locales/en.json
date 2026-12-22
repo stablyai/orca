@@ -2221,6 +2221,9 @@
         "changes_one": "{{count}} change",
         "changes_other": "{{count}} changes",
         "tidiedMemory": "Tidied memory"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Reset time unknown."
       }
     },
     "hostOfflineBanner": {
@@ -9345,6 +9348,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continues at {{time}}",
+      "reachedTitle": "Usage limit reached",
+      "resetsDetail": "Resets {{time}}",
       "continues": "Continues {{time}}",
       "hitLimit": "Hit limit · resets {{time}}"
     },

@@ -2466,6 +2466,9 @@
         "changes_one": "{{count}} 项更改",
         "changes_other": "{{count}} 项更改",
         "tidiedMemory": "已整理记忆"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "重置时间未知"
       }
     },
     "hostOfflineBanner": {
@@ -9828,6 +9831,8 @@
     },
     "usageLimit": {
       "continuesAt": "将于 {{time}} 继续",
+      "reachedTitle": "已达使用上限",
+      "resetsDetail": "重置时间：{{time}}",
       "continues": "将于 {{time}} 继续",
       "hitLimit": "已达上限 · {{time}} 重置"
     },

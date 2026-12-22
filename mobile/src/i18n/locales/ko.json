@@ -2461,6 +2461,9 @@
         "changes_one": "변경 {{count}}개",
         "changes_other": "변경 {{count}}개",
         "tidiedMemory": "메모리 정리됨"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "초기화 시각을 알 수 없습니다."
       }
     },
     "hostOfflineBanner": {
@@ -9893,6 +9896,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}}에 계속",
+      "reachedTitle": "사용 한도에 도달함",
+      "resetsDetail": "초기화: {{time}}",
       "continues": "{{time}}에 계속",
       "hitLimit": "한도 도달 · {{time}}에 초기화"
     },

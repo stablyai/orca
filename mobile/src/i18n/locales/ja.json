@@ -2466,6 +2466,9 @@
         "changes_one": "{{count}} 件の変更",
         "changes_other": "{{count}} 件の変更",
         "tidiedMemory": "メモリーを整理しました"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "リセット時刻は不明です。"
       }
     },
     "hostOfflineBanner": {
@@ -9368,6 +9371,8 @@
     },
     "usageLimit": {
       "continuesAt": "{{time}} に再開",
+      "reachedTitle": "使用上限に達しました",
+      "resetsDetail": "リセット: {{time}}",
       "continues": "{{time}} に再開",
       "hitLimit": "上限に到達 · {{time}} にリセット"
     },

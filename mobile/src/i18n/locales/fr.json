@@ -2538,6 +2538,9 @@
         "changes_other": "{{count}} modifications",
         "tidiedMemory": "Mémoire rangée",
         "changes_many": "{{count}} modifications"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Heure de réinitialisation inconnue."
       }
     },
     "hostOfflineBanner": {
@@ -9576,6 +9579,8 @@
     },
     "usageLimit": {
       "continuesAt": "Reprend à {{time}}",
+      "reachedTitle": "Limite d'utilisation atteinte",
+      "resetsDetail": "Réinitialisation : {{time}}",
       "continues": "Reprend à {{time}}",
       "hitLimit": "Limite atteinte · réinitialisation à {{time}}"
     },

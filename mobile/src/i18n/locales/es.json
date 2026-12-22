@@ -2538,6 +2538,9 @@
         "changes_other": "{{count}} cambios",
         "tidiedMemory": "Memoria ordenada",
         "changes_many": "{{count}} cambios"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Hora de restablecimiento desconocida."
       }
     },
     "hostOfflineBanner": {
@@ -9576,6 +9579,8 @@
     },
     "usageLimit": {
       "continuesAt": "Continúa a las {{time}}",
+      "reachedTitle": "Límite de uso alcanzado",
+      "resetsDetail": "Se restablece: {{time}}",
       "continues": "Continúa a las {{time}}",
       "hitLimit": "Límite alcanzado · se restablece a las {{time}}"
     },

@@ -2470,6 +2470,9 @@
         "changes_one": "{{count}} Änderung",
         "changes_other": "{{count}} Änderungen",
         "tidiedMemory": "Gedächtnis aufgeräumt"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Zeitpunkt des Zurücksetzens unbekannt."
       }
     },
     "hostOfflineBanner": {
@@ -9372,6 +9375,8 @@
     },
     "usageLimit": {
       "continuesAt": "Fortsetzung um {{time}}",
+      "reachedTitle": "Nutzungslimit erreicht",
+      "resetsDetail": "Wird zurückgesetzt: {{time}}",
       "continues": "Fortsetzung um {{time}}",
       "hitLimit": "Limit erreicht · Reset {{time}}"
     },

@@ -2578,6 +2578,9 @@
         "tidiedMemory": "Память упорядочена",
         "changes_few": "{{count}} изменения",
         "changes_many": "{{count}} изменений"
+      },
+      "usageLimitActions": {
+        "statusUnknown": "Время сброса неизвестно."
       }
     },
     "pullDownMenu": {
@@ -9517,6 +9520,8 @@
     },
     "usageLimit": {
       "continuesAt": "Продолжит в {{time}}",
+      "reachedTitle": "Достигнут лимит использования",
+      "resetsDetail": "Сбросится: {{time}}",
       "continues": "Продолжит в {{time}}",
       "hitLimit": "Лимит исчерпан · сброс в {{time}}"
     },
