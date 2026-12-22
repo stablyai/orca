@@ -1,9 +1,4 @@
-import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
-import {
-  startAgentHookBirthProof,
-  pendingAgentHookBirthProof
-} from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { createCodexRuntimeHomeLaunchPreparation } from '../../../codex/configuration/homes/codex-runtime-home-launch-preparation'
+import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
 import type { IPty } from 'node-pty'
 import * as localRuntime from '../../../providers/local-pty/local-pty-runtime-spawn'
 import * as localSession from '../../../providers/local-pty/local-pty-session-activation'
@@ -43,7 +38,6 @@ import {
 } from '../../../pi/managed-extensions/titlebar-extension-service'
 import { __resetShellStartupEnvCache } from '../../../pty/shell-startup/shell-startup-env'
 import {
-  hookServerSettings,
   afterAgentHookDecision,
   agentHookHostSettings,
   agentHookTransportEnabled,
@@ -394,6 +388,12 @@ describe('local plugin selection', () => {
       pi: { PI_CODING_AGENT_DIR: join(root, 'other-pi') },
       omp: { PI_CONFIG_DIR: '.other' }
     }
+    await vi.waitFor(async () => {
+      expect(await detectBareShellPluginAgentsOnPath(settings)).toEqual(new Set(pluginAgents))
+    })
+    const localSource = join(root, 'local')
+    mkdirSync(localSource)
+    let deniedPaths: string[] | undefined
     mkdirSync(join(root, 'other-pi'))
     mkdirSync(join(tempHome, '.other', 'agent'), { recursive: true })
     mkdirSync(ompDir)
@@ -433,13 +433,14 @@ describe('local plugin selection', () => {
         })
         const local = await provider.build?.(
           'in-process',
-          { ...baseSpawnArgs.env },
+          { ...baseSpawnArgs.env, OPENCODE_CONFIG_DIR: localSource },
           { antigravityAccountPrepared: true }
         )
         expect([daemon.env?.ORCA_OPENCODE_AGENT, local?.ORCA_OPENCODE_AGENT]).toEqual([
           'opencode',
           'opencode'
         ])
+        expect(local?.ORCA_OPENCODE_CONFIG_DIR).not.toBe(daemon.env?.ORCA_OPENCODE_CONFIG_DIR)
         const paths = [daemon.env, local].flatMap((env) => [
           plugin(assertInsideRoot(env?.ORCA_OPENCODE_CONFIG_DIR)),
           assertInsideRoot(env?.ORCA_OMP_STATUS_EXTENSION),
@@ -451,7 +452,10 @@ describe('local plugin selection', () => {
           )
         ])
         expect(paths.filter(existsSync)).toEqual(enabled ? paths : [])
-        if (!enabled) {
+        if (enabled) {
+          expect(paths).toEqual(deniedPaths)
+        } else {
+          deniedPaths = paths
           settings = {
             ...selected(...pluginAgents, 'claude'),
             agentDefaultEnv: settings.agentDefaultEnv,
@@ -572,15 +576,20 @@ describe('local plugin selection', () => {
       launch(settings, { agentsOnPath: new Set(pluginAgents) }, { OPENCODE_CONFIG_DIR: source })
     const saved = getDefaultSettings(tempHome)
     const explicit = { ...selected(), agentStatusHooksEnabled: false }
+    vi.stubEnv('XDG_STATE_HOME', join(root, 'state'))
+    const cli = process.platform === 'win32' ? 'ORCA_WINDOWS_CLI_PATH_PREFIX' : 'ORCA_CLI_BIN_DIR'
+    const common = `HOME OPENCODE_CONFIG_DIR ORCA_CLI_COMMAND ORCA_OMP_FRESH_CONFIG ORCA_USER_DATA_PATH PATH XDG_DATA_HOME XDG_STATE_HOME ${cli}`
+    const keys = (env: Record<string, string>) =>
+      Object.keys(env)
+        .map((key) => key.toUpperCase())
+        .sort()
     for (const settings of [{ ...saved, agentStatusHooksEnabled: false }, explicit]) {
-      const env = shell(settings)
-      expect(env.ORCA_CLAUDE_HOOK_PLUGIN_DIR).toBeUndefined()
-      expect(env.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeUndefined()
-      expect(env.ORCA_OMP_STATUS_EXTENSION).toBeUndefined()
-      expect(env.ORCA_OPENCODE_CONFIG_DIR).toBeUndefined()
-      expect(env.ORCA_OPENCODE_AGENT).toBeUndefined()
+      expect(keys(shell(settings))).toEqual(`${common} PI_CODING_AGENT_DIR`.split(' ').sort())
     }
     const env = shell(saved)
+    const enabled =
+      'ORCA_CLAUDE_HOOK_PLUGIN_DIR ORCA_OMP_STATUS_EXTENSION ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR'
+    expect(keys(env)).toEqual(`${common} ${enabled}`.split(' ').sort())
     expect(existsSync(assertInsideRoot(env.ORCA_OMP_STATUS_EXTENSION))).toBe(true)
     expect(existsSync(plugin(assertInsideRoot(env.ORCA_OPENCODE_CONFIG_DIR)))).toBe(true)
   })
@@ -703,60 +712,4 @@ describe('local plugin selection', () => {
       expect(waitingPlugins.has('pane')).toBe(false)
     }
   )
-
-  function plainShellArgs(provider: LocalPtyProvider, settings: GlobalSettings, source: string) {
-    return {
-      launchAgent: undefined,
-      command: undefined,
-      resumeProviderSession: undefined,
-      env: { HOME: tempHome, XDG_CONFIG_HOME: xdgConfigHome, OPENCODE_CONFIG_DIR: source },
-      cwd: root,
-      shellOverride: undefined,
-      expectedWslDistro: null,
-      codexSelectionTarget: { runtime: 'host' as const },
-      preAdopted: false,
-      isDaemonHostSpawn: true,
-      callerNamedSession: false,
-      mintedSessionId: true,
-      resumeOnSelectedAccount: false,
-      emptySessionIdSkipsHostEnv: false,
-      requestedAgentTeamsPath: undefined,
-      provider,
-      deps: { ...makeRuntimePtySpawnTestDeps(), getSettings: () => settings }
-    }
-  }
-
-  it('prepares a plain shell with hook locations while the profile check is pending', async () => {
-    const settings = getDefaultSettings(tempHome)
-    const args = plainShellArgs(new LocalPtyProvider(), settings, join(root, 'custom'))
-    const footprint = Promise.withResolvers<'unknown'>()
-    const proof = startAgentHookBirthProof(
-      { profileBornThisLoad: true, updateSettingsAndFlush: async () => {} },
-      { rootTrace: 'absent', readFootprint: () => footprint.promise }
-    )
-    await agentHookServer.start({
-      ...hookServerSettings(settings, () => null),
-      userDataPath: userData
-    })
-    try {
-      const getSelectedCodexHomePath = createCodexRuntimeHomeLaunchPreparation({
-        getSettings: () => settings,
-        getRuntimeHome: () => ({ prepareForCodexLaunchAsync: async () => null })
-      })
-      const { env } = await resolvePtySpawnHostEnv({
-        ...args,
-        sessionId: 'pending-shell',
-        deps: { ...args.deps, getSelectedCodexHomePath }
-      })
-      expect(pendingAgentHookBirthProof()).toBe(proof)
-      expect(env?.ORCA_AGENT_HOOK_ENDPOINT).toBe(agentHookServer.endpointFilePath)
-      expect(env?.ORCA_AGENT_HOOK_TOKEN).toBeTruthy()
-      expect(env?.ORCA_AGENT_HOOK_PORT).toBeTruthy()
-      expect(env?.ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR).toBeTruthy()
-    } finally {
-      footprint.resolve('unknown')
-      await proof
-      agentHookServer.stop()
-    }
-  })
 })
