@@ -202,7 +202,7 @@ export function useNativeChatComposerRevealFocus({
       }
       // Preserve live text edits such as the next workspace name or find query behind the revealed pane.
       const editingSiblingComposer =
-        explicitRef.current &&
+        (explicitRef.current || active?.closest('[data-pane-activation-guard]')) &&
         rootRef.current?.contains(active) !== true &&
         [...mountedComposers].some((ownerRef) => ownerRef.current?.contains(active))
       const editingSourceOverlay =
