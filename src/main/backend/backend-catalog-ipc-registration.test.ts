@@ -219,7 +219,12 @@ it('attributes folder creation to its sender and releases watcher signals on shu
   const transitions: string[] = []
   const offShow = onMainWindowBecameVisible(() => transitions.push('show'))
   const offHide = onMainWindowHidden(() => transitions.push('hide'))
+  vi.stubEnv('ORCA_BACKGROUND_LAUNCH', '')
+  vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
+  vi.stubEnv('ORCA_E2E_HEADLESS', '')
+  vi.stubEnv('ORCA_E2E_HEADFUL', '')
   try {
+    expect(anyWindowVisible()).toBe(true)
     visibility(true, true)
     expect(anyWindowVisible()).toBe(true)
     visibility(true, true)
@@ -271,6 +276,7 @@ it('attributes folder creation to its sender and releases watcher signals on shu
     runtime.notifyWorktreesChanged('folder')
     expect(events).toEqual([])
   } finally {
+    vi.unstubAllEnvs()
     offShow()
     offHide()
     await dispose()

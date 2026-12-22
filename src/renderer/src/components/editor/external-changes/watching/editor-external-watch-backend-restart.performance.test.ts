@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+// Perf contract for PR #77275: backend restart recovery must cost O(folders + openFiles),
+// not O(folders^2) target scans or O(folders * openFiles) open-file scans.
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -8,9 +10,12 @@ import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT
 } from '@/runtime/files/watching/worktree-file-change-event'
 import { useEditorExternalWatch } from '@/hooks/useEditorExternalWatch'
+import * as crossPlatformPath from '../../../../../../shared/file-access/cross-platform-path'
 import type { FileWatchSnapshot } from '../../../../../../shared/file-watch/file-watch-types'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { useSourceControlWatchConsumer } from './source-control-watch-consumers'
 import { VISIBLE_FILE_WATCH_DELAY_MS, VisibleFileWatches } from './editor-visible-file-watches'
 import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets'
 import { __resetLocalWatchPauseStoreForTests } from '../reload-from-disk/editor-watch-pause-store'
@@ -27,6 +32,19 @@ const onFileChange = (event: WindowEventMap[typeof ORCA_WORKTREE_FILE_CHANGE_EVE
   if (isWorktreeCatchUpPayload(event.detail.payload)) {
     catchUps.push(event.detail.payload)
   }
+}
+
+const countIndex = <T>(items: T[]) => {
+  let reads = 0
+  const proxy = new Proxy(items, {
+    get: (target, key, receiver) => {
+      if (typeof key === 'string' && /^\d+$/.test(key)) {
+        reads += 1
+      }
+      return Reflect.get(target, key, receiver)
+    }
+  })
+  return { items: proxy, read: () => reads, reset: () => (reads = 0) }
 }
 
 beforeEach(() => {
@@ -68,7 +86,12 @@ beforeEach(() => {
         unwatchFile: async (id: string) => {
           unwatchedFiles.push(id)
         },
+        pathsExist: async (args: { paths: string[] }) =>
+          args.paths.map((filePath) => ({ path: filePath, exists: true })),
         readFile: async () => ({ content: 'before', isBinary: false, isImage: false }),
+        findSymlinkBelowRoot: async () => null,
+        resolveSymlinkedFiles: async (args: { filePaths: string[] }) =>
+          args.filePaths.map(() => null),
         onFsChanged: () => () => {},
         onFileChanged: () => () => {},
         onWatchPaused: () => () => {}
@@ -81,6 +104,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, onFileChange)
+  vi.restoreAllMocks()
   vi.useRealTimers()
   useAppStore.setState(initial, true)
   __resetLocalWatchPauseStoreForTests()
@@ -201,4 +225,161 @@ it('re-requests still-watched visible files on restart and reconciles only files
   } finally {
     watches.dispose()
   }
+})
+
+it('re-acquires a visible file watch when a tab is hidden and shown within 250 ms across a restart', async () => {
+  const target: VisibleFileWatchTarget = {
+    fileId: 'tab-brief',
+    worktreeId: 'wt-1',
+    worktreePath: '/repo',
+    documentPath: '/outside/brief.md',
+    connectionId: undefined,
+    runtimeEnvironmentId: null,
+    access: { kind: 'user-file' }
+  }
+  useAppStore.setState({
+    openFiles: [
+      {
+        id: target.fileId,
+        worktreeId: 'wt-1',
+        filePath: target.documentPath,
+        relativePath: 'brief.md',
+        language: 'markdown',
+        isDirty: false,
+        mode: 'edit',
+        lastKnownDiskSignature: 'sig-1'
+      }
+    ]
+  })
+  snapshots.set(target.documentPath, { state: 'bound', identity: '1:30', stamp: '10:1:1' })
+
+  const reconciled: string[] = []
+  const watches = new VisibleFileWatches((payload, t) => {
+    for (const event of payload.events) {
+      reconciled.push(`${t.documentPath}:${event.kind}`)
+    }
+  })
+
+  try {
+    watches.sync(new Map([['k-brief', target]]), useAppStore.getState().openFiles)
+    await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+    watchedFiles.length = unwatchedFiles.length = reconciled.length = 0
+
+    // Hide the tab, restart before the 250 ms release timer fires, then show it again.
+    watches.sync(new Map(), useAppStore.getState().openFiles)
+    await vi.advanceTimersByTimeAsync(100)
+    snapshots.set(target.documentPath, { state: 'bound', identity: '1:30', stamp: '20:2:2' })
+    watches.reacquire()
+    expect(unwatchedFiles).toEqual([])
+    watches.sync(new Map([['k-brief', target]]), useAppStore.getState().openFiles)
+    await vi.advanceTimersByTimeAsync(VISIBLE_FILE_WATCH_DELAY_MS)
+
+    expect(watchedFiles).toEqual([target.documentPath])
+    expect(reconciled).toEqual([`${target.documentPath}:update`])
+  } finally {
+    watches.dispose()
+  }
+})
+
+it('recovers N watched folders and N open files in O(folders + openFiles) operations at N=10 and N=100', async () => {
+  async function measureRecovery(count: number) {
+    cleanup()
+    useAppStore.setState(initial, true)
+    __resetLocalWatchPauseStoreForTests()
+    watchedRoots.length = catchUps.length = 0
+
+    const repos: Repo[] = []
+    const worktreesByRepo: Record<string, ReturnType<typeof makeWorktree>[]> = {}
+    const files: OpenFile[] = []
+    const targets = Array.from({ length: count }, (_, idx) => {
+      const repoId = `r-${idx}`
+      const worktreePath = `/repo-${idx}`
+      const worktreeId = `${repoId}::${worktreePath}`
+      repos.push({
+        id: repoId,
+        path: worktreePath,
+        displayName: repoId,
+        badgeColor: '#000',
+        addedAt: 0
+      })
+      worktreesByRepo[repoId] = [makeWorktree({ id: worktreeId, repoId, path: worktreePath })]
+      files.push({
+        id: `tab-${idx}`,
+        worktreeId,
+        filePath: `${worktreePath}/file-${idx}.ts`,
+        relativePath: `file-${idx}.ts`,
+        language: 'typescript',
+        isDirty: false,
+        mode: 'edit',
+        lastKnownDiskSignature: `sig-${idx}`
+      })
+      return {
+        worktreeId,
+        worktreePath,
+        connectionId: undefined,
+        runtimeEnvironmentId: null
+      }
+    })
+    const countedFiles = countIndex(files)
+    useAppStore.setState({
+      repos,
+      worktreesByRepo,
+      openFiles: countedFiles.items,
+      activeWorktreeId: targets[0].worktreeId
+    })
+
+    const hook = renderHook(() => {
+      for (let i = 0; i < targets.length; i += 1) {
+        useSourceControlWatchConsumer(`sc-${count}-${i}`, targets[i])
+      }
+      useEditorExternalWatch()
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(watchedRoots.length).toBe(count)
+
+    // Fresh openFiles reference ensures the per-worktree WeakMap index is cold when recovery starts.
+    const freshCountedFiles = countIndex([...files])
+    await act(async () => {
+      useAppStore.setState({ openFiles: freshCountedFiles.items })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    watchedRoots.length = catchUps.length = 0
+    freshCountedFiles.reset()
+    const normalizeSpy = vi.spyOn(crossPlatformPath, 'normalizeRuntimePathForComparison')
+
+    await act(async () => {
+      readyListeners.forEach((fn) => fn(`inc-${count}`))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    const result = {
+      recoveredRoots: watchedRoots.length,
+      catchUps: catchUps.length,
+      pathNormalizations: normalizeSpy.mock.calls.length,
+      openFileReads: freshCountedFiles.read()
+    }
+    normalizeSpy.mockRestore()
+    hook.unmount()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    return result
+  }
+
+  const small = await measureRecovery(10)
+  const large = await measureRecovery(100)
+  expect(small).toEqual({
+    recoveredRoots: 10,
+    catchUps: 10,
+    pathNormalizations: 30,
+    openFileReads: 10
+  })
+  expect(large).toEqual({
+    recoveredRoots: 100,
+    catchUps: 100,
+    pathNormalizations: 300,
+    openFileReads: 100
+  })
 })

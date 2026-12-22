@@ -1,25 +1,4 @@
 import { ipcMain } from 'electron'
-import {
-  FILESYSTEM_CONTENT_SEARCH_CHANNELS,
-  FILESYSTEM_GIT_ABORT_CHANNELS,
-  FILESYSTEM_GIT_AT_RISK_CHANNELS,
-  FILESYSTEM_GIT_COMMIT_CHANNELS,
-  FILESYSTEM_GIT_DIFF_CHANNELS,
-  FILESYSTEM_GIT_HISTORY_CHANNELS,
-  FILESYSTEM_GIT_INDEX_CHANNELS,
-  FILESYSTEM_GIT_REBASE_CHANNELS,
-  FILESYSTEM_GIT_REMOTE_CHANNELS,
-  FILESYSTEM_GIT_STATUS_CHANNELS,
-  FILESYSTEM_READ_CHANNELS,
-  FILESYSTEM_SEARCH_CHANNELS,
-  FILESYSTEM_WRITE_CHANNELS,
-  LOCAL_LOG_TAIL_CHANNELS
-} from '../../../shared/backend/backend-filesystem-ipc-channels'
-import {
-  clearFilesystemChannels,
-  registerFileWatchGroup,
-  type FilesystemGroupRegistrationOptions
-} from '../../backend/backend-filesystem-ipc-registration'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CommitMessageAgentEnvironmentResolvers } from '../../text-generation/execution/commit-message-agent-environment'
 import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
@@ -30,17 +9,106 @@ import {
 } from './filesystem-handler-context'
 import { registerLazyFilesystemSecondaryHandlers } from './lazy-filesystem-secondary-handlers'
 
+const FILESYSTEM_READ_CHANNELS = [
+  'fs:readFileChunk',
+  'fs:readDir',
+  'fs:readFile',
+  'fs:readPreviewRange',
+  'fs:grantRuntimeFilePreview',
+  'fs:listMarkdownDocuments',
+  'fs:stat',
+  'fs:findSymlinkBelowRoot',
+  'fs:resolveSymlinkedFiles',
+  'fs:pathsExist',
+  'fs:pathExists',
+  'fs:saveConvertedImage',
+  'fs:discardConvertedImages'
+] as const
+const FILESYSTEM_WRITE_CHANNELS = [
+  'fs:writeFile',
+  'fs:writeFileBytes',
+  'fs:deletePath',
+  'fs:createFile',
+  'fs:createDir',
+  'fs:rename',
+  'fs:copy',
+  'fs:importExternalPaths',
+  'fs:stageExternalPathsForRuntimeUpload',
+  'fs:uploadExternalFileToRuntime',
+  'fs:resolveDroppedPathsForAgent',
+  'fs:uploadPathsToAgentSessionAttachments',
+  'fs:abortAgentSessionAttachmentUpload'
+] as const
+const FILESYSTEM_SEARCH_CHANNELS = ['fs:listFiles', 'fs:cancelListFiles'] as const
+const FILESYSTEM_CONTENT_SEARCH_CHANNELS = ['fs:search', 'fs:cancelSearch'] as const
+const FILESYSTEM_GIT_STATUS_CHANNELS = [
+  'git:status',
+  'git:cancelStatus',
+  'git:setStatusUpstreamRefWatch',
+  'git:submoduleStatus',
+  'git:checkIgnored',
+  'git:findHugeFoldersToIgnore',
+  'git:appendGitignore',
+  'git:conflictOperation',
+  'git:mutationInFlight',
+  'git:diff'
+] as const
+const FILESYSTEM_GIT_HISTORY_CHANNELS = ['git:refs', 'git:history', 'git:blame'] as const
+const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
+  'git:atRiskLocalFiles',
+  'git:cancelAtRiskLocalFiles'
+] as const
+const FILESYSTEM_GIT_REBASE_CHANNELS = ['git:continueRebase', 'git:rebaseAutoStash'] as const
+const FILESYSTEM_GIT_ABORT_CHANNELS = ['git:abortMerge', 'git:abortRebase'] as const
+const FILESYSTEM_GIT_COMMIT_CHANNELS = [
+  'git:createBranch',
+  'git:sequencerAbort',
+  'git:sequencerContinue',
+  'git:cherryPick',
+  'git:revert',
+  'git:commit',
+  'git:completeMerge'
+] as const
+const FILESYSTEM_GIT_REMOTE_CHANNELS = [
+  'git:branchCompare',
+  'git:commitCompare',
+  'git:upstreamStatus',
+  'git:fetch',
+  'git:syncFork',
+  'git:push',
+  'git:pull',
+  'git:fastForward',
+  'git:rebaseFromBase'
+] as const
+const FILESYSTEM_GIT_DIFF_CHANNELS = ['git:branchDiff', 'git:commitDiff'] as const
+const FILESYSTEM_GIT_INDEX_CHANNELS = [
+  'git:stage',
+  'git:resolveConflict',
+  'git:unstage',
+  'git:discard',
+  'git:bulkDiscard',
+  'git:bulkStage',
+  'git:bulkUnstage'
+] as const
+const FILE_WATCH_CHANNELS = ['fs:watchFile', 'fs:unwatchFile'] as const
+
+const LOCAL_LOG_TAIL_CHANNELS = [
+  'fs:readLocalLogTail',
+  'fs:startLocalLogTail',
+  'fs:stopLocalLogTail'
+] as const
+
+function clearChannels(channels: readonly string[]): void {
+  for (const channel of channels) {
+    ipcMain.removeHandler(channel)
+  }
+}
+
 export function registerFilesystemHandlers(
   store: Store,
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
   beforeEditorSave?: FilesystemHandlerContext['beforeEditorSave']
 ): void {
-  const options: FilesystemGroupRegistrationOptions = {
-    registrar: ipcMain,
-    registerLazy: registerLazyIpcHandleGroup
-  }
-  const clearChannels = (channels: readonly string[]): void =>
-    clearFilesystemChannels(options.registrar, channels)
   const context: FilesystemHandlerContext = {
     ...createFilesystemHandlerContext(
       store,
@@ -52,94 +120,99 @@ export function registerFilesystemHandlers(
   }
 
   clearChannels(FILESYSTEM_READ_CHANNELS)
-  options.registerLazy(FILESYSTEM_READ_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_READ_CHANNELS, async (ipc) => {
     const { registerFilesystemReadHandlers } = await import('./reads/filesystem-read-handlers')
     registerFilesystemReadHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_STATUS_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_STATUS_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_STATUS_CHANNELS, async (ipc) => {
     const { registerFilesystemGitStatusHandlers } =
       await import('./source-control/filesystem-git-status-handlers')
     registerFilesystemGitStatusHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_HISTORY_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_HISTORY_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_HISTORY_CHANNELS, async (ipc) => {
     const { registerFilesystemGitHistoryHandlers } =
       await import('./source-control/filesystem-git-history-handlers')
     registerFilesystemGitHistoryHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_AT_RISK_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
     const { registerFilesystemGitAtRiskLocalFilesHandlers } =
       await import('./source-control/filesystem-git-at-risk-local-files-handlers')
     registerFilesystemGitAtRiskLocalFilesHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_REBASE_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_REBASE_CHANNELS, async (ipc) => {
     const { registerFilesystemGitRebaseHandlers } =
       await import('./source-control/filesystem-git-rebase-handlers')
     registerFilesystemGitRebaseHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_ABORT_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_ABORT_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_ABORT_CHANNELS, async (ipc) => {
     const { registerFilesystemGitAbortHandlers } =
       await import('./source-control/filesystem-git-abort-handlers')
     registerFilesystemGitAbortHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_WRITE_CHANNELS)
-  options.registerLazy(FILESYSTEM_WRITE_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_WRITE_CHANNELS, async (ipc) => {
     const { registerFilesystemWriteHandlers } =
       await import('./mutations/filesystem-write-handlers')
     registerFilesystemWriteHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_SEARCH_CHANNELS)
-  options.registerLazy(FILESYSTEM_SEARCH_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_SEARCH_CHANNELS, async (ipc) => {
     const { registerFilesystemSearchHandlers } = await import('./search/filesystem-search-handlers')
     registerFilesystemSearchHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_CONTENT_SEARCH_CHANNELS)
-  options.registerLazy(FILESYSTEM_CONTENT_SEARCH_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_CONTENT_SEARCH_CHANNELS, async (ipc) => {
     const { registerFilesystemContentSearchHandler } =
       await import('./search/filesystem-content-search-handler')
     registerFilesystemContentSearchHandler(context, ipc)
   })
 
   clearChannels(FILESYSTEM_GIT_COMMIT_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_COMMIT_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_COMMIT_CHANNELS, async (ipc) => {
     const { registerFilesystemGitCommitHandlers } =
       await import('./source-control/filesystem-git-commit-handlers')
     registerFilesystemGitCommitHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_GIT_REMOTE_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_REMOTE_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_REMOTE_CHANNELS, async (ipc) => {
     const { registerFilesystemGitRemoteHandlers } =
       await import('./git-remote/filesystem-git-remote-handlers')
     registerFilesystemGitRemoteHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_GIT_DIFF_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_DIFF_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_DIFF_CHANNELS, async (ipc) => {
     const { registerFilesystemGitDiffHandlers } =
       await import('./source-control/filesystem-git-diff-handlers')
     registerFilesystemGitDiffHandlers(context, ipc)
   })
 
   clearChannels(FILESYSTEM_GIT_INDEX_CHANNELS)
-  options.registerLazy(FILESYSTEM_GIT_INDEX_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_INDEX_CHANNELS, async (ipc) => {
     const { registerFilesystemGitIndexHandlers } =
       await import('./source-control/filesystem-git-index-handlers')
     registerFilesystemGitIndexHandlers(context, ipc)
   })
 
-  registerLazyFilesystemSecondaryHandlers(context, options)
-  registerFileWatchGroup(store, options)
+  registerLazyFilesystemSecondaryHandlers(context)
+
+  clearChannels(FILE_WATCH_CHANNELS)
+  registerLazyIpcHandleGroup(FILE_WATCH_CHANNELS, async (ipc) => {
+    const { registerFileWatchHandlers } = await import('./watchers/filesystem-file-watch')
+    registerFileWatchHandlers(store, ipc)
+  })
 
   clearChannels(LOCAL_LOG_TAIL_CHANNELS)
-  options.registerLazy(LOCAL_LOG_TAIL_CHANNELS, async (ipc) => {
+  registerLazyIpcHandleGroup(LOCAL_LOG_TAIL_CHANNELS, async (ipc) => {
     const { registerLocalLogTailHandlers } = await import('./reads/local-log-tail')
     registerLocalLogTailHandlers(store, ipc)
   })

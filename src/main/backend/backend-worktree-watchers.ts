@@ -19,6 +19,15 @@ import {
   onMainWindowHidden
 } from '../window/visibility/main-window-visibility'
 
+function isWindowlessBackendLaunch(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.ORCA_BACKGROUND_LAUNCH === '1' || env.ORCA_ORCAD_SIDECAR === '1') {
+    return true
+  }
+  return (
+    env.ORCA_E2E_FOREGROUND !== '1' && env.ORCA_E2E_HEADLESS === '1' && env.ORCA_E2E_HEADFUL !== '1'
+  )
+}
+
 export function installBackendWorktreeWatchers(
   store: Store,
   reconcile: () => Promise<void>,
@@ -105,7 +114,7 @@ export function installBackendWorktreeWatchers(
   registrar.on('window:visibility', onVisibility)
   return {
     hasLiveWindow: () => live,
-    anyWindowVisible: () => visible,
+    anyWindowVisible: () => !live || visible || isWindowlessBackendLaunch(),
     async dispose() {
       disposed = true
       live = false

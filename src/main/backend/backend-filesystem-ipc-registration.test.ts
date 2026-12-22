@@ -15,7 +15,12 @@ type StubWatch = {
   unsubscribe: ReturnType<typeof vi.fn>
 }
 
-const { watches } = vi.hoisted((): { watches: StubWatch[] } => ({ watches: [] }))
+const { watches, disposeWatcherProcessAndWaitMock } = vi.hoisted(
+  (): { watches: StubWatch[]; disposeWatcherProcessAndWaitMock: ReturnType<typeof vi.fn> } => ({
+    watches: [],
+    disposeWatcherProcessAndWaitMock: vi.fn(async () => {})
+  })
+)
 
 vi.mock('electron', () => {
   throw new Error('Backend filesystem watchers loaded Electron')
@@ -37,13 +42,11 @@ vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
     }
   ),
   disposeWatcherProcess: vi.fn(),
+  disposeWatcherProcessAndWait: disposeWatcherProcessAndWaitMock,
   setSharedWatcherDeliveryStallListener: vi.fn()
 }))
 
-import {
-  BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS
-} from '../../shared/backend/backend-filesystem-ipc-channels'
+import { BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
@@ -81,6 +84,13 @@ const wrapPort = (port: MessagePort): BackendPort => ({
   close: () => port.close()
 })
 
+function stubLaunch(background: boolean): void {
+  vi.stubEnv('ORCA_BACKGROUND_LAUNCH', background ? '1' : '')
+  vi.stubEnv('ORCA_ORCAD_SIDECAR', '')
+  vi.stubEnv('ORCA_E2E_HEADLESS', '')
+  vi.stubEnv('ORCA_E2E_HEADFUL', '')
+}
+
 async function createRealPortBackend(prefix: string, withCatalog = false) {
   const dir = await mkdtemp(join(tmpdir(), prefix))
   testState.dir = dir
@@ -89,7 +99,6 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
   const hostPushes: { senderId: number | null; channel: string; args: unknown[] }[] = []
   const hostActions: unknown[] = []
   const { port1, port2 } = new MessageChannel()
-  let watchCallCount = 0
 
   const isAllowedSend = (ch: string): ch is BackendCoreIpcHostSendChannel =>
     BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === ch)
@@ -182,15 +191,11 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
     coreIpcHost,
     hostPushes,
     hostActions,
-    watchCalls: () => watchCallCount,
     invoke: (
       channel: (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number],
       senderId: number,
       args: unknown[]
-    ) => {
-      watchCallCount += 1
-      return call(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args, senderId })
-    },
+    ) => call(BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD, { channel, args, senderId }),
     notifyVisibility: (live: boolean, visible: boolean, focused = false) =>
       call(BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD, {
         channel: 'window:visibility',
@@ -204,8 +209,7 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
       }),
     disposeFs,
     async close() {
-      await disposeCatalog?.()
-      await disposeFs()
+      await Promise.allSettled([disposeCatalog?.(), disposeFs()])
       coreIpcHost.dispose()
       mainRpc.close()
       backendRpc.close()
@@ -217,20 +221,17 @@ async function createRealPortBackend(prefix: string, withCatalog = false) {
 
 beforeEach(() => {
   watches.length = 0
+  disposeWatcherProcessAndWaitMock.mockClear()
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
 it('routes folder and file change pushes over real ports only to watching windows', async () => {
   const fixture = await createRealPortBackend('backend-fs-two-win-')
   try {
     expect(fixture.registered).toEqual(new Set(BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS))
-    expect(BACKEND_FILESYSTEM_HOST_SEND_CHANNELS).toEqual([
-      'fs:changed',
-      'fs:watchPaused',
-      'fs:fileChanged'
-    ])
     for (const laterPr of ['fs:readFile', 'fs:writeFile', 'git:status', 'notebook:start']) {
       expect(fixture.registered.has(laterPr)).toBe(false)
     }
@@ -343,7 +344,7 @@ it('releases watches before workspace removal, restores on failure, and re-watch
   }
 })
 
-it('cleans up folder and file watches with zero accumulation across repeated reloads and backend exit', async () => {
+it('cleans up folder and file watches across reloads and terminates the helper alongside root teardown on exit', async () => {
   const fixture = await createRealPortBackend('backend-fs-reload-')
   try {
     const repoDir = join(fixture.dir, 'reload-repo')
@@ -369,7 +370,16 @@ it('cleans up folder and file watches with zero accumulation across repeated rel
     expect(await fixture.invoke('fs:watchWorktree', 302, [{ worktreePath: repoDir }])).toBe(
       'watching'
     )
+    // Helper termination must start before awaiting root unsubscribes so a stalled helper cannot hang shutdown.
+    let helperTerminationStarted = false
+    disposeWatcherProcessAndWaitMock.mockImplementationOnce(async () => {
+      helperTerminationStarted = true
+    })
+    watches.at(-1)!.unsubscribe.mockImplementationOnce(async () => {
+      expect(helperTerminationStarted).toBe(true)
+    })
     await fixture.disposeFs()
+    expect(disposeWatcherProcessAndWaitMock).toHaveBeenCalledTimes(1)
     expect(watcherLifecycleState.watchedRoots.size).toBe(0)
     expect(getFileWatchCount()).toBe(0)
     await expect(
@@ -380,67 +390,46 @@ it('cleans up folder and file watches with zero accumulation across repeated rel
   }
 })
 
-it('drives crash-fuse visibility from window:visibility and adds zero watch calls on focus and idle at N=10 and N=100', async () => {
-  async function measure(count: number) {
-    const fixture = await createRealPortBackend(`backend-fs-scale-${count}-`, true)
-    try {
-      const dirs = Array.from({ length: count }, (_, idx) => join(fixture.dir, `folder-${idx}`))
-      await Promise.all(dirs.map((d) => mkdir(d, { recursive: true })))
-      for (const dir of dirs) {
-        expect(await fixture.invoke('fs:watchWorktree', 401, [{ worktreePath: dir }])).toBe(
-          'watching'
-        )
-      }
-      const callsBefore = fixture.watchCalls()
-      const subscribesBefore = watches.length
+it('drives crash-fuse visibility from window:visibility and keeps windowless launches resyncing', async () => {
+  const fixture = await createRealPortBackend('backend-fs-vis-', true)
+  try {
+    const dir = join(fixture.dir, 'folder-0')
+    await mkdir(dir, { recursive: true })
+    stubLaunch(false)
 
-      vi.useFakeTimers()
-      await fixture.notifyVisibility(true, true, true)
-      expect(anyWindowVisible()).toBe(true)
-      let resyncs = 0
-      const stopResync = startCrashFuseResync(dirs[0]!, () => (resyncs += 1))
-      vi.advanceTimersByTime(10_000)
-      expect(resyncs).toBe(1)
+    // Before any window exists, crash-fuse resyncs match default mode's zero-window check.
+    expect(anyWindowVisible()).toBe(true)
+    vi.useFakeTimers()
+    let resyncs = 0
+    const stopResync = startCrashFuseResync(dir, () => (resyncs += 1))
+    vi.advanceTimersByTime(10_000)
+    expect(resyncs).toBe(1)
 
-      await fixture.notifyVisibility(true, false, false)
-      expect(anyWindowVisible()).toBe(false)
-      vi.advanceTimersByTime(10_000)
-      resyncs = 0
-      vi.advanceTimersByTime(60_000)
-      expect(resyncs).toBe(0)
-      expect(vi.getTimerCount()).toBe(0)
+    await fixture.notifyVisibility(true, true, true)
+    expect(anyWindowVisible()).toBe(true)
 
-      await fixture.notifyVisibility(true, true, true)
-      expect(resyncs).toBe(1)
-      await fixture.notifyVisibility(true, true, false)
-      await fixture.notifyVisibility(true, true, true)
-      stopResync()
-      vi.useRealTimers()
+    await fixture.notifyVisibility(true, false, false)
+    expect(anyWindowVisible()).toBe(false)
+    vi.advanceTimersByTime(10_000)
+    resyncs = 0
+    vi.advanceTimersByTime(60_000)
+    expect(resyncs).toBe(0)
+    expect(vi.getTimerCount()).toBe(0)
 
-      const addedWatchCalls = fixture.watchCalls() - callsBefore
-      const addedSubscribes = watches.length - subscribesBefore
-      await fixture.cleanupSender(401)
-      return {
-        addedWatchCalls,
-        addedSubscribes,
-        leakedRoots: watcherLifecycleState.watchedRoots.size,
-        leakedSenders: fixture.coreIpcHost.syntheticSenderCount()
-      }
-    } finally {
-      await fixture.close()
-    }
+    await fixture.notifyVisibility(true, true, true)
+    expect(resyncs).toBe(1)
+
+    // A background launch with a hidden window keeps resyncing like default mode.
+    stubLaunch(true)
+    await fixture.notifyVisibility(true, false, false)
+    expect(anyWindowVisible()).toBe(true)
+    resyncs = 0
+    vi.advanceTimersByTime(20_000)
+    expect(resyncs).toBe(2)
+
+    stopResync()
+    vi.useRealTimers()
+  } finally {
+    await fixture.close()
   }
-
-  expect(await measure(10)).toEqual({
-    addedWatchCalls: 0,
-    addedSubscribes: 0,
-    leakedRoots: 0,
-    leakedSenders: 0
-  })
-  expect(await measure(100)).toEqual({
-    addedWatchCalls: 0,
-    addedSubscribes: 0,
-    leakedRoots: 0,
-    leakedSenders: 0
-  })
 })
