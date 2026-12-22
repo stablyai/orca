@@ -16,6 +16,18 @@ import { storedNameMatcher } from '../../../../shared/text/typed-name-normalizat
 /** The error a selector naming no workspace throws; callers match it to tell absence from failure. */
 export const WORKSPACE_SELECTOR_NOT_FOUND = 'selector_not_found'
 
+export type WorkspaceSelectorFailureKind = 'missing' | 'ambiguous'
+
+export class WorkspaceSelectorFailureError extends Error {
+  constructor(
+    readonly failureKind: WorkspaceSelectorFailureKind,
+    message: string
+  ) {
+    super(message)
+    this.name = 'WorkspaceSelectorFailureError'
+  }
+}
+
 /** A selector's match: a repo-backed row, or a folder workspace with its derived host (null when underivable). */
 export type WorkspaceSelectorCandidate =
   | { kind: 'worktree'; worktree: ResolvedWorktree }
@@ -107,7 +119,10 @@ export function resolveKeyedFolderWorkspaceSelection(
     catalog.foldersById
   )
   if (result.kind !== 'selected') {
-    throw new Error(result.kind === 'missing' ? WORKSPACE_SELECTOR_NOT_FOUND : 'selector_ambiguous')
+    throw new WorkspaceSelectorFailureError(
+      result.kind === 'missing' ? 'missing' : 'ambiguous',
+      result.kind === 'missing' ? WORKSPACE_SELECTOR_NOT_FOUND : 'selector_ambiguous'
+    )
   }
   return result.value
 }

@@ -1,6 +1,6 @@
-import { missingText } from './bot-group-pick-copy'
-import { botErrorText } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
+import { missingText, suggestGroupName } from './bot-group-pick-copy'
+import { botGroupSaveError } from './bot-presentation'
+import { TriangleAlert } from 'lucide-react'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,7 +25,6 @@ import { useBots } from '@/lib/bot-catalog'
 import { refreshBotGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from './bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
@@ -49,7 +48,6 @@ import {
 import {
   BOT_GROUP_NAME_MAX_LENGTH,
   botGroupMissing,
-  botGroupNameSuggestion,
   botGroupPickOrder,
   botGroupUnchanged
 } from '../../../../shared/bots/bot-group-pick'
@@ -95,7 +93,8 @@ export function BotGroupMembersDialog({
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  // The failing bot's key marks its row.
+  const [error, setError] = useState<{ message: string; botKey?: string } | null>(null)
   const deleteGroup = useBotGroupDelete()
   const defaultKey =
     group?.replyMode.kind === 'bot'
@@ -141,11 +140,16 @@ export function BotGroupMembersDialog({
   const relayedWsl = (bot: Bot) => canMix && (isRelayedWslBotHost(bot.hostId) || pickOnRelayedWsl)
   const someElsewhere = shownBots.some((bot) => elsewhere(bot) && !relayedWsl(bot))
   const someRelayedWsl = shownBots.some((bot) => elsewhere(bot) && relayedWsl(bot))
+  const updateName = (next: string) => {
+    setName(next)
+    setError(null)
+  }
   const toggle = (bot: Bot) => {
     const key = botRefKey(bot)
     const on = selected.includes(key)
     setSelected(on ? selected.filter((x) => x !== key) : [...selected, key])
     setPopped(on ? null : key)
+    setError(null)
   }
   const renderMember = (bot: Bot, hostLabel?: string) => {
     const key = botRefKey(bot)
@@ -168,6 +172,7 @@ export function BotGroupMembersDialog({
         showHost={group !== undefined && manyHosts}
         hostLabel={hostLabel}
         compact={!group}
+        failed={error?.botKey === key}
         onToggle={() => toggle(bot)}
       />
     )
@@ -177,11 +182,12 @@ export function BotGroupMembersDialog({
       return
     }
     setSaving(true)
+    setError(null)
+    // A group whose bots share a computer lives there; one spanning computers lives here.
+    const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
+    const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
+    const local = picked.filter((bot) => bot.hostId === host.hostId)
     try {
-      // A group whose bots share a computer lives there; one spanning computers lives here.
-      const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
-      const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
@@ -203,7 +209,11 @@ export function BotGroupMembersDialog({
         openCreatedBotGroup(saved)
       }
     } catch (error) {
-      setError(botErrorText(error))
+      const { message, botId } = botGroupSaveError(error, {
+        needsReplacement:
+          picked.length <= (group ? 1 : 2) || (canMix && hostedHere && local.length <= 1)
+      })
+      setError({ message, botKey: botId && botRefKey({ hostId: host.hostId, id: botId }) })
       setSaving(false)
     }
   }
@@ -271,15 +281,15 @@ export function BotGroupMembersDialog({
             value={name}
             maxLength={BOT_GROUP_NAME_MAX_LENGTH}
             placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => updateName(event.target.value)}
             onKeyDown={(event) => {
-              if (!takeSuggestionOnTab(event, suggestion, setName) && event.key === 'Enter') {
+              if (!takeSuggestionOnTab(event, suggestion, updateName) && event.key === 'Enter') {
                 void save()
               }
             }}
           />
         </div>
-        <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
+        <BotNameSuggestion suggestion={suggestion} onTake={updateName} compact={!group} />
       </div>
       {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
       <div className={group ? undefined : 'contents'}>
@@ -352,9 +362,13 @@ export function BotGroupMembersDialog({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-md border border-destructive/40 px-2.5 py-1.5 text-xs"
+        >
+          <TriangleAlert className="mt-px size-3.5 shrink-0 text-destructive" aria-hidden />
+          <span className="min-w-0 flex-1 wrap-anywhere">{error.message}</span>
+        </div>
       ) : null}
       <DialogFooter
         className={group ? 'items-center' : 'shrink-0 flex-row flex-wrap items-center justify-end'}
@@ -393,19 +407,4 @@ export function BotGroupMembersDialog({
       <DialogContent {...groupDialogLayout(Boolean(group))}>{body}</DialogContent>
     </Dialog>
   )
-}
-
-/** The shared suggestion, in this client's words. */
-export function suggestGroupName(names: readonly string[]): string | null {
-  const suggestion = botGroupNameSuggestion(names)
-  if (!suggestion) {
-    return null
-  }
-  const text =
-    suggestion.key === 'suggestTwo'
-      ? translate('bots.groups.suggestTwo', '{{a}} & {{b}}', suggestion.values)
-      : suggestion.key === 'suggestThree'
-        ? translate('bots.groups.suggestThree', '{{a}}, {{b}} & {{c}}', suggestion.values)
-        : translate('bots.groups.suggestMore', '{{a}}, {{b}} & {{count}} more', suggestion.values)
-  return sliceAtCodeUnitLimit(text, BOT_GROUP_NAME_MAX_LENGTH)
 }

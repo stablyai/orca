@@ -5,13 +5,17 @@ import {
   AGENT_SESSION_WIRE_REFUSAL_CODES,
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError,
+  refuse,
   refuseUnclassified,
   type AgentSessionWireRefusal,
   type AgentSessionWireRefusalCode
 } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../../../../../shared/agent-session/failures/agent-session-write-notice-copy'
 import { isAgentSessionCreateAdmissionRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
 import { AgentConversationCopyError } from '../../../../../native-chat/conversation-adoption/agent-conversation-copy-error'
 import { tuiAgentDisplayName } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { FolderWorkspacePathError } from '../../../../../project-groups/folder-workspace-path-status'
+import { WorkspaceSelectorFailureError } from '../../../../workspaces/catalog/workspace-selector-candidates'
 
 export type StructuredCreateRefused = { refusal: AgentSessionWireRefusal }
 
@@ -50,6 +54,29 @@ function precommitRefusal(error: unknown, agent?: string): AgentSessionWireRefus
       error.refusal.createAttemptRefusedBeforeCommit
       ? { ...refusal, createAttemptRefusedBeforeCommit: true }
       : refusal
+  }
+  if (error instanceof WorkspaceSelectorFailureError && error.failureKind === 'missing') {
+    return refuse(
+      UNCODED_PRECOMMIT_REFUSAL_CODE,
+      { reason: 'workspaceMissing' },
+      AGENT_SESSION_WRITE_NOTICE_COPY.workspaceMissing
+    )
+  }
+  if (error instanceof FolderWorkspacePathError) {
+    if (error.reason === 'missing') {
+      return refuse(
+        UNCODED_PRECOMMIT_REFUSAL_CODE,
+        { reason: 'workspaceMissingFolder' },
+        AGENT_SESSION_WRITE_NOTICE_COPY.workspaceMissingFolder
+      )
+    }
+    if (error.reason === 'unavailable' || error.reason === 'not-directory') {
+      return refuse(
+        UNCODED_PRECOMMIT_REFUSAL_CODE,
+        { reason: 'workspaceAccessDenied' },
+        AGENT_SESSION_WRITE_NOTICE_COPY.workspaceAccessDenied
+      )
+    }
   }
   const code = wireRefusalCode(error)
   if (code) {

@@ -168,7 +168,7 @@ export abstract class OrcaRuntimeWithGetStructuredAgentSessionCreateSupport exte
     const transcriptImport = structuredAgentRuntimeMetadata(input.agent)?.transcriptImport
     if (!resolveAccountHome || !support.supported || (input.resumeFrom && !transcriptImport)) {
       throw agentSessionRefusalError('structured_agent_session_unsupported', {
-        reason: 'hostUnsupported',
+        reason: support.reason === 'workspace-access' ? 'workspaceAccessDenied' : 'hostUnsupported',
         ...(support.installation ? { agentInstallation: support.installation } : {})
       })
     }

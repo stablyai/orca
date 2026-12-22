@@ -138,6 +138,12 @@ function baseWriteNoticeSentences(
     notAvailable: () => t('session.writeNotice.notAvailable', "This isn't available in this chat."),
     cannotRunHere: () =>
       t('session.writeNotice.cannotRunHere', "Orca can't run this agent in a chat here."),
+    workspaceMissing: () =>
+      t('session.writeNotice.workspaceMissing', 'Unable to find this workspace.'),
+    workspaceMissingFolder: () =>
+      t('session.writeNotice.workspaceMissingFolder', "Unable to find this workspace's folder."),
+    workspaceAccessDenied: () =>
+      t('session.writeNotice.workspaceAccessDenied', "Unable to access this workspace's folder."),
     unreachable: () => t('session.writeNotice.unreachable', "Orca couldn't reach the agent."),
     recordFailed: () =>
       t('session.writeNotice.recordFailed', "Orca couldn't save this to the chat's history."),

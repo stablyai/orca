@@ -121,6 +121,7 @@ export function BotPickRow({
   on,
   pop,
   indicator = 'badge',
+  nameBadge,
   trailing,
   ...button
 }: {
@@ -132,6 +133,8 @@ export function BotPickRow({
   /** Pop the check in: it was just picked. */
   pop?: boolean
   indicator?: 'badge' | 'checkbox'
+  /** Right after the name, as a warning on this bot. */
+  nameBadge?: React.ReactNode
   trailing?: React.ReactNode
 } & Omit<React.ComponentPropsWithRef<'button'>, 'type' | 'className'>): React.JSX.Element {
   const check = useRef<HTMLSpanElement>(null)
@@ -140,6 +143,11 @@ export function BotPickRow({
       popIn(check.current)
     }
   }, [pop])
+  const nameText = (
+    <span className="truncate text-[13px] leading-5" title={name}>
+      {name}
+    </span>
+  )
   return (
     <button
       type="button"
@@ -166,9 +174,14 @@ export function BotPickRow({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[13px] leading-5" title={name}>
-          {name}
-        </span>
+        {nameBadge ? (
+          <span className="flex min-w-0 items-center gap-2">
+            {nameText}
+            {nameBadge}
+          </span>
+        ) : (
+          nameText
+        )}
         {detail ? (
           <span className="truncate text-xs leading-4 text-muted-foreground" title={detail}>
             {detail}

@@ -215,7 +215,10 @@ const REASON_WORDS = {
   structured_agent_session_unsupported: {
     clientCapabilityMissing: causeWords('notAvailable', 'hostFinding'),
     hostDisabled: causeWords('notAvailable', 'hostFinding'),
-    hostUnsupported: causeWords('cannotRunHere', 'hostFinding')
+    hostUnsupported: causeWords('cannotRunHere', 'hostFinding'),
+    workspaceMissing: causeWords('workspaceMissing', 'actFirst'),
+    workspaceMissingFolder: causeWords('workspaceMissingFolder', 'actFirst'),
+    workspaceAccessDenied: causeWords('workspaceAccessDenied', 'actFirst')
   },
   agent_session_owner_restart_failed: {}
 } satisfies {
