@@ -177,7 +177,7 @@ export function useMobileNativeChatAgentRestart(args: {
                 report(failed('no_history'))
                 return undefined
               }
-              // Held only once the replacement runs, so no other agent in the terminal meanwhile receives it.
+              // Held once the host started the replacement, so no other agent in the terminal receives it.
               return run().then((ok) => {
                 if (ok && isCurrent()) {
                   attempt.withdrawHistory = history.hold(prompt)

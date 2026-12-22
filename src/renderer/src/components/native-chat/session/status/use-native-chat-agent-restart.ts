@@ -130,6 +130,10 @@ export function useNativeChatAgentRestart(args: {
                   : {})
               })
         )
+      if (history) {
+        // Holds waiting messages from an agent that starts during the read; the read's prompt replaces it.
+        holdNativeChatHistoryPrompt(paneKey, '')
+      }
       void (
         history
           ? history.read().then((prompt) => {
