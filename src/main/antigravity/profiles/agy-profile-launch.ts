@@ -46,16 +46,14 @@ async function launch(data: string, home: string) {
   }, home)
 }
 export async function pinnedProfile(data: string, id: string, home: string) {
-  const enabled = agyProfileRoutingEnabled()
-  if (enabled) {
-    const row = (await profileAccounts(data).load())?.byId.get(id)
-    assert(!row?.needsReauth, SIGN_IN_AGAIN)
-    assert(row && !row.retiring, 'Antigravity profile is unavailable.')
+  if (!agyProfileRoutingEnabled()) {
+    return requireAntigravityProfile(data, id, home)
   }
+  const row = (await profileAccounts(data).load())?.byId.get(id)
+  assert(!row?.needsReauth, SIGN_IN_AGAIN)
+  assert(row && !row.retiring, 'Antigravity profile is unavailable.')
   const dir = await requireAntigravityProfile(data, id, home)
-  if (enabled) {
-    await assertCommitted(dir)
-  }
+  await assertCommitted(dir)
   return dir
 }
 
