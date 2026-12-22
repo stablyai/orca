@@ -22,6 +22,7 @@ export function ControlRoomBottomCards({
   automations,
   health,
   healthChecking,
+  workerSlotsActive,
   claudeLimits,
   activeComputer,
   fleet,
@@ -34,6 +35,7 @@ export function ControlRoomBottomCards({
   automations: readonly QuiboAutomationSummary[]
   health: QuiboMachineHealth | null
   healthChecking?: boolean
+  workerSlotsActive?: number
   claudeLimits: QuiboClaudeLimits
   activeComputer: QuiboComputerOption
   fleet?: readonly QuiboMachineOverview[]
@@ -186,6 +188,7 @@ export function ControlRoomBottomCards({
             computer={activeComputer}
             health={health}
             healthChecking={healthChecking}
+            workerSlotsActive={workerSlotsActive}
             claudeLimits={claudeLimits}
           />
         ) : null}

@@ -7,6 +7,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { QuiboProjectSummary } from '../../../../shared/quibo/control-room-types'
 import { QuiboAgentsView, type QuiboSessionTab } from './QuiboAgentsView'
 import { QuiboOrgRail } from './QuiboOrgRail'
+import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import { sectionToTopLevelView } from './quibo-section-view'
 import { sessionTicketSlug } from './quibo-session-ticket'
 import { QuiboShellContent } from './QuiboShellContent'
@@ -142,6 +143,7 @@ export function QuiboShell({
     appStoreActions.openModal('add-repo')
   }, [setSection])
 
+  // Why: keep the full list for the active count; the home card only previews the first few.
   const runningSessionsForHome = useMemo(() => {
     const claimItems = (state.snapshot?.claims ?? []).map((claim) => ({
       id: `claim:${claim.ticketId}`,
@@ -153,7 +155,7 @@ export function QuiboShell({
     if (claimItems.length > 0) {
       return claimItems
     }
-    return sessionTabs.slice(0, 3).map((tab) => ({
+    return sessionTabs.map((tab) => ({
       id: tab.id,
       title: tab.label,
       subtitle: `${tab.subtitle} · ${state.activeComputer.label}`,
@@ -203,7 +205,10 @@ export function QuiboShell({
     }
   }, [agentsVisible, activeWorktreeId])
 
-  const runningAgentsCount = Math.max(state.activeOrg?.runningAgentsCount ?? 0, sessionTabs.length)
+  const runningAgentsCount = resolveLiveAgentCount(
+    state.activeOrg?.runningAgentsCount ?? 0,
+    sessionTabs.length
+  )
 
   const lhSprintCounts = useLhSprintCounts(
     state.target,
@@ -271,6 +276,7 @@ export function QuiboShell({
             state={state}
             sprintCounts={lhSprintCounts}
             runningSessions={runningSessionsForHome}
+            liveAgentCount={runningAgentsCount}
             automationsSlot={automationsSlot}
             settingsSlot={settingsSlot}
           />

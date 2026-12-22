@@ -8,6 +8,7 @@ import type {
   QuiboProjectSummary
 } from '../../../../shared/quibo/control-room-types'
 import { WorkersPlaceholder } from './HealthPlaceholder'
+import { resolveLiveAgentCount } from './quibo-live-agent-count'
 import type { QuiboSectionId } from './quibo-shell-types'
 
 type QuiboSidebarProps = {
@@ -53,7 +54,10 @@ export function QuiboSidebar({
   openTasksCount
 }: QuiboSidebarProps): React.JSX.Element {
   const t = useTranslate()
-  const agentsCount = Math.max(activeOrg?.runningAgentsCount ?? 0, runningSessionsCount)
+  const agentsCount = resolveLiveAgentCount(
+    activeOrg?.runningAgentsCount ?? 0,
+    runningSessionsCount
+  )
   const tasksCount = Math.max(activeOrg?.openTasksCount ?? 0, openTasksCount)
   const subtitleParts: string[] = []
   if (activeOrg && !activeOrg.online) {
@@ -198,10 +202,10 @@ export function QuiboSidebar({
       </div>
 
       <div className="flex items-center justify-between border-t border-[#1c1c20] px-3.5 py-2.5 font-mono text-[11px] text-[#6e6e77]">
-        <span>
+        <span data-testid="quibo-sidebar-workers">
           {health ? (
             t('quibo.shell.sidebar.workers', 'Workers: {{active}} / {{max}}', {
-              active: health.workerSlotsActive,
+              active: agentsCount,
               max: health.workerSlotsMax
             })
           ) : (

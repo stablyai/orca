@@ -52,6 +52,8 @@ export type MachineHealthCardProps = {
   computer: QuiboComputerOption
   health: QuiboMachineHealth | null
   healthChecking?: boolean
+  /** Overrides engine-only slots so Home matches Agents badge / open sessions. */
+  workerSlotsActive?: number
   claudeLimits?: QuiboClaudeLimits
   onSelectMachine?: () => void
 }
@@ -60,6 +62,7 @@ export function MachineHealthCard({
   computer,
   health,
   healthChecking = false,
+  workerSlotsActive,
   claudeLimits,
   onSelectMachine
 }: MachineHealthCardProps): React.JSX.Element {
@@ -69,6 +72,7 @@ export function MachineHealthCard({
     health?.engineOnline ?? false,
     healthChecking
   )
+  const activeWorkers = workerSlotsActive ?? health?.workerSlotsActive ?? 0
   const cpuPct = health?.cpuPercent ?? 0
   const memPct = health
     ? Math.round((health.memoryUsedGb / Math.max(1, health.memoryTotalGb)) * 100)
@@ -234,10 +238,10 @@ export function MachineHealthCard({
       </div>
 
       <div className="mt-auto flex items-center justify-between border-t border-[#1c1c20] pt-3 font-mono text-[11px] text-[#6e6e77]">
-        <span>
+        <span data-testid="machine-health-workers">
           {health ? (
             t('quibo.shell.health.workerSlots', 'Workers: {{active}} / {{max}} slots', {
-              active: health.workerSlotsActive,
+              active: activeWorkers,
               max: health.workerSlotsMax
             })
           ) : (

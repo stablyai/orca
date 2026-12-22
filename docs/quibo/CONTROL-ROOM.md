@@ -106,19 +106,20 @@ from. **Tasks** uses a single computer: the first remote one, or this one if the
 
 ### Status bar
 
-| Item                                                    | Meaning                                              | Click opens          |
-| ------------------------------------------------------- | ---------------------------------------------------- | -------------------- |
-| **Used 75% CPU**                                        | CPU of the selected computer                         | Home, and refreshes  |
-| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.             | AI Provider Accounts |
-| Computer name and address                               | The selected computer                                | Home                 |
-| **Engine**, **Checking…**, **Engine offline**           | See below                                            | Home, and refreshes  |
-| **Notion synced**, **Checking Notion…**, **Notion off** | Whether Notion is connected                          | Tasks                |
-| **2 agents**                                            | Running agents or open sessions, whichever is higher | Agents               |
+| Item                                                    | Meaning                                   | Click opens          |
+| ------------------------------------------------------- | ----------------------------------------- | -------------------- |
+| **Used 75% CPU**                                        | CPU of the selected computer              | Home, and refreshes  |
+| **40% 5h · 20% 7d**                                     | Claude limits used. Hidden when unknown.  | AI Provider Accounts |
+| Computer name and address                               | The selected computer                     | Home                 |
+| **Engine**, **Checking…**, **Engine offline**           | See below                                 | Home, and refreshes  |
+| **Notion synced**, **Checking Notion…**, **Notion off** | Whether Notion is connected               | Tasks                |
+| **2 agents**                                            | Same live count as Workers / Agents badge | Agents               |
 
 ### Health card
 
 The card shows CPU, memory, disk, swap, uptime, the busiest processes and Claude limits. A bar turns
-amber at 85%. In **Workers: 2 / 5**, the 5 is a fixed number, not your engine's own limit.
+amber at 85%. In **Workers: 2 / 5**, the active count is the same live figure as the Agents badge
+(engine agents or open sessions, whichever is higher), and the 5 is the machine's worker-slot cap.
 
 ![Health card while checking](images/control-room-checking.png)
 

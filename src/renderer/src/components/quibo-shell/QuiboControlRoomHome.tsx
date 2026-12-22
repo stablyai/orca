@@ -40,6 +40,8 @@ type QuiboControlRoomHomeProps = {
   automations: readonly QuiboAutomationSummary[]
   claudeLimits: QuiboClaudeLimits
   runningSessions: readonly RunningSessionItem[]
+  /** Same live count as Agents badge / Workers footer (engine or open sessions). */
+  liveAgentCount: number
   busyActionId: string | null
   actionNotice: string | null
   onNavigate: (section: QuiboSectionId) => void
@@ -76,6 +78,7 @@ export function QuiboControlRoomHome({
   automations,
   claudeLimits,
   runningSessions,
+  liveAgentCount,
   busyActionId,
   actionNotice,
   onNavigate,
@@ -90,6 +93,7 @@ export function QuiboControlRoomHome({
     : Math.max(approvals.length, needsHumanTickets.length)
   const shownApprovals = approvals.slice(0, 3)
   const shownGateTickets = gateTickets.slice(0, 3 - shownApprovals.length)
+  const shownSessions = runningSessions.slice(0, 3)
   const hostDisplay = activeComputer.isAllMachines
     ? t('quibo.shell.computers.allMachinesCount', 'All Machines ({{value}})', {
         value: fleet?.length ?? 1
@@ -266,10 +270,13 @@ export function QuiboControlRoomHome({
             <div className="flex items-center gap-2 text-[13px] font-semibold text-[#ececef]">
               <span className="size-[7px] rounded-full bg-[#34d399]" />
               <span>{t('quibo.shell.home.agentsRunning', 'Agents running')}</span>
-              <span className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-2 font-mono text-[11px] font-medium text-[#34d399]">
+              <span
+                data-testid="quibo-home-agents-active"
+                className="inline-flex h-[18px] items-center gap-1 rounded-full border border-[#34d399]/30 bg-[#34d399]/15 px-2 font-mono text-[11px] font-medium text-[#34d399]"
+              >
                 <span className="size-1.5 rounded-full bg-[#34d399]" />
                 {t('quibo.shell.home.activeSessions', '{{count}} active', {
-                  count: runningSessions.length
+                  count: liveAgentCount
                 })}
               </span>
             </div>
@@ -283,7 +290,7 @@ export function QuiboControlRoomHome({
           </div>
 
           <div className="flex flex-1 flex-col gap-2.5">
-            {runningSessions.length === 0 ? (
+            {shownSessions.length === 0 ? (
               <div className="flex flex-1 items-center justify-center rounded-lg border border-[#1c1c20] bg-[#101012] p-6 text-center text-[12.5px] text-[#6e6e77]">
                 {t(
                   'quibo.shell.home.noAgents',
@@ -291,7 +298,7 @@ export function QuiboControlRoomHome({
                 )}
               </div>
             ) : (
-              runningSessions.slice(0, 3).map((session) => (
+              shownSessions.map((session) => (
                 <div
                   key={session.id}
                   className="flex flex-col gap-2 rounded-lg border border-[#1c1c20] bg-[#101012] p-3"
@@ -327,6 +334,7 @@ export function QuiboControlRoomHome({
         automations={automations}
         health={health}
         healthChecking={healthChecking}
+        workerSlotsActive={liveAgentCount}
         claudeLimits={claudeLimits}
         activeComputer={activeComputer}
         fleet={fleet}
