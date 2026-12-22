@@ -218,7 +218,6 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       rig.cold,
       (_id, read) => read,
-      () => {},
       restarts
     )
     expect(await runner.remaining(['chat-1'])).toEqual([])
@@ -236,7 +235,6 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       rig.cold,
       (_id, read) => read && { ...limited, chain: 1 },
-      () => {},
       new Map()
     )
     expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
@@ -249,7 +247,6 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       rig.cold,
       (_id, read) => read,
-      () => {},
       new Map()
     )
     const budget = { sent: 0 }
@@ -305,10 +302,10 @@ describe('usage-limit provider fallback', () => {
       rig.deps,
       rig.cold,
       (_id, read) => read,
-      (id) => moved.push(id),
       new Map()
     )
-    expect(await runner.remaining(['chat-1'])).toEqual([])
+    const note = (id: string) => void moved.push(id)
+    expect(await runner.remaining(['chat-1'], undefined, undefined, note)).toEqual([])
     expect(moved).toEqual(['chat-1'])
     expect(rig.sends).toHaveLength(1)
     rig.setCut(null)
