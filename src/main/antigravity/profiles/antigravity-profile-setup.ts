@@ -1,3 +1,4 @@
+import { linkTerminalHistoryFiles } from './agy-terminal-history'
 import { linkMcpLogin } from './agy-mcp-login'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
 import { installationBytes } from '../antigravity-installation-id'
@@ -84,6 +85,11 @@ export async function seedAntigravityProfile(
 ) {
   const external = join(userHome, '.gemini')
   if (agyProfileRoutingEnabled()) {
+    if (process.platform !== 'win32') {
+      // Even a non-terminal agy launch can create the summaries database.
+      await assertReserved()
+      await linkTerminalHistoryFiles(profileDir)
+    }
     await linkMcpLogin(userHome, join(profileDir, CLI), assertReserved)
   }
   let remaining = 4 * 1024 * 1024

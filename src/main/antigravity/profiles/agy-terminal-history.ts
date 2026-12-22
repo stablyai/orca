@@ -30,6 +30,14 @@ export async function linkTerminalHistory(profile: string, home: string) {
     }
     links.push({ link, target })
   }
+  await linkTerminalHistoryFiles(profile, home)
+  for (const { link, target } of links) {
+    await linkAntigravityFolder(link, target, process.platform)
+    assert((await privateEntry(link))?.isSymbolicLink())
+  }
+}
+
+export async function linkTerminalHistoryFiles(profile: string, home = homedir()) {
   const files: { link: string; target: string }[] = []
   for (const name of ['history.jsonl', 'conversation_summaries.db']) {
     const link = join(antigravityProfileAppDataDir(profile), name)
@@ -47,10 +55,6 @@ export async function linkTerminalHistory(profile: string, home: string) {
         throw error
       }
     })
-  }
-  for (const { link, target } of links) {
-    await linkAntigravityFolder(link, target, process.platform)
-    assert((await privateEntry(link))?.isSymbolicLink())
   }
 }
 
