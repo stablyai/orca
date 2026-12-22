@@ -142,6 +142,7 @@ export function Prose({
           }
           growing={growing || revealing}
           streaming={growing || revealing}
+          fadeWords
           renderVisual={renderVisual}
           tone="reply"
           // Where text selection is inline, long-press opens the message's menu instead, so it can't select.
