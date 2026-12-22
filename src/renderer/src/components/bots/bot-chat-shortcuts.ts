@@ -2,6 +2,7 @@ import { toast } from 'sonner'
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { Bot } from '../../../../shared/bot-types'
@@ -9,6 +10,7 @@ import { orderBotChats } from '../../../../shared/bots/bot-chat-tree'
 import { isBotGroupMemberSession } from '../../../../shared/bots/bot-group'
 import { botHomePlaceholderId } from '../../../../shared/bots/bot-home-of'
 import { isBotHomeTab, isHostedBotChatTab } from '../../../../shared/bots/bot-home-tab'
+import { isPersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSession } from './bot-session-open'
@@ -35,16 +37,17 @@ export function readShownBot(): ShownBot | null {
     return null
   }
   const bots = readBots()
-  const chatBot =
-    front?.contentType === 'agent-session'
-      ? findBotForChatTab(
-          bots,
-          workspaceId,
-          front.executionHostId,
-          hostlessChatsAreLocal(state, workspaceId)
-        )
-      : null
-  const bot = chatBot ?? findBotByWorkspace(bots, workspaceId)
+  let bot: Bot | null
+  if (front?.contentType === 'agent-session') {
+    const hostlessLocal = hostlessChatsAreLocal(state, workspaceId)
+    bot = findBotForChatTab(bots, workspaceId, front.executionHostId, hostlessLocal)
+  } else if (isPersonWorkspaceKey(workspaceId)) {
+    bot = findBotByWorkspace(bots, workspaceId)
+  } else {
+    // Two hosts' bots can share a workspace id, so an unknown host names no bot.
+    const hostId = getKnownExecutionHostIdForWorktree(state, workspaceId)
+    bot = hostId && findBotByWorkspace(bots, workspaceId, hostId)
+  }
   return bot ? { bot, workspaceId, front } : null
 }
 
@@ -74,11 +77,17 @@ function openSideChatIds({ bot, workspaceId }: ShownBot): string[] {
         : []
     )
   )
-  // A chat continued by /clear can be open here under its successor's id.
-  const listed = orderBotChats(readBotChats(bot)).flatMap(({ chatId, liveSessionId }) =>
-    (liveSessionId ? [chatId, liveSessionId] : [chatId]).filter((id) => open.has(id))
-  )
-  return [...new Set([...listed, ...open])]
+  const listed: string[] = []
+  for (const { chatId, liveSessionId, closed } of orderBotChats(readBotChats(bot))) {
+    // A chat continued by /clear can be open here under its successor's id.
+    for (const id of liveSessionId ? [chatId, liveSessionId] : [chatId]) {
+      // The sidebar leaves out a chat that ended, though its tab can still be open.
+      if (open.delete(id) && !closed) {
+        listed.push(id)
+      }
+    }
+  }
+  return [...listed, ...open]
 }
 
 /** Steps through Home and the open side chats, wrapping; from a tab that is no chat it enters at the near end. */
