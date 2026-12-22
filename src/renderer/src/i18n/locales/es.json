@@ -32075,9 +32075,7 @@
     },
     "page": {
       "serverDownTitle": "No se puede conectar con {{host}}",
-      "serverReconnectingTitle": "Reconectando con {{host}}",
       "serverDownBody": "Comprueba que Orca se esté ejecutando en {{host}} y vuelve a conectar.",
-      "serverReconnectingBody": "Se perdió la conexión con el servidor. Orca está reintentando automáticamente.",
       "serverReconnect": "Reconectar"
     },
     "templates": {

@@ -34951,9 +34951,7 @@
     },
     "page": {
       "serverDownTitle": "Não é possível acessar {{host}}",
-      "serverReconnectingTitle": "Reconectando a {{host}}",
       "serverDownBody": "Verifique se o Orca está em execução em {{host}} e reconecte.",
-      "serverReconnectingBody": "A conexão com o servidor caiu. O Orca está tentando reconectar automaticamente.",
       "serverReconnect": "Reconectar"
     },
     "search": {
