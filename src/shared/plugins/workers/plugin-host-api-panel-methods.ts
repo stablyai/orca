@@ -130,7 +130,7 @@ export const PLUGIN_PANEL_BRIDGE_API = {
   }),
   'panel.toast': spec({
     summary:
-      'Shows a short, transient notice at the top of the calling plugin panel, never in the window toast stack. `shown` is false when Orca has no window, that window is hidden or minimized, the panel is not the selected right-sidebar tab, the panel document is not loaded yet, or the renderer could not show it. It means the panel accepted the notice, not that the window was on screen. In-app toasts need isolated plugin frames; the srcdoc fallback reports `shown: false`.',
+      'Shows a short, transient notice at the top of the calling plugin panel, never in the window toast stack. `title` is 1–120 characters and `body` up to 500; invalid text is rejected with `invalid_params`. `shown` is false when Orca has no window, that window is hidden or minimized, the panel is not the selected right-sidebar tab, the panel document is not loaded yet, or the renderer could not show it. It means the panel accepted the notice, not that the window was on screen. In-app toasts need isolated plugin frames; the srcdoc fallback reports `shown: false`.',
     since: 11,
     scope: 'plugin-private',
     // Why no capability: it only draws inside the plugin's own panel, like `statusBar.update`.

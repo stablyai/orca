@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -84,7 +84,7 @@ export function useRightSidebarTabRouting(
   // Watch the displayed panel, including fallbacks for hidden stored tabs.
   // Creation shows a placeholder under a plain strip; publishing its fallback tab would start that tab's watchers.
   const creatingWorktree = useAppStore(selectWorktreeCreationSurfaceShown)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!creatingWorktree) {
       setRightSidebarEffectiveTab(effectiveTab)
     }
