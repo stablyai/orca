@@ -172,7 +172,10 @@ export async function withAntigravityChatBackend(
   if (!stillCurrent) {
     return state
   }
-  const withAdc: AntigravityAccountState = adc ? { ...state, agyAdcAuth: true } : state
+  const withAdc: AntigravityAccountState =
+    adc && !(state.profileAccounts && state.selectedAccountId)
+      ? { ...state, agyAdcAuth: true }
+      : state
   if (route === null) {
     return { ...withAdc, ...installed }
   }
