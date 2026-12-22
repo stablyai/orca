@@ -31,6 +31,9 @@ export type ActivePaneColumnSplitTarget = PaneColumnSplitTarget & {
   panelRect?: DOMRect
 }
 
+/** A split, or an edge drop the layout already has (`no-op`), which must not fall back to a merge. */
+type PaneColumnEdgeDrop<Target> = { kind: 'split'; target: Target } | { kind: 'no-op' }
+
 function escapeCssAttrValue(value: string): string {
   if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
     return CSS.escape(value)
@@ -150,16 +153,7 @@ function clampToPanel(pointer: { x: number; y: number }, rect: DOMRect): { x: nu
   }
 }
 
-export function resolvePanelEdgePaneColumnSplit({
-  activeDrag,
-  targetGroupId,
-  worktreeId,
-  pointer,
-  groupsByWorktree,
-  layoutByWorktree,
-  panelRect: providedPanelRect,
-  bodyRect: providedBodyRect
-}: {
+type PanelEdgeSplitArgs = {
   activeDrag: TabDragItemData
   targetGroupId: string
   worktreeId: string
@@ -168,7 +162,25 @@ export function resolvePanelEdgePaneColumnSplit({
   layoutByWorktree: Record<string, TabGroupLayoutNode>
   panelRect?: DOMRect | null
   bodyRect?: DOMRect | null
-}): PaneColumnSplitTarget | null {
+}
+
+export function resolvePanelEdgePaneColumnSplit(
+  args: PanelEdgeSplitArgs
+): PaneColumnSplitTarget | null {
+  const drop = resolvePanelEdgeDrop(args)
+  return drop?.kind === 'split' ? drop.target : null
+}
+
+function resolvePanelEdgeDrop({
+  activeDrag,
+  targetGroupId,
+  worktreeId,
+  pointer,
+  groupsByWorktree,
+  layoutByWorktree,
+  panelRect: providedPanelRect,
+  bodyRect: providedBodyRect
+}: PanelEdgeSplitArgs): PaneColumnEdgeDrop<PaneColumnSplitTarget> | null {
   // A tab this desktop created has no place of its own in the server's groups: no split.
   if (isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, activeDrag.unifiedTabId)) {
     return null
@@ -208,7 +220,7 @@ export function resolvePanelEdgePaneColumnSplit({
       layout: layoutByWorktree[worktreeId]
     })
   ) {
-    return null
+    return { kind: 'no-op' }
   }
 
   if (isSourcePane) {
@@ -224,17 +236,10 @@ export function resolvePanelEdgePaneColumnSplit({
     }
   }
 
-  return { groupId: targetGroupId, zone }
+  return { kind: 'split', target: { groupId: targetGroupId, zone } }
 }
 
-export function resolveActivePaneColumnSplitTarget({
-  event,
-  groupsByWorktree,
-  layoutByWorktree,
-  worktreeId,
-  getDragPointer,
-  geometry
-}: {
+type ActivePaneColumnSplitArgs = {
   event: DragMoveEvent | DragOverEvent | DragEndEvent
   groupsByWorktree: Record<string, TabGroup[]>
   layoutByWorktree: Record<string, TabGroupLayoutNode>
@@ -244,7 +249,23 @@ export function resolveActivePaneColumnSplitTarget({
     y: number
   } | null
   geometry?: TabGroupPanelGeometrySnapshot | null
-}): ActivePaneColumnSplitTarget | null {
+}
+
+export function resolveActivePaneColumnSplitTarget(
+  args: ActivePaneColumnSplitArgs
+): ActivePaneColumnSplitTarget | null {
+  const drop = resolveActivePaneColumnDrop(args)
+  return drop?.kind === 'split' ? drop.target : null
+}
+
+export function resolveActivePaneColumnDrop({
+  event,
+  groupsByWorktree,
+  layoutByWorktree,
+  worktreeId,
+  getDragPointer,
+  geometry
+}: ActivePaneColumnSplitArgs): PaneColumnEdgeDrop<ActivePaneColumnSplitTarget> | null {
   const activeData = event.active.data.current
   const rawPointer = getDragPointer(event)
   if (!isTabDragData(activeData) || !rawPointer) {
@@ -267,7 +288,7 @@ export function resolveActivePaneColumnSplitTarget({
   const targetGeometry = geometry?.byGroupId.get(targetGroupId)
   const panelRect =
     panelHit?.groupId === targetGroupId ? panelHit.panelRect : targetGeometry?.panelRect
-  const splitTarget = resolvePanelEdgePaneColumnSplit({
+  const drop = resolvePanelEdgeDrop({
     activeDrag: activeData,
     targetGroupId,
     worktreeId,
@@ -277,5 +298,5 @@ export function resolveActivePaneColumnSplitTarget({
     panelRect,
     bodyRect: targetGeometry?.bodyRect
   })
-  return splitTarget ? { ...splitTarget, panelRect } : null
+  return drop?.kind === 'split' ? { kind: 'split', target: { ...drop.target, panelRect } } : drop
 }
