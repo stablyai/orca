@@ -24,7 +24,7 @@ const fileIdentity = async (filePath: string): Promise<string | null> => {
 }
 
 export function watchGoogleSetupEngineDownloads(
-  deps: GoogleSetupKeyDownloadDeps,
+  deps: Omit<GoogleSetupKeyDownloadDeps, 'canClaim'>,
   host: { downloadsDir: () => string; workspaceOfPage: (browserPageId: string) => string | null },
   runsEvents: {
     onChange: (listener: (run: GoogleSetupRun) => void) => () => void

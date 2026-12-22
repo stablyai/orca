@@ -19,6 +19,7 @@ import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
 
 export type GoogleSetupKeyDownloadDeps = {
   runs: () => GoogleSetupRun[]
+  canClaim: (run: GoogleSetupRun) => boolean
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
@@ -44,13 +45,13 @@ export function googleSetupWithholdsPageText(
   botWorkspace?: (botId: string) => string | null
 ): boolean {
   const matchesRun = (run: GoogleSetupRun): boolean => {
-    if (!run.browserPageId) {
+    if (!run.browserPageId && !page.workspaceId) {
       return false
     }
     if (page.browserPageId && run.browserPageId === page.browserPageId) {
       return true
     }
-    if (page.browserPageId && !page.unverifiedPageId) {
+    if (page.browserPageId && !page.unverifiedPageId && !page.workspaceId) {
       return false
     }
     if (page.workspaceId && botWorkspace) {
@@ -59,7 +60,8 @@ export function googleSetupWithholdsPageText(
     return true
   }
   if (page.url) {
-    return isGoogleClientsPage(page.url) && runs().some(matchesRun)
+    // A previous setup tab can still show the secret after the run moves.
+    return isGoogleClientsPage(page.url)
   }
   // Without a fresh URL from an out-of-process reply, fail closed while the setup run is active
   // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
@@ -86,7 +88,7 @@ function claimingRun(
   const onPage = deps
     .runs()
     .filter((run) => run.browserPageId === start.browserPageId && googleSetupAwaitsKey(run))
-  if (onPage.length !== 1) {
+  if (onPage.length !== 1 || !deps.canClaim(onPage[0])) {
     return null
   }
   const [run] = onPage

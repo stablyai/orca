@@ -124,22 +124,16 @@ export class GoogleSetupRuns {
   }
 
   rememberCardChats(refs: readonly GoogleSetupCardRef[], chat: string): void {
-    if (refs.length === 0) {
+    const botId = refs[0]?.botId
+    const run = botId && this.get(botId)
+    if (!run) {
       return
     }
-    const { botId, runId } = refs[0]
-    const run = this.get(botId)
-    if (!run || run.id !== runId) {
-      return
+    const next = confirmGoogleSetupCards(run, chat, refs)
+    if (next) {
+      const notify = next.revision !== run.revision ? botId : undefined
+      this.file.save({ ...this.file.all(), [botId]: next }, { notify })
     }
-    const matching = refs.filter((ref) => ref.botId === botId && ref.runId === runId)
-    const confirmed = confirmGoogleSetupCards(run, chat, matching)
-    if (!confirmed) {
-      return
-    }
-    // Replay uses the durable reservation if the receipt write fails.
-    const notify = confirmed.replaced ? botId : undefined
-    this.file.save({ ...this.file.all(), [botId]: confirmed.next }, { notify })
   }
 
   /** Stamps a run started before its Home was kept; a stamped run keeps its own. */

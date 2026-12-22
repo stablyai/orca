@@ -44,6 +44,15 @@ export function installGoogleSetupHostWatch(
   const deps: GoogleSetupKeyDownloadDeps = {
     runs: () => googleSetupRuns().list(),
     botWorkspace,
+    canClaim: (run) => {
+      const current = googleSetupRuns().get(run.botId)
+      return (
+        current?.id === run.id &&
+        current.browserPageId === run.browserPageId &&
+        current.projectId === run.projectId &&
+        googleSetupAwaitsKey(current)
+      )
+    },
     importKey: async (text, live, run) => {
       const connect = await resolveGoogleConnect()
       if (!connect) {

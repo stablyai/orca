@@ -33,13 +33,16 @@ export function confirmGoogleSetupCards(
   run: GoogleSetupRun,
   chat: string,
   refs: readonly GoogleSetupCardRef[]
-): { next: GoogleSetupRun; replaced: boolean } | null {
+): GoogleSetupRun | null {
   let changed = false
   let replaced = false
   const cardWrites = { ...run.cardWrites }
   const cardCopies = { ...run.cardCopies }
   const cardChats = { ...run.cardChats }
   for (const ref of refs) {
+    if (ref.botId !== run.botId || ref.runId !== run.id) {
+      continue
+    }
     const key = googleSetupCardKey(ref)
     const copy = ref.copy ?? 0
     const pending = cardWrites[key]
@@ -55,8 +58,13 @@ export function confirmGoogleSetupCards(
   if (!changed) {
     return null
   }
-  const revision = run.revision + (replaced ? 1 : 0)
-  return { next: { ...run, cardWrites, cardCopies, cardChats, revision }, replaced }
+  return {
+    ...run,
+    cardWrites,
+    cardCopies,
+    cardChats,
+    revision: run.revision + (replaced ? 1 : 0)
+  }
 }
 
 export function isCardReservationCurrent(

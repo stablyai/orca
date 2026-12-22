@@ -49,21 +49,17 @@ async function readLargeGoogleSetupRuns(text: string): Promise<Runs> {
 }
 
 function* encodeRuns(runs: Runs): Generator<string> {
-  const parts = ['{"runs":{']
-  let length = 0
+  let chunk = '{"runs":{'
   let comma = ''
   for (const botId of Object.keys(runs)) {
-    const entry = `${comma}${JSON.stringify(botId)}:${JSON.stringify(runs[botId])}`
-    parts.push(entry)
+    chunk += `${comma}${JSON.stringify(botId)}:${JSON.stringify(runs[botId])}`
     comma = ','
-    length += entry.length
-    if (length >= 64 * 1024) {
-      yield parts.join('')
-      parts.length = 0
-      length = 0
+    if (chunk.length >= 64 * 1024) {
+      yield chunk
+      chunk = ''
     }
   }
-  yield `${parts.join('')}}}\n`
+  yield `${chunk}}}\n`
 }
 
 export class GoogleSetupRunFile {
@@ -282,25 +278,22 @@ export class GoogleSetupRunFile {
       this.staleTempsSwept = true
       await removeStaleDurableWriteTempFiles(target)
     }
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        await mkdir(dir, { recursive: true })
-        await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs), 0o600)
-        break
-      } catch (error) {
-        if (attempt > 0 || process.platform !== 'win32' || !isPermissionError(error)) {
-          console.warn('[bots] could not save Google setup runs', error)
-          return false
-        }
-        try {
-          // Chromium can reset inherited userData ACLs after startup; repair the parent and retry once.
-          await grantDirAclAsync(dir)
-        } catch {
-          console.warn('[bots] could not save Google setup runs', error)
-          return false
-        }
-      }
+    const write = async () => {
+      await mkdir(dir, { recursive: true })
+      await writeFileDurable(durableWriteTempPath(target), target, encodeRuns(runs), 0o600)
     }
-    return true
+    try {
+      await write().catch(async (error: unknown) => {
+        if (process.platform !== 'win32' || !isPermissionError(error)) {
+          throw error
+        }
+        await grantDirAclAsync(dir)
+        await write()
+      })
+      return true
+    } catch (error) {
+      console.warn('[bots] could not save Google setup runs', error)
+      return false
+    }
   }
 }

@@ -166,9 +166,7 @@ describe('writing the waiting card again', () => {
   })
 
   it('recovers an earlier failed reservation after a later batch lands in the same Home', async () => {
-    const blocked = join(dir, 'blocked')
     const file = join(dir, 'runs.json')
-    writeFileSync(blocked, 'not a directory')
     let target = file
     runs = new GoogleSetupRuns(() => target)
     state.runs = runs
@@ -179,7 +177,7 @@ describe('writing the waiting card again', () => {
     const next = runs.apply(id, 'owner', { action: 'answer', card: 'services', values: ['gmail'] })
 
     await runs.requireSaved()
-    target = join(blocked, 'runs.json')
+    target = join(file, 'blocked')
     writeGoogleSetupCards('home', path, next)
     const failed = runs.requireSaved()
     target = file
@@ -192,9 +190,9 @@ describe('writing the waiting card again', () => {
 
     recoverGoogleSetupCards('home', current(id))
     await runs.settled()
-    const restarted = new GoogleSetupRuns(() => file)
-    expect(restarted.get(id)?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
-    expect(restarted.get(id)?.cardWrites).toEqual({})
+    const saved = new GoogleSetupRuns(() => file).get(id)
+    expect(saved?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
+    expect(saved?.cardWrites).toEqual({})
   })
 
   it('preserves a large profile when a read fails before deleting one bot', async () => {
