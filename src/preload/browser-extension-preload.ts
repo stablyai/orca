@@ -77,7 +77,7 @@ async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
 function installExtensionContextApis(): void {
   installBrowserExtensionFrameLifetime(ipcRenderer)
   const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)[] = []
-  const activeTabsListeners: ((tabIds: number[]) => void)[] = []
+  const activeTabsListeners: ((tabIds: number[] | null) => void)[] = []
   let receivedActiveTabsPush = false
   let activeTabsReady: Promise<void> | null = null
   let resolveActiveTabsReady: () => void = () => {}

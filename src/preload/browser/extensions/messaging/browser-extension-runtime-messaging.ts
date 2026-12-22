@@ -4,8 +4,8 @@ type ExtensionCallable = (...args: unknown[]) => unknown
 export type BrowserExtensionActiveTabsSync = {
   /** Subscribes once and returns the current active tab ids synchronously when available, else null. */
   subscribe: () => number[] | null
-  /** Invoked whenever main pushes an updated active tab id list for this session. */
-  onChange: (handler: (tabIds: number[]) => void) => void
+  /** Invoked whenever main pushes active tab ids for this session, or null when the stream drops. */
+  onChange: (handler: (tabIds: number[] | null) => void) => void
   /** Resolves once the initial snapshot arrives (or gives up). */
   whenReady?: () => Promise<void>
 }
@@ -42,6 +42,11 @@ export function installBrowserExtensionSenderTabActive(
   let subscribed = false
 
   const applyActiveTabs = (tabIds: unknown): void => {
+    if (tabIds === null) {
+      activeTabIds = new Set()
+      hasSnapshot = false
+      return
+    }
     if (!Array.isArray(tabIds)) {
       return
     }
@@ -161,15 +166,26 @@ export function installBrowserExtensionSenderTabActive(
               : rest.length === 1
                 ? [patchedSender]
                 : rest
-          const result = callback(message, ...callRest)
+          let result: unknown
+          try {
+            result = callback(message, ...callRest)
+          } catch (error) {
+            console.error(error)
+            return
+          }
           // Never call respond(undefined) when ignored/rejected: another extension context may answer.
           if (isPromiseLike(result)) {
-            void Promise.resolve(result).then((value) => {
-              if (!responded && isCallable(respond)) {
-                responded = true
-                respond(value)
+            void Promise.resolve(result).then(
+              (value) => {
+                if (!responded && isCallable(respond)) {
+                  responded = true
+                  respond(value)
+                }
+              },
+              (error: unknown) => {
+                console.error(error)
               }
-            })
+            )
           }
         })
         return true

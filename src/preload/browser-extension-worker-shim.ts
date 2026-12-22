@@ -99,7 +99,7 @@ const dispatchers: ((namespace: string, event: string, args: unknown[]) => void)
 const ACTIVE_TABS_READY_TIMEOUT_MS = 500
 let latestActiveTabIds: number[] | null = null
 let activeTabsSynced = false
-const activeTabsListeners: ((tabIds: number[]) => void)[] = []
+const activeTabsListeners: ((tabIds: number[] | null) => void)[] = []
 let resolveActiveTabsReady: () => void = () => {}
 const activeTabsReady = new Promise<void>((resolve) => {
   resolveActiveTabsReady = resolve
@@ -201,6 +201,12 @@ async function connectEvents(): Promise<void> {
         }
       }
       await readLines(response.body)
+      // Fail closed if the event stream drops while the worker stays alive; reconnect sends a fresh snapshot.
+      latestActiveTabIds = null
+      activeTabsSynced = false
+      for (const listener of activeTabsListeners) {
+        listener(null)
+      }
     }
     resolveActiveTabsReady()
     await new Promise((resolve) => setTimeout(resolve, RECONNECT_DELAY_MS))

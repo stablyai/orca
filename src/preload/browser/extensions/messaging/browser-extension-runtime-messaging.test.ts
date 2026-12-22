@@ -57,7 +57,7 @@ describe('installBrowserExtensionSenderTabActive', () => {
     root.chrome = { runtime: chromeRuntime }
     root.browser = { runtime: browserRuntime }
 
-    let onChangeHandler: ((ids: number[]) => void) | undefined
+    let onChangeHandler: ((ids: number[] | null) => void) | undefined
     const subscribe = vi.fn(() => [42])
     installSerialized({
       subscribe,
@@ -65,7 +65,7 @@ describe('installBrowserExtensionSenderTabActive', () => {
         onChangeHandler = handler
       }
     })
-    const fireChange = (ids: number[]) => onChangeHandler?.(ids)
+    const fireChange = (ids: number[] | null) => onChangeHandler?.(ids)
     expect(subscribe).not.toHaveBeenCalled()
 
     const seen: unknown[] = []
@@ -100,6 +100,12 @@ describe('installBrowserExtensionSenderTabActive', () => {
     nativeOnMessage.emitAll({ action: 'after-switch' }, activeSender, vi.fn())
     expect(seen[2]).toBe(activeSender)
 
+    // Stream drop invalidation (null) fails closed to native sender.tab until a fresh snapshot arrives.
+    fireChange([42])
+    fireChange(null)
+    nativeOnMessage.emitAll({ action: 'after-drop' }, activeSender, vi.fn())
+    expect(seen[3]).toBe(activeSender)
+
     // Removing and re-adding listeners keeps the single document-lifetime subscription.
     chromeRuntime.onMessage.removeListener(trueListener)
     chromeRuntime.onMessage.removeListener(promiseListener)
@@ -113,7 +119,7 @@ describe('installBrowserExtensionSenderTabActive', () => {
     root.chrome = { runtime: chromeRuntime }
     root.browser = undefined
 
-    let onChangeHandler: ((ids: number[]) => void) | undefined
+    let onChangeHandler: ((ids: number[] | null) => void) | undefined
     let resolveReady: () => void = () => {}
     const ready = new Promise<void>((resolve) => {
       resolveReady = resolve
@@ -127,7 +133,7 @@ describe('installBrowserExtensionSenderTabActive', () => {
       whenReady: () => ready
     })
 
-    const notifyChange = (ids: number[]) => onChangeHandler?.(ids)
+    const notifyChange = (ids: number[] | null) => onChangeHandler?.(ids)
     const received: boolean[] = []
     chromeRuntime.onMessage.addListener((msg: unknown, sender: unknown, respond: unknown) => {
       const tab = isRecord(sender) && isRecord(sender.tab) ? sender.tab : null
