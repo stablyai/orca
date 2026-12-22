@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS pr_check_contexts (
   pending_seen INTEGER NOT NULL,
   PRIMARY KEY (pr_key, head_sha, context)
 );
-CREATE TABLE IF NOT EXISTS pr_review_deliveries (
+CREATE TABLE IF NOT EXISTS pr_bot_post_deliveries (
   id         INTEGER PRIMARY KEY,
   chat_id    TEXT    NOT NULL,
   pr_key     TEXT    NOT NULL,
@@ -81,8 +81,8 @@ CREATE TABLE IF NOT EXISTS pr_review_deliveries (
   item_id    TEXT,
   UNIQUE (chat_id, pr_key, post_id)
 );
-CREATE INDEX IF NOT EXISTS pr_review_deliveries_pending
-  ON pr_review_deliveries (chat_id, posted_at) WHERE item_id IS NULL;
+CREATE INDEX IF NOT EXISTS pr_bot_post_deliveries_pending
+  ON pr_bot_post_deliveries (chat_id, posted_at) WHERE item_id IS NULL;
 `)
 }
 

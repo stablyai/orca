@@ -13,7 +13,7 @@ export function recordPRReviewObservations(
     return []
   }
   const insert = db.prepare(`
-    INSERT OR IGNORE INTO pr_review_deliveries (chat_id, pr_key, post_id, posted_at, text)
+    INSERT OR IGNORE INTO pr_bot_post_deliveries (chat_id, pr_key, post_id, posted_at, text)
     SELECT DISTINCT chat_id, ?, ?, ?, ? FROM pr_chat_actions
     WHERE forge_host = ? AND owner = ? AND repo = ? AND number = ? AND observed_at <= ?
     RETURNING chat_id
@@ -42,7 +42,7 @@ export function recordPRReviewObservations(
 export function readOldestPRReviewDelivery(db: Database.Database, chatId: string) {
   const row = db
     .prepare(`
-    SELECT id, pr_key, post_id, posted_at, text FROM pr_review_deliveries
+    SELECT id, pr_key, post_id, posted_at, text FROM pr_bot_post_deliveries
     WHERE chat_id = ? AND item_id IS NULL ORDER BY posted_at, id LIMIT 1
   `)
     .get(chatId)
@@ -69,7 +69,7 @@ export function markPRReviewDelivered(
   eventId: number,
   itemId: string
 ): void {
-  db.prepare('UPDATE pr_review_deliveries SET item_id = ? WHERE chat_id = ? AND id = ?').run(
+  db.prepare('UPDATE pr_bot_post_deliveries SET item_id = ? WHERE chat_id = ? AND id = ?').run(
     itemId,
     chatId,
     eventId
@@ -77,7 +77,7 @@ export function markPRReviewDelivered(
 }
 
 export function deletePRReviewDeliveries(db: Database.Database, chatIds: readonly string[]): void {
-  const remove = db.prepare('DELETE FROM pr_review_deliveries WHERE chat_id = ?')
+  const remove = db.prepare('DELETE FROM pr_bot_post_deliveries WHERE chat_id = ?')
   for (const chatId of chatIds) {
     remove.run(chatId)
   }
@@ -86,14 +86,14 @@ export function deletePRReviewDeliveries(db: Database.Database, chatIds: readonl
 export function hasPRReviewDelivery(db: Database.Database, chatId: string): boolean {
   return (
     db
-      .prepare('SELECT 1 FROM pr_review_deliveries WHERE chat_id = ? AND item_id IS NULL LIMIT 1')
+      .prepare('SELECT 1 FROM pr_bot_post_deliveries WHERE chat_id = ? AND item_id IS NULL LIMIT 1')
       .get(chatId) !== undefined
   )
 }
 
 export function readPRReviewDeliveryChatIds(db: Database.Database): string[] {
   return textColumnValues(
-    db.prepare('SELECT DISTINCT chat_id FROM pr_review_deliveries WHERE item_id IS NULL').all(),
+    db.prepare('SELECT DISTINCT chat_id FROM pr_bot_post_deliveries WHERE item_id IS NULL').all(),
     'chat_id'
   )
 }
