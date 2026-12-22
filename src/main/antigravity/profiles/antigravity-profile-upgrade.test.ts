@@ -54,7 +54,7 @@ beforeEach(async () => {
 unix('compares pending backups without publishing any login', async () => {
   const store = profileAccounts()
   const before = await store.read()
-  const snapshot = await profileBackups(new Set(), Date.now())
+  const snapshot = await profileBackups(new Set(), 1_700_000_000_000)
   expect(snapshot?.backups.map((b) => b.account.id)).toEqual(['b'])
   expect(await store.load()).toEqual(before)
   for (const id of ['a', 'b']) {
@@ -101,6 +101,12 @@ unix('refreshes only pending accounts and keeps a local rename through sign-in',
   const store = profileAccounts()
   await store.read()
   await store.fill('a')
+  const named = { ...row('b', 2), displayName: 'Personal' }
+  await save(named)
+  expect((await store.read()).byId.get('b')?.displayName).toBe('Personal')
+  const renamed = { ...named, displayName: 'New' }
+  await save(renamed)
+  expect((await store.read()).byId.get('b')?.displayName).toBe('New')
   await store.edit((s) => ({
     accounts: s.accounts.map((a) => (a.id === 'b' ? { ...a, displayName: 'Work' } : a))
   }))
