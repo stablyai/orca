@@ -144,7 +144,7 @@ export function useNativeChatComposerEditSession({
     },
     [disabled, editSession, sendHeld, sendOrQueue]
   )
-  const submit = useLatestHandler(() => send())
+  const submit = useLatestHandler((intent?: NativeChatComposerSendIntent) => send(intent))
   // Notes may send with the draft only when Enter would deliver it as a message, never run it as a command.
   const notesBlocked = useLatestHandler(
     (): 'unavailable' | 'images' | 'editing' | 'goal' | 'command' | null => {

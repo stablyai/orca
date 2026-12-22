@@ -62,7 +62,7 @@ export function useNativeChatComposerSubmit(args: {
   /** Reason shown on Enter when a picked bot chat holds Send. */
   heldReason?: string
   /** An optional-prompt action still passes the shared paste and attachment admission. */
-  submitEmpty?: () => void
+  submitEmpty?: (intent?: NativeChatComposerSendIntent) => void
   sendPty: () => void
   sendStructured: NativeChatStructuredComposerSend
   /** Commands Orca owns, like `/resume`; `consume` true means the draft never reaches the agent. */
@@ -253,7 +253,7 @@ export function useNativeChatComposerSubmit(args: {
       } else if (!structuredTransport) {
         sendPty()
       } else if (!disabled && draft.trim() === '' && imageAttachments.length === 0) {
-        submitEmpty?.()
+        submitEmpty?.(intent)
       } else if (!disabled) {
         if (intent) {
           sendStructured(draft, imageAttachments, intent)

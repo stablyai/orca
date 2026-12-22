@@ -10,7 +10,6 @@ import {
   getNativeChatAlternateAriaKeyShortcuts,
   getNativeChatSendAriaKeyShortcuts,
   matchesNativeChatAlternateShortcut,
-  matchesNativeChatSendShortcut,
   nativeChatSendShortcut,
   type NativeChatSendShortcut
 } from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
@@ -122,7 +121,7 @@ export function AgentLaunchCard({
   const composer = useRef<NativeChatComposerHandle>(null)
   const focusPending = useRef(true)
   // A launch asked for while the lazy composer is still loading; it submits on mount.
-  const pendingLaunch = useRef(false)
+  const pendingLaunch = useRef<AgentPickerSurface | null>(null)
   const attachComposer: Ref<NativeChatComposerHandle> = useCallback(
     (handle: NativeChatComposerHandle | null): void => {
       composer.current = handle
@@ -137,26 +136,24 @@ export function AgentLaunchCard({
         })
       }
       if (handle?.submit && pendingLaunch.current && handle.isComposing?.() !== true) {
-        pendingLaunch.current = false
-        handle.submit()
+        const next = pendingLaunch.current
+        pendingLaunch.current = null
+        handle.submit(next !== entry.defaultSurface ? { alternate: true } : undefined)
       }
     },
-    [autoFocus]
+    [autoFocus, entry.defaultSurface]
   )
-  // Enter launches the default way; a Launch button names its own before it submits the prompt.
-  const surface = useRef(entry.defaultSurface)
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
     if (disabled || blocked(next) || composer.current?.isComposing?.() === true) {
       return
     }
-    // The composer resolves pastes and pending files, then hands the text to onLaunch.
-    surface.current = next
+    // The composer resolves pastes and pending files, then hands the text and chosen intent to onLaunch.
     if (composer.current?.submit) {
-      composer.current.submit()
+      composer.current.submit(next !== entry.defaultSurface ? { alternate: true } : undefined)
     } else {
       // Launching without the composer would skip its saved draft and paste resolution.
-      pendingLaunch.current = true
+      pendingLaunch.current = next
     }
   }
   return (
@@ -164,9 +161,14 @@ export function AgentLaunchCard({
       data-agent-launch-card=""
       className="flex w-full shrink-0 flex-col"
       onKeyDownCapture={(event) => {
+        const pickerTakesModEnter =
+          sendShortcut === 'enter' &&
+          event.target instanceof Element &&
+          event.target.closest('[aria-expanded="true"]') !== null
         if (
           event.target instanceof Node &&
           event.currentTarget.contains(event.target) &&
+          !pickerTakesModEnter &&
           composer.current?.isComposing?.() !== true &&
           matchesNativeChatAlternateShortcut(event, sendShortcut, isMac)
         ) {
@@ -181,27 +183,20 @@ export function AgentLaunchCard({
       // The menu around the card would take Tab, arrows and letters as its own.
       onKeyDown={(event) => event.stopPropagation()}
     >
-      <div
-        onKeyDownCapture={(event) => {
-          if (
-            composer.current?.isComposing?.() !== true &&
-            matchesNativeChatSendShortcut(event, sendShortcut, isMac)
-          ) {
-            surface.current = entry.defaultSurface
-          }
-        }}
-      >
+      <div>
         <Suspense fallback={<div className="min-h-15" />}>
           <AgentLaunchPromptComposer
             entry={entry}
             composerRef={attachComposer}
             disabled={disabled}
-            onLaunch={(prompt) => {
+            onLaunch={(prompt, intent) => {
+              const alternate = entry.surfaces.find((next) => next !== entry.defaultSurface)
+              const chosen = intent?.alternate ? alternate : entry.defaultSurface
               const current = getDraft()
-              return current && !blocked(surface.current)
+              return chosen && current && !blocked(chosen)
                 ? onUse({
                     ...acceptAgentPickerArguments(entry, current),
-                    surface: surface.current,
+                    surface: chosen,
                     ...(prompt ? { prompt } : {})
                   })
                 : false

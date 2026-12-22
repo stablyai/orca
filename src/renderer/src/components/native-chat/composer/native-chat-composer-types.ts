@@ -1,4 +1,5 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { NativeChatComposerSendIntent } from './submit/native-chat-composer-send-intent'
 import type { NativeChatAfterStopSend } from './submit/native-chat-composer-target'
 import type { NativeChatOptimisticSendOutcome } from '../session/terminal/delivery/native-chat-optimistic-send-outcome'
 import type { NativeChatLocalCommandAnswer } from '../session/options/terminal/use-native-chat-local-command-answer'
@@ -105,7 +106,10 @@ export type NativeChatComposerProps = {
   workspacePending?: true
   /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
-  launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
+  launchPrompt?: {
+    placeholder: string
+    onEmptySubmit: (intent?: NativeChatComposerSendIntent) => void
+  }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean
   /** The chat's own notices, shown in the composer's notice card above its input. */
@@ -138,7 +142,7 @@ export type NativeChatComposerHandle = {
   /** Whether a node is inside the composer's own input, not merely the chat pane. */
   contains: (node: Node | null) => boolean
   /** Sends the draft as Enter would, for a send control outside the composer. */
-  submit?: () => void
+  submit?: (intent?: NativeChatComposerSendIntent) => void
   /** Why notes can't go with the current draft now: this box is editing a queued message, is setting
    *  a goal (which takes no images), or Enter would run the draft as a command. Null when Enter would
    *  send it to the agent as a message. */

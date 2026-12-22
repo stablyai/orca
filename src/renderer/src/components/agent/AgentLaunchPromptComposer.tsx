@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { NativeChatComposer } from '../native-chat/composer/NativeChatComposer'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
+import type { NativeChatComposerSendIntent } from '../native-chat/composer/submit/native-chat-composer-send-intent'
 import type { NativeChatStructuredComposerTransport } from '../native-chat/composer/submit/native-chat-structured-composer-transport'
 import type { NativeChatComposerNotice } from '../native-chat/composer/controls/native-chat-composer-notice'
 import { useNativeChatComposerError } from '../native-chat/composer/controls/use-native-chat-composer-notice'
@@ -50,7 +51,10 @@ export function AgentLaunchPromptComposer({
   entry: AgentPickerEntry
   composerRef: Ref<NativeChatComposerHandle>
   disabled?: boolean
-  onLaunch: (prompt: string) => boolean | void | Promise<boolean>
+  onLaunch: (
+    prompt: string,
+    intent?: NativeChatComposerSendIntent
+  ) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeKey = agentLaunchPromptScopeKey(entry)
@@ -72,7 +76,7 @@ export function AgentLaunchPromptComposer({
               .map(({ name, path }) => `${name}: ${formatNativeChatFileReference(path)}`)
               .join('\n')}`
           : text
-        const result = onLaunch(prompt)
+        const result = onLaunch(prompt, request?.alternate ? { alternate: true } : undefined)
         return result instanceof Promise ? result : result !== false
       },
       optionsSurface: NO_OPTIONS_SURFACE,
@@ -96,9 +100,9 @@ export function AgentLaunchPromptComposer({
   )
   const launchPrompt = useMemo(
     () => ({
-      onEmptySubmit: () => {
+      onEmptySubmit: (intent?: NativeChatComposerSendIntent) => {
         const submitted = readNativeChatComposerDraft(scopeKey)
-        if (onLaunch('') !== false) {
+        if (onLaunch('', intent) !== false) {
           clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
         }
       },
