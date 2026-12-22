@@ -91,6 +91,7 @@ export function MobileGoogleSetupConnectCard({
                   },
                   from: { kind: 'list' },
                   next: 'setup',
+                  setupRunId: run.id,
                   ...(run.kind === 'work' ? {} : { newApp: true })
                 }
               })

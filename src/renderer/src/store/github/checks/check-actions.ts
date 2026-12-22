@@ -174,7 +174,9 @@ export const createCheckActions = (
                 noCache,
                 ...(userRefresh ? { userRefresh: true } : {}),
                 // A timer tick is budgeted background work the host paces by its own cadence.
-                ...(options?.background && !noCache ? { reason: 'swr' } : {})
+                ...(options?.background && !noCache ? { reason: 'swr' } : {}),
+                // Refresh or a check action may start the host's stopped WSL distro; polls never.
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
               },
               { timeoutMs: 30_000 }
             )
@@ -264,7 +266,8 @@ export const createCheckActions = (
                   workflowRunId: args.workflowRunId,
                   checkName: args.checkName,
                   url: args.url,
-                  prRepo: args.prRepo ?? null
+                  prRepo: args.prRepo ?? null,
+                  ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
                 },
                 { timeoutMs: 30_000, signal }
               )

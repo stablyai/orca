@@ -7,8 +7,12 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  isPlainObject
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
@@ -92,7 +96,7 @@ function noAgentsDetail(agentsDir: string): string {
 
 type AgentFileRead =
   | { fileName: string; config: Record<string, unknown> }
-  | { fileName: string; error: string }
+  | { fileName: string; error: string; unparsable?: boolean }
 
 function status(
   configPath: string,
@@ -105,7 +109,7 @@ function status(
 
 function parseAgentConfig(fileName: string, text: string): AgentFileRead {
   try {
-    const parsed: unknown = JSON.parse(text)
+    const parsed: unknown = parseJsonWithoutByteOrderMark(text)
     if (!isPlainObject(parsed)) {
       return { fileName, error: 'not a JSON object' }
     }
@@ -114,7 +118,7 @@ function parseAgentConfig(fileName: string, text: string): AgentFileRead {
     }
     return { fileName, config: parsed }
   } catch {
-    return { fileName, error: 'not valid JSON' }
+    return { fileName, error: 'not valid JSON', unparsable: true }
   }
 }
 
@@ -172,6 +176,25 @@ function buildStatus(agentsDir: string, files: AgentFileRead[]): AgentHookInstal
   return status(agentsDir, 'partial', problems.join('; '), managedHooksPresent)
 }
 
+function combineLocalStatus(
+  agentsDir: string,
+  files: AgentFileRead[] | null,
+  standalone: AgentHookInstallStatus
+): AgentHookInstallStatus {
+  const primary =
+    files === null
+      ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
+      : buildStatus(agentsDir, files)
+  if (primary.state === 'error' && primary.detail) {
+    const failures = files?.filter((file) => 'error' in file) ?? []
+    const unparsable = failures.length > 0 && failures.every((file) => file.unparsable)
+    const path = unparsable ? join(agentsDir, failures[0].fileName) : agentsDir
+    const error = hooksJsonErrorStatus('kiro', path, primary.detail, unparsable)
+    return withKiroStandaloneHooksStatus(error, standalone)
+  }
+  return withKiroStandaloneHooksStatus(primary, standalone)
+}
+
 export class KiroHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getKiroManagedScriptPath(), getManagedScript())
@@ -179,13 +202,10 @@ export class KiroHookService {
 
   getStatus(): AgentHookInstallStatus {
     const agentsDir = getKiroAgentsDir()
-    const files = readLocalAgentFiles(agentsDir)
-    const standalone = getKiroStandaloneHooksStatus()
-    const combined = withKiroStandaloneHooksStatus(
-      files === null
-        ? status(agentsDir, 'error', 'Could not read the Kiro agents directory')
-        : buildStatus(agentsDir, files),
-      standalone
+    const combined = combineLocalStatus(
+      agentsDir,
+      readLocalAgentFiles(agentsDir),
+      getKiroStandaloneHooksStatus()
     )
     if (!combined.managedHooksPresent || existsSync(getKiroManagedScriptPath())) {
       return combined
@@ -205,19 +225,23 @@ export class KiroHookService {
     writeManagedScript(scriptPath, getManagedScript())
     const command = getKiroManagedCommand(scriptPath)
     const isManaged = getKiroManagedCommandMatcher()
-    for (const file of files ?? []) {
-      if ('error' in file) {
-        continue
-      }
-      const next = applyManagedKiroHooks(file.config, command, isManaged)
-      writeHooksJson(join(agentsDir, file.fileName), next, {
-        serialized: serializeKiroAgentConfig(next),
-        preserveMode: true
-      })
-    }
+    const updatedFiles =
+      files === null
+        ? null
+        : files.map((file) => {
+            if ('error' in file) {
+              return file
+            }
+            const next = applyManagedKiroHooks(file.config, command, isManaged)
+            writeHooksJson(join(agentsDir, file.fileName), next, {
+              serialized: serializeKiroAgentConfig(next),
+              preserveMode: true
+            })
+            return { fileName: file.fileName, config: next }
+          })
     // V3 applies it to every agent, including the built-in default.
-    installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
-    return this.getStatus()
+    const standalone = installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
+    return combineLocalStatus(agentsDir, updatedFiles, standalone)
   }
 
   /** SSH hosts execute hooks through sh. */

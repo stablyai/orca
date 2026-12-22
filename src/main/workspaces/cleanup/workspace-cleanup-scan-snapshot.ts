@@ -19,6 +19,7 @@ import {
   type WorkspaceSnapshotPruneTarget,
   type WorkspaceSnapshotPruneTombstone
 } from './workspace-snapshot-prune-index'
+import { withRefusedRepoRowsKept } from './workspace-cleanup-refused-repo-rows'
 
 const SNAPSHOT_FILE_NAME = 'orca-workspace-cleanup-scan.json'
 const SNAPSHOT_VERSION = 3
@@ -87,10 +88,15 @@ function parseSnapshot(parsed: unknown): WorkspaceCleanupScanResult | null {
 export async function readWorkspaceCleanupScanSnapshot(
   snapshotDirectory: string
 ): Promise<WorkspaceCleanupScanResult | null> {
+  const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  const saved = await readSnapshot(file)
+  return saved && excludeRowsPrunedDuringScan(file, saved)
+}
+
+// A pruning write needs the actual disk contents even while its tombstones hide stale rows.
+async function readSnapshot(file: string): Promise<WorkspaceCleanupScanResult | null> {
   try {
-    return parseSnapshot(
-      await readSidecarSnapshot(sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME))
-    )
+    return parseSnapshot(await readSidecarSnapshot(file))
   } catch {
     return null
   }
@@ -205,8 +211,10 @@ export async function persistWorkspaceCleanupScanResult(
   snapshotDirectory: string,
   args: WorkspaceCleanupScanArgs,
   result: WorkspaceCleanupScanResult
-): Promise<void> {
+): Promise<WorkspaceCleanupScanResult> {
   const file = sidecarSnapshotFile(snapshotDirectory, SNAPSHOT_FILE_NAME)
+  // The scan's reply: it gains a refused repo's kept rows, so the dialog shows what the snapshot keeps.
+  let shown = result
   try {
     await withSidecarSnapshotQueue(file, async () => {
       const filteredResult = excludeRowsPrunedDuringScan(file, result)
@@ -216,7 +224,7 @@ export async function persistWorkspaceCleanupScanResult(
       if (broad) {
         let knownScannedAt = lastPersistedScannedAtByFile.get(file)
         if (knownScannedAt === undefined) {
-          const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+          const existing = await readSnapshot(file)
           knownScannedAt = existing?.scannedAt
         }
         if (knownScannedAt !== undefined && knownScannedAt > filteredResult.scannedAt) {
@@ -224,7 +232,13 @@ export async function persistWorkspaceCleanupScanResult(
           prunePersistedScanTimes()
           return
         }
-        await writeSnapshot(file, filteredResult)
+        // Kept rows pass the same prune tombstones, so a workspace removed mid-scan stays gone.
+        const withKeptRows = await withRefusedRepoRowsKept(filteredResult, () => readSnapshot(file))
+        const persisted = excludeRowsPrunedDuringScan(file, withKeptRows)
+        if (withKeptRows !== filteredResult) {
+          shown = persisted
+        }
+        await writeSnapshot(file, persisted)
         lastPersistedScannedAtByFile.set(file, filteredResult.scannedAt)
         prunePersistedScanTimes()
         clearSupersededPrunes(file, result, true)
@@ -233,7 +247,7 @@ export async function persistWorkspaceCleanupScanResult(
       if (filteredResult.candidates.length === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = await readSnapshot(file)
       // A focused scan cannot establish a fleet-wide baseline.
       if (!existing) {
         return
@@ -244,6 +258,7 @@ export async function persistWorkspaceCleanupScanResult(
   } catch (error) {
     console.warn('[workspace-cleanup] failed to persist scan snapshot:', error)
   }
+  return shown
 }
 
 async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
@@ -268,7 +283,7 @@ async function pruneWorkspaceCleanupScanSnapshotsWithRegisteredTombstones(
       if (coalescedTargetKeys.size === 0) {
         return
       }
-      const existing = await readWorkspaceCleanupScanSnapshot(snapshotDirectory)
+      const existing = await readSnapshot(file)
       if (!existing) {
         return
       }

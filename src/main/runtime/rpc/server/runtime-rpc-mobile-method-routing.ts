@@ -1,7 +1,5 @@
-import {
-  MOBILE_AGENT_PROMPT_RPC_METHODS,
-  MOBILE_AGENT_SESSION_RPC_METHODS
-} from './runtime-rpc-mobile-agent-session-methods'
+// prettier-ignore
+import { MOBILE_AGENT_PROMPT_RPC_METHODS, MOBILE_AGENT_SESSION_RPC_METHODS } from './runtime-rpc-mobile-agent-session-methods'
 import { PAIRED_DESKTOP_METHODS } from './runtime-rpc-mobile-paired-desktop-methods'
 import { MOBILE_BOT_RPC_METHODS } from './runtime-rpc-mobile-bot-methods'
 import { MOBILE_HOST_UPDATE_RPC_METHODS } from './runtime-rpc-mobile-host-update-methods'
@@ -255,6 +253,7 @@ export const EXECUTION_HOST_METHODS = [
   // per-agent server lists get method_not_found and hide; each server's switch is in Settings › Bots.
   'pairedServerAsks.list',
   'pairedServerAsks.decide',
+  'pairedServerAsks.servers',
   // The worker's own host keeps it open and owns its countdown; older phones still report typing and viewing.
   'orchestration.workerTerminalUserInput',
   'orchestration.workerChatTouch',

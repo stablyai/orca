@@ -11,6 +11,7 @@ import type {
 } from './watch-contract'
 import { startWatchHostActivity, type WatchHostActivity } from './watch-host-activity'
 import { agentPromptRespond } from './watch-agent-prompt-operations'
+import { createWatchConnectingTracker } from './watch-gateway-availability'
 import { createWatchGatewayController, type WatchGatewayController } from './watch-gateway'
 import {
   assembleWatchSources,
@@ -31,6 +32,7 @@ const FEED_MEMORY = 40
 
 export function startWatchGateway(options: {
   now?: () => number
+  connectingTimeoutMs?: number
   push: (snapshot: WatchSnapshot) => void
   sendReply: (replyToken: string, reply: WatchReply) => void
   subscribeCommands: (
@@ -59,6 +61,14 @@ export function startWatchGateway(options: {
   let gatewayStopped = false
   let controller: WatchGatewayController
   const worktreesReady = new Set<string>()
+  const connecting = createWatchConnectingTracker({
+    timeoutMs: options.connectingTimeoutMs,
+    onExpire: () => {
+      if (!gatewayStopped) {
+        controller.publish()
+      }
+    }
+  })
 
   function sources() {
     const connectedHosts = [...hosts.values()].flatMap((host) =>
@@ -76,7 +86,11 @@ export function startWatchGateway(options: {
   controller = createWatchGatewayController({
     now,
     hosts: () =>
-      [...hosts.values()].map(({ hostId, name, connection }) => ({ hostId, name, connection })),
+      [...hosts.values()].map((host) => ({
+        hostId: host.hostId,
+        name: host.name,
+        connection: connecting.connectionOf(host)
+      })),
     sources,
     schedule: (delayMs, run) => {
       const timer = setTimeout(run, delayMs)
@@ -135,7 +149,10 @@ export function startWatchGateway(options: {
   })
 
   const promptDelivery = createWatchPromptDelivery({
-    connectionOf: (hostId) => hosts.get(hostId)?.connection,
+    connectionOf: (hostId) => {
+      const host = hosts.get(hostId)
+      return host ? connecting.connectionOf(host) : undefined
+    },
     worktreesReady: (hostId) => worktreesReady.has(hostId),
     deliver: (command) => controller.handleCommand(command)
   })
@@ -251,6 +268,7 @@ export function startWatchGateway(options: {
       if (gatewayStopped) {
         return
       }
+      connecting.sync(next)
       const seen = new Set<string>()
       for (const host of next) {
         seen.add(host.hostId)
@@ -292,6 +310,7 @@ export function startWatchGateway(options: {
     },
     stop() {
       gatewayStopped = true
+      connecting.stop()
       stopCommands()
       for (const stop of stops.values()) {
         stop()

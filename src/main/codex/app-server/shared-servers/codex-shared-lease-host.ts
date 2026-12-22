@@ -75,18 +75,31 @@ export type CodexSharedLeaseRelay = {
   spawnSources: CodexThreadSpawnSources
 }
 
+type CachedCodexSharedLeaseRelay = {
+  hostRelay: CodexSharedLeaseRelay
+  relayId: string | undefined
+  view: NonNullable<CodexAppServerConnection['relay']>
+}
+
 const dispatchingReplayLeases = new WeakSet<CodexSharedServerLease>()
+const relayViews = new WeakMap<CodexSharedServerLease, CachedCodexSharedLeaseRelay>()
 
 /** What a chat sees of the daemon running its shared server; absent when its run ends with this
  *  app. A kept run is rebuilt from Codex (thread/resume), never from replayed output. */
 export function codexSharedLeaseRelayView(
   lease: CodexSharedServerLease
 ): CodexAppServerConnection['relay'] {
-  if (!lease.host.relay || !lease.keepable) {
+  const hostRelay = lease.host.relay
+  if (!hostRelay || !lease.keepable) {
     return undefined
   }
-  return {
-    ...(lease.host.relay.relayId ? { relayId: lease.host.relay.relayId } : {}),
+  const relayId = hostRelay.relayId
+  const cached = relayViews.get(lease)
+  if (cached && cached.hostRelay === hostRelay && cached.relayId === relayId) {
+    return cached.view
+  }
+  const view: NonNullable<CodexAppServerConnection['relay']> = {
+    ...(relayId ? { relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
     replaying: () => dispatchingReplayLeases.has(lease),
@@ -104,8 +117,10 @@ export function codexSharedLeaseRelayView(
       return !lease.heldByOther(threadId) && lease.threads.has(threadId)
     },
     heldByOther: (threadId) => lease.heldByOther(threadId),
-    spawnSources: lease.host.relay.spawnSources
+    spawnSources: hostRelay.spawnSources
   }
+  relayViews.set(lease, { hostRelay, relayId, view })
+  return view
 }
 
 /** Quit and reopen read a pooled chat through the provider relay's per-chat view. */

@@ -21,6 +21,7 @@ import { resolveWorktreeSharedDirectories } from '../../../git/worktrees/content
 import type { RuntimeManagedWorktreeCreateArgs } from './runtime-managed-worktree-create-types'
 import type { RemoteTrackingBase } from '../../repositories/runtime-remote-fetch-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { releaseForgottenWorktreePaths } from '../../../ipc/worktrees/removal/forgotten-worktree-paths'
 import { attributedSparsePresetId } from '../../../ipc/repos/sparse-preset-attribution'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
@@ -214,6 +215,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     }
     throw error
   }
+  releaseForgottenWorktreePaths(store, repo, created.path, materializedTaskFolder?.members)
   const worktree = {
     ...mergeWorktree(repo.id, created, meta),
     hostId: meta.hostId ?? getRepoExecutionHostId(repo)

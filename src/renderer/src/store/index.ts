@@ -75,6 +75,8 @@ import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-h
 import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
 import { installStoreListenerCensus } from './diagnostics/store-listener-census'
 import { installSettledSortEpoch } from './slices/ui/settled-sort-epoch'
+import { installTaskOpenActLeaveSpend } from './slices/ui/task-open-act-leave'
+import { installPageNavigationClosesAgentDrawer } from './slices/ui/page-navigation-closes-agent-drawer'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { withReactCommitCascadeWriteProbe } from './diagnostics/react-commit-cascade-write-probe'
 import { withStoreIdentityChurnProbe } from './diagnostics/store-identity-churn-probe'
@@ -113,6 +115,8 @@ export const useAppStore = createChunkedStore<AppState>()(
             }
             // Why: the inner api is only reachable here, before create() copies subscribe onto the hook.
             installStoreListenerCensus(a[2])
+            installTaskOpenActLeaveSpend(a[2])
+            installPageNavigationClosesAgentDrawer(a[2])
             return {
               ...createRepoSlice(...a),
               ...createSparsePresetsSlice(...a),
