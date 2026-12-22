@@ -2765,6 +2765,7 @@
   },
   "files": {
     "fileExplorerPanel": {
+      "incompleteSearch": "Content search incomplete",
       "loadFailed": "Unable to load files",
       "closeFiles": "Close files",
       "backToSession": "Back to session",

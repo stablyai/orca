@@ -178,7 +178,7 @@ export function useMobileFileExplorerRows({
     filtering,
     rows,
     searchPending,
-    contentPending: content.pending,
+    content,
     onToggleDirectory: filtering ? revealDirectory : toggleDirectory
   }
 }

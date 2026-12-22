@@ -202,7 +202,7 @@ export function MobileFileExplorerPanel(props: {
     maxAgeMs: SEARCH_MAX_AGE_MS
   })
   const searchesContents = useRouteCapability(MOBILE_FILE_CONTENT_SEARCH_RUNTIME_CAPABILITY)
-  const { filter, setFilter, filtering, rows, searchPending, contentPending, onToggleDirectory } =
+  const { filter, setFilter, filtering, rows, searchPending, content, onToggleDirectory } =
     useMobileFileExplorerRows({
       scope,
       legacyListTruncated,
@@ -214,7 +214,7 @@ export function MobileFileExplorerPanel(props: {
       contentSearch: searchesContents ? { client, worktreeId } : null,
       connected: connState === 'connected'
     })
-  const refreshing = useRefreshHint(searchPending || contentPending)
+  const refreshing = useRefreshHint(searchPending || content.pending)
   const decorate = useMobileFileExplorerDecorations({
     host,
     target,
@@ -371,10 +371,18 @@ export function MobileFileExplorerPanel(props: {
       />
     ) : rootScreen !== 'data' ? (
       <MobileStateView loading title={t('files.fileExplorerPanel.loading', 'Loading files…')} />
-    ) : rows.length === 0 && filtering && (searchPending || contentPending) ? (
+    ) : rows.length === 0 && filtering && (searchPending || content.pending) ? (
       <MobileStateView loading title={t('files.fileExplorerPanel.searching', 'Searching…')} />
     ) : rows.length === 0 && filtering ? (
-      <MobileNoMatchState onClear={() => setFilter('')} bottomInset={filterBarHeight} />
+      <MobileNoMatchState
+        title={
+          content.result?.incomplete
+            ? t('files.fileExplorerPanel.incompleteSearch', 'Content search incomplete')
+            : undefined
+        }
+        onClear={() => setFilter('')}
+        bottomInset={filterBarHeight}
+      />
     ) : rows.length === 0 ? (
       <MobileStateView
         icon={FolderOpen}
