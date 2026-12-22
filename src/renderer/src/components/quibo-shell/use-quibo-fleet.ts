@@ -8,7 +8,12 @@ import {
   listQuiboOrgsRpc
 } from './quibo-runtime-client'
 import type { QuiboOrgSnapshot, QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
-import { allMachinesTarget, liveReadings } from './quibo-computer-readings'
+import {
+  allMachinesTarget,
+  dropOrgItems,
+  dropSnapshotItems,
+  liveReadings
+} from './quibo-computer-readings'
 import {
   ALL_MACHINES_ID,
   type QuiboClaudeLimits,
@@ -38,6 +43,15 @@ const NO_READINGS: MachineReadings = {
   claudeLimits: EMPTY_LIMITS
 }
 
+function dropReadingItems(reading: MachineReadings): MachineReadings {
+  return {
+    ...reading,
+    orgs: reading.orgs.map(dropOrgItems),
+    snapshot: reading.snapshot && dropSnapshotItems(reading.snapshot),
+    otherOrgSnapshots: []
+  }
+}
+
 function pickFleetOrg(
   orgs: readonly QuiboOrgSummary[],
   preferredOrgName: string | null
@@ -64,13 +78,25 @@ export function useQuiboFleet(
     preferredOrgRef.current = preferredOrgName
   }, [preferredOrgName])
 
+  const requestCountRef = useRef(0)
+  const shownRequestRef = useRef(new Map<string, number>())
+
   const readComputer = useCallback(
-    async ({ id, target }: QuiboComputerOption): Promise<void> => {
+    async ({ id, target, connection }: QuiboComputerOption): Promise<void> => {
       const apply = (patch: Partial<MachineReadings>): void =>
         setReadings((prev) => ({ ...prev, [id]: { ...(prev[id] ?? NO_READINGS), ...patch } }))
+      // Why: forget a dropped computer's items, so a reconnect does not show them before fresh ones arrive.
+      if (connection !== 'connected') {
+        setReadings((prev) => (prev[id] ? { ...prev, [id]: dropReadingItems(prev[id]) } : prev))
+      }
+      const request = ++requestCountRef.current
+      // Why: a slow poll that started before an action must not bring the acted-on item back.
+      const isNewest = (): boolean => request > (shownRequestRef.current.get(id) ?? 0)
       const readOrgs = async (): Promise<void> => {
         const orgs = await listQuiboOrgsRpc(target).catch(() => [])
-        apply({ orgs })
+        if (isNewest()) {
+          apply({ orgs })
+        }
         const orgName = pickFleetOrg(orgs, preferredOrgName)
         const loadSnapshot = (name: string): Promise<QuiboOrgSnapshot | null> =>
           getQuiboOrgSnapshotRpc(target, name).catch(() => null)
@@ -81,7 +107,8 @@ export function useQuiboFleet(
             .filter((org) => org.name !== orgName && org.needsYouCount > 0)
             .map((org) => loadSnapshot(org.name))
         ])
-        if (preferredOrgRef.current === preferredOrgName) {
+        if (preferredOrgRef.current === preferredOrgName && isNewest()) {
+          shownRequestRef.current.set(id, request)
           apply({ snapshot, otherOrgSnapshots: others.filter((other) => other !== null) })
         }
       }

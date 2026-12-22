@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboActionResult } from '../../../../shared/quibo/control-room-types'
+import type { QuiboActedItem } from './quibo-affected-computers'
 import { decideQuiboApprovalRpc, launchQuiboTicketRpc } from './quibo-runtime-client'
 import type { QuiboSourcedApproval, QuiboSourcedTicket } from './quibo-work-items'
 
@@ -18,14 +19,14 @@ async function runWithBusyId<T>(
   }
 }
 
-export function useQuiboShellActions(refreshComputer: (computerId: string) => Promise<void>) {
+export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Promise<void>) {
   const t = useTranslate()
   const [busyActionId, setBusyActionId] = useState<string | null>(null)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
 
   const decideApproval = useCallback(
     async (
-      { id: approvalId, key, source }: QuiboSourcedApproval,
+      { id: approvalId, ticketId, key, source }: QuiboSourcedApproval,
       decision: 'approved' | 'rejected'
     ): Promise<QuiboActionResult> => {
       if (!source) {
@@ -50,14 +51,14 @@ export function useQuiboShellActions(refreshComputer: (computerId: string) => Pr
               ? t('quibo.shell.notice.approved', 'Approved.')
               : t('quibo.shell.notice.rejected', 'Rejected.')
           )
-          await refreshComputer(source.computerId)
+          await refreshItem({ computerId: source.computerId, ticketId, approvalId })
         } else if (result.error) {
           setActionNotice(result.error)
         }
         return result
       })
     },
-    [refreshComputer, t]
+    [refreshItem, t]
   )
 
   const launchTicket = useCallback(
@@ -79,14 +80,14 @@ export function useQuiboShellActions(refreshComputer: (computerId: string) => Pr
         })
         if (result.ok) {
           setActionNotice(t('quibo.shell.notice.launchedTicket', 'Launched ticket.'))
-          await refreshComputer(source.computerId)
+          await refreshItem({ computerId: source.computerId, ticketId })
         } else if (result.error) {
           setActionNotice(result.error)
         }
         return result
       })
     },
-    [refreshComputer, t]
+    [refreshItem, t]
   )
 
   return { busyActionId, actionNotice, decideApproval, launchTicket }

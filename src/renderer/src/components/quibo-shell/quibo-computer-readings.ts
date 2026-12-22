@@ -10,6 +10,7 @@ type ComputerReadings = {
   health: QuiboMachineHealth | null
   orgs: readonly QuiboOrgSummary[]
   snapshot: QuiboOrgSnapshot | null
+  otherOrgSnapshots?: readonly QuiboOrgSnapshot[]
 }
 
 /** All Machines names no single computer, so only it may fall back to this one. */
@@ -20,7 +21,22 @@ export function allMachinesTarget(
   return remote?.target ?? { kind: 'local' }
 }
 
-/** Readings outlive the connection, so a dropped computer keeps no health and no online engine. */
+export function dropOrgItems(org: QuiboOrgSummary): QuiboOrgSummary {
+  return { ...org, online: false, needsYouCount: 0, openTasksCount: 0, runningAgentsCount: 0 }
+}
+
+export function dropSnapshotItems(snapshot: QuiboOrgSnapshot): QuiboOrgSnapshot {
+  return {
+    ...snapshot,
+    org: dropOrgItems(snapshot.org),
+    online: false,
+    tickets: [],
+    approvals: [],
+    claims: []
+  }
+}
+
+/** Readings outlive the connection, so a dropped computer keeps no health, no online engine and nothing to act on. */
 export function liveReadings<T extends ComputerReadings>(
   connection: QuiboComputerConnection,
   readings: T
@@ -31,7 +47,8 @@ export function liveReadings<T extends ComputerReadings>(
   return {
     ...readings,
     health: null,
-    orgs: readings.orgs.map((org) => ({ ...org, online: false })),
-    snapshot: readings.snapshot && { ...readings.snapshot, online: false }
+    orgs: readings.orgs.map(dropOrgItems),
+    snapshot: readings.snapshot && dropSnapshotItems(readings.snapshot),
+    ...(readings.otherOrgSnapshots ? { otherOrgSnapshots: [] } : {})
   }
 }

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { QuiboMachineHealth } from '../../../../shared/quibo/control-room-types'
+import type {
+  QuiboMachineHealth,
+  QuiboOrgSnapshot
+} from '../../../../shared/quibo/control-room-types'
 import { allMachinesTarget, liveReadings } from './quibo-computer-readings'
 import type { QuiboComputerConnection, QuiboComputerOption } from './quibo-shell-types'
 
@@ -64,6 +67,66 @@ describe('liveReadings', () => {
     ],
     snapshot: null
   }
+
+  it('leaves nothing to count or act on once the computer is not connected', () => {
+    const ticket = { cardId: 'T-1', ticketId: 't1', ticketTitle: 'One' }
+    const snapshot: QuiboOrgSnapshot = {
+      org: readings.orgs[0],
+      online: true,
+      error: null,
+      actorKind: 'person',
+      notionConnected: false,
+      notionDataSourceName: null,
+      tickets: [
+        {
+          id: 't1',
+          number: 1,
+          cardId: 'T-1',
+          title: 'One',
+          body: '',
+          status: 'needs-approval',
+          reason: null,
+          workflowName: null,
+          updatedAt: ''
+        }
+      ],
+      approvals: [
+        {
+          ...ticket,
+          id: 'a1',
+          kind: 'merge',
+          summary: '',
+          createdAt: '',
+          status: 'pending',
+          canDecide: true
+        }
+      ],
+      claims: [
+        {
+          ...ticket,
+          machineId: 'm1',
+          machineName: 'mini',
+          role: 'Builder',
+          claimedAt: '',
+          expiresAt: '',
+          status: 'running'
+        }
+      ],
+      machines: [],
+      projects: [],
+      syncedAt: ''
+    }
+    for (const connection of ['connecting', 'offline'] as const) {
+      const live = liveReadings(connection, {
+        ...readings,
+        snapshot,
+        otherOrgSnapshots: [snapshot]
+      })
+      expect(live.otherOrgSnapshots).toEqual([])
+      expect(live.snapshot).toMatchObject({ online: false, tickets: [], approvals: [], claims: [] })
+      expect(live.orgs[0]).toMatchObject({ name: 'Acme', needsYouCount: 0, openTasksCount: 0 })
+    }
+  })
 
   it('drops health and engine status unless the computer is connected', () => {
     expect(liveReadings('connected', readings)).toBe(readings)
