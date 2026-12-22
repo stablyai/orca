@@ -187,6 +187,10 @@ export function collectIdentifierOccurrencesInTree(
       if (!node || !isReferenceIdentifierNode(node)) {
         continue
       }
+      // `save` and `save!` are two Ruby methods.
+      if (grammarId === 'ruby' && node.text !== symbolName) {
+        continue
+      }
       hits.push({
         line: row + 1,
         column: col + 1,

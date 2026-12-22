@@ -40,3 +40,12 @@ declare module 'monaco-editor/esm/vs/editor/standalone/browser/standaloneService
 declare module 'monaco-editor/esm/vs/platform/label/common/label.js' {
   export const ILabelService: unknown
 }
+
+declare module 'monaco-editor/esm/vs/editor/common/core/wordHelper.js' {
+  export function getWordAtText(
+    column: number,
+    wordDefinition: RegExp,
+    text: string,
+    textOffset: number
+  ): { word: string } | null
+}
