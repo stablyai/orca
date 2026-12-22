@@ -12,17 +12,15 @@ import {
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
 import {
-  clearGuestViewportMetrics,
-  canRestoreGuestMetrics,
   readGuestDeviceMetricsEpoch,
-  sendGuestCdpCommand,
+  sendGuestViewportOverride,
   viewerOwnsViewport
 } from '../../../cdp/debugger/guest-cdp-command'
+import { canRestoreGuestMetrics } from '../../../cdp/debugger/guest-cdp-metrics'
+import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
-import {
-  BrowserManagerAgentViewport,
-  type ApplyViewportOptions
-} from './browser-manager-agent-viewport'
+import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
+import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-state'
 
 // Renderer answers on the next animation frame (~16ms); cap waits for throttled or hidden windows.
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
@@ -73,7 +71,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
               this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
                 keepUserAgent:
                   transient || this.agentViewportByTabId.get(browserPageId)?.keepUserAgent,
-                metricsOnly: !transient
+                metrics: transient ? undefined : 'only'
               })
             return (await restore()) || (current() && restore())
           }).catch(() => false)
@@ -208,8 +206,9 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     browserTabId: string,
     override: BrowserViewportOverride | null,
     expectedWebContentsId: number | undefined,
-    { errors, keepUserAgent, metricsOnly, identityPreset = override }: ApplyViewportOptions = {}
+    options: ApplyViewportOptions = {}
   ): Promise<boolean> {
+    const { errors, keepUserAgent, metrics, identityPreset = override, onMetricsApplied } = options
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (!webContentsId || webContentsId !== expectedWebContentsId) {
       errors?.push('The page was replaced or closed')
@@ -248,16 +247,10 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
       this.runViewportEmulationStep(browserTabId, name, send, errors)
     const metricsApplied =
+      metrics === 'preserve' ||
       viewerOwnsViewport(guest) ||
       (await step('device metrics', () =>
-        override
-          ? sendGuestCdpCommand(guest, 'Emulation.setDeviceMetricsOverride', {
-              width: override.width,
-              height: override.height,
-              deviceScaleFactor: override.deviceScaleFactor,
-              mobile: override.mobile
-            })
-          : clearGuestViewportMetrics(guest)
+        sendGuestViewportOverride(guest, override, onMetricsApplied)
       ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
@@ -269,15 +262,18 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       )
     }
     // A viewer changes only metrics. Leave newer touch and identity settings alone on disconnect.
-    if (metricsOnly) {
+    if (metrics === 'only') {
       return metricsApplied
     }
-    const touchApplied = await step('touch emulation', () =>
-      dbg.sendCommand(
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(override?.mobile === true)
-      )
-    )
+    const touchApplied =
+      metricsApplied &&
+      (await step('touch emulation', () =>
+        sendDebuggerCommand(
+          dbg,
+          'Emulation.setTouchEmulationEnabled',
+          touchEmulationParams(override?.mobile === true)
+        )
+      ))
     if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {
       return false
     }

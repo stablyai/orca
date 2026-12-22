@@ -5,6 +5,25 @@ import type {
   BrowserViewportScrollState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
+/** A user pick drops an agent's size, a load keeps it, an agent's holds it, a reset restores the pane's. */
+export type BrowserViewportOverrideSource = 'user' | 'load' | 'agent' | 'reset'
+
+export type BrowserViewportOverrideOptions = {
+  source?: BrowserViewportOverrideSource
+  errors?: string[]
+  /** With source 'agent': keep the page's user agent, as `set device` sets its own. */
+  keepUserAgent?: boolean
+}
+
+export type ApplyViewportOptions = {
+  errors?: string[]
+  keepUserAgent?: boolean
+  metrics?: 'only' | 'preserve'
+  onMetricsApplied?: (epoch: number) => void
+  /** Transient sizes leave the held preset's mobile identity unchanged. */
+  identityPreset?: BrowserViewportOverride | null
+}
+
 type ViewportPresetState = {
   guestWebContentsId: number
   requested: BrowserViewportOverride | null
@@ -114,6 +133,32 @@ export abstract class BrowserManagerViewportScrollState {
       canScrollAxis(deltaX, state.scrollLeft, state.maxScrollLeft) ||
       canScrollAxis(deltaY, state.scrollTop, state.maxScrollTop)
     )
+  }
+
+  protected recordViewportRequest(
+    browserTabId: string,
+    guestId: number | undefined,
+    override: BrowserViewportOverride | null,
+    remote: boolean
+  ): void {
+    const previous = this.viewportPresetByTabId.get(browserTabId)
+    if (guestId !== undefined) {
+      // Keep a legacy size until a replacement succeeds. Remote requests also need final authorization.
+      const retainCurrent = remote || this.transientAgentViewportTabIds.has(browserTabId)
+      const prior = previous?.guestWebContentsId === guestId ? previous : undefined
+      this.viewportPresetByTabId.set(browserTabId, {
+        guestWebContentsId: guestId,
+        requested: retainCurrent ? (prior?.requested ?? null) : override,
+        applied: prior?.applied ?? null
+      })
+    }
+    // Discard stale wheel bounds until the renderer re-reports them; a same-size request never would.
+    if (
+      previous?.requested?.width !== override?.width ||
+      previous?.requested?.height !== override?.height
+    ) {
+      this.viewportScrollStateByTabId.delete(browserTabId)
+    }
   }
 
   protected recordAppliedViewportOverride(

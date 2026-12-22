@@ -1,4 +1,8 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
+import {
+  beginGuestMetricsWrite,
+  bumpGuestDeviceMetricsEpoch,
+  readGuestDeviceMetricsEpoch
+} from './guest-cdp-metrics'
 import {
   guestOwner,
   prepareGuestCdpInput,
@@ -10,6 +14,7 @@ import {
 import { isEmbedderSizedScreencastGuest } from '../screencast/browser-screencast-guest-view-limit'
 import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
 import type { WebContents } from 'electron'
+import type { BrowserViewportOverride } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import {
@@ -37,40 +42,7 @@ const VIEWPORT_CHANGING_CDP_METHODS: ReadonlySet<string> = new Set([
   'Emulation.clearDeviceMetricsOverride'
 ])
 
-// Tracks every viewport/device-metrics mutation on a guest so screencast caches invalidate across writers.
-type MetricsWrites = { attempt: number; effective: number; pending: number; resume?: () => void }
-const guestDeviceMetricsEpoch = new WeakMap<WebContents, MetricsWrites>()
-
-export function readGuestDeviceMetricsEpoch(guest: WebContents): number {
-  return guestDeviceMetricsEpoch.get(guest)?.attempt ?? 0
-}
-
-// Defer at most one restore without blocking the manager queue or inheriting a CDP caller's scope.
-export function canRestoreGuestMetrics(
-  guest: WebContents,
-  epoch: number,
-  resume: () => void
-): boolean {
-  const writes = guestDeviceMetricsEpoch.get(guest)
-  if (!writes || writes.effective > epoch || !writes.pending) {
-    return !writes || writes.effective <= epoch
-  }
-  writes.resume = AsyncLocalStorage.bind(resume)
-  return false
-}
-
-export function bumpGuestDeviceMetricsEpoch(guest: WebContents): number {
-  const writes = beginGuestMetricsWrite(guest)
-  writes.effective = writes.attempt
-  return writes.attempt
-}
-
-function beginGuestMetricsWrite(guest: WebContents): MetricsWrites {
-  const writes = guestDeviceMetricsEpoch.get(guest) ?? { attempt: 0, effective: 0, pending: 0 }
-  writes.attempt++
-  guestDeviceMetricsEpoch.set(guest, writes)
-  return writes
-}
+export { bumpGuestDeviceMetricsEpoch, readGuestDeviceMetricsEpoch }
 
 // The viewer still owns the size until Chromium confirms its final clear.
 export function viewerOwnsViewport(guest: WebContents): boolean {
@@ -84,12 +56,34 @@ export function viewerOwnsViewport(guest: WebContents): boolean {
   )
 }
 
+export function sendGuestViewportOverride(
+  guest: WebContents,
+  override: BrowserViewportOverride | null,
+  onMetricsApplied?: (epoch: number) => void
+): Promise<unknown> {
+  return sendGuestCdpCommand(
+    guest,
+    override ? 'Emulation.setDeviceMetricsOverride' : 'Emulation.clearDeviceMetricsOverride',
+    override
+      ? {
+          width: override.width,
+          height: override.height,
+          deviceScaleFactor: override.deviceScaleFactor,
+          mobile: override.mobile
+        }
+      : {},
+    undefined,
+    onMetricsApplied
+  )
+}
+
 /** Gate viewport and passthrough CDP commands against crashed guests. */
 export function sendGuestCdpCommand(
   guest: WebContents,
   method: string,
   params?: Record<string, unknown>,
-  sessionId?: string
+  sessionId?: string,
+  onMetricsApplied?: (epoch: number) => void
 ): Promise<unknown> {
   const send = (): Promise<unknown> => {
     // Check and send in one task: isCrashed flips in the task that removes the view.
@@ -159,22 +153,18 @@ export function sendGuestCdpCommand(
           'A connected viewer controls the page viewport.'
         )
       }
-      const writes = beginGuestMetricsWrite(guest)
-      const { attempt } = writes
-      writes.pending++
+      const write = beginGuestMetricsWrite(guest, method, onMetricsApplied)
       try {
-        const result = await changeOffscreenPageViewport(guest, () => {
+        return await changeOffscreenPageViewport(guest, () => {
           assertRemoteCliPageAccess(guest.id)
-          return submitViewportCommand(guest, method, params, send, sessionId)
+          // A revoked write can still need cleanup if Chromium confirms it after the deadline.
+          const submitted = submitViewportCommand(guest, method, params, send, sessionId).then(
+            write.confirm
+          )
+          return runDebuggerCommandWithTimeout(method, () => submitted)
         })
-        writes.effective = Math.max(writes.effective, attempt)
-        return result
       } finally {
-        if (--writes.pending === 0 && writes.resume) {
-          const resume = writes.resume
-          writes.resume = undefined
-          resume()
-        }
+        write.finish()
       }
     })
   }
