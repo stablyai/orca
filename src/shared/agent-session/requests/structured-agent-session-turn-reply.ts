@@ -5,7 +5,6 @@ import type {
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { isAgentSessionReplyBoundaryFrame } from '../journal/agent-session-reply-boundary'
 import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
-import { isStructuredAgentSessionCommandEntry } from './structured-agent-session-command-entry'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
@@ -53,23 +52,13 @@ function joinReplyParts(parts: readonly ReplyPart[]): string {
     .join('\n\n')
 }
 
-/** A person's message in the turn answers the questions before it, as in the chat's question card. */
-function isPersonMessage(body: AgentJournalItemBody): boolean {
-  return (
-    body.kind === 'message' &&
-    body.role === 'user' &&
-    body.from?.kind !== 'agent' &&
-    !isStructuredAgentSessionCommandEntry(body)
-  )
-}
-
 /** What a turn's end tells the request it answered, in one pass back over its rows. prose: its newest
  *  root prose (or the recovered step's newest raw prose when a post-boundary wakeup ended quietly).
  *  botProse: a bot's answer, all its root prose after the root agent's last non-teardown
  *  tool call (text before a call was commentary; a child's calls run beside the answer; completed
  *  trailing background-task teardown calls are transparent) less quiet-only messages; the newest of
  *  those when nothing else was said, so the turn stays quiet. A question asked without waiting is
- *  never commentary: until a person answers it in the turn, it stays in, wherever it was asked.
+ *  never commentary: it stays in, wherever it was asked.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
  *  are found it may stay false. */
@@ -81,7 +70,6 @@ export function structuredAgentSessionTurnReply(
   let stepProse = ''
   const parts: ReplyPart[] = []
   let hasAnswer = false
-  let personSpoke = false
   let settled = false
   let quiet = ''
   let answered = false
@@ -91,8 +79,8 @@ export function structuredAgentSessionTurnReply(
   const addPart = (said: string, question?: string): void => {
     parts.push({ text: stripQuietBotMarker(said).trim(), question })
   }
-  const addOpenQuestion = (item: AgentJournalRenderItem): void => {
-    const question = personSpoke ? undefined : questionAskedWithoutWaiting(item.body)
+  const addQuestion = (item: AgentJournalRenderItem): void => {
+    const question = questionAskedWithoutWaiting(item.body)
     const said = question === undefined ? '' : rootAssistantProse(item)
     if (said.trim()) {
       addPart(said, question)
@@ -112,9 +100,8 @@ export function structuredAgentSessionTurnReply(
     }
     seen = true
     const { body } = item
-    personSpoke ||= isPersonMessage(body)
     if (settled) {
-      addOpenQuestion(item)
+      addQuestion(item)
       continue
     }
     if (!toolsRan) {
@@ -134,7 +121,7 @@ export function structuredAgentSessionTurnReply(
       continue
     }
     if (answered) {
-      addOpenQuestion(item)
+      addQuestion(item)
       if (!prose) {
         const said = rootAssistantProse(item)
         if (said.trim()) {
@@ -162,13 +149,10 @@ export function structuredAgentSessionTurnReply(
           quiet ||= said
         } else if (teardown?.kind === 'lookup') {
           answered = true
-          addOpenQuestion(item)
+          addQuestion(item)
         } else {
-          const question = questionAskedWithoutWaiting(body)
-          if (question === undefined || !personSpoke) {
-            hasAnswer = true
-            addPart(said, question)
-          }
+          hasAnswer = true
+          addPart(said, questionAskedWithoutWaiting(body))
         }
       }
     }
