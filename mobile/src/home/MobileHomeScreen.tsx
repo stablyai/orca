@@ -247,6 +247,7 @@ export function MobileHomeScreen() {
                     onSeeAllAsks={seeAllAsks}
                     onOpenHost={openHost}
                     onOpenHostActions={openHostActions}
+                    onRemoveHost={setConfirmRemove}
                     onPairDesktop={pairDesktop}
                     onPastePairingCode={pastePairingCode}
                     onOpenSettings={openSettings}
@@ -331,7 +332,7 @@ export function MobileHomeScreen() {
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
-              botsBadge={data.bots.needsYou}
+              botsBadge={data.botAsks}
               activityBadge={data.activityNeedsYou}
               connectedHosts={data.connectedHosts}
               onSelect={selectTab}

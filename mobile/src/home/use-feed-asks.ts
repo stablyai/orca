@@ -28,10 +28,9 @@ export type FeedAsk =
     }
 
 /**
- * Feed's Needs you: chats stopped on a permission or a question, bot items whose bot asked something,
- * and people asking to use a bot, newest first. A chat that only finished its turn, or an item whose
- * question hasn't been read, has nothing to say, so it isn't listed. `askingBotIds` are the bots with a
- * row here: the strip marks exactly those.
+ * Everything waiting on you, newest first: chats stopped on a permission or a question, bot items that
+ * need you, and people asking to use a bot. Home reads it once, so Feed, the Bots tab and its badge can
+ * never disagree. `askingBotIds` are the bots with a row here: the strip marks exactly those.
  */
 export function useFeedAsks(input: {
   agents: readonly AgentListRow[]
@@ -52,15 +51,16 @@ export function useFeedAsks(input: {
   const listed = useMemo(() => {
     const asks: FeedAsk[] = []
     for (const row of agents) {
-      const ask = rowNeedsYou(row) ? feedAskLine(row.entry.agent, t) : null
-      if (ask) {
+      if (rowNeedsYou(row)) {
+        const ask = feedAskLine(row.entry.agent, t)
         asks.push({ kind: 'agent', key: row.key, at: row.timeAt, row, ask })
       }
     }
     for (const bot of askingBots) {
       for (const item of itemsByBot.get(bot.key) ?? []) {
-        const question = itemQuestionLine(item, t)
-        if (question && !isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)) {
+        // An item set to Needs you without a question still waits; its title says what on.
+        const question = itemQuestionLine(item, t) || item.title
+        if (!isBotItemSnoozed(item, now) && !isActivityItemCleared(clears, bot, item)) {
           const key = `${bot.key}\nitem:${item.uid}`
           asks.push({ kind: 'item', key, at: botItemActivityAt(item, now), bot, item, question })
         }

@@ -3193,10 +3193,6 @@
       "pairComputer": "Pareie um computador para ver os bots dele aqui.",
       "needsNewerOrca": "Os bots precisam de uma versão mais recente.",
       "search": "Buscar bots",
-      "filterNeedsYou": "Só o que precisa de você",
-      "filterPaused": "Pausados",
-      "filterPausedLabel": "Mostrar bots pausados",
-      "clearSearchAndFilters": "Limpar busca e filtros",
       "newGroupOn": "Novo grupo em",
       "new": "Novo bot ou grupo",
       "loading": "Carregando bots…",
@@ -3206,7 +3202,10 @@
       "pairTitle": "Bots no celular",
       "firstBody": "Escolha um modelo ou descreva o que você quer que o bot faça.",
       "discoveryFailed": "Não foi possível carregar os servidores de {{host}}.",
-      "readFailed": "Não foi possível carregar os bots de {{host}}."
+      "readFailed": "Não foi possível carregar os bots de {{host}}.",
+      "invites": "Convites",
+      "cantReachMany": "Não foi possível acessar {{count}} computadores. Os bots deles aparecem quando eles voltarem.",
+      "allBots": "Todos os bots"
     },
     "bottomBar": {
       "newWorkspace": "Novo espaço de trabalho"
@@ -3258,7 +3257,6 @@
       "nothingNeedsYou": "Nada precisa de você",
       "moreInSessions": "Mais {{count}} em Sessões",
       "ask": {
-        "question": "Tem uma pergunta para você",
         "plan": "Plano pronto para sua revisão",
         "runProgram": "Quer executar {{program}}",
         "runCommand": "Quer executar um comando",
