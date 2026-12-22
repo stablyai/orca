@@ -41,7 +41,7 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
      *  prompt, and per watch for a link that kept an adopted turn. */
     turnOpener: (sessionId: string) => AgentJournalRenderItem | null
     /** The turn-opening message behind an open async question, kept once its turn ends. */
-    asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
+    asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
     /** Keeps (or, with undefined, clears) the adopted turn's opener on the link. */
     turnStartedAt?: (sessionId: string) => number | null
     keepAdoptedTurn: (

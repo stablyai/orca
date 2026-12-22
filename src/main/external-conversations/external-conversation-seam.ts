@@ -8,7 +8,7 @@ import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
-import { openAsyncQuestionForConversation } from './external-conversation-async-questions'
+import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
 import {
   ChatDeliveries,
@@ -129,7 +129,9 @@ export class ExternalConversationSeam {
 
   /** Single-chat check for a still-open async question (in-memory first, one point read at rest). */
   openAsyncQuestion = (host: ExternalConversationHost, key: ConversationKey, promptId?: string) =>
-    openAsyncQuestionForConversation(host, this.deps.store, key, this.abort.signal, promptId)
+    aq.openAsyncQuestionForConversation(host, this.deps.store, key, this.abort.signal, promptId)
+  warmCloudPrompts = (host: ExternalConversationHost) =>
+    aq.warmCloudAsyncQuestions(host, this.deps.store, this.abort.signal)
 
   /** Receipted like a send, so a retried delivery never cancels twice. */
   cancel(

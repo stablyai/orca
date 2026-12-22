@@ -261,7 +261,7 @@ export class ConversationEvents {
     // Never emit a previous turn's open question once a newer turn has opened (e.g. a typed reply
     // after restart while its user message is still pending delivery).
     const turnOpener = this.deps.turnOpener(linked.link.sessionId)
-    const askOpener = this.deps.asyncQuestionOpener?.(linked.link.sessionId)
+    const askOpener = this.deps.asyncQuestionOpener(linked.link.sessionId)
     if (turnOpener && askOpener && turnOpener.itemId !== askOpener.itemId) {
       return
     }

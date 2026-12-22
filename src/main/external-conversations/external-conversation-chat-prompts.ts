@@ -15,7 +15,8 @@ import { formatConnectorApprovalSummary } from './external-conversation-approval
 import {
   answerAsyncQuestion,
   isAsyncQuestionPrompt,
-  pendingAsyncQuestionPrompt
+  pendingAsyncQuestionPrompt,
+  restoredAsyncQuestion
 } from './external-conversation-async-questions'
 export { isAsyncQuestionPrompt }
 import { refusalOf } from './external-conversation-chain'
@@ -232,7 +233,9 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
     pendingPrompts: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.actionablePrompts ?? [],
     openAsyncQuestionId: (sessionId: string) =>
-      currentChat(chats)?.readStatusSummary?.(sessionId)?.awaitsQuestion?.itemId ?? null,
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.awaitsQuestion?.itemId ??
+      restoredAsyncQuestion(currentChat(chats), sessionId)?.itemId ??
+      null,
     turnOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
     asyncQuestionOpener: (sessionId: string) =>

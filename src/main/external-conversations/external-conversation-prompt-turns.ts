@@ -28,7 +28,7 @@ export class PromptTurns {
     private readonly deps: {
       promptsAudience: () => boolean
       turnOpener: (sessionId: string) => AgentJournalRenderItem | null
-      asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
+      asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
       pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
       keepAdoptedTurn: (
         linked: LinkedConversation,
@@ -77,9 +77,7 @@ export class PromptTurns {
     }
     const asyncQuestion = isAsyncQuestionPrompt(prompt)
     const opener = asyncQuestion
-      ? this.deps.asyncQuestionOpener
-        ? this.deps.asyncQuestionOpener(link.sessionId)
-        : this.deps.turnOpener(link.sessionId)
+      ? this.deps.asyncQuestionOpener(link.sessionId)
       : this.deps.turnOpener(link.sessionId)
     const deliveryConv =
       opener?.body.kind === 'message' ? opener.body.connectorDelivery?.conversation : undefined

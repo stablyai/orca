@@ -8,11 +8,17 @@ import { formatAskAnswer } from '../../shared/native-chat/input/questions/native
 import { refusalOf } from './external-conversation-chain'
 import { currentChat, type ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationHost } from './external-conversation-host'
-import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
+import {
+  allLinks,
+  findLink,
+  type ExternalConversationLinkStore
+} from './external-conversation-links'
 import { refused, type ConversationKey, type Delivery } from './external-conversation-types'
 import { connectorWireId } from './external-conversation-wire-id'
 
 const claimedAsync = new WeakMap<ConversationChat, Map<string, string>>()
+const restoredAsync = new WeakMap<ConversationChat, Map<string, AgentSessionAwaitedQuestion>>()
+const warmedChats = new WeakSet<ConversationChat>()
 const optionWireId = (index: number): string => String(index + 1)
 
 export function isAsyncQuestionPrompt(
@@ -35,6 +41,14 @@ function unclaimedSinglePick(
     : null
 }
 
+export function restoredAsyncQuestion(chat: ConversationChat | null, sessionId: string) {
+  if (chat?.publishedWork?.(sessionId)) {
+    restoredAsync.get(chat)?.delete(sessionId)
+    return undefined
+  }
+  return chat ? restoredAsync.get(chat)?.get(sessionId) : undefined
+}
+
 export function pendingAsyncQuestionPrompt(
   chat: ConversationChat | null,
   sessionId: string
@@ -42,7 +56,7 @@ export function pendingAsyncQuestionPrompt(
   const q = unclaimedSinglePick(
     chat,
     sessionId,
-    chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+    chat?.readStatusSummary?.(sessionId)?.awaitsQuestion ?? restoredAsyncQuestion(chat, sessionId)
   )
   return q
     ? {
@@ -65,7 +79,8 @@ export function pendingAsyncQuestionPrompt(
 export async function readOpenAsyncQuestion(
   chat: ConversationChat | null,
   sessionId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onError?: () => void
 ) {
   const live = unclaimedSinglePick(
     chat,
@@ -85,11 +100,71 @@ export async function readOpenAsyncQuestion(
       { sessionId, operation: { kind: 'status-state', currentFence: conv.currentFence } },
       { signal }
     )
-    .catch(() => null)
+    .catch(() => {
+      onError?.()
+      return null
+    })
   const q = point?.kind === 'status-state' ? point.status.summary.openAsyncQuestion : undefined
   return structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough)
     ? unclaimedSinglePick(chat, sessionId, q)
     : null
+}
+
+/** Once per start, warms at-rest Slack/Discord open questions in the journal worker before hello snapshot. */
+export async function warmCloudAsyncQuestions(
+  host: ExternalConversationHost,
+  store: ExternalConversationLinkStore,
+  signal: AbortSignal
+): Promise<void> {
+  const chat = signal.aborted
+    ? null
+    : (currentChat(host.chat) ?? (await host.chat?.ensure().catch(() => null)))
+  if (!chat || warmedChats.has(chat) || signal.aborted) {
+    return
+  }
+  warmedChats.add(chat)
+  const ids = [
+    ...new Set(
+      [...allLinks(store)].flatMap(({ link: l }) =>
+        l.source === 'slack' || l.source === 'discord' ? [l.sessionId] : []
+      )
+    )
+  ]
+  if (ids.length === 0) {
+    return
+  }
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(2_000)])
+  const found = new Map<string, AgentSessionAwaitedQuestion>()
+  let next = 0
+  let done = 0
+  let failed = 0
+  await Promise.all(
+    Array.from({ length: Math.min(4, ids.length) }, async () => {
+      while (!deadline.aborted && next < ids.length) {
+        const sid = ids[next++]!
+        const q = await readOpenAsyncQuestion(
+          chat,
+          sid,
+          deadline,
+          () => void (!deadline.aborted && failed++)
+        )
+        if (q && !chat.publishedWork?.(sid)) {
+          found.set(sid, q)
+        }
+        if (!deadline.aborted) {
+          done++
+        }
+      }
+    })
+  )
+  if (found.size > 0) {
+    restoredAsync.set(chat, found)
+  }
+  if (!signal.aborted && (done < ids.length || failed > 0)) {
+    console.warn(
+      `[connectors] startup async question warm incomplete (${done}/${ids.length}, errors=${failed})`
+    )
+  }
 }
 
 /** Single-conversation open async question lookup for a pre-restart tap (no startup scan). */

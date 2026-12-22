@@ -143,7 +143,7 @@ export type ConversationEventsDeps = {
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   /** The turn-opening message behind an open async question, kept once its turn ends. */
-  asyncQuestionOpener?: (sessionId: string) => AgentJournalRenderItem | null
+  asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
