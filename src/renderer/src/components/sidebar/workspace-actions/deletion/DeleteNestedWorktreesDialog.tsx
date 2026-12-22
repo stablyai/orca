@@ -122,9 +122,11 @@ export function DeleteNestedWorktreesDialog({
       (repo) =>
         repo.id === repoId && canonicalExecutionHostId(getRepoExecutionHostId(repo)) === listingHost
     )
+    const serverRepo =
+      owners.length === 1 ? owners[0] : owners.find((repo) => getRepoSshConnectionId(repo) === null)
     const connectionId =
       getSshTargetIdForExecutionHost(owner.hostId) ??
-      (owners.length === 1 ? getRepoSshConnectionId(owners[0]) : undefined)
+      (serverRepo && getRepoSshConnectionId(serverRepo))
     const nestedRows = plan.slice(0, -1).flatMap((item) => {
       const row = getWorktreeOnHostFromState(state, `${repoId}::${item.path}`, hostId)
       return row ? [row] : []
