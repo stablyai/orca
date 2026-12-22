@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
@@ -12,10 +12,14 @@ import {
   type WorkspaceSeed
 } from './worktree-card-slot-fixture-seeds'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 it('shows a waiting agent on a one-line card even when agent lists are set to stay open', () => {
-  const now = Date.now()
+  const now = Date.UTC(2026, 0, 5, 12)
+  vi.useFakeTimers({ now })
   const seed: WorkspaceSeed = {
     id: 'worker',
     name: 'Test the restore',
