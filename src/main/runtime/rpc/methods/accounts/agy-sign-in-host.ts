@@ -98,11 +98,14 @@ export function createAgySignInHost(
       }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null
       await loginChange.forgetAgyLoginRead()
-      if (completedIntent === 'changeAccount') {
-        await selection.saveCurrent()
+      try {
+        if (completedIntent === 'changeAccount') {
+          await selection.saveCurrent()
+        }
+      } finally {
+        await reconcileAgyLoginWatchAfterInAppSignIn()
+        void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
       }
-      await reconcileAgyLoginWatchAfterInAppSignIn()
-      void loginChange.refreshAntigravityUsageAfterSignIn(runtime, outgoing)
     },
     afterFailedSignIn: () => loginChange.forgetAgyLoginRead()
   }

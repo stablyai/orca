@@ -115,7 +115,7 @@ export type AntigravityChatSignInHost = {
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
   beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
-   *  added account is saved before the flow ends. */
+   *  added account is saved before the flow ends; a rejection (that save failed) ends it failed. */
   signedIn(intent: AntigravityChatSignInIntent): Promise<void> | void
   /** Runs before the sign-in hold releases when `agy` was spawned and exited without completing. */
   afterFailedSignIn?: () => Promise<void> | void

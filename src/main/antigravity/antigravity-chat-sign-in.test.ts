@@ -252,3 +252,35 @@ it('lets only the starting client wait, and answers signedIn once the added acco
   expect((await finished).flow?.phase).toBe('signedIn')
   expect(order).toEqual(['saved', 'answered'])
 })
+
+it('ends failed, not signedIn, when the account it signed in is not saved', async () => {
+  await vi.waitFor(() => expect(antigravitySignInHoldsNativeLogin()).toBe(false))
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const owner = 'cli-owner'
+  const proc = fakeAgy()
+  agy.queue = [proc]
+  agy.args = []
+  const signedIn = vi.fn(async () => {
+    throw new Error('The account vault could not be written.')
+  })
+  const { flowId } = startAntigravityChatSignIn(
+    { agy: async () => ({ command: 'agy', env: {} }), signedIn },
+    owner,
+    'changeAccount'
+  )
+  await vi.waitFor(() => expect(agy.args).toHaveLength(1))
+  proc.stdout.write(`Open this link in a browser to log in with Google:\n${LINK}\n`)
+  await vi.waitFor(() => expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe('waiting'))
+  await completeAntigravityChatSignIn(owner, flowId, '4/0AeanS0secretCode12345')
+  const finished = waitAntigravityChatSignIn(
+    owner,
+    flowId,
+    readAntigravityChatSignInStatus(owner).revision
+  )
+  proc.emit('close', 0, null)
+
+  expect((await finished).flow).toMatchObject({
+    phase: 'failed',
+    error: expect.stringContaining('The account vault could not be written.')
+  })
+})

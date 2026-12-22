@@ -66,16 +66,11 @@ const agySignInHost = (runtime: OrcaRuntimeService, intent?: string) =>
 // so launches don't restore the one signed in over.
 let selectionSignedInOver: { flowId: string; replacing: string | null } | null = null
 
-/** Keeps agy's current login among the saved accounts, so adding another can't lose it; a host
- *  signed out has nothing to save. */
+/** Keeps agy's current login among the saved accounts, so adding another can't lose it. */
 async function saveCurrentAgyLogin(): Promise<void> {
   const replacing = selectionSignedInOver?.replacing ?? undefined
   selectionSignedInOver = null
-  try {
-    await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
-  } catch (error) {
-    console.warn("[antigravity] agy's current login wasn't saved:", error)
-  }
+  await (await getAntigravityAccountService({ runtime: 'host' })).addCurrentAccount({ replacing })
 }
 
 /** The caller a sign-in belongs to, as its transport proved it; one it can't name gets none. */

@@ -150,7 +150,17 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       publish(current, { phase: 'failed', ...failure })
     }
   } catch (error) {
-    if (!current.ended.signal.aborted) {
+    const { value } = antigravityChatSignIn.get()
+    if (signedIn && value.flow?.flowId === current.id) {
+      // The account agy signed in to wasn't saved, so the flow ends failed rather than signedIn.
+      const reason = error instanceof Error ? error.message : String(error)
+      console.warn('[antigravity] agy signed in, but the account was not saved:', reason)
+      const failed = `Antigravity signed in, but Orca couldn't save the account: ${reason}`
+      antigravityChatSignIn.set({
+        ...value,
+        flow: { ...value.flow, phase: 'failed', error: failed }
+      })
+    } else if (!current.ended.signal.aborted) {
       const message =
         (!host.profile && error instanceof Error && error.message) || signInFailure.SIGN_IN_FAILED
       console.warn('[antigravity] agy sign-in failed:', message)
