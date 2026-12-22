@@ -23,11 +23,8 @@ export type ActivityInboxSnoozeCommands = {
 
 function isAdmissibleSnoozeTarget(target: ActivityInboxSnoozeTarget): boolean {
   return (
-    typeof target.bot.hostId === 'string' &&
     target.bot.hostId.length > 0 &&
-    typeof target.bot.id === 'string' &&
     target.bot.id.length > 0 &&
-    typeof target.item.uid === 'string' &&
     target.item.uid.length > 0 &&
     isOpenBotItemStatus(target.item.status) &&
     !isBotHostDown(target.bot.hostId)

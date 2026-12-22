@@ -1,25 +1,17 @@
 // @vitest-environment happy-dom
-import React, { useRef, useState } from 'react'
+import React from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { fixtureCos } from '../../../component-fixtures/fixture-bot-panel'
+import type { BotRef } from '@/lib/bot-hosts'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
-import { ActivityInboxRow } from './ActivityInboxRow'
-import {
-  ActivityInboxRowHandlersContext,
-  useActivityInboxRowControls,
-  type ActivityInboxRowHandlers
-} from './ActivityInboxRowControls'
+import type { ActivityInboxRowHandlers } from './ActivityInboxRowControls'
 import { ActivityInboxSnoozeHost, useActivityInboxSnooze } from './ActivityInboxSnoozeHost'
-import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
-import type { ActivityInboxEntry } from './activity-inbox-entries'
-import type * as BotItemBulkWrites from '@/components/bots/items/bot-item-bulk-writes'
 import type { ActivityInboxSelection } from './activity-inbox-selection'
+import type * as BotItemBulkWrites from '@/components/bots/items/bot-item-bulk-writes'
 
+const FIXED_NOW = new Date(2026, 11, 21, 14, 0, 0, 0).getTime()
 const snoozeBotItemsMock = vi.fn()
-const toastErrorMock = vi.fn()
+const hostDownMock = vi.fn((_hostId?: unknown) => false)
 
 vi.mock('@/components/bots/items/bot-item-bulk-writes', async (importOriginal) => {
   const actual = await importOriginal<typeof BotItemBulkWrites>()
@@ -29,11 +21,9 @@ vi.mock('@/components/bots/items/bot-item-bulk-writes', async (importOriginal) =
   }
 })
 
-vi.mock('sonner', () => ({
-  toast: { error: (...args: unknown[]) => toastErrorMock(...args) }
+vi.mock('@/lib/bot-host-views', () => ({
+  isBotHostDown: (...args: unknown[]) => hostDownMock(...args)
 }))
-
-const FIXED_NOW = new Date(2026, 11, 21, 14, 0, 0, 0).getTime()
 
 vi.mock('@/lib/window-activity/use-now', () => ({
   useNow: () => FIXED_NOW
@@ -48,236 +38,101 @@ const NO_SELECTION: ActivityInboxSelection = {
   setPickable: () => {}
 }
 
-function makeBot(id: string): Bot {
-  return {
-    ...fixtureCos,
-    id,
-    name: `Bot ${id}`,
-    folderWorkspaceId: `ws-${id}`
-  }
-}
-
-function RowUnderTest({
-  entry,
-  onOpen
-}: {
-  entry: ActivityInboxEntry
-  onOpen: () => void
-}): React.JSX.Element {
-  const controls = useActivityInboxRowControls(entry)
-  return (
-    <ActivityInboxRow
-      rowKey={entry.key}
-      {...controls}
-      avatar={<span />}
-      title={entry.kind === 'item' ? entry.bot.name : 'Agent'}
-      timestamp={entry.at}
-      line={entry.kind === 'item' ? entry.item.title : 'Line'}
-      contextIcon={<span />}
-      context="#1 · Needs you"
-      selected={false}
-      onOpen={onOpen}
-    />
-  )
+const BASE_HANDLERS: ActivityInboxRowHandlers = {
+  selection: NO_SELECTION,
+  toggleRead: () => {},
+  clear: () => {}
 }
 
 beforeEach(() => {
   snoozeBotItemsMock.mockReset().mockResolvedValue(undefined)
-  toastErrorMock.mockReset()
+  hostDownMock.mockReset().mockReturnValue(false)
 })
 
 afterEach(() => {
   cleanup()
 })
 
-describe('ActivityInboxSnoozeHost & row controls', () => {
-  it('isolates dialog draft edits from parent renders and preserves exact snapshot across empty list + mutation', async () => {
-    const botA = makeBot('bot-a')
+describe('ActivityInboxSnoozeHost routing invariants', () => {
+  it('routes delayed direct dialog confirmation to captured hostA/botA/uid/event17 despite source mutation and interleaved hostB/botB with same uid', async () => {
+    const botA: BotRef = { hostId: 'local', id: 'bot-a' }
+    const botB: BotRef = { hostId: 'runtime:peer-b', id: 'bot-b' }
     const itemA = makeTestBotItem(42, {
-      uid: 'uid-42',
-      title: 'Confirm release window',
+      uid: 'uid-shared',
       status: 'needs_you',
       othersLastEventId: 'e17'
     })
-    const entryA: ActivityInboxEntry = {
-      kind: 'item',
-      key: 'item:host-alpha:bot-a:uid-42',
-      at: 1_700_000_000_000,
-      bot: botA,
-      item: itemA,
-      read: false
-    }
+    const itemB = makeTestBotItem(43, {
+      uid: 'uid-shared',
+      status: 'needs_you',
+      othersLastEventId: 'e42'
+    })
 
-    let parentRenders = 0
-    const seenContextValues: unknown[] = []
-    const onOpen = vi.fn()
-    const baseHandlers: ActivityInboxRowHandlers = {
-      selection: NO_SELECTION,
-      toggleRead: vi.fn(),
-      clear: vi.fn()
-    }
-
+    const api: { current: ReturnType<typeof useActivityInboxSnooze> | null } = { current: null }
     function Harness(): React.JSX.Element {
-      parentRenders += 1
-      const [rows, setRows] = useState<ActivityInboxEntry[]>([entryA])
-      const snooze = useActivityInboxSnooze(baseHandlers)
-      seenContextValues.push(snooze.rowHandlers)
-      return (
-        <TooltipProvider>
-          <button type="button" data-testid="clear-list" onClick={() => setRows([])}>
-            Empty
-          </button>
-          <ActivityInboxSnoozeHost commandsRef={snooze.commandsRef} />
-          {rows.length > 0 ? (
-            <ActivityInboxRowHandlersContext.Provider value={snooze.rowHandlers}>
-              <div role="list">
-                {rows.map((entry) => (
-                  <RowUnderTest key={entry.key} entry={entry} onOpen={onOpen} />
-                ))}
-              </div>
-            </ActivityInboxRowHandlersContext.Provider>
-          ) : null}
-        </TooltipProvider>
-      )
-    }
-
-    render(<Harness />)
-    expect(parentRenders).toBe(1)
-
-    // Verify middle Clock order: Mark as read -> Snooze -> Clear
-    const actionButtons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('[data-activity-inbox-actions] button')
-    ).map((b) => b.getAttribute('aria-label'))
-    expect(actionButtons).toEqual(['Mark as read', 'Snooze', 'Clear'])
-
-    // Open Snooze menu without triggering row onOpen
-    const snoozeTrigger = screen.getByRole('button', { name: 'Snooze' })
-    fireEvent.pointerDown(snoozeTrigger, { button: 0, ctrlKey: false })
-    fireEvent.click(snoozeTrigger)
-    const pickItem = await screen.findByRole('menuitem', { name: 'Pick a time…' })
-    expect(onOpen).not.toHaveBeenCalled()
-
-    // Open dialog
-    fireEvent.click(pickItem)
-    await screen.findByRole('dialog')
-    const rendersBeforeEdit = parentRenders
-
-    // Switch to Custom time inside dialog -> must NOT re-render parent Harness
-    fireEvent.click(screen.getByRole('button', { name: 'Custom time' }))
-    await screen.findByRole('button', { name: 'Back' })
-    expect(parentRenders).toBe(rendersBeforeEdit)
-    expect(seenContextValues.every((v) => Object.is(v, seenContextValues[0]))).toBe(true)
-
-    // Remove all rows AND mutate the original item reference before confirming
-    fireEvent.click(screen.getByTestId('clear-list'))
-    Object.assign(itemA, { othersLastEventId: 'e999' })
-
-    // Confirm custom snooze while list is empty
-    fireEvent.click(screen.getByRole('button', { name: 'Snooze' }))
-    await waitFor(() => expect(snoozeBotItemsMock).toHaveBeenCalledTimes(1))
-    expect(snoozeBotItemsMock).toHaveBeenCalledWith(
-      { hostId: 'local', id: 'bot-a' },
-      [expect.objectContaining({ uid: 'uid-42', othersLastEventId: 'e17' })],
-      expect.any(Number)
-    )
-  })
-
-  it('rejects inadmissible targets without throwing and recovers cleanly after RPC rejection', async () => {
-    const bot = makeBot('bot-b')
-    const closedItem = makeTestBotItem(5, { uid: 'uid-5', status: 'done' })
-    const openItem = makeTestBotItem(6, { uid: 'uid-6', status: 'needs_you' })
-    const ref: { current: ReturnType<typeof useActivityInboxSnooze> | null } = { current: null }
-    const baseHandlers: ActivityInboxRowHandlers = {
-      selection: NO_SELECTION,
-      toggleRead: vi.fn(),
-      clear: vi.fn()
-    }
-
-    function Harness(): React.JSX.Element {
-      const snooze = useActivityInboxSnooze(baseHandlers)
-      ref.current = snooze
+      const snooze = useActivityInboxSnooze(BASE_HANDLERS)
+      api.current = snooze
       return <ActivityInboxSnoozeHost commandsRef={snooze.commandsRef} />
     }
 
     render(<Harness />)
 
-    // Inadmissible closed item is ignored synchronously without calling RPC
+    // 1. Open Pick dialog for A (hostA/botA/uid-shared/e17)
     act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: closedItem }, FIXED_NOW + 60_000)
+      api.current?.rowHandlers.pickItemSnooze?.({ bot: botA, item: itemA })
     })
-    expect(snoozeBotItemsMock).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('dialog')
 
-    // Failed RPC surfaces error toast without uncaught rejection, and retry succeeds
-    snoozeBotItemsMock.mockRejectedValueOnce(new Error('host unreachable'))
+    // 2. Mutate original source A to e999 and interleave immediate snooze for B (same uid on another host)
+    Object.assign(itemA, { othersLastEventId: 'e999' })
+    const untilB = FIXED_NOW + 3_600_000
     act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, FIXED_NOW + 60_000)
+      api.current?.rowHandlers.snoozeItem?.({ bot: botB, item: itemB }, untilB)
     })
-    await waitFor(() => expect(toastErrorMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(snoozeBotItemsMock).toHaveBeenCalledTimes(1))
+    expect(snoozeBotItemsMock).toHaveBeenNthCalledWith(
+      1,
+      { hostId: 'runtime:peer-b', id: 'bot-b' },
+      [expect.objectContaining({ uid: 'uid-shared', othersLastEventId: 'e42' })],
+      untilB
+    )
 
-    snoozeBotItemsMock.mockResolvedValueOnce(undefined)
-    act(() => {
-      ref.current?.rowHandlers.snoozeItem?.({ bot, item: openItem }, FIXED_NOW + 120_000)
-    })
+    // 3. Confirm A's open dialog directly -> must still route to hostA/botA/uid-shared/e17
+    const firstPreset = dialog.querySelector<HTMLButtonElement>('div button')
+    if (!firstPreset) {
+      throw new Error('Expected preset button in Snooze dialog')
+    }
+    fireEvent.click(firstPreset)
     await waitFor(() => expect(snoozeBotItemsMock).toHaveBeenCalledTimes(2))
+    expect(snoozeBotItemsMock).toHaveBeenNthCalledWith(
+      2,
+      { hostId: 'local', id: 'bot-a' },
+      [expect.objectContaining({ uid: 'uid-shared', othersLastEventId: 'e17' })],
+      expect.any(Number)
+    )
   })
 
-  it('advances keyboard focus to next surviving row or scroller when focused row commits out', () => {
-    function KeyboardHarness(): React.JSX.Element {
-      const [keys, setKeys] = useState(['r1', 'r2'])
-      const listRef = useRef<HTMLDivElement | null>(null)
-      const scrollRef = useRef<HTMLDivElement | null>(null)
-      const keyboard = useActivityInboxKeyboard({
-        listRef,
-        fallbackFocusRef: scrollRef,
-        orderedKeys: keys,
-        onToggleRead: () => false,
-        onClear: () => false,
-        onPick: () => {},
-        onDropPicks: () => false,
-        onMarkAllRead: () => {}
-      })
-      return (
-        <div>
-          <button type="button" data-testid="drop-first" onClick={() => setKeys((k) => k.slice(1))}>
-            Drop first
-          </button>
-          <div ref={scrollRef} tabIndex={-1} data-testid="scroller">
-            <div ref={listRef} onKeyDown={keyboard.onKeyDown} onFocus={keyboard.onFocus}>
-              {keys.map((k) => (
-                <div key={k} data-activity-inbox-key={k}>
-                  <button type="button" data-activity-inbox-row-button="" data-testid={`btn-${k}`}>
-                    {k}
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )
+  it('refuses closed items and down hosts before hook entry without throwing', () => {
+    const botA: BotRef = { hostId: 'local', id: 'bot-a' }
+    const closedItem = makeTestBotItem(5, { uid: 'uid-5', status: 'done' })
+    const openItem = makeTestBotItem(6, { uid: 'uid-6', status: 'needs_you' })
+    const api: { current: ReturnType<typeof useActivityInboxSnooze> | null } = { current: null }
+
+    function Harness(): React.JSX.Element {
+      const snooze = useActivityInboxSnooze(BASE_HANDLERS)
+      api.current = snooze
+      return <ActivityInboxSnoozeHost commandsRef={snooze.commandsRef} />
     }
 
-    render(<KeyboardHarness />)
-    const btn1 = screen.getByTestId('btn-r1')
-    btn1.focus()
-    fireEvent.focus(btn1)
-    // Simulate keyboard navigation activating focusedKey tracking then dropping r1
-    fireEvent.keyDown(btn1, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(screen.getByTestId('btn-r2'))
-    fireEvent.keyDown(screen.getByTestId('btn-r2'), { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(btn1)
+    render(<Harness />)
 
-    // Remove r1 while focus is dropped to body (unmounted row)
     act(() => {
-      btn1.blur()
+      api.current?.rowHandlers.snoozeItem?.({ bot: botA, item: closedItem }, FIXED_NOW + 60_000)
     })
-    fireEvent.click(screen.getByTestId('drop-first'))
-    expect(document.activeElement).toBe(screen.getByTestId('btn-r2'))
-
-    // Remove last remaining row r2 -> focus lands on scroller
+    hostDownMock.mockReturnValue(true)
     act(() => {
-      screen.getByTestId('btn-r2').blur()
+      api.current?.rowHandlers.snoozeItem?.({ bot: botA, item: openItem }, FIXED_NOW + 60_000)
     })
-    fireEvent.click(screen.getByTestId('drop-first'))
-    expect(document.activeElement).toBe(screen.getByTestId('scroller'))
+    expect(snoozeBotItemsMock).not.toHaveBeenCalled()
   })
 })

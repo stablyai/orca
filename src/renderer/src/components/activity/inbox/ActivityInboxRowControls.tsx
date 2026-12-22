@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostOffline } from '@/lib/bot-host-views'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from '@/components/bots/items/BotItemSnooze'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { ItemEntry } from './activity-inbox-bot-item-reads'
@@ -107,9 +106,8 @@ function SnoozeRowAction({
   entry: ItemEntry
   snoozeItem: (target: ActivityInboxSnoozeTarget, until: number | null) => void
   pickItemSnooze: (target: ActivityInboxSnoozeTarget) => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
-  const offline = useBotHostOffline(entry.bot.hostId)
   const [open, setOpen] = useState(false)
   const handedOffToDialogRef = useRef(false)
   const label = t('bots.items.snooze.menu', 'Snooze')
@@ -126,9 +124,6 @@ function SnoozeRowAction({
     }),
     [entry.bot.hostId, entry.bot.id, entry.item, snoozeItem, pickItemSnooze]
   )
-  if (offline) {
-    return null
-  }
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <Tooltip>

@@ -64,9 +64,10 @@ export function useActivityInboxKeyboard({
     const prev = prevOrderedKeysRef.current
     prevOrderedKeysRef.current = orderedKeys
     if (
+      prev === orderedKeys ||
       focusedKey === null ||
-      orderedKeys.includes(focusedKey) ||
-      (document.activeElement && document.activeElement !== document.body)
+      (document.activeElement && document.activeElement !== document.body) ||
+      orderedKeys.includes(focusedKey)
     ) {
       return
     }
@@ -115,6 +116,7 @@ export function useActivityInboxKeyboard({
     (event: React.KeyboardEvent<HTMLElement>) => {
       const target = event.target
       if (
+        event.defaultPrevented ||
         !(target instanceof Element) ||
         !listRef.current?.contains(target) ||
         event.metaKey ||
