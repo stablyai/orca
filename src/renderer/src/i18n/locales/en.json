@@ -17356,6 +17356,7 @@
             "473f18758e": "Source Control AI settings",
             "createPrIntentConfigureAi": "Add a commit message or configure Source Control AI settings.",
             "memberPushSkipped": "Committed locally. Another operation is running. Push when it finishes.",
+            "memberReviewChanged": "Repository changed. Refresh and review the changes before retrying.",
             "incompleteTaskIndex": "Source Control can’t show all changes. Reduce the change set and refresh before committing.",
             "createPrIntentReviewStaged": "Review the staged changes, then retry Create PR.",
             "createPrIntentGenerateFailed": "Could not generate a commit message. Add one and retry.",

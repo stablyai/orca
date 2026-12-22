@@ -257,14 +257,23 @@ it('refuses to replace a teammate’s commit fetched after the task reviewed its
   git(root, 'reset', '--hard', upstreamOid)
   git(root, 'commit', '-q', '--allow-empty', '-m', 'local')
 
-  await expect(
+  const push = async (upstreamName: string, oid: string) =>
     pushCompanionMember({
       store: companionStore(root),
       worktreeId: 'task-ws',
       memberRootPath: root,
       expectedStatus: await readStatusToken(root),
-      forceWithLease: { upstreamName: 'origin/topic', upstreamOid }
+      forceWithLease: { upstreamName, upstreamOid: oid }
     })
-  ).rejects.toThrow()
+
+  await expect(push('origin/topic', upstreamOid)).rejects.toThrow()
+  const current = git(remote, 'rev-parse', 'topic').trim()
+  git(root, 'branch', 'origin/topic', upstreamOid)
+  await expect(push('remotes/origin/topic', upstreamOid)).rejects.toThrow()
+  git(root, 'remote', 'add', 'remotes', remote)
+  await expect(push('remotes/origin/topic', current)).rejects.toThrow()
   expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('teammate')
+  git(root, 'remote', 'remove', 'remotes')
+  await push('remotes/origin/topic', current)
+  expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('local')
 })

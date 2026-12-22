@@ -1,4 +1,5 @@
 import {
+  memberReviewChangedError,
   requireCompleteMemberIndex,
   unchangedIndex,
   unchangedReview,
@@ -100,7 +101,7 @@ export function createCreatePrIntentRunSnapshot({
         !unchangedUpstream(initialUpstreamStatus, refreshed.upstreamStatus) ||
         !unchangedReview(initialEntries, refreshed.status.entries))
     ) {
-      throw new Error('Repository changed during review preparation')
+      throw memberReviewChangedError()
     }
     firstRead = false
     if (
@@ -111,7 +112,7 @@ export function createCreatePrIntentRunSnapshot({
         refreshed.upstreamStatus.behind !== 0 ||
         !unchangedIndex(latestStatusEntries, refreshed.status.entries))
     ) {
-      throw new Error('Repository changed during review preparation')
+      throw memberReviewChangedError()
     }
     latestStatusEntries = refreshed.status.entries
     latestUpstreamStatus = refreshed.upstreamStatus

@@ -64,6 +64,33 @@ function extractDestinationBranch(refspec: string, fallbackBranch: string): stri
   return dest || fallbackBranch
 }
 
+async function isDisambiguatedUpstream(
+  cwd: string,
+  sourceRef: string,
+  remote: string,
+  branch: string,
+  name: string
+): Promise<boolean> {
+  const destination = `${remote}/${branch}`
+  if (name !== `remotes/${destination}`) {
+    return false
+  }
+  // Git can add "remotes/" for a shadowing branch or tag. Never strip a real remote's name.
+  const [tracking, remotes] = await Promise.all([
+    runTaskFolderGit(cwd, [
+      'for-each-ref',
+      '--format=%(refname)%00%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)%00%(upstream:short)',
+      sourceRef
+    ]),
+    runTaskFolderGit(cwd, ['remote'])
+  ])
+  return (
+    tracking ===
+      [sourceRef, remote, `refs/heads/${branch}`, `refs/remotes/${destination}`, name].join('\0') &&
+    !remotes.split(/\r?\n/).some((candidate) => name.startsWith(`${candidate}/`))
+  )
+}
+
 export async function pushFoundCompanionMember(
   member: TaskFolderMemberCheckout,
   expectedStatus: string | undefined,
@@ -138,9 +165,17 @@ export async function pushFoundCompanionMember(
   if (forceWithLease && typeof forceWithLease === 'object') {
     const { upstreamName, upstreamOid } = forceWithLease
     if (
-      upstreamName !== `${effectiveRemote}/${destinationBranch}` ||
       !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(upstreamOid) ||
-      pushFlags.some((flag) => flag.startsWith('--force-with-lease'))
+      pushFlags.some((flag) => flag.startsWith('--force-with-lease')) ||
+      (upstreamName !== `${effectiveRemote}/${destinationBranch}` &&
+        (pushTarget ||
+          !(await isDisambiguatedUpstream(
+            member.checkoutPath,
+            sourceRef,
+            effectiveRemote,
+            destinationBranch,
+            upstreamName
+          ))))
     ) {
       throw new Error('The push destination changed. Refresh and review the remote branch.')
     }

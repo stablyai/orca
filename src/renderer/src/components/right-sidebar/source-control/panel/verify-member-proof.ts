@@ -76,6 +76,15 @@ export function reviewedPushLease(upstream: GitUpstreamStatus | undefined) {
   return { upstreamName: upstream.upstreamName, upstreamOid: upstream.upstreamOid }
 }
 
+export function memberReviewChangedError(): SyncRequiresReviewError {
+  return new SyncRequiresReviewError(
+    translate(
+      'auto.components.right.sidebar.SourceControl.memberReviewChanged',
+      'Repository changed. Refresh and review the changes before retrying.'
+    )
+  )
+}
+
 export function requireCompleteMemberIndex(status: GitStatusResult): void {
   // The staged supplement has its own cap. The host token can cover more files than the panel shows.
   if (status.didHitLimit) {
@@ -125,8 +134,6 @@ export async function verifyMemberProof(
           await getRuntimeGitUpstreamStatus(context, target.pushTarget)
         )))
   ) {
-    throw new SyncRequiresReviewError(
-      'Repository changed. Refresh and review the changes before retrying.'
-    )
+    throw memberReviewChangedError()
   }
 }
