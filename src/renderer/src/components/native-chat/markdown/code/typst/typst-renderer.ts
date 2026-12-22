@@ -12,6 +12,8 @@ const DRAW_TIMEOUT_MS = 5_000
 const DOWNLOAD_TIMEOUT_MS = 20_000
 // The loaded engine holds well over 100 MB, so it goes once nobody draws.
 const IDLE_MS = 60_000
+// How long a drawing nobody waits for may hold up others; stopping it reloads the engine.
+const UNWATCHED_MS = 1_000
 
 type Job = {
   key: string
@@ -30,6 +32,7 @@ let ready = false
 let current: { id: number; job: Job } | null = null
 let nextId = 0
 let timer: ReturnType<typeof setTimeout> | undefined
+let unwatched: ReturnType<typeof setTimeout> | undefined
 
 const keyOf = (source: string, look: TypstLook): string =>
   `${look.dark ? 'd' : 'l'}${look.widthPx}:${source}`
@@ -56,6 +59,22 @@ function finish(result: TypstResult, keep = true): void {
 function abandon(error: string, keep: boolean): void {
   stopWorker()
   finish({ error }, keep)
+}
+
+/** Stops the drawing under way once its viewers are gone and another block has waited a while. */
+function stopUnwatched(): void {
+  const job = current?.job
+  if (unwatched !== undefined || !job || job.viewers > 0 || queue.length === 0) {
+    return
+  }
+  unwatched = setTimeout(() => {
+    unwatched = undefined
+    if (ready && current?.job === job && job.viewers === 0 && queue.length > 0) {
+      abandon('nobody waits for it', false)
+    } else {
+      stopUnwatched()
+    }
+  }, UNWATCHED_MS)
 }
 
 function onMessage({ data }: MessageEvent<TypstWorkerResponse>): void {
@@ -146,6 +165,7 @@ export function drawTypst(
         queue.splice(place, 1)
         pending.delete(key)
       }
+      stopUnwatched()
     }
   }
 }
@@ -169,5 +189,6 @@ function queued(key: string, source: string, look: TypstLook): Job {
   pending.set(key, job)
   queue.push(job)
   drawNext()
+  stopUnwatched()
   return job
 }
