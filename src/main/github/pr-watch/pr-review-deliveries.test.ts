@@ -524,7 +524,7 @@ it('releases chat open while a saved bot review notice is still appending', asyn
         appendItem: vi.fn(async () => {
           appended.resolve()
           await release.promise
-          return false
+          throw new Error('fixture ended')
         })
       }
     }
@@ -539,7 +539,7 @@ it('releases chat open while a saved bot review notice is still appending', asyn
       await vi.waitFor(() => expect(openReturned).toBe(true))
     } finally {
       release.resolve()
-      await deliverPendingPullRequestEvents(input)
+      await expect(deliverPendingPullRequestEvents(input)).rejects.toThrow('fixture ended')
     }
   })
 })
