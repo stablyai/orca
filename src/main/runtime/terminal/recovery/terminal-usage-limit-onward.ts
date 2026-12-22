@@ -1,3 +1,4 @@
+import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -203,6 +204,7 @@ export async function moveLimitedTerminalPane(args: {
   pane: AutomaticSwitchTerminalPane
   account: string | null
   limit: AutomaticSwitchTerminalLimit
+  worker?: PaneRestartWorker
   mover: AutomaticPaneMover
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
   deadline: number
@@ -219,6 +221,7 @@ export async function moveLimitedTerminalPane(args: {
   }
   const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
     target,
+    worker: args.worker,
     deadline,
     now: deps.now,
     canContinue: args.canContinue,
@@ -230,7 +233,12 @@ export async function moveLimitedTerminalPane(args: {
   if (!moveResult.moved) {
     return { outcome: 'unmoved' }
   }
-  const remaining = Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))
+  if (moveResult.followupAccepted && args.worker?.stopStarted) {
+    await args.worker.workerBound
+  }
+  const remaining = args.worker?.dispatched
+    ? FOLLOWUP_MS
+    : Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))
   const accepted = moveResult.followupAccepted
     ? await withTimeoutResult(moveResult.followupAccepted, remaining)
     : null

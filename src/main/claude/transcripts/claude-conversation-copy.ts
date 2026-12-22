@@ -9,9 +9,9 @@ import { SYSTEM_DEFAULT_ACCOUNT_PIN } from '../../../shared/agent-accounts/agent
 import { isAgentSessionPreSpawnError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import {
   claudeLaunchAccountHome,
-  claudeLaunchPinTarget,
   followsDesktopClaudeSelection
 } from '../structured/launch/claude-launch-account'
+import { claudeLaunchPinTarget } from '../structured/launch/claude-launch-account-pin'
 import { claudeLastLaunchedHome } from '../structured/launch/claude-structured-launch-home'
 import { materializeClaudeConversationTranscript } from './claude-rewind-transcript'
 

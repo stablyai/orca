@@ -77,7 +77,8 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
   protected async resolvePaneOwnedResumeStartup(
     worktreeId: string,
     tab: RuntimeMobileSessionTerminalTab,
-    clientHint?: PaneResumeHint
+    clientHint?: PaneResumeHint,
+    reboot?: ResumedAgentSession
   ): Promise<PaneResumeStartup | Record<string, never> | undefined> {
     const stored = this.getPaneSleepingAgentRecord(worktreeId, tab)
     const stablePaneKey = makePaneKey(tab.parentTabId, tab.leafId)
@@ -111,6 +112,16 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
         ? stored
         : null
       : (fromHookRows ?? fromHint)
+    if (
+      reboot &&
+      (!record ||
+        record.origin === 'worktree-sleep' ||
+        record.restoreOnTabOpenOnly ||
+        record.agent !== reboot.agent ||
+        !agentProviderSessionsEqual(record.agent, record.providerSession, reboot.providerSession))
+    ) {
+      return undefined
+    }
     if (!record) {
       return undefined
     }

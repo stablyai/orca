@@ -136,7 +136,13 @@ export class TerminalUsageLimit {
         this.settledOutcomeKeys,
         change.paneKey,
         eligibleRow,
-        (entry) => this.handle(eligibleRow, adapter, failure, onward, isRestored, entry, warmRetry),
+        async (next) => {
+          next.dispatchId =
+            entry?.unhydrated && entry.stateStartedAt === next.stateStartedAt
+              ? entry.dispatchId
+              : this.deps.paneMover().paneRestartDispatchId?.(change.paneKey)
+          return this.handle(eligibleRow, adapter, failure, onward, isRestored, next, warmRetry)
+        },
         true
       )
     }
@@ -184,6 +190,9 @@ export class TerminalUsageLimit {
     const now = this.deps.now()
     const deadline = now + (this.deps.attemptTimeoutMs ?? WAIT)
     const limitedPty = terminal.paneForKey?.(paneKey)?.pty
+    const capture = this.deps.paneMover().capturePaneRestartWorker
+    const initial = capture && terminal.paneForKey?.(paneKey)
+    const worker = initial ? capture(initial) : undefined
     const resolved = await outcomes.findTerminalLimitPane(
       terminal,
       paneKey,
@@ -199,6 +208,14 @@ export class TerminalUsageLimit {
       if (resolved.timedOut && retryWarm) {
         void resolved.warm?.then((ready) => ready && retryWarm(entry)).catch(() => undefined)
       }
+      return UNMOVED
+    }
+    if (
+      initial &&
+      (initial.pty.ptyId !== pane.pty.ptyId ||
+        initial.pty.incarnationId !== pane.pty.incarnationId ||
+        initial.session?.id !== pane.session?.id)
+    ) {
       return UNMOVED
     }
     const onwardAccount = resolveTerminalOnwardAccount(pending ?? undefined, adapter, pane, account)
@@ -225,6 +242,8 @@ export class TerminalUsageLimit {
       this.deps.now() < deadline &&
       isTerminalPaneCurrent(this.deps, isAgentPaneIdlePhase, terminal, pane, entry.stateStartedAt)
     return continueLimitedTerminal({
+      dispatchId: entry.dispatchId,
+      worker: worker ?? capture?.(pane),
       inFlightMap: this.inFlightSwitchByProvider,
       pendingOnwardByPane: this.pendingOnwardByPane,
       row,

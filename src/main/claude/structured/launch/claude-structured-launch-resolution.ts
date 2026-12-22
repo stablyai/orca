@@ -2,10 +2,12 @@ import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   followsDesktopClaudeSelection,
-  claudeLaunchPinTarget,
-  prepareClaudeLaunchAccount,
-  withClaudeLaunchAccountPin
+  prepareClaudeTarget,
+  claudeTargetEnv,
+  claudeAccountProbe,
+  prepareClaudeLaunchAccount
 } from './claude-launch-account'
+import { claudeLaunchPinTarget } from './claude-launch-account-pin'
 import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
@@ -20,7 +22,6 @@ import {
 import type { ClaudeStructuredAuthPolicy } from '../../../claude-accounts/runtime-auth/claude-structured-auth-policy'
 import {
   claudeChildEnvAsync,
-  claudeProbeEnvAsync,
   resolveClaudeChildEnvSources,
   type ClaudeChildEnvSources,
   type ClaudeEnvDeps
@@ -45,10 +46,8 @@ import {
 } from './claude-structured-launch-home'
 import type { StructuredAgentLaunchPartResolver } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { claudeSessionIdForOrcaSession } from '../lifecycle/claude-structured-session-id'
-import {
-  pendingAgentSessionRewindFork,
-  type AgentSessionRewindFork
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { pendingAgentSessionRewindFork } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import { claudeRewindForkOptions } from './claude-rewind-fork-options'
 
 import type {
   ClaudeStructuredInvocation,
@@ -156,21 +155,19 @@ export function claudeStructuredLaunchPart(
     const sources = await resolveClaudeChildEnvSources(envDeps)
     const followDesktopSelection =
       !keptAccountHome && (await followsDesktopClaudeSelection(sources.overlay))
-    // Overlap the version probe with remaining launch preparation.
-    const probeEnv = await claudeProbeEnvAsync(sources)
     const pinTarget = claudeLaunchPinTarget(router, record.location.workspaceId)
-    const probeLaunch = {
-      command: sources.command,
-      prefixArgs: sources.prefixArgs,
+    const bound = basis.targetAccount
+      ? await prepareClaudeTarget(router, basis, sources, !!keptAccountHome, followDesktopSelection)
+      : undefined
+    const probeLaunch = await claudeAccountProbe(
+      sources,
       cwd,
-      env: await withClaudeLaunchAccountPin(
-        router,
-        probeEnv,
-        accountHome.path,
-        followDesktopSelection,
-        pinTarget
-      )
-    }
+      router,
+      accountHome.path,
+      followDesktopSelection,
+      bound,
+      pinTarget
+    )
     const launchFlags = resolveClaudeLaunchFlags(
       { ...deps, prepareVisuals: basis.visuals },
       record.sessionId,
@@ -223,7 +220,7 @@ export function claudeStructuredLaunchPart(
     const {
       command,
       prefixArgs,
-      env: baseEnv
+      env: invocationEnv
     } = await resolveClaudeStructuredInvocation(
       envDeps,
       (base) =>
@@ -240,13 +237,16 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    const accountRecipe = await prepareClaudeLaunchAccount(
-      router,
-      baseEnv,
-      accountHome.path,
-      followDesktopSelection,
-      pinTarget
-    )
+    const baseEnv = bound ? claudeTargetEnv(invocationEnv, bound) : invocationEnv
+    const accountRecipe =
+      bound ??
+      (await prepareClaudeLaunchAccount(
+        router,
+        baseEnv,
+        accountHome.path,
+        followDesktopSelection,
+        pinTarget
+      ))
     const launchHome = accountRecipe.home
     // Read the config of the account directory the spawn pins, as session acquisition does.
     const launchEnv = { ...baseEnv, ...claudeConfigDirEnvPatch(launchHome, { env: baseEnv }) }
@@ -321,13 +321,4 @@ export function claudeStructuredLaunchPart(
       cliRuntimeCommand: command
     }
   }
-}
-
-/** Until Claude writes the rewind's session, each launch forks it from the kept conversation. */
-function claudeRewindForkOptions(
-  fork: AgentSessionRewindFork
-): Pick<ClaudeStructuredSdkOptions, 'resume' | 'resumeSessionAt' | 'forkSession'> {
-  return fork.throughEntryId
-    ? { resume: fork.sourceSessionId, resumeSessionAt: fork.throughEntryId, forkSession: true }
-    : {}
 }
