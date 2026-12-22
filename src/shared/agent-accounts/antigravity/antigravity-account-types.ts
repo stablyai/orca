@@ -66,6 +66,7 @@ export type AntigravityAccountState = {
   agyAdcAuth?: true
   /** Host only: isolated per-account profiles are active (System default selectable, targeted reauth). */
   profileAccounts?: true
+  listError?: string
   /** WSL only: isolated mode exposes the guest login as read-only System default. */
   readOnlySystemDefault?: true
   /** WSL only: concrete distro that served the request (resolves "default distro" targets). */

@@ -1,9 +1,9 @@
 import { syncDirectory, renameDurable } from '../../filesystem/durable-file-write'
 import { hasSecretStore } from '../../../shared/secure-storage/secret-store'
-import { withProfileLock } from './antigravity-profile-lock'
+import { waiting, withProfileLock } from './antigravity-profile-lock'
 import assert from 'node:assert/strict'
 import { randomUUID, createHash } from 'node:crypto'
-import { rename, rm } from 'node:fs/promises'
+import { access, constants, rename, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
@@ -13,7 +13,7 @@ import * as legacy from '../native-account-store'
 import * as codec from '../native-credential-codec'
 import * as slots from '../native-credential-slot'
 import { parseAntigravityWindowsSnapshot } from '../native-windows-token-decode'
-import { metadata, type ProfileAccounts } from './antigravity-profile-metadata'
+import { metadata, listError, type ProfileAccounts as State } from './antigravity-profile-metadata'
 import { profileCredential } from './antigravity-profile-credential'
 import * as paths from './antigravity-profile-paths'
 import { seedAntigravityProfile } from './antigravity-profile-setup'
@@ -35,19 +35,32 @@ export const legacyStore = (data: string) =>
   legacy.createEncryptedAntigravityAccountStore(vaultFile(data), parse)
 
 export class DamagedVault extends Error {
-  constructor(selected = false) {
-    const action = selected ? ' Choose System default or sign in again.' : ''
-    super(`Your saved Antigravity accounts could not be read.${action} The original file was kept.`)
+  constructor() {
+    super(
+      'Your saved Antigravity accounts could not be read. Choose System default or sign in again. The original file was kept.'
+    )
   }
 }
-export const waiting = 'Open Orca to finish updating your Antigravity accounts.'
+export { waiting }
 const failed = new Map<string, { version?: string; until: number; error?: Error }>()
-export async function needsImport(data: string, state: ProfileAccounts | null, retry = false) {
-  const version = await vaultVersion(data).catch((e) =>
-    state && e instanceof DamagedVault ? state.vaultVersion : Promise.reject(e)
-  )
+const checkWritable = (data: string) => access(dirname(vaultFile(data)), constants.W_OK)
+export const importError = (data: string, state: State) => listError(state, failed.get(data)?.error)
+export async function needsImport(data: string, state: State | null, retry = false) {
+  const version = await vaultVersion(data).catch((error) => {
+    if (!(error instanceof DamagedVault)) {
+      throw error
+    }
+    failed.set(data, { until: 0, error })
+    return state ? null : Promise.reject(error)
+  })
   const last = failed.get(data)
-  if (retry) {
+  if (retry && last && !last.error && last.version === version) {
+    last.until = Date.now() + 60000
+    return (await checkWritable(data).catch(() => false)) !== false
+  }
+  if (version === null) {
+    return false
+  } else if (retry || !version) {
     failed.delete(data)
   } else if (last && last.version === version && Date.now() < last.until) {
     if (!state && last.error) {
@@ -102,7 +115,6 @@ async function stage(data: string, row: legacy.StoredAntigravityAccount) {
     await assertReserved(target)
   }
 }
-type State = ProfileAccounts
 type Commit = (change: (s: State) => Promise<State>) => Promise<State>
 export async function clearInterruptedFill(data: string, id: string, tx: Commit) {
   const dir = paths.antigravityProfileDir(data, id)
@@ -117,13 +129,8 @@ export async function clearInterruptedFill(data: string, id: string, tx: Commit)
   )
 }
 
-export async function fillProfile(
-  data: string,
-  id: string,
-  load: () => Promise<State | null>,
-  tx: Commit,
-  retry: boolean
-) {
+type Load = () => Promise<State | null>
+export async function fillProfile(data: string, id: string, load: Load, tx: Commit) {
   const dir = paths.antigravityProfileDir(data, id)
   await withProfileLock(dirname(dir), dir, async () => {
     const row = (await load())?.byId.get(id)
@@ -132,7 +139,7 @@ export async function fillProfile(
     }
     assert(hasSecretStore(), waiting)
     const version = await vaultVersion(data)
-    const vault = await readVault(data, version, retry)
+    const vault = await readVault(data, version)
     const saved = vault.accounts.find((a) => a.id === id)
     assert(saved && version, 'Antigravity login changed.')
     const promote = await stage(data, saved)
@@ -171,10 +178,10 @@ async function readPending(data: string, state: State) {
   return new Map(vault.accounts.map((a) => [a.id, parse(a.credentials)]))
 }
 
-async function readVault(data: string, key: string | undefined, retry = false) {
+async function readVault(data: string, key: string | undefined) {
   assert(!key || hasSecretStore(), waiting)
   const last = failed.get(data)
-  if (!retry && last?.error && last.version === key && Date.now() < last.until) {
+  if (last?.error && last.version === key && Date.now() < last.until) {
     throw last.error
   }
   const vault = await legacyStore(data)
@@ -226,6 +233,7 @@ export async function startingState(data: string, current: State | null, fallbac
       delete vault.pendingAutomaticSelection
     }
     try {
+      await checkWritable(data)
       await legacyStore(data).write(vault, async () =>
         assert.equal(await vaultVersion(data), version)
       )
@@ -264,6 +272,7 @@ export async function startingState(data: string, current: State | null, fallbac
     revision: randomUUID(),
     accounts,
     vaultVersion: version,
+    awaitingImport: undefined,
     selectedAccountId: accounts.some((a) => a.id === id) ? id : null
   })
 }
@@ -281,4 +290,11 @@ function imported(row: legacy.StoredAntigravityAccount, prior?: State['accounts'
     needsReauth: false,
     pending: true as const
   }
+}
+export const recover = (e: unknown) => {
+  if (!(e instanceof DamagedVault || e instanceof VaultLockedError)) {
+    throw e
+  }
+  const revision = randomUUID()
+  return metadata.parse({ revision, accounts: [], selectedAccountId: null, awaitingImport: true })
 }

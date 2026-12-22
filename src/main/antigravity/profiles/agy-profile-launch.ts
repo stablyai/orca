@@ -1,9 +1,7 @@
 import { AGY_FILE_STORAGE } from './agy-file-storage'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { agyProfileRoutingEnabled } from '../../../shared/shell/launch/agents/agy-shell-function'
-import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
 import assert from 'node:assert/strict'
-import { profileAccounts, SIGN_IN_AGAIN } from './antigravity-profile-accounts'
 import { mkdir, writeFile } from 'node:fs/promises'
 import * as credentials from '../native-credential-codec'
 import { decodeUtf8CredentialBytes } from '../native-file-credential-stage'
@@ -18,54 +16,24 @@ import { isSafeAntigravityConversationId } from '../antigravity-brain-paths'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { basename, join, dirname } from 'node:path'
 import { privateFile } from './antigravity-history-destination'
-import {
-  ANTIGRAVITY_UNIFIED_SESSION_FILE,
-  antigravityTokenFileForSlot
-} from '../native-credential-slot'
+import * as slots from '../native-credential-slot'
 import {
   ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME,
   antigravityProfileAppDataDir,
   assertCommitted,
   profileDirectoryIdentity,
-  readAntigravityHostPointer,
-  requireAntigravityProfile
+  readAntigravityHostPointer
 } from './antigravity-profile-paths'
+import { selectedAgyAccountId, pinnedProfile } from './agy-launch-selection'
+export { PublicationPending, interactive } from './agy-launch-selection'
+export { selectedAgyAccountId, pinnedProfile }
+const tokenName = slots.antigravityTokenFileForSlot
 export const terminalStore = (data: string, id: string) =>
   join(data, 'agy-sessions', nativeChatScratchFolderName(`terminal:${id}`))
-const launches = new InFlightPromiseDedupe<string | null>(0)
-async function launch(data: string, home: string) {
-  const { locked, load, publish, ptr } = profileAccounts(data)
-  return locked(async () => {
-    const state = await load()
-    if (state) {
-      return (await publish(state), state.selectedAccountId)
-    }
-    const vault = join(data, 'antigravity-accounts', 'vault')
-    const prior = (await privateEntry(ptr)) ?? (await privateEntry(vault))
-    assert(!prior, 'Account recovery required.')
-    return null
-  }, home)
-}
-export async function pinnedProfile(data: string, id: string, home: string) {
-  if (!agyProfileRoutingEnabled()) {
-    return requireAntigravityProfile(data, id, home)
-  }
-  const row = (await profileAccounts(data).load())?.byId.get(id)
-  assert(row && !row.retiring, 'Antigravity profile is unavailable.')
-  assert(!row.needsReauth, SIGN_IN_AGAIN)
-  const dir = await requireAntigravityProfile(data, id, home)
-  await assertCommitted(dir)
-  return dir
-}
-
-export function selectedAgyAccountId(data: string, userHome = homedir()) {
-  return launches.run(data, () => launch(data, userHome))
-}
-
-export async function selectedAgyProfile(data: string, userHome = homedir()) {
+export async function selectedAgyProfile(data: string, userHome = homedir(), retry = true) {
   if (agyProfileRoutingEnabled()) {
-    const accountId = await selectedAgyAccountId(data, userHome)
-    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome))
+    const accountId = await selectedAgyAccountId(data, userHome, retry)
+    const profileDir = accountId && (await pinnedProfile(data, accountId, userHome, false))
     return profileDir && accountId ? { kind: 'managed' as const, accountId, profileDir } : null
   }
   const selection = await readAntigravityHostPointer(data, { userHome })
@@ -125,8 +93,8 @@ async function managedAgyBinary(
   }
   const app = ANTIGRAVITY_PROFILE_APP_DATA_DIR_NAME
   const entry = (name: string) => privateFile(join(profile, app, name))
-  const unified = !!(await entry(ANTIGRAVITY_UNIFIED_SESSION_FILE))
-  if (!(await entry(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy')))?.size) {
+  const unified = !!(await entry(slots.ANTIGRAVITY_UNIFIED_SESSION_FILE))
+  if (!(await entry(tokenName(unified ? 'unified' : 'legacy')))?.size) {
     throw new Error('Missing private agy login.')
   }
   if (unified && !result.supportsUnified) {
@@ -219,7 +187,7 @@ export async function resolveAgyProfileLaunch(
   env.GEMINI_HOME = profile
   await pinAgyWorkerPath(env, capability.binaryPath)
   const profileIdentity = agyProfileRoutingEnabled() ? await avatarIdentity(profile) : undefined
-  await pinnedProfile(data, basename(profile), user)
+  await pinnedProfile(data, basename(profile), user, false)
   return {
     program: capability.binaryPath,
     args:
@@ -277,7 +245,7 @@ export async function resolveAgyAvatarSource(
       assert(id && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id.toString().trim()))
       const settings = await read('settings.json', 1024 * 1024)
       const unified = env.AGY_UNIFIED_LOGIN === 'true'
-      const token = await read(antigravityTokenFileForSlot(unified ? 'unified' : 'legacy'), 65536)
+      const token = await read(tokenName(unified ? 'unified' : 'legacy'), 65536)
       assert(token)
       login = credentials.parseAntigravityNativeCredential(decodeUtf8CredentialBytes(token))
       assert.equal(login.unified, unified)
@@ -291,9 +259,9 @@ export async function resolveAgyAvatarSource(
     }
     if (login) {
       auth.AGY_UNIFIED_LOGIN = String(login.unified)
-      await put(antigravityTokenFileForSlot(login.unified ? 'unified' : 'legacy'), login.contents)
+      await put(tokenName(login.unified ? 'unified' : 'legacy'), login.contents)
       if (login.unified) {
-        await put(ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
+        await put(slots.ANTIGRAVITY_UNIFIED_SESSION_FILE, '')
       }
     }
     const homeId = await profileDirectoryIdentity(home)
