@@ -117,17 +117,25 @@ export function dollarAmountWordScanner(): (char: string) => boolean {
 const isDigit = (code: number): boolean => code >= 48 && code <= 57
 const isAsciiLetter = (code: number): boolean => (code | 32) >= 97 && (code | 32) <= 122
 
-/** Shell variables, prices and route params (`users.$id`, `routes/$slug`, `($locale)`) stay literal:
- *  math rarely ends in `./(` right before a name, so a closer there is a path. */
-export function rejectsSingleDollarClose(
-  previous: string | undefined,
-  next: string | undefined
-): boolean {
-  const code = next?.charCodeAt(0) ?? -1
+/** Before a glued name (`$n$th`) math ends on a term; a separator there joins shell variables. */
+function endsMathBeforeName(body: string): boolean {
   return (
-    isMathDelimiterSpace(previous) ||
-    isDigit(code) ||
-    (previous !== undefined && './('.includes(previous) && (isAsciiLetter(code) || next === '_'))
+    // A term (`f'`, `n!`), a TeX space (`5\,`) or a signed script (`Na^+`).
+    /(?:[A-Za-z0-9)\]}%|~\u0080-\uffff]|\\[,:;>!]|[\^_][+*-])['!]*$/.test(body) ||
+    // `$n-$th` keeps the hyphen of one symbol; two letters are a variable (`$NAME-$TAG`).
+    (body.endsWith('-') && !/^[{(\s]*[A-Za-z]{2}/.test(body)) ||
+    // A lone operator (`a$<$b`), but not a path (`$/$slug`) or a subexpression (`$($id)`).
+    /^[^\w./(]+$/.test(body)
+  )
+}
+
+/** Prices, shell variables (`$HOME:$PATH`, `${A}v${B}`) and route params (`a.$id`) stay literal. */
+export function rejectsSingleDollarClose(body: string, next: string | undefined): boolean {
+  return (
+    isMathDelimiterSpace(body.at(-1)) ||
+    isDigit(next?.charCodeAt(0) ?? -1) ||
+    (next === '{' && body.startsWith('{')) ||
+    (next !== undefined && /[A-Za-z_{(@]/.test(next) && !endsMathBeforeName(body))
   )
 }
 

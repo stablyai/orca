@@ -26,7 +26,7 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     const char = src[end]
     if (char === '$' && !escaped) {
       const latex = src.slice(1, end)
-      return rejectsSingleDollarClose(src[end - 1], src[end + 1]) || isDollarAmount(latex)
+      return rejectsSingleDollarClose(latex, src[end + 1]) || isDollarAmount(latex)
         ? undefined
         : // Untrimmed: the rule leaves no edge whitespace, and trimming is what glued `cost $300`.
           { type: 'inlineMath', raw: src.slice(0, end + 1), latex }

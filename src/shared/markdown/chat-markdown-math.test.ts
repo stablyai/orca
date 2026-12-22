@@ -37,7 +37,26 @@ describe('chat inline math dollar delimiters', () => {
       ['x/y']
     ],
     ['[($locale).products.$handle.tsx](file:///app/routes/($locale).products.$handle.tsx)', []],
+    // A `$` after a separator starts the next shell variable; math before a name ends on a term.
+    [
+      [
+        'export PATH="$HOME/.local/bin:$PATH"',
+        'cp "$SRC" "$DST"',
+        'exec "$BIN" "$@"',
+        'curl http://$HOST:$PORT/health',
+        'ssh $USER@$HOST',
+        'tar xf $NAME-$VERSION.tar.gz',
+        '${REGISTRY}/${IMAGE}',
+        '${IMAGE}:v${TAG}',
+        '${{ github.ref_name }}-${{ github.sha }}'
+      ].join('\n\n'),
+      []
+    ],
     ['the $n$th root of $z$kg', ['n', 'z']],
+    [
+      String.raw`$x-$coordinate, $\ell_1-$norm, $f'$s, $Na^+$ions, $5\,$kg, a$<$b, $\{$c`,
+      ['x-', String.raw`\ell_1-`, "f'", 'Na^+', String.raw`5\,`, '<', String.raw`\{`]
+    ],
     [
       'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
       []
