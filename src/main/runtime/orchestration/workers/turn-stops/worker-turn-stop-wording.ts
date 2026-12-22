@@ -85,6 +85,11 @@ function describeUsageLimitNextStep(
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
   const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  if (limit?.waitingForTerminal) {
+    return [
+      'Its terminal is not connected yet. When it reconnects, Orca switches the worker to another account and continues it. Check on the worker before giving the task to another agent.'
+    ]
+  }
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined

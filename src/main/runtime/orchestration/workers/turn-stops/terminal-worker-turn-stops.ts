@@ -35,7 +35,11 @@ import {
   readWorkingTurnAfterSequence
 } from '../../db/worker-presence/worker-presence-store'
 import { resolveTerminalWorkerDispatch } from './terminal-worker-dispatch'
-import { terminalRequestError, type TerminalAdapterLimitMatch } from './terminal-request-error'
+import {
+  reportFailedReconnect,
+  terminalRequestError,
+  type TerminalAdapterLimitMatch
+} from './terminal-request-error'
 import type { TerminalLimitSwitchOutcome } from '../../../terminal/recovery/terminal-usage-limit'
 export { resolveTerminalWorkerDispatch }
 
@@ -199,8 +203,22 @@ export class TerminalWorkerTurnStops {
     if (!resolved || (!moved && this.incarnationOf(resolved.handle) !== incarnation)) {
       return
     }
-    // A failed turn already reported while its children ran is the same failure once they settle.
-    const reportedFence = reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+    const waiting = switchOutcome?.outcome === 'waiting-for-terminal' ? switchOutcome : null
+    if (waiting && waiting.dispatchId !== stop.dispatchId) {
+      return
+    }
+    // Replays, including a later all-clear from children, belong to the same failed turn.
+    const reportedFence = waiting
+      ? failedLeadTurnFence(at)
+      : reportedFailedLeadFence(resolved.db, resolved.target, stop.row, reason)
+    const error =
+      waiting && requestError
+        ? {
+            ...requestError,
+            heldByWaits: undefined,
+            usageLimit: { ...requestError.usageLimit, waitingForTerminal: true as const }
+          }
+        : requestError
     const sent = observeWorker(
       resolved.db,
       resolved.target,
@@ -219,12 +237,15 @@ export class TerminalWorkerTurnStops {
           mailTaken: stop.mailTaken,
           latestCoordinatorSequence: stop.latestCoordinatorSequence,
           lastOutput,
-          ...(requestError ? { requestError } : {}),
+          ...(error ? { requestError: error } : {}),
           ...(approval ? { approval } : {})
         }
       },
       this.deps
     )
+    if (waiting && sent && requestError) {
+      void reportFailedReconnect(waiting, resolved, requestError, at, this.deps)
+    }
     if (approval && sent) {
       this.deps.markApprovalReported(approval.approvalId)
     }

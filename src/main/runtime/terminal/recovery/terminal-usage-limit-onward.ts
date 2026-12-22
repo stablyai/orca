@@ -209,7 +209,7 @@ export async function moveLimitedTerminalPane(args: {
   deadline: number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-}): Promise<TerminalLimitSwitchOutcome> {
+}): Promise<Extract<TerminalLimitSwitchOutcome, { outcome: 'moved' | 'unmoved' }>> {
   const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
   const target = terminal.hostAccount()

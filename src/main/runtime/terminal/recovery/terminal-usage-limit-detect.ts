@@ -27,6 +27,11 @@ export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
   | { outcome: 'unmoved'; reasonText?: string }
   | { outcome: 'superseded' }
+  | {
+      outcome: 'waiting-for-terminal'
+      dispatchId: string
+      reconnected: Promise<TerminalLimitSwitchOutcome>
+    }
 
 export type TerminalUsageLimitDeps = {
   isSwitchingEnabled: () => boolean

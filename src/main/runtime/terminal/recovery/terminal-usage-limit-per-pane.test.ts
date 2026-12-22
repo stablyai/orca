@@ -18,6 +18,7 @@ import {
   setupMainOwnedWorkspace
 } from '../layout/main-owned-workspace-runtime-fixture'
 import { detectTerminalUsageLimit } from './terminal-usage-limit-detect'
+import { limitWorker } from './terminal-limit-worker.test-fixture'
 import { makePty, makeRow, movedToDone, NOW } from './terminal-usage-limit.test-fixture'
 import { TerminalUsageLimit } from './terminal-usage-limit'
 import {
@@ -30,7 +31,8 @@ function harness(
   count: number,
   warm?: () => Promise<boolean>,
   now = () => NOW,
-  agent: 'claude' | 'codex' | 'antigravity' = 'claude'
+  agent: 'claude' | 'codex' | 'antigravity' = 'claude',
+  worker?: ReturnType<typeof limitWorker>
 ) {
   let host = 'a'
   const panes = Array.from({ length: count }, (_, i): AutomaticSwitchTerminalPane => ({
@@ -46,6 +48,8 @@ function harness(
   const restarted: string[] = []
   const resumes: [AutomaticSwitchTerminalPane['session'], string | undefined][] = []
   const mover = new AutomaticPaneMover({
+    paneRestartDispatchId: worker?.paneRestartDispatchId,
+    capturePaneRestartWorker: worker?.capturePaneRestartWorker,
     isSwitchingEnabled: () => true,
     continuesAfterUsageLimit: () => true,
     phaseOf: () => 'done',
@@ -194,19 +198,25 @@ it.each([
   ['claude', 'live', 'child'],
   ['codex', 'restored', 'child'],
   ['antigravity', 'restored', 'child'],
-  ['claude', 'live', 'new turn']
+  ['claude', 'live', 'new turn'],
+  ['codex', 'live', 'worker'],
+  ['claude', 'live', 'no account'],
+  ['codex', 'live', 'reassigned']
 ] as const)('%s %s limit before pane adoption with %s', async (agent, source, activity) => {
   const { runtime, bindPane } = await setupMainOwnedWorkspace()
-  const h = harness(
-    1,
-    async () => true,
-    () => NOW,
-    agent
-  )
+  const paneKey = makePaneKey(TAB_ID, LEAF_A)
+  const worker = ['worker', 'no account', 'reassigned'].includes(activity)
+    ? limitWorker(runtime, paneKey)
+    : undefined
+  const h = harness(1, async () => true, undefined, agent, worker)
+  if (activity === 'no account') {
+    h.switchAccount.mockImplementation(async ({ cuts }) => ({
+      reasons: [{ cut: cuts[0], reason: 'no-other-account' }]
+    }))
+  }
   Object.assign(runtime, { terminalUsageLimit: h.trigger })
   const owner = { tabId: TAB_ID, leafId: LEAF_A, ptyId: 'pty-0' }
   bindPane(TAB_ID, LEAF_A, owner.ptyId)
-  const paneKey = makePaneKey(owner.tabId, owner.leafId)
   const session: NonNullable<AutomaticSwitchTerminalPane['session']> = {
     key: agent === 'antigravity' ? 'conversation_id' : 'session_id',
     id: 'original'
@@ -247,10 +257,14 @@ it.each([
         ? stop
         : { kind: 'seeded', paneKey, workspace: stop.workspace, phase: 'done', at: NOW }
     )
-    expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual({
-      outcome: 'unmoved'
-    })
-    if (activity !== 'idle') {
+    if (worker) {
+      await worker.waiting(h.trigger, row, activity === 'reassigned')
+    } else {
+      expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual({
+        outcome: 'unmoved'
+      })
+    }
+    if (activity === 'child' || activity === 'new turn') {
       h.rows.set(paneKey, {
         ...row,
         state: 'working',
@@ -262,17 +276,21 @@ it.each([
     }
     await adopt()
     expect(runtime['getPtyRecordForPaneKey'](paneKey)?.ptyId).toBe(owner.ptyId)
-    if (activity !== 'idle') {
+    if (activity === 'child' || activity === 'new turn') {
       h.rows.set(paneKey, { ...row, stateStartedAt: NOW })
       h.trigger.observe(stop)
     }
     await adopt()
     const canceled = activity === 'new turn'
-    expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toEqual(
-      canceled ? { outcome: 'superseded' } : continued
+    const failed = activity === 'no account' || activity === 'reassigned'
+    expect(await h.trigger.awaitLimitSwitch(paneKey, row.stateStartedAt)).toMatchObject(
+      canceled ? { outcome: 'superseded' } : failed ? { outcome: 'unmoved' } : continued
     )
+    worker?.check(!failed)
     expect(h.switchAccount).toHaveBeenCalledTimes(canceled ? 0 : 1)
-    expect(h.resumes).toEqual(canceled ? [] : [[session, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE]])
+    expect(h.resumes).toEqual(
+      canceled || failed ? [] : [[session, NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE]]
+    )
   } finally {
     clearProviderPtyState(owner.ptyId, { exitProven: true })
     await runtime.onPtyExit(owner.ptyId, -1)
