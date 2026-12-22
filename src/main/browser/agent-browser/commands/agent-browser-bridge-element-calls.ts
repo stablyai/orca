@@ -37,19 +37,27 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
   }
 
   /** Resolves a ref or selector to the element the helper found, with the CDP session of its frame. */
-  protected async captureElement(sessionName: string, element: string): Promise<CapturedTarget> {
+  protected async captureElement(
+    sessionName: string,
+    element: string,
+    { pointAtTarget = true }: { pointAtTarget?: boolean } = {}
+  ): Promise<CapturedTarget> {
     const session = this.sessions.get(sessionName)
     if (!session) {
       throw this.createPageUnavailableError(sessionName)
     }
     session.proxy.elementCapture.start()
-    session.proxy.pointAtNextNode(true)
+    if (pointAtTarget) {
+      session.proxy.pointAtNextNode(true)
+    }
     let captured: CapturedElement | null
     try {
       // Any element read makes the helper resolve the ref or selector, in whichever frame owns it.
       await this.execAgentBrowser(sessionName, ['get', 'attr', element, 'id'])
     } finally {
-      session.proxy.pointAtNextNode(false)
+      if (pointAtTarget) {
+        session.proxy.pointAtNextNode(false)
+      }
       captured = session.proxy.elementCapture.stop()
     }
     const wc = this.getWebContents(session.webContentsId)

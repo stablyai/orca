@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { isPageNavigation } from '@/store/slices/ui/page-navigation-closes-agent-drawer'
+import { setWorkspaceBoardOpenState } from './workspace-board-open-state'
 import { isXtermHelperTextarea } from '../../../terminal-pane/input/focus/regular-terminal-focus-ownership'
 
 const WORKSPACE_BOARD_SHEET_SELECTOR = '[data-workspace-board-sheet]'
@@ -130,7 +134,7 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     }
 
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') {
+      if (event.key !== 'Escape' || isImeOwnedKeyboardEvent(event)) {
         return
       }
       if (workspaceBoardMenuOpen) {
@@ -155,6 +159,27 @@ export function useWorkspaceBoardPanel(): WorkspaceBoardPanelState {
     document.addEventListener('keydown', handleKeyDown, true)
     return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [closeWorkspaceBoard, workspaceBoardMenuOpen, workspaceBoardOpen])
+
+  // Imperative observer: closing on navigation must not re-render the Sidebar on every view change.
+  useEffect(() => {
+    let previous = useAppStore.getState().activeView
+    return subscribeAppStoreKeys(['activeView'], () => {
+      const next = useAppStore.getState().activeView
+      if (
+        isPageNavigation(previous, next) &&
+        (workspaceBoardOpenRef.current || workspaceBoardDragPreviewOpenRef.current)
+      ) {
+        closeWorkspaceBoard()
+      }
+      previous = next
+    })
+  }, [closeWorkspaceBoard])
+
+  // Publish open state so the app rail's board button (outside this hook's tree) can show pressed.
+  useEffect(() => {
+    setWorkspaceBoardOpenState(workspaceBoardOpen)
+    return () => setWorkspaceBoardOpenState(false)
+  }, [workspaceBoardOpen])
 
   useEffect(() => {
     window.addEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, toggleWorkspaceBoard)

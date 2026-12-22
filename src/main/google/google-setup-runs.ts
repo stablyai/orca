@@ -1,6 +1,7 @@
 // Each bot's Google setup run on this computer, saved beside this runtime's data so it survives a
 // restart. The bot moves it with `orca bot google-setup`; the owner's card answers change its path.
 // Nothing a bot sends can hand itself the clicks back: only an owner answer leaves Guide me here.
+import type { BotHomeOf } from '../../shared/bots/bot-home-of'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -14,13 +15,15 @@ import {
   type GoogleSetupStepStatus
 } from '../../shared/google/google-setup-run'
 import type { GoogleServiceChoice } from '../../shared/google/google-scopes'
-import { googleSetupCardKey, type GoogleSetupCardRef } from '../../shared/google/google-setup-card'
+import { reserveGoogleSetupCards, confirmGoogleSetupCard } from './google-setup-card-delivery'
+import type { GoogleSetupCardRef } from '../../shared/google/google-setup-card'
 import { writeFileAtomically } from '../filesystem/atomic-file-publication'
 import { getDataFile } from '../persistence/loading-store/user-data-path'
 import {
   botClicks,
   GOOGLE_SETUP_FINISHED_OUTSIDE_NOTE,
   GoogleSetupError,
+  GoogleSetupOwnerCardError,
   isPersonOwnedStep,
   lateDone,
   PERSON_FINISHES,
@@ -31,14 +34,21 @@ import {
 import { revivedGoogleSetupRun } from './google-setup-revive'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
-export { GoogleSetupError, isPersonOwnedStep, type GoogleSetupActor }
+export { GoogleSetupError, GoogleSetupOwnerCardError, isPersonOwnedStep, type GoogleSetupActor }
 
 const FileSchema = lazyZodSchema(() =>
   z.object({ runs: z.record(z.string(), GoogleSetupRunSchema).default({}) })
 )
 
 export type GoogleSetupChange =
-  | { action: 'start'; mode?: GoogleSetupRunMode; browserPageId?: string; newApp?: true }
+  | {
+      action: 'start'
+      mode?: GoogleSetupRunMode
+      browserPageId?: string
+      newApp?: true
+      /** Whose Home Chat gets its cards: whoever started it. */
+      home?: BotHomeOf
+    }
   | {
       action: 'step'
       step: GoogleSetupStep
@@ -67,6 +77,7 @@ export type GoogleSetupChange =
 export class GoogleSetupRuns {
   private runs: Record<string, GoogleSetupRun> | null = null
   private readonly listeners = new Set<(run: GoogleSetupRun) => void>()
+  private readonly forgetListeners = new Set<(botId: string) => void>()
 
   constructor(
     private readonly path: () => string = () =>
@@ -81,9 +92,8 @@ export class GoogleSetupRuns {
       return
     }
     const { [botId]: _gone, ...rest } = runs
-    mkdirSync(dirname(this.path()), { recursive: true })
-    writeFileAtomically(this.path(), `${JSON.stringify({ runs: rest })}\n`)
-    this.runs = rest
+    this.storeRuns(rest)
+    this.forgetListeners.forEach((listener) => listener(botId))
   }
 
   get(botId: string): GoogleSetupRun | null {
@@ -94,31 +104,51 @@ export class GoogleSetupRuns {
     return Object.values(this.all())
   }
 
-  /** Numbers the copies of cards about to be written; the run then names each card's newest. */
-  stampCards(botId: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
-    const current = this.get(botId)
-    if (!current || !refs.some((ref) => ref.runId === current.id)) {
-      return refs
+  stampCards(botId: string, chat: string, refs: GoogleSetupCardRef[]): GoogleSetupCardRef[] {
+    const run = this.get(botId)
+    if (!run || refs.some((ref) => ref.runId !== run.id)) {
+      return []
     }
-    const copies = { ...current.cardCopies }
-    const stamped = refs.map((ref) => {
-      if (ref.runId !== current.id) {
-        return ref
+    const { next, cards } = reserveGoogleSetupCards(run, chat, refs)
+    this.save(next)
+    return cards
+  }
+
+  rememberCardChat(ref: GoogleSetupCardRef, chat: string): void {
+    const run = this.get(ref.botId)
+    const delivered = run?.id === ref.runId && confirmGoogleSetupCard(run, chat, ref)
+    if (!delivered) {
+      return
+    }
+    // The journal commit survives a failed receipt write.
+    this.runs = { ...this.all(), [ref.botId]: delivered }
+    try {
+      this.storeRuns(this.runs)
+    } finally {
+      if (ref.copy) {
+        this.notify(delivered)
       }
-      const key = googleSetupCardKey(ref)
-      const copy = key in copies ? copies[key] + 1 : 0
-      copies[key] = copy
-      return copy > 0 ? { ...ref, copy } : ref
-    })
-    // Not a step forward, so `updatedAt` (which Paused reads) stays.
-    this.save({ ...current, cardCopies: copies, revision: current.revision + 1 })
-    return stamped
+    }
+  }
+
+  /** Stamps a run started before its Home was kept; a stamped run keeps its own. */
+  stampHome(botId: string, home: BotHomeOf): void {
+    const current = this.get(botId)
+    if (current && !current.home) {
+      this.save({ ...current, home })
+    }
   }
 
   /** Called after every change, with the run as saved. */
   onChange(listener: (run: GoogleSetupRun) => void): () => void {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  /** Called after a deleted bot's run is dropped. */
+  onForget(listener: (botId: string) => void): () => void {
+    this.forgetListeners.add(listener)
+    return () => this.forgetListeners.delete(listener)
   }
 
   apply(botId: string, actor: GoogleSetupActor, change: GoogleSetupChange): GoogleSetupRun {
@@ -147,6 +177,7 @@ export class GoogleSetupRuns {
         answers: {},
         ...(change.browserPageId ? { browserPageId: change.browserPageId } : {}),
         ...(change.newApp ? { newApp: true } : {}),
+        ...(change.home ? { home: change.home } : {}),
         startedAt: now,
         updatedAt: now,
         revision: (current?.revision ?? 0) + 1
@@ -197,14 +228,19 @@ export class GoogleSetupRuns {
     return this.runs
   }
 
-  private save(run: GoogleSetupRun): GoogleSetupRun {
-    const runs = { ...this.all(), [run.botId]: run }
+  private storeRuns(runs: Record<string, GoogleSetupRun>): void {
     mkdirSync(dirname(this.path()), { recursive: true })
     writeFileAtomically(this.path(), `${JSON.stringify({ runs })}\n`)
     this.runs = runs
-    for (const listener of this.listeners) {
-      listener(run)
-    }
+  }
+
+  private save(run: GoogleSetupRun): GoogleSetupRun {
+    this.storeRuns({ ...this.all(), [run.botId]: run })
+    return this.notify(run)
+  }
+
+  private notify(run: GoogleSetupRun): GoogleSetupRun {
+    this.listeners.forEach((listener) => listener(run))
     return run
   }
 }
@@ -228,7 +264,7 @@ function applyChange(
         (run.steps[change.step]?.status === 'needs-user' ||
           (finishes && isPersonOwnedStep(run, change.step)))
       ) {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       const by =
         change.status === 'done' ? (botClicks(run, change.step) ? 'bot' : 'user') : undefined
@@ -263,7 +299,7 @@ function applyChange(
       return
     case 'finished-outside':
       if (actor === 'bot') {
-        throw new GoogleSetupError(PERSON_FINISHES)
+        throw new GoogleSetupOwnerCardError(PERSON_FINISHES)
       }
       for (const step of change.steps) {
         const status = run.steps[step]?.status

@@ -1,3 +1,4 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
@@ -78,7 +79,7 @@ async function runAccountDeletionSessionCall<T>(
 
 export async function previewCurrentOrcaAccountDeletion(
   userDataPath: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<AccountDeletionPreviewResult> {
   try {
     const result = await runAccountDeletionSessionCall(userDataPath, (config, session) =>
@@ -130,7 +131,7 @@ export async function startCurrentOrcaAccountDeletion(
   userDataPath: string,
   email: string,
   expectedUserId: string,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<AccountDeletionStartResult> {
   const trimmedEmail = email.trim()
   if (!trimmedEmail) {
@@ -145,7 +146,7 @@ export async function startCurrentOrcaAccountDeletion(
     const result = await runAccountDeletionSessionCall<StartAttemptOutcome>(
       userDataPath,
       (config, session, active) => {
-        // If another window switched accounts while the native confirmation was open, refuse to send.
+        // Refuse to send if the active cloud account changed before the deletion request runs.
         if (
           active.profile.cloud?.userId !== trimmedUserId ||
           (session.identity !== undefined && session.identity.userId !== trimmedUserId)

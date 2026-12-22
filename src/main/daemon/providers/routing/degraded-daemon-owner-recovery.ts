@@ -1,3 +1,4 @@
+import { combineUnsubscribes } from './combine-unsubscribes'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
@@ -10,7 +11,7 @@ export class DegradedDaemonOwnerRecovery {
 
   constructor(
     providers: readonly IPtyProvider[],
-    private readonly daemonAdapters: readonly DaemonPtyAdapter[],
+    private readonly daemonAdapters: DaemonPtyAdapter[],
     private readonly routes: Map<string, IPtyProvider>,
     private readonly spawnFresh: (opts: PtySpawnOptions) => Promise<PtySpawnResult>
   ) {
@@ -38,6 +39,9 @@ export class DegradedDaemonOwnerRecovery {
 
   getVerifiedRoute = (id: string): IPtyProvider | undefined =>
     this.attachResolver.getVerifiedRoute(id)
+
+  hasProvenWslPty = (id: string, expectedIncarnationId?: string): boolean =>
+    this.attachResolver.hasProvenWslPty(id, expectedIncarnationId)
 
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
@@ -73,8 +77,11 @@ export class DegradedDaemonOwnerRecovery {
     const alive: string[] = []
     const killed: string[] = []
     const aliveProviders = new Map<string, Set<DaemonPtyAdapter>>()
-    for (const adapter of this.daemonAdapters) {
+    for (const adapter of this.daemonAdapters.slice()) {
       const result = await adapter.reconcileOnStartup(validWorktreeIds)
+      if (!this.daemonAdapters.includes(adapter)) {
+        continue
+      }
       for (const id of result.alive) {
         alive.push(id)
         const providers = aliveProviders.get(id) ?? new Set<DaemonPtyAdapter>()
@@ -107,16 +114,46 @@ export class DegradedDaemonOwnerRecovery {
     this.livenessResolver.forgetRoute(sessionId)
   }
 
-  subscribeIdentityChanges(): (() => void)[] {
-    return this.daemonAdapters.flatMap((adapter) =>
-      typeof adapter.onDaemonIdentityChanged === 'function'
-        ? [
-            adapter.onDaemonIdentityChanged(() => {
-              this.attachResolver.invalidateProvider(adapter)
-              this.livenessResolver.invalidateProvider(adapter)
-            })
-          ]
-        : []
-    )
+  subscribe(
+    providers: IPtyProvider[],
+    legacy: DaemonPtyAdapter[],
+    adopt: ((adapter: DaemonPtyAdapter) => void) | undefined,
+    data: Parameters<IPtyProvider['onData']>[0],
+    exit: Parameters<IPtyProvider['onExit']>[0]
+  ): () => void {
+    const subscriptions = new Map(providers.map((p) => [p, [p.onData(data), p.onExit(exit)]]))
+    for (const adapter of this.daemonAdapters.slice()) {
+      const listeners = subscriptions.get(adapter)!
+      if (adapter.onDaemonIdentityChanged) {
+        listeners.push(
+          adapter.onDaemonIdentityChanged(() => {
+            this.attachResolver.invalidateProvider(adapter)
+            this.livenessResolver.invalidateProvider(adapter)
+          })
+        )
+      }
+      if (!legacy.includes(adapter)) {
+        continue
+      }
+      const release = (retained: boolean) => {
+        combineUnsubscribes(listeners)()
+        subscriptions.delete(adapter)
+        legacy.splice(legacy.indexOf(adapter), 1)
+        this.daemonAdapters.splice(this.daemonAdapters.indexOf(adapter), 1)
+        this.attachResolver.dropProvider(adapter, true)
+        this.livenessResolver.dropProvider(adapter, true)
+        if (retained && adopt) {
+          adopt(adapter)
+        } else {
+          void adapter.disconnectOnly().catch(() => {})
+        }
+      }
+      if (adapter.isRetainedForChats?.()) {
+        release(true)
+      } else if (adapter.onLegacyReleased) {
+        listeners.push(adapter.onLegacyReleased(release))
+      }
+    }
+    return () => subscriptions.forEach((listeners) => combineUnsubscribes(listeners)())
   }
 }

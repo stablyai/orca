@@ -3,6 +3,12 @@ import type { AppState } from '../types'
 
 export type WorktreeCardStyle = 'classic' | 'v1' | 'v2'
 
+export const WORKTREE_CARD_STYLES: readonly WorktreeCardStyle[] = ['classic', 'v1', 'v2']
+
+export function isWorktreeCardStyle(value: string): value is WorktreeCardStyle {
+  return WORKTREE_CARD_STYLES.some((style) => style === value)
+}
+
 export type DrawnWorktreeCardStyleState = Pick<AppState, 'settings' | 'worktreeCardsIntroChoice'>
 
 export function selectSavedWorktreeCardStyle(
@@ -38,12 +44,12 @@ export function selectDrawsNewWorktreeCards(state: DrawnWorktreeCardStyleState):
   return selectDrawnWorktreeCardStyle(state) !== 'classic'
 }
 
-/** Whether the sidebar draws Experimental v2 cards. */
+/** Whether the sidebar draws Minimal (v2) cards. */
 export function selectDrawsWorktreeCardV2(state: DrawnWorktreeCardStyleState): boolean {
   return selectDrawnWorktreeCardStyle(state) === 'v2'
 }
 
-/** Existing profiles always see the Card style switcher; new profiles see it only while off v2. */
+/** Existing profiles always see the Card style switcher; new profiles stay on Minimal unless moved off v2. */
 export function isWorktreeCardStyleInSettings(
   settings:
     | Partial<

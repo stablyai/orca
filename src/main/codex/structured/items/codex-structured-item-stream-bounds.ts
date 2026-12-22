@@ -1,5 +1,6 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { toolExecutionMetadata } from '../../../../shared/native-chat/tools/native-chat-tool-identity'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type {
   CodexItemStreamState,
   CodexPendingItemPatch
@@ -52,8 +53,10 @@ export function boundStreamItem(item: Record<string, unknown>): Record<string, u
     type: item.type,
     id: item.id,
     ...(typeof item.source === 'string' ? { source: item.source } : {}),
-    ...(typeof item.command === 'string' ? { command: item.command.slice(0, 4096) } : {}),
-    ...(typeof item.cwd === 'string' ? { cwd: item.cwd.slice(0, 4096) } : {}),
+    ...(typeof item.command === 'string'
+      ? { command: sliceAtCodeUnitLimit(item.command, 4096) }
+      : {}),
+    ...(typeof item.cwd === 'string' ? { cwd: sliceAtCodeUnitLimit(item.cwd, 4096) } : {}),
     ...(typeof item.status === 'string' ? { status: item.status } : {}),
     ...toolExecutionMetadata(item)
   }

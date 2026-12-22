@@ -1,9 +1,34 @@
+import * as z from 'zod'
 import { queryOptions, skipToken } from '@tanstack/react-query'
-import { AccountsSnapshotSchema, decodeAccountsSnapshot } from './accounts-snapshot'
+import {
+  AccountIdSchema,
+  AccountProviderRateLimitsSchema,
+  AccountsSnapshotSchema,
+  TimestampSchema,
+  decodeAccountsSnapshot
+} from './accounts-snapshot'
+import {
+  applyAccountUsageUpdates,
+  readAccountsRosterRevision
+} from '../../../src/shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import { hostQueryKey, type HostQueryKey } from '../query/host-query-key'
 import type { PersistedHostFamily } from '../query/host-query-persistence'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+
+const AccountUsageDeltaSchema = z.object({
+  rosterRevision: TimestampSchema,
+  updates: z.array(
+    z
+      .object({
+        provider: z.enum(['claude', 'codex']),
+        accountId: AccountIdSchema.nullable(),
+        rateLimits: AccountProviderRateLimitsSchema,
+        isFetching: z.boolean()
+      })
+      .refine((update) => update.provider === update.rateLimits.provider)
+  )
+})
 
 /** Usage and rate limits are live facts: a stored snapshot keeps the accounts and drops every number. */
 export function withoutAccountUsage(snapshot: AccountsSnapshot | null): AccountsSnapshot | null {
@@ -57,24 +82,42 @@ export function subscribeAccountsSnapshots(
     onStreamError: () => void
   }
 ): () => void {
+  let snapshot: AccountsSnapshot | null = null
+  let rosterRevision: number | undefined
   return client.subscribe('accounts.subscribe', null, (payload) => {
     if (!payload || typeof payload !== 'object' || !('type' in payload)) {
       return
     }
     if (payload.type === 'error') {
+      snapshot = null
       handlers.onStreamError()
+      return
+    }
+    if (payload.type === 'usageDelta') {
+      const delta = AccountUsageDeltaSchema.safeParse(payload)
+      if (!snapshot || !delta.success || delta.data.rosterRevision !== rosterRevision) {
+        snapshot = null
+        handlers.onInvalidSnapshot()
+        return
+      }
+      snapshot = {
+        ...snapshot,
+        rateLimits: applyAccountUsageUpdates(snapshot.rateLimits, delta.data.updates)
+      }
+      handlers.onSnapshot(snapshot)
       return
     }
     if (payload.type !== 'ready' && payload.type !== 'snapshot') {
       return
     }
-    let snapshot: AccountsSnapshot
     try {
       snapshot = decodeAccountsSnapshot('snapshot' in payload ? payload.snapshot : undefined)
     } catch {
+      snapshot = null
       handlers.onInvalidSnapshot()
       return
     }
+    rosterRevision = readAccountsRosterRevision(payload)
     handlers.onSnapshot(snapshot)
   })
 }

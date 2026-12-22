@@ -1,15 +1,22 @@
 import { useContext, useId, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { workerActivityBadgeLabel } from '../../../../../../shared/orchestration/workers/worker-activity-badge'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { NativeChatBotFindUnfoldedContext } from '../../viewport/find/native-chat-find-query'
 import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-tool-run-window-context'
 import {
   NativeChatEventDetails,
   NativeChatEventIcon,
   type NativeChatEventBadge
 } from '../events/NativeChatEventRow'
+import {
+  NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,
+  NATIVE_CHAT_TIMELINE_ROW_CLASS,
+  NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
+  NativeChatTimelineRightSlot
+} from '../events/native-chat-timeline-row'
 import {
   NativeChatMessageTimestamp,
   useNativeChatMessageTimeLabel
@@ -20,10 +27,6 @@ import {
  *  so a row can measure the room it will need. */
 const REVEAL =
   'shrink-0 overflow-hidden can-hover:-ml-1.5 can-hover:w-0 can-hover:group-hover/agent-row:ml-0 can-hover:group-hover/agent-row:w-auto can-hover:group-has-[:focus-visible]/agent-row:ml-0 can-hover:group-has-[:focus-visible]/agent-row:w-auto'
-/** The time keeps its slot and only shows on hover or focus, so showing it never moves the row.
- *  A narrow chat shows a row button's time in its open message instead. */
-const TIME =
-  'min-w-16 shrink-0 text-right can-hover:invisible can-hover:group-hover/agent-row:visible can-hover:group-has-[:focus-visible]/agent-row:visible @max-[400px]/agent-row:hidden!'
 
 /** How much wider an element's text is than its box, to the fraction of a pixel: the text is laid out
  *  whole even where it is drawn cut or the box has no width. Whole-pixel scroll widths miss a line a
@@ -51,11 +54,9 @@ function hiddenWidth(part: HTMLElement | null): number {
     : cut
 }
 
-/** Whether the first line is cut now, or would be once the actions show on hover or focus: the line
- *  fits only if the room between its chevron and the row's end holds their hidden width. */
+/** Whether the first line is cut now, or would be once the actions show on hover or focus. */
 function previewCutShort(
   preview: HTMLElement,
-  chevron: HTMLElement,
   end: HTMLElement,
   action: HTMLElement | null
 ): boolean {
@@ -72,11 +73,8 @@ function previewCutShort(
   }
   const rowStyle = getComputedStyle(end.parentElement ?? end)
   const gap = Number.parseFloat(rowStyle.columnGap) || 0
-  // The chevron follows the words, so the free room is between it and the end, on whichever side
-  // the row reads toward; any room the line's own box holds past its words counts too.
-  const chevronBox = chevron.getBoundingClientRect()
-  const room =
-    rowStyle.direction === 'rtl' ? chevronBox.left - endBox.right : endBox.left - chevronBox.right
+  const rtl = rowStyle.direction === 'rtl'
+  const room = rtl ? line.left - endBox.right : endBox.left - line.right
   return hidden > -overflow + room - gap + 0.01
 }
 
@@ -142,12 +140,12 @@ export function NativeChatAgentMessageRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
-  const { findActive } = useContext(NativeChatToolRunWindowContext)
+  const findWindow = useContext(NativeChatToolRunWindowContext)
+  const findActive = useContext(NativeChatBotFindUnfoldedContext) ?? findWindow.findActive
   const time = useNativeChatMessageTimeLabel(timestamp)
   const detailsId = useId()
   const rowRef = useRef<HTMLDivElement | null>(null)
   const previewRef = useRef<HTMLSpanElement | null>(null)
-  const chevronRef = useRef<HTMLSpanElement | null>(null)
   const endRef = useRef<HTMLSpanElement | null>(null)
   const actionRef = useRef<HTMLSpanElement | null>(null)
   const [previewCut, setPreviewCut] = useState(false)
@@ -161,26 +159,24 @@ export function NativeChatAgentMessageRow({
     const node = previewRef.current
     const row = rowRef.current
     const end = endRef.current
-    const chevron = chevronRef.current
-    if (!measures || !node || !row || !end || !chevron) {
+    if (!measures || !node || !row || !end) {
       return
     }
-    const measure = () => setPreviewCut(previewCutShort(node, chevron, end, actionRef.current))
+    const measure = () => setPreviewCut(previewCutShort(node, end, actionRef.current))
     measure()
     // A narrower chat cuts the line; a wider one can show it whole again.
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    observer.observe(end)
+    const targets: Element[] = [node, end]
     if (row.parentElement) {
-      observer.observe(row.parentElement)
+      targets.push(row.parentElement)
     }
+    const stopObservingResize = observeElementsResize(targets, measure)
     // Hidden actions take no width, so a button coming or going (Edit, Steer ↔ Send) resizes nothing.
     const actions = new MutationObserver(measure)
     if (actionRef.current) {
       actions.observe(actionRef.current, { childList: true, subtree: true, characterData: true })
     }
     return () => {
-      observer.disconnect()
+      stopObservingResize()
       actions.disconnect()
     }
   }, [measures, preview])
@@ -206,8 +202,9 @@ export function NativeChatAgentMessageRow({
       <div
         ref={rowRef}
         className={cn(
-          'group/agent-row relative -mx-1 flex w-[calc(100%+0.5rem)] min-h-6 items-center gap-1.5 rounded-md px-1 font-sans text-sm leading-relaxed text-chat-foreground-faint',
-          toggles && 'hover:bg-foreground/[0.04]',
+          NATIVE_CHAT_TIMELINE_ROW_CLASS,
+          'group/agent-row',
+          toggles && NATIVE_CHAT_TIMELINE_ROW_INTERACTIVE_CLASS,
           '@max-[400px]/agent-row:has-[[data-agent-start-items]]:items-start',
           previewShown &&
             '@max-[400px]/agent-row:flex-wrap @max-[400px]/agent-row:gap-y-0 @max-[400px]/agent-row:pb-1'
@@ -230,7 +227,10 @@ export function NativeChatAgentMessageRow({
           </button>
         ) : null}
         <span
-          className={cn(content, 'flex min-h-lh shrink-0 items-center')}
+          className={cn(
+            content,
+            iconStack ? 'flex min-h-lh shrink-0 items-center' : NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS
+          )}
           aria-hidden={toggles || undefined}
         >
           {iconStack ? icon : <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>}
@@ -255,7 +255,7 @@ export function NativeChatAgentMessageRow({
               // The preview takes only the room left after the names, so it gives way first. Past the
               // cap the name, then its items, cut short; past their floors the end clips sideways only,
               // keeping focus rings whole.
-              'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium text-chat-foreground',
+              'flex min-w-0 shrink items-center overflow-x-clip gap-1 font-medium text-chat-sender',
               wideNames ? 'max-w-full' : 'max-w-[max(100cqw-13rem,14rem)]',
               '@max-[400px]/agent-row:contents'
             )}
@@ -272,44 +272,18 @@ export function NativeChatAgentMessageRow({
             aria-hidden={toggles || undefined}
             className={cn(
               content,
-              'min-w-0 max-w-[calc-size(max-content,min(size,48ch))] grow basis-0 truncate',
-              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:ps-5'
+              'min-w-0 grow basis-0 truncate',
+              '@max-[400px]/agent-row:order-last @max-[400px]/agent-row:max-w-none @max-[400px]/agent-row:basis-full @max-[400px]/agent-row:ps-6'
             )}
           >
             {preview}
           </span>
         ) : null}
         {!toggles && time ? <span className="sr-only">{`, ${time}`}</span> : null}
-        {expandable ? (
-          // Right after the words, which stop at their cap, so it never drifts to a wide row's edge. Its
-          // slot is kept, unseen, on a line that shows whole, so whether the line fits never depends
-          // on whether the chevron was drawn when it was measured. A narrow row ends its first line
-          // with it, after the actions.
-          <span
-            ref={chevronRef}
-            className={cn(
-              'flex min-h-lh shrink-0 items-center @max-[400px]/agent-row:order-1',
-              !action && !countLabel && '@max-[400px]/agent-row:ms-auto'
-            )}
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'relative pointer-events-none size-3.5 shrink-0 transition-transform dark:opacity-70',
-                !toggles && 'invisible',
-                shown && 'rotate-90'
-              )}
-            />
-          </span>
-        ) : null}
-        {/* Pinned to the row's end: count, actions, then the time's slot. A narrow chat hides the time,
-            so without a count or actions the end holds nothing and takes no gap from the name. */}
+        {/* Pinned to the row's end: count, hover actions, and the aligned right-column chevron. */}
         <span
           ref={endRef}
-          className={cn(
-            'ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden',
-            !action && !countLabel && '@max-[400px]/agent-row:hidden'
-          )}
+          className="ms-auto flex min-h-lh shrink-0 items-center gap-1.5 empty:hidden"
         >
           {countLabel ? (
             <span
@@ -328,10 +302,13 @@ export function NativeChatAgentMessageRow({
               {action}
             </span>
           ) : null}
-          {timestamp !== null ? (
-            <span aria-hidden className={cn(content, TIME)}>
-              <NativeChatMessageTimestamp timestamp={timestamp} />
-            </span>
+          {expandable ? (
+            <NativeChatTimelineRightSlot
+              kind="chevron"
+              open={shown}
+              revealOnHover
+              className={cn('ms-0', !toggles && 'invisible')}
+            />
           ) : null}
         </span>
       </div>
@@ -342,11 +319,7 @@ export function NativeChatAgentMessageRow({
           findActive={findActive}
           rows={detailsAreRows}
         >
-          {timestamp !== null ? (
-            <span className="hidden @max-[400px]/agent-row:block">
-              <NativeChatMessageTimestamp timestamp={timestamp} />
-            </span>
-          ) : null}
+          {timestamp !== null ? <NativeChatMessageTimestamp timestamp={timestamp} /> : null}
           {details}
         </NativeChatEventDetails>
       ) : null}

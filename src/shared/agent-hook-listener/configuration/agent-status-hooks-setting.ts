@@ -1,11 +1,18 @@
+import {
+  normalizeAgentHookWriteTarget,
+  readAgentHookAdmission,
+  parseAgentHookAdmission
+} from './agent-hook-consent'
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
-import { isTuiAgentEnabled } from '../../agent-launch/catalog/tui-agent-selection'
-import { isAgentHookConsentGranted } from './agent-hook-consent'
+import {
+  haveSameDisabledTuiAgents,
+  isTuiAgentEnabled
+} from '../../agent-launch/catalog/tui-agent-selection'
 
 export type AgentStatusHooksSettings =
   | Partial<
-      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookConsent'>
+      Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'disabledTuiAgents' | 'agentHookAdmission'>
     >
   | null
   | undefined
@@ -17,24 +24,60 @@ export function isAgentStatusHooksEnabled(
   return settings?.agentStatusHooksEnabled !== false
 }
 
-/** The user's switches only, without this computer's consent: for panes whose host installs its own hooks. */
-export function isAgentStatusHooksSwitchedOnForAgent(
-  settings: AgentStatusHooksSettings,
-  agent: TuiAgent
-): boolean {
-  return (
-    isAgentStatusHooksEnabled(settings) && isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
-  )
-}
-
-// Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back;
-// hooks edit the user's agent config, so an agent is managed only after the user agrees.
+// Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.
 export function isAgentStatusHooksEnabledForAgent(
   settings: AgentStatusHooksSettings,
   agent: TuiAgent
 ): boolean {
+  if (!isTuiAgentEnabled(agent, settings?.disabledTuiAgents)) {
+    return false
+  }
+  const admission = readAgentHookAdmission(settings)
+  if (!admission) {
+    return isAgentStatusHooksEnabled(settings)
+  }
+  // Hermes also uses its plugin for Chat session identity.
+  const record = settings?.agentHookAdmission
+  const automatic = agent === 'hermes' && record?.version === 3 && record.autoOff === true
+  const target = normalizeAgentHookWriteTarget(agent)
   return (
-    isAgentStatusHooksSwitchedOnForAgent(settings, agent) &&
-    isAgentHookConsentGranted(settings, agent)
+    admission.phase !== 'waiting' &&
+    (isAgentStatusHooksEnabled(settings) || automatic) &&
+    (target === null ||
+      target === agent ||
+      isTuiAgentEnabled(target, settings?.disabledTuiAgents)) &&
+    (!admission.selectedHookIds || (target !== null && admission.selectedHookIds.includes(target)))
   )
+}
+
+// Explicit enable also repairs a wiped hook config.
+export function needsFullHookReconcile(
+  before: NonNullable<AgentStatusHooksSettings>,
+  after: NonNullable<AgentStatusHooksSettings>,
+  edit: NonNullable<AgentStatusHooksSettings>
+): boolean {
+  return (
+    edit.agentStatusHooksEnabled === true ||
+    (edit.agentStatusHooksEnabled === false && before.agentStatusHooksEnabled !== false) ||
+    ('disabledTuiAgents' in edit &&
+      !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
+  )
+}
+
+// A master command owns the whole selection, even when it repeats the current value.
+export function agentHookMasterPatch(
+  record: unknown,
+  enabled: boolean
+): Pick<GlobalSettings, 'agentStatusHooksEnabled' | 'agentHookAdmission'> {
+  const admission = parseAgentHookAdmission(record)
+  if (!admission) {
+    return { agentStatusHooksEnabled: enabled }
+  }
+  return {
+    agentStatusHooksEnabled: enabled,
+    agentHookAdmission: {
+      version: 3,
+      phase: enabled && admission.phase === 'awaiting_launch' ? 'awaiting_launch' : 'settled'
+    }
+  }
 }

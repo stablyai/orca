@@ -74,19 +74,22 @@ export function hasKeptWaitingAsks(db: SyncDatabase): boolean {
   )
 }
 
-/** The item's waiting ask from all its events, as clients pair them, while it is open. */
-export function pairWaitingAsk(db: SyncDatabase, uid: string): PairedWaitingAsk {
-  const records = itemEventRecords(db, uid)
+/** The item's waiting ask from all its events (or through `upToId`), as clients pair them, while it is open. */
+export function pairWaitingAsk(db: SyncDatabase, uid: string, upToId?: number): PairedWaitingAsk {
+  const records = itemEventRecords(db, uid, upToId)
   // Any open status pairs alike; readers drop the ask once the item closes.
   const ask = botItemWaitingAsk({ status: 'working' }, records.map(eventViewOf))
   return { ask: ask ? parseBotItemEventId(ask.askId) : null, at: records.at(-1)?.id ?? 0 }
 }
 
-function itemEventRecords(db: SyncDatabase, uid: string) {
-  return db
-    .prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id')
-    .all(uid)
-    .map(eventRecordOf)
+function itemEventRecords(db: SyncDatabase, uid: string, upToId?: number) {
+  const rows =
+    upToId === undefined
+      ? db.prepare('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id').all(uid)
+      : db
+          .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id <= ? ORDER BY id')
+          .all(uid, upToId)
+  return rows.map(eventRecordOf)
 }
 
 /** The ask's questions, by their first line, at the skipped indices still open once the owner's
@@ -171,13 +174,23 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
 }
 
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
- *  the next open when `store` (outside any write). */
+ *  the next open (immediately when `deferTo` is null, or queued onto `deferTo` for a post-commit keep). */
 export function waitingAskOf(
   db: SyncDatabase,
   uid: string,
   keeps: boolean,
-  store: boolean
+  deferTo: PendingWaitingAsk[] | null
 ): number | null {
+  const save = (paired: PairedWaitingAsk): void => {
+    if (!keeps) {
+      return
+    }
+    if (deferTo === null) {
+      quietly(db, () => keepWaitingAsk(db, uid, paired))
+    } else {
+      deferTo.push({ uid, paired })
+    }
+  }
   const kept = keeps ? keptRow(db, uid) : undefined
   if (kept) {
     const ask = optionalInteger(kept, 'ask') ?? 0
@@ -188,17 +201,31 @@ export function waitingAskOf(
     const changes = new Set(
       since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
     )
-    if (
-      since.length <= CHECKED_EVENTS &&
-      !changes.has('asks') &&
-      (ask === 0 || !changes.has('answers'))
-    ) {
-      return ask === 0 ? null : ask
+    if (!changes.has('asks') && (ask === 0 || !changes.has('answers'))) {
+      if (since.length <= CHECKED_EVENTS) {
+        return ask === 0 ? null : ask
+      }
+      const tip = since.at(-1)?.id ?? 0
+      const row = db.prepare('SELECT last_event_id FROM items WHERE uid = ?').get(uid)
+      if (tip > 0 && row !== undefined && tip === optionalInteger(row, 'last_event_id')) {
+        const advanced: PairedWaitingAsk = { ask: ask === 0 ? null : ask, at: tip }
+        save(advanced)
+        return advanced.ask
+      }
     }
   }
   const paired = pairWaitingAsk(db, uid)
-  if (keeps && store) {
+  save(paired)
+  return paired.ask
+}
+
+export type PendingWaitingAsk = { uid: string; paired: PairedWaitingAsk }
+
+export function keepWaitingAsksQuietly(
+  db: SyncDatabase,
+  entries: readonly PendingWaitingAsk[]
+): void {
+  for (const { uid, paired } of entries) {
     quietly(db, () => keepWaitingAsk(db, uid, paired))
   }
-  return paired.ask
 }

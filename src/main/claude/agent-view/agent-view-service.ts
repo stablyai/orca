@@ -1,12 +1,9 @@
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pendingAgentHookBirthProof } from '../../agent-hooks/installation/agent-hook-birth-proof'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import {
-  isAgentStatusHooksEnabled,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { readAgentHookConsent } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
@@ -22,10 +19,10 @@ type NavigationSettings = Partial<
     GlobalSettings,
     | 'claudeSubagentNavigationEnabled'
     | 'agentStatusHooksEnabled'
+    | 'agentHookAdmission'
     | 'disabledTuiAgents'
     | 'agentDefaultEnv'
     | 'agentCmdOverrides'
-    | 'agentHookConsent'
   >
 >
 
@@ -71,13 +68,21 @@ export class ClaudeAgentViewService {
   ) {}
 
   reconcile(settings: NavigationSettings): Promise<void> {
-    // Not asked yet: leave the user's keybinding as it is until startup adoption or the card answers.
-    if (isAgentStatusHooksEnabled(settings) && readAgentHookConsent(settings, 'claude') === null) {
+    const admission = settings.agentHookAdmission
+    const navigation = settings.claudeSubagentNavigationEnabled !== false
+    const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (
+      pendingAgentHookBirthProof() ||
+      (admission?.version === 3 &&
+        navigation &&
+        (admission.phase === 'waiting' ||
+          (!enabled &&
+            !this.enabled &&
+            !settings.disabledTuiAgents?.includes('claude') &&
+            (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
+    ) {
       return this.tail
     }
-    const enabled =
-      settings.claudeSubagentNavigationEnabled !== false &&
-      isAgentStatusHooksEnabledForAgent(settings, 'claude')
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {

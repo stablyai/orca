@@ -2,9 +2,11 @@ import {
   DESKTOP_BROWSER_BRIDGE_CANCEL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
   DesktopBrowserBridgeAttachParams,
   DesktopBrowserBridgeResultChunkParams,
-  DesktopBrowserBridgeResultParams
+  DesktopBrowserBridgeResultParams,
+  DesktopBrowserBridgeSetUnroutedStatusParams
 } from '../../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import {
   DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
@@ -20,28 +22,37 @@ import {
 } from '../../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 
-function requireBridgeCaller(context: RpcContext): {
+function requireAuthenticatedBridgePeer(context: RpcContext): {
   connectionId: string
   pairedDeviceId: string
 } {
   if (!isDesktopBrowserBridgeHostEnabled()) {
     throw new Error('desktop_browser_bridge_not_served')
   }
-  const { clientKind, connectionId, pairedDeviceId, clientCapabilities } = context
-  // Host commands require an authenticated, E2EE paired-desktop socket.
+  const { clientKind, connectionId, pairedDeviceId } = context
+  // Host commands and unrouted status require an authenticated, E2EE paired-desktop socket.
   if (clientKind !== 'runtime' || !connectionId || !pairedDeviceId) {
     throw new Error('authenticated_desktop_browser_bridge_required')
   }
-  if (!clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
+  return { connectionId, pairedDeviceId }
+}
+
+function requireBridgeCaller(context: RpcContext): {
+  connectionId: string
+  pairedDeviceId: string
+} {
+  const peer = requireAuthenticatedBridgePeer(context)
+  if (!context.clientCapabilities?.includes(DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY)) {
     throw new Error('desktop_browser_bridge_capability_required')
   }
-  return { connectionId, pairedDeviceId }
+  return peer
 }
 
 export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineStreamingMethod({
     name: 'desktopBrowserBridge.attach',
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeAttachParams,
     handler: async (params, context, emit) => {
       const caller = requireBridgeCaller(context)
@@ -89,8 +100,33 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
     }
   }),
   defineMethod({
+    name: DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD,
+    permission: 'workspace',
+    share: 'not-shared',
+    params: DesktopBrowserBridgeSetUnroutedStatusParams,
+    handler: (params, context) => {
+      const caller = requireAuthenticatedBridgePeer(context)
+      const registry = getDesktopBrowserBridgeRegistry(context.runtime)
+      const cleanupId = `desktop-browser-bridge-unrouted:${caller.connectionId}`
+      if (params.reason === null || context.signal?.aborted) {
+        context.runtime.cleanupSubscription(cleanupId)
+        registry.setUnroutedReason(caller.connectionId, null)
+        return { recorded: false }
+      }
+      // Register cleanup before setting so replacing an older registration cannot wipe the new reason.
+      context.runtime.registerSubscriptionCleanup(
+        cleanupId,
+        () => registry.setUnroutedReason(caller.connectionId, null),
+        caller.connectionId
+      )
+      registry.setUnroutedReason(caller.connectionId, params.reason)
+      return { recorded: true }
+    }
+  }),
+  defineMethod({
     name: 'desktopBrowserBridge.resultChunk',
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeResultChunkParams,
     handler: (params, context) => {
       const caller = requireBridgeCaller(context)
@@ -102,6 +138,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineMethod({
     name: 'desktopBrowserBridge.result',
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeResultParams,
     handler: (params, context) => {
       const caller = requireBridgeCaller(context)
@@ -111,6 +148,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineMethod({
     name: DESKTOP_BROWSER_BRIDGE_FILE_READ_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeFileReadParams,
     handler: (params, context) =>
       getDesktopBrowserBridgeRegistry(context.runtime).readHostFile(
@@ -121,6 +159,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineMethod({
     name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_WRITE_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeDownloadWriteParams,
     handler: async (params, context) => ({
       accepted: true as const,
@@ -133,6 +172,7 @@ export const DESKTOP_BROWSER_BRIDGE_RPC_METHODS = [
   defineMethod({
     name: DESKTOP_BROWSER_BRIDGE_DOWNLOAD_ABORT_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: DesktopBrowserBridgeDownloadAbortParams,
     handler: (params, context) => ({
       released: getDesktopBrowserBridgeRegistry(context.runtime).abortDownload(

@@ -10,11 +10,16 @@ import {
 import { botToolSignInFace } from '../../../../src/shared/bots/bot-tool-sign-in-face'
 import { COMPOSIO_SESSION_MCP_URL } from '../../../../src/shared/composio/composio-apps'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../src/shared/mcp-servers/mcp-servers'
-import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+import {
+  botToolProblemOwnWords,
+  botToolProblemText,
+  type BotToolProblem
+} from '../../../../src/shared/bot-tools'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { formatList } from '../../i18n/list-format'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -48,7 +53,7 @@ function toolsLine(
     none: t('bots.tools.none', 'None'),
     from: (count) => t('bots.tools.from', '{{count}} from {{agent}}', { count, agent }),
     more: (count) => t('bots.tools.more', '{{count}} more from {{agent}}', { count, agent }),
-    list: (names) => new Intl.ListFormat(intlLocale, { type: 'unit', style: 'short' }).format(names)
+    list: (names) => formatList(t, names, intlLocale, { type: 'unit', style: 'short' })
   })
 }
 
@@ -198,6 +203,7 @@ export function MobileBotToolsPage(props: {
     }
     const inherited = page.tools?.inherited ?? []
     const hostMcp = page.tools?.hostMcpServers
+    const hostMcpWorkspaceKey = page.tools?.hostMcpWorkspaceKey ?? null
     const showHostMcp = hostMcp !== undefined && mcpServersRelayed
     return (
       <>
@@ -212,6 +218,7 @@ export function MobileBotToolsPage(props: {
               client={props.client}
               botId={props.bot.id}
               agent={props.bot.agent}
+              workspaceKey={hostMcpWorkspaceKey}
               enabled={hostMcp}
               online={props.online}
               onChanged={() => page.reread()}
@@ -307,10 +314,17 @@ export function ToolRow(props: {
   const signIn = botToolSignInActionLabel(face, t) !== null
   const trouble =
     problem?.kind === 'failed'
-      ? t('bots.tools.wontStart', 'Won’t start')
+      ? (botToolProblemOwnWords(problem) ? botToolProblemText(problem, t) : undefined) ||
+        t('bots.tools.wontStart', 'Won’t start')
       : problem?.kind === 'unconfirmed'
         ? t('bots.tools.unconfirmed', 'Not confirmed')
         : null
+  // Orca's own sentence gets a second line; host text and Won't start keep one.
+  const ownWords =
+    keyMissingLine === null &&
+    signInLine === null &&
+    problem?.kind === 'failed' &&
+    botToolProblemOwnWords(problem)
   const name = props.title ?? botToolAppName(tool.name)
   return (
     <ListRow
@@ -324,7 +338,7 @@ export function ToolRow(props: {
             ? colors.statusRed
             : undefined
       }
-      subtitleLines={1}
+      subtitleLines={ownWords ? 2 : 1}
       leading={props.leading ?? <Wrench size={17} color={colors.textMuted} />}
       navigates
       // A tool that needs a sign-in opens on it; Back from there is the tool's page.

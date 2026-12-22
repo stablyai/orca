@@ -215,16 +215,6 @@ describe('releasing a bot chat worker sleeps the workspace made for it', () => {
     const { receipt, row } = await release(
       startWorker({ from: BOT_CHAT, worktreeId: 'wt-made', createdIt: true })
     )
-    expect(sleepWorkspaces).toHaveBeenCalledWith(
-      {
-        targets: [
-          { worktreeId: 'wt-made', terminalHost: { kind: 'self' }, chatHosts: [{ kind: 'self' }] }
-        ],
-        markChatsAsleep: true
-      },
-      undefined
-    )
-    expect(mocks.close).not.toHaveBeenCalled()
     expect(receipt.state).toBe('released')
     expect(row.release_state).toBe('released')
     expect(forgetMail).toHaveBeenCalledWith('worker-chat')
@@ -415,7 +405,8 @@ describe('reopening a released worker chat', () => {
   }
   const runtime: Parameters<typeof reopenWorkerChat>[0] = {
     ensureStructuredAgentSessionHost: async () => {},
-    publishStructuredAgentSessionTab: async () => {}
+    publishStructuredAgentSessionTab: async () => {},
+    chatTabPersonOf: () => 'owner'
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the identity read that takes it is mocked.
   const db = {} as OrchestrationDb

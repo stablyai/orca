@@ -3,7 +3,6 @@ import type {
   BrowserWorkspace
 } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import type {
@@ -33,7 +32,11 @@ export function projectHydratedBrowserSession(
   session: WorkspaceSessionState,
   validWorktreeIds: ReadonlySet<string>,
   /** A workspace with no remembered browser tab keeps none, instead of restoring its first. */
-  options: { unchosenStaysUnset?: true } = {}
+  options: {
+    unchosenStaysUnset?: true
+    /** A tab another desktop hosts is that desktop's (or its client row's), never a blank tab here. */
+    skipsHostedTabs?: true
+  } = {}
 ) {
   const persistedTabsByWorktree = session.browserTabsByWorktree ?? {}
   const persistedPagesByWorkspace = session.browserPagesByWorkspace ?? {}
@@ -51,14 +54,22 @@ export function projectHydratedBrowserSession(
     for (const tab of tabs) {
       // Salvage can leave an empty page array; hydrate it like a missing array.
       const storedPages = persistedPagesByWorkspace[tab.id]
+      if (options.skipsHostedTabs && tab.clientHost) {
+        const backedDesktopOnly =
+          tab.clientHost.desktopOnly === true &&
+          storedPages !== undefined &&
+          storedPages.length > 0 &&
+          storedPages.every((page) => page.browserRuntimeEnvironmentId === null)
+        if (!backedDesktopOnly) {
+          continue
+        }
+      }
       const persistedPages: PersistedBrowserPage[] = storedPages?.length
         ? storedPages
         : [
             {
-              // Switch point: a frame names the page before its record lands; keep that id stable.
-              id:
-                (ORCA_LAYOUT_OWNER_IS_MAIN ? (tab.activePageId ?? tab.pageIds?.[0]) : undefined) ??
-                createBrowserUuid(),
+              // A frame names the page before its record lands; keep that id stable.
+              id: tab.activePageId ?? tab.pageIds?.[0] ?? createBrowserUuid(),
               workspaceId: tab.id,
               worktreeId,
               url: normalizeUrl(tab.url),
@@ -69,6 +80,7 @@ export function projectHydratedBrowserSession(
               canGoForward: tab.canGoForward,
               loadError: tab.loadError ?? null,
               createdAt: tab.createdAt,
+              ...(tab.clientHost?.desktopOnly ? { browserRuntimeEnvironmentId: null } : {}),
               // Salvaged-away page arrays recover document identity from tab chrome or restore blank New Tabs beneath stale labels.
               docLocation: tab.docLocation ?? null
             } satisfies BrowserPage
@@ -90,7 +102,10 @@ export function projectHydratedBrowserSession(
           // Reassert creation’s URL fence for old/handwritten sessions; persisted grants died with their originating process.
           url: page.docLocation ? ORCA_BROWSER_BLANK_URL : normalizeUrl(page.url),
           loading: false,
-          loadError: page.loadError ?? null
+          loadError: page.loadError ?? null,
+          ...(tab.clientHost?.desktopOnly && persistedPage.browserRuntimeEnvironmentId === undefined
+            ? { browserRuntimeEnvironmentId: null }
+            : {})
         }
       })
       browserPagesByWorkspace[tab.id] = nextPages

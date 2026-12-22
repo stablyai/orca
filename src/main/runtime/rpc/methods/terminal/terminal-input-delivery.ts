@@ -5,6 +5,7 @@ import {
 } from '../../../terminal/input/terminal-input-admission'
 import type { RpcCallerIdentity } from '../../callers/rpc-caller-identity'
 import { InvalidArgumentError } from '../../core'
+import { isTerminalQueryReply } from '../../../../../shared/terminal/protocol/queries/terminal-query-reply'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -14,6 +15,7 @@ import {
   isTerminalInputTooLargeWithYield
 } from '../../../../../shared/terminal/input/terminal-input'
 import type { TerminalViewportClient } from './terminal-stream-types'
+import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
 
 export function terminalInputSourceForClient(
   client: TerminalViewportClient | undefined,
@@ -51,6 +53,51 @@ export async function assertTerminalSendTextWithinLimit(text: string | undefined
   if (await isTerminalInputTooLargeWithYield(text, TERMINAL_INPUT_MAX_BYTES)) {
     throw new InvalidArgumentError(TERMINAL_INPUT_TOO_LARGE_ERROR)
   }
+}
+
+/** Replace mobile client-supplied ids (legacy phones send bearer tokens) with the non-secret paired device id. */
+export function canonicalMobileViewportClient<T extends TerminalViewportClient>(
+  client: T | undefined,
+  pairedDeviceId: string | undefined
+): T | undefined {
+  if (client?.type === 'mobile' && pairedDeviceId) {
+    return { ...client, id: pairedDeviceId }
+  }
+  return client
+}
+
+/** Validate a mobile terminal query-reply request and return the canonical client id for authority lookup. */
+export function validateMobileQueryReplyClientId(
+  params: {
+    inputKind?: string
+    text?: string
+    enter?: unknown
+    interrupt?: unknown
+    agentPrompt?: unknown
+    requireAgentStatus?: unknown
+    client?: TerminalViewportClient
+  },
+  connectionClientId: string | undefined,
+  canonicalClient: TerminalViewportClient | undefined
+): string | null {
+  if (params.inputKind !== 'query-reply') {
+    return null
+  }
+  const rawId = connectionClientId ?? params.client?.id
+  if (
+    !params.text ||
+    !isTerminalQueryReply(params.text) ||
+    params.enter === true ||
+    params.interrupt === true ||
+    params.agentPrompt === true ||
+    params.requireAgentStatus !== undefined ||
+    params.client?.type !== 'mobile' ||
+    !rawId ||
+    (connectionClientId !== undefined && params.client.id !== connectionClientId)
+  ) {
+    throw new InvalidArgumentError('Invalid terminal query reply')
+  }
+  return canonicalClient?.id ?? rawId
 }
 
 export function resolveMobileFloorClientId(
@@ -91,6 +138,10 @@ export async function sendTerminalStreamInput(
   const floorClaim: MobileInputFloorClaimHolder = { current: null }
   const settlement = args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}
   try {
+    const ptyId = clientId ? runtime.resolveLiveLeafForHandle(args.terminal)?.ptyId : undefined
+    if (ptyId && clientId && getTerminalInputSequenceLedger(runtime).isClosing(ptyId, clientId)) {
+      return 'rejected'
+    }
     const result = await runtime.sendTerminal(args.terminal, action, {
       inputKind: 'driving',
       inputSource,

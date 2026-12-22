@@ -18,7 +18,17 @@ export function decodeMobileCanonicalBase64(value: string): Uint8Array | null {
 
 // Resolve per call so partial e2ee mocks remain loadable in transport tests.
 export const MOBILE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
-  generateKeyPair: () => e2ee.generateKeyPair(),
+  generateKeyPair: () => {
+    const nativeGenerate = pairedE2EENativeCodec()?.generateBoxKeyPair
+    if (nativeGenerate) {
+      try {
+        return nativeGenerate()
+      } catch {
+        // Fall through to JS Curve25519 if native keypair binding fails at runtime.
+      }
+    }
+    return e2ee.generateKeyPair()
+  },
   deriveSharedKey: (ourSecretKey, peerPublicKey) =>
     e2ee.deriveSharedKey(ourSecretKey, peerPublicKey),
   randomBytes: (length) => e2ee.randomBytes(length),

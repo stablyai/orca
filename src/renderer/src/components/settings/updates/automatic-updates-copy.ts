@@ -7,7 +7,7 @@ export function getAutomaticUpdatesSettingCopy(t: Translate = translate) {
     title: t('settings.automaticUpdates.title', 'Update behavior'),
     description: t(
       'settings.automaticUpdates.description',
-      'Choose whether Orca stays off, checks in the background, or installs eligible updates automatically.'
+      'Check for updates in the background, install eligible updates automatically or turn updates off.'
     )
   }
 }

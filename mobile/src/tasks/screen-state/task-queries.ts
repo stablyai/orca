@@ -158,6 +158,8 @@ export type TaskListSnapshot = (
 ) & {
   // Some repos failed to read; shown with the rows.
   notice?: string
+  // Repos already missing rows on GitHub's first page; later pages do not wait for them.
+  incompleteRepoIds?: string[]
 }
 
 // Read by the Tasks loader with its own inputs (repos, routed client); a superseded read stops at the next repo.
@@ -200,7 +202,11 @@ type TaskListInput = Pick<
  * The inputs that pick a list's rows, or null for a list with no read behind it (disconnected, Project mode).
  * `repoKey` is the saved repo filter, not the reconciled one: it is known before the repo list loads.
  */
-export function taskListParams(input: TaskListInput, repoKey: string): HostQueryParams | null {
+export function taskListParams(
+  input: TaskListInput,
+  repoKey: string,
+  todoSourceId: string | null = null
+): HostQueryParams | null {
   const { appliedQuery: query, provider } = input
   switch (provider) {
     case 'github':
@@ -208,6 +214,9 @@ export function taskListParams(input: TaskListInput, repoKey: string): HostQuery
         ? { provider, kind: input.githubKind, query, repos: repoKey }
         : null
     case 'gitlab':
+      if (input.gitlabView === 'todos') {
+        return todoSourceId ? { provider, view: 'todos', inboxSource: todoSourceId } : null
+      }
       return { provider, view: input.gitlabView, filter: input.gitlabFilter, query, repos: repoKey }
     case 'jira':
       return input.jiraConnection.connected

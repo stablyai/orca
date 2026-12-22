@@ -19,63 +19,115 @@ import {
 type BrowserLoadErrorLike = BrowserLoadError | null
 
 // Unknown Chromium permissions keep their raw name instead of disappearing behind invented copy.
-function humanizePermission(permission: string): string {
+function humanizePermission(permission: string, t: Translate = translate): string {
   switch (permission) {
     case 'media':
-      return 'camera or microphone access'
+      return t('browser.notices.permission.media', 'camera or microphone access')
     case 'pointerLock':
-      return 'pointer lock'
+      return t('browser.notices.permission.pointerLock', 'pointer lock')
     case 'storage-access':
-      return 'access to its own cookies and storage while embedded on this page'
+      return t(
+        'browser.notices.permission.storageAccess',
+        'access to its own cookies and storage while embedded on this page'
+      )
     case 'top-level-storage-access':
-      return 'cookie access on behalf of an embedded site'
+      return t(
+        'browser.notices.permission.topLevelStorageAccess',
+        'cookie access on behalf of an embedded site'
+      )
     case 'geolocation':
-      return 'your location'
+      return t('browser.notices.permission.geolocation', 'your location')
+    case 'notifications':
+      return t('browser.notices.permission.notifications', 'notifications')
+    case 'clipboard-read':
+      return t('browser.notices.permission.clipboardRead', 'access to your clipboard')
     case 'idle-detection':
-      return 'permission to detect when you are idle'
+      return t('browser.notices.permission.idleDetection', 'permission to detect when you are idle')
     case 'display-capture':
-      return 'permission to capture your screen'
+      return t('browser.notices.permission.displayCapture', 'permission to capture your screen')
     case 'window-management':
-      return 'screen information and multi-screen window placement'
+      return t(
+        'browser.notices.permission.windowManagement',
+        'screen information and multi-screen window placement'
+      )
     case 'keyboardLock':
-      return 'permission to capture keyboard input'
+      return t('browser.notices.permission.keyboardLock', 'permission to capture keyboard input')
     case 'openExternal':
-      return 'permission to open a link outside Orca'
+      return t('browser.notices.permission.openExternal', 'permission to open a link outside Orca')
     case 'fileSystem':
-      return 'access to your files or folders'
+      return t('browser.notices.permission.fileSystem', 'access to your files or folders')
     case 'hid':
-      return 'access to a connected human interface device'
+      return t('browser.notices.permission.hid', 'access to a connected human interface device')
     case 'usb':
-      return 'access to a USB device'
+      return t('browser.notices.permission.usb', 'access to a USB device')
     case 'serial':
-      return 'access to a serial device'
+      return t('browser.notices.permission.serial', 'access to a serial device')
     case 'midi':
-      return 'access to your MIDI devices'
+      return t('browser.notices.permission.midi', 'access to your MIDI devices')
     case 'midiSysex':
-      return 'access to system-exclusive MIDI messages'
+      return t('browser.notices.permission.midiSysex', 'access to system-exclusive MIDI messages')
     case 'mediaKeySystem':
-      return 'access to protected media playback'
+      return t('browser.notices.permission.mediaKeySystem', 'access to protected media playback')
     case 'speaker-selection':
-      return 'permission to choose an audio output device'
+      return t(
+        'browser.notices.permission.speakerSelection',
+        'permission to choose an audio output device'
+      )
     default:
       return permission
   }
 }
 
-export function formatPermissionNotice(event: BrowserPermissionDeniedEvent): string {
-  const target = event.origin === 'unknown' ? 'this page' : event.origin
-  return `${target} asked for ${humanizePermission(event.permission)}, and Orca denied it.`
+export function formatPermissionNotice(
+  event: BrowserPermissionDeniedEvent,
+  t: Translate = translate
+): string {
+  const permission = humanizePermission(event.permission, t)
+  if (event.origin === 'unknown') {
+    return t(
+      'browser.notices.permission.deniedFromThisPage',
+      'This page asked for {{permission}}, and Orca denied it.',
+      { permission }
+    )
+  }
+  return t(
+    'browser.notices.permission.deniedFromOrigin',
+    '{{origin}} asked for {{permission}}, and Orca denied it.',
+    { origin: event.origin, permission }
+  )
 }
 
-export function formatPopupNotice(event: BrowserPopupEvent): string | null {
-  const target = event.origin === 'unknown' ? 'A site' : event.origin
+export function formatPopupNotice(
+  event: BrowserPopupEvent,
+  t: Translate = translate
+): string | null {
   if (event.action === 'opened-in-orca') {
     return null
   }
   if (event.action === 'opened-external') {
-    return `${target} opened a new window in your default browser.`
+    if (event.origin === 'unknown') {
+      return t(
+        'browser.notices.popup.openedExternalFromSite',
+        'A site opened a new window in your default browser.'
+      )
+    }
+    return t(
+      'browser.notices.popup.openedExternalFromOrigin',
+      '{{origin}} opened a new window in your default browser.',
+      { origin: event.origin }
+    )
   }
-  return `${target} tried to open a popup Orca does not support here.`
+  if (event.origin === 'unknown') {
+    return t(
+      'browser.notices.popup.blockedFromSite',
+      'A site tried to open a popup Orca does not support here.'
+    )
+  }
+  return t(
+    'browser.notices.popup.blockedFromOrigin',
+    '{{origin}} tried to open a popup Orca does not support here.',
+    { origin: event.origin }
+  )
 }
 
 export function formatDownloadFinishedNotice(event: BrowserDownloadFinishedEvent): string {

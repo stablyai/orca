@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   EMPTY_DASHBOARD_SNAPSHOT,
   type DashboardCard,
@@ -13,14 +12,11 @@ import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadline
 const TOPOLOGY_REFRESH_DEBOUNCE_MS = 250
 const TOPOLOGY_REFRESH_MAX_WAIT_MS = 1_000
 
-function cardDeadline({ statusUpdatedAt, dotState }: DashboardCard): number | undefined {
-  if (
-    statusUpdatedAt !== undefined &&
-    (dotState === 'working' || dotState === 'blocked' || dotState === 'waiting')
-  ) {
-    return statusUpdatedAt + AGENT_STATUS_STALE_AFTER_MS
-  }
-  return undefined
+/** A decayed dot has nothing left to refresh for, even though its row's decay instant has passed. */
+export function cardDeadline({ statusDecaysAt, dotState }: DashboardCard): number | undefined {
+  return dotState === 'working' || dotState === 'blocked' || dotState === 'waiting'
+    ? statusDecaysAt
+    : undefined
 }
 
 function* cardDeadlines(cards: DashboardCard[]): Iterable<[string, number]> {

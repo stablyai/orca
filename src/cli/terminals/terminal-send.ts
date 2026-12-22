@@ -5,7 +5,7 @@ import { TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY } from '../../shared/termin
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalSend, terminalSendWarnings } from './terminal-format'
 import { printResult } from '../output/command-result-output'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachUnverifiedTerminalPromptRecovery } from '../runtime/connection/terminal-prompt-mutation-recovery'
@@ -14,7 +14,8 @@ import { getTerminalHandle } from './terminal-selector'
 type TerminalSendResult = { send: RuntimeTerminalSend; warnings?: string[] }
 
 export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, json }) => {
-  const text = getOptionalStringFlag(flags, 'text')
+  // An empty --text must fail: it would drop to a bare Enter and submit whatever the terminal holds.
+  const text = getPresentStringFlag(flags, 'text')
   const enter = flags.get('enter') === true
   const interrupt = flags.get('interrupt') === true
   const promptCandidate = !!text && enter && !interrupt

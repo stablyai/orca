@@ -2,7 +2,7 @@
 // title on one line; what it asks in the hover card. The row body opens where it was asked; hover or focus shows the same action
 // named. Asks have no checkbox, age or status menu: answering happens where they were asked.
 import { createContext, memo, useContext, useId } from 'react'
-import { CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
+import { ChevronRight, CircleAlert, CircleHelp, Shield, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -18,6 +18,8 @@ import { BotItemRowFace } from './items/BotItemRowFace'
 
 /** The bot an ask is from, in a group's merged Needs you; the rows under it show its face. */
 export const NeedRowBot = createContext<Bot | null>(null)
+/** The chat or place an outside ask is from in a group's Everything view. */
+export const NeedRowPlace = createContext<string | null>(null)
 
 export type NeedKind = 'approval' | 'question' | 'sign-in' | 'access' | 'stopped'
 
@@ -76,6 +78,7 @@ export function NeedRow({
   const t = useTranslate()
   useNeedsYouRowCommit()
   const face = useContext(NeedRowBot)
+  const place = useContext(NeedRowPlace)
   const descriptionId = useId()
   // One line like every row; who asks and what sits in the hover card and the description.
   const facts = (
@@ -106,7 +109,20 @@ export function NeedRow({
       </p>
     </>
   )
-  const text = <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+  const text = (
+    <>
+      <span className="block truncate text-[13px] leading-5 text-foreground">{title}</span>
+      {action?.named ? (
+        <span className="flex min-w-0 items-center gap-1 text-xs font-medium">
+          <span className="truncate">{action.label}</span>
+          <ChevronRight className="size-3 shrink-0" />
+        </span>
+      ) : null}
+      {place ? (
+        <span className="block truncate text-xs leading-4 text-muted-foreground">{place}</span>
+      ) : null}
+    </>
+  )
   const body =
     number === null ? (
       text
@@ -141,6 +157,7 @@ export function NeedRow({
         )}
       </BotRowHoverCard>
       <span id={descriptionId} hidden>
+        {place ? `${place} · ` : null}
         {facts}
       </span>
       {action || skip ? (

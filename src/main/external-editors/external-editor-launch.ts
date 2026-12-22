@@ -1,11 +1,18 @@
 import { quotePosixShellUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { quoteWindowsCmdArgument } from '@orca/process-host/windows-command-line'
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  isCursorLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  expandLeadingHome,
+  resolveCliCommand
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
   getLauncherBaseName,
@@ -47,7 +54,7 @@ export type ExternalEditorLaunchSpec =
   | ExternalEditorShellLaunchSpec
 
 function escapeWindowsPathForShell(pathValue: string): string {
-  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : `"${pathValue}"`
+  return /^[a-zA-Z0-9_./@:\\-]+$/.test(pathValue) ? pathValue : quoteWindowsCmdArgument(pathValue)
 }
 
 function escapePathForShell(pathValue: string, platform: NodeJS.Platform): string {
@@ -94,7 +101,7 @@ function buildExecutableArgs(
   pathValue: string,
   platform: NodeJS.Platform
 ): string[] {
-  const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
+  const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs
@@ -134,6 +141,10 @@ function resolveEditorCliCommand(
   platform: NodeJS.Platform,
   fileExists: (path: string) => boolean
 ): string {
+  const expanded = expandLeadingHome(command, platform)
+  if (expanded !== command) {
+    return expanded
+  }
   const resolved = resolveCliCommand(command, { platform })
   return resolved === command
     ? (findBundledEditorCli(command, platform, fileExists) ?? command)
@@ -181,8 +192,8 @@ function buildShellLaunchSpec(
       kind: 'shell',
       hideWindowsConsole: !shouldShowWindowsConsole(command, platform, { shellCommand: true }),
       spawnCmd: getCmdExePath(),
-      // cmd does not understand Node's backslash quote escaping; /s strips only these outer quotes.
-      spawnArgs: ['/d', '/s', '/c', `"${shellCommand}"`],
+      // cmd does not understand Node's backslash quote escaping; /v:off disables delayed !VAR! expansion and /s strips only these outer quotes.
+      spawnArgs: ['/d', '/v:off', '/s', '/c', `"${shellCommand}"`],
       windowsVerbatimArguments: true
     }
   }

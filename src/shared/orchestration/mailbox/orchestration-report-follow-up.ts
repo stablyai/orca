@@ -1,3 +1,5 @@
+import { quotePosixDoubleQuotedUnlessPlain } from '../../shell/launch/shell-argument-quoting'
+
 /** What to do with mail `reply` would refuse: a finished worker's report, or a bot's mail sent to someone
  *  else; or, for status a bot got from another, that there is nothing to answer. The runtime decides,
  *  every renderer prints it. */
@@ -15,22 +17,17 @@ type FollowUpCommandAction = Exclude<ReportFollowUpAction, { kind: 'information'
 export function formatReportFollowUpCommand(action: FollowUpCommandAction, cli = 'orca'): string {
   switch (action.kind) {
     case 'send':
-      return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject "..." --body "..."`
+      return `${cli} orchestration send --to dispatch:${action.dispatchId} --subject '...' --body '...'`
     case 'worker_start_on':
-      return `${cli} orchestration worker-start --on ${quoteArgument(action.server)} --spec "..."`
+      return `${cli} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(action.server)} --spec '...'`
     case 'worker_start':
-      return `${cli} orchestration worker-start --spec "..."`
+      return `${cli} orchestration worker-start --spec '...'`
     case 'mail_sender':
       // Mail to a bot's chat is a request, so it names one of the request types.
       return action.chat
-        ? `${cli} orchestration send --to ${quoteArgument(action.to)} --chat ${action.chat} --type question --subject "..." --body "..."`
-        : `${cli} orchestration send --to ${quoteArgument(action.to)} --subject "..." --body "..."`
+        ? `${cli} orchestration send --to ${quotePosixDoubleQuotedUnlessPlain(action.to)} --chat ${action.chat} --type question --subject '...' --body '...'`
+        : `${cli} orchestration send --to ${quotePosixDoubleQuotedUnlessPlain(action.to)} --subject '...' --body '...'`
   }
-}
-
-// Saved server and bot names are free text; quoting keeps a name with spaces one argument.
-function quoteArgument(name: string): string {
-  return /^[\w.:@/-]+$/.test(name) ? name : `"${name.replace(/["\\$`]/g, '\\$&')}"`
 }
 
 /** The action line every view prints under a finished task's report, and the refusal repeats. */
@@ -62,6 +59,13 @@ export function formatFinishedReportReplyRefusal(
   action: ReportFollowUpAction
 ): string {
   return `The task behind this report (Dispatch ${reportDispatchId}) finished, so a reply would never reach its worker; nothing was sent. ${formatReportFollowUpNext(action)} To just acknowledge the report, do nothing.`
+}
+
+export function formatFinishedSenderReplyRefusal(
+  senderDispatchId: string,
+  action: ReportFollowUpAction
+): string {
+  return `The worker that sent this message (Dispatch ${senderDispatchId}) has ended and its terminal is gone, so a reply would never reach it; nothing was sent. ${formatReportFollowUpNext(action)}`
 }
 
 export function formatNotYoursReplyRefusal(action: ReportFollowUpAction | undefined): string {

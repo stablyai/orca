@@ -21,8 +21,18 @@ export function isLocalOrcadHostTarget(target: OrcadHostTarget): target is Local
   return 'kind' in target && target.kind === 'local'
 }
 
+export function isSshOrcadHostTarget(target: OrcadHostTarget): target is SshTarget {
+  return !isWslOrcadHostTarget(target) && !isLocalOrcadHostTarget(target)
+}
+
 export type OrcadHostTransport = RemoteInstallTransport & {
   readonly cleanupTransport?: OrcadHostTransport
+  /** Verify bytes in a new private payload. The caller owns publication and cleanup. */
+  readonly uploadPrivatePayload?: (
+    source: string,
+    destination: string,
+    signal?: AbortSignal
+  ) => Promise<void>
   getTarget(): OrcadHostTarget
   /** Absent on SSH, which detaches with nohup. */
   readonly orcadLaunchDetach?: OrcadLaunchDetach
@@ -30,8 +40,16 @@ export type OrcadHostTransport = RemoteInstallTransport & {
   readonly orcadLaunchEnv?: (
     launch: OrcadLaunchEnvRequest
   ) => Promise<readonly OrcadLaunchEnvEntry[]>
+  /** The same host with `signal` also cancelling every command; its cleanup transport stays uncancelled. */
+  readonly withOperationSignal?: (signal: AbortSignal) => OrcadHostTransport
   /** POSIX transport whose every host command first runs the fence statement. */
   readonly withCommandFence?: (fence: string) => OrcadHostTransport
+  /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
+  readonly hasPersistentAgentForwarding?: () => boolean
+  /** True once the underlying SSH session has been permanently disposed. */
+  readonly isDisposed?: () => boolean
+  /** Current SSH connection status when backed by an SshConnection. */
+  readonly getState?: () => { status: string }
 }
 
 /** The slot being launched; entries only its own build understands must check the version. */

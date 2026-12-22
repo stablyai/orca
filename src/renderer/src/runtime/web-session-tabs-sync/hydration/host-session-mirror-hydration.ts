@@ -7,6 +7,7 @@ type ParkedMirrorWaiter = { environmentId: string; worktreeId: string; run: () =
 const hydratedGenerationByEnvironment = new Map<string, number>()
 const hydratedGenerationByWorktree = new Map<string, number>()
 const parkedWaitersByWorktree = new Map<string, ParkedMirrorWaiter>()
+const hydrationListeners = new Set<() => void>()
 export const MAX_PARKED_HOST_SESSION_MIRROR_WAITERS = 512
 
 function worktreeKey(environmentId: string, worktreeId: string): string {
@@ -29,6 +30,18 @@ export function hasHostSessionMirrorHydrated(environmentId: string, worktreeId: 
       hydratedGenerationByWorktree.get(worktreeKey(environmentId, worktreeId))
     )
   )
+}
+
+/** Called whenever a host's mirror hydrates or its verdicts reset, for readers of `hasHostSessionMirrorHydrated`. */
+export function subscribeHostSessionMirrorHydration(listener: () => void): () => void {
+  hydrationListeners.add(listener)
+  return () => hydrationListeners.delete(listener)
+}
+
+function notifyHydrationListeners(): void {
+  for (const listener of hydrationListeners) {
+    listener()
+  }
 }
 
 function drainParkedWaiters(matches: (waiter: ParkedMirrorWaiter) => boolean): void {
@@ -60,6 +73,7 @@ export function markHostSessionMirrorHydrated(environmentId: string): void {
     getRuntimeEnvironmentConnectionGeneration(environmentId)
   )
   drainParkedWaiters((waiter) => waiter.environmentId === environmentId)
+  notifyHydrationListeners()
 }
 
 /** Settle only this worktree after its scoped frame commits; other worktree waiters stay parked. */
@@ -74,6 +88,7 @@ export function markHostSessionMirrorWorktreeHydrated(
   drainParkedWaiters(
     (waiter) => waiter.environmentId === environmentId && waiter.worktreeId === worktreeId
   )
+  notifyHydrationListeners()
 }
 
 /** Reset verdicts, not owed recovery. Re-pair/effect restarts preserve waiters; removed environments retain at most one inert waiter/worktree because they never settle again. */
@@ -85,6 +100,7 @@ export function clearHostSessionMirrorHydration(environmentId: string): void {
       hydratedGenerationByWorktree.delete(key)
     }
   }
+  notifyHydrationListeners()
 }
 
 export function parkUntilHostSessionMirrorHydrates(

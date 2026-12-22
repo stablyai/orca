@@ -8,6 +8,12 @@ import {
   type WorkerGone
 } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import {
+  deriveWorkerOutputReferenceFromSavedState,
+  releaseCommitFieldsForCapturedArchive
+} from '../archives/worker-output-archive'
+import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
@@ -29,6 +35,8 @@ export type TerminalWorkerExit = {
   error: string
   options: Parameters<OrchestrationDb['failDispatch']>[2]
   processExited: boolean
+  /** True only when OS/host/provider confirmed process death (never synthetic failed-stop exits). */
+  processDeathCertified?: boolean
   gone: Omit<WorkerGone, 'from'>
 }
 
@@ -43,6 +51,9 @@ export function observeTerminalWorkerExit(
   // Pane identity survives handle reminting.
   const dispatch = db.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
   if (!dispatch) {
+    if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
+      releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
+    }
     return false
   }
   observeWorkerEnd(
@@ -53,6 +64,42 @@ export function observeTerminalWorkerExit(
     deps
   )
   return true
+}
+
+function releaseExitedStoppedOrAbandonedWorkerTerminal(
+  db: OrchestrationDb,
+  processIncarnation: string,
+  notify: WorkerTurnStopReportDeps['notify']
+): void {
+  const resource = db.getWorkerTerminalResourceByProcessIncarnation?.(processIncarnation)
+  if (
+    !resource ||
+    resource.ownership_state !== 'owned' ||
+    isStructuredWorkerHandle(resource.terminal_handle) ||
+    !(
+      resource.release_state === 'not_requested' ||
+      (resource.release_state === 'retained' && resource.retained_reason === 'user_requested')
+    )
+  ) {
+    return
+  }
+  const owner = db.getWorkerDispatch?.(resource.owner_dispatch_id)
+  if (owner?.state !== 'stopped' && owner?.state !== 'abandoned') {
+    return
+  }
+  const settled = db.settleDeadWorkerTerminalRelease?.({
+    requestingDispatchId: resource.owner_dispatch_id,
+    resourceId: resource.id,
+    processIncarnation,
+    expected: resource,
+    output: (current) =>
+      releaseCommitFieldsForCapturedArchive(
+        deriveWorkerOutputReferenceFromSavedState({ resource: current })
+      )
+  })
+  if (settled?.disposition === 'released') {
+    notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+  }
 }
 
 export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
@@ -75,6 +122,7 @@ export function observeWorkerEnd(
   if (state?.state === 'stopping' && state.runtime_epoch === runtimeId) {
     if (end.processExited) {
       db.settleWorkerStop(dispatch.id)
+      bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
@@ -82,6 +130,7 @@ export function observeWorkerEnd(
   // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
   if (isWorkerStopRequested(state?.state)) {
     db.failDispatch(dispatch.id, end.error, end.options)
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
@@ -102,6 +151,7 @@ export function observeWorkerEnd(
       },
       deps
     )
+    bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, 'ended')
     deps.usageLimitStall?.release(dispatch.id)
   } finally {
     if (!sent) {

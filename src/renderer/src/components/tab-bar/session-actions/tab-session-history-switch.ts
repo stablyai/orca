@@ -24,11 +24,13 @@ import {
   adoptsCliConversations,
   CLI_CONVERSATION_ADOPTING_AGENTS,
   cliConversationRowsShareAgent,
+  hostSupportsCliConversationResume,
   type CliConversationRowAgent
 } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import { agentForksConversations } from '../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { tabHasUnsettledWorkerDispatch } from './cli-chat-resume-worker-guard'
 import { resolveAiVaultSessionSurfaceSwitchTargets } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-surface-switch'
 import { resolveAiVaultHistoryRowResume } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-workspace'
 import { resolveAiVaultTargetWorkspacePath } from '../../right-sidebar/ai-vault/session-actions/ai-vault-session-launch-target'
@@ -45,7 +47,6 @@ import '../../right-sidebar/ai-vault/scanning/ai-vault-session-refresh'
 import { claimAiVaultForcedRescan } from '../../right-sidebar/ai-vault/scanning/ai-vault-forced-rescan-budget'
 import { structuredAgentSessionLaunchFeasible } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { hostCapabilitiesFrom } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -89,7 +90,15 @@ export function resolvePaneResumeInNewChatOffer(
   pane: { worktreeId: string; paneKey: string }
 ): PaneResumeInNewChatOffer {
   const conversation = resolvePaneLastAgentConversation(state, pane, adoptsCliConversations)
-  if (!conversation) {
+  if (
+    !conversation ||
+    tabHasUnsettledWorkerDispatch(
+      state,
+      conversation.tabId,
+      conversation.paneKey,
+      conversation.executionHostId
+    )
+  ) {
     return null
   }
   const hostScope = resolveAiVaultHostScopeDefaults(
@@ -115,12 +124,12 @@ export function resolvePaneResumeInNewChatOffer(
   if (conversation.executionHostId === LOCAL_EXECUTION_HOST_ID) {
     return 'available'
   }
-  // Older hosts' create schemas reject resumeFrom; unverified capabilities offer nothing yet.
+  // Older hosts' create schemas reject resumeFrom or lack the agent's importer; unverified capabilities offer nothing yet.
   const capabilities = hostCapabilitiesFrom(statuses, conversation.executionHostId)
   if (!capabilities) {
     return null
   }
-  return capabilities.includes(STRUCTURED_AGENT_SESSION_RESUME_HISTORY_RUNTIME_CAPABILITY)
+  return hostSupportsCliConversationResume(conversation.agent, capabilities)
     ? 'available'
     : 'host-update-required'
 }

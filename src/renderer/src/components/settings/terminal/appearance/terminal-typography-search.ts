@@ -71,7 +71,7 @@ const getTerminalTypographySearchEntryCatalog = createLocalizedCatalog(() => [
     title: translate('auto.components.settings.terminal.search.e3dae5017c', 'Font ligatures'),
     description: translate(
       'auto.components.settings.terminal.search.893aa92997',
-      'Render programming ligatures (e.g. => → ≠ ≥) for fonts that ship them. "Auto" enables ligatures only for known ligature fonts (Fira Code, JetBrains Mono, Cascadia Code, Iosevka, etc.).'
+      'Combine characters into symbols when supported. Auto recognizes fonts such as Fira Code and JetBrains Mono.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -109,52 +109,12 @@ export const getTerminalAdvancedTypographySearchEntries = createLocalizedCatalog
 )
 
 export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
-  {
-    title: translate(
-      'auto.components.settings.terminal.search.screenReader.title',
-      'Screen Reader Support'
-    ),
-    description: translate(
-      'auto.components.settings.terminal.search.screenReader.description',
-      'Keep a text copy of the visible rows so screen readers can read terminal output. Panes are drawn to a canvas, which exposes no text on its own.'
-    ),
-    keywords: [
-      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.accessibility',
-        'accessibility'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.a11y',
-        'a11y'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.screenReader',
-        'screen reader'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.voiceover',
-        'voiceover'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.narrator',
-        'narrator'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.nvda',
-        'nvda'
-      ),
-      ...translateSearchKeyword(
-        'auto.components.settings.terminal.search.screenReader.assistive',
-        'assistive'
-      )
-    ]
-  },
+  ...getTerminalScreenReaderSearchEntry(),
   {
     title: translate('auto.components.settings.terminal.search.b1061a2826', 'GPU acceleration'),
     description: translate(
       'auto.components.settings.terminal.search.8f9f953de7',
-      'Controls whether the terminal uses xterm.js WebGL rendering. Auto tries WebGL when the renderer is supported, with conservative fallback for software or unknown GPU renderers.'
+      'Auto tries WebGL and falls back to the DOM for software or unknown GPUs.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -177,7 +137,7 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
     ),
     description: translate(
       'auto.components.settings.terminal.search.minimumContrast.description',
-      'Improve text readability or preserve the colors chosen by terminal programs.'
+      'Improve readability or keep the app’s original colors.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -222,6 +182,50 @@ export const getTerminalRenderingSearchEntries = createLocalizedCatalog(() => [
   ...getTerminalBoldBrightSearchEntry()
 ])
 
+export const getTerminalScreenReaderSearchEntry = createLocalizedCatalog(() => [
+  {
+    title: translate(
+      'auto.components.settings.terminal.search.screenReader.title',
+      'Screen reader support'
+    ),
+    description: translate(
+      'auto.components.settings.terminal.search.screenReader.description',
+      'Keep a text copy of the visible rows so screen readers can read terminal output. Panes are drawn to a canvas, which exposes no text on its own.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.accessibility',
+        'accessibility'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.a11y',
+        'a11y'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.screenReader',
+        'screen reader'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.voiceover',
+        'voiceover'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.narrator',
+        'narrator'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.nvda',
+        'nvda'
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.terminal.search.screenReader.assistive',
+        'assistive'
+      )
+    ]
+  }
+])
+
 export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
   {
     title: translate(
@@ -230,7 +234,7 @@ export const getTerminalBoldBrightSearchEntry = createLocalizedCatalog(() => [
     ),
     description: translate(
       'components.settings.TerminalRendering.boldBrightDescription',
-      'Draw bold text in the bright variant of the eight base ANSI colors. Turn off to keep them in their normal colors.'
+      'Use brighter versions of the eight base ANSI colors for bold text.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),
@@ -261,10 +265,10 @@ export const getTerminalCursorSearchEntries = createLocalizedCatalog(() => [
     ]
   },
   {
-    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking Cursor'),
+    title: translate('auto.components.settings.terminal.search.b03d01fd49', 'Blinking cursor'),
     description: translate(
       'auto.components.settings.terminal.search.a27f6edf52',
-      'Uses the blinking variant of the selected cursor shape.'
+      'Make the selected cursor shape blink.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.terminal.search.f66a7cf715', 'terminal'),

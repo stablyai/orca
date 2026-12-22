@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, type SetStateAction } from 'react'
 import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../src/shared/execution-host/execution-host'
+import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
@@ -11,23 +15,35 @@ import { loadMobileNativeChatDrafts } from '../session/native-chat/composer/draf
 
 // A group's rooms keep their drafts as chat tabs (mobileNativeChatScopeKey's shape) of a workspace named
 // for the group, which no worktree id takes; one row per group, so a page deleting one rewrites no other's.
-function groupDrafts(groupId: string): string {
-  return `bot-groups:${groupId}`
+function groupDrafts(groupId: string, executionHost?: ExecutionHostId): string {
+  return executionHost && executionHost !== LOCAL_EXECUTION_HOST_ID
+    ? `bot-groups:${executionHost}:${groupId}`
+    : `bot-groups:${groupId}`
 }
 
 /** A room's draft key, a chat tab's scope so it is saved like one: the group's id for its original
  *  room, a thread's id for that thread. */
-export function mobileBotGroupDraftKey(hostId: string, groupId: string, roomId: string): string {
-  return `${hostId}\0${groupDrafts(groupId)}\0${roomId}`
+export function mobileBotGroupDraftKey(
+  hostId: string,
+  groupId: string,
+  roomId: string,
+  executionHost?: ExecutionHostId
+): string {
+  return `${hostId}\0${groupDrafts(groupId, executionHost)}\0${roomId}`
 }
 
 /** A group room's composer text and photos, kept and saved with chat's drafts, so they outlive the
  *  room's page. */
-export function useMobileBotGroupDraft(hostId: string, groupId: string, roomId: string) {
-  const key = mobileBotGroupDraftKey(hostId, groupId, roomId)
+export function useMobileBotGroupDraft(
+  hostId: string,
+  groupId: string,
+  roomId: string,
+  executionHost?: ExecutionHostId
+) {
+  const key = mobileBotGroupDraftKey(hostId, groupId, roomId, executionHost)
   useEffect(() => {
-    void loadMobileNativeChatDrafts(hostId, groupDrafts(groupId))
-  }, [hostId, groupId])
+    void loadMobileNativeChatDrafts(hostId, groupDrafts(groupId, executionHost))
+  }, [hostId, groupId, executionHost])
   const text = useMobileNativeChatDraft(key)
   const editGenerationRef = useRef(0)
   const edit = useCallback(

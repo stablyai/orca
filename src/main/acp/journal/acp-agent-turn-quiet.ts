@@ -1,4 +1,5 @@
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type { AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 // Models may pause this long between frames mid-reply.
@@ -12,6 +13,8 @@ type AcpAgentTurnLane = {
   apply(events: readonly ProviderTimelineEvent[]): void
   /** An agent turn ended: nothing more of it streams. */
   agentTurnEnded?(): void
+  /** The agent's own turn reported session loss; retire the child. */
+  sessionLost?(error: Error): void
 }
 
 /** Unprompted agent work has no end of its own; quiet, Stop or the next send ends it. */
@@ -39,6 +42,7 @@ export class AcpAgentTurnQuiet {
         this.lane.apply(events)
         if (events.length > 0) {
           this.lane.agentTurnEnded?.()
+          this.retireLostSession()
         }
       },
       calls.running ? CALL_QUIET_MS : QUIET_MS
@@ -62,13 +66,23 @@ export class AcpAgentTurnQuiet {
   }
 
   /** Returns whether an agent turn ended. */
-  end(stopReason?: string): boolean {
-    const events = this.lane.translator.endAgentTurn(this.now(), stopReason)
+  end(stopReason?: string, cancel?: AcpPromptCancel): boolean {
+    const events = this.lane.translator.endAgentTurn(this.now(), stopReason, cancel)
     if (events.length > 0) {
       this.lane.apply(events)
       this.lane.agentTurnEnded?.()
     }
     return events.length > 0
+  }
+
+  /** When the agent's own turn reported session loss, end that turn and retire the child so no
+   *  send reaches it. Without a recorded loss nothing changes. */
+  retireLostSession(): void {
+    const lost = this.lane.translator.failures.takeSessionLoss()
+    if (lost) {
+      this.end()
+      this.lane.sessionLost?.(lost)
+    }
   }
 
   /** Unprompted work asking nothing ends without a cancel; its running calls continue as

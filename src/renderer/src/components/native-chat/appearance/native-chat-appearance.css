@@ -17,8 +17,14 @@
   letter-spacing: 0;
 }
 
+/* Message prose (paragraphs, lists, quotes) follows Line height without stretching UI chrome. */
+.native-chat-appearance .native-chat-markdown.text-sm {
+  line-height: var(--chat-prose-line-height, var(--chat-line-height, calc(1.25 / 0.875)));
+}
+
 .native-chat-markdown pre {
   font-size: var(--text-chat-code);
+  line-height: var(--text-chat-code--line-height);
 }
 
 /* On the root only: descendants inherit it as highlight styles, which costs no per-element style work. */
@@ -35,12 +41,18 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
-/* Chat keeps a readable canvas over either backdrop. Mixed splits retain their shared terminal
-   paint beneath it so neighboring terminals keep their background. */
+/* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
+   a split one its own pane's (neighboring terminal panes keep theirs). */
 :root:is([data-theme-background], [data-window-material])
-  [data-terminal-chat-pane]:not(.has-multiple-panes) {
-  /* Beats the pane manager's inline split paint (pane-divider.ts applyRootBackground). */
-  background: transparent !important;
+  [data-terminal-chat-pane]:not([data-pane-zoomed])
+  .pane:has(> .native-chat-pane-shell) {
+  background: transparent;
+}
+
+:root:is([data-theme-background], [data-window-material])
+  [data-terminal-chat-pane]:is([data-pane-zoomed], :not(.has-multiple-panes)) {
+  /* Beats the pane root's terminal surface paint (.terminal-pane-root in terminal.css). */
+  background: transparent;
 }
 
 :root:is([data-theme-background], [data-window-material])
@@ -53,8 +65,11 @@
    above it stay. Opacity, not visibility, so the covered terminal can still take focus handoffs. */
 :root:is([data-theme-background], [data-window-material])
   [data-terminal-chat-pane]
-  .pane:has(> .native-chat-pane-shell)
-  > :is(.xterm-container, .session-restored-banner, .pane-top-banner) {
+  .pane
+  > :is(.xterm-container, .session-restored-banner, .pane-top-banner):is(
+    :has(~ .native-chat-pane-shell),
+    .native-chat-pane-shell ~ *
+  ) {
   opacity: 0;
 }
 
@@ -98,16 +113,92 @@
   );
 }
 
-[data-composer-field] {
+/* Registered so 100cqi resolves to px against the scroller's parent container and inherits as that width. */
+@property --native-chat-scroll-outer {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* One side gutter for the transcript and the composer lane, set on both so unscoped hosts get it too. */
+:is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+  --chat-lane-gutter: calc(var(--spacing) * 3);
+}
+
+[data-native-chat-scroll] {
+  container: native-chat-scroll / inline-size;
+  --native-chat-scroll-outer: 100cqi;
+}
+
+/* Only the inset needs the outer width. Inheriting each change restyles every message. */
+[data-native-chat-transcript-column] {
+  --native-chat-scroll-outer: initial;
+}
+
+/* Text starts at the composer's edge: the lane gutter minus the scroller's own gutter (outer - 100%). */
+.native-chat-transcript-inset {
+  --chat-lane-half: calc((100% - var(--chat-content-max-width)) / 2);
+  --chat-lane-start: max(
+    0px,
+    calc(var(--chat-lane-gutter) - max(0px, (var(--native-chat-scroll-outer) - 100%) / 2)),
+    var(--chat-lane-half)
+  );
+  padding-left: var(--chat-lane-start);
+  padding-right: var(--chat-lane-start);
+}
+
+/* The message rail overlays the physical right edge, so only that side keeps its clearance. */
+@container native-chat-scroll (width >= 512px) {
+  .native-chat-transcript-inset {
+    padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
+  }
+}
+
+/* Registered so find reads the fade as px. */
+@property --native-chat-dock-fade {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* A chat transcript, and a bot item's page, fade out down to the message box's top edge: the scroller reaches
+   over the box's top gap, padded so the last line keeps its place. The fade fits inside their end padding, so
+   nothing is faded at scroll end, and the 12px scrollbar lanes, where no text sits, stay whole. */
+:is([data-native-chat-scroll]:has(> .native-chat-transcript-inset), [data-bot-item-scroll]) {
+  --native-chat-dock-fade: calc(var(--spacing) * 6 + var(--native-chat-dock-gap, 0px));
+  padding-bottom: var(--native-chat-dock-gap, 0px);
+  mask-image:
+    linear-gradient(to top, transparent, #000 var(--native-chat-dock-fade)),
+    linear-gradient(
+      to right,
+      #000 12px,
+      transparent 12px,
+      transparent calc(100% - 12px),
+      #000 calc(100% - 12px)
+    );
+}
+
+/* The dock's first row (message box, tray, prompt) sits 8px below the transcript. */
+[data-native-chat-scroll]:has(> .native-chat-transcript-inset) {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  height: calc(100% + var(--native-chat-dock-gap));
+}
+
+/* As does a bot item's comment box below its page. */
+[data-bot-item-scroll='comment-box'] {
+  --native-chat-dock-gap: calc(var(--spacing) * 2);
+  margin-bottom: calc(var(--native-chat-dock-gap) * -1);
+}
+
+:is([data-composer-field], [data-native-chat-composer-tray-stack]) {
   --composer-atomic-width: calc(var(--spacing) * 10);
 }
 
 .native-chat-composer-gutter {
-  --composer-gutter: calc(var(--spacing) * 3);
   padding-inline: clamp(
     0px,
     calc((100cqi - var(--composer-atomic-width) - 2px - var(--spacing) * 3) / 2),
-    var(--composer-gutter)
+    var(--chat-lane-gutter)
   );
 }
 
@@ -120,9 +211,102 @@
 }
 
 @media (width >= 40rem) {
-  .native-chat-composer-gutter {
-    --composer-gutter: calc(var(--spacing) * 4);
+  :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
+    --chat-lane-gutter: calc(var(--spacing) * 4);
   }
+}
+
+/* Crisp 1px dividers between visible tray rows only (ignoring empty slots and mounted live regions). */
+[data-native-chat-composer-tray-frame]
+  > :is([data-composer-tray-row], [data-composer-tray-item]:has([data-composer-tray-row]))
+  ~ :is([data-composer-tray-row], [data-composer-tray-item]:has([data-composer-tray-row])) {
+  border-top: 1px solid var(--border);
+}
+
+/* Joined directly to the message box (or a usage-limit card joined to it): inset 8px per side,
+   open bottom tucked cleanly behind the rounded top corners of the card in front. */
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+    )
+  ) {
+  padding-bottom: 0;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+    )
+  )
+  [data-native-chat-composer-tray-column] {
+  padding-inline: 0.5rem;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row]):has(
+    + :is(
+      [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+      [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+    )
+  )
+  [data-native-chat-composer-tray-frame] {
+  border-bottom-width: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  padding-bottom: 0.5rem;
+  margin-bottom: -0.5rem;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  ),
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  > [data-native-chat-composer-scope]:not([data-composer-has-notices]) {
+  position: relative;
+  z-index: 1;
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  )
+  [data-composer-field] {
+  background-color: transparent;
+}
+
+/* Opaque card base so the tray tucked behind it never shows through the dark scheme's translucent surface. */
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  )
+  .native-chat-composer-card {
+  --chat-composer-surface: color-mix(
+    in srgb,
+    var(--chat-source-foreground) var(--chat-composer-mix),
+    var(--chat-canvas)
+  );
+}
+
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + :is(
+    [data-native-chat-composer-scope]:not([data-composer-has-notices]),
+    [data-native-chat-composer-dock-sibling]:not([hidden]):not([data-composer-has-notices])
+  )
+  .native-chat-composer-gutter,
+[data-native-chat-composer-tray-stack]:has([data-composer-tray-row])
+  + [data-native-chat-composer-scope='fixture']:not([data-composer-has-notices]) {
+  padding-top: 0;
+}
+
+/* PTY chats keep a hidden composer wrapper after the tray stack when a prompt card is open. */
+[data-native-chat-composer-tray-stack]:has(+ [data-native-chat-dock-contents][hidden]:last-child) {
+  padding-bottom: 0.75rem;
 }
 
 /* Whatever scrolls in a question card (a long question, its options, or the whole body in a short pane) fades at

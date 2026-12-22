@@ -2,16 +2,24 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import { BrowserError } from '../../browser/browser-error'
+import { stripWithheldActionEffectsPage } from '../../browser/agent-browser/agent-browser-withheld-page-text'
 import { assertUploadFilesExist } from '../../browser/cdp/input/browser-upload-files'
 import {
+  DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE,
+  DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '../../../shared/browser/client-hosting/browser-expected-url'
-import { browserWaitRequestTimeoutMs } from '../../../shared/browser/automation/browser-wait-timeout'
+import {
+  BROWSER_WAIT_REQUEST_MARGIN_MS,
+  browserWaitRequestTimeoutMs,
+  isBrowserWaitPause
+} from '../../../shared/browser/automation/browser-wait-timeout'
 import type { RpcCallerIdentity } from '../rpc/callers/rpc-caller-identity'
 import { assertClientOpenableUrl } from '../browser/client-pages/browser-client-page-opening'
 import type { DesktopBrowserBridgeRegistry } from './desktop-browser-bridge-registry'
@@ -28,7 +36,7 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   caller: RpcCallerIdentity | undefined
   hostEnabled: boolean
   registry: DesktopBrowserBridgeRegistry
-  localBrowserAvailable: boolean
+  localBrowserAvailable: boolean | (() => boolean)
   resolveWorkspace(selector: string): Promise<{ id: string }>
   signal?: AbortSignal
 }): Promise<DesktopBrowserBridgeRoute> {
@@ -44,8 +52,22 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   const forwardedMethod = method === 'browser.openUrl' ? 'browser.tabCreate' : method
   const forwarded = isDesktopBrowserBridgeMethod(forwardedMethod)
   if (!options.registry.hasAttachment()) {
-    if (options.localBrowserAvailable || !forwarded) {
+    if (!forwarded) {
       return { handled: false }
+    }
+    const localBrowserAvailable =
+      typeof options.localBrowserAvailable === 'function'
+        ? options.localBrowserAvailable()
+        : options.localBrowserAvailable
+    if (localBrowserAvailable) {
+      return { handled: false }
+    }
+    const unroutedReason = options.registry.unroutedReason()
+    if (unroutedReason) {
+      throw new BrowserError(
+        DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+        desktopBrowserBridgeUnroutedMessage(unroutedReason)
+      )
     }
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -60,6 +82,17 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     )
   }
   const params: Record<string, unknown> = isRecord(options.params) ? { ...options.params } : {}
+  // A pause cannot finish early, so one longer than the forward deadline would leave the desktop page busy after we give up.
+  if (
+    forwardedMethod === 'browser.wait' &&
+    isBrowserWaitPause(params) &&
+    browserWaitRequestTimeoutMs(params.timeout) > MAX_TIMEOUT_MS
+  ) {
+    throw new BrowserError(
+      'invalid_argument',
+      `wait --timeout ${String(params.timeout)} is too long for a desktop browser shared with an SSH host; the longest pause it can forward is --timeout ${MAX_TIMEOUT_MS - BROWSER_WAIT_REQUEST_MARGIN_MS}. Split it into shorter waits.`
+    )
+  }
   if (forwardedMethod === 'browser.tabCreate' && params.profileId !== undefined) {
     throw new BrowserError(
       'invalid_argument',
@@ -86,7 +119,14 @@ export async function routeDesktopBrowserBridgeRpc(options: {
   }
   const hostFiles = await hostFileTransfer(forwardedMethod, params)
   // After every await: forward picks the newest attachment, which may have changed by now.
-  if (params.expectUrl !== undefined && !options.registry.newestAttachmentEnforcesExpectUrl()) {
+  if (
+    params.expectUrl !== undefined &&
+    (!options.registry.newestAttachmentEnforcesExpectUrl() ||
+      (forwardedMethod === 'browser.mouseClick' &&
+        !options.registry.newestAttachmentDeclares(
+          DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+        )))
+  ) {
     throw new BrowserError(
       BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
       'The Orca desktop sharing its browser cannot check --expect-url. Update Orca on that desktop or drop the flag.'
@@ -101,6 +141,30 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     throw new BrowserError(
       DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
       'The Orca desktop sharing its browser is too old to bring a new tab to the front. Update Orca on that desktop or drop --focus.'
+    )
+  }
+  // Older desktops lack neutral cancellation on revocation (and strip inline x/y on mouseDown/Up).
+  if (
+    forwardedMethod === 'browser.mouseClick' &&
+    !options.registry.newestAttachmentDeclares(
+      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+    )
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old for atomic `orca mouse click`. Update Orca on that desktop.'
+    )
+  }
+  if (
+    (forwardedMethod === 'browser.mouseDown' || forwardedMethod === 'browser.mouseUp') &&
+    (params.x !== undefined || params.y !== undefined) &&
+    !options.registry.newestAttachmentDeclares(
+      DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY
+    )
+  ) {
+    throw new BrowserError(
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+      'The Orca desktop sharing its browser is too old for positioned mouse down/up. Update Orca on that desktop or run `orca mouse move` first.'
     )
   }
   if (!options.registry.newestAttachmentServes(forwardedMethod)) {
@@ -118,7 +182,19 @@ export async function routeDesktopBrowserBridgeRpc(options: {
     },
     { timeoutMs: forwardTimeoutMs(forwardedMethod, params), signal: options.signal }
   )
-  return { handled: true, result }
+  const resultPageId =
+    isRecord(result) && typeof result.browserPageId === 'string' ? result.browserPageId : undefined
+  const paramPageId = typeof params.page === 'string' && params.page ? params.page : undefined
+  const targetPageId = resultPageId ?? paramPageId
+  return {
+    handled: true,
+    result: stripWithheldActionEffectsPage(result, {
+      ...(targetPageId ? { browserPageId: targetPageId } : {}),
+      ...(workspaceId ? { workspaceId } : {}),
+      // Caller --page may be a unifiedTabId alias or popup resolved only on the desktop.
+      ...(resultPageId ? {} : { unverifiedPageId: true })
+    })
+  }
 }
 
 // The desktop never sees a path on this host: it reads named files from orcad and streams downloads back.

@@ -16,6 +16,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.queuedMessageUpdate',
   'agentSession.queuedMessageEditHold',
   'agentSession.queuedMessagesResume',
+  'agentSession.queuedMessagesSendAll',
   'agentSession.close',
   // Delete chat in an agent's Chats; phones gate on agent-session.delete.phone.v1.
   'agentSession.delete',
@@ -24,6 +25,7 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.respondToApproval',
   'agentSession.respondToQuestion',
   'agentSession.setOption',
+  'agentSession.setTargetSelection',
   'agentSession.handoffStatus',
   'agentSession.options',
   'agentSession.modelCatalog',
@@ -43,8 +45,12 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.liveTextShown',
   // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
   'agentSession.subscribeStatus',
+  // Cached chat-program availability on one stream; gated on agent-session.availability.phone.v1.
+  'agentSession.subscribeAvailability',
   // One visual from the chat's own scratch folder, for the transcript's `::orca-visual` lines.
   'agentSession.readVisual',
+  // An image that visual names by path, inlined by the phone.
+  'agentSession.readVisualImage',
   // One item whole, for "Show full output" and "Show full message".
   'agentSession.item',
   // Whether the host recorded a send, for one the phone lost track of; gated on agent-session.send-recorded.v1.
@@ -53,14 +59,17 @@ export const MOBILE_AGENT_SESSION_RPC_METHODS = [
   'agentSession.earlierOperations',
   // "Rewind to here"; phones offer it only where AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY says so.
   'agentSession.rewind',
+  // File-checkpoint availability for "Rewind files too"; gated on AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY.
+  'agentSession.rewindCheckpoint',
   // History's interrupted-chats banner and its Resume all; phones gate on agent-session.restart-resume.phone.v1.
   'agentSession.restartResumable',
   'agentSession.restartContinue',
   // A paired window waits on the host's own launch continuation before offering the rest.
   'agentSession.restartLaunchSettled',
   'agentSession.restartResumableDismiss',
-  // "Don't continue" on a usage-limit row the host will continue at its reset.
+  // "Don't continue" and "Auto-continue on reset" on a usage-limit row the host manages at its reset.
   'agentSession.cancelUsageLimitContinue',
+  'agentSession.resumeUsageLimitContinue',
   // Skip on a Codex async question card; phones offer it where the host advertises it.
   'agentSession.skipAsyncQuestions',
   // A file the phone attaches to a chat, stored on this host; the agent sees only the host path.

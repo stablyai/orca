@@ -1,21 +1,25 @@
 import type { PhrasingContent } from 'mdast'
 import { Fragment, type ReactNode } from 'react'
 import type { TextProps } from 'react-native'
+import { botItemReferenceNumber } from '../../../../../src/shared/bots/bot-item-references'
 import { openExternalLink } from '../../../platform/external-links/external-link'
 import {
   detectFilePathSegments,
   isFilePathCodeSpan,
-  normalizeFilePath
+  resolveFilePathCodeSpan
 } from '../links/markdown-file-path-detection'
 import { routeMarkdownHref } from '../links/markdown-href-routing'
 import type { MarkdownStyles, MarkdownTone } from '../mobile-markdown-styles'
 import { MarkdownText } from '../mobile-markdown-text'
-import { plainText } from './mobile-markdown-plain-text'
+import { inlineLabel } from './mobile-markdown-plain-text'
 import { MobileMarkdownMath } from '../math/MobileMarkdownMath'
+import { LINK_UNDERLINE } from '../mobile-markdown-link-underline'
 
 export type MarkdownInlineContext = {
   // File targets call this when viewer exists; omit to keep paths plain.
   onOpenFile?: (pathText: string) => void
+  // `item:<n>` links call this in a bot's chat; omit to keep them words.
+  onOpenItem?: (number: number) => void
   // Web links other than mail go here; the screen decides where they open.
   onOpenLink: (url: string) => void
   /** Host-confirmed paths are already links in the tree; draw no others. */
@@ -32,7 +36,7 @@ type SpanStyle = TextProps['style']
 // Send web/mail links to system handler; desktop-compatible file:/scheme-less targets go to onOpenFile.
 export function openMarkdownHref(
   href: string,
-  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenLink'>
+  ctx: Pick<MarkdownInlineContext, 'onOpenFile' | 'onOpenItem' | 'onOpenLink'>
 ): void {
   const route = routeMarkdownHref(href)
   if (route.kind === 'web') {
@@ -48,15 +52,35 @@ export function openMarkdownHref(
   if (route.kind === 'file' && ctx.onOpenFile) {
     ctx.onOpenFile(route.pathText)
   }
+  if (route.kind === 'item') {
+    ctx.onOpenItem?.(route.number)
+  }
+}
+
+// A file path that opens reads in the code face, underlined and without the code fill.
+function fileLinkStyle(ctx: MarkdownInlineContext, outer: SpanStyle): SpanStyle {
+  const size =
+    ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
+  return [
+    outer,
+    ctx.styles.inlineCode,
+    size,
+    ctx.tone.inlineCode,
+    ctx.styles.link,
+    LINK_UNDERLINE,
+    ctx.tone.link,
+    ctx.styles.inlineCodeLink
+  ]
 }
 
 // A plain text run, with tappable file paths split out when onOpenFile is provided.
 function renderTextRun(
   text: string,
   key: string,
-  { onOpenFile, filePathsLinkedInTree, tone, styles }: MarkdownInlineContext,
+  ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  const { onOpenFile, filePathsLinkedInTree } = ctx
   if (!onOpenFile || filePathsLinkedInTree) {
     return text
   }
@@ -68,7 +92,7 @@ function renderTextRun(
     segment.type === 'file' ? (
       <MarkdownText
         key={`${key}:${segmentIndex}`}
-        style={[outer, styles.link, tone.link]}
+        style={fileLinkStyle(ctx, outer)}
         onPress={() => onOpenFile(segment.path)}
       >
         {segment.value}
@@ -86,10 +110,14 @@ function renderLink(
   ctx: MarkdownInlineContext,
   outer: SpanStyle
 ): ReactNode {
+  // A link that is a path to a file, as Orca links one in the text, reads as the path it is.
+  const path = routeMarkdownHref(url).kind === 'file' && isFilePathCodeSpan(label)
   return (
     <MarkdownText
       key={key}
-      style={[outer, ctx.styles.link, ctx.tone.link]}
+      style={
+        path ? fileLinkStyle(ctx, outer) : [outer, ctx.styles.link, LINK_UNDERLINE, ctx.tone.link]
+      }
       onPress={() => openMarkdownHref(url, ctx)}
     >
       {label}
@@ -108,12 +136,9 @@ function renderInlineCode(
   const size =
     ctx.textScale !== 1 ? { fontSize: ctx.styles.inlineCode.fontSize * ctx.textScale } : null
   const style = [outer, ctx.styles.inlineCode, size, ctx.tone.inlineCode]
+  // Code that opens something keeps the code face; its underline says it opens, so the fill goes.
   return onPress ? (
-    <MarkdownText
-      key={key}
-      style={[...style, ctx.styles.inlineCodeLink, ctx.tone.link]}
-      onPress={onPress}
-    >
+    <MarkdownText key={key} style={fileLinkStyle(ctx, outer)} onPress={onPress}>
       {code}
     </MarkdownText>
   ) : (
@@ -151,17 +176,31 @@ function renderPhrasing(
         </MarkdownText>
       )
     }
-    case 'inlineCode':
-      return ctx.onOpenFile && !ctx.filePathsLinkedInTree && isFilePathCodeSpan(node.value)
-        ? renderInlineCode(key, node.value, ctx, outer, () =>
-            ctx.onOpenFile?.(normalizeFilePath(node.value.trim()))
-          )
+    case 'inlineCode': {
+      const target =
+        ctx.onOpenFile && !ctx.filePathsLinkedInTree ? resolveFilePathCodeSpan(node.value) : null
+      return target
+        ? renderInlineCode(key, node.value, ctx, outer, () => ctx.onOpenFile?.(target))
         : renderInlineCode(key, node.value, ctx, outer)
+    }
     case 'link': {
       const only = node.children.length === 1 ? node.children[0] : undefined
-      return only?.type === 'inlineCode'
-        ? renderInlineCode(key, only.value, ctx, outer, () => openMarkdownHref(node.url, ctx))
-        : renderLink(key, plainText(node), node.url, ctx, outer)
+      // `item:<n>` where nothing opens items stays words, as desktop draws it.
+      const inert = !ctx.onOpenItem && botItemReferenceNumber(node.url) !== null
+      if (only?.type === 'inlineCode') {
+        return renderInlineCode(
+          key,
+          only.value,
+          ctx,
+          outer,
+          inert ? undefined : () => openMarkdownHref(node.url, ctx)
+        )
+      }
+      return inert ? (
+        <Fragment key={key}>{inlineLabel(node)}</Fragment>
+      ) : (
+        renderLink(key, inlineLabel(node), node.url, ctx, outer)
+      )
     }
     case 'htmlSpan': {
       const tagStyle =
@@ -196,7 +235,7 @@ function renderPhrasing(
         />
       )
     case 'image':
-      return renderLink(key, node.alt || 'image', node.url, ctx, outer)
+      return renderLink(key, inlineLabel(node), node.url, ctx, outer)
     case 'footnoteReference':
       return (
         // GitHub's raised note number.
@@ -210,7 +249,7 @@ function renderPhrasing(
             ctx.tone.link
           ]}
         >
-          {node.label ?? node.identifier}
+          {inlineLabel(node)}
         </MarkdownText>
       )
     case 'mention':
@@ -224,7 +263,7 @@ function renderPhrasing(
     // markdown-it resolves references itself, so these only carry their text.
     case 'linkReference':
     case 'imageReference':
-      return <Fragment key={key}>{plainText(node)}</Fragment>
+      return <Fragment key={key}>{inlineLabel(node)}</Fragment>
   }
 }
 

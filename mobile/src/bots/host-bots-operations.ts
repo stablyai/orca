@@ -3,11 +3,14 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../../../src/shared/agent-launch/pe
 import { BotMemberSchema, BotNotificationsSchema, BotSchema } from '../../../src/shared/bot-types'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import { salvagedOptional, salvagingArray } from '../../../src/shared/validation/zod-salvage'
+import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
+import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import { CONNECTOR_SOURCES } from '../../../src/shared/connectors/external-conversation-link'
 import { CONNECTOR_CLOUD_STATUSES } from '../../../src/shared/bots/connector-cloud-status'
+import { PairedServerServersResult } from '../../../src/shared/rpc-contract/paired-server-asks-params'
 
 // The phone's one bot shape, for the list, links and sheet. `agent` and `permissionMode` follow
 // public agent lists that grow with each release, so a host's new one never drops a bot.
@@ -39,15 +42,21 @@ export const phoneBotSchema = z.looseObject({
   tidyUp: BotSchema.shape.tidyUp,
   // The projects whose skills it loads, for Settings › Skills.
   skillProjects: salvagedOptional('skillProjects', z.array(z.string())),
-  // When its items go stale, so Needs you counts and Stale group as the desktop's do.
+  // When eligible items go stale, so the Stale group matches the desktop's.
   itemsStale: BotSchema.shape.itemsStale,
+  // What Activity cleared of its items, on any device.
+  itemActivityMarks: BotSchema.shape.itemActivityMarks,
+  itemsCleared: BotSchema.shape.itemsCleared,
   // So a wait's row in its chats says it was cancelled.
   cancelledWaits: BotSchema.shape.cancelledWaits,
   // The Home Chat, where Up next's Start puts its request.
   chatSessionId: BotSchema.shape.chatSessionId,
+  // When that Home began, so its row line leaves out what finished before.
+  chatStartedAt: BotSchema.shape.chatStartedAt,
   // Its offer cards' answers and the bots made from them, so a card reads how it ended.
   offerAnswers: BotSchema.shape.offerAnswers,
   acceptedOffers: BotSchema.shape.acceptedOffers,
+  shareViewer: BotSchema.shape.shareViewer,
   // The link a bot was made from, so opening that link again offers it.
   sharedFrom: BotSchema.shape.sharedFrom,
   createdAt: salvagedOptional('createdAt', z.number()),
@@ -62,7 +71,7 @@ export type ListedBot = Pick<
   PhoneBot,
   'id' | 'name' | 'folderWorkspaceId' | 'avatar' | 'paused' | 'chatSessionId'
 > &
-  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt'>>
+  Partial<Pick<PhoneBot, 'avatarColor' | 'sharedFrom' | 'createdAt' | 'chatStartedAt'>>
 
 /** The bot's saved state as a phone edit returns it. */
 export const phoneBotReply = z.looseObject({ bot: phoneBotSchema })
@@ -90,11 +99,12 @@ export const botsListRead = bindDeferredRpcOperation(
           hideBotCreatedWorkspaces: z.boolean(),
           // The host's Bot options; a host from before them lists in its saved order.
           botSidebarView: z.unknown().optional(),
+          botSidebarFolders: z.unknown().optional(),
           // Each bot's waits still waiting, for its row's line; older hosts send none.
           waits: z.unknown().optional(),
-          // Each bot's Needs you items that aren't stale; hosts before items on phones send none.
+          // Each bot's visible Needs you count; hosts before items on phones send none.
           needsYou: z.unknown().optional(),
-          // When those counts next change (an item goes stale or a snoozed one comes back).
+          // When to refresh the counts, including when a snoozed item comes back.
           needsYouStaleInMs: z.number().optional().catch(undefined),
           // The host's Orca Cloud link; absent from an older host, and a newer value reads as absent.
           connectorStatus: z.enum(CONNECTOR_CLOUD_STATUSES).optional().catch(undefined),
@@ -107,6 +117,7 @@ export const botsListRead = bindDeferredRpcOperation(
           bots: listing.botsEnabled ? listing.bots : [],
           hideBotCreated: listing.hideBotCreatedWorkspaces,
           view: normalizeBotSidebarView(listing.botSidebarView),
+          folders: normalizeBotFolderMirror(listing.botSidebarFolders),
           waits: botWaitsSchema.catch({}).parse(listing.waits ?? {}),
           needsYou: botNeedsYouSchema.catch({}).parse(listing.needsYou ?? {}),
           connectorStatus: listing.connectorStatus,
@@ -185,6 +196,21 @@ export const botUpNextUnseenRead = bindDeferredRpcOperation(
   })
 )
 
+const ids = () => salvagingArray(z.string()).catch([])
+// Each part salvaged on its own: one the phone can't read leaves out nothing, as an older host's.
+const botOthersWorkSchema = z.looseObject({
+  chatIds: ids(),
+  paneKeys: ids(),
+  dispatchIds: ids(),
+  automationIds: ids(),
+  workspaces: salvagingArray(
+    z.looseObject({
+      key: z.string().transform((key) => workspaceKeyOfRow(key)),
+      environmentId: z.string().optional().catch(undefined)
+    })
+  ).catch([])
+})
+
 // A chat the line can't read is dropped, not the bot's others.
 const botOwnChatSchema = z.looseObject({ paneKey: z.string(), title: z.string() })
 
@@ -197,7 +223,11 @@ export const botOwnChatsRead = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'bot-own-chats',
-      z.looseObject({ chats: z.record(z.string(), salvagingArray(botOwnChatSchema)) })
+      z.looseObject({
+        chats: z.record(z.string(), salvagingArray(botOwnChatSchema)),
+        // Other people's work, which the status leaves out; absent from an older host.
+        othersWork: z.record(z.string(), botOthersWorkSchema).optional().catch(undefined)
+      })
     )
   })
 )
@@ -223,6 +253,17 @@ export const botChatsRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-chats', z.looseObject({ chats: salvagingArray(botChatRowSchema) }))
+  })
+)
+
+/** Paired servers known to a host, for cross-host `@` mentions; older hosts skip it. */
+export const pairedServerAsksServersRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'paired-server-asks.servers-or-skip',
+    method: 'pairedServerAsks.servers',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('paired-server-asks-servers', PairedServerServersResult)
   })
 )
 

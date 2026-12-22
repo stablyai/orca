@@ -26,7 +26,6 @@ import {
   type SheetBot
 } from './bot-sheet-operations'
 import { MobileBotWhoCanAskPicker } from './MobileBotWhoCanAskPicker'
-import { MobileBotPairedServers } from './MobileBotPairedServers'
 import type { RouteBot } from './use-route-bot'
 import { useWhoCanAskConnectors } from './use-who-can-ask-connectors'
 import type { WhoCanAskConnector } from './who-can-ask-connectors'
@@ -226,7 +225,7 @@ export function MobileBotWhoCanAskPage(props: {
       if (failed.length > 0) {
         props.showToast(
           mobileBotAccessCopy(t, 'fixOnlyMeFailed', {
-            names: mobileBotAccessNames(failed, getUiIntlLocale())
+            names: mobileBotAccessNames(t, failed, getUiIntlLocale())
           }),
           2400
         )
@@ -294,12 +293,6 @@ export function MobileBotWhoCanAskPage(props: {
             onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
           />
         ))}
-        <MobileBotPairedServers
-          client={client}
-          bot={bot}
-          locked={props.locked}
-          showToast={props.showToast}
-        />
         <MobileBotWhoCanAskEnd
           bot={bot}
           disabled={props.locked}
@@ -325,12 +318,16 @@ function addFailedLine(error: unknown, picked: readonly BotMember[], t: Translat
   if (!full) {
     return t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
       names: mobileBotAccessNames(
+        t,
         picked.map((member) => member.name || member.id),
         getUiIntlLocale()
       )
     })
   }
-  const values = { names: mobileBotAccessNames(full.names, getUiIntlLocale()), count: full.limit }
+  const values = {
+    names: mobileBotAccessNames(t, full.names, getUiIntlLocale()),
+    count: full.limit
+  }
   return full.scope === 'bot'
     ? t(
         'bots.whoCanAsk.fullBot',

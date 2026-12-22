@@ -7,9 +7,11 @@ import { join } from 'node:path'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
 import {
   googleSetupAwaitsKey,
+  googleSetupRunActive,
   isGoogleClientsPage,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
+import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
@@ -20,9 +22,9 @@ export type GoogleSetupKeyDownloadDeps = {
   /** The workspace an agent's browser pages belong to. */
   botWorkspace: (botId: string) => string | null
   /** Saves the key as this host's Google app; throws why it isn't one. */
-  importKey: (text: string) => void | Promise<void>
-  keyArrived: (botId: string) => Promise<unknown>
-  keyRefused: (botId: string, reason: string) => Promise<unknown>
+  importKey: (text: string, live: () => boolean) => Promise<boolean>
+  keyArrived: (run: GoogleSetupRun) => Promise<unknown>
+  keyRefused: (run: GoogleSetupRun, reason: string) => Promise<unknown>
 }
 
 /** Where the person is told a claimed key download went, on every kind of page. */
@@ -37,12 +39,31 @@ export function googleSetupKeyRefusedLine(reason: string): string {
  *  tab. The Create dialog shows the client secret until it's closed, and saving the key doesn't
  *  close it, so this holds whatever the run's state rather than until the key arrives. */
 export function googleSetupWithholdsPageText(
-  runs: readonly GoogleSetupRun[],
-  page: { browserPageId: string; url: string }
+  runs: () => readonly GoogleSetupRun[],
+  page: PageTextWithheldTarget,
+  botWorkspace?: (botId: string) => string | null
 ): boolean {
-  return (
-    isGoogleClientsPage(page.url) && runs.some((run) => run.browserPageId === page.browserPageId)
-  )
+  const matchesRun = (run: GoogleSetupRun): boolean => {
+    if (!run.browserPageId) {
+      return false
+    }
+    if (page.browserPageId && run.browserPageId === page.browserPageId) {
+      return true
+    }
+    if (page.browserPageId && !page.unverifiedPageId) {
+      return false
+    }
+    if (page.workspaceId && botWorkspace) {
+      return botWorkspace(run.botId) === page.workspaceId
+    }
+    return true
+  }
+  if (page.url) {
+    return isGoogleClientsPage(page.url) && runs().some(matchesRun)
+  }
+  // Without a fresh URL from an out-of-process reply, fail closed while the setup run is active
+  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
+  return runs().some((run) => googleSetupRunActive(run) && matchesRun(run))
 }
 
 /** A download as it starts: which page, in which workspace, from which document. */
@@ -187,8 +208,7 @@ async function takeKey(
     }
     if ('reason' in key) {
       outcome = { ok: false, reason: key.reason }
-    } else {
-      await deps.importKey(key.text)
+    } else if (await deps.importKey(key.text, live)) {
       outcome = { ok: true }
     }
   } catch (error) {
@@ -201,9 +221,7 @@ async function takeKey(
   if (!outcome || !live()) {
     return
   }
-  const told = outcome.ok
-    ? deps.keyArrived(armed.botId)
-    : deps.keyRefused(armed.botId, outcome.reason)
+  const told = outcome.ok ? deps.keyArrived(armed) : deps.keyRefused(armed, outcome.reason)
   await told.catch((error: unknown) => {
     console.warn('[google-setup] could not report the key download', error)
   })

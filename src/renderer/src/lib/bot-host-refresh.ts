@@ -7,9 +7,9 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
-  botChangeConcerns,
+  BOT_CATALOG_CHANGE_KINDS,
+  doesBotNoticeAffectCatalog,
   readNumbers,
-  type BotChangeKind,
   type BotNeedsYouCounts
 } from '../../../shared/bots/bot-change-scope'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -81,6 +81,8 @@ type BotsListAnswer = {
   threadReplies?: boolean
   webhooks?: boolean
   waits?: BotListWaits
+  // Read loosely: a paired host of another version may send anything.
+  pairedServerAskBotIds?: unknown
   needsYou?: Record<string, number>
   needsYouAt?: number
   needsYouStaleInMs?: number
@@ -119,6 +121,9 @@ async function readBotHost(hostId: ExecutionHostId, state: HostRefresh): Promise
         threadReplies: result.threadReplies === true,
         webhooks: result.webhooks,
         waits: result.waits,
+        pairedServerAskBotIds: Array.isArray(result.pairedServerAskBotIds)
+          ? result.pairedServerAskBotIds.filter((id): id is string => typeof id === 'string')
+          : undefined,
         needsYou: result.needsYou,
         needsYouAt: result.needsYouAt,
         needsYouStaleInMs: result.needsYouStaleInMs,
@@ -162,22 +167,19 @@ function readWhenNeedsYouGoesStale(hostId: ExecutionHostId, state: HostRefresh):
   }, wait)
 }
 
-/** The changes the bot list itself shows. */
-const BOT_LIST_KINDS: readonly BotChangeKind[] = ['bot', 'automations', 'settings']
-
 /** Re-reads a host's list on its notices. An items notice carries the host's Needs you counts, so it
- *  reads nothing; an older host's reads the list. */
+ *  reads nothing; an older host's, or a shared agent's (whose counts are the owner's), reads the list. */
 export function followBotHostNotices(): () => void {
   return onBotsChanged(
     (hostId, scope) => {
-      if (scope?.needsYou && !botChangeConcerns(scope, { kinds: BOT_LIST_KINDS })) {
+      if (scope?.needsYou && !doesBotNoticeAffectCatalog(scope)) {
         applyBotNeedsYou(hostId, scope.needsYou)
       } else {
         void refreshBotHost(hostId)
       }
     },
     undefined,
-    { kinds: [...BOT_LIST_KINDS, 'items'] }
+    { kinds: [...BOT_CATALOG_CHANGE_KINDS, 'items'] }
   )
 }
 

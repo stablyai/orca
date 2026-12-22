@@ -17,18 +17,27 @@ import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/bot-chat-row'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { printResult } from '../output/command-result-output'
 import { formatLocalTime } from '../output/local-time'
+import { terminalSafeLine } from '../../shared/terminal/output/terminal-safe-text'
+import { ruleWarnings, type RuleWarnings } from './automation-rule-omissions'
+import { formatAutomationResultsTo } from './automation-results-to'
+import {
+  formatAutomationRunWaiting,
+  formatAutomationRunWaitingDetail
+} from './automation-run-waiting-format'
 
-export type AutomationListPayload = {
+/** A column field on one line: a line break leaves the indent after it, which would shift the next column. */
+const columnField = (value: string): string =>
+  terminalSafeLine(value).replaceAll(/\s+/g, ' ').trim()
+
+export type AutomationListPayload = RuleWarnings & {
   automations: Automation[]
   /** Present only when the authority qualifies its rows; an older host sends none. */
   items?: AutomationListItem[]
-  /** Added by the CLI: why a bot automation's event rules never fire, by automation id. */
-  wontFire?: Record<string, string>
   /** Waits whose one run has started; an older host sends none. */
   firedWaits?: string[]
 }
 
-export type AutomationShowPayload = {
+export type AutomationShowPayload = RuleWarnings & {
   automation: Automation
   /** Present only when the authority can project an owner; an older host sends none. */
   owner?: AutomationOwnerPrecondition
@@ -96,7 +105,9 @@ function formatWhen(automation: Automation): string {
 function formatOnce(automation: Automation): string {
   const by = automation.once?.by
   if (by === undefined) {
-    return `runs once, only on an event (ends unrun 30 days after it was made)`
+    return automation.bot
+      ? `runs once, on an event or after 7 days if nothing came`
+      : `runs once, only on an event (ends unrun 7 days after it was made)`
   }
   // A reminder: no event, so only its time starts it.
   return (automation.on ?? []).length === 0
@@ -144,9 +155,9 @@ export function formatAutomationList(result: AutomationListPayload): string {
           : 'disabled'
       const item = hosts.get(automation.id)
       const host = item ? `\nhost: ${formatListItemSelector(item)}` : ''
-      const wontFire = result.wontFire?.[automation.id]
+      const wontFire = ruleWarnings(result, automation).join('\n')
       const inChat = formatRunsInChat(automation)
-      return `${automation.id}  ${automation.name}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
+      return `${automation.id}  ${columnField(automation.name)}  ${automation.agentId}  ${status}\n${formatWhen(automation)}${inChat ? `\n${inChat}` : ''}${wontFire ? `\n${wontFire}` : ''}${host}`
     })
     .join('\n\n')
 }
@@ -171,8 +182,12 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(automation.bot ? [formatBotAgent(automation.bot)] : []),
     ...(automation.extraAgentArgs ? [`extraAgentArgs: ${automation.extraAgentArgs}`] : []),
     `enabled: ${automation.enabled}`,
+    ...ruleWarnings(result, automation),
     ...(automation.bot
-      ? [formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`]
+      ? [
+          formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`,
+          formatAutomationResultsTo(automation.bot)
+        ]
       : []),
     ...(automation.once ? [`once: ${formatOnce(automation)}`] : []),
     ...(hasAutomationSchedule(automation)
@@ -271,6 +286,9 @@ export function formatAutomationRun(
     `automationId: ${result.run.automationId}`,
     `title: ${result.run.title}`,
     `status: ${result.run.status}`,
+    ...(result.run.waiting
+      ? [`waiting: ${formatAutomationRunWaitingDetail(result.run.waiting)}`]
+      : []),
     `trigger: ${result.run.trigger}`,
     `scheduledFor: ${new Date(result.run.scheduledFor).toISOString()}`,
     ...(result.run.workspaceId ? [`workspaceId: ${result.run.workspaceId}`] : []),
@@ -312,7 +330,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
   return result.runs
     .map(
       (run) =>
-        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${run.title}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
+        `${run.id}  ${run.automationId}  ${run.status}  ${run.trigger}  ${new Date(run.scheduledFor).toISOString()}\n${columnField(run.title)}${run.waiting ? `\n${formatAutomationRunWaiting(run.status, run.waiting)}` : ''}${run.precheckResult ? `\nprecheck: ${formatAutomationRunPrecheck(run)}` : ''}${run.error ? `\nerror: ${run.error}` : ''}`
     )
     .join('\n\n')
 }

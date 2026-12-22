@@ -3,6 +3,7 @@ import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/Setti
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useTranslate } from '@/i18n/use-translate'
+import { getTerminalScreenReaderSearchEntry } from './terminal-typography-search'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 type Props = {
@@ -24,32 +25,12 @@ export function TerminalScreenReaderSetting({
   const mode = settings.terminalScreenReaderMode ?? 'auto'
   const detectsAssistiveClients =
     !isWebClientLocation() && ['darwin', 'win32'].includes(getRendererAppPlatform())
-  const title = translate('auto.components.settings.screenReader.title', 'Screen Reader Support')
-  const description = translate(
-    'auto.components.settings.screenReader.description',
-    'Keep a text copy of the visible rows so screen readers can read terminal output. Panes are drawn to a canvas, which exposes no text on its own.'
-  )
+  const [searchEntry] = getTerminalScreenReaderSearchEntry()
 
   return (
-    <SearchableSetting
-      title={title}
-      description={description}
-      keywords={[
-        'terminal',
-        'accessibility',
-        'a11y',
-        'screen reader',
-        'screenreader',
-        'voiceover',
-        'narrator',
-        'nvda',
-        'jaws',
-        'blind',
-        'assistive'
-      ]}
-    >
+    <SearchableSetting {...searchEntry}>
       <SettingsRow
-        label={title}
+        label={searchEntry.title}
         description={
           mode === 'on'
             ? translate(
@@ -73,7 +54,7 @@ export function TerminalScreenReaderSetting({
         }
         control={
           <SettingsSegmentedControl
-            ariaLabel={title}
+            ariaLabel={searchEntry.title}
             value={mode}
             onChange={(option) => updateSettings({ terminalScreenReaderMode: option })}
             options={[

@@ -9,10 +9,11 @@ import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import type {
-  AgentSessionJournalPosition,
-  AgentSessionPendingProviderSwitch,
-  AgentSessionProviderHandoff
+import {
+  stagedTargetSelectionsEqual,
+  type AgentSessionHarnessSwitchRow,
+  type AgentSessionProviderHandoff,
+  type StructuredAgentSessionStagedTargetSelection
 } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
@@ -22,12 +23,12 @@ export type AgentSessionProviderSwitchCommit = {
   options?: Record<string, string>
   permissionMode?: string
   handoff?: AgentSessionProviderHandoff
+  /** The transcript divider this switch owes; absent when the chat had no history. */
+  divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
-  /** Journal cursor at commit time; cards queued earlier drop outgoing-provider options. */
-  switchedAtPosition?: AgentSessionJournalPosition
   now: number
 }
 
@@ -70,29 +71,6 @@ export function canRestorePreviousProviderHandleChain(
   )
 }
 
-export function stageAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  pending: AgentSessionPendingProviderSwitch,
-  now: number
-): AgentSessionRecord {
-  return {
-    ...record,
-    pendingProviderSwitch: pending,
-    updatedAt: now
-  }
-}
-
-export function clearAgentSessionPendingProviderSwitch(
-  record: AgentSessionRecord,
-  now: number
-): AgentSessionRecord {
-  if (!record.pendingProviderSwitch) {
-    return record
-  }
-  const { pendingProviderSwitch: _cleared, ...rest } = record
-  return { ...rest, updatedAt: now }
-}
-
 /** Commits a harness switch once no live provider process owns the record. */
 export function commitAgentSessionProviderSwitch(
   record: AgentSessionRecord,
@@ -102,7 +80,6 @@ export function commitAgentSessionProviderSwitch(
     throw agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
   }
   const {
-    pendingProviderSwitch: _pending,
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
@@ -110,17 +87,22 @@ export function commitAgentSessionProviderSwitch(
     launchArgs: _launchArgs,
     options: _previousOptions,
     permissionMode: _previousPermissionMode,
+    providerSwitchDivider: _previousDivider,
+    providerConversationTitle: _previousProviderTitle,
+    stagedTargetSelection: previousStaged,
+    defaultSwitchDismissedAt: _clearedDismissedAt,
+    pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
+  const keptStaged =
+    previousStaged && previousStaged.agent !== commit.provider
+      ? { stagedTargetSelection: previousStaged }
+      : {}
   const cleanOptions =
     commit.options && Object.keys(commit.options).length > 0 ? { ...commit.options } : undefined
-  const switchedAtField = commit.switchedAtPosition
-    ? { providerSwitchedAt: commit.switchedAtPosition }
-    : record.providerSwitchedAt
-      ? { providerSwitchedAt: record.providerSwitchedAt }
-      : {}
   const nextFence = nextAgentSessionFence(record.lease)
   const nextLease = { ...record.lease, runtimeFence: nextFence, provenHandleLinkId: null }
+  const divider = commit.divider ? { providerSwitchDivider: commit.divider } : {}
   if (
     commit.restorePrevious &&
     previousHandoff &&
@@ -132,7 +114,6 @@ export function commitAgentSessionProviderSwitch(
     const restoredBoundary = previousHandoff.previousContextBoundary
     return {
       ...kept,
-      ...switchedAtField,
       providerSwitchedAtFence: nextFence,
       provider: commit.provider,
       accountHome: commit.accountHome,
@@ -141,6 +122,8 @@ export function commitAgentSessionProviderSwitch(
       lease: nextLease,
       ...(cleanOptions ? { options: cleanOptions } : {}),
       ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
+      ...keptStaged,
+      ...divider,
       updatedAt: commit.now
     }
   }
@@ -152,7 +135,6 @@ export function commitAgentSessionProviderSwitch(
   }
   return {
     ...kept,
-    ...switchedAtField,
     providerSwitchedAtFence: nextFence,
     provider: commit.provider,
     accountHome: commit.accountHome,
@@ -162,6 +144,8 @@ export function commitAgentSessionProviderSwitch(
     ...(cleanOptions ? { options: cleanOptions } : {}),
     ...(commit.permissionMode ? { permissionMode: commit.permissionMode } : {}),
     ...(commit.handoff ? { providerHandoff: commit.handoff } : {}),
+    ...keptStaged,
+    ...divider,
     updatedAt: commit.now
   }
 }
@@ -175,4 +159,68 @@ export function clearAgentSessionProviderHandoff(
   }
   const { providerHandoff: _cleared, ...rest } = record
   return { ...rest, updatedAt: now }
+}
+
+export type AgentSessionProviderSwitchCommand =
+  | { kind: 'commit-provider-switch'; commit: AgentSessionProviderSwitchCommit }
+  | { kind: 'clear-provider-handoff'; now: number; expectedSwitchFence?: number | null }
+  | {
+      kind: 'staged-target-selection'
+      targetSelection: StructuredAgentSessionStagedTargetSelection | null
+      onlyIfAgent?: StructuredAgentId
+      dismissedAt?: number | null
+      now: number
+    }
+
+export function applyAgentSessionProviderSwitchCommand(
+  record: AgentSessionRecord,
+  command: AgentSessionProviderSwitchCommand
+): AgentSessionRecord {
+  if (command.kind === 'commit-provider-switch') {
+    return commitAgentSessionProviderSwitch(record, command.commit)
+  }
+  if (command.kind === 'clear-provider-handoff') {
+    return command.expectedSwitchFence === undefined ||
+      command.expectedSwitchFence === (record.providerSwitchedAtFence ?? null)
+      ? clearAgentSessionProviderHandoff(record, command.now)
+      : record
+  }
+  return setAgentSessionStagedTargetSelection(
+    record,
+    command.targetSelection,
+    command.now,
+    command.onlyIfAgent,
+    command.dismissedAt
+  )
+}
+
+export function setAgentSessionStagedTargetSelection(
+  record: AgentSessionRecord,
+  targetSelection: StructuredAgentSessionStagedTargetSelection | null,
+  now: number,
+  onlyIfAgent?: StructuredAgentId,
+  dismissedAt?: number | null
+): AgentSessionRecord {
+  if (onlyIfAgent !== undefined && record.stagedTargetSelection?.agent !== onlyIfAgent) {
+    return record
+  }
+  const nextDismissed =
+    dismissedAt === undefined ? record.defaultSwitchDismissedAt : (dismissedAt ?? undefined)
+  const { defaultSwitchDismissedAt: _oldDismissed, ...withoutDismissed } = record
+  const base =
+    nextDismissed !== undefined
+      ? { ...withoutDismissed, defaultSwitchDismissedAt: nextDismissed }
+      : withoutDismissed
+  const moved = nextDismissed !== record.defaultSwitchDismissedAt
+  if (targetSelection === null || targetSelection.agent === record.provider) {
+    if (!record.stagedTargetSelection && !moved) {
+      return record
+    }
+    const { stagedTargetSelection: _cleared, ...rest } = base
+    return { ...rest, updatedAt: now }
+  }
+  if (stagedTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) && !moved) {
+    return record
+  }
+  return { ...base, stagedTargetSelection: targetSelection, updatedAt: now }
 }
