@@ -147,7 +147,8 @@ export class GoogleSetupRunFile {
     }
     this.pruneRemoved()
     await this.load()
-    await this.requireSaved(botId)
+    // The first write can still add this bot even when both maps show it absent.
+    await this.requireSaved()
   }
 
   private pruneRemoved(): void {

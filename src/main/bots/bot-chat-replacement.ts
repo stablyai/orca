@@ -55,8 +55,11 @@ export async function handOverReplacedBotChatRuns(
     return
   }
   try {
-    await googleSetupRuns().load(bot.id)
-    const setup = googleSetupRuns().get(bot.id)
+    const runs = googleSetupRuns()
+    await runs.load()
+    // A failed decision rolls back to the saved run, whose cards still belong in the new Home.
+    await runs.load(bot.id).catch(() => undefined)
+    const setup = runs.get(bot.id)
     if (setup?.home && sameBotHome(setup.home, homeOf)) {
       restoreGoogleSetupCard(nextSessionId, setup)
     }
