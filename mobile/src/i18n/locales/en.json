@@ -2131,7 +2131,6 @@
         "someonesDm": "Also posts to a DM with {{bot}}",
         "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
         "thread": "Also posts to the Slack thread",
-        "tryAgain": "Try again",
         "copyText": "Copy text",
         "reasonEmpty": "There was nothing to post.",
         "reasonTooLong": "The message is too long for Slack.",
