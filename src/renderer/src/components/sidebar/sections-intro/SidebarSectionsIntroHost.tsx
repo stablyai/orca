@@ -89,16 +89,17 @@ export function SidebarSectionsIntroHost(): React.JSX.Element | null {
     }
   }, [settings])
   const controls = useSidebarSectionControls(settings, (patch) => {
+    const key = sectionKeys.find((key) => patch[key] !== undefined)
+    if (!key) {
+      return
+    }
+    // Settings can publish before the write resolves.
+    const original = undo.current[key] ?? settings?.[key] ?? !patch[key]
     save(patch, () => {
-      for (const key of sectionKeys) {
-        if (patch[key] === undefined) {
-          continue
-        }
-        if (patch[key] === undo.current[key]) {
-          delete undo.current[key]
-        } else {
-          undo.current[key] = settings?.[key] ?? !patch[key]
-        }
+      if (original === patch[key]) {
+        delete undo.current[key]
+      } else {
+        undo.current[key] = original
       }
     })
   })

@@ -7,13 +7,13 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { SIDEBAR_SECTIONS_ID, sidebarSectionVisibility } from './sidebar-section-visibility'
 
 export function openSidebarSectionsSettings(): void {
-  appStoreActions.openSettingsPage()
   appStoreActions.openSettingsTarget({
     pane: 'appearance',
     repoId: null,
     sectionId: SIDEBAR_SECTIONS_ID,
     focusFirstControl: true
   })
+  appStoreActions.openSettingsPage()
 }
 
 export function useSidebarSectionControls(

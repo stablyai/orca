@@ -197,9 +197,10 @@ function Sidebar({
         </SidebarLoadingBoundary>
       </SidebarBotsSplit>
     ) : null
+  const bellBySearch = !setScoped && !sectionsVisible.projects && !activityInbox
   const header = (
     <SidebarHeader
-      activityOnly={projectsHidden}
+      hideActivityBell={bellBySearch}
       activityInbox={activityInbox}
       activityBadgeTarget={setAgentBadgeTarget}
       activityTooltipTarget={setAgentBadgeTooltipTarget}
@@ -343,7 +344,16 @@ function Sidebar({
                     <>
                       {!rowsMounted || (activityInbox && sidebarBody === 'agents') ? null : (
                         <SidebarNav
-                          searchAccessory={projectsHidden && !activityInbox ? header : null}
+                          searchAccessory={
+                            bellBySearch ? (
+                              <SidebarHeader
+                                activityOnly
+                                activityBadgeTarget={setAgentBadgeTarget}
+                                activityTooltipTarget={setAgentBadgeTooltipTarget}
+                                onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
+                              />
+                            ) : null
+                          }
                         />
                       )}
                       {sectionOrder.map((section) =>

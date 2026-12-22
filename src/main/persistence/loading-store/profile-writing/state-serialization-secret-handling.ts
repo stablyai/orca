@@ -317,20 +317,20 @@ export class StateSerializationSecretHandlingOperations {
   }
 
   private buildSettingsToSave(encrypt: (slot: string, plaintext: string) => string) {
+    const { settings } = this.runtime.state
     return {
-      ...stripRetiredGlobalSettings(this.runtime.state.settings),
+      ...stripRetiredGlobalSettings(settings),
+      // Older builds read only the experiment flag. Keep it on disk for downgrade round trips.
+      experimentalThreadsView: settings.showThreadsSection === true,
       ...this.runtime.originalExperimentalNativeChat,
       opencodeSessionCookie: encrypt(
         PROTECTED_SECRET_SLOT.opencodeSessionCookie,
-        this.runtime.state.settings.opencodeSessionCookie
+        settings.opencodeSessionCookie
       ),
       ...(this.runtime.protectedSecrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)
         ? { opencodeGoApiKey: encrypt(LEGACY_OPENCODE_GO_API_KEY_SLOT, '') }
         : {}),
-      httpProxyUrl: encrypt(
-        PROTECTED_SECRET_SLOT.httpProxyUrl,
-        this.runtime.state.settings.httpProxyUrl ?? ''
-      )
+      httpProxyUrl: encrypt(PROTECTED_SECRET_SLOT.httpProxyUrl, settings.httpProxyUrl ?? '')
     }
   }
 }

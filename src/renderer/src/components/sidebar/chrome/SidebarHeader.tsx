@@ -23,8 +23,9 @@ const LazyAgentsSidebarIntroPopoverContent = lazyWithPreload(
 )
 
 type SidebarHeaderProps = {
-  /** Rail on: Activity opens from the rail, so the header has no bell and is titled Activity while it shows. */
   activityOnly?: boolean
+  hideActivityBell?: boolean
+  /** Rail on: Activity opens from the rail, so the header has no bell and is titled Activity while it shows. */
   activityInbox?: boolean
   activityBadgeTarget?: React.Ref<HTMLSpanElement>
   /** Receives the activity summary ("Needs You: 3") while the bell's tooltip is open. */
@@ -48,6 +49,7 @@ type SidebarHeaderProps = {
 
 const SidebarHeader = React.memo(function SidebarHeader({
   activityOnly = false,
+  hideActivityBell = false,
   activityInbox = false,
   activityBadgeTarget,
   activityTooltipTarget,
@@ -109,7 +111,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
 
   const activityBell =
-    activityInbox || scopedWindow ? null : (
+    activityInbox || scopedWindow || hideActivityBell ? null : (
       <Popover
         open={introOpen}
         onOpenChange={(open) => {
