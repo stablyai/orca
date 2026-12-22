@@ -37,8 +37,9 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
   const [hosts, setHosts] = useState<HostProfile[] | null>(null)
   const [answered, setAnswered] = useState<ReadonlyMap<string, BotLinkComputerAnswer[]>>(new Map())
   const [waitOver, setWaitOver] = useState(false)
-  const startedRef = useRef(new Set<string>())
-  const discoveries = useRef(new Set<AbortController>())
+  const discoveries = useRef(
+    new Map<string, { client: RpcClient; epoch: string; controller: AbortController } | null>()
+  )
   const deadlinePassed = useRef(false)
   const catalogLoaded = useRef(false)
   const catalogFailed = useRef(false)
@@ -47,6 +48,14 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
 
   useEffect(() => {
     let live = true
+    const cancelDiscoveries = () => {
+      for (const [hostId, discovery] of discoveries.current) {
+        if (discovery) {
+          discovery.controller.abort()
+          discoveries.current.delete(hostId)
+        }
+      }
+    }
     void loadHostCatalog()
       .then((catalog) => sortHostsByLastConnected(selectConnectableHostProfiles(catalog)))
       .catch(() => {
@@ -64,55 +73,47 @@ export function useBotLinkHostAnswers(): BotLinkHostAnswers {
       if (!catalogLoaded.current) {
         catalogFailed.current = true
       }
-      for (const controller of discoveries.current) {
-        controller.abort()
-      }
+      cancelDiscoveries()
       setWaitOver(true)
       setHosts((known) => known ?? NO_HOSTS)
     }, BOT_LINK_HOST_WAIT_MS)
     return () => {
       live = false
       clearTimeout(timer)
-      for (const controller of discoveries.current) {
-        controller.abort()
-      }
-    }
-  }, [])
-
-  // `clients` is rebuilt on every connection tick; reads outlive those renders, so only unmount drops them.
-  const mountedRef = useRef(true)
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
+      cancelDiscoveries()
     }
   }, [])
 
   useEffect(() => {
     const record = (hostId: string, answers: BotLinkComputerAnswer[]) => {
-      if (mountedRef.current) {
-        setAnswered((previous) => new Map(previous).set(hostId, answers))
-      }
+      // A connection tick can arrive before React commits this answer.
+      discoveries.current.set(hostId, null)
+      setAnswered((previous) => new Map(previous).set(hostId, answers))
     }
     for (const entry of clients) {
-      if (deadlinePassed.current || startedRef.current.has(entry.hostId)) {
+      const previous = discoveries.current.get(entry.hostId)
+      if (deadlinePassed.current || previous === null) {
         continue
       }
       if (entry.state === 'auth-failed') {
-        startedRef.current.add(entry.hostId)
+        previous?.controller.abort()
         record(entry.hostId, [unreachable(entry.hostId)])
       } else if (entry.state === 'connected') {
-        startedRef.current.add(entry.hostId)
-        const controller = new AbortController()
-        discoveries.current.add(controller)
+        // A transport handoff can replace the connection while the first list is still in flight.
         const epoch = hostConnectionEpoch(entry.client)
-        void readBotLinkComputerAnswers(entry.client, entry.hostId, { signal: controller.signal })
-          .then((answers) => {
-            if (!controller.signal.aborted && hostConnectionEpoch(entry.client) === epoch) {
-              record(entry.hostId, answers)
-            }
-          })
-          .finally(() => discoveries.current.delete(controller))
+        if (previous?.client === entry.client && previous.epoch === epoch) {
+          continue
+        }
+        previous?.controller.abort()
+        const controller = new AbortController()
+        discoveries.current.set(entry.hostId, { client: entry.client, epoch, controller })
+        void readBotLinkComputerAnswers(entry.client, entry.hostId, {
+          signal: controller.signal
+        }).then((answers) => {
+          if (!controller.signal.aborted && hostConnectionEpoch(entry.client) === epoch) {
+            record(entry.hostId, answers)
+          }
+        })
       }
     }
   }, [clients])
