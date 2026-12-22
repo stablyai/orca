@@ -172,6 +172,7 @@ it('retries a 404 avatar upload immediately when PUT /hello succeeds through ins
     listAutomations: () => [],
     listAutomationRuns: () => [],
     onSettingsChanged: () => () => {},
+    beforeBotUpdate: () => () => {},
     getSettings: () => ({})
   }
 

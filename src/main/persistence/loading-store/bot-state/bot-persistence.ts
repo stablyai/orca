@@ -69,10 +69,12 @@ function sameSnapshot<T>(
 }
 
 const botPersistenceContext = Symbol('BotPersistence')
+type PrepareBotUpdate = (previous: Bot, next: Bot) => Promise<() => void> | undefined
 type BotPersistenceContext = {
   runtime: BotRuntime
   scheduling: WriteSchedulingOperations
   cached: CachedBots | null
+  beforeUpdate?: PrepareBotUpdate
 }
 
 export class BotPersistence {
@@ -219,6 +221,21 @@ export class BotPersistence {
         ordered
       }
     }
+  }
+
+  /** A host may need to protect a related record before changing a bot's saved launch. */
+  beforeBotUpdate(prepare: PrepareBotUpdate): () => void {
+    const context = this[botPersistenceContext]
+    context.beforeUpdate = prepare
+    return () => {
+      if (context.beforeUpdate === prepare) {
+        delete context.beforeUpdate
+      }
+    }
+  }
+
+  prepareBotUpdate(previous: Bot, next: Bot): Promise<() => void> | undefined {
+    return this[botPersistenceContext].beforeUpdate?.(previous, next)
   }
 
   /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the

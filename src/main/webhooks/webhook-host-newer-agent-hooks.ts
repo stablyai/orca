@@ -1,9 +1,12 @@
 // Keep registrations with bots a downgraded host cannot see. Otherwise its orphan cleanup
 // removes the hook in the cloud. The build before Blue already reads the newer-agents file.
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
+import { writeSecureFileAsync } from '../../shared/secure-storage/secure-file-async-write'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
 
 const FILES = {
@@ -15,10 +18,32 @@ type Group = keyof typeof FILES
 type FiledHook = { hookId: string; botId: string }
 export type HookFilesByBot = () => ReadonlyMap<string, Group>
 
+export const WEBHOOK_LEDGER_FILE = 'webhook-host.json'
+
+async function readHookFile(file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(file, 'utf8'))
+  } catch (error) {
+    if (!isMissingFileError(error)) {
+      throw error
+    }
+    return undefined
+  }
+}
+
+// Keep the full records, including calls, pending changes and fields from newer builds.
+const hookFile = lazyZodSchema(() =>
+  z.looseObject({
+    account: z.string().min(1),
+    hooks: z.array(z.looseObject({ botId: z.string(), hookId: z.string() }))
+  })
+)
+
 export class NewerAgentHooks<H extends FiledHook> {
   private readonly written = new Map<Group, readonly H[]>()
   private ledgerText: string | null = null
   private misfiled = false
+  private revision = 0
 
   constructor(
     private readonly userDataPath: string,
@@ -26,8 +51,71 @@ export class NewerAgentHooks<H extends FiledHook> {
     private readonly hookSchema: z.ZodType<H>
   ) {}
 
+  /**
+   * An existing bot must remain readable until the old host cannot find its registration.
+   * Check disk even while signed out. A live ledger write supersedes this snapshot.
+   */
+  async protectDaybreak(botId: string, account: string | null): Promise<void> {
+    const revision = ++this.revision
+    const shouldPublish = () => this.revision === revision
+    const check = () => {
+      if (!shouldPublish()) {
+        throw new Error('Webhook registrations changed while saving. Please try again.')
+      }
+    }
+    const publish = async (file: string, value: unknown, onPublished: () => void) => {
+      check()
+      await writeSecureFileAsync(file, JSON.stringify(value, null, 2), {
+        durable: true,
+        shouldPublish,
+        onPublished
+      })
+      check()
+    }
+    for (const name of [FILES.newer, WEBHOOK_LEDGER_FILE]) {
+      const file = join(this.userDataPath, name)
+      const raw = await readHookFile(file)
+      check()
+      if (raw === undefined) {
+        continue
+      }
+      const source = hookFile.parse(raw)
+      const moving = source.hooks.filter((hook) => hook.botId === botId)
+      if (!moving.length) {
+        continue
+      }
+      if (account !== null && source.account !== account) {
+        throw new Error('Cannot move webhook registrations owned by another account.')
+      }
+      const targetFile = join(this.userDataPath, FILES.daybreak)
+      const prior = await readHookFile(targetFile)
+      const target =
+        prior === undefined ? { account: source.account, hooks: [] } : hookFile.parse(prior)
+      if (target.account !== source.account && target.hooks.length > 0) {
+        throw new Error('Cannot move webhook registrations between accounts.')
+      }
+      const hooks = new Map(target.hooks.map((hook) => [hook.hookId, hook]))
+      for (const hook of moving) {
+        hooks.set(hook.hookId, hook)
+      }
+      const next = { ...target, account: source.account, hooks: [...hooks.values()] }
+      source.hooks = source.hooks.filter((hook) => hook.botId !== botId)
+      const protectedHooks = this.hookSchema.array().parse(next.hooks)
+      const remaining = this.hookSchema.array().parse(source.hooks)
+      await publish(targetFile, next, () => this.written.set('daybreak', protectedHooks))
+      await publish(file, source, () => {
+        if (name === FILES.newer) {
+          this.written.set('newer', remaining)
+        } else {
+          this.ledgerText = null
+        }
+      })
+    }
+  }
+
   /** Prefer the ledger on duplicates. An older host may have edited its copy since rollback. */
   load(account: string, ledgerHooks: H[]): H[] {
+    this.revision++
     const files = this.filesByBot()
     this.ledgerText = null
     this.misfiled = ledgerHooks.some((hook) => files.has(hook.botId))
@@ -76,13 +164,15 @@ export class NewerAgentHooks<H extends FiledHook> {
     ledger: { account: string; hooks: readonly H[] },
     durable: boolean
   ): void {
+    this.revision++
     const files = this.filesByBot()
+    const persist = (file: string, text: string) => writeSecureFile(file, text, { durable })
     const write = (group: Group, hooks: H[]) => {
       if (JSON.stringify(this.written.get(group)) === JSON.stringify(hooks)) {
         return
       }
       const text = JSON.stringify({ account: ledger.account, hooks }, null, 2)
-      writeSecureFile(join(this.userDataPath, FILES[group]), text, { durable })
+      persist(join(this.userDataPath, FILES[group]), text)
       this.written.set(group, structuredClone(hooks))
     }
     // A move must land in the destination before it leaves its source, including simultaneous
@@ -103,7 +193,7 @@ export class NewerAgentHooks<H extends FiledHook> {
     const hooks = ledger.hooks.filter((hook) => !files.has(hook.botId))
     const text = JSON.stringify({ ...ledger, hooks }, null, 2)
     if (text !== this.ledgerText) {
-      writeSecureFile(ledgerPath, text, { durable })
+      persist(ledgerPath, text)
       this.ledgerText = text
     }
     this.misfiled = false

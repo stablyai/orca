@@ -39,6 +39,7 @@ export type BotStore = Required<
     | 'updateFolderWorkspace'
   >
 > &
+  Pick<RuntimeStore, 'prepareBotUpdate'> &
   OfferStorage
 
 export type BotOfferStore = BotStore & Required<OfferStorage>
@@ -81,6 +82,26 @@ export function requireBotStore(store: RuntimeStore | null): BotStore {
 }
 
 export type BotHomeAgentUpdate = BotAgent | { agent: BotAgent; launch?: BotLaunch | null }
+
+/** Both Home and Settings can change an existing agent launch. Guard the home file too. */
+export async function saveBotUpdate(
+  store: BotStore,
+  previous: Bot,
+  next: Bot,
+  writeHome: () => Promise<void>
+): Promise<void> {
+  const preparing = store.prepareBotUpdate?.(previous, next)
+  const release = preparing && (await preparing)
+  try {
+    await writeHome()
+    if (next.name !== previous.name) {
+      store.updateFolderWorkspace(previous.folderWorkspaceId, { name: next.name })
+    }
+    store.saveBot(next)
+  } finally {
+    release?.()
+  }
+}
 
 export async function saveBotHomeChange(
   deps: { filesystem: BotHomeFilesystem; botsRoot: () => string },
@@ -128,10 +149,11 @@ export async function saveBotHomeChange(
     ),
     updatedAt: now
   }
-  if (home?.known) {
-    await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
-  }
-  store.saveBot(next)
+  await saveBotUpdate(store, bot, next, async () => {
+    if (home?.known) {
+      await writeBotHome(deps.filesystem, botHomeFolder(next, deps.botsRoot()), next)
+    }
+  })
   // Recovery and Run handover require any new or replacement Home pointer to be durable on disk first.
   if (
     (bot.remoteOfferKickoff && bot.firstRun) ||

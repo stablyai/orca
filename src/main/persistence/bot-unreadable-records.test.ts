@@ -1,4 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { saveBotUpdate } from '../bots/bot-controller-store'
+import { WebhookHostLedger } from '../webhooks/webhook-host-ledger'
+import { webhookBotFiles } from '../webhooks/webhook-host-bot-files'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -39,6 +42,103 @@ describe('unreadable bot records', () => {
     await store.flushFinalOrThrowAsync()
     await closeTestStores()
   }
+
+  it.each(['ready', 'signed out', 'blocked', 'updated concurrently', 'another owner'])(
+    'protects hooks before committing a Blue bot when its file is %s',
+    async (condition) => {
+      const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
+      const blue = makeTestBot({
+        ...ordinary,
+        launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
+      })
+      seed({ bots: [ordinary] })
+      const store = createStore()
+      const hook = {
+        hookId: 'wh_1111111111111111',
+        botId: ordinary.id,
+        automationId: 'rule',
+        epoch: 5,
+        state: 'live'
+      } as const
+      // Webhook files belong to the host, separate from the profile database.
+      const root = join(testState.dir, 'host')
+      const files = webhookBotFiles(store)
+      new WebhookHostLedger(root, () => 'owner', files.current).saveHook(hook)
+      const other = condition === 'another owner'
+      const owner = other ? 'other' : 'owner'
+      const ledger = new WebhookHostLedger(
+        root,
+        () => (condition === 'signed out' ? null : owner),
+        files.current
+      )
+      const detach = files.protect(ledger)
+      if (condition !== 'signed out') {
+        expect(ledger.hooks()).toEqual(other ? [] : [hook])
+      }
+      const changed = condition === 'updated concurrently'
+      const blocked = condition === 'blocked' || changed || other
+      if (condition === 'blocked') {
+        mkdirSync(join(root, 'webhook-host-daybreak.json'))
+      }
+      const update = saveBotUpdate(store, ordinary, blue, async () => {})
+      const latest = changed ? { ...hook, epoch: 6 } : hook
+      if (changed) {
+        ledger.saveHook(latest)
+      }
+      if (blocked) {
+        await expect(update).rejects.toThrow()
+        expect(store.getBots()[0]?.launch).toBeUndefined()
+      } else {
+        await update
+      }
+      detach()
+      await quit(store)
+      // Simulate exit before the connector's after-save listener. Only the profile and hook files survive.
+      expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual(blocked ? [ordinary.id] : [])
+      const visible = (name: string) =>
+        existsSync(join(root, name)) ? JSON.parse(readFileSync(join(root, name), 'utf8')).hooks : []
+      expect(visible('webhook-host.json')).toEqual(blocked ? [latest] : [])
+      expect(visible('webhook-host-newer-agents.json')).toEqual([])
+      if (!blocked) {
+        const restored = new WebhookHostLedger(
+          root,
+          () => 'owner',
+          () => new Map([[ordinary.id, 'daybreak']])
+        )
+        expect(restored.hooks()).toEqual([hook])
+      }
+    }
+  )
+
+  it('exposes an opted-out hook only after the previous host can read the bot again', async () => {
+    const ordinary = makeTestBot({ id: 'existing', agent: 'codex' })
+    const blue = makeTestBot({
+      ...ordinary,
+      launch: { model: 'alpha', options: { cyberAccessProgram: 'daybreakBlue' } }
+    })
+    seed({ bots: [], botsRequiringDaybreak: [blue] })
+    const store = createStore()
+    const files = webhookBotFiles(store)
+    const ledger = new WebhookHostLedger(testState.dir, () => 'owner', files.current)
+    const detach = files.protect(ledger)
+    ledger.saveHook({
+      hookId: 'wh_1111111111111111',
+      botId: ordinary.id,
+      automationId: 'rule',
+      epoch: 5,
+      state: 'live'
+    })
+    const visible = () =>
+      JSON.parse(readFileSync(join(testState.dir, 'webhook-host.json'), 'utf8')).hooks
+    await saveBotUpdate(store, blue, ordinary, async () => {})
+    ledger.refile()
+    expect(visible()).toEqual([])
+    await vi.waitFor(() => expect(visible()).toHaveLength(1))
+    expect(readPersistedState().bots?.map((bot) => bot.id)).toEqual([ordinary.id])
+    expect(visible()).toMatchObject([{ botId: ordinary.id, epoch: 5 }])
+    detach()
+    await quit(store)
+  })
 
   it('keeps Blue bots out of legacy launch lists until the owner opts out', async () => {
     const ordinary = makeTestBot({ id: 'plain' })

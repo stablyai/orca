@@ -3,7 +3,11 @@
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
-import { NewerAgentHooks, type HookFilesByBot } from './webhook-host-newer-agent-hooks'
+import {
+  NewerAgentHooks,
+  WEBHOOK_LEDGER_FILE,
+  type HookFilesByBot
+} from './webhook-host-newer-agent-hooks'
 import {
   LedgerHook,
   StoredLedger,
@@ -14,7 +18,6 @@ import {
 
 export type { LedgerCall, LedgerCallState, LedgerHook, LedgerIntent }
 
-const LEDGER_FILE = 'webhook-host.json'
 // Kept as long as the cloud keeps call rows.
 export const WEBHOOK_LEDGER_RETENTION_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -30,17 +33,15 @@ export class WebhookHostLedger {
   // The last write failed: memory holds what disk lacks, so the next save writes even if unchanged.
   private unsaved = false
   private readonly newerAgentHooks: NewerAgentHooks<LedgerHook>
+  private readonly path: string
 
   constructor(
-    private readonly userDataPath: string,
+    userDataPath: string,
     private readonly account: () => string | null,
     hookFilesByBot: HookFilesByBot
   ) {
     this.newerAgentHooks = new NewerAgentHooks(userDataPath, hookFilesByBot, LedgerHook)
-  }
-
-  private get path(): string {
-    return join(this.userDataPath, LEDGER_FILE)
+    this.path = join(userDataPath, WEBHOOK_LEDGER_FILE)
   }
 
   /** The signed-in account's ledger; another account's is dropped, since its cloud owns those calls. */
@@ -56,6 +57,10 @@ export class WebhookHostLedger {
       this.stored = ledger
     }
     return this.stored
+  }
+
+  protectDaybreak(botId: string): Promise<void> {
+    return this.newerAgentHooks.protectDaybreak(botId, this.account())
   }
 
   /** Bots were written: a hook whose bot changed agents moves into the file older builds read, or out of it. */

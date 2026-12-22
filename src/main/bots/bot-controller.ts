@@ -12,7 +12,8 @@ import {
   type BotHomeSave,
   saveHomePermissionFollowed,
   requireStoredBot,
-  saveBotHomeChange
+  saveBotHomeChange,
+  saveBotUpdate
 } from './bot-controller-store'
 import { saveClearedHome, type ClearedBotChat } from './bot-home-clear'
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
@@ -250,14 +251,12 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-        this.specialties.delete(bot.id)
-      }
-      if (next.name !== bot.name) {
-        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
-      }
-      store.saveBot(next)
+      await saveBotUpdate(store, bot, next, async () => {
+        if (home.known || pictureChoice) {
+          await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
+          this.specialties.delete(bot.id)
+        }
+      })
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
