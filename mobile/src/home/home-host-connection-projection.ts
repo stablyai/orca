@@ -1,3 +1,4 @@
+import { isHostPairingRefused } from '../host-descriptors/direct-pairing-installations'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { RelayHostReachability } from '../transport/relay/relay-host-reachability'
 import type { MobileConnectionPath } from '../transport/connection/stable-logical-rpc-client'
@@ -51,7 +52,8 @@ function opensOnTap(id: string, inputs: HomeDialState): boolean {
   return (
     (state === undefined || state === 'disconnected') &&
     !Object.hasOwn(inputs.hostConnections, id) &&
-    !inputs.autoConnectHostIds.includes(id)
+    !inputs.autoConnectHostIds.includes(id) &&
+    !isHostPairingRefused(id)
   )
 }
 
@@ -94,7 +96,8 @@ export function classifyHomeHostConnection(
       lastConnectedAt: inputs.hostLastConnected[host.id] ?? null,
       endpoint: host.endpoint,
       pendingPath: connection?.pendingPath ?? null,
-      pairingRejected: connection?.pairingRejected ?? false,
+      // The phone retains a confirmed refusal after Home releases the client.
+      pairingRejected: connection?.pairingRejected ?? isHostPairingRefused(host.id),
       relayHostReachability: connection?.relayHostReachability ?? 'connecting',
       hostName: host.name,
       nowMs,

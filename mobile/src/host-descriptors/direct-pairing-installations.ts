@@ -185,6 +185,10 @@ export function setHostUsesRelay(hostId: string, usesRelay: boolean): void {
   }
 }
 
+export function isHostPairingRefused(hostId: string): boolean {
+  return refusedHosts.has(hostId)
+}
+
 export function setHostPairingRefused(hostId: string, refused: boolean): void {
   if (refusedHosts.has(hostId) !== refused) {
     if (refused) {

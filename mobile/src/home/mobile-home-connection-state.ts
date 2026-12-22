@@ -6,7 +6,6 @@ export type MobileHomeClientEntry = {
   hostId: string
   client: RpcClient
   state: ConnectionState
-  pairingRejected: boolean
 }
 
 export function readMobileHomeReconnectAttempts(
@@ -50,10 +49,8 @@ export function reconcileMobileHomeHostStates(
   let changed = false
   const liveIds = new Set(clients.map((entry) => entry.hostId))
   for (const entry of clients) {
-    // A rejected pairing can outlive the client that reported it while retrying.
-    const state = entry.pairingRejected && entry.state !== 'connected' ? 'auth-failed' : entry.state
-    if (next[entry.hostId] !== state) {
-      next[entry.hostId] = state
+    if (next[entry.hostId] !== entry.state) {
+      next[entry.hostId] = entry.state
       changed = true
     }
   }
