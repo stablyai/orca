@@ -29,12 +29,14 @@ export async function installAgyLauncher(
   delete env.ORCA_AGY_UNAVAILABLE
   delete env.ORCA_AGY_PIN
   delete env.ORCA_AGY_LAUNCHER
+  delete env.ORCA_AGY_HOST_HOME
   delete env.ORCA_AGY_USER_DATA
   if (!agyProfileRoutingEnabled()) {
     return
   }
   data ??= getProfileUserDataPath()
   env.ORCA_AGY_USER_DATA = data
+  env.ORCA_AGY_HOST_HOME = homedir()
   const path = await usableAgyLauncher(launcher === undefined ? appAgyLauncher(data) : launcher)
   if (path) {
     env.ORCA_AGY_LAUNCHER = path

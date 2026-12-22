@@ -1,3 +1,4 @@
+import { withSavedAgyWorkspaces } from './antigravity-saved-workspaces'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { AiVaultScanIssue } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { SessionFileChoice, SessionFileDiscovery } from '../../session-scanner-types'
@@ -161,6 +162,7 @@ export async function withAntigravityWorkspaceScan<T>(
     signal: args.signal,
     onIssue: args.onIssue
   })
+  const readWorkspaces = withSavedAgyWorkspaces(summarySession.readWorkspaces, args.signal)
   const failedMetadataRoots = new Set<string>()
   const slotJournalCwds = collectAntigravitySlotJournalCwds(args.discoveries)
   let lazyCandidateIds: Map<string, Set<string>> | null = null
@@ -184,10 +186,7 @@ export async function withAntigravityWorkspaceScan<T>(
       createAntigravityWorkspaceResolver(
         (path, onTransientError) =>
           readLocalAntigravityHistory(path, args.signal, onTransientError),
-        createAntigravitySummaryWorkspaceLookup(
-          summarySession.readWorkspaces,
-          overrideIds ?? getCandidateIds
-        ),
+        createAntigravitySummaryWorkspaceLookup(readWorkspaces, overrideIds ?? getCandidateIds),
         {
           ...(args.indexCache && args.fingerprintMetadata
             ? { indexCache: args.indexCache, fingerprintMetadata: args.fingerprintMetadata }
