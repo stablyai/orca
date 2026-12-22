@@ -1,8 +1,9 @@
 // Stdio children cannot reattach after a host restart, so stale temp folders can be cleared.
 
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp } from 'node:fs/promises'
 import { join } from 'node:path'
+import { removeReadonlyTree } from '../../filesystem/remove-readonly-tree'
 import { unixSocketPathFits } from '../../../shared/network/unix-socket-path-limit'
 import { ensureOwnedPrivateDir } from '../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { launchPreparationFailure } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -15,7 +16,9 @@ const wipes = new Map<string, Promise<void>>()
 const SOCKET_UNDER_RUN_FOLDER = `/run-XXXXXX/${'x'.repeat(56)}`
 
 function removeFolder(path: string, logger?: StructuredAgentSessionLogger): Promise<void> {
-  return rm(path, { recursive: true, force: true }).catch((error: unknown) =>
+  // Agent-run trees can contain 0555 directories (read-only skill/test staging);
+  // a plain recursive rm then fails with EACCES and leaks the folder.
+  return removeReadonlyTree(path).catch((error: unknown) =>
     logger?.warn('ACP agent temp folder not removed', { scope: 'acp-temp', path, error })
   )
 }
