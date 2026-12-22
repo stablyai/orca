@@ -302,6 +302,43 @@ describe('Task/Dispatch invariant transactions', () => {
     expect(db.getDispatchContextById(started.dispatch.id)?.status).toBe('dispatched')
     expect(db.getWorkerDispatch(started.dispatch.id)?.state).toBe('ready')
   })
+
+  it.each([
+    [0, 'failed', 'ready', false],
+    [2, 'circuit_broken', 'failed', true]
+  ] as const)(
+    'unblocks a start_unknown Task when failDispatch settles its live exit (prior failures: %d)',
+    (priorFailures, expectedDispatchStatus, expectedTaskStatus, expectCompletedAt) => {
+      const db = new OrchestrationDb(':memory:')
+      try {
+        const task = db.createTask({ runId: 'run_legacy_local', spec: 'start_unknown live exit' })
+        const { dispatch } = db.createStartingWorkerDispatch({
+          creator: { kind: 'system' },
+          maxDepth: 10,
+          taskId: task.id,
+          startOptions: { agent: 'codex' }
+        })
+        db.db
+          .prepare('UPDATE dispatch_contexts SET failure_count = ? WHERE id = ?')
+          .run(priorFailures, dispatch.id)
+        db.markWorkerStartUnknown(
+          dispatch.id,
+          'brief_unconfirmed',
+          'The start outcome was not observed.'
+        )
+        expect(db.getTask(task.id)?.status).toBe('blocked')
+
+        db.failDispatch(dispatch.id, 'worker exited', { workerProcessExited: true })
+
+        expect(db.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+        expect(db.getDispatchContextById(dispatch.id)?.status).toBe(expectedDispatchStatus)
+        expect(db.getTask(task.id)?.status).toBe(expectedTaskStatus)
+        expect(db.getTask(task.id)?.completed_at !== null).toBe(expectCompletedAt)
+      } finally {
+        db.close()
+      }
+    }
+  )
 })
 
 function createDatabase(path?: string): DatabaseHarness {

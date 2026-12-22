@@ -190,10 +190,12 @@ export function failDispatch(
 
     // Retry as ready: pending tasks are promoted only when a dependency completes.
     const taskStatus: TaskStatus = ctx.status === 'circuit_broken' ? 'failed' : 'ready'
-    // A late failure must not reopen a completed or independently retried task.
+    // A late failure must not reopen a completed or independently retried task,
+    // but a start_unknown worker holds its task in blocked until its exit settles.
     const task = this.getTask(ctx.task_id)
     if (
-      task?.status === 'dispatched' &&
+      (task?.status === 'dispatched' ||
+        (workerBefore?.state === 'start_unknown' && task?.status === 'blocked')) &&
       !this.db
         .prepare(
           "SELECT 1 FROM dispatch_contexts WHERE task_id = ? AND status IN ('pending', 'dispatched')"
@@ -203,7 +205,7 @@ export function failDispatch(
       transitionLifecycleWithDb(this.db, {
         entity: 'task',
         id: ctx.task_id,
-        from: 'dispatched',
+        from: task.status,
         to: taskStatus,
         projection: { completed_at: taskStatus === 'failed' ? new Date().toISOString() : null }
       })
