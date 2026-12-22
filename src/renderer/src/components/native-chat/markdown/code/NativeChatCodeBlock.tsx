@@ -9,9 +9,6 @@ import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
-import { NativeChatTypstFailure, NativeChatTypstPreview } from './typst/NativeChatTypstPreview'
-import { typstDrawable } from './typst/typst-document'
-import { useTypstDrawing } from './typst/use-typst-drawing'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 
@@ -43,21 +40,15 @@ export function NativeChatCodeBlock({
     false
   )
   const htmlDocument = !plain && isHtmlDocumentCodeBlock(language, code)
-  const typst = !plain && isTypstLanguage(language) && typstDrawable(code)
-  const hasPreview = htmlDocument || typst
   const { open: previewOpen, setOpen: setPreviewing } = useNativeChatDisclosure(
     blockKey && `code-preview:${blockKey}`,
-    typst
+    false
   )
   const previewAvailable = !growing || fenceClosed
-  const previewing = hasPreview && previewAvailable && previewOpen
-  const block = useRef<HTMLDivElement | null>(null)
-  const typstResult = useTypstDrawing(typst && previewing ? code : null, block)
-  const typstShown = typstResult !== null && 'drawing' in typstResult
-  const codeHidden = previewing && (htmlDocument || typstShown)
+  const previewing = htmlDocument && previewAvailable && previewOpen
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
-  const colored = useSeenOnScreen(content, highlights && deferHighlight && !codeHidden)
+  const colored = useSeenOnScreen(content, highlights && deferHighlight && !previewing)
   const actions = code ? (
     <>
       <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
@@ -71,7 +62,6 @@ export function NativeChatCodeBlock({
 
   return (
     <div
-      ref={block}
       dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}
       className="group/code relative my-3 min-w-0 max-w-full overflow-hidden rounded-lg border border-chat-code-border bg-chat-code-surface"
@@ -80,12 +70,11 @@ export function NativeChatCodeBlock({
         <div
           className={cn(
             'flex items-center justify-between px-3',
-            hasPreview ? 'h-8.5 gap-2' : 'h-7.5'
+            htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
           )}
         >
-          {hasPreview ? (
+          {htmlDocument ? (
             <NativeChatHtmlViewToggle
-              kind={typst ? 'typst' : 'html'}
               previewing={previewing}
               previewAvailable={previewAvailable}
               onChange={setPreviewing}
@@ -103,27 +92,21 @@ export function NativeChatCodeBlock({
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       ) : null}
-      {previewing && htmlDocument ? <NativeChatHtmlPreview code={code} /> : null}
-      {typstResult && 'drawing' in typstResult ? (
-        <NativeChatTypstPreview drawing={typstResult.drawing} />
-      ) : null}
-      {typstResult && 'error' in typstResult ? (
-        <NativeChatTypstFailure reason={typstResult.error} />
-      ) : null}
+      {previewing ? <NativeChatHtmlPreview code={code} /> : null}
       <pre
         ref={content}
         data-native-chat-code-content
-        hidden={codeHidden}
+        hidden={previewing}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
-          hasPreview ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
+          htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
         )}
       >
         {highlights && language ? (
           <code>
-            {colored && !codeHidden ? (
+            {colored && !previewing ? (
               <NativeChatHighlightedCode
                 code={code}
                 language={language}
@@ -206,9 +189,6 @@ export function NativeChatPlainCodeBlock(props: {
 }): React.JSX.Element {
   return <NativeChatCodeBlock {...props} plain />
 }
-
-const isTypstLanguage = (language: string | undefined): boolean =>
-  /^typ(?:st)?$/i.test(language?.trim() ?? '')
 
 function extractCodeText(node: React.ReactNode): string {
   if (typeof node === 'string' || typeof node === 'number') {

@@ -1,4 +1,4 @@
-// A row whose drawn diagrams (Mermaid, Typst) change (source text <-> drawn or placeholder, or a Typst redraw) resizes once; virtual lists must absorb it even while the reader scrolls up.
+// A row whose diagram count changes (source text <-> drawn or placeholder) resizes once; virtual lists must absorb it even while the reader scrolls up.
 import type { VirtualItem } from '@tanstack/react-virtual'
 import { readMermaidViewEpoch } from '@/components/editor/diagrams/mermaid-view-epoch'
 
@@ -12,20 +12,12 @@ export type MermaidRowSizeTracker = {
 }
 
 // The source-text fallback has no SVG; placeholders and drawn diagrams both have their final size. Only root SVGs count, since Mermaid nests SVGs for icon shapes.
-// A Typst block redraws itself at another size while its count stays, so its sizes count too.
-function sizedDiagrams(row: Element): string {
-  const diagrams = row.querySelectorAll(
-    '.mermaid-block > svg, [data-native-chat-typst-drawing] > img'
-  )
-  return Array.from(diagrams, (diagram) =>
-    diagram instanceof HTMLImageElement
-      ? `${diagram.getAttribute('width')}x${diagram.getAttribute('height')}`
-      : 'mermaid'
-  ).join()
+function sizedDiagramCount(row: Element): number {
+  return row.querySelectorAll('.mermaid-block > svg').length
 }
 
 export function createMermaidRowSizeTracker(): MermaidRowSizeTracker {
-  const sizedAtLastResize = new Map<RowKey, { sized: string; viewEpoch: number }>()
+  const sizedAtLastResize = new Map<RowKey, { sized: number; viewEpoch: number }>()
   const changed = new Set<RowKey>()
   return {
     noteMeasurement(rowKey, row, sizeChanged) {
@@ -39,7 +31,7 @@ export function createMermaidRowSizeTracker(): MermaidRowSizeTracker {
         changed.delete(rowKey)
         return
       }
-      const sized = sizedDiagrams(row)
+      const sized = sizedDiagramCount(row)
       if (baseline !== undefined && sized !== baseline.sized) {
         changed.add(rowKey)
       } else {

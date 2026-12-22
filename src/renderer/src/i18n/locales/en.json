@@ -25612,9 +25612,6 @@
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
       },
-      "typstView": "Typst view",
-      "typstDrawing": "Typst drawing",
-      "typstFailed": "Couldn't draw this: {{reason}}",
       "groupMember": {
         "sendInRoom": "Send messages in the group chat."
       }
