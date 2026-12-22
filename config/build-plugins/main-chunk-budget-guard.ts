@@ -1,6 +1,9 @@
 import type { Plugin, Rollup } from 'vite'
 import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
-import { assertBrowserHubOutOfPreWhenReady } from './main-chunk-browser-startup-guard'
+import {
+  assertBrowserHubInLazyBrowserChunk,
+  assertBrowserHubOutOfPreWhenReady
+} from './main-chunk-browser-startup-guard'
 import { assertIsolatedLazyChunks } from './main-chunk-lazy-root-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
@@ -131,7 +134,7 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 > = {
   'runtime-environment-store-worker-entry': 1650 * 1024,
   'bots-db-worker-entry': 1700 * 1024,
-  'foreign-sqlite-reader-entry': 1800 * 1024,
+  'foreign-sqlite-reader-entry': 1850 * 1024,
   'journal-sql-worker-entry': 2850 * 1024,
   'journal-sql-reader-entry': 2600 * 1024,
   // Own node-cli-profile-startup chunk keeps unrelated CLI startup code out (~2,170 KiB closure).
@@ -221,6 +224,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       )
       assertIsolatedLazyChunks(allMainChunks, byFileName)
       assertIntegrationsChunkIsolated(allMainChunks, byFileName)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
 
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {

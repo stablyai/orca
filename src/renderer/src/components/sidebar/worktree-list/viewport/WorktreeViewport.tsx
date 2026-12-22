@@ -1,10 +1,7 @@
-import React, { useCallback, useRef, useState } from 'react'
-import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { SidebarLoadingStatus } from '@/components/sidebar/SidebarLoadingStatus'
+import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
+import { WorktreeViewportChunk as Viewport } from '../listing/worktree-list-chunks'
 import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
 import { useSidebarRevealHighlight } from '../navigation/use-reveal-highlight'
 import type { WorktreeListVirtualizer } from './use-virtualizer'
@@ -12,28 +9,21 @@ import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './v
 import { useWorktreeViewportKeyboardNavigation } from './use-keyboard-navigation'
 import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 
-const Viewport = lazyWithPreload(
-  () =>
-    import('./VirtualizedWorktreeViewport').then((module) => ({
-      default: module.VirtualizedWorktreeViewport
-    })),
-  { reloadKey: 'worktree-viewport' }
-)
-
-export const preloadWorktreeViewport = Viewport.preload
-
-// Keep one live region and delay when discovery hands off to the lazy viewport.
-export function useWorktreeLoadingStatus(visible: boolean, showEmptyState: boolean) {
-  const completed = useAppStoreKey('startupWorktreeRefreshCompleted')
-  const [loaded, setLoaded] = useState(Viewport.isLoaded)
-  const viewportContentRef = useCallback((node: HTMLDivElement | null) => {
-    if (node) {
-      setLoaded(true)
-    }
-  }, [])
-  const pending = (!completed && !isSecondaryAppWindow()) || (!showEmptyState && !loaded)
-  const loadingStatus = visible && pending ? <SidebarLoadingStatus section="workspaces" /> : null
-  return { loadingStatus, viewportContentRef }
+// Reports while rows wait on the lazy viewport; the list's gate owns the one live region.
+export function useWorktreeViewportPending(
+  showEmptyState: boolean,
+  onPendingChange: (pending: boolean | null, empty?: boolean) => void
+): React.RefCallback<HTMLDivElement> | null {
+  const [loaded, viewportContentRef] = useReducer(
+    (ready: boolean, node: HTMLDivElement | null) => ready || node !== null,
+    undefined,
+    Viewport.isLoaded
+  )
+  useLayoutEffect(() => {
+    onPendingChange(!showEmptyState && !loaded, showEmptyState)
+    return () => onPendingChange(null)
+  }, [onPendingChange, showEmptyState, loaded])
+  return loaded ? null : viewportContentRef
 }
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {

@@ -41,6 +41,12 @@ describe('createWebWorkspaceSessionApi', () => {
       throw new Error('Expected web session API')
     }
     expect(sessionApi.patchEntries).toBeUndefined()
+    expect(sessionApi.confirmRehydration).toBeUndefined()
+    expect(sessionApi.releaseRehydrationBarrier).toBeUndefined()
+    expect(sessionApi.setPureClientFrozen).toBeUndefined()
+    expect(sessionApi.onPureClientFrozenChanged).toBeUndefined()
+    expect(sessionApi.listPureClientFrozen).toBeUndefined()
+    expect(sessionApi.savePureClientDesktopOverlay).toBeUndefined()
 
     const acknowledged = new AcknowledgedWorkspaceSessionEntries()
     await expect(

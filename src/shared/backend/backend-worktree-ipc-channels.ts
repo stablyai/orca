@@ -30,6 +30,7 @@ export const WORKTREE_BRANCH_AUTO_RENAME_RETRY_CHANNELS = [
 ] as const
 export const WORKTREE_HOST_CATALOG_CHANNELS = [
   'worktrees:listKnownForExecutionHost',
+  'worktrees:listKnownLocal',
   'worktrees:forgetRemovedForExecutionHost'
 ] as const
 export const WORKTREE_METADATA_CHANNELS = [
@@ -76,7 +77,6 @@ export const WORKSPACE_SPACE_ANALYSIS_IPC_CHANNELS = [
 export const CATALOG_BROADCASTS = [
   'repos:changed',
   'sparsePresets:changed',
-  'ownership:changed',
   'worktrees:changed',
   'worktrees:gitStatusMetadataChanged',
   'worktrees:headIdentitiesChanged',

@@ -6,6 +6,8 @@ import type { AutomationRunTerminalObserver } from './observation/run-completion
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
 import type { AutomationService } from './automation-service'
 
+export const DEFAULT_TICK_MS = 60 * 1000
+
 export type AutomationServiceOptions = {
   tickMs?: number
   claudeUsage?: AutomationUsageClient

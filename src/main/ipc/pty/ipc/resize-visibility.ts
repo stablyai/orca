@@ -17,7 +17,8 @@ import {
   invalidatePendingPtyDrainPriority,
   ptySizes,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from '../delivery/visibility-state'
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
@@ -51,7 +52,8 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop (docs/mobile-presence-lock.md).
-    const mobileOwnsResize = runtime?.getDriver(args.id).kind === 'mobile'
+    const mobileOwnsResize =
+      runtime?.getDriver(args.id).kind === 'mobile' || !!runtime?.getTerminalFitOverride(args.id)
     const remoteDesktopOwnsResize = runtime?.isRemoteDesktopResizeDriven?.(args.id) === true
     if (mobileOwnsResize || remoteDesktopOwnsResize) {
       if (remoteDesktopOwnsResize) {
@@ -157,6 +159,9 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     // Preserve hidden-at-production origin through batching even if visibility changes before flush.
     rendererVisibilityKnownPtys.add(args.id)
     if (args.visible) {
+      if (!visibleRendererPtys.has(args.id)) {
+        visibleRendererPtySince.set(args.id, performance.now())
+      }
       visibleRendererPtys.add(args.id)
       closeStartupQueryAuthorityForPty(args.id)
       // Panes release main's runtime mark only on their own claim release or first gate sync; a pane
@@ -173,6 +178,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       }
     } else {
       visibleRendererPtys.delete(args.id)
+      visibleRendererPtySince.delete(args.id)
     }
     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
   })

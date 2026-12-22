@@ -48,6 +48,8 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
 
+On Home, browse **Sessions** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, **Activity** is the fourth tab. Open **More** to see **Usage** or customize the tab bar. These Home and Activity features require an updated mobile app as well as an updated desktop.
+
 ## Files and projects
 
 Open **Files** from the session sidebar to search workspace files, preview them, or edit and save text files. Use the Files menu to create a file or folder at the workspace root. Long-press a file or folder for actions such as rename or delete; files can also be duplicated or shared, and folders can contain new files or folders. Deletion on the host is permanent and asks for confirmation. You can also upload files from your phone into a workspace folder.
@@ -121,6 +123,8 @@ Tap the current tab title or long-press a sidebar tab for its actions, including
 
 The mobile app exposes the same account switcher as the desktop status bar, including inline usage for inactive accounts. The accounts screen shows reset countdowns when a provider reports reset timestamps for its session or weekly window. Switching here switches on the paired desktop.
 
+When a Claude or Codex chat hits a usage limit, you can switch accounts from the chat's limit card and choose whether to continue automatically. Update the mobile app and its paired host to use these controls.
+
 When the active Codex account has earned **rate-limit reset** credits, the accounts screen shows how many are available (and when the next one expires) and a **Use reset** action. Confirming spends one credit for the current Codex target (host or WSL distro) and refreshes eligible rate-limit windows. As on the desktop, your computer keeps track of the attempt, so retrying after a flaky connection shows the real result and never spends a second credit. Outcomes include success, nothing eligible to reset, no credit left, or that a reset was already applied. See also [Usage & rate-limit tracking](/docs/agents/usage-tracking).
 
 ## Create a workspace
@@ -188,6 +192,12 @@ For Orca Relay and sign-in, allow outbound TCP port `443` from the desktop and p
 Allow WebSocket upgrades and long-lived connections to both `relay.onorca.dev` and the Relay cells. Cell assignments can change, so allow the cell hostname pattern as well as the director. Relay uses outbound connections; it does not need an inbound port or router port forwarding.
 
 For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
+
+### Crash reports
+
+When Orca Mobile closes unexpectedly, or a screen fails to draw, it saves a report on the phone and asks whether to send it. Nothing is sent unless you tap **Send report**, and a crash that repeats on the same build is asked about once.
+
+A report holds the error's name and first line, its stack frames, the kind of screen that failed (never a host, workspace or file name), the app version, Android or iOS version and phone model. For a screen your desktop serves, it also holds the desktop's version. Paths, tokens and credentials are redacted before the report is saved, and an error message that might name one of your computers, such as a connection error, is left out. Redaction works by pattern and can miss a secret written in plain words, so check **Details**, which shows the exact text, before you send it. Reports go to `orca.dev` over HTTPS.
 
 ### Common issues
 

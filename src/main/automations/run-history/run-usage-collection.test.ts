@@ -123,8 +123,8 @@ it("matches a chat run's Claude usage by the head of its record's provider handl
   })
 })
 
-it.each(['claude', 'codex'] as const)(
-  'attributes a Codex chat to its thread when the saved provider is %s',
+it.each(['codex', 'claude'] as const)(
+  "matches a folder chat run's Codex usage by its record's thread id when the automation's agent is %s",
   async (agentId) => {
     vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
     const record = agentSessionRecordFixture()
@@ -153,8 +153,34 @@ it.each(['claude', 'codex'] as const)(
 
     expect(usage).toMatchObject({
       status: 'known',
+      provider: 'codex',
       providerSessionId: BOT_CODEX_THREAD_ID,
       totalTokens: 1250
     })
   }
 )
+
+it('keeps a chat run launched on an agent without usage unsupported after a switch to Codex', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const view = agentSessionConversationView({
+    ...agentSessionRecordFixture(),
+    provider: 'antigravity'
+  })
+  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+    listRecords: () => [view]
+  })
+  const state = botRunCodexUsageState()
+
+  const usage = await collectAutomationRunUsage({
+    automation: { ...AUTOMATION, agentId: 'codex' },
+    run: CHAT_RUN,
+    claudeUsage: null,
+    codexUsage: {
+      getAutomationRunUsage: (input) =>
+        resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+    }
+  })
+
+  expect(usage).toMatchObject({ provider: null, unavailableReason: 'provider_unsupported' })
+})

@@ -2,6 +2,10 @@
 
 <!-- Simple high-level explanation, in plain language. No jargon. -->
 
+## Problem
+
+<!-- What goes wrong, for whom? -->
+
 ## What Changed
 
 <!-- Describe the change clearly and keep scope tight. Cover the before and after as the user experiences it, and the mechanism you changed — not just the symptom. -->

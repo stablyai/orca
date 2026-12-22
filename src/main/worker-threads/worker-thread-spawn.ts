@@ -1,11 +1,36 @@
 import { basename, dirname, join } from 'node:path'
-import { Worker, type WorkerOptions } from 'node:worker_threads'
 import {
+  getEnvironmentData,
+  setEnvironmentData,
+  Worker,
+  type WorkerOptions
+} from 'node:worker_threads'
+import {
+  isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath
 } from '../../shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
 import type { WorkerThreadRole } from './worker-thread-roles'
+
+const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
+const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
+
+/** True inside a Bun AOT binary AND inside disk-loaded worker threads spawned by one. */
+export function isBunAotHostProcess(): boolean {
+  if (isBunAotExecutable()) {
+    return true
+  }
+  return 'bun' in process.versions && getEnvironmentData(BUN_AOT_HOST_ENV_DATA_KEY) === true
+}
+
+/** True inside any compiled Bun binary (AOT or non-AOT) AND disk-loaded worker threads spawned by one. */
+export function isBunCompiledHostProcess(): boolean {
+  if (isBunCompiledExecutable()) {
+    return true
+  }
+  return 'bun' in process.versions && getEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY) === true
+}
 
 /** V8's default CodeRange (512 MB on x64) costs every worker ~600 MB of address space, so a few
  * workers exhaust a `ulimit -v` host (#37538). Worker JIT code stays far below this. */
@@ -94,15 +119,24 @@ export function spawnWorkerThread(
     isBunCompiledExecutable()
       ? join(dirname(process.execPath), basename(filename))
       : filename
-  const worker = new Worker(resolvedFilename, {
+  const bunAotHost = isBunAotHostProcess()
+  if (bunAotHost) {
+    setEnvironmentData(BUN_AOT_HOST_ENV_DATA_KEY, true)
+  }
+  if (isBunCompiledHostProcess()) {
+    setEnvironmentData(BUN_COMPILED_HOST_ENV_DATA_KEY, true)
+  }
+  const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,
       maxYoungGenerationSizeMb: WORKER_MAX_YOUNG_GENERATION_MB,
       ...defaultHeapLimit(options.name),
       ...options.resourceLimits
     }
-  })
+  }
+  const worker = new Worker(resolvedFilename, workerOptions)
   spawned.set(worker, worker.threadId)
   try {
     observer?.spawned(worker, options.name)

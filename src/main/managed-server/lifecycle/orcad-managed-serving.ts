@@ -1,4 +1,5 @@
 // Restart only proven-stopped slots; unverifiable serving state never proves terminal exit.
+import { endOrcadLaunchBlockStreaksOn } from '../activation/orcad-launch-blocked'
 import type { KnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { orcadBoundPort } from './orcad-managed-bound-port'
@@ -76,6 +77,7 @@ export function ensureManagedOrcadServing(
     answerAge < LIVE_ANSWER_PROOF_MS
   ) {
     getManagedOrcadCrashLoopBrake().noteServing(id, answeredAt)
+    endOrcadLaunchBlockStreaksOn(transport.connection)
     return Promise.resolve({ state: 'serving' })
   }
   const next: ServingCheck = { ...transport, check: checkAndStart(input) }
@@ -103,6 +105,7 @@ onForgetManagedOrcadAutomaticFailures((_userDataPath, environmentId) =>
 async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadManagedServing> {
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
     getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
+    endOrcadLaunchBlockStreaksOn(input.connection)
     return { state: 'serving' }
   }
   let starting = false
@@ -147,6 +150,7 @@ async function wakeIfStopped(
       // A live PID alone does not prove the server answers.
       if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
         getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
+        endOrcadLaunchBlockStreaksOn(input.connection)
         return { state: 'serving' }
       }
       const detail = 'This host’s Orca server process is live but is not answering.'

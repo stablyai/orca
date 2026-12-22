@@ -10,6 +10,28 @@ import { AutomationRunNotFoundError } from '../../persistence/scheduling-automat
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { AutomationRunWriter } from './run-writer'
 
+/**
+ * A chat run's record names the agent it ran on, which its automation (or bot) may have switched
+ * since, and the provider's session id, which the usage index keys exactly (#55925).
+ */
+function resolveRunUsageSource(
+  run: AutomationRun,
+  automation: Automation
+): { agent: string; providerSessionId: string | null } {
+  const record =
+    run.sessionKind === 'chat' && run.chatSessionId
+      ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
+      : null
+  if (!record) {
+    return { agent: automation.agentId, providerSessionId: null }
+  }
+  return {
+    agent: record.provider,
+    providerSessionId:
+      agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null
+  }
+}
+
 function createUnavailableAutomationUsage(
   collectedAt: number,
   provider: AutomationRunUsage['provider'],
@@ -36,16 +58,8 @@ function createUnavailableAutomationUsage(
   }
 }
 
-function getAutomationUsageProvider(
-  automation: Automation | undefined
-): AutomationRunUsage['provider'] {
-  if (automation?.agentId === 'codex') {
-    return 'codex'
-  }
-  if (automation?.agentId === 'claude') {
-    return 'claude'
-  }
-  return null
+function getAutomationUsageProvider(agent: string | undefined): AutomationRunUsage['provider'] {
+  return agent === 'codex' || agent === 'claude' ? agent : null
 }
 
 export async function collectAutomationRunUsage({
@@ -69,29 +83,21 @@ export async function collectAutomationRunUsage({
 
   if (!automation || run.status !== 'completed') {
     return unavailable(
-      getAutomationUsageProvider(automation),
+      getAutomationUsageProvider(automation?.agentId),
       'run_not_finished',
       'Usage is only collected for completed automation runs.'
     )
   }
+  const { agent, providerSessionId } = resolveRunUsageSource(run, automation)
+  const provider = getAutomationUsageProvider(agent)
   if (automation.executionTargetType === 'ssh') {
     return unavailable(
-      getAutomationUsageProvider(automation),
+      provider,
       'remote_usage_unavailable',
       'Remote automation usage is not available from local usage logs.'
     )
   }
-  // The chat that actually ran can belong to this occurrence's backup.
-  const record =
-    run.sessionKind === 'chat' && run.chatSessionId
-      ? readAgentSessionRecordStore()?.getRecord(run.chatSessionId)
-      : undefined
-  const agent = record?.provider ?? automation.agentId
-  const resolveProviderSessionId = () =>
-    record
-      ? (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null)
-      : null
-  if (agent === 'claude') {
+  if (provider === 'claude') {
     if (!claudeUsage) {
       return unavailable('claude', 'scan_failed', 'Claude usage store is unavailable.')
     }
@@ -99,7 +105,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId: resolveProviderSessionId(),
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })
@@ -107,7 +113,7 @@ export async function collectAutomationRunUsage({
         unavailable('claude', 'scan_failed', 'Claude usage was unavailable when this run finished.')
       )
   }
-  if (agent === 'codex') {
+  if (provider === 'codex') {
     if (!codexUsage) {
       return unavailable('codex', 'scan_failed', 'Codex usage store is unavailable.')
     }
@@ -115,7 +121,7 @@ export async function collectAutomationRunUsage({
       .getAutomationRunUsage({
         worktreeId: run.workspaceId,
         terminalSessionId: run.terminalSessionId,
-        providerSessionId: resolveProviderSessionId(),
+        providerSessionId,
         startedAt: run.startedAt,
         completedAt: collectedAt
       })

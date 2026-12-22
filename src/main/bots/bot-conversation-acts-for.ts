@@ -30,19 +30,20 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 /** `root` is the conversation's /clear root, which its record is keyed by. */
 export function readBotConversationActsFor(
   sources: BotConversationActsForSources,
-  root: string
+  root: string,
+  db = sources.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
-  return readBotConversationActsForMany(sources, [root]).get(root)
+  return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
 /** Many roots' records in one database read; one without a record is absent. */
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
-  roots: readonly string[]
+  roots: readonly string[],
+  db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
   const recorded =
-    sources.getExistingOrchestrationDb()?.listBotConversationActsFor(roots) ??
-    new Map<string, BotConversationActsFor>()
+    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }
