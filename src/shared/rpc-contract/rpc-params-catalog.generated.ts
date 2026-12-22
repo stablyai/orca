@@ -958,7 +958,8 @@ import {
   QuiboGetUsageParams,
   QuiboLaunchTicketParams,
   QuiboMakeTicketDiagramsParams,
-  QuiboPostTicketDiagramsParams
+  QuiboPostTicketDiagramsParams,
+  QuiboStartEvaluationParams
 } from './quibo/control-room-params'
 import { ReferenceFind, ReferenceList } from './references/reference-params'
 import { BrowserTarget, ExpectUrlBrowserTarget } from './rpc-param-primitives'
@@ -2459,6 +2460,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'quibo.listOrgs': null,
   'quibo.makeTicketDiagrams': QuiboMakeTicketDiagramsParams,
   'quibo.postTicketDiagrams': QuiboPostTicketDiagramsParams,
+  'quibo.startEvaluation': QuiboStartEvaluationParams,
   'reference.find': ReferenceFind,
   'reference.list': ReferenceList,
   'repo.add': RepoPath,

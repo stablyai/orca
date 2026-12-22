@@ -3,6 +3,7 @@ import type { BudgetService } from './budget'
 import type { ClaimService } from './claims'
 import type { DefinitionService } from './definitions'
 import type { DoctorSettingsService } from './doctor'
+import type { EvaluationService } from './evaluations'
 import type { GoalService } from './goals'
 import type { Dispatcher, Recovery } from './lifecycle'
 import type { MachineService } from './machines'
@@ -34,6 +35,7 @@ export type EngineOperations = {
   budget: Remote<BudgetService>
   doctor: Remote<DoctorSettingsService>
   goals: Remote<GoalService>
+  evaluations: Remote<EvaluationService>
   dispatcher: Remote<Pick<Dispatcher, 'launch' | 'waitingToSync'>>
   recovery: Remote<Pick<Recovery, 'cancel' | 'remove'>>
   reconciler: Remote<Reconciler>

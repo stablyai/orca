@@ -133,6 +133,16 @@ const WRITES: Record<string, [string, (me: string) => string]> = {
     'OAMR',
     () => `UPDATE ticket_facts SET branch = 'x' WHERE ticket_id = 't1'`
   ],
+  'ticket_evaluations add': [
+    'OAM',
+    (me) => `INSERT INTO ticket_evaluations VALUES ('n', 't1', 'm-${me}', 1, repeat('a', 40), NULL,
+             NULL, '[]', 's', false, now())`
+  ],
+  "ticket_evaluations add for another's machine": [
+    '',
+    () => `INSERT INTO ticket_evaluations VALUES ('n', 't1', 'm-other', 1, repeat('a', 40), NULL,
+           NULL, '[]', 's', false, now())`
+  ],
   'doctor_runs add': [
     'OAM',
     () => `INSERT INTO doctor_runs (ticket_id, case_key, state, started_at)
@@ -194,6 +204,7 @@ const READS: Record<string, string> = {
   spend: 'OAMV',
   // Empty centrally: a row marks a member's local database.
   sync_state: '',
+  ticket_evaluations: 'OAMV',
   ticket_facts: 'OAMVR',
   ticket_overrides: 'OAMVR',
   tickets: 'OAMVR',
@@ -222,6 +233,8 @@ const SEED = `
     agent, unknown) VALUES ('u', 'u', 't3', 'm-other', 1, 'run', 'orca', 'claude', 'no-session');
   INSERT INTO doctor_runs VALUES ('t1', 'k', 'running', now());
   INSERT INTO ticket_facts (ticket_id) VALUES ('t1'), ('t3');
+  INSERT INTO ticket_evaluations VALUES
+    ('v', 't3', 'm-other', 1, repeat('a', 40), NULL, NULL, '[]', 's', false, now());
   INSERT INTO definitions (kind, name, content, updated_at) VALUES ('skill', 'd', '{}', now());
   INSERT INTO goals (id, title, metric, target, budget, deadline, created_at)
     VALUES ('g', 'G', 'm', 1, 1, now(), now());

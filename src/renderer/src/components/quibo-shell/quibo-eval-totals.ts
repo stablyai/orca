@@ -14,6 +14,8 @@ export type QuiboEvalGroup = {
   reverted: number
   cost: QuiboEvalAverage
   startToMergeMs: QuiboEvalAverage
+  /** A share from 0 to 1. */
+  followsTicket: QuiboEvalAverage
 }
 
 export function startToMergeMs({ startedAt, facts }: QuiboTicketOutcome): number | null {
@@ -45,7 +47,8 @@ export function summariseEvals(
     merged: merged.length,
     reverted: merged.filter(({ facts }) => facts?.revertedBy).length,
     cost: averageOf(tickets.map(wholeCost)),
-    startToMergeMs: averageOf(tickets.map(startToMergeMs))
+    startToMergeMs: averageOf(tickets.map(startToMergeMs)),
+    followsTicket: averageOf(tickets.map(({ evaluation }) => evaluation?.score))
   }
 }
 

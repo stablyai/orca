@@ -4,6 +4,7 @@ import type { BudgetService } from './budget'
 import type { DoctorSettingsService } from './doctor'
 import type { ClaimService } from './claims'
 import type { DefinitionService } from './definitions'
+import type { EvaluationService } from './evaluations'
 import type { GoalService } from './goals'
 import type { ApiServer, Dispatcher, Recovery } from './lifecycle'
 import type { Reconciler } from './reconciler'
@@ -40,6 +41,7 @@ export type EngineContext = {
   budget: BudgetService
   doctor: DoctorSettingsService
   goals: GoalService
+  evaluations: EvaluationService
   dispatcher: Dispatcher
   recovery: Recovery
   reconciler: Reconciler

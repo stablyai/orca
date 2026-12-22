@@ -68,6 +68,7 @@ const OPERATIONS: { [G in keyof EngineOperations]: Record<keyof EngineOperations
     measure: [2, 2],
     setClosed: [2, 2]
   },
+  evaluations: { start: [1, 1] },
   dispatcher: { launch: [1, 2], waitingToSync: [0, 0] },
   recovery: { cancel: [1, 1], remove: [1, 1] },
   reconciler: { run: [0, 0] },

@@ -78,6 +78,7 @@ const METHODS: { [G in keyof EngineOperations]: Record<keyof EngineOperations[G]
     measure: true,
     setClosed: true
   },
+  evaluations: { start: true },
   dispatcher: { launch: true, waitingToSync: true },
   recovery: { cancel: true, remove: true },
   reconciler: { run: true },

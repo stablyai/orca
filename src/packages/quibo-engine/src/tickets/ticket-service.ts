@@ -291,7 +291,7 @@ export function createTicketService(context: EngineContext): TicketService {
       if (actor.role === 'cloud-runner') {
         forbid('A cloud runner only sees its own tickets')
       }
-      return ticketOutcomes(context.db, query)
+      return ticketOutcomes(context.db, query, now())
     },
     async repeatedFailures(actor, query) {
       if (actor.role === 'cloud-runner') {

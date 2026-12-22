@@ -1270,6 +1270,7 @@
     "quibo.listOrgs",
     "quibo.makeTicketDiagrams",
     "quibo.postTicketDiagrams",
+    "quibo.startEvaluation",
     "reference.find",
     "reference.list",
     "repo.add",

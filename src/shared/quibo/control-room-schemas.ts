@@ -213,6 +213,35 @@ export const QuiboUsageReportSchema = lazyZodSchema(() =>
   ])
 )
 
+/** How well a merged change follows its ticket. Its texts come from a model that read untrusted text. */
+export const QuiboTicketEvaluationSchema = lazyZodSchema(() =>
+  z.object({
+    /** From 0 to 1. Null when no requirement could be told. */
+    score: z.number().min(0).max(1).nullable(),
+    requirements: z.array(
+      z.object({
+        requirement: z.string(),
+        verdict: z.enum(['met', 'partly', 'not-met', 'cannot-tell']),
+        evidence: z.string()
+      })
+    ),
+    summary: z.string(),
+    prNumber: z.number(),
+    commitSha: z.string(),
+    model: z.string().nullable(),
+    costUsd: z.number().nullable(),
+    partial: z.boolean(),
+    evaluatedAt: z.string()
+  })
+)
+
+const QuiboEvaluationRunSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('status', [
+    z.object({ status: z.literal('running'), at: z.string() }),
+    z.object({ status: z.enum(['failed', 'over-budget']), at: z.string(), reason: z.string() })
+  ])
+)
+
 /** What the engine recorded about each done ticket, newest first. Null is unknown. */
 export const QuiboTicketOutcomesSchema = lazyZodSchema(() =>
   z.array(
@@ -227,7 +256,11 @@ export const QuiboTicketOutcomesSchema = lazyZodSchema(() =>
       sessions: z.number(),
       /** Sessions the cost leaves out, in whole or in part. */
       unknownSessions: z.number(),
-      costUsd: z.number().nullable()
+      costUsd: z.number().nullable(),
+      /** Null when never evaluated. Missing from an engine or host that cannot evaluate yet. */
+      evaluation: QuiboTicketEvaluationSchema.nullish().catch(undefined),
+      /** The last attempt, when it has no result. */
+      evaluationRun: QuiboEvaluationRunSchema.nullish().catch(null)
     })
   )
 )

@@ -6,6 +6,12 @@ import {
   type TicketFacts,
   type TicketOutcome
 } from '../contracts'
+import {
+  EVALUATION_COLUMNS,
+  toEvaluation,
+  toEvaluationRun,
+  type EvaluationRow
+} from '../evaluations/stored'
 import { FACTS_COLUMN, FACTS_JOIN } from './ticket-facts'
 
 const querySchema = z.object({ from: z.iso.datetime().optional() })
@@ -20,16 +26,22 @@ type Row = {
   sessions: number
   unknown_sessions: number
   cost: number | null
+  evaluation: EvaluationRow | null
+  evaluation_event: unknown
 }
 
 /** What is recorded about each finished ticket, newest first. */
-export async function ticketOutcomes(db: Queryable, query: OutcomeQuery): Promise<TicketOutcome[]> {
+export async function ticketOutcomes(
+  db: Queryable,
+  query: OutcomeQuery,
+  now: Date
+): Promise<TicketOutcome[]> {
   const parsed = querySchema.safeParse(query)
   if (!parsed.success) {
     throw new EngineError('invalid', z.prettifyError(parsed.error))
   }
   const rows = await db.query<Row>(
-    `SELECT tickets.id, closed_at, e.started_at, ${FACTS_COLUMN}, u.*
+    `SELECT tickets.id, closed_at, e.started_at, ${FACTS_COLUMN}, u.*, ${EVALUATION_COLUMNS}
      FROM tickets ${FACTS_JOIN}
      CROSS JOIN LATERAL (
        SELECT min(created_at) FILTER (WHERE type = 'claim.claimed') AS started_at,
@@ -58,6 +70,8 @@ export async function ticketOutcomes(db: Queryable, query: OutcomeQuery): Promis
     models: row.models ?? [],
     sessions: row.sessions,
     unknownSessions: row.unknown_sessions,
-    costUsd: row.cost
+    costUsd: row.cost,
+    evaluation: toEvaluation(row.evaluation),
+    evaluationRun: toEvaluationRun(row.evaluation_event, now)
   }))
 }

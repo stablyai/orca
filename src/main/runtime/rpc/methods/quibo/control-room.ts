@@ -7,7 +7,8 @@ import {
   QuiboGetUsageParams,
   QuiboLaunchTicketParams,
   QuiboMakeTicketDiagramsParams,
-  QuiboPostTicketDiagramsParams
+  QuiboPostTicketDiagramsParams,
+  QuiboStartEvaluationParams
 } from '../../../../../shared/rpc-contract/quibo/control-room-params'
 import {
   decideQuiboApproval,
@@ -17,6 +18,7 @@ import {
   launchQuiboTicket
 } from '../../../../quibo-control-room/control-room-service'
 import { listQuiboCloudSessions } from '../../../../quibo-control-room/cloud-sessions/cloud-session-service'
+import { startQuiboEvaluation } from '../../../../quibo-control-room/org-evaluation'
 import { getQuiboRepeatedFailures } from '../../../../quibo-control-room/org-failures'
 import { getQuiboEvals, getQuiboUsage } from '../../../../quibo-control-room/org-usage'
 import {
@@ -55,6 +57,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboGetUsageParams,
     handler: async (params) => getQuiboEvals(params)
+  }),
+  defineMethod({
+    name: 'quibo.startEvaluation',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboStartEvaluationParams,
+    handler: async (params) => startQuiboEvaluation(params)
   }),
   defineMethod({
     name: 'quibo.getRepeatedFailures',

@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { formatUiNarrowDuration } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat, uiNumberFormat } from '@/i18n/ui-intl-formatters'
@@ -14,6 +14,11 @@ import {
   type QuiboEvalGroup,
   type QuiboEvalGrouping
 } from './quibo-eval-totals'
+import {
+  QuiboEvaluationDetails,
+  QuiboEvaluationToggle,
+  type StartEvaluation
+} from './QuiboTicketEvaluation'
 import { NotKnown, UsageCost, UsageGroupName, usageGroupingLabel } from './QuiboUsageTable'
 
 const PAGE_SIZE = 100
@@ -72,7 +77,16 @@ export function useEvalMeasures(): (group: QuiboEvalGroup) => Measure[] {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const percent = (share: number): string => uiNumberFormat(PERCENT, intlLocale).format(share)
-  return ({ tickets, ciFirstPass, reviewRounds, merged, reverted, cost, startToMergeMs: time }) => [
+  return ({
+    tickets,
+    ciFirstPass,
+    reviewRounds,
+    merged,
+    reverted,
+    cost,
+    startToMergeMs: time,
+    followsTicket
+  }) => [
     {
       id: 'ci',
       label: ciLabel(t),
@@ -123,6 +137,15 @@ export function useEvalMeasures(): (group: QuiboEvalGroup) => Measure[] {
           {(average) => <Duration ms={average} />}
         </Average>
       )
+    },
+    {
+      id: 'follows',
+      label: followsLabel(t),
+      value: (
+        <Average value={followsTicket} tickets={tickets}>
+          {percent}
+        </Average>
+      )
     }
   ]
 }
@@ -130,26 +153,33 @@ export function useEvalMeasures(): (group: QuiboEvalGroup) => Measure[] {
 const ciLabel = (t: Translate): string => t('quibo.shell.evals.ciFirstPass', 'CI first pass')
 const revertedLabel = (t: Translate): string => t('quibo.shell.evals.reverted', 'Reverted')
 
-const HEAD = 'px-3 py-2 text-right font-medium'
-const CELL = 'px-3 py-2 text-right tabular-nums'
+const followsLabel = (t: Translate): string =>
+  t('quibo.shell.evals.followsTicket', 'Follows the ticket')
+
+const HEAD = 'px-2 py-2 text-right font-medium'
+const CELL = 'px-2 py-2 text-right tabular-nums'
 
 function Table({
   columns,
   children
 }: {
-  /** The first is the row's name and takes the space the others leave. */
+  /** The first is the row's name and takes the space the others leave; the last may hold a button. */
   columns: readonly string[]
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="shrink-0 overflow-x-auto rounded-md border border-border bg-card scrollbar-sleek">
-      <table className="w-full min-w-[960px] table-fixed text-xs">
+      <table className="w-full min-w-[1000px] table-fixed text-xs">
         <thead>
           <tr className="border-b border-border text-2xs text-muted-foreground">
             {columns.map((label, index) => (
               <th
                 key={label}
-                className={index === 0 ? 'px-3 py-2 text-left font-medium' : `w-[106px] ${HEAD}`}
+                className={
+                  index === 0
+                    ? 'px-3 py-2 text-left font-medium'
+                    : `${index === columns.length - 1 ? 'w-[124px]' : 'w-[96px]'} ${HEAD}`
+                }
               >
                 {label}
               </th>
@@ -272,14 +302,20 @@ function TicketFactCells({ outcome }: { outcome: QuiboTicketOutcome }): React.JS
 export function QuiboEvalTicketTable({
   outcomes,
   tickets,
+  mayEvaluate,
+  onEvaluate,
   onFindInPipeline
 }: {
   outcomes: readonly QuiboTicketOutcome[]
   tickets: readonly QuiboEngineTicket[]
+  mayEvaluate: boolean
+  onEvaluate: StartEvaluation
   onFindInPipeline: (search: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [limit, setLimit] = useState(PAGE_SIZE)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const detailsId = useId()
   const hiddenCount = Math.max(0, outcomes.length - limit)
   const ticketById = new Map(tickets.map((ticket) => [ticket.id, ticket]))
   return (
@@ -293,28 +329,52 @@ export function QuiboEvalTicketTable({
           t('quibo.shell.evals.rounds', 'Review rounds'),
           revertedLabel(t),
           t('quibo.shell.costs.columnCost', 'Cost (USD)'),
-          t('quibo.shell.evals.time', 'Start to merge')
+          t('quibo.shell.evals.time', 'Start to merge'),
+          followsLabel(t)
         ]}
       >
-        {outcomes.slice(0, limit).map((outcome) => (
-          <tr
-            key={outcome.ticketId}
-            data-testid="quibo-evals-row"
-            className="border-b border-border last:border-0"
-          >
-            <td className="max-w-0 px-3 py-2">
-              <div className="flex min-w-0">
-                <UsageGroupName
-                  groupKey={outcome.ticketId}
-                  grouping="ticket"
-                  ticket={ticketById.get(outcome.ticketId)}
-                  onFindInPipeline={onFindInPipeline}
-                />
-              </div>
-            </td>
-            <TicketFactCells outcome={outcome} />
-          </tr>
-        ))}
+        {outcomes.slice(0, limit).map((outcome) => {
+          const open = openId === outcome.ticketId
+          return (
+            <Fragment key={outcome.ticketId}>
+              <tr
+                data-testid="quibo-evals-row"
+                className={open ? '' : 'border-b border-border last:border-0'}
+              >
+                <td className="max-w-0 px-3 py-2">
+                  <div className="flex min-w-0">
+                    <UsageGroupName
+                      groupKey={outcome.ticketId}
+                      grouping="ticket"
+                      ticket={ticketById.get(outcome.ticketId)}
+                      onFindInPipeline={onFindInPipeline}
+                    />
+                  </div>
+                </td>
+                <TicketFactCells outcome={outcome} />
+                <td className={CELL}>
+                  <QuiboEvaluationToggle
+                    outcome={outcome}
+                    open={open}
+                    detailsId={detailsId}
+                    onToggle={() => setOpenId(open ? null : outcome.ticketId)}
+                  />
+                </td>
+              </tr>
+              {open ? (
+                <tr className="border-b border-border last:border-0">
+                  <td id={detailsId} colSpan={9} className="px-3 pt-1 pb-3">
+                    <QuiboEvaluationDetails
+                      outcome={outcome}
+                      mayStart={mayEvaluate}
+                      onStart={onEvaluate}
+                    />
+                  </td>
+                </tr>
+              ) : null}
+            </Fragment>
+          )
+        })}
       </Table>
       {hiddenCount > 0 ? (
         <Button

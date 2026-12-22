@@ -12,6 +12,7 @@ export type RecordTable =
   | 'doctor_runs'
   | 'doctor_settings'
   | 'ticket_facts'
+  | 'ticket_evaluations'
 
 const idOf = (value: unknown): Id | null => (typeof value === 'string' ? value : null)
 
@@ -264,7 +265,8 @@ async function send(
       await spend(tx, after)
       return []
     case 'session_usage':
-      await insert(tx, 'session_usage', after)
+    case 'ticket_evaluations':
+      await insert(tx, table, after)
       return []
     case 'ticket_facts':
       await ticketFacts(tx, after)
