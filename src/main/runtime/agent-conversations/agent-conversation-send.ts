@@ -75,7 +75,9 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      personsMessage: true
+      personsMessage: true,
+      // Why: a follow-up keeps its place; only --now, or the person in the chat, goes past a failure's hold.
+      ...(request.now ? {} : { behindFailureHold: true as const })
     }
   })
   if (outcome.kind === 'refused' && OUTCOME_UNKNOWN_REFUSALS.has(outcome.refusal.code)) {
@@ -87,12 +89,17 @@ export async function sendToAgentConversation(
       ? { status: 'refused', code: outcome.refusal.code, message: outcome.refusal.message }
       : {
           status: 'accepted',
-          receipt: receiptOf(
-            target,
-            mutation.requestId,
-            outcome.kind === 'queued' ? 'admitted_queued' : 'admitted_submitted',
-            outcome.commandFingerprint
-          )
+          receipt: {
+            ...receiptOf(
+              target,
+              mutation.requestId,
+              outcome.kind === 'queued' ? 'admitted_queued' : 'admitted_submitted',
+              outcome.commandFingerprint
+            ),
+            ...(outcome.kind === 'queued' && outcome.queued.heldBy
+              ? { heldBy: outcome.queued.heldBy }
+              : {})
+          }
         }
   // Before anything else can fail: a later throw must not reopen an admitted send.
   record(result)

@@ -29,7 +29,8 @@ export const agentSendResultSchema: z.ZodType<AgentSendResult> = lazyZodSchema((
       status: z.literal('accepted'),
       receipt: checkpointShape().extend({
         requestId: z.string().min(1),
-        delivery: z.enum(['admitted_queued', 'admitted_submitted'])
+        delivery: z.enum(['admitted_queued', 'admitted_submitted']),
+        heldBy: z.literal('failed_turn').optional()
       })
     }),
     z.object({ status: z.literal('refused'), code: z.string(), message: z.string() })

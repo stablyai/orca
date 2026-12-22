@@ -3,7 +3,11 @@ import type { AgentJournalSubmission } from '../../../shared/agent-session/journ
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import type { JournalLatestStop } from './context-epochs/journal-stop-turn-end'
 import { compareQueuedRows } from './input-order/journal-queued-row-index'
-import { deriveQueuePauses, type DerivedQueuePause } from './queued-messages/queued-message-pause'
+import {
+  deriveQueuePauses,
+  queuePauseHolding,
+  type DerivedQueuePause
+} from './queued-messages/queued-message-pause'
 import {
   journalUserStopInForce,
   type JournalReopenFloor
@@ -157,6 +161,43 @@ export function readJournalDomainQueuePauses(
     },
     cards
   })
+}
+
+/** Set while a failed turn's pause holds a waiting card; pages stop at the first held one. */
+export function journalQueueFailureHold(
+  db: Database.Database,
+  target: Target,
+  facts: { reopenFloor?: JournalReopenFloor | null; releasedMailTurn?: string }
+): { heldBy: 'failed_turn' } | undefined {
+  const failed = readJournalDomainQueuePauseContext(
+    db,
+    target,
+    facts.reopenFloor ?? null,
+    [],
+    facts.releasedMailTurn
+  ).pauses.filter((pause) => pause.reason === 'failed')
+  if (failed.length === 0) {
+    return undefined
+  }
+  let after: { position: number; messageId: string } | undefined
+  for (;;) {
+    const rows = db
+      .prepare(`${SELECT_JOURNAL_DOMAIN_QUEUE_ROW} INDEXED BY journal_queue_order
+        WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
+        ${after ? 'AND (position,message_id)>(?,?)' : ''}
+        ORDER BY position, message_id LIMIT 64`)
+      .all(target.sessionId, target.epoch, ...(after ? [after.position, after.messageId] : []))
+    for (const row of rows) {
+      const { card } = readJournalDomainQueueRow(target.sessionId, row, false)
+      if (queuePauseHolding(failed, card)) {
+        return { heldBy: 'failed_turn' }
+      }
+      after = { position: card.position, messageId: card.messageId }
+    }
+    if (rows.length < 64) {
+      return undefined
+    }
+  }
 }
 
 export function readJournalDomainUserStopInForce(

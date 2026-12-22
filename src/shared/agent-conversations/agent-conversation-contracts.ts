@@ -82,8 +82,8 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
 export const AGENT_WAIT_DEFAULT_MS = 60_000
 export const AGENT_WAIT_MAX_MS = 600_000
 
-/** Admission only: `queued` holds the message as a card behind the running turn; `submitted`
- *  handed it to the agent. Neither says the agent received or answered it. */
+/** Admission only: `queued` holds the message as a card behind the running turn, or behind cards a
+ *  failed turn holds; `submitted` handed it to the agent. Neither says the agent received or answered it. */
 export type AgentSendDelivery = 'admitted_queued' | 'admitted_submitted'
 
 /** What `agent wait` judges, kept by the host under the send's request ID. Version 1 is chats only;
@@ -94,6 +94,9 @@ export type AgentSendReceipt = {
   orcaSessionId: string
   requestId: string
   delivery: AgentSendDelivery
+  /** The chat's last turn failed and its queue is paused: the message waits behind the held cards
+   *  until a person presses Resume or sends a message in the chat, or another turn there succeeds. */
+  heldBy?: 'failed_turn'
   chat: AgentSendChatTarget
 }
 

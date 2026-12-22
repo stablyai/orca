@@ -383,6 +383,8 @@ export type AgentSessionQueuedSendReceipt = {
   messageId: string
   position: number
   state: 'waiting' | 'dispatched' | 'returned' | 'withdrawn'
+  /** Queued only because a failed turn's pause holds the cards ahead; absent on replays. */
+  heldBy?: 'failed_turn'
 }
 
 export type AgentSessionSendResult =

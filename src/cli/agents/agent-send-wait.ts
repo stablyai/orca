@@ -135,7 +135,9 @@ function formatAgentSend(
     receipt.delivery === 'admitted_queued'
       ? now
         ? 'queued to steer its current turn'
-        : 'queued behind its current turn'
+        : receipt.heldBy === 'failed_turn'
+          ? "queued behind the messages held since the chat's last turn failed. It runs after them, in order, once a person presses Resume or sends a message in the chat, or another turn there succeeds"
+          : 'queued behind its current turn'
       : 'handed to the agent'
   const environment = environmentFlag(flags, client)
   const pairingNote = pairingCodeNote(flags)
