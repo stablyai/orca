@@ -183,10 +183,14 @@ export function workflowRunView(
   const ended = state === 'done' || state === 'failed'
   const unphased = workflow.agents.filter((agent) => agent.phaseIndex === undefined)
   const unphasedCounts = workflow.unphased ?? countAgents(unphased)
-  const groups = [
+  type Group = AgentChildWorkWorkflowCounts & {
+    index: number | null
+    title: string
+    listed: AgentChildWorkWorkflowAgent[]
+  }
+  const groups: Group[] = [
     ...workflow.phases.map((phase) => ({
       ...phase,
-      index: phase.index as number | null,
       listed: workflow.agents.filter((agent) => agent.phaseIndex === phase.index)
     })),
     ...(unphasedCounts.total > 0
