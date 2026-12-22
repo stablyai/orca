@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
 import { useAppStore } from '@/store/index'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -49,4 +50,29 @@ describe('default surface for a failed-delete leftover', () => {
     expect(tabId).toBeNull()
     expect(shouldSeedDefaultSurface(WORKTREE_ID, 0)).toBe(false)
   })
+})
+
+it('defers the first terminal only for a checkout on the requested host', () => {
+  const pending = makeVisiblePendingWorktreeCreation('checkout')
+  const seed = (host: 'local' | 'runtime:other') => {
+    const checkout = {
+      ...pending,
+      worktreeId: WORKTREE_ID,
+      request: { ...pending.request, executionHostId: host }
+    }
+    const store = createMockStore({ repos: [], pendingWorktreeCreations: { checkout } })
+    return ensureWorktreeHasInitialTerminal(
+      store,
+      WORKTREE_ID,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      {
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      }
+    )
+  }
+  expect(seed('local')).toBeNull()
+  expect(seed('runtime:other')).not.toBeNull()
 })

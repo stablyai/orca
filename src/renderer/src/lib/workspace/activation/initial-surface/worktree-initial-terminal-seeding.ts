@@ -67,6 +67,7 @@ export function reseedGatedEmptyWorkspace(
     undefined,
     {
       reseedEmptiedWorkspace: true,
+      ...(executionHostId ? { executionHostId } : {}),
       ...(initialCwd ? { initialCwd } : {}),
       ...(seedUserDefaultSurface ? { seedUserDefaultSurface: true } : {})
     }
@@ -155,7 +156,8 @@ export function ensureWorktreeHasInitialTerminal(
   const hasExplicitLaunchWork = Boolean(sequencedStartup || setup || issueCommand)
   const pendingCreationId = findPendingWorktreeCreationId(
     ownerState.pendingWorktreeCreations,
-    worktreeId
+    worktreeId,
+    opts?.executionHostId
   )
   // Why: a checkout can become selectable before creation has handed off its chosen surface.
   if (

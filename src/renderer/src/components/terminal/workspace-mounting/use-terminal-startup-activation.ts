@@ -38,10 +38,15 @@ export function useTerminalStartupActivation(controller: TerminalStartupControll
     [activeWorktreeId]
   )
   const activeWorktreeHostAuthority = useAppStore(hostAuthoritySelector)
+  const activeHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
   const activeWorktreeCreationPending = useAppStoreKey(
     'pendingWorktreeCreations',
     (pendingWorktreeCreations) =>
-      findPendingWorktreeCreationId(pendingWorktreeCreations, activeWorktreeId) !== null
+      findPendingWorktreeCreationId(
+        pendingWorktreeCreations,
+        activeWorktreeId,
+        activeHostId ?? undefined
+      ) !== null
   )
 
   useEffect(() => {

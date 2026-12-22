@@ -176,7 +176,11 @@ export function createInitialTerminalThroughLayoutOwner(
       state.tabsByWorktree[worktreeId]?.length ||
       isEmptyWorkspaceDefaultSurfacePending(worktreeId) ||
       hasRecordIndependentRenderableTab(state, worktreeId) ||
-      findPendingWorktreeCreationId(state.pendingWorktreeCreations, worktreeId) !== null ||
+      findPendingWorktreeCreationId(
+        state.pendingWorktreeCreations,
+        worktreeId,
+        state.activeWorkspaceExecutionHostId ?? undefined
+      ) !== null ||
       hasStructuredAgentLaunchInWorktree(worktreeId)
     ) {
       return

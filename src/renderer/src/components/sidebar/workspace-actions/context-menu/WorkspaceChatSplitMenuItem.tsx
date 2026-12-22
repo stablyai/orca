@@ -1,5 +1,5 @@
 import { useMemo, type ComponentType, type ReactNode } from 'react'
-import { Columns2 } from 'lucide-react'
+import { Columns2, X } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -47,15 +47,32 @@ export function WorkspaceChatSplitMenuItem({
       selectedWorkspaceChat(state, worktreeId, ownership)?.owner === owner
     )
   })
-  if (!available || entries?.some((entry) => entry.worktreeId === worktreeId)) {
-    return null
-  }
+  const canOpen = available && !entries?.some((entry) => entry.worktreeId === worktreeId)
+  const canClose =
+    !entries && split?.panes.some((pane) => pane.worktreeId === worktreeId && pane.owner === owner)
   return (
-    <Item disabled={disabled} onSelect={() => startWorkspaceChatSplit(worktreeId, owner)}>
-      <Columns2 className="size-3.5" />
-      {entries
-        ? t('workspaceChatSplit.add', 'Add chat to split view')
-        : t('workspaceChatSplit.open', 'View chats side by side')}
-    </Item>
+    <>
+      {canOpen && (
+        <Item disabled={disabled} onSelect={() => startWorkspaceChatSplit(worktreeId, owner)}>
+          <Columns2 className="size-3.5" />
+          {entries
+            ? t('workspaceChatSplit.add', 'Add chat to split view')
+            : t('workspaceChatSplit.open', 'View chats side by side')}
+        </Item>
+      )}
+      {canClose && (
+        <Item
+          disabled={false}
+          onSelect={() => {
+            if (useWorkspaceChatSplitStore.getState().split === split) {
+              useWorkspaceChatSplitStore.setState({ split: null })
+            }
+          }}
+        >
+          <X className="size-3.5" />
+          {t('workspaceChatSplit.close', 'Close split view')}
+        </Item>
+      )}
+    </>
   )
 }
