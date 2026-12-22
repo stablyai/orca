@@ -3,6 +3,13 @@ import {
   AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_UPDATE_REQUIRED_MESSAGE
 } from '../../../src/shared/automations/automation-runtime-capabilities'
 import type { AutomationDraft } from './automation-draft'
+import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+
+/** The catalog snapshot a gated write must still be current against, and its fresh-status proof. */
+export type ScheduleSpreadSnapshotGuard = {
+  isCurrentSnapshot: () => boolean
+  assertSnapshotHostCurrent: (client: RpcClient, needsOptOut: boolean) => Promise<void>
+}
 
 export class AutomationScheduleSpreadUpdateRequiredError extends Error {
   constructor() {
@@ -27,6 +34,23 @@ export function assertAutomationDraftScheduleSpreadSupported(
   const clearsSavedOptOut =
     draft.skipScheduleSpread === false && options.previousSkipScheduleSpread === true
   if (!supported && (draft.skipScheduleSpread === true || clearsSavedOptOut)) {
+    throw new AutomationScheduleSpreadUpdateRequiredError()
+  }
+}
+
+/**
+ * A relayed server can restart without this connection's epoch changing, so a gated write must
+ * land on the runtime the capability snapshot was read from, proved by a fresh status read.
+ */
+export function assertScheduleSpreadWriteHostCurrent(
+  snapshotRuntimeId: string | undefined,
+  fresh: { runtimeId?: string; capabilities: readonly string[] } | null
+): void {
+  if (
+    !fresh ||
+    fresh.runtimeId !== snapshotRuntimeId ||
+    !fresh.capabilities.includes(AUTOMATION_SCHEDULE_SPREAD_OPT_OUT_RUNTIME_CAPABILITY)
+  ) {
     throw new AutomationScheduleSpreadUpdateRequiredError()
   }
 }

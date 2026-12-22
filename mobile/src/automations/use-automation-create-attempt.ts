@@ -13,7 +13,10 @@ import {
   type AutomationDraft
 } from './automation-draft'
 import type { AutomationTargets } from './automation-target-inventory'
-import { assertAutomationCreateRetryScheduleSpreadSupported } from './automation-schedule-spread-gate'
+import {
+  assertAutomationCreateRetryScheduleSpreadSupported,
+  type ScheduleSpreadSnapshotGuard
+} from './automation-schedule-spread-gate'
 
 type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
@@ -79,7 +82,7 @@ export function useAutomationCreateAttempt(
       capabilities: readonly string[],
       current: () => boolean,
       prepare?: () => Promise<AutomationDraft | null>,
-      isCurrentSnapshot?: () => boolean
+      snapshotGuard?: ScheduleSpreadSnapshotGuard
     ) => {
       if (attempt.current?.affirmed) {
         return
@@ -110,7 +113,7 @@ export function useAutomationCreateAttempt(
             ? randomV4Uuid()
             : undefined,
           capabilities,
-          isCurrentSnapshot?.() ?? true
+          snapshotGuard?.isCurrentSnapshot() ?? true
         ),
         draft: { ...draft }
       }
@@ -120,7 +123,11 @@ export function useAutomationCreateAttempt(
         submitted.params,
         prepared,
         capabilities,
-        isCurrentSnapshot?.() ?? true
+        snapshotGuard?.isCurrentSnapshot() ?? true
+      )
+      await snapshotGuard?.assertSnapshotHostCurrent(
+        client,
+        submitted.params.skipScheduleSpread === true || prepared.skipScheduleSpread === true
       )
       const sameAttempt = () => attempt.current === submitted && sameAuthority()
       let response: RpcResponse

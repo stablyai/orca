@@ -9,6 +9,7 @@ import {
 import {
   assertAutomationCreateRetryScheduleSpreadSupported,
   assertAutomationDraftScheduleSpreadSupported,
+  assertScheduleSpreadWriteHostCurrent,
   AutomationScheduleSpreadUpdateRequiredError
 } from './automation-schedule-spread-gate'
 import { automationSchema, type MobileAutomation } from './automation-reply-schema'
@@ -156,6 +157,31 @@ describe('mobile schedule spread submission gate', () => {
     expect(automationErrorMessage(new AutomationScheduleSpreadUpdateRequiredError(), t)).toBe(
       'automations.mobile.scheduleSpreadOptOutUpdateRequired'
     )
+  })
+
+  it('binds a gated write to the runtime the snapshot was read from', () => {
+    expect(() =>
+      assertScheduleSpreadWriteHostCurrent('runtime-a', {
+        runtimeId: 'runtime-a',
+        capabilities: supported
+      })
+    ).not.toThrow()
+    expect(() =>
+      assertScheduleSpreadWriteHostCurrent('runtime-a', {
+        runtimeId: 'runtime-b',
+        capabilities: supported
+      })
+    ).toThrow(unsupported)
+    expect(() =>
+      assertScheduleSpreadWriteHostCurrent('runtime-a', {
+        runtimeId: 'runtime-a',
+        capabilities: []
+      })
+    ).toThrow(unsupported)
+    expect(() => assertScheduleSpreadWriteHostCurrent('runtime-a', null)).toThrow(unsupported)
+    expect(() =>
+      assertScheduleSpreadWriteHostCurrent(undefined, { capabilities: supported })
+    ).not.toThrow()
   })
 
   it('allows a fresh false submit after capability loss, and refuses the reverse edit', () => {

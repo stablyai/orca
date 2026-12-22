@@ -12,17 +12,32 @@ afterEach(() => {
 
 async function moveWithDestination(
   destinationAutomation: ReturnType<typeof makeAutomation>,
-  inputSkipScheduleSpread: boolean
+  inputSkipScheduleSpread: boolean,
+  updateAppliesTiming = true
 ) {
   const source = makeAutomation({ skipScheduleSpread: inputSkipScheduleSpread })
   const methods: string[] = []
   const call = async (request: { method: string; params: unknown }) => {
     methods.push(request.method)
-    return {
-      id: '1',
-      ok: true,
-      result: request.method === 'automation.create' ? { automation: destinationAutomation } : {}
+    if (request.method === 'automation.create') {
+      return { id: '1', ok: true, result: { automation: destinationAutomation } }
     }
+    if (request.method === 'automation.update') {
+      const updates = (request.params as { updates?: { skipScheduleSpread?: boolean } }).updates
+      return {
+        id: '1',
+        ok: true,
+        result: updateAppliesTiming
+          ? {
+              automation: {
+                ...destinationAutomation,
+                skipScheduleSpread: updates?.skipScheduleSpread ?? false
+              }
+            }
+          : {}
+      }
+    }
+    return { id: '1', ok: true, result: {} }
   }
   vi.stubGlobal('window', { api: { runtime: { call } } })
   const { entries } = buildAutomationHostCatalog({
@@ -68,10 +83,33 @@ async function moveWithDestination(
   return { result, methods }
 }
 
-it('keeps the source when the acknowledged destination copy has the wrong spread timing', async () => {
+it('reconciles an idempotent destination copy to the requested timing and completes the move', async () => {
   const { result, methods } = await moveWithDestination(
     makeAutomation({ id: 'copy-1', dtstart: NOW, skipScheduleSpread: false }),
     true
+  )
+  expect(result.originalRemoved).toBe(true)
+  expect(result.saved.ok).toBe(true)
+  expect(methods).toContain('automation.update')
+  expect(methods).toContain('automation.delete')
+})
+
+it('reconciles an opted-out destination copy back to default spreading and completes the move', async () => {
+  const { result, methods } = await moveWithDestination(
+    makeAutomation({ id: 'copy-1', dtstart: NOW, skipScheduleSpread: true }),
+    false
+  )
+  expect(result.originalRemoved).toBe(true)
+  expect(result.saved.ok).toBe(true)
+  expect(methods).toContain('automation.update')
+  expect(methods).toContain('automation.delete')
+})
+
+it('keeps the source when the destination copy cannot take the requested timing', async () => {
+  const { result, methods } = await moveWithDestination(
+    makeAutomation({ id: 'copy-1', dtstart: NOW, skipScheduleSpread: false }),
+    true,
+    false
   )
   expect(result.originalRemoved).toBe(false)
   expect(result.saved.ok).toBe(false)
@@ -81,10 +119,10 @@ it('keeps the source when the acknowledged destination copy has the wrong spread
   expect(methods).not.toContain('automation.delete')
 })
 
-it('keeps the source when the destination does not acknowledge the timing', async () => {
+it('keeps the source when the destination does not acknowledge a requested opt-out', async () => {
   const destination = makeAutomation({ id: 'copy-1', dtstart: NOW })
   delete destination.skipScheduleSpread
-  const { result, methods } = await moveWithDestination(destination, false)
+  const { result, methods } = await moveWithDestination(destination, true, false)
   expect(result.originalRemoved).toBe(false)
   expect(result.saved.ok).toBe(false)
   expect(methods).not.toContain('automation.delete')
@@ -106,5 +144,15 @@ it('retires the source when the destination acknowledges default spreading', asy
     false
   )
   expect(result.originalRemoved).toBe(true)
+  expect(methods).toContain('automation.delete')
+})
+
+it('retires the source when an older destination omits the timing field for default spreading', async () => {
+  const destination = makeAutomation({ id: 'copy-1', dtstart: NOW })
+  delete destination.skipScheduleSpread
+  const { result, methods } = await moveWithDestination(destination, false)
+  expect(result.originalRemoved).toBe(true)
+  expect(result.saved.ok).toBe(true)
+  expect(methods).not.toContain('automation.update')
   expect(methods).toContain('automation.delete')
 })

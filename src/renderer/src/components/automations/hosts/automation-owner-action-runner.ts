@@ -238,6 +238,27 @@ export async function listOwnedAutomationRunsPage(
   )
 }
 
+/** Apply a move's requested timing to its idempotent destination copy; null when it did not take. */
+export async function reconcileMovedAutomationTiming(
+  authority: AutomationAuthorityRef,
+  destination: AutomationDestination,
+  copy: Pick<Automation, 'id' | 'skipScheduleSpread'>,
+  requested: boolean
+): Promise<Automation | null> {
+  try {
+    const updated = await updateAutomationForOwner(
+      { authority, selector: destination.selector },
+      copy.id,
+      { skipScheduleSpread: requested },
+      destination,
+      copy.skipScheduleSpread
+    )
+    return (updated?.skipScheduleSpread ?? false) === requested ? updated : null
+  } catch {
+    return null
+  }
+}
+
 /** Create is destination-keyed rather than owner-keyed: the row does not exist yet. */
 export async function createAutomationAtDestination(
   authority: AutomationAuthorityRef,

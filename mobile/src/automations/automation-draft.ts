@@ -16,10 +16,7 @@ import {
 import { acceptsAutomationDraftSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-input-gate'
 import { isValidAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-parsing'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '../../../src/shared/automations/launch/automation-precheck'
-import {
-  automationDraftEditableFields,
-  type AutomationDraftUpdateFields
-} from './automation-draft-fields'
+import { automationDraftEditableFields } from './automation-draft-fields'
 import { assertAutomationDraftScheduleSpreadSupported } from './automation-schedule-spread-gate'
 
 export type AutomationDraft = {
@@ -178,8 +175,6 @@ export function validateAutomationDraft(
   }
   return null
 }
-
-type UpdateFields = AutomationDraftUpdateFields
 
 export function automationDraftPatch(
   draft: AutomationDraft,

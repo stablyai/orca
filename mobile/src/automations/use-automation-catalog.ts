@@ -12,7 +12,10 @@ import {
 import { useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
+import {
+  hostStatusProbe,
+  readProbedHostStatus
+} from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { useHostEventRouter } from '../query/host-event-router'
@@ -26,11 +29,17 @@ import {
   automationUpdateRefusal
 } from './automation-error'
 import type { MobileAutomationRow } from './automation-reply-schema'
-import { AutomationScheduleSpreadUpdateRequiredError } from './automation-schedule-spread-gate'
+import {
+  assertScheduleSpreadWriteHostCurrent,
+  AutomationScheduleSpreadUpdateRequiredError
+} from './automation-schedule-spread-gate'
 
 type AutomationCatalog = {
   rows: MobileAutomationRow[]
   capabilities: readonly string[]
+  // The runtime the capability snapshot was read from; a relayed server can restart
+  // without this connection's epoch changing, so gated writes re-read its status.
+  runtimeId?: string
   // The connection the rows were read on.
   epoch: string
 }
@@ -43,13 +52,20 @@ const SERVER_POLL_MS = 15_000
 
 async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
   const epoch = hostConnectionEpoch(readViewBase(client))
-  const [rows, host] = await Promise.all([
+  const [rows, hostReply] = await Promise.all([
     automationListRead.request(client, {}).then(automationListRead.interpret),
-    readHostStatusReply(client).then(hostStatusProbe.interpret)
+    readHostStatusReply(client).then((reply) => ({
+      reply,
+      host: hostStatusProbe.interpret(reply)
+    }))
   ])
+  const host = hostReply.host
   return {
     rows,
     capabilities: host.accepted ? (host.value.capabilities ?? []) : [],
+    runtimeId: host.accepted
+      ? (host.value.runtimeId ?? hostReply.reply._meta?.runtimeId)
+      : undefined,
     epoch
   }
 }
@@ -244,15 +260,37 @@ export function useAutomationCatalog(
     connected,
     // Bumps on every list read, so run history re-reads alongside it.
     revision: catalog.dataUpdatedAt,
-    isCurrentSnapshot: () => {
-      const port = latestClient.current
-      const current = queryClient.getQueryData<AutomationCatalog>(queryKey)
-      return (
-        mounted.current &&
-        port?.getState() === 'connected' &&
-        current?.capabilities === catalog.data?.capabilities &&
-        current?.epoch === hostConnectionEpoch(port)
-      )
+    snapshotGuard: {
+      isCurrentSnapshot: () => {
+        const port = latestClient.current
+        const current = queryClient.getQueryData<AutomationCatalog>(queryKey)
+        return (
+          mounted.current &&
+          port?.getState() === 'connected' &&
+          current?.capabilities === catalog.data?.capabilities &&
+          current?.runtimeId === catalog.data?.runtimeId &&
+          current?.epoch === hostConnectionEpoch(port)
+        )
+      },
+      // A gated write re-reads status on its route: a relayed server's restart leaves the
+      // paired connection's epoch unchanged, so the snapshot alone cannot bind the write.
+      assertSnapshotHostCurrent: async (client: RpcClient, needsOptOut: boolean): Promise<void> => {
+        if (!needsOptOut) {
+          return
+        }
+        const snapshot = queryClient.getQueryData<AutomationCatalog>(queryKey)
+        const reply = await readHostStatusReply(client)
+        const status = readProbedHostStatus(reply)?.status ?? null
+        assertScheduleSpreadWriteHostCurrent(
+          snapshot?.runtimeId,
+          status
+            ? {
+                runtimeId: status.runtimeId ?? reply._meta?.runtimeId,
+                capabilities: status.capabilities ?? []
+              }
+            : null
+        )
+      }
     },
     refresh,
     perform

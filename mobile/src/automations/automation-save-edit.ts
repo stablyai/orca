@@ -4,6 +4,7 @@ import { automationUpdateParams, type AutomationDraft } from './automation-draft
 import { automationUpdateWrite } from './automation-operations'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { AutomationTargets } from './automation-target-inventory'
+import type { ScheduleSpreadSnapshotGuard } from './automation-schedule-spread-gate'
 
 const ACTION_OPTIONS = { failWhenDisconnected: true }
 
@@ -15,7 +16,7 @@ export async function saveAutomationEdit(input: {
   original: AutomationDraft
   targets: AutomationTargets
   capabilities: readonly string[]
-  snapshotCurrent?: boolean
+  snapshotGuard?: ScheduleSpreadSnapshotGuard
 }) {
   const params = automationUpdateParams(
     input.editing.automation.id,
@@ -23,7 +24,12 @@ export async function saveAutomationEdit(input: {
     input.original,
     input.targets,
     input.capabilities,
-    input.snapshotCurrent ?? true
+    input.snapshotGuard?.isCurrentSnapshot() ?? true
+  )
+  await input.snapshotGuard?.assertSnapshotHostCurrent(
+    input.client,
+    input.draft.skipScheduleSpread === true ||
+      (input.draft.skipScheduleSpread === false && input.original.skipScheduleSpread === true)
   )
   const result = automationUpdateWrite.interpret(
     await automationUpdateWrite.request(

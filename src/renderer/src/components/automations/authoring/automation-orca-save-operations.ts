@@ -16,7 +16,10 @@ import {
   listAutomationsForTarget,
   updateAutomationForTarget
 } from '../hosts/automation-host-client'
-import { createAutomationAtDestination } from '../hosts/automation-owner-action-runner'
+import {
+  createAutomationAtDestination,
+  reconcileMovedAutomationTiming
+} from '../hosts/automation-owner-action-runner'
 import {
   dispatchAutomationDelete,
   dispatchAutomationReread,
@@ -135,6 +138,14 @@ export function resolveAutomationEditDestination(
   }
 }
 
+function moveTimingMismatchNotice(): AutomationDispatchResult<Automation> {
+  const message = translate(
+    'automations.scheduleSpread.moveMismatch',
+    'The destination automation does not match the schedule timing you saved, so the original was kept. Try again.'
+  )
+  return { ok: false, notice: { message, recovery: 'retry', severity: 'owner' } }
+}
+
 function unavailableDestinationNotice(t: Translate = translate): AutomationActionNotice {
   return {
     message: t(
@@ -173,7 +184,7 @@ export async function moveAutomationToDestination(
   const operationKey = `${source.id}:${target.entry.stableKey}`
   const creationKey = context.moveCreationKeysRef.current.get(operationKey) ?? createBrowserUuid()
   context.moveCreationKeysRef.current.set(operationKey, creationKey)
-  const created = toDispatchResult(
+  let created = toDispatchResult(
     await createAutomationAtDestination(
       target.authority,
       // Why: the destination refuses parts this host dropped; send the cadence that actually runs (#45519).
@@ -190,22 +201,24 @@ export async function moveAutomationToDestination(
     return { saved: created, originalRemoved: false }
   }
   // A retry reuses the creation key and returns the earlier copy without applying this payload:
-  // retire the source only when that copy carries the timing this save asked for.
-  if (created.value?.skipScheduleSpread !== (input.skipScheduleSpread ?? false)) {
-    return {
-      saved: {
-        ok: false,
-        notice: {
-          message: translate(
-            'automations.scheduleSpread.moveMismatch',
-            'The destination automation does not match the schedule timing you saved, so the original was kept. Try again.'
-          ),
-          recovery: 'retry',
-          severity: 'owner'
-        }
-      },
-      originalRemoved: false
+  // retire the source only when that copy carries the timing this save asked for. An absent
+  // field means default spreading, so it matches a request of false without an update.
+  if (!created.value) {
+    return { saved: moveTimingMismatchNotice(), originalRemoved: false }
+  }
+  if ((created.value.skipScheduleSpread ?? false) !== (input.skipScheduleSpread ?? false)) {
+    // Reconcile the idempotent copy to this save's timing; an unchanged retry could never
+    // resolve the mismatch while both copies stayed enabled.
+    const reconciled = await reconcileMovedAutomationTiming(
+      target.authority,
+      target.destination,
+      created.value,
+      input.skipScheduleSpread ?? false
+    )
+    if (!reconciled) {
+      return { saved: moveTimingMismatchNotice(), originalRemoved: false }
     }
+    created = { ok: true, value: reconciled }
   }
   context.invalidateWrittenHost(target.entry.stableRef, 'definition')
 

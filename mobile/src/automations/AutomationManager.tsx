@@ -120,7 +120,7 @@ export function AutomationManager(props: {
         setEditorOpen(false)
       }
     },
-    catalog.isCurrentSnapshot,
+    catalog.snapshotGuard.isCurrentSnapshot,
     () => dropAutomationEditorDraft(props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
@@ -228,7 +228,7 @@ export function AutomationManager(props: {
             original,
             targets,
             capabilities: catalog.capabilities,
-            snapshotCurrent: catalog.isCurrentSnapshot()
+            snapshotGuard: catalog.snapshotGuard
           })
         }
         await createAttempt.submit(
@@ -238,7 +238,7 @@ export function AutomationManager(props: {
           catalog.capabilities,
           current,
           () => setupConsent.prepare(client, draft, targets, current),
-          catalog.isCurrentSnapshot
+          catalog.snapshotGuard
         )
         return null
       },
