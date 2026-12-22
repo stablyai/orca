@@ -107,9 +107,6 @@ function FolderSize({ members, totalId }: { members: Entry[]; totalId: string })
   )
 }
 
-/** The gap between the attention pill and the total, matching the line's `gap-1.5`. */
-const TOTAL_GAP = 6
-
 /** A folded folder's second line: the attention pill first, then the total only while it fits. */
 function FoldedLine({
   members,
@@ -137,11 +134,16 @@ function FoldedLine({
       return
     }
     const update = (): void => {
-      // Sub-pixel tolerance: an exact fit must still show the total.
-      const needed = measure.getBoundingClientRect().width + TOTAL_GAP
-      const room = line.clientWidth - (pillRef.current?.offsetWidth ?? 0)
+      const pill = pillRef.current
+      if (!pill) {
+        return
+      }
+      // One fractional coordinate system, with the gap as rendered: no integer rounding.
+      const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
+      const needed = measure.getBoundingClientRect().width + gap
+      const room = line.getBoundingClientRect().width - pill.getBoundingClientRect().width
       setShowsTotal((shown) => {
-        const fits = needed <= room + 0.5
+        const fits = needed <= room
         return fits === shown ? shown : fits
       })
     }

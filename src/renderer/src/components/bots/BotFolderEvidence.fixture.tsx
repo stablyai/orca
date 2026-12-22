@@ -38,14 +38,14 @@ const rows = () => (
   </div>
 )
 
-const labels = (russian: boolean) =>
+const labels = (language: 'en' | 'ru' | 'pt', width = 220) =>
   defineFixture({
-    width: 220,
+    width,
     setup: () => stubBots(bots),
     render: rows,
     interact: async (frame) => {
-      if (russian) {
-        await setRendererUiLanguage('ru')
+      if (language !== 'en') {
+        await setRendererUiLanguage(language)
       }
       const readout = document.createElement('pre')
       readout.className = 'whitespace-pre-wrap bg-sidebar p-2 text-2xs'
@@ -55,7 +55,13 @@ const labels = (russian: boolean) =>
         const pill = line?.querySelector<HTMLElement>('button')
         const total = line?.querySelector<HTMLElement>(':scope > span[id]')
         const hidden = total ? getComputedStyle(total).position === 'absolute' : null
-        return `fit: line=${line?.clientWidth} pill=${pill?.offsetWidth} total=${Math.ceil(measure?.getBoundingClientRect().width ?? 0)} hidden=${hidden}`
+        const lineW = line?.getBoundingClientRect().width ?? 0
+        const pillW = pill?.getBoundingClientRect().width ?? 0
+        const totalW = measure?.getBoundingClientRect().width ?? 0
+        const gap = line ? Number.parseFloat(getComputedStyle(line).columnGap) || 0 : 0
+        const needed = totalW + gap
+        const room = lineW - pillW
+        return `fit: line=${lineW.toFixed(6)} pill=${pillW.toFixed(6)} total=${totalW.toFixed(6)} gap=${gap.toFixed(6)} needed=${needed.toFixed(6)} room=${room.toFixed(6)} margin=${(room - needed).toFixed(6)} hidden=${hidden}`
       })
       readout.textContent = [
         ...[...frame.querySelectorAll('[aria-label], [aria-expanded]')].map((element) => {
@@ -74,8 +80,16 @@ const labels = (russian: boolean) =>
     }
   })
 
-export const accessibleNames = labels(false)
-export const accessibleNamesRussian = labels(true)
+export const accessibleNames = labels('en')
+export const accessibleNamesRussian = labels('ru')
+export const accessibleNamesPortuguese = labels('pt')
+// One pixel either side of a measured cutoff: the 120-attention row flips between them.
+export const accessibleNamesEnglishCutoffBelow = labels('en', 224)
+export const accessibleNamesEnglishCutoffAbove = labels('en', 225)
+export const accessibleNamesRussianCutoffBelow = labels('ru', 240)
+export const accessibleNamesRussianCutoffAbove = labels('ru', 241)
+export const accessibleNamesPortugueseCutoffBelow = labels('pt', 266)
+export const accessibleNamesPortugueseCutoffAbove = labels('pt', 267)
 
 let reviewed = 0
 let bubbled = 0
