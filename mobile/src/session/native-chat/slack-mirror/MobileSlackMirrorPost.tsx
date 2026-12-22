@@ -78,8 +78,9 @@ function MobileSlackMirrorFailedSheet({
     return null
   }
   const { mirror, reason } = view
+  const text = mobileNativeChatDisplayCopyText(message)
   const copyText = () => {
-    void clipboard.writeText(mobileNativeChatDisplayCopyText(message)).catch((error: unknown) => {
+    void clipboard.writeText(text).catch((error: unknown) => {
       triggerError()
       Alert.alert(
         t('chat.messageActionsSheet.copyFailed', 'Copy failed'),
@@ -102,12 +103,17 @@ function MobileSlackMirrorFailedSheet({
             onPress: () => void mirror.post(message.id, 'retry')
           }
         ]),
-    {
-      id: 'copy',
-      label: t('components.native-chat.slackMirror.copyText', 'Copy text'),
-      icon: Copy,
-      onPress: copyText
-    },
+    // Nothing to copy from a message of only files; an empty write would clear the clipboard.
+    ...(text.trim()
+      ? [
+          {
+            id: 'copy',
+            label: t('components.native-chat.slackMirror.copyText', 'Copy text'),
+            icon: Copy,
+            onPress: copyText
+          }
+        ]
+      : []),
     {
       id: 'dismiss',
       label: t('components.native-chat.dismissDeliveryNotice', 'Dismiss'),
