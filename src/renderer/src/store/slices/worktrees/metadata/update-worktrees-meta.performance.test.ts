@@ -48,7 +48,7 @@ function detectedRowReads(count: number): number {
   return readsBySet
 }
 
-// #PRNUM: the first manual drop rescanned every known workspace once per workspace it ranked.
+// #77006: the first manual drop rescanned every known workspace once per workspace it ranked.
 it('re-ranking every workspace reads each detected row a fixed number of times', () => {
   expect(detectedRowReads(100)).toBe(400)
   expect(detectedRowReads(1000)).toBe(4000)
